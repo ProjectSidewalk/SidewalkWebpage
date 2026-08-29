@@ -445,6 +445,9 @@ make dev            # start the db container, then drop into a shell in the web 
 make docker-up      # start all services detached
 make docker-stop    # stop and remove containers
 make ssh target=db  # exec into a running container (projectsidewalk-db / -web)
+make doctor         # report VM memory/disk, OOM kills, live JVMs per worktree, and orphans from dead
+                    # sessions; `make doctor reap=1` kills the orphans. Run it before believing a local
+                    # test failure — an OOM'd suite hangs or fails oddly rather than reporting memory.
 ```
 
 > Human-facing companions to this section: [`docs/dev-environment.md`](docs/dev-environment.md) (full setup —

@@ -12,7 +12,13 @@ not install Scala, Node, or Postgres directly — you only need Docker, Git, and
 
 ## What you'll need
 
-- **Docker** (Docker Desktop on macOS/Windows, Docker Engine + Compose on Linux) — installed and running.
+- **Docker** (Docker Desktop on macOS/Windows, Docker Engine + Compose on Linux) — installed and running, with
+  **at least 12 GB of memory** allotted to it (16–20 GB if you can spare it) and **4 GB of swap**. On macOS and
+  Windows, Docker runs a VM whose memory is capped independently of the host's, and the default cap is well under
+  what this app needs: a running app settles around 2.5–3 GB, and the backend test suite forks a second JVM with
+  `-Xms2048M -Xmx4096M` (`build.sbt`). Under-allocating does not produce a clear error — see
+  [Troubleshooting](#troubleshooting). Docker Desktop → Settings → Resources. Leave the host at least 8 GB;
+  allotting every CPU core also starves the host during compiles.
 - **Git** and terminal/shell access.
 - **From a maintainer** (the app will not start without these): a `docker-compose.override.yml` with local secrets
   and one or more **database dumps** to seed Postgres. Email the lead engineer, Mikey
@@ -158,6 +164,7 @@ Other handy targets:
 |---------|--------------|
 | `make docker-up` | Start all services detached (no shell). |
 | `make ssh target=web` | Open a shell in a running container (`target=web` or `target=db`). |
+| `make doctor` | Report what is eating memory and disk: the VM's budget, OOM kills, every running JVM and which worktree it belongs to, and leftovers from dead sessions. `make doctor reap=1` kills the leftovers. |
 
 ---
 
@@ -377,6 +384,10 @@ Roughly ordered by when you'd hit them during setup.
 | Errors after the computer was shut off mid-run (WSL) | Run `wsl --shutdown`; when Docker offers to restart WSL, accept. Otherwise restart Docker manually. |
 | Can't connect to the database | The db container may not be listening on all addresses. `make ssh target=db`, edit `/var/lib/postgresql/data/postgresql.conf`, set `listen_addresses = '*'`. |
 | `make` commands "just don't work" | Reinstall `make`. As a fallback, run the underlying command from the `Makefile` directly (e.g. `make ssh target=web` ≈ `docker exec -it projectsidewalk-web /bin/bash`). |
+| Tests hang for hours at near-zero CPU, or a whole e2e run fails with `page.goto` timeouts | Almost always memory, not your code. Run **`make doctor`**: it reports the VM's memory budget, whether the web container has been OOM-killed, and what is holding memory. An OOM'd ScalaTest run deadlocks rather than failing, so it looks like a hang. |
+| The app or a test run dies with `Killed`, or `sbt server connection closed` mid-boot | Same cause. Stop other QA apps (`make qa-worktree-stop wt=<name>`) and reap leftovers with `make doctor reap=1`. |
+| Disk-related build or evolution failures that make no sense | The Docker VM's filesystem is full — `make doctor` reports it. `docker builder prune -af` is always safe to reclaim. |
+| `docker start projectsidewalk-web` says "No such container" | `make docker-run` creates the container with `--rm`, so it is deleted rather than stopped when it exits or Docker restarts. Recreate it with `make dev`. |
 | A new `src/` JS file isn't bundled | Make sure its path matches a glob in `Gruntfile.js`. |
 | First compile seems stuck | It isn't — initial dependency resolution is genuinely slow. Watch the container logs. |
 

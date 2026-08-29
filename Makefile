@@ -1,4 +1,4 @@
-.PHONY: dev docker-up docker-up-db docker-run docker-stop ssh qa-worktree qa-worktree-stop worktree-remove \
+.PHONY: dev docker-up docker-up-db docker-run docker-stop ssh doctor qa-worktree qa-worktree-stop worktree-remove \
         test-e2e test-e2e-host \
         test-python test-python-app test-python-tools \
         import-users import-dump create-new-schema fill-new-schema hide-streets-without-imagery \
@@ -17,11 +17,14 @@ args ?=
 wt ?=
 clean ?=
 force ?=
+reap ?=
 
 # `clean=1` (or true/yes) expands to the qa-worktree-stop --clean flag; anything else (incl. empty) expands to nothing.
 qa-stop-clean-flag = $(if $(filter 1 true yes,$(clean)),--clean,)
 # Same idiom for worktree-remove's `force=1`.
 worktree-force-flag = $(if $(filter 1 true yes,$(force)),--force,)
+# And for doctor's `reap=1`, which turns its report into a cleanup.
+doctor-reap-flag = $(if $(filter 1 true yes,$(reap)),--reap,)
 
 # Resolve which copy of qa-worktree.sh to run, then exec it with the args in $(1). The main repo is mounted at the
 # container's /home, so /home/tools/qa-worktree.sh is the script as it exists on whatever branch the MAIN checkout
@@ -119,6 +122,12 @@ docker-stop:
 
 docker-run:
 	@docker compose run --rm --service-ports --name $(web-container) web /bin/bash
+
+# Report the resource problems that make local QA flaky: an undersized Docker VM, leaked JVMs and wrapper shells
+# from dead sessions, and unused worktree build output. Add `reap=1` to kill the orphans it flags. Host-side: it
+# needs `docker` itself for the VM's memory/disk budget. e.g. `make doctor` or `make doctor reap=1`.
+doctor:
+	@bash tools/doctor.sh $(doctor-reap-flag)
 
 # Usage: make ssh target=web|db.
 ssh:
