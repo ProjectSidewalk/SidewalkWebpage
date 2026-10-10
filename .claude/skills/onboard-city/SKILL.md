@@ -174,9 +174,18 @@ Watch the fill's closing summary (streets, km, sub-20 m share, per-region km, ce
 Follow the checklist the orchestrator prints: dump to the server (`scp` to `<netid>@makelab1.cs.washington.edu`,
 renamed to `<schema>-empty-dump` at the destination), the IT tooling's `setup-new.pl`, Maps-key referrers (step 2
 asks before adding them to the live production key; if gcloud can't edit it, `python3 tools/city/maps_key_referrers.py
-<city-id>`), DNS, the pano scraper's manifest row (`<city-id>,<prod fqdn>` in `/etc/sidewalk/cities.csv` on the
-scraper host), then the PR (configs + messages + docs). The checklist's step 7 says whether the street grades are in
-the dump; when they are not (no registered elevation model, or `--skip-gradient`), the maintainer either samples
+<city-id>`), the pano scraper's manifest row (`<city-id>,<prod fqdn>` in `/etc/sidewalk/cities.csv` on the scraper,
+which Jon runs on EC2), then the PR (configs + messages + docs).
+
+Only UW CSE IT can run `setup-new.pl` (it needs root). If asked to draft that email, it carries exactly: the city
+id, the DB user (the schema name, since the script's default drops a state suffix), the dump path, both subdomains,
+and "test first, then prod, both restored from the dump". Nothing else: IT handles DNS without being asked, the
+scraper is not theirs, the Maps key and deploy are none of their concern, and prod must **never** copy the test DB
+(test and prod don't share the auth schema), though `setup-new.pl` offers it. Notes for the maintainer go outside
+the email, clearly separated, never under the sign-off.
+
+The checklist's step 7 says whether the street grades are in the dump; when they are not (no registered elevation
+model, or `--skip-gradient`), the maintainer either samples
 before the dump (for a hand-downloaded model, a rerun with `args="--dem-dir … --dem-name … --dem-resolution-m …"`)
 or backfills the live city later. Point the maintainer at the QA items only a person can do:
 open the landing page as the new city (map centered, neighborhood names right), walk one street in Explore on the

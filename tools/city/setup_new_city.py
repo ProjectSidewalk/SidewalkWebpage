@@ -413,15 +413,19 @@ Server handoff for {city_id}:
      `{schema}-dump`, which is what `make import-dump` restores, and which a populated prod pull also uses):
        scp db/{schema}-dump <netid>@makelab1.cs.washington.edu:/www/sidewalk/new-city-dumps/{schema}-empty-dump
      (or an ssh alias of your own that sets the user; a bare hostname without one fails with "Permission denied").
-  2. On the server, register the city with the IT tooling (uwcseit-sidewalk-tools: bin/setup-new.pl), which creates the
-     DB role, restores the dump into sidewalk_test / sidewalk_prod, and writes the vhost — test stage first.
-  3. DNS, and confirm {test_url} and {prod_url} are on the Maps API key's referrers, or the city's map and panos
+  2. Ask UW CSE IT to run the IT tooling (uwcseit-sidewalk-tools: bin/setup-new.pl; it needs root, so neither
+     maintainer can), test stage first. It creates the DB role, restores the dump, writes the vhost, and handles DNS.
+     The DB user is {schema}; setup-new.pl's default drops the state suffix, so name it in the request. Both
+     stages restore from the dump: never let prod copy the test DB (setup-new.pl offers it), since test and prod
+     don't share the auth schema. Keep the request to those facts; it is an email to IT, not a status report.
+  3. Confirm {test_url} and {prod_url} are on the Maps API key's referrers, or the city's map and panos
      won't load: step 2 offers to add them, and `python3 tools/city/maps_key_referrers.py {city_id}`
      adds them otherwise (docs/google-cloud.md).
   4. Open the PR with the config, message, and docs changes; the auto-deploy picks the city up once it lands on
      develop (test) and in a release (prod).
-  5. Add `{city_id},<prod fqdn>` to /etc/sidewalk/cities.csv on the pano scraper host (sidewalk-panorama-tools).
-     The nightly queue picks it up that evening; `scrape_queue.py --only {city_id}` pulls the panos now.
+  5. Add `{city_id},<prod fqdn>` to /etc/sidewalk/cities.csv on the pano scraper (sidewalk-panorama-tools), which
+     the maintainer runs on EC2; it is not UW CSE IT's. The nightly queue picks it up that evening;
+     `scrape_queue.py --only {city_id}` pulls the panos now.
   6. Nightly jobs fill what onboarding leaves empty, so the dump you just copied has none of it: `intersection`
      (with each street's corner links), `cluster`, `sidewalk_presence`, and the `osm_way` tag cache each arrive
      with their job's first nightly run (the schedule is actor/ScheduledJobs.scala, shifted by the city's

@@ -239,8 +239,9 @@ its default either way.
   cache during onboarding would not help there, since the intersections are rebuilt nightly anyway (#5297). The
   one consumer that cannot wait a night, the street-gradient export, takes its bridge/tunnel flags from the build's
   `street_structures.csv` instead, which is why `street_gradient` is filled at onboarding and does ride in the dump.
-- **The pano scraper.** Add `<city-id>,<prod fqdn>` to `/etc/sidewalk/cities.csv` on the scraper host
-  ([`sidewalk-panorama-tools`](https://github.com/ProjectSidewalk/sidewalk-panorama-tools)). The nightly queue picks
+- **The pano scraper.** Add `<city-id>,<prod fqdn>` to `/etc/sidewalk/cities.csv` on the scraper
+  ([`sidewalk-panorama-tools`](https://github.com/ProjectSidewalk/sidewalk-panorama-tools)), which the maintainer
+  runs on EC2; it is not UW CSE IT's, so leave it out of their request. The nightly queue picks
   it up that evening; `scrape_queue.py --only <city-id>` pulls the panos now.
 - **Server.** `scp db/<schema>-dump <netid>@makelab1.cs.washington.edu:/www/sidewalk/new-city-dumps/<schema>-empty-dump`
   — the destination follows the convention every file in that directory uses, while the local name stays
@@ -248,11 +249,14 @@ its default either way.
   alias that sets the user works as well; a bare hostname without one fails with `Permission denied`.) **If you
   QA'd the city locally, dump it again first**: `make onboard-city id=<city-id> args="--dump-only"` reruns only the
   dump step. The QA data stays in your local schema and out of the dump; the one thing the step changes is the
-  street priorities a walk moved, which it resets to the fill's 1 on a `y`. Then the IT tooling
-  (`uwcseit-sidewalk-tools`: `bin/setup-new.pl`, test stage first), the Maps-key referrers for both URLs if step 2
-  skipped them (`python3 tools/city/maps_key_referrers.py <city-id>`), DNS, and the PR with the config, message, and docs
-  changes. Where the tooling can't be used, the fallback is an email to CS support asking for the test and prod
-  servers, with both URLs, any redirect from an older name, `SIDEWALK_CITY_ID`, and `DATABASE_USER`.
+  street priorities a walk moved, which it resets to the fill's 1 on a `y`. Then ask UW CSE IT to run their tooling
+  (`uwcseit-sidewalk-tools`: `bin/setup-new.pl`, test stage first; it needs root, so a maintainer can't). It also
+  handles DNS, so the request needn't mention it. Name the `DATABASE_USER` (the schema name), since
+  `setup-new.pl`'s default drops a state suffix, and have **both stages restore from the dump**: `setup-new.pl`
+  offers to copy the test DB for prod, which is never right now that test and prod don't share the auth schema.
+  Keep the email to those facts. Then add the Maps-key referrers for both URLs if step 2 skipped them
+  (`python3 tools/city/maps_key_referrers.py <city-id>`) and open the PR with the config, message, and docs
+  changes.
 
 ## Optional follow-ups
 
