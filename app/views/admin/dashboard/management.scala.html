@@ -65,6 +65,20 @@
       </div>
       <div class="mgmt-action">
         <div class="mgmt-action-text">
+          <b>Recalculate funnel stats</b>
+          <span class="dq-sub">Recomputes the sign-up and labeling funnels the Funnels tab shows (also nightly).</span>
+        </div>
+        <button type="button" class="coverage-sort-btn mgmt-run" id="mgmt-recalc-funnels" data-confirm="Recalculate funnel stats? This can take a while.">Run</button>
+      </div>
+      <div class="mgmt-action">
+        <div class="mgmt-action-text">
+          <b>Refresh OSM way data</b>
+          <span class="dq-sub">Fetches the latest OpenStreetMap tags for this city's streets; a failed run resumes where it stopped.</span>
+        </div>
+        <button type="button" class="coverage-sort-btn mgmt-run" id="mgmt-refresh-osm-ways" data-confirm="Refresh OSM way data for every street? This can take a while.">Run</button>
+      </div>
+      <div class="mgmt-action">
+        <div class="mgmt-action-text">
           <b>Recalculate validation counts</b>
           <span class="dq-sub">Recounts every label's votes, skipping excluded users; run the two jobs above afterward.</span>
         </div>

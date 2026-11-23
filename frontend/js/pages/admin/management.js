@@ -12,6 +12,8 @@ new ManagementPage({
   clearCacheUrl: '/adminapi/clearPlayCache',
   recalcStatsUrl: '/adminapi/updateUserStats',
   recalcPriorityUrl: '/adminapi/recalculateStreetPriority',
+  recalcFunnelsUrl: '/adminapi/updateFunnelStats',
+  refreshOsmWaysUrl: '/adminapi/refreshOsmWayData',
   recalcValidationCountsUrl: '/adminapi/recalculateValidationCounts',
   generateCropsUrl: '/adminapi/generateCrops',
   rebuildSidewalkPresenceUrl: '/adminapi/rebuildSidewalkPresence',

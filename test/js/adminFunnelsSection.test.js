@@ -152,12 +152,12 @@ describe('the funnels', () => {
   test('point to the recompute endpoint when there is no funnel data yet', async () => {
     await load({ '30d': { window: '30d', computed_at: null, funnels: {} } });
     expect(document.getElementById('funnel-blocks').innerHTML).toBe('');
-    expect(status()).toBe('No funnel data yet. Recompute it at /adminapi/updateFunnelStats.');
+    expect(status()).toBe('No funnel data yet. Recompute it from the Management tab.');
   });
 
   test('read an answer with no funnels as no data yet', async () => {
     await load({ '30d': {} });
-    expect(status()).toBe('No funnel data yet. Recompute it at /adminapi/updateFunnelStats.');
+    expect(status()).toBe('No funnel data yet. Recompute it from the Management tab.');
   });
 
   test('report a failed load and keep what was already drawn', async () => {

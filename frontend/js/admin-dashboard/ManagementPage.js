@@ -32,6 +32,7 @@ export class ManagementPage {
   /**
    * @param {{userStatsUrl: string, setRoleUrl: string, setTeamUrl: string, teamStatusUrl: string,
    *          teamVisibilityUrl: string, clearCacheUrl: string, recalcStatsUrl: string, recalcPriorityUrl: string,
+   *          recalcFunnelsUrl: string, refreshOsmWaysUrl: string,
    *          recalcValidationCountsUrl: string, generateCropsUrl: string, rebuildSidewalkPresenceUrl: string,
    *          refreshPlacesUrl: string, refreshBasemapUrl: string, recountGradientStalenessUrl: string}} urls
    * @param {string[]} assignableRoles - Role names from the backend's `Role.ADMIN_ASSIGNABLE_ROLES`.
@@ -396,8 +397,10 @@ export class ManagementPage {
         }
       });
     };
-    run('mgmt-recalc-stats', this.#urls.recalcStatsUrl, 'GET', 'recalculate user stats');
-    run('mgmt-recalc-priority', this.#urls.recalcPriorityUrl, 'GET', 'recalculate street priority');
+    run('mgmt-recalc-stats', this.#urls.recalcStatsUrl, 'POST', 'recalculate user stats');
+    run('mgmt-recalc-priority', this.#urls.recalcPriorityUrl, 'POST', 'recalculate street priority');
+    run('mgmt-recalc-funnels', this.#urls.recalcFunnelsUrl, 'POST', 'recalculate funnel stats');
+    run('mgmt-refresh-osm-ways', this.#urls.refreshOsmWaysUrl, 'POST', 'refresh OSM way data');
     run('mgmt-recalc-validation-counts', this.#urls.recalcValidationCountsUrl, 'POST',
       'recalculate validation counts');
     run('mgmt-generate-crops', this.#urls.generateCropsUrl, 'POST', 'generate crops',

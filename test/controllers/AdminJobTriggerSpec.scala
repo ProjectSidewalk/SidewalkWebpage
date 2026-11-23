@@ -237,9 +237,9 @@ class AdminJobTriggerSpec
     } finally super.afterAll()
   }
 
-  "GET /adminapi/updateUserStats" should {
+  "POST /adminapi/updateUserStats" should {
     "record the recompute as a manual run of the nightly user-stats job" in {
-      val (code, body, jobRun) = trigger("/adminapi/updateUserStats", UserStatActor.Name)
+      val (code, body, jobRun) = trigger("/adminapi/updateUserStats", UserStatActor.Name, POST)
       code mustBe OK
       body must include(UsersUpdated.toString)
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -251,9 +251,9 @@ class AdminJobTriggerSpec
     }
   }
 
-  "GET /adminapi/updateFunnelStats" should {
+  "POST /adminapi/updateFunnelStats" should {
     "record the rebuild as a manual run of the nightly funnel-stats job" in {
-      val (code, body, jobRun) = trigger("/adminapi/updateFunnelStats", FunnelStatActor.Name)
+      val (code, body, jobRun) = trigger("/adminapi/updateFunnelStats", FunnelStatActor.Name, POST)
       code mustBe OK
       body must include(FunnelRows.toString)
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -262,9 +262,9 @@ class AdminJobTriggerSpec
     }
   }
 
-  "GET /adminapi/recalculateStreetPriority" should {
+  "POST /adminapi/recalculateStreetPriority" should {
     "record the recalculation as a manual run of the nightly street-priority job" in {
-      val (code, _, jobRun) = trigger("/adminapi/recalculateStreetPriority", RecalculateStreetPriorityActor.Name)
+      val (code, _, jobRun) = trigger("/adminapi/recalculateStreetPriority", RecalculateStreetPriorityActor.Name, POST)
       code mustBe OK
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
       jobRun.status mustBe JobRunStatus.Succeeded
@@ -415,10 +415,10 @@ class AdminJobTriggerSpec
     }
   }
 
-  "GET /adminapi/refreshOsmWayData" should {
+  "POST /adminapi/refreshOsmWayData" should {
     "record the refresh as a manual run of the nightly OSM job" in {
       osmWayAnswer = Future.successful(WaysRefreshed)
-      val (code, body, jobRun) = trigger("/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name)
+      val (code, body, jobRun) = trigger("/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name, POST)
       code mustBe OK
       body must include(WaysRefreshed.waysRefreshed.toString)
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -430,7 +430,7 @@ class AdminJobTriggerSpec
       // This job runs for tens of minutes over a shared community API and can die partway. The run row is the only
       // durable account of that, and the caller is told progress is kept -- both are easy to lose to a refactor.
       osmWayAnswer = Future.failed(RuntimeException("overpass timed out"))
-      val (code, body, jobRun) = trigger("/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name)
+      val (code, body, jobRun) = trigger("/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name, POST)
       code mustBe SERVICE_UNAVAILABLE
       body must include("trigger again to resume")
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -440,11 +440,11 @@ class AdminJobTriggerSpec
     }
   }
 
-  "GET /runClustering" should {
+  "POST /runClustering" should {
     "record the clustering as a manual run of the nightly clustering job" in {
       // The row is closed before the future the last chunk carries resolves, so consuming the body (which `trigger`
       // does) is what makes it safe to read back -- unlike the others, this response is chunked and returns first.
-      val (code, body, jobRun) = trigger("/runClustering", ClusteringActor.Name)
+      val (code, body, jobRun) = trigger("/runClustering", ClusteringActor.Name, POST)
       code mustBe OK
       body must include(ClusterResults.clusterCount.toString)
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -459,16 +459,16 @@ class AdminJobTriggerSpec
       // signed in, and each of these kicks off hours of work on a production city.
       val idFloor = highestRunId
       Seq(
-        (GET, "/adminapi/updateUserStats", UserStatActor.Name),
-        (GET, "/adminapi/updateFunnelStats", FunnelStatActor.Name),
-        (GET, "/adminapi/recalculateStreetPriority", RecalculateStreetPriorityActor.Name),
+        (POST, "/adminapi/updateUserStats", UserStatActor.Name),
+        (POST, "/adminapi/updateFunnelStats", FunnelStatActor.Name),
+        (POST, "/adminapi/recalculateStreetPriority", RecalculateStreetPriorityActor.Name),
         (GET, "/adminapi/checkImagery", CheckImageExpiryActor.Name),
-        (GET, "/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name),
+        (POST, "/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name),
         (POST, "/adminapi/refreshPlaces", PlacesRefreshActor.Name),
         (POST, "/adminapi/refreshBasemap", BasemapRefreshActor.Name),
         (POST, "/adminapi/recountStreetGradientStaleness", StreetGradientStalenessActor.Name),
         (POST, "/adminapi/generateCrops", CropGenerationActor.Name),
-        (GET, "/runClustering", ClusteringActor.Name)
+        (POST, "/runClustering", ClusteringActor.Name)
       ).foreach { case (method, path, jobName) =>
         val response = asVisitor(path, method)
         status(response) mustBe FORBIDDEN
