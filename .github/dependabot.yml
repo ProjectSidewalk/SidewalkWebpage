@@ -5,9 +5,9 @@ version: 2
 #
 # Cadence is monthly so version-currency PRs arrive as one predictable batch for a two-person team, rather
 # than a weekly trickle. This throttles *version* noise only — Dependabot *security* updates (GHSA/CVE-driven)
-# are a separate channel and still fire immediately. Green patch & minor bumps auto-merge via
-# `.github/workflows/dependency-auto-merge.yml`; majors and deliberate freezes need a human. Each ecosystem gets
-# two groups so a red major can't hold the safe patch & minor bumps hostage in the same PR (#4395).
+# are a separate channel and still fire immediately. Nothing merges on its own: a maintainer looks at every bot PR
+# first, since a merge to `develop` redeploys the test stage. Each ecosystem gets two groups so a red major can't
+# hold the safe patch & minor bumps hostage in the same PR (#4395).
 # See issue #4385 for the standing dependency/platform maintenance strategy.
 updates:
   - package-ecosystem: npm
@@ -17,7 +17,7 @@ updates:
     open-pull-requests-limit: 5
     groups:
       # The imagery viewers (proj4 is only Infra3d's) and the minimap's map library (#5734): CI never drives a pano or
-      # the minimap, so a broken minor would merge green, and dependency-auto-merge.yml leaves both groups to a person.
+      # the minimap, so a broken minor would be green, and these need trying in a city that uses each one.
       # Dependabot takes the first group that matches.
       npm-imagery:
         patterns:
@@ -29,7 +29,7 @@ updates:
           - "pmtiles"
           - "proj4"
       # A group covers version updates only unless it says so; without this one, the same packages' security updates
-      # would arrive ungrouped and auto-merge.
+      # would arrive ungrouped.
       npm-imagery-security:
         applies-to: security-updates
         patterns:
@@ -49,8 +49,8 @@ updates:
         update-types: ["major"]
     ignore:
       # Everything that supplies `error`-severity rules to a blocking `frontend` step, plus the jsdom suite: a
-      # *major* here turns the build red rather than merely nagging, so majors stay a human decision while minors
-      # and patches auto-merge. That includes the rule *providers*, not just the runners — @stylistic/eslint-plugin
+      # *major* here turns the build red rather than merely nagging, so Dependabot doesn't propose them. That
+      # includes the rule *providers*, not just the runners — @stylistic/eslint-plugin
       # alone contributes ~50 of the ESLint gate's rules via configs.customize(). `@eslint/js` is version-locked to
       # eslint's major and has to move in the same PR it does: bumped alone it yields an unresolvable tree (#5106
       # took it to 10 against eslint ^9; npm install died with ERESOLVE and nothing installed at all, surfacing
