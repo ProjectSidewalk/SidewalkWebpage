@@ -15,7 +15,7 @@ import models.auth.{DefaultEnv, RememberMeSettings}
 import models.user.{NewsEmailOptOutSource, Role, SidewalkUserWithRole, UserUtm}
 import models.utils.{IpAddress, ProfanityGuard}
 import play.api.i18n.Messages
-import play.api.libs.json.{JsError, Json}
+import play.api.libs.json.Json
 import play.api.libs.mailer.{Email, MailerClient}
 import play.api.mvc.{AnyContent, Request, RequestHeader}
 import play.api.{Configuration, Logger}
@@ -47,6 +47,8 @@ class UserController @Inject() (
     rateLimiter: service.RateLimiter
 )(using ec: ExecutionContext, assets: AssetsFinder)
     extends CustomBaseController(cc) {
+  import UserController.*
+
   given Configuration = config
   private val logger  = Logger(this.getClass)
 
@@ -202,17 +204,36 @@ class UserController @Inject() (
     }
   }
 
-  // Saves a page's activity string to webpage_activity. Works without a session too, logging no user (#4643).
-  def logWebpageActivity() = cc.securityService.UserAwareAction(parse.json) { implicit request =>
-    request.body
-      .validate[String]
-      .fold(
-        errors => { Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors)))) },
-        submission => {
-          cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, submission)
-          Future.successful(Ok(Json.obj()))
+  /**
+   * Saves a page's activity string to `webpage_activity`. Works without a session too, logging no user (#4643).
+   *
+   * Anyone can call this, so it is bounded: the body, the string's length, and rows per caller (per user, else IP).
+   *
+   * @return 200 with `{}`; 400 for a body that isn't a JSON string or is too long; 413; 429 with `Retry-After`.
+   */
+  def logWebpageActivity() = cc.securityService.UserAwareAction(parse.json(maxLength = ActivityMaxBytes)) {
+    implicit request =>
+      val caller   = request.identity.fold(s"ip:${request.ipAddress}")(user => s"user:${user.userId}")
+      val limitKey = s"webpage-activity:$caller"
+      val limit    = rateLimiter.limit("webpage-activity")
+      val result   =
+        if (!rateLimiter.allow(limitKey, limit)) {
+          val retryAfter = rateLimiter.retryAfterSeconds(limitKey).getOrElse(limit.window.toSeconds)
+          TooManyRequests(Json.obj("status" -> "Error", "message" -> "Too many activity log requests."))
+            .withHeaders(RETRY_AFTER -> retryAfter.toString)
+        } else {
+          request.body.asOpt[String] match {
+            case None => BadRequest(Json.obj("status" -> "Error", "message" -> "Expecting a JSON string."))
+            case Some(text) if text.length > ActivityMaxChars =>
+              BadRequest(
+                Json.obj("status" -> "Error", "message" -> s"An activity is at most $ActivityMaxChars characters.")
+              )
+            case Some(text) =>
+              cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, text)
+              Ok(Json.obj())
+          }
         }
-      )
+      Future.successful(result)
   }
 
   /**
@@ -794,4 +815,13 @@ class UserController @Inject() (
         )
     }
   }
+}
+
+object UserController {
+
+  /** Longest activity string `POST /userapi/logWebpageActivity` stores; the app's own are well under 300. */
+  val ActivityMaxChars: Int = 1000
+
+  /** Body cap for that route: [[ActivityMaxChars]] characters, each escaped as `\uXXXX`, with room over. */
+  val ActivityMaxBytes: Long = 8L * 1024
 }
