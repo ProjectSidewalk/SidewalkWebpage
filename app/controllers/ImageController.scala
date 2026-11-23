@@ -2,7 +2,7 @@ package controllers
 
 import controllers.base.*
 import controllers.helper.SignedMediaUtils
-import formats.json.LabelFormats
+import formats.json.{LabelFormats, PanoFormats}
 import models.label.LabelType
 import play.api.mvc.{RequestHeader, Result}
 import play.api.{Configuration, Logger}
@@ -43,9 +43,6 @@ class ImageController @Inject() (
     case SnapshotOutcome.Failed           => InternalServerError("The crop could not be stored.")
   }
 
-  // Allowed characters in a pano ID: GSV uses base64url-style (alphanumeric + - + _); Mapillary uses digits.
-  private val PANO_ID_PATTERN = "^[A-Za-z0-9_-]+$".r
-
   private def refererAllowed(request: RequestHeader): Boolean =
     SignedMediaUtils.refererAllowed(request, config)
 
@@ -61,7 +58,7 @@ class ImageController @Inject() (
   def getBackupImageMetadata(panoId: String) = cc.securityService.UserAwareAction { implicit request =>
     if (!refererAllowed(request)) {
       Future.successful(Forbidden("Request origin not allowed."))
-    } else if (PANO_ID_PATTERN.findFirstIn(panoId).isEmpty) {
+    } else if (!PanoFormats.isPanoId(panoId)) {
       Future.successful(BadRequest(s"Invalid pano ID: $panoId"))
     } else {
       panoDataService.getLocalBackupImage(panoId).map {
@@ -97,7 +94,7 @@ class ImageController @Inject() (
   def serveBackupImage(panoId: String) = cc.securityService.UserAwareAction { implicit request =>
     val earlyReject =
       if (!refererAllowed(request)) Some(Forbidden("Request origin not allowed."))
-      else if (PANO_ID_PATTERN.findFirstIn(panoId).isEmpty) Some(BadRequest(s"Invalid pano ID: $panoId"))
+      else if (!PanoFormats.isPanoId(panoId)) Some(BadRequest(s"Invalid pano ID: $panoId"))
       else verifySignature(request, s"/backupImage/$panoId")
 
     earlyReject match {
