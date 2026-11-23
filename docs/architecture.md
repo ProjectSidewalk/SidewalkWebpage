@@ -46,6 +46,12 @@ The backend follows a consistent layering: **routes → Controller → Service �
 - **`app/controllers/`** — a thin HTTP layer. Controllers parse/validate requests and delegate; they should not
   touch tables directly. Auth-protected actions use **Silhouette** (`app/models/auth/`, `SilhouetteModule`).
   Versioned public-API controllers live in `app/controllers/api/`.
+  - **Request bodies.** Play reads and parses a body *before* the action runs, so before any sign-in or key is
+    checked. The default limit (`play.http.parser.maxMemoryBuffer`) is 512K. A route that needs more passes a parser
+    with its own limit, wrapped so the body is read only once a credential has been seen: `signedInFirst(...)` for a
+    browser route (`/task`, `/validationTask`, `/saveImage`, the story and partner-logo uploads),
+    `internalKeyJson(...)` for a server-to-server one (`/clusteringResults`, `/ai/submitLabelsOnPano`).
+    `RequestBodyLimitSpec` pins the limits.
 - **`app/service/`** — business logic (e.g. `LabelService`, `ValidationService`, `ExploreService`,
   `AccessScoreService`, `ApiService`). This is where most non-trivial logic belongs.
 - **`app/models/`** — Slick table definitions and queries, grouped by domain (`label/`, `validation/`, `mission/`,
@@ -230,12 +236,16 @@ file, not a resized pano (#5667).
 
 Crops are the image Gallery, the landing validation grid and label popups fall back to when live imagery is
 unavailable; they are written by the browser's `POST /saveImage` canvas snapshot at labeling time and by the job for
-every label that has none (AI submissions, failed uploads, any past city). The card surfaces (Gallery, landing grid,
+every label that has none (AI submissions, failed uploads, any past city).
+`POST /saveImage` stores a snapshot only for the caller's own, existing, non-tutorial label of the declared type,
+while that label has no crop, in a city with `config.make_crops` (`CropService.storeExploreSnapshot`). A crop is
+written once: one that needs redoing is deleted, and the job recuts it.
+The card surfaces (Gallery, landing grid,
 dashboard mistakes, the share preview) fall back one step further for a GSV label with no crop, to a Street View
 Static API still requested at 640×427 — Google's 640-px cap at the boxed Explore canvas's aspect — so it is the
 boxed labeling frame at a smaller scale and a marker at the label's canvas fraction still lands on the feature (#3095;
 asking for 720×480 got a 640×480 still with extra sky and ground). A label placed in immersive mode (#5085) has a frame
-of the window's aspect: its snapshot crop keeps that aspect (`ImageController.writeImageFile` normalizes the width
+of the window's aspect: its snapshot crop keeps that aspect (`CropService.storeExploreSnapshot` normalizes the width
 only), and `util.misc.labelMarkerFraction` re-places its marker in the 3:2 still and in the 3:2 box every card
 cover-fits its image into. Label popups never use the still: their chain is live pano →
 self-hosted backup → crop → "imagery not available". The geometry — `CropSizingRule` (the
@@ -464,6 +474,22 @@ home: a `*Table.scala` DAO *produces* its DTOs but never *defines* them (issue #
   API serialization inline in a controller. The `app/formats/json/*Formats.scala` files serve the internal (non-`/v3`)
   endpoints only (issue #3891). They use `Json.reads`/`Json.writes` with snake_case keys, and are hand-written only
   when they do more than rename keys. Add a case to `SnakeCaseReadersSpec`/`SnakeCaseWritersSpec` for each new one.
+
+**Sign-up only converts a guest.** `POST /signUp` creates an account for a signed-out caller, converts an anonymous
+session's account in place, and sends anyone already registered back to their page.
+`AuthenticationService.transferUser` changes the role only where it is still `Anonymous`, so a double submit has one
+winner.
+
+**Requests that change state must be same-origin.** `filters.SameOriginFilter` backs up Play's CSRF token. It
+refuses any request other than a GET, HEAD or OPTIONS that the browser marks as started by another origin
+(`Sec-Fetch-Site`, else `Origin`). A request with neither header passes (scripts, the auto-labeler, curl), and so
+does any route marked `+ nocsrf`. So a route that changes state is never a GET, and a page never posts to another
+city's host.
+
+**Absolute links come from config.** A link that leaves the site (the password-reset email, the unsubscribe links in
+the news-email recipients CSV) is built from `ControllerUtils.publicBaseUrl`: the city's
+`city-params.landing-page-url.<environment-type>.<city-id>`, or `public-base-url` in local dev. Use it rather than
+`absoluteURL()` or `request.host`, which repeat whatever host name the request claimed.
 
 **Internal-key routes need `+ nocsrf`.** Any server-to-server POST authenticated by the internal key
 (`ControllerUtils.internalKeyValid`) needs a `+ nocsrf` modifier line above its `conf/routes` entry. Play's CSRF

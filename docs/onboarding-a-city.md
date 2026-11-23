@@ -147,7 +147,8 @@ its default either way.
    `global-leaderboard-excluded`, `ai-label-submission-enabled`) are left unset. A city in a new country also needs
    a decision on `news-email-opt-out-countries` in `conf/application.conf` (#5864): list the country only if its
    email law lets a newsletter go out without prior consent, since that is what pre-checks the sign-up form's
-   project-news box.
+   project-news box. The city's `landing-page-url` entries are also the address its emailed links carry (password
+   reset, unsubscribe), so they must be the hosts the city is really served from.
 2. **Google Analytics** — with `ga-service-account.json` in the repo root (one-time setup in
    `tools/city/create_ga_properties.py`), creates the prod and test properties inside the existing GA accounts and fills
    both the `G-…` measurement ids and the numeric property ids. Skipped with a pointer otherwise; run the script

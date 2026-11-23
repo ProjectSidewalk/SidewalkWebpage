@@ -33,6 +33,13 @@ mechanism as `application.local.conf` in local dev). For example, the Silhouette
 `prod-authenticator` in the base config and is overridden in the test/local overlays, so sessions don't collide
 across environments.
 
+**Emailed links use the city's configured address.** Password-reset and unsubscribe links are built from the
+city's `city-params.landing-page-url.<ENV_TYPE>.<SIDEWALK_CITY_ID>` entry in `conf/cityparams.conf`, so that entry
+must be the host the city is really served from.
+
+A request other than a GET, HEAD or OPTIONS that a browser marks as coming from another origin gets a 403 from
+`SameOriginFilter`, logged as `Refused cross-origin <method> <path> (Sec-Fetch-Site=…, Origin=…)`.
+
 ### Search-engine indexing
 
 The app decides whether a deployment may be indexed, from static config only. `SeoUtils.isIndexable` requires all
@@ -93,7 +100,8 @@ refusing to boot over it would take the city offline instead. The public/total c
 the Taiwan deployments all read `${city-params.status.taipei}`, so editing one entry moves six.
 
 `SeoRobotsFilter` is prepended to `play.filters.enabled` so it is the outermost filter — Play composes that list
-outermost-first, so appending it would leave CSRF and AllowedHosts rejections uncovered.
+outermost-first, so appending it would leave CSRF and AllowedHosts rejections uncovered. `SameOriginFilter` comes
+right after it (see `docs/architecture.md`, "Requests that change state must be same-origin").
 
 Every vhost `lab/sidewalk-tools` provisions hardcodes `Header set X-Robots-Tag "noindex, nofollow"`. Apache applies
 that *after* the backend, so it masks whatever the app says — suppressing all of production, while being the only
@@ -422,7 +430,11 @@ same env file as the media paths, so the incomplete-env-file mistake behind #492
 it is needed. Dev and test runs (`sbt run`, the test suites) skip the check.
 
 `SIDEWALK_IMAGES_DIR` is the one the app writes on its own schedule — the nightly crop job cuts the crops — so it has
-to be local and writable by the app's user. The same job also records each crop's provenance in `label_crop` (#2660),
+to be local and writable by the app's user. It also has to be on a filesystem that supports hard links (any local
+Linux filesystem does; some network and FUSE mounts don't): a snapshot crop from `POST /saveImage` is written under a
+temporary name and hard-linked into place, and where that fails every upload is a 500 with
+`Could not store the snapshot crop` in the log. The same job also records each crop's provenance in `label_crop`
+(#2660),
 and its first run after that table lands walks every crop the city has to classify it (a header read and a stat per
 file); to have that done before the next night, trigger the job from the Management page or
 `POST /adminapi/generateCrops`. The pano store they are cut *from* is read-only to that user, which is right for a
@@ -590,6 +602,12 @@ find / -name 'application-*.log' 2>/dev/null
 may require membership in that account's group; if you're locked out, ask UW CSE IT. (Absolute on-server paths,
 hostnames, and ports are omitted here for the same reason as the rest of this doc — see the note at the top.)
 
+**Request body sizes.** The app reads at most 512K of a request body unless the route says otherwise
+(`play.http.parser.maxMemoryBuffer`; the routes with their own limits are listed in `docs/architecture.md` → "Request
+flow"). The largest body a browser legitimately sends is a story with its photo, 26 MiB, so a body limit on the
+reverse proxy (`LimitRequestBody`) must stay at or above that. A `413` on `/task` in the app log is worth acting on:
+that body was larger than the route reads.
+
 **A `502` with nothing in the app log — where to look.** Successful requests aren't access-logged and a reverse-proxy
 `502` can originate at the proxy itself, so a failing page may leave **no** trace in the application log. Apache's
 `ProxyTimeout` is **60 s**: a request the app takes longer than that to answer is a `502` at the client no matter
@@ -694,7 +712,7 @@ run without it, whether or not it fails fast. The clustering script's own enviro
 
 | Variable | Purpose | Unset |
 |----------|---------|-------|
-| `RATE_LIMIT_ENABLED` | `false` turns off every rate limit that lacks its own `enabled` flag (sign-in, sign-up, password, anon sign-up, speed limit, …) | On |
+| `RATE_LIMIT_ENABLED` | `false` turns off every rate limit that lacks its own `enabled` flag (sign-in, sign-up, password, anon sign-up, speed limit, crop upload, activity log, …) | On |
 | `STREET_IMAGERY_POLL_BATCH_SIZE` | Streets the nightly imagery-age poll checks | 500 |
 | `STREET_IMAGERY_POLL_NO_IMAGERY_BATCH_SIZE` | Extra `no_imagery` streets it re-checks for regained imagery | 25 |
 | `WALK_PLANNER_PRIORITY_TOLERANCE` | How far below the top priority a neighboring street may be and still be walked next | 0.15 |

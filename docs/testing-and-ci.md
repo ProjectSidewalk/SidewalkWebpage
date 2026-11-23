@@ -107,14 +107,23 @@ helpers. Formatting and coverage come from the **sbt-scalafmt** and **sbt-scover
   payloads in regionName/tags/labelType/wayType; assert safe execution + correct results; mirror for
   `ClusterTable`/`StreetEdgeTable`. **`ValidationServiceSpec` (#4228)** — assert the previously-discarded `DBIO` side
   effect actually persists inside `.transactionally`.
-- **Functional (c):** **`ImageControllerSpec` (#4239)** — `saveImage` rejects path-traversal `label_type`/`name` and
-  requires a signed-in user; `serveCropImage` enforces `labelTypeNames` + HMAC + Referer. `PublicApiSpec` — v3
+- **Functional (c):** **`ImageControllerSpec` (#4239)** — `saveImage` rejects path-traversal `label_type`/`name`,
+  requires a signed-in user, and stores a crop for the caller's own label that has none (each refusal checked against
+  the file, the cached preview and the `label_crop` row), on labels the suite inserts and in a temporary store;
+  `RequestBodyLimitSpec` covers the body limits and that a credential is checked before a body is read,
+  `WebpageActivityLogSpec` and `WebpageActivityRateLimitSpec` what the activity log stores and how fast;
+  `serveCropImage` enforces `labelTypeNames` + HMAC + Referer. `PublicApiSpec` — v3
   bbox/date/CSV parsing + output shape. **`RouteAuthPostureSpec` (#4441)** — table-driven over `Router.documentation`:
   every declared `/adminapi/` route must refuse an anonymous request (explicit allow-list for the two that stay public),
   plus authenticated checks that pin the *required role*, which the anonymous cases cannot distinguish.
   **`WithRoleSpec` + `RoleCheckRoutesSpec` + `StaleSessionSpec` (#5841)** — every role against each check in
   `WithRole.scala`; each "own data" and signed-in-only route wired to its check with the URL's user id; and a garbage,
   tampered, or expired session cookie counting as logged out.
+  **`SignUpTransferSpec`** — `POST /signUp` converts an anonymous session's account and no other, and two racing
+  conversions leave one winner; `SignUpLostRaceSpec` pins the controller's answer to a lost race.
+  **`SameOriginFilterSpec`** — a state-changing request the browser marks as cross-origin gets a 403, while
+  same-origin, header-less, `+ nocsrf` and GET requests pass. **`PublicBaseUrlSpec`** (pure) — the address emailed
+  links are built from, and that every city in `cityparams.conf` has one for prod and test.
   **`AssetManifestServiceSpec` + `AssetManifestWiringSpec` (#4893)** — the digest map behind `util.assetPath`: md5
   extraction, the build-generated asset inventory (non-empty, sorted, sentinels present), and that `main.scala.html`
   stamps `window.assetDigests` ahead of `utilities.js`. Every failure here is invisible in a browser — assets still load
