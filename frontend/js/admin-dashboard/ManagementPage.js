@@ -32,7 +32,7 @@ export class ManagementPage {
   /**
    * @param {{userStatsUrl: string, setRoleUrl: string, setTeamUrl: string, teamStatusUrl: string,
    *          teamVisibilityUrl: string, clearCacheUrl: string, recalcStatsUrl: string, recalcPriorityUrl: string,
-   *          recalcFunnelsUrl: string, refreshOsmWaysUrl: string,
+   *          recalcFunnelsUrl: string, refreshOsmWaysUrl: string, checkImageryUrl: string,
    *          recalcValidationCountsUrl: string, generateCropsUrl: string, rebuildSidewalkPresenceUrl: string,
    *          refreshPlacesUrl: string, refreshBasemapUrl: string, recountGradientStalenessUrl: string}} urls
    * @param {string[]} assignableRoles - Role names from the backend's `Role.ADMIN_ASSIGNABLE_ROLES`.
@@ -401,6 +401,7 @@ export class ManagementPage {
     run('mgmt-recalc-priority', this.#urls.recalcPriorityUrl, 'POST', 'recalculate street priority');
     run('mgmt-recalc-funnels', this.#urls.recalcFunnelsUrl, 'POST', 'recalculate funnel stats');
     run('mgmt-refresh-osm-ways', this.#urls.refreshOsmWaysUrl, 'POST', 'refresh OSM way data');
+    run('mgmt-check-imagery', this.#urls.checkImageryUrl, 'POST', 'check imagery');
     run('mgmt-recalc-validation-counts', this.#urls.recalcValidationCountsUrl, 'POST',
       'recalculate validation counts');
     run('mgmt-generate-crops', this.#urls.generateCropsUrl, 'POST', 'generate crops',

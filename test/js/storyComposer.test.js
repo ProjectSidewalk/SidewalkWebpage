@@ -390,6 +390,20 @@ describe('publishing a new story', () => {
     expect(fetchStub).not.toHaveBeenCalled();
   });
 
+  test('a visitor with no session gets one before the story is sent, so the upload is never refused', async () => {
+    const fetchStub = routeFetch({ '/anonSignUp': {}, 'POST /userapi/stories': {} });
+    const { composer, $ } = mount();
+    document.body.insertAdjacentHTML('beforeend', '<nav id="header" data-has-session="false"></nav>');
+    await composer.open(7, 500);
+    type($('text'), 'The ramp floods.');
+    $('submit').click();
+    await flush();
+
+    expect(sentRequests(fetchStub).map((r) => `${r.method} ${r.url}`)).toEqual([
+      'GET /anonSignUp?url=%2F', 'POST /userapi/stories',
+    ]);
+  });
+
   test('sends the trimmed text anonymously, then closes and tells the host and the page', async () => {
     const fetchStub = routeFetch({ 'POST /userapi/stories': {} });
     const onSubmitted = vi.fn();

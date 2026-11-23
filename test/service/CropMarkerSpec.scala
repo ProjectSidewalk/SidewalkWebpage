@@ -72,27 +72,26 @@ class CropMarkerSpec extends AnyFunSuite with Matchers {
     )
 
   test("snapshotRefusal lets a label's creator store its first crop, under its real type") {
-    CropService.snapshotRefusal(Some(label()), "owner", "CurbRamp", cropExists = false) shouldBe None
+    CropService.snapshotRefusal(label(), "owner", "CurbRamp", cropExists = false) shouldBe None
   }
 
   test("snapshotRefusal accepts a deleted label: one deleted before the first flush still uploads") {
     val deleted = label().copy(deleted = true)
-    CropService.snapshotRefusal(Some(deleted), "owner", "CurbRamp", cropExists = false) shouldBe None
+    CropService.snapshotRefusal(deleted, "owner", "CurbRamp", cropExists = false) shouldBe None
   }
 
   test("snapshotRefusal names why every other upload is refused") {
     import SnapshotOutcome.*
-    CropService.snapshotRefusal(None, "owner", "CurbRamp", cropExists = false) shouldBe Some(LabelNotFound)
-    CropService.snapshotRefusal(Some(label()), "stranger", "CurbRamp", cropExists = false) shouldBe Some(NotOwner)
-    CropService.snapshotRefusal(Some(label()), "owner", "Obstacle", cropExists = false) shouldBe Some(WrongType)
-    CropService.snapshotRefusal(Some(label(tutorial = true)), "owner", "CurbRamp", cropExists = false) shouldBe
+    CropService.snapshotRefusal(label(), "stranger", "CurbRamp", cropExists = false) shouldBe Some(NotOwner)
+    CropService.snapshotRefusal(label(), "owner", "Obstacle", cropExists = false) shouldBe Some(WrongType)
+    CropService.snapshotRefusal(label(tutorial = true), "owner", "CurbRamp", cropExists = false) shouldBe
       Some(TutorialLabel)
-    CropService.snapshotRefusal(Some(label()), "owner", "CurbRamp", cropExists = true) shouldBe Some(AlreadyHasCrop)
+    CropService.snapshotRefusal(label(), "owner", "CurbRamp", cropExists = true) shouldBe Some(AlreadyHasCrop)
   }
 
   test("snapshotRefusal tells a stranger nothing about the label beyond that it isn't theirs") {
     // Ownership is decided before the type, the tutorial flag and the crop are looked at.
-    val refused = CropService.snapshotRefusal(Some(label(tutorial = true)), "stranger", "Obstacle", cropExists = true)
+    val refused = CropService.snapshotRefusal(label(tutorial = true), "stranger", "Obstacle", cropExists = true)
     refused shouldBe Some(SnapshotOutcome.NotOwner)
   }
 }

@@ -14,6 +14,7 @@ new ManagementPage({
   recalcPriorityUrl: '/adminapi/recalculateStreetPriority',
   recalcFunnelsUrl: '/adminapi/updateFunnelStats',
   refreshOsmWaysUrl: '/adminapi/refreshOsmWayData',
+  checkImageryUrl: '/adminapi/checkImagery',
   recalcValidationCountsUrl: '/adminapi/recalculateValidationCounts',
   generateCropsUrl: '/adminapi/generateCrops',
   rebuildSidewalkPresenceUrl: '/adminapi/rebuildSidewalkPresence',

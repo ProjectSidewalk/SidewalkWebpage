@@ -124,25 +124,18 @@ class ClusterController @Inject() (
    */
   def postClusteringResults(regionId: Int): Action[JsValue] =
     Action.async(internalKeyJson(internalApiKey, ClusteringResultsMaxBytes)) { implicit request =>
-      if (internalKeyValid(request, internalApiKey)) {
-        val submission = request.body.validate[ClusteringSubmission]
-        submission.fold(
-          errors => {
-            logger.error("Failed to parse JSON POST request for clustering results.")
-            logger.info(Json.prettyPrint(request.body))
-            Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors))))
-          },
-          submission => {
-            // Add all the new data into the db.
-            apiService
-              .submitClusteringResults(regionId, submission.clusters, submission.labels, submission.thresholds)
-              .map { sessionId => Ok(Json.obj("session" -> sessionId)) }
-          }
-        )
-      } else {
-        Future.successful(
-          Unauthorized(Json.obj("status" -> "Error", "message" -> "Invalid or missing internal API key."))
-        )
-      }
+      val submission = request.body.validate[ClusteringSubmission]
+      submission.fold(
+        errors => {
+          logger.error("Failed to parse JSON POST request for clustering results.")
+          logger.info(Json.prettyPrint(request.body))
+          Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors))))
+        },
+        submission => {
+          apiService
+            .submitClusteringResults(regionId, submission.clusters, submission.labels, submission.thresholds)
+            .map { sessionId => Ok(Json.obj("session" -> sessionId)) }
+        }
+      )
     }
 }

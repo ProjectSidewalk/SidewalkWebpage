@@ -214,9 +214,9 @@ class AdminJobTriggerSpec
    * Reading by id floor rather than by "the newest row for this job" is what keeps the assertion honest: against a
    * database that already holds runs of these jobs, the latter passes whether or not the request wrote anything.
    */
-  private def trigger(path: String, jobName: String, method: String = GET): (Int, String, BackgroundJobRun) = {
+  private def trigger(path: String, jobName: String): (Int, String, BackgroundJobRun) = {
     val idFloor  = highestRunId
-    val response = asAdmin(path, method)
+    val response = asAdmin(path, POST)
     val code     = status(response) // Blocks until the action settles, which is after the run row is closed.
     val body     = contentAsString(response)
 
@@ -239,7 +239,7 @@ class AdminJobTriggerSpec
 
   "POST /adminapi/updateUserStats" should {
     "record the recompute as a manual run of the nightly user-stats job" in {
-      val (code, body, jobRun) = trigger("/adminapi/updateUserStats", UserStatActor.Name, POST)
+      val (code, body, jobRun) = trigger("/adminapi/updateUserStats", UserStatActor.Name)
       code mustBe OK
       body must include(UsersUpdated.toString)
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -253,7 +253,7 @@ class AdminJobTriggerSpec
 
   "POST /adminapi/updateFunnelStats" should {
     "record the rebuild as a manual run of the nightly funnel-stats job" in {
-      val (code, body, jobRun) = trigger("/adminapi/updateFunnelStats", FunnelStatActor.Name, POST)
+      val (code, body, jobRun) = trigger("/adminapi/updateFunnelStats", FunnelStatActor.Name)
       code mustBe OK
       body must include(FunnelRows.toString)
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -264,7 +264,7 @@ class AdminJobTriggerSpec
 
   "POST /adminapi/recalculateStreetPriority" should {
     "record the recalculation as a manual run of the nightly street-priority job" in {
-      val (code, _, jobRun) = trigger("/adminapi/recalculateStreetPriority", RecalculateStreetPriorityActor.Name, POST)
+      val (code, _, jobRun) = trigger("/adminapi/recalculateStreetPriority", RecalculateStreetPriorityActor.Name)
       code mustBe OK
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
       jobRun.status mustBe JobRunStatus.Succeeded
@@ -274,7 +274,7 @@ class AdminJobTriggerSpec
     }
   }
 
-  "GET /adminapi/checkImagery" should {
+  "POST /adminapi/checkImagery" should {
     "record the sweep as a manual run of the nightly imagery-expiry job, with its counts" in {
       val (code, body, jobRun) = trigger("/adminapi/checkImagery", CheckImageExpiryActor.Name)
       code mustBe OK
@@ -287,7 +287,7 @@ class AdminJobTriggerSpec
 
   "POST /adminapi/rebuildSidewalkPresence" should {
     "record the rebuild as a manual run of the nightly sidewalk-presence job, with its counts" in {
-      val (code, body, jobRun) = trigger("/adminapi/rebuildSidewalkPresence", SidewalkPresenceActor.Name, POST)
+      val (code, body, jobRun) = trigger("/adminapi/rebuildSidewalkPresence", SidewalkPresenceActor.Name)
       code mustBe OK
       body must include(PresenceResult.faces.toString)
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -312,7 +312,7 @@ class AdminJobTriggerSpec
   "POST /adminapi/recountStreetGradientStaleness" should {
     "record the recount as a manual run of the nightly staleness job, with its counts" in {
       val (code, body, jobRun) =
-        trigger("/adminapi/recountStreetGradientStaleness", StreetGradientStalenessActor.Name, POST)
+        trigger("/adminapi/recountStreetGradientStaleness", StreetGradientStalenessActor.Name)
       code mustBe OK
       body must include(StalenessResult.unsampled.toString)
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -418,7 +418,7 @@ class AdminJobTriggerSpec
   "POST /adminapi/refreshOsmWayData" should {
     "record the refresh as a manual run of the nightly OSM job" in {
       osmWayAnswer = Future.successful(WaysRefreshed)
-      val (code, body, jobRun) = trigger("/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name, POST)
+      val (code, body, jobRun) = trigger("/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name)
       code mustBe OK
       body must include(WaysRefreshed.waysRefreshed.toString)
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -430,7 +430,7 @@ class AdminJobTriggerSpec
       // This job runs for tens of minutes over a shared community API and can die partway. The run row is the only
       // durable account of that, and the caller is told progress is kept -- both are easy to lose to a refactor.
       osmWayAnswer = Future.failed(RuntimeException("overpass timed out"))
-      val (code, body, jobRun) = trigger("/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name, POST)
+      val (code, body, jobRun) = trigger("/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name)
       code mustBe SERVICE_UNAVAILABLE
       body must include("trigger again to resume")
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -444,7 +444,7 @@ class AdminJobTriggerSpec
     "record the clustering as a manual run of the nightly clustering job" in {
       // The row is closed before the future the last chunk carries resolves, so consuming the body (which `trigger`
       // does) is what makes it safe to read back -- unlike the others, this response is chunked and returns first.
-      val (code, body, jobRun) = trigger("/runClustering", ClusteringActor.Name, POST)
+      val (code, body, jobRun) = trigger("/runClustering", ClusteringActor.Name)
       code mustBe OK
       body must include(ClusterResults.clusterCount.toString)
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -462,7 +462,7 @@ class AdminJobTriggerSpec
         (POST, "/adminapi/updateUserStats", UserStatActor.Name),
         (POST, "/adminapi/updateFunnelStats", FunnelStatActor.Name),
         (POST, "/adminapi/recalculateStreetPriority", RecalculateStreetPriorityActor.Name),
-        (GET, "/adminapi/checkImagery", CheckImageExpiryActor.Name),
+        (POST, "/adminapi/checkImagery", CheckImageExpiryActor.Name),
         (POST, "/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name),
         (POST, "/adminapi/refreshPlaces", PlacesRefreshActor.Name),
         (POST, "/adminapi/refreshBasemap", BasemapRefreshActor.Name),

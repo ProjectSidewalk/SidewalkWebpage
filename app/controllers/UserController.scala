@@ -421,9 +421,7 @@ class UserController @Inject() (
       .getOrElse("/") // Default redirect path if no returnUrl.
     val (returnUrlPath, returnUrlQuery) = parseURL(returnUrl)
 
-    /**
-     * Sends a caller who already has a registered account on to the page they were on, writing nothing.
-     */
+    /** Sends a caller who already has a registered account on to the page they were on, writing nothing. */
     def alreadySignedIn(): Future[play.api.mvc.Result] = {
       cc.loggingService.insert(oldUserId, ipAddress, "SignUp_Rejected_AlreadySignedIn")
       val target = safeLocalPath(returnUrl)

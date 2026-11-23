@@ -29,9 +29,7 @@ class SameOriginFilter @Inject() (config: Configuration) extends EssentialFilter
   /** This site's own address, accepted as well as the request's Host in case a proxy in front rewrites Host. */
   private val publicOrigin: Option[String] = Try(publicBaseUrl(config)).toOption
 
-  /**
-   * Answers a refused request with a plain 403, logging only the method, path and the two headers.
-   */
+  /** Answers a refused request with a plain 403, logging only the method, path and the two headers. */
   def apply(next: EssentialAction): EssentialAction = EssentialAction { request =>
     val secFetchSite = request.headers.get("Sec-Fetch-Site")
     val origin       = request.headers.get(HeaderNames.ORIGIN)
@@ -51,9 +49,7 @@ class SameOriginFilter @Inject() (config: Configuration) extends EssentialFilter
 /** The filter's pure decision, split from the wiring so `SameOriginFilterSpec` can pin it header by header. */
 object SameOriginFilter {
 
-  /**
-   * The methods that never change state. Every other method is checked, including one no route uses yet.
-   */
+  /** The methods that never change state. Every other method is checked, including one no route uses yet. */
   val SafeMethods: Set[String] = Set("GET", "HEAD", "OPTIONS")
 
   /** `Sec-Fetch-Site` values for a request this origin's own page, or the user directly, started. */

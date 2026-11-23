@@ -385,7 +385,9 @@ export class StoryComposer {
    * @param {string} [method='POST'] - 'PUT' for in-place story edits.
    * @returns {Promise<Response>}
    */
-  #postForm(url, formData, method = 'POST') {
+  async #postForm(url, formData, method = 'POST') {
+    // The server refuses a photo upload without a session before reading it, which can reach us as a network error.
+    if (util.hasSession() === false) await util.mintAnonSession();
     return util.lazyIdentityFetch(url, { method, body: formData });
   }
 

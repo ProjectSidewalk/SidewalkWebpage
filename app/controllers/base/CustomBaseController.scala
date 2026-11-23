@@ -53,6 +53,7 @@ abstract class CustomBaseController(cc: CustomControllerComponents)
    */
   protected def noStore(result: Result): Result = result.withHeaders(CACHE_CONTROL -> "no-store")
 
+  /** [[service.CustomSecurityService.signedInFirst]], for a route's body parser. */
   protected def signedInFirst[B](parser: BodyParser[B]): BodyParser[B] = cc.securityService.signedInFirst(parser)
 
   /**

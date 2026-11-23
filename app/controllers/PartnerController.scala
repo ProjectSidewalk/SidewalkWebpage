@@ -67,9 +67,8 @@ class PartnerController @Inject() (
    */
   def updatePartner(partnerId: Int) =
     cc.securityService.SecuredAction(WithAdmin(), signedInFirst(parse.anyContent(Some(bodyCap)))) { implicit request =>
-      // Parsed as `anyContent` rather than multipart: the body parser runs before the auth guard, and a typed
-      // multipart parser answers a non-multipart body with a 400 — so an anonymous caller would get a parser error
-      // where every other `/adminapi/` write gives a 401 (RouteAuthPostureSpec).
+      // Parsed as `anyContent` rather than multipart: the body parser runs before the role check, and a typed
+      // multipart parser answers a non-multipart body with a 400, where a signed-in non-admin should get a 403.
       request.body.asMultipartFormData match {
         case None       => Future.successful(BadRequest(Json.obj("success" -> false, "error" -> "Expected a form")))
         case Some(body) =>

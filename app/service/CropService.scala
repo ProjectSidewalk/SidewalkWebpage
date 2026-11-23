@@ -115,10 +115,9 @@ object CropService {
     (ExploreFrameCropWidth, math.max(1, math.round(ExploreFrameCropWidth.toDouble * canvasHeight / canvasWidth).toInt))
 
   /**
-   * The shapes a browser snapshot may have, as width:height: a phone-tall portrait window through an ultrawide one.
-   * The stored size follows the upload's aspect ratio, so `POST /saveImage` refuses an upload outside this band, or
-   * over [[SnapshotMaxSourcePixels]], on its declared size before decoding it: a 1x300 file of a hundred bytes would
-   * otherwise become a 1440x432,000 raster.
+   * The shapes a browser snapshot may have, as width:height, from a phone-tall window to an ultrawide one.
+   * `POST /saveImage` refuses an upload outside this band, or over [[SnapshotMaxSourcePixels]], before decoding it:
+   * a tiny 1x300 file would otherwise be stretched into a 1440x432,000 image.
    */
   val SnapshotAspectRange: (Double, Double) = (0.5, 4.0)
 
@@ -152,22 +151,19 @@ object CropService {
   /**
    * Why a snapshot may not be stored for this label, before anything is decoded; `None` when it may.
    *
-   * A deleted label is accepted on purpose: one placed and deleted before the first flush is still inserted and its
-   * upload still fires.
+   * A deleted label is accepted: one placed and deleted before the first save still sends its crop.
    */
   def snapshotRefusal(
-      label: Option[Label],
+      label: Label,
       userId: String,
       declaredType: String,
       cropExists: Boolean
-  ): Option[SnapshotOutcome] = label match {
-    case None                                        => Some(SnapshotOutcome.LabelNotFound)
-    case Some(l) if l.userId != userId               => Some(SnapshotOutcome.NotOwner)
-    case Some(l) if l.labelType.name != declaredType => Some(SnapshotOutcome.WrongType)
-    case Some(l) if l.tutorial                       => Some(SnapshotOutcome.TutorialLabel)
-    case Some(_) if cropExists                       => Some(SnapshotOutcome.AlreadyHasCrop)
-    case Some(_)                                     => None
-  }
+  ): Option[SnapshotOutcome] =
+    if (label.userId != userId) Some(SnapshotOutcome.NotOwner)
+    else if (label.labelType.name != declaredType) Some(SnapshotOutcome.WrongType)
+    else if (label.tutorial) Some(SnapshotOutcome.TutorialLabel)
+    else if (cropExists) Some(SnapshotOutcome.AlreadyHasCrop)
+    else None
 
   /**
    * An Explore-frame crop is uploaded in the labeler's session, so a crop written later than this was cut by the job.
@@ -385,7 +381,7 @@ class CropServiceImpl @Inject() (
           case None        => Future.successful(SnapshotOutcome.LabelNotFound)
           case Some(label) =>
             val cropExists = panoDataService.cropExists(labelId, label.labelType)
-            snapshotRefusal(Some(label), userId, declaredType, cropExists) match {
+            snapshotRefusal(label, userId, declaredType, cropExists) match {
               case Some(refusal) => Future.successful(refusal)
               case None          => writeAndRecord(labelId, label.labelType, base64Image)
             }
@@ -408,13 +404,11 @@ class CropServiceImpl @Inject() (
   }
 
   /**
-   * Decodes an upload and stores it [[ExploreFrameCropWidth]] wide, keeping its aspect ratio.
+   * Decodes an upload and stores it [[ExploreFrameCropWidth]] wide, keeping its aspect ratio: squashing an
+   * immersive-mode frame to 3:2 would move the labeled spot on every card (#5085).
    *
-   * The height follows the upload's aspect ratio: squashing an immersive-mode frame to 3:2 would move the labeled
-   * spot on every card (#5085).
-   *
-   * The PNG is written under a temporary name and hard-linked to the real one, so the crop appears whole or not at
-   * all and never replaces an existing one (#5229). The crop store therefore needs a filesystem with hard links.
+   * The PNG is written under a temporary name and hard-linked to the real one, so a crop appears whole or not at all
+   * and never replaces an existing one (#5229). The crop store therefore needs hard links.
    */
   private def writeSnapshot(labelId: Int, labelType: LabelType, base64Image: String): SnapshotOutcome = {
     val target = panoDataService.cropFile(labelId, labelType.name).toPath
@@ -434,7 +428,7 @@ class CropServiceImpl @Inject() (
                 SnapshotOutcome.Rejected("The upload could not be decoded as an image.")
               case Right(source) =>
                 val (w, h) = exploreSnapshotSize(source.getWidth, source.getHeight)
-                // The usual snapshot is already 1440 wide; rescaling it would only cost a second raster.
+                // The usual snapshot is already 1440 wide; rescaling it would only make a second copy in memory.
                 val sized = if (source.getWidth == w && source.getHeight == h) source else resize(source, w, h)
                 if (linkIntoPlace(target, ImageUtils.writePngBytes(sized), labelId)) SnapshotOutcome.Stored(w, h)
                 else SnapshotOutcome.AlreadyHasCrop
@@ -465,10 +459,11 @@ class CropServiceImpl @Inject() (
     }
   }
 
-  /** Scales to exactly `newWidth` x `newHeight`, keeping the source's pixel format. */
+  /** Scales to exactly `newWidth` x `newHeight`, keeping the source's pixel format when Java can create it. */
   private def resize(img: BufferedImage, newWidth: Int, newHeight: Int): BufferedImage = {
     val scaled = img.getScaledInstance(newWidth, newHeight, Image.SCALE_SMOOTH)
-    val out    = BufferedImage(newWidth, newHeight, img.getType)
+    val format = if (img.getType == BufferedImage.TYPE_CUSTOM) BufferedImage.TYPE_INT_RGB else img.getType
+    val out    = BufferedImage(newWidth, newHeight, format)
     val g2d    = out.createGraphics()
     try { val _ = g2d.drawImage(scaled, 0, 0, null) }
     finally g2d.dispose()

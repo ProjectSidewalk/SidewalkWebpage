@@ -130,7 +130,7 @@ PUT     /adminapi/setTaskFlagsBeforeDate                controllers.AdminControl
 PUT     /adminapi/setTaskFlag                           controllers.AdminController.setTaskFlag()
 PUT     /adminapi/updateTeamStatus/:teamId              controllers.AdminController.updateTeamStatus(teamId: Int)
 PUT     /adminapi/updateTeamVisibility/:teamId          controllers.AdminController.updateTeamVisibility(teamId: Int)
-GET     /adminapi/checkImagery                          controllers.AdminController.checkImagery()
+POST    /adminapi/checkImagery                          controllers.AdminController.checkImagery()
 POST    /adminapi/generateCrops                         controllers.AdminController.generateCrops
 POST    /adminapi/rebuildSidewalkPresence               controllers.AdminController.rebuildSidewalkPresence
 POST    /adminapi/refreshPlaces                         controllers.AdminController.refreshPlaces

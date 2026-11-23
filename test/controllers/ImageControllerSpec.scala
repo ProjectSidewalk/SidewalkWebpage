@@ -14,7 +14,9 @@ import play.api.test.Helpers.*
 import service.{CropService, ImageSigningService}
 import util.SidewalkSpec
 
-import java.awt.image.BufferedImage
+import java.awt.Transparency
+import java.awt.color.ColorSpace
+import java.awt.image.{BufferedImage, ComponentColorModel, DataBuffer}
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File}
 import java.nio.file.Files
 import java.util.Base64
@@ -382,6 +384,22 @@ class ImageControllerSpec extends SidewalkSpec with CropUploadFixtures with Guic
       status(postCrop(session, label.labelId, label.labelType, b64 = pngDataUrl(1440, 960))) mustBe OK
       val stored = ImageIO.read(label.cropFile)
       (stored.getWidth, stored.getHeight) mustBe ((1440, 960))
+    }
+
+    "store a 16-bit PNG, a pixel format Java can read but not create" in {
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+      val model                = ComponentColorModel(
+        ColorSpace.getInstance(ColorSpace.CS_sRGB), false, false, Transparency.OPAQUE, DataBuffer.TYPE_USHORT
+      )
+      val out = ByteArrayOutputStream()
+      val _   =
+        ImageIO.write(BufferedImage(model, model.createCompatibleWritableRaster(160, 90), false, null), "png", out)
+      val b64 = s"data:image/png;base64,${Base64.getEncoder.encodeToString(out.toByteArray)}"
+      ImageIO.read(ByteArrayInputStream(out.toByteArray)).getType mustBe BufferedImage.TYPE_CUSTOM
+
+      status(postCrop(session, label.labelId, label.labelType, b64 = b64)) mustBe OK
+      ImageIO.read(label.cropFile).getWidth mustBe 1440
     }
 
     "refuse an upload that is not the shape of a labeling frame, before decoding it" in {

@@ -390,9 +390,8 @@ reaps the watcher. To tear a session down out-of-band, run `make qa-worktree-sto
 also drop the `node_modules` symlink). It behaves the same on macOS, Linux, and WSL because the work runs inside the
 web container.
 
-Emailed links (password reset, unsubscribe) are built from `public-base-url`, which `conf/application.local.conf`
-sets to `http://localhost:9000`. An app on another port still sends links to `:9000`; edit the port in the link, or
-pass `-Dpublic-base-url=http://localhost:<port>`.
+Emailed links (password reset, unsubscribe) use `public-base-url`, set to `http://localhost:9000` in
+`conf/application.local.conf`; for an app on another port, edit the port in the link.
 
 Both targets run the **worktree's own** copy of `tools/dev/qa-worktree.sh` when it has one (falling back to the main
 checkout's), so the branch being QA'd supplies its own tooling. `make` itself still reads the **main checkout's**

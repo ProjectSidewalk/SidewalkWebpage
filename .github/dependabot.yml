@@ -28,8 +28,7 @@ updates:
           - "maplibre-gl"
           - "pmtiles"
           - "proj4"
-      # A group covers version updates only unless it says so; without this one, the same packages' security updates
-      # would arrive ungrouped.
+      # A group covers version updates only unless it says so, so this one groups the same packages' security updates.
       npm-imagery-security:
         applies-to: security-updates
         patterns:
@@ -48,14 +47,13 @@ updates:
         patterns: ["*"]
         update-types: ["major"]
     ignore:
-      # Everything that supplies `error`-severity rules to a blocking `frontend` step, plus the jsdom suite: a
-      # *major* here turns the build red rather than merely nagging, so Dependabot doesn't propose them. That
-      # includes the rule *providers*, not just the runners — @stylistic/eslint-plugin
-      # alone contributes ~50 of the ESLint gate's rules via configs.customize(). `@eslint/js` is version-locked to
-      # eslint's major and has to move in the same PR it does: bumped alone it yields an unresolvable tree (#5106
-      # took it to 10 against eslint ^9; npm install died with ERESOLVE and nothing installed at all, surfacing
-      # downstream as `jest: not found`). `@eslint/json` is *not* so locked — its 2.x supports eslint 9 and 10 —
-      # and is here only because it gates 63 locale files.
+      # Everything that supplies `error`-severity rules to a blocking `frontend` step, plus the jsdom suite: a *major*
+      # here turns the build red rather than merely nagging, so Dependabot doesn't propose them. That includes the rule
+      # *providers*, not just the runners — @stylistic/eslint-plugin alone contributes ~50 of the ESLint gate's rules
+      # via configs.customize(). `@eslint/js` is version-locked to eslint's major and has to move in the same PR it
+      # does: bumped alone it yields an unresolvable tree (#5106 took it to 10 against eslint ^9; npm install died with
+      # ERESOLVE and nothing installed at all, surfacing downstream as `jest: not found`). `@eslint/json` is *not* so
+      # locked — its 2.x supports eslint 9 and 10 — and is here only because it gates 63 locale files.
       - dependency-name: "eslint"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@eslint/js"

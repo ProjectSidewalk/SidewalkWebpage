@@ -429,18 +429,16 @@ every deployed stage *and* a staged binary run by hand (export the four variable
 same env file as the media paths, so the incomplete-env-file mistake behind #4925 would disarm the guard exactly when
 it is needed. Dev and test runs (`sbt run`, the test suites) skip the check.
 
-`SIDEWALK_IMAGES_DIR` is the one the app writes on its own schedule — the nightly crop job cuts the crops — so it has
-to be local and writable by the app's user. It also has to be on a filesystem that supports hard links (any local
-Linux filesystem does; some network and FUSE mounts don't): a snapshot crop from `POST /saveImage` is written under a
-temporary name and hard-linked into place, and where that fails every upload is a 500 with
+`SIDEWALK_IMAGES_DIR` is the one the app writes on its own schedule — the nightly crop job cuts the crops — so it has to
+be local and writable by the app's user. It also needs a filesystem with hard links (any local Linux one has them; some
+network mounts don't), which `POST /saveImage` uses to put a crop in place; without them every upload is a 500 with
 `Could not store the snapshot crop` in the log. The same job also records each crop's provenance in `label_crop`
-(#2660),
-and its first run after that table lands walks every crop the city has to classify it (a header read and a stat per
-file); to have that done before the next night, trigger the job from the Management page or
-`POST /adminapi/generateCrops`. The pano store they are cut *from* is read-only to that user, which is right for a
-store nothing in the app writes. The downscaled display copies of panos too wide for a WebGL texture are cut on
-demand into `SIDEWALK_IMAGES_DIR` instead, under `pano-display/` beside the crops (#5256), so the pano store holds
-nothing derived and anything copying it can take the directory whole.
+(#2660), and its first run after that table lands walks every crop the city has to classify it (a header read and a stat
+per file); to have that done before the next night, trigger the job from the Management page or `POST
+/adminapi/generateCrops`. The pano store they are cut *from* is read-only to that user, which is right for a store
+nothing in the app writes. The downscaled display copies of panos too wide for a WebGL texture are cut on demand into
+`SIDEWALK_IMAGES_DIR` instead, under `pano-display/` beside the crops (#5256), so the pano store holds nothing derived
+and anything copying it can take the directory whole.
 
 The minimap basemap job writes there too (#5716): tile archives in each city's `basemap/` folder, and one shared
 `pmtiles` tool in `tools/` (or the city's own folder if `tools/` isn't writable). Both are rebuilt if deleted. The job
@@ -602,11 +600,10 @@ find / -name 'application-*.log' 2>/dev/null
 may require membership in that account's group; if you're locked out, ask UW CSE IT. (Absolute on-server paths,
 hostnames, and ports are omitted here for the same reason as the rest of this doc — see the note at the top.)
 
-**Request body sizes.** The app reads at most 512K of a request body unless the route says otherwise
-(`play.http.parser.maxMemoryBuffer`; the routes with their own limits are listed in `docs/architecture.md` → "Request
-flow"). The largest body a browser legitimately sends is a story with its photo, 26 MiB, so a body limit on the
-reverse proxy (`LimitRequestBody`) must stay at or above that. A `413` on `/task` in the app log is worth acting on:
-that body was larger than the route reads.
+**Request body sizes.** The app reads at most 512K of a request body unless the route sets its own limit (listed in
+`docs/architecture.md` → "Request flow"). The largest body a browser sends is a story with its photo, 26 MiB, so a body
+limit on the reverse proxy (`LimitRequestBody`) must stay at or above that. A `413` on `/task` in the app log means a
+labeler's work was too large to save, so act on it.
 
 **A `502` with nothing in the app log — where to look.** Successful requests aren't access-logged and a reverse-proxy
 `502` can originate at the proxy itself, so a failing page may leave **no** trace in the application log. Apache's
