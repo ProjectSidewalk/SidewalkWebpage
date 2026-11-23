@@ -32,7 +32,7 @@ class AiController @Inject() (
   private val geminiApiKey: Option[String] = config.getOptional[String]("gemini-api-key")
   private def internalApiKey: String       = config.getOptional[String]("internal-api-key").getOrElse("")
 
-  /** Body cap for `POST /ai/submitLabelsOnPano`: one pano's labels plus its metadata blob (64 KB at most). */
+  /** Largest `POST /ai/submitLabelsOnPano` body the server reads: 2 MB. One request carries one pano's labels. */
   private val AiSubmissionMaxBytes: Long = 2L << 20
 
   private val geminiApiUrl: Option[String] = geminiApiKey.map { key =>
@@ -50,7 +50,6 @@ class AiController @Inject() (
   def submitAiLabel = Action.async(internalKeyJson(internalApiKey, AiSubmissionMaxBytes)) { implicit request =>
     // Server-to-server write: authenticate the trusted caller (the auto-labeler) with the internal API key before
     // persisting anything. Without this, anyone could POST labels into the dataset (the city check below is not auth).
-    // The parser already refused a request without the key; this keeps the rule beside the write.
     if (!internalKeyValid(request, internalApiKey)) {
       Future.successful(
         Unauthorized(Json.obj("status" -> "Error", "message" -> "Invalid or missing internal API key."))

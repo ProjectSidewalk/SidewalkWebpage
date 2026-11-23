@@ -122,15 +122,10 @@ object CropService {
    */
   val SnapshotAspectRange: (Double, Double) = (0.5, 4.0)
 
-  /**
-   * The tallest real snapshot is 1440x2880, 4.15 megapixels (`Canvas.CROP_MAX_WIDTH`, the aspect floor above); little
-   * headroom over that, since each decode holds the whole raster in memory.
-   */
+  /** About 6 megapixels. The tallest real snapshot is 1440x2880, and each decode holds the whole image in memory. */
   val SnapshotMaxSourcePixels: Long = 6000000L
 
-  /**
-   * The formats a browser canvas produces. ImageIO would otherwise also decode TIFF, BMP, GIF and WBMP.
-   */
+  /** The formats a browser canvas produces. ImageIO would otherwise also decode TIFF, BMP, GIF and WBMP. */
   val SnapshotFormats: Set[String] = Set("jpeg", "png")
 
   /** Whether an upload of this declared size is worth decoding as a snapshot of a labeling frame. */
@@ -141,48 +136,24 @@ object CropService {
     width.toLong * height <= SnapshotMaxSourcePixels
   }
 
-  /**
-   * How `POST /saveImage` ended. Everything but [[SnapshotOutcome.Stored]] left the crop store, the cached share
-   * preview and `label_crop` exactly as they were.
-   */
+  /** How `POST /saveImage` ended. Only `Stored` changes anything on disk or in the database. */
   enum SnapshotOutcome {
-
-    /** Written at this size. */
     case Stored(width: Int, height: Int)
-
-    /** The city doesn't keep crops (`config.make_crops`), so its Explore never uploads one. */
-    case CropsDisabled
-
-    /** No label has the id the upload names. */
     case LabelNotFound
-
-    /** The label is someone else's. */
     case NotOwner
-
-    /** The declared label type isn't the label's. */
-    case WrongType
-
-    /** The label was placed in the tutorial, whose labels have no crops. */
-    case TutorialLabel
-
-    /** The label already has a crop, the labeler's or the job's; a crop is written once. */
-    case AlreadyHasCrop
-
-    /** The upload isn't a picture of a labeling frame; `reason` is safe to send back. */
-    case Rejected(reason: String)
-
-    /** The write failed; the cause is in the server log. */
-    case Failed
+    case CropsDisabled            // The city doesn't keep crops (`config.make_crops`).
+    case WrongType                // The declared label type isn't the label's.
+    case TutorialLabel            // Tutorial labels have no crops.
+    case AlreadyHasCrop           // The labeler's or the job's; a crop is written once.
+    case Rejected(reason: String) // Not a picture of a labeling frame; `reason` is safe to send back.
+    case Failed                   // The write failed; the cause is in the server log.
   }
 
   /**
    * Why a snapshot may not be stored for this label, before anything is decoded; `None` when it may.
    *
-   * Only the label's creator, only its real type, and only while it has no crop: every card and share preview shows
-   * what the crop store holds. A deleted label is accepted on purpose: one placed and deleted before the first flush
-   * is still inserted and its upload still fires.
-   *
-   * @param cropExists Whether a crop file is already stored for the label under its real type.
+   * A deleted label is accepted on purpose: one placed and deleted before the first flush is still inserted and its
+   * upload still fires.
    */
   def snapshotRefusal(
       label: Option[Label],
@@ -309,11 +280,9 @@ trait CropService {
   def isRunning: Boolean
 
   /**
-   * Stores the browser's snapshot of the Explore canvas as a label's crop (`POST /saveImage`), if
-   * [[CropService.snapshotRefusal]] allows. Create-only: two uploads for one label store exactly one.
+   * Stores the browser's snapshot of the Explore canvas as a label's crop, if [[CropService.snapshotRefusal]] allows.
    *
-   * @param declaredType The label type the upload names, which has to be the label's own.
-   * @param base64Image  The image, base64 without the `data:` prefix.
+   * @param base64Image The image, base64 without the `data:` prefix.
    * @return What happened; never a failed future for anything the upload itself can cause.
    */
   def storeExploreSnapshot(
@@ -428,8 +397,7 @@ class CropServiceImpl @Inject() (
   private def writeAndRecord(labelId: Int, labelType: LabelType, base64Image: String): Future[SnapshotOutcome] = {
     Future(writeSnapshot(labelId, labelType, base64Image))(using cpuEc).flatMap {
       case stored @ SnapshotOutcome.Stored(width, height) =>
-        // The label's social-preview image may have been built and cached before this crop existed, from a Street
-        // View still or the branded placeholder. That cache never expires, so drop it here (#4726).
+        // The share preview may have been cached before this crop existed, and that cache never expires (#4726).
         shareImageCache.invalidate(labelId)
         // Best effort: the crop is on disk either way, and the reconcile pass records any row this misses.
         recordExploreFrameCrop(labelId, width, height)
@@ -442,12 +410,11 @@ class CropServiceImpl @Inject() (
   /**
    * Decodes an upload and stores it [[ExploreFrameCropWidth]] wide, keeping its aspect ratio.
    *
-   * The width is normalized; the height is not, because the marker every card draws is a fraction of the crop and
-   * squashing an immersive-mode frame to 3:2 would move the labeled spot (#5085).
+   * The height follows the upload's aspect ratio: squashing an immersive-mode frame to 3:2 would move the labeled
+   * spot on every card (#5085).
    *
-   * The file appears complete or not at all, and only if the label has none, since the job skips a label that has a
-   * crop (#5229): the PNG is written under a temporary name and hard-linked to the real one, which fails if the name
-   * is taken (a rename would replace). So the crop store needs a filesystem with hard links.
+   * The PNG is written under a temporary name and hard-linked to the real one, so the crop appears whole or not at
+   * all and never replaces an existing one (#5229). The crop store therefore needs a filesystem with hard links.
    */
   private def writeSnapshot(labelId: Int, labelType: LabelType, base64Image: String): SnapshotOutcome = {
     val target = panoDataService.cropFile(labelId, labelType.name).toPath
@@ -481,15 +448,11 @@ class CropServiceImpl @Inject() (
     }
   }
 
-  /**
-   * Publishes `png` at `target` only if nothing is there, all of it or none of it.
-   *
-   * @return False when `target` already exists; it is left untouched.
-   */
+  /** Writes `png` to `target` only if nothing is there. @return False when `target` already exists. */
   private def linkIntoPlace(target: java.nio.file.Path, png: Array[Byte], labelId: Int): Boolean = {
     val dir = target.getParent
     val _   = Files.createDirectories(dir)
-    // Not Files.createTempFile: it creates the file owner-only, and the crop keeps the mode it was linked with.
+    // Not Files.createTempFile: that makes the file owner-only, and the crop would keep those permissions.
     val temp = dir.resolve(s".crop_$labelId.${UUID.randomUUID()}.tmp")
     try {
       val _ = Files.write(temp, png, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)

@@ -337,14 +337,11 @@ class ExploreController @Inject() (
     }
   }
 
-  /** Body cap for `POST /task`; [[post]] says why it is this generous. */
+  /** Largest `POST /task` body the server reads: 8 MB. A normal one is under 150 KB, but a stalled one piles up. */
   private val TaskMaxBytes: Long = 8L << 20
 
   /**
    * Parse the submitted data and insert them into tables.
-   *
-   * The body limit is far above a normal flush (30 to 150 KB) on purpose: while one `/task` POST is stalled the
-   * mousemove log piles up into the next, and a 413 reloads the page after the client has dropped the batch's labels.
    */
   def post = cc.securityService.SecuredAction(
     signedInFirst(parse.json(maxLength = TaskMaxBytes))

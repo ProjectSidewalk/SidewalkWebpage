@@ -30,7 +30,7 @@ class ImageController @Inject() (
 
   private val logger = Logger(this.getClass)
 
-  /** The response for each way an upload can end; no body here names a path or an exception. */
+  /** The response for each way an upload can end. None names a file path or an exception. */
   private def snapshotResult(outcome: SnapshotOutcome, labelId: Int): Result = outcome match {
     case SnapshotOutcome.Stored(_, _)     => Ok("Got: crop_" + labelId)
     case SnapshotOutcome.Rejected(reason) => BadRequest(reason)
@@ -217,9 +217,7 @@ class ImageController @Inject() (
    * Stores the browser's snapshot of the Explore canvas as a label's crop, but only for the caller's own, existing,
    * non-tutorial label of the declared type that has no crop yet (`CropService.storeExploreSnapshot`).
    *
-   * @return 200 once stored; 400 for a bad body or image; 403 for someone else's label or a city without crops; 404
-   *         for an unknown label; 409 when the label already has a crop; 413 or 429 over a limit; 500 on a failed
-   *         write.
+   * @return 200 once stored, else the refusal's status ([[snapshotResult]]); 413 or 429 over a limit.
    */
   def saveImage = cc.securityService.SecuredAction(
     signedInFirst(parse.json(maxLength = SaveImageMaxBytes))
@@ -261,9 +259,6 @@ class ImageController @Inject() (
 
 object ImageController {
 
-  /**
-   * The largest `POST /saveImage` body read. The biggest real one is a 1440x2880 JPEG at quality 1, about 4.2 MiB
-   * as base64 (`Canvas.CROP_MAX_WIDTH`, `CropService.SnapshotAspectRange`).
-   */
+  /** Largest `POST /saveImage` body the server reads: 8 MB. The biggest real crop is about 4 MB. */
   val SaveImageMaxBytes: Long = 8L << 20
 }

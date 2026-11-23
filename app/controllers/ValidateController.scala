@@ -536,9 +536,7 @@ class ValidateController @Inject() (
       )
   }
 
-  /**
-   * Body cap for `POST /validationTask`. A real one is under 100 KB: Validate flushes its log every 200 actions.
-   */
+  /** Largest `POST /validationTask` body the server reads: 1 MB. A normal one is under 100 KB. */
   private val ValidationTaskMaxBytes: Long = 1L << 20
 
   /**

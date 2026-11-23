@@ -34,6 +34,7 @@ class ClusterController @Inject() (
 
   private def internalApiKey: String = config.getOptional[String]("internal-api-key").getOrElse("")
 
+  /** Largest `POST /clusteringResults` body the server reads: 100 MB. A region's results can be large. */
   private val ClusteringResultsMaxBytes: Long = 100L << 20
 
   /**
@@ -117,8 +118,7 @@ class ClusterController @Inject() (
   /**
    * Takes in results of clustering, and adds the data in bulk to the relevant tables.
    *
-   * Authenticated with the internal API key (`Authorization: Bearer`), checked before the body is read
-   * (`internalKeyJson`): a region's results can be large, so only the clustering script may send 100 MB.
+   * Authenticated with the internal API key sent as an `Authorization: Bearer` header.
    *
    * @param regionId The region whose labels were clustered.
    */

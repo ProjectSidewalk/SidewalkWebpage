@@ -73,11 +73,7 @@ class UserRoleTable @Inject() (protected val dbConfigProvider: DatabaseConfigPro
     userRoles.filter(_.userId === userId).map(_.role).update(newRole)
   }
 
-  /**
-   * Changes a user's role only if it is still `from`, in one statement, so two requests racing to convert the same
-   * account can't both succeed.
-   * @return The number of rows changed: 0 if the user's role is not `from`.
-   */
+  /** Changes a role only if it is still `from`, so two racing sign-ups can't both convert one account. */
   def updateRoleIf(userId: String, from: Role, to: Role): DBIO[Int] = {
     userRoles.filter(r => r.userId === userId && r.role === from).map(_.role).update(to)
   }

@@ -23,25 +23,16 @@ object ImageUtils {
 
   /** Why [[decodeAccepted]] would not decode an upload. */
   enum DecodeRefusal {
-
-    /** No reader claims the bytes, or the format isn't one the caller accepts. */
-    case NotAccepted
-
-    /** An accepted format, but the caller turned down the size its header declares. */
-    case BadSize(width: Int, height: Int)
-
-    /** An accepted format whose header or pixel data the reader could not make sense of (truncated, say). */
-    case Undecodable(reason: String)
+    case NotAccepted                      // No reader claims the bytes, or the format isn't an accepted one.
+    case BadSize(width: Int, height: Int) // The size its header declares was turned down.
+    case Undecodable(reason: String)      // The reader couldn't make sense of it (truncated, say).
   }
 
   /**
-   * Decodes an uploaded image held in memory, if its format is accepted and its declared size is acceptable. The
-   * size is read from the header before any pixel is decoded, by the same reader that then decodes.
+   * Decodes an uploaded image held in memory, checking its format and its declared size before decoding a pixel.
    *
-   * @param bytes       The encoded image.
    * @param accepted    Lowercase ImageIO format names to allow (e.g. Set("jpeg", "png")).
    * @param acceptsSize Whether a declared (width, height) may be decoded.
-   * @return            The decoded image, or why it wasn't decoded.
    */
   def decodeAccepted(
       bytes: Array[Byte],
@@ -61,7 +52,7 @@ object ImageUtils {
               else Right(reader.read(0))
             }
           } catch {
-            // Whatever a reader throws on bad input is the sender's doing, unchecked exceptions included.
+            // Readers throw unchecked exceptions on some corrupt files; that is still the sender's doing.
             case NonFatal(e) => Left(DecodeRefusal.Undecodable(e.getClass.getSimpleName))
           } finally reader.dispose()
       }

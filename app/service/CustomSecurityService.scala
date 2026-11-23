@@ -23,12 +23,8 @@ class CustomSecurityService @Inject() (
 )(using ec: ExecutionContext, mat: Materializer) {
 
   /**
-   * Makes a body parser read nothing until the request shows a valid sign-in cookie.
-   *
-   * Play reads a body before the action checks who sent it, so without this anyone could make the server take in a
-   * route's largest upload. `SecuredAction` still does the real check afterwards.
-   *
-   * @return A parser that answers a signed-out request as `SecuredAction` would, without reading the body.
+   * Makes a body parser read nothing until the request shows a valid sign-in cookie. Play reads a body before the
+   * action checks who sent it, so without this anyone could make the server take in a large upload.
    */
   def signedInFirst[B](parser: BodyParser[B]): BodyParser[B] = BodyParser { request =>
     val signedIn = silhouette.env.authenticatorService

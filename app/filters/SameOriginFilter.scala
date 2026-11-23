@@ -15,12 +15,9 @@ import scala.util.Try
 /**
  * Refuses a state-changing request that the browser says another origin started.
  *
- * Backs up Play's CSRF token: the browser labels every request with `Sec-Fetch-Site` (older ones send `Origin`),
- * and page script can set neither.
- *
- * A request with neither header passes: it comes from a script, the auto-labeler or curl, which hold no user's
- * session. Routes marked `+ nocsrf` are skipped, as Play's CSRF filter skips them. Listed ahead of Play's own
- * filters so a refusal costs no body parsing.
+ * Backs up Play's CSRF token: the browser labels each request with `Sec-Fetch-Site` (older ones send `Origin`), and
+ * page script can set neither. A request with neither header passes, since it comes from a script or curl, which
+ * hold no user's session. Routes marked `+ nocsrf` are skipped, as Play's CSRF filter skips them.
  */
 @Singleton
 class SameOriginFilter @Inject() (config: Configuration) extends EssentialFilter {
@@ -33,15 +30,14 @@ class SameOriginFilter @Inject() (config: Configuration) extends EssentialFilter
   private val publicOrigin: Option[String] = Try(publicBaseUrl(config)).toOption
 
   /**
-   * Answers a refused request itself with a plain 403. Not through the app's error handler, which logs the full URI
-   * and the session's user; this logs only the method, path and the two headers.
+   * Answers a refused request with a plain 403, logging only the method, path and the two headers.
    */
   def apply(next: EssentialAction): EssentialAction = EssentialAction { request =>
     val secFetchSite = request.headers.get("Sec-Fetch-Site")
     val origin       = request.headers.get(HeaderNames.ORIGIN)
     val checked      = !SafeMethods.contains(request.method) && !exemptModifiers.exists(request.hasRouteModifier)
     if (checked && refuses(secFetchSite, origin, request.host, request.secure, publicOrigin)) {
-      // Headers are capped because the caller picks them.
+      // Header values are cut short in the log because the caller picks them.
       logger.warn(
         s"Refused cross-origin ${request.method.take(20)} ${request.path} " +
           s"(Sec-Fetch-Site=${secFetchSite.map(_.take(40)).getOrElse("<none>")}, " +
@@ -66,8 +62,8 @@ object SameOriginFilter {
   /**
    * Whether the browser's own headers say a different origin started the request.
    *
-   * `Sec-Fetch-Site` decides whenever it is present, and `same-site` is refused along with `cross-site`: another
-   * host under the same registrable domain is still another origin. `Origin` is consulted only when it is absent.
+   * `Sec-Fetch-Site` decides when present, and `same-site` is refused too: another host under the same domain is
+   * still another origin. `Origin` is consulted only when it is absent.
    *
    * @param host         The request's Host header, as `host` or `host:port`.
    * @param secure       Whether the request is known to have arrived over HTTPS.
@@ -90,12 +86,8 @@ object SameOriginFilter {
   /**
    * Whether an `Origin` value names the scheme, host and port the request was addressed to.
    *
-   * Host carries no scheme, so a side with no port is taken to mean the default port of the origin's scheme. An
-   * origin that doesn't parse to a host, such as the literal `null` a sandboxed page sends, matches nothing.
-   *
-   * The scheme is compared one way only. An `http` origin never matches a request known to be HTTPS. A request
-   * that looks like plain HTTP may still be an HTTPS one whose TLS ended at a proxy that didn't say so, so an
-   * `https` origin is allowed to match it.
+   * A side with no port means the scheme's default port. An `http` origin never matches a request known to be HTTPS,
+   * but an `https` origin may match one that looks like HTTP, since a proxy may have ended the TLS.
    *
    * @param origin The request's `Origin` header.
    * @param host   The request's Host header, as `host` or `host:port`.

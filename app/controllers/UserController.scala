@@ -207,9 +207,7 @@ class UserController @Inject() (
   /**
    * Saves a page's activity string to `webpage_activity`. Works without a session too, logging no user (#4643).
    *
-   * Anyone can call this, so it is bounded: the body, the string's length, and rows per caller (per user, else IP).
-   *
-   * @return 200 with `{}`; 400 for a body that isn't a JSON string or is too long; 413; 429 with `Retry-After`.
+   * Anyone can call this, so the string's length and the rows one caller can add are both limited.
    */
   def logWebpageActivity() = cc.securityService.UserAwareAction(parse.json(maxLength = ActivityMaxBytes)) {
     implicit request =>
@@ -424,10 +422,7 @@ class UserController @Inject() (
     val (returnUrlPath, returnUrlQuery) = parseURL(returnUrl)
 
     /**
-     * Sends a caller who already has a registered account on to the page they were on, writing nothing. Typically
-     * a stale sign-up dialog submitted after signing in from another tab.
-     *
-     * @return The destination as JSON for the dialog, or a redirect to it for the no-JS page.
+     * Sends a caller who already has a registered account on to the page they were on, writing nothing.
      */
     def alreadySignedIn(): Future[play.api.mvc.Result] = {
       cc.loggingService.insert(oldUserId, ipAddress, "SignUp_Rejected_AlreadySignedIn")
@@ -819,9 +814,9 @@ class UserController @Inject() (
 
 object UserController {
 
-  /** Longest activity string `POST /userapi/logWebpageActivity` stores; the app's own are well under 300. */
+  /** Longest activity string `POST /userapi/logWebpageActivity` stores. The app's own are under 300 characters. */
   val ActivityMaxChars: Int = 1000
 
-  /** Body cap for that route: [[ActivityMaxChars]] characters, each escaped as `\uXXXX`, with room over. */
+  /** Largest body that route reads: 8 KB, room for [[ActivityMaxChars]] escaped characters. */
   val ActivityMaxBytes: Long = 8L * 1024
 }

@@ -56,11 +56,9 @@ abstract class CustomBaseController(cc: CustomControllerComponents)
   protected def signedInFirst[B](parser: BodyParser[B]): BodyParser[B] = cc.securityService.signedInFirst(parser)
 
   /**
-   * A JSON body parser for a server-to-server route: the body is read only once the internal API key has been
-   * checked. These routes take no session, so the parser is the first code a stranger's request reaches.
+   * A JSON body parser that reads the body only once the internal API key has been checked.
    *
    * @param configuredKey The server's `internal-api-key` (pass "" when unset, which refuses everyone).
-   * @param maxLength     The largest body to read, in bytes.
    */
   protected def internalKeyJson(configuredKey: String, maxLength: Long): BodyParser[JsValue] = parse.using { request =>
     if (internalKeyValid(request, configuredKey)) parse.json(maxLength = maxLength)
