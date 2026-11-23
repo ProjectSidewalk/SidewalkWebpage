@@ -537,9 +537,16 @@ class ValidateController @Inject() (
   }
 
   /**
+   * Body cap for `POST /validationTask`. A real one is under 100 KB: Validate flushes its log every 200 actions.
+   */
+  private val ValidationTaskMaxBytes: Long = 1L << 20
+
+  /**
    * Parse submitted validation data and submit to tables.
    */
-  def post = cc.securityService.SecuredAction(parse.json) { implicit request =>
+  def post = cc.securityService.SecuredAction(
+    signedInFirst(parse.json(maxLength = ValidationTaskMaxBytes))
+  ) { implicit request =>
     val submission = request.body.validate[ValidationTaskSubmission]
     submission.fold(
       errors => { Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors)))) },

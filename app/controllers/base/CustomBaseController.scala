@@ -5,12 +5,13 @@ import org.apache.pekko.stream.scaladsl.Source
 import play.api.Logger
 import play.api.http.ContentTypes
 import controllers.AssetsFinder
+import controllers.helper.ControllerUtils.internalKeyValid
 import models.utils.IpAddress
 import play.api.i18n.{I18nSupport, Messages}
-import play.api.libs.json.JsObject
+import play.api.libs.json.{JsObject, JsValue, Json}
 import play.api.mvc.*
 
-import scala.concurrent.ExecutionContext
+import scala.concurrent.{ExecutionContext, Future}
 import scala.util.{Failure, Success}
 
 abstract class CustomBaseController(cc: CustomControllerComponents)
@@ -51,6 +52,26 @@ abstract class CustomBaseController(cc: CustomControllerComponents)
    * so a back/forward navigation can't resurrect a mission or task the user already worked through.
    */
   protected def noStore(result: Result): Result = result.withHeaders(CACHE_CONTROL -> "no-store")
+
+  protected def signedInFirst[B](parser: BodyParser[B]): BodyParser[B] = cc.securityService.signedInFirst(parser)
+
+  /**
+   * A JSON body parser for a server-to-server route: the body is read only once the internal API key has been
+   * checked. These routes take no session, so the parser is the first code a stranger's request reaches.
+   *
+   * @param configuredKey The server's `internal-api-key` (pass "" when unset, which refuses everyone).
+   * @param maxLength     The largest body to read, in bytes.
+   */
+  protected def internalKeyJson(configuredKey: String, maxLength: Long): BodyParser[JsValue] = parse.using { request =>
+    if (internalKeyValid(request, configuredKey)) parse.json(maxLength = maxLength)
+    else {
+      parse.error(
+        Future.successful(
+          Unauthorized(Json.obj("status" -> "Error", "message" -> "Invalid or missing internal API key."))
+        )
+      )
+    }
+  }
 
   /**
    * Attaches failure logging to a streaming response body.

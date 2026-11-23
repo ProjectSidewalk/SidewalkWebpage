@@ -32,6 +32,10 @@ class ClusterController @Inject() (
   given Configuration = config
   private val logger  = Logger(this.getClass)
 
+  private def internalApiKey: String = config.getOptional[String]("internal-api-key").getOrElse("")
+
+  private val ClusteringResultsMaxBytes: Long = 100L << 20
+
   /**
    * Returns the clustering webpage with GUI if the user is an admin, otherwise redirects to the landing page.
    */
@@ -113,15 +117,14 @@ class ClusterController @Inject() (
   /**
    * Takes in results of clustering, and adds the data in bulk to the relevant tables.
    *
-   * NOTE The maxLength argument allows a 100MB max load size for the POST request.
-   * TODO haven't tested that parse.json(maxLength = 1024 * 1024 * 100L) actually works.
+   * Authenticated with the internal API key (`Authorization: Bearer`), checked before the body is read
+   * (`internalKeyJson`): a region's results can be large, so only the clustering script may send 100 MB.
    *
-   * Authenticated with the internal API key sent as an `Authorization: Bearer` header.
    * @param regionId The region whose labels were clustered.
    */
   def postClusteringResults(regionId: Int): Action[JsValue] =
-    Action.async(parse.json(maxLength = 1024 * 1024 * 100)) { implicit request =>
-      if (internalKeyValid(request, config.getOptional[String]("internal-api-key").getOrElse(""))) {
+    Action.async(internalKeyJson(internalApiKey, ClusteringResultsMaxBytes)) { implicit request =>
+      if (internalKeyValid(request, internalApiKey)) {
         val submission = request.body.validate[ClusteringSubmission]
         submission.fold(
           errors => {

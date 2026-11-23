@@ -268,11 +268,11 @@ object ExploreFormats {
 
   given panoLinkSubmissionReads: Reads[PanoLinkSubmission] = Json.reads[PanoLinkSubmission]
 
-  // Ceiling on the provider blob a single submission may persist (#4806). It is stored verbatim, the JSON body parser
-  // accepts up to play.http.parser.maxMemoryBuffer (100M), and the column rides pano_data's default projection, so
-  // without a bound one caller could park an arbitrarily fat row on a table other paths read whole. Real Mapillary
-  // blobs run a few KB, so this leaves ample headroom while turning an absurd payload into a 400 rather than a row
-  // that has to be cleaned up by hand.
+  // Ceiling on the provider blob a single submission may persist (#4806). It is stored verbatim, the routes that
+  // carry it accept bodies of several MiB (/task, /ai/submitLabelsOnPano), and the column rides pano_data's default
+  // projection, so without a bound one caller could park an arbitrarily fat row on a table other paths read whole.
+  // Real Mapillary blobs run a few KB, so this leaves ample headroom while turning an absurd payload into a 400
+  // rather than a row that has to be cleaned up by hand.
   private val maxSourceMetadataBytes = 64 * 1024
 
   // Object-only: the blob is a provider metadata document, never a scalar or array. pano_data carries the matching

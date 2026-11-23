@@ -1,21 +1,45 @@
 package service
 
+import controllers.helper.ControllerUtils
 import models.auth.*
 import models.auth.AuthorizationResult.*
 import models.pano.PanoSource
 import models.user.{Role, SidewalkUserWithRole}
+import org.apache.pekko.stream.Materializer
+import play.api.libs.streams.Accumulator
 import play.api.mvc.Results.{Redirect, Status}
 import play.api.mvc.*
 import play.silhouette.api.Silhouette
 import play.silhouette.api.actions.{SecuredRequest, UserAwareRequest}
+import play.silhouette.api.util.ExtractableRequest
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
+import scala.util.control.NonFatal
 
 class CustomSecurityService @Inject() (
     silhouette: Silhouette[DefaultEnv],
     authenticationService: AuthenticationService,
     configService: ConfigService
-)(using ec: ExecutionContext) {
+)(using ec: ExecutionContext, mat: Materializer) {
+
+  /**
+   * Makes a body parser read nothing until the request shows a valid sign-in cookie.
+   *
+   * Play reads a body before the action checks who sent it, so without this anyone could make the server take in a
+   * route's largest upload. `SecuredAction` still does the real check afterwards.
+   *
+   * @return A parser that answers a signed-out request as `SecuredAction` would, without reading the body.
+   */
+  def signedInFirst[B](parser: BodyParser[B]): BodyParser[B] = BodyParser { request =>
+    val signedIn = silhouette.env.authenticatorService
+      .retrieve(using new ExtractableRequest(Request(request, AnyContentAsEmpty)))
+      .map(_.exists(_.isValid))
+      // The cookie check reads the database; if that fails, let SecuredAction report it as it always has.
+      .recover { case NonFatal(_) => true }
+    Accumulator.flatten(signedIn.map { ok =>
+      if (ok) parser(request) else Accumulator.done(Left(ControllerUtils.anonSignupRedirect(request)))
+    })
+  }
 
   // Basic authentication without checking for role. Overriding each of the SecuredAction methods w/ different params.
   def SecuredAction(block: SecuredRequest[DefaultEnv, AnyContent] => Future[Result]): Action[AnyContent] = {

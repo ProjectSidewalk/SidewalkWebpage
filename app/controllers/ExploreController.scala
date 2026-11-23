@@ -337,10 +337,18 @@ class ExploreController @Inject() (
     }
   }
 
+  /** Body cap for `POST /task`; [[post]] says why it is this generous. */
+  private val TaskMaxBytes: Long = 8L << 20
+
   /**
    * Parse the submitted data and insert them into tables.
+   *
+   * The body limit is far above a normal flush (30 to 150 KB) on purpose: while one `/task` POST is stalled the
+   * mousemove log piles up into the next, and a 413 reloads the page after the client has dropped the batch's labels.
    */
-  def post = cc.securityService.SecuredAction(parse.json) { implicit request =>
+  def post = cc.securityService.SecuredAction(
+    signedInFirst(parse.json(maxLength = TaskMaxBytes))
+  ) { implicit request =>
     val submission = request.body.validate[AuditTaskSubmission]
     submission.fold(
       errors => { Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors)))) },

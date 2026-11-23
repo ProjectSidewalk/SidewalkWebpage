@@ -50,21 +50,23 @@ class PartnerController @Inject() (
   }
 
   /** Creates a partner in the current city's scope (any admin). */
-  def createCityPartner = cc.securityService.SecuredAction(WithAdmin(), parse.anyContent(Some(bodyCap))) {
-    implicit request => create(Some(configService.getCityId))
-  }
+  def createCityPartner =
+    cc.securityService.SecuredAction(WithAdmin(), signedInFirst(parse.anyContent(Some(bodyCap)))) { implicit request =>
+      create(Some(configService.getCityId))
+    }
 
   /** Creates a global partner — every deployment's landing page (Owners only). */
-  def createGlobalPartner = cc.securityService.SecuredAction(WithOwner(), parse.anyContent(Some(bodyCap))) {
-    implicit request => create(None)
-  }
+  def createGlobalPartner =
+    cc.securityService.SecuredAction(WithOwner(), signedInFirst(parse.anyContent(Some(bodyCap)))) { implicit request =>
+      create(None)
+    }
 
   /**
    * Updates a partner's fields, and its logo when a new file is attached. Admins may touch only current-city rows;
    * Owners also global rows — anything else 404s exactly like a missing id.
    */
-  def updatePartner(partnerId: Int) = cc.securityService.SecuredAction(WithAdmin(), parse.anyContent(Some(bodyCap))) {
-    implicit request =>
+  def updatePartner(partnerId: Int) =
+    cc.securityService.SecuredAction(WithAdmin(), signedInFirst(parse.anyContent(Some(bodyCap)))) { implicit request =>
       // Parsed as `anyContent` rather than multipart: the body parser runs before the auth guard, and a typed
       // multipart parser answers a non-multipart body with a 400 — so an anonymous caller would get a parser error
       // where every other `/adminapi/` write gives a 401 (RouteAuthPostureSpec).
@@ -92,7 +94,7 @@ class PartnerController @Inject() (
               case Left(rejection) => rejectionResult(rejection)
             }
       }
-  }
+    }
 
   /** Deletes a partner, with the same scope rules as update. */
   def deletePartner(partnerId: Int) = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>
