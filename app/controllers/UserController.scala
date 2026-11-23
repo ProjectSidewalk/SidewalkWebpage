@@ -2,7 +2,14 @@ package controllers
 
 import controllers.base.*
 import controllers.helper.ControllerUtils
-import controllers.helper.ControllerUtils.{clearUtmCookie, fieldErrorJson, formErrorsJson, parseURL, safeLocalPath}
+import controllers.helper.ControllerUtils.{
+  clearUtmCookie,
+  fieldErrorJson,
+  formErrorsJson,
+  parseURL,
+  publicBaseUrl,
+  safeLocalPath
+}
 import forms.*
 import models.auth.{DefaultEnv, RememberMeSettings}
 import models.user.{NewsEmailOptOutSource, Role, SidewalkUserWithRole, UserUtm}
@@ -693,7 +700,7 @@ class UserController @Inject() (
     authenticationService.findByEmail(email).flatMap {
       case Some(user) =>
         authenticationService.createToken(user.userId).flatMap { authTokenID =>
-          val url = routes.UserController.resetPasswordPage(authTokenID).absoluteURL()
+          val url = publicBaseUrl(config) + routes.UserController.resetPasswordPage(authTokenID).url
 
           val resetEmail = Email(
             Messages("reset.pw.email.reset.title"),

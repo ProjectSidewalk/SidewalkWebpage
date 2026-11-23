@@ -24,11 +24,19 @@ import scala.concurrent.duration.*
  */
 class NewsEmailControllerSpec extends SidewalkSpec with SignedUpAccounts with GuiceOneAppPerSuite {
 
+  /** The address this deployment is configured to live at, which is not the Host any request here carries. */
+  private val PublicBaseUrl = "https://sidewalk-configured.example.test"
+
   override def fakeApplication(): Application =
     GuiceApplicationBuilder()
       .disable[modules.ActorModule]
       // Every sign-up here comes from FakeRequest's one IP; throttling has its own spec (UserAuthRateLimitSpec).
-      .configure("rate-limit.enabled" -> false)
+      .configure(
+        "rate-limit.enabled" -> false,
+        "public-base-url"    -> PublicBaseUrl,
+        // Any host, so the request below that arrives under another host name reaches the controller.
+        "play.filters.hosts.allowed" -> Seq(".")
+      )
       .build()
 
   given mat: Materializer = app.materializer
@@ -187,6 +195,18 @@ class NewsEmailControllerSpec extends SidewalkSpec with SignedUpAccounts with Gu
       val lines = contentAsString(csv).split("\n")
       lines.head mustBe "user_id,username,email,unsubscribe_url"
       lines.find(_.startsWith(s"$subscribed,")).value must endWith(s"/unsubscribe?token=${tokens.token(subscribed)}")
+      // The link is the configured address, whatever host the admin's request named.
+      val unsubscribeUrl = s"$PublicBaseUrl/unsubscribe?token=${tokens.token(subscribed)}"
+      lines.find(_.startsWith(s"$subscribed,")).value must endWith(s",$unsubscribeUrl")
+      val viaOtherHost = route(
+        app,
+        FakeRequest(GET, "/adminapi/newsEmailRecipients.csv")
+          .withCookies(sessionCookies*)
+          .withHeaders(HOST -> "sidewalk-other.cs.washington.edu")
+      ).get
+      status(viaOtherHost) mustBe OK
+      contentAsString(viaOtherHost).split("\n").find(_.startsWith(s"$subscribed,")).value must
+        endWith(s",$unsubscribeUrl")
       // An admin opens this in a spreadsheet, so nothing in it may start as a formula.
       lines.forall(line => !line.split(",").exists(cell => cell.headOption.exists("=+-@".contains(_)))) mustBe true
       lines.find(_.startsWith(s"$subscribed,")).value must include(s",$email,")
