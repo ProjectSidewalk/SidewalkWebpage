@@ -1,65 +1,60 @@
 package controllers
 
+import controllers.helper.CropUploadFixtures
+import models.label.LabelType
 import org.apache.pekko.stream.Materializer
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
+import play.api.cache.AsyncCacheApi
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.Json
-import play.api.mvc.Cookie
 import play.api.test.CSRFTokenHelper.*
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import models.label.LabelType
-import service.{CropService, ImageSigningService, PanoDataService, ShareImageCache}
-import util.{AnonSession, SidewalkSpec}
+import service.{CropService, ImageSigningService}
+import util.SidewalkSpec
 
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File}
+import java.nio.file.Files
 import java.util.Base64
 import javax.imageio.ImageIO
+import scala.concurrent.duration.*
+import scala.concurrent.{Await, Future}
 
 /**
- * Functional tests for `POST /saveImage` (#4415, #4726). Boots the real app and drives the endpoint over HTTP through
- * Silhouette's anonymous session, so it exercises routing, auth, the JSON contract, the base64 decode + resize, and
+ * Functional tests for `POST /saveImage` (#4415, #4726). Boots the real app and drives the endpoint over HTTP, so it
+ * exercises routing, auth, the JSON contract, which label a crop may be stored for, the base64 decode + resize, and
  * the share-preview cache invalidation that hangs off a successful write.
  *
- * That invalidation is the point of most of this. `/label/:id/image` caches whatever base image it can find — the
- * label's crop, else a fetched Street View still, else a branded placeholder — with no expiry, and Explore lets a
- * labeler share a label the moment they place it, seconds before its crop lands. So each crop that arrives has to
- * drop the preview built without it.
+ * Two things are under test. The first is the rule: a crop is stored for the caller's own, existing, non-tutorial
+ * label of the declared type, while that label has none. Each refusal is asserted together with what it leaves
+ * alone: the file, the cached preview, and the `label_crop` row.
  *
- * Every test addresses a **synthetic** label id no real label uses. Crops live on disk keyed by id alone, so a real
- * id would overwrite a real label's crop with this suite's fixture image.
+ * The second is the invalidation. `/label/:id/image` caches whatever base image it can find — the label's crop, else
+ * a fetched Street View still, else a branded placeholder — with no expiry, and Explore lets a labeler share a label
+ * the moment they place it, seconds before its crop lands. So the crop that arrives has to drop the preview built
+ * without it.
+ *
+ * The uploads go to labels this suite inserts and removes, and every file goes to a temporary directory
+ * ([[CropUploadFixtures]]); the thumbnail tests further down use ids no label has, since they place their files
+ * directly.
  *
  * Requires a Postgres+PostGIS database (via DATABASE_URL / DATABASE_USER / DATABASE_PASSWORD env, as in dev/CI).
  */
-class ImageControllerSpec extends SidewalkSpec with AnonSession with GuiceOneAppPerSuite {
+// Mixin order matters: GuiceOneAppPerSuite must be rightmost so its run() wraps BeforeAndAfterAll's.
+class ImageControllerSpec extends SidewalkSpec with CropUploadFixtures with GuiceOneAppPerSuite {
 
   override def fakeApplication(): Application =
     GuiceApplicationBuilder()
       .disable[modules.ActorModule] // No eager background actors during tests.
+      .configure("rate-limit.signup.enabled" -> false, "rate-limit.crop-upload.enabled" -> false)
+      .configure(mediaConfig*)
       .build()
 
   given mat: Materializer = app.materializer
 
-  private val panoDataService: PanoDataService = app.injector.instanceOf[PanoDataService]
-  private val shareImageCache: ShareImageCache = app.injector.instanceOf[ShareImageCache]
-
-  // Far outside the range of any real label id, so writing a crop here can't clobber one.
-  private val syntheticLabelId      = Int.MaxValue - 4726
-  private val otherSyntheticLabelId = Int.MaxValue - 4727
-  private val labelType             = "CurbRamp"
-
-  /** A real PNG of the given size as the `data:` URL the canvas sends; the controller decodes and re-encodes it. */
-  private def pngDataUrl(width: Int, height: Int): String = {
-    val img = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
-    img.setRGB(0, 0, 0x00ff00)
-    val out = ByteArrayOutputStream()
-    val _   = ImageIO.write(img, "png", out)
-    s"data:image/png;base64,${Base64.getEncoder.encodeToString(out.toByteArray)}"
-  }
-
-  private lazy val cropDataUrl: String = pngDataUrl(2, 2)
+  private val labelType = "CurbRamp"
 
   /** A 2x2 PNG whose header claims another size, with the IHDR checksum recomputed so a reader trusts the claim. */
   private def pngDataUrlClaiming(width: Int, height: Int): String = {
@@ -78,15 +73,6 @@ class ImageControllerSpec extends SidewalkSpec with AnonSession with GuiceOneApp
     s"data:image/png;base64,${Base64.getEncoder.encodeToString(png)}"
   }
 
-  private def postCrop(session: Seq[Cookie], labelId: Int, lblType: String = labelType, b64: String = cropDataUrl) =
-    route(
-      app,
-      FakeRequest(POST, "/saveImage")
-        .withCookies(session*)
-        .withJsonBody(Json.obj("label_id" -> labelId, "label_type" -> lblType, "b64" -> b64))
-        .withCSRFToken
-    ).get
-
   private def cropFileFor(labelId: Int): File = panoDataService.cropFile(labelId, labelType)
 
   /** Writes a stand-in for a preview built before the crop existed. */
@@ -97,101 +83,376 @@ class ImageControllerSpec extends SidewalkSpec with AnonSession with GuiceOneApp
     file
   }
 
+  /** Puts a file where a label's crop goes, as an earlier writer would have left it, and returns its bytes. */
+  private def placeCrop(file: File): Array[Byte] = {
+    val _ = file.getParentFile.mkdirs()
+    val _ = ImageIO.write(BufferedImage(1440, 960, BufferedImage.TYPE_INT_RGB), "png", file)
+    Files.readAllBytes(file.toPath)
+  }
+
+  /** Every crop file stored under the id, whatever the type directory. */
+  private def cropFilesOf(labelId: Int): Seq[File] =
+    LabelType.labelTypeNames.toSeq.map(panoDataService.cropFile(labelId, _)).filter(_.exists())
+
   private def cleanUp(labelId: Int): Unit = {
     val _ = cropFileFor(labelId).delete()
     val _ = shareImageCache.fileFor(labelId).delete()
   }
 
+  /** A label type other than the given one. */
+  private def anotherType(labelType: String): String = if (labelType == "CurbRamp") "Obstacle" else "CurbRamp"
+
+  /** A refusal's body must not say where on the server crops are kept. */
+  private def mustNotLeakPaths(body: String): Unit = {
+    body must not include panoDataService.getCropDirectory
+    body must not include File.separator
+    val _ = body must not include "Exception"
+  }
+
   "POST /saveImage" should {
-    "require a session, so crops can't be written by an unauthenticated caller" in {
-      cleanUp(syntheticLabelId) // A run that died mid-test could have left one behind.
-      val resp = route(
+    "require a session" in {
+      val (ownerId, _, _) = signUpFreshUser()
+      val label           = createLabel(ownerId)
+      val resp            = route(
         app,
         FakeRequest(POST, "/saveImage")
-          .withJsonBody(Json.obj("label_id" -> syntheticLabelId, "label_type" -> labelType, "b64" -> cropDataUrl))
+          .withJsonBody(Json.obj("label_id" -> label.labelId, "label_type" -> label.labelType, "b64" -> cropDataUrl))
           .withCSRFToken
       ).get
 
       // An unauthenticated write is answered 401 rather than bounced, so the client can mint a session and retry it
       // instead of having the submission swallowed by a followed redirect (ControllerUtils.anonSignupRedirect).
       status(resp) mustBe UNAUTHORIZED
-      cropFileFor(syntheticLabelId).exists() mustBe false
+      label.cropFile.exists() mustBe false
     }
 
-    "write the crop and drop the label's cached share preview (#4726)" in {
-      cleanUp(syntheticLabelId)
-      val preview = seedCachedPreview(syntheticLabelId)
+    "write the creator's crop, record its provenance and drop the cached share preview (#4726)" in {
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+      val preview              = seedCachedPreview(label.labelId)
       preview.exists() mustBe true
 
-      try {
-        val resp = postCrop(freshAnonSession(), syntheticLabelId)
+      val resp = postCrop(session, label.labelId, label.labelType)
 
-        status(resp) mustBe OK
-        contentAsString(resp) must include(s"Got: crop_$syntheticLabelId")
-        cropFileFor(syntheticLabelId).exists() mustBe true
-        // The preview was built from a Street View still or the placeholder; the crop it stood in for has arrived,
-        // so it must not survive to be served forever.
-        preview.exists() mustBe false
-      } finally cleanUp(syntheticLabelId)
+      status(resp) mustBe OK
+      contentAsString(resp) must include(s"Got: crop_${label.labelId}")
+      label.cropFile.exists() mustBe true
+      // The preview was built from a Street View still or the placeholder; the crop it stood in for has arrived,
+      // so it must not survive to be served forever.
+      preview.exists() mustBe false
+      cropRowOf(label.labelId).value must include("explore_frame")
+      // The temporary file the crop was written under is gone, so the crop job never mistakes one for a crop.
+      label.cropFile.getParentFile.list().filter(_.endsWith(".tmp")) mustBe empty
     }
 
     "leave other labels' cached previews alone" in {
-      cleanUp(syntheticLabelId)
-      cleanUp(otherSyntheticLabelId)
-      val otherPreview = seedCachedPreview(otherSyntheticLabelId)
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+      val other                = createLabel(userId)
+      val otherPreview         = seedCachedPreview(other.labelId)
 
+      status(postCrop(session, label.labelId, label.labelType)) mustBe OK
+      otherPreview.exists() mustBe true
+    }
+
+    "404 a label that doesn't exist, writing nothing under its id" in {
+      val (_, _, session) = signUpFreshUser()
+      val unusedId        = Int.MaxValue - 4726
+
+      val resp = postCrop(session, unusedId, labelType)
+
+      status(resp) mustBe NOT_FOUND
+      mustNotLeakPaths(contentAsString(resp))
+      cropFilesOf(unusedId) mustBe empty
+      cropRowOf(unusedId) mustBe None
+    }
+
+    "403 a label the caller didn't create, leaving its crop, its cached preview and its provenance as they were" in {
+      val (ownerId, _, _) = signUpFreshUser()
+      val (_, _, session) = signUpFreshUser()
+      val label           = createLabel(ownerId)
+      val before          = placeCrop(label.cropFile)
+      val preview         = seedCachedPreview(label.labelId)
+
+      val resp = postCrop(session, label.labelId, label.labelType)
+
+      status(resp) mustBe FORBIDDEN
+      mustNotLeakPaths(contentAsString(resp))
+      Files.readAllBytes(label.cropFile.toPath) mustBe before
+      preview.exists() mustBe true
+      cropRowOf(label.labelId) mustBe None
+    }
+
+    "403 a label the caller didn't create when it has no crop yet, too" in {
+      val (ownerId, _, _) = signUpFreshUser()
+      val (_, _, session) = signUpFreshUser()
+      val label           = createLabel(ownerId)
+
+      status(postCrop(session, label.labelId, label.labelType)) mustBe FORBIDDEN
+      cropFilesOf(label.labelId) mustBe empty
+      cropRowOf(label.labelId) mustBe None
+    }
+
+    "400 a label type that isn't the label's, writing nothing in either type's directory" in {
+      // Crops are looked up under the label's own type, and a type edit moves the crop with it.
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+
+      val resp = postCrop(session, label.labelId, anotherType(label.labelType))
+
+      status(resp) mustBe BAD_REQUEST
+      mustNotLeakPaths(contentAsString(resp))
+      cropFilesOf(label.labelId) mustBe empty
+      cropRowOf(label.labelId) mustBe None
+    }
+
+    "400 a tutorial label" in {
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+      markTutorial(label)
+
+      status(postCrop(session, label.labelId, label.labelType)) mustBe BAD_REQUEST
+      cropFilesOf(label.labelId) mustBe empty
+    }
+
+    "accept a label its creator has already deleted" in {
+      // A label placed and deleted before the first flush is still inserted, and its upload still fires.
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+      markDeleted(label, userId)
+
+      status(postCrop(session, label.labelId, label.labelType)) mustBe OK
+      label.cropFile.exists() mustBe true
+    }
+
+    "409 a second upload for the same label, keeping the first crop, its preview and its provenance" in {
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+      status(postCrop(session, label.labelId, label.labelType)) mustBe OK
+      val firstBytes = Files.readAllBytes(label.cropFile.toPath)
+      val firstRow   = cropRowOf(label.labelId)
+      val preview    = seedCachedPreview(label.labelId) // Built from the first crop, so still right.
+
+      val resp = postCrop(session, label.labelId, label.labelType, b64 = pngDataUrl(160, 90))
+
+      status(resp) mustBe CONFLICT
+      mustNotLeakPaths(contentAsString(resp))
+      Files.readAllBytes(label.cropFile.toPath) mustBe firstBytes
+      preview.exists() mustBe true
+      cropRowOf(label.labelId) mustBe firstRow
+    }
+
+    "409 the creator's upload when a crop is already there, such as one the crop job cut" in {
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+      val before               = placeCrop(label.cropFile)
+
+      status(postCrop(session, label.labelId, label.labelType)) mustBe CONFLICT
+      Files.readAllBytes(label.cropFile.toPath) mustBe before
+      cropRowOf(label.labelId) mustBe None
+    }
+
+    "store exactly one crop when several uploads for a label race, and a whole one" in {
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+      import scala.concurrent.ExecutionContext.Implicits.global
+
+      val responses =
+        (1 to 8).map(i => postCrop(session, label.labelId, label.labelType, b64 = pngDataUrl(160, 80 + i)))
+      val statuses = Await.result(Future.sequence(responses), 60.seconds).map(_.header.status)
+
+      statuses.count(_ == OK) mustBe 1
+      statuses.count(_ == CONFLICT) mustBe 7
+      ImageIO.read(label.cropFile).getWidth mustBe 1440
+    }
+
+    "403 every upload in a city that keeps no crops" in {
+      // Explore never uploads there. The flag is primed in this app's own cache rather than flipped in the
+      // database, which the developer's running apps share.
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+      val cache                = app.injector.instanceOf[AsyncCacheApi]
+      Await.result(cache.set("getMakeCrops", false), 10.seconds)
       try {
-        status(postCrop(freshAnonSession(), syntheticLabelId)) mustBe OK
-        otherPreview.exists() mustBe true
+        val resp = postCrop(session, label.labelId, label.labelType)
+        status(resp) mustBe FORBIDDEN
+        mustNotLeakPaths(contentAsString(resp))
+        cropFilesOf(label.labelId) mustBe empty
       } finally {
-        cleanUp(syntheticLabelId)
-        cleanUp(otherSyntheticLabelId)
+        val _ = Await.result(cache.remove("getMakeCrops"), 10.seconds)
       }
     }
 
     "reject an unknown label type without writing anything" in {
-      // The label type becomes a filesystem path segment, so it is validated against the enum first.
-      val resp = postCrop(freshAnonSession(), syntheticLabelId, lblType = "../../etc")
+      // A label type that isn't the label's own never reaches a file path.
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+      val resp                 = postCrop(session, label.labelId, "../../etc")
 
       status(resp) mustBe BAD_REQUEST
-      contentAsString(resp) must include("Invalid label type")
+      contentAsString(resp) must include("does not match")
+      cropFilesOf(label.labelId) mustBe empty
+    }
+
+    "400 a b64 field that is not a data: URL, or whose payload is not base64 or not an image" in {
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+
+      Seq("no-comma-here", "data:image/png;base64,***", "data:image/png;base64,aGVsbG8gd29ybGQ=").foreach { b64 =>
+        val resp = postCrop(session, label.labelId, label.labelType, b64 = b64)
+        status(resp) mustBe BAD_REQUEST
+        mustNotLeakPaths(contentAsString(resp))
+      }
+      cropFilesOf(label.labelId) mustBe empty
+    }
+
+    "400 a PNG cut short, as an upload the sender got wrong and not a server error" in {
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+      val whole                = pngDataUrl(1440, 960)
+      val truncated            = whole.take(whole.indexOf(',') + 1 + 400) // The header and a little pixel data.
+
+      val resp = postCrop(session, label.labelId, label.labelType, b64 = truncated)
+
+      status(resp) mustBe BAD_REQUEST
+      mustNotLeakPaths(contentAsString(resp))
+      label.cropFile.exists() mustBe false
+    }
+
+    /** Posts a raw JSON body to the route. */
+    def postRaw(session: Seq[play.api.mvc.Cookie], raw: String) =
+      route(
+        app,
+        FakeRequest(POST, "/saveImage")
+          .withCookies(session*)
+          .withHeaders(CONTENT_TYPE -> "application/json")
+          .withBody(raw)
+          .withCSRFToken
+      ).get
+
+    "read its three fields in any order, among other plain fields" in {
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+      val body                 = Json.obj(
+        "client"     -> "explore",
+        "b64"        -> cropDataUrl,
+        "attempt"    -> 2,
+        "label_type" -> label.labelType,
+        "final"      -> true,
+        "note"       -> play.api.libs.json.JsNull,
+        "label_id"   -> label.labelId
+      )
+
+      status(postRaw(session, Json.stringify(body))) mustBe OK
+      label.cropFile.exists() mustBe true
+    }
+
+    "400 a body that is JSON but not an object, or not JSON at all" in {
+      val (_, _, session) = signUpFreshUser()
+      Seq("[" + "0," * 100000 + "0]", "\"just a string\"", "{\"label_id\": 1,", "{} trailing").foreach { raw =>
+        withClue(raw.take(20)) { status(postRaw(session, raw)) mustBe BAD_REQUEST }
+      }
+    }
+
+    "400 a body missing a field" in {
+      val (_, _, session) = signUpFreshUser()
+      val resp            = route(
+        app,
+        FakeRequest(POST, "/saveImage")
+          .withCookies(session*)
+          .withJsonBody(Json.obj("label_id" -> 1, "label_type" -> labelType))
+          .withCSRFToken
+      ).get
+      status(resp) mustBe BAD_REQUEST
     }
 
     "store an upload at 1440 wide with its own aspect ratio, not squashed to 3:2 (#5085)" in {
-      val labelId = Int.MaxValue - 5085
-      try {
-        status(postCrop(freshAnonSession(), labelId, b64 = pngDataUrl(160, 90))) mustBe OK
-        val stored = ImageIO.read(cropFileFor(labelId))
-        (stored.getWidth, stored.getHeight) mustBe ((1440, 810))
-      } finally cleanUp(labelId)
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+
+      status(postCrop(session, label.labelId, label.labelType, b64 = pngDataUrl(160, 90))) mustBe OK
+      val stored = ImageIO.read(label.cropFile)
+      (stored.getWidth, stored.getHeight) mustBe ((1440, 810))
+    }
+
+    "store an upload that is already 1440 wide at the size it came in" in {
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+
+      status(postCrop(session, label.labelId, label.labelType, b64 = pngDataUrl(1440, 960))) mustBe OK
+      val stored = ImageIO.read(label.cropFile)
+      (stored.getWidth, stored.getHeight) mustBe ((1440, 960))
     }
 
     "refuse an upload that is not the shape of a labeling frame, before decoding it" in {
       // The stored height follows the upload's aspect, so this 1x300 file would otherwise become a 1440x432,000
       // raster: about 1.9 GB, from a hundred bytes of base64 and any signed-in session.
-      val labelId = Int.MaxValue - 5086
-      try {
-        status(postCrop(freshAnonSession(), labelId, b64 = pngDataUrl(1, 300))) mustBe BAD_REQUEST
-        cropFileFor(labelId).exists() mustBe false
-      } finally cleanUp(labelId)
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+
+      status(postCrop(session, label.labelId, label.labelType, b64 = pngDataUrl(1, 300))) mustBe BAD_REQUEST
+      label.cropFile.exists() mustBe false
     }
 
     "refuse an upload whose header declares more pixels than any snapshot has, without decoding it" in {
-      // A small PNG whose IHDR claims 6000x4000: the size check reads the header, so the body is never decoded and no
-      // raster is allocated for the claim.
-      val labelId = Int.MaxValue - 5087
-      try {
-        status(postCrop(freshAnonSession(), labelId, b64 = pngDataUrlClaiming(6000, 4000))) mustBe BAD_REQUEST
-        cropFileFor(labelId).exists() mustBe false
-      } finally cleanUp(labelId)
+      // Small PNGs whose IHDR claims a large size: the size check reads the header, so the body is never decoded and
+      // no raster is allocated for the claim. 2000x3500 is a legal shape and only 7 megapixels, over the ceiling
+      // that the largest real snapshot (1440x2880) sets.
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+
+      Seq((6000, 4000), (2000, 3500)).foreach { case (width, height) =>
+        val resp = postCrop(session, label.labelId, label.labelType, b64 = pngDataUrlClaiming(width, height))
+        status(resp) mustBe BAD_REQUEST
+      }
+      label.cropFile.exists() mustBe false
     }
 
-    "reject a request with no JSON body" in {
-      val resp = route(app, FakeRequest(POST, "/saveImage").withCookies(freshAnonSession()*).withCSRFToken).get
-      status(resp) mustBe BAD_REQUEST
+    "415 a request with no JSON body" in {
+      val (_, _, session) = signUpFreshUser()
+      val resp            = route(app, FakeRequest(POST, "/saveImage").withCookies(session*).withCSRFToken).get
+      status(resp) mustBe UNSUPPORTED_MEDIA_TYPE
+    }
+
+    "store a JPEG, the format Explore sends, as a PNG" in {
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+
+      status(postCrop(session, label.labelId, label.labelType, b64 = imageDataUrl("jpeg"))) mustBe OK
+      val stored = ImageIO.read(label.cropFile)
+      (stored.getWidth, stored.getHeight) mustBe ((1440, 810))
+    }
+
+    "400 any other image format ImageIO could decode, decoding nothing" in {
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId)
+
+      Seq("bmp", "gif", "tiff").foreach { format =>
+        val resp = postCrop(session, label.labelId, label.labelType, b64 = imageDataUrl(format))
+        status(resp) mustBe BAD_REQUEST
+        contentAsString(resp) must include("not a JPEG or PNG")
+      }
+      label.cropFile.exists() mustBe false
+    }
+
+    "500 without saying where it was writing when the crop can't be stored" in {
+      // A plain file where the label type's directory should be makes the write fail the way a full or read-only
+      // store would. No other test here uses this label type, so the suite's temporary store has no such directory.
+      val (userId, _, session) = signUpFreshUser()
+      val label                = createLabel(userId, labelType = "Occlusion")
+      val typeDir              = label.cropFile.getParentFile.toPath
+      val _                    = Files.createDirectories(typeDir.getParent)
+      val _                    = Files.createFile(typeDir)
+      try {
+        val resp = postCrop(session, label.labelId, label.labelType)
+        status(resp) mustBe INTERNAL_SERVER_ERROR
+        contentAsString(resp) mustBe "The crop could not be stored."
+        cropRowOf(label.labelId) mustBe None
+      } finally Files.delete(typeDir)
     }
   }
 
+  // Addresses a label id no label has: these place their crop files directly, in the suite's temporary store.
   "GET /cropImage/:labelType/:labelId/thumbnail" should {
     val labelId = Int.MaxValue - 5876
 

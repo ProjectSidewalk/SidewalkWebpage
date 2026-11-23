@@ -8,10 +8,12 @@ import javax.imageio.stream.{
   FileImageInputStream,
   FileImageOutputStream,
   ImageOutputStream,
+  MemoryCacheImageInputStream,
   MemoryCacheImageOutputStream
 }
 import javax.imageio.{IIOImage, ImageIO, ImageReader, ImageWriteParam}
 import scala.jdk.CollectionConverters.*
+import scala.util.control.NonFatal
 import scala.util.{Try, Using}
 
 /**
@@ -19,22 +21,49 @@ import scala.util.{Try, Using}
  */
 object ImageUtils {
 
+  /** Why [[decodeAccepted]] would not decode an upload. */
+  enum DecodeRefusal {
+
+    /** No reader claims the bytes, or the format isn't one the caller accepts. */
+    case NotAccepted
+
+    /** An accepted format, but the caller turned down the size its header declares. */
+    case BadSize(width: Int, height: Int)
+
+    /** An accepted format whose header or pixel data the reader could not make sense of (truncated, say). */
+    case Undecodable(reason: String)
+  }
+
   /**
-   * The size an encoded image declares, read from its header without decoding a pixel. What `POST /saveImage` checks
-   * an upload against before `ImageIO.read` allocates a raster for it.
+   * Decodes an uploaded image held in memory, if its format is accepted and its declared size is acceptable. The
+   * size is read from the header before any pixel is decoded, by the same reader that then decodes.
    *
-   * @param bytes The encoded image.
-   * @return      (width, height), or None when no ImageIO reader claims the bytes.
+   * @param bytes       The encoded image.
+   * @param accepted    Lowercase ImageIO format names to allow (e.g. Set("jpeg", "png")).
+   * @param acceptsSize Whether a declared (width, height) may be decoded.
+   * @return            The decoded image, or why it wasn't decoded.
    */
-  def encodedDimensions(bytes: Array[Byte]): Option[(Int, Int)] =
-    Option(ImageIO.createImageInputStream(ByteArrayInputStream(bytes))).flatMap { stream =>
-      Using.resource(stream) { s =>
-        ImageIO.getImageReaders(s).asScala.nextOption().map { reader =>
+  def decodeAccepted(
+      bytes: Array[Byte],
+      accepted: Set[String],
+      acceptsSize: (Int, Int) => Boolean
+  ): Either[DecodeRefusal, BufferedImage] =
+    Using.resource(MemoryCacheImageInputStream(ByteArrayInputStream(bytes))) { stream =>
+      ImageIO.getImageReaders(stream).asScala.nextOption() match {
+        case None         => Left(DecodeRefusal.NotAccepted)
+        case Some(reader) =>
           try {
-            reader.setInput(s, false, true)
-            (reader.getWidth(0), reader.getHeight(0))
+            if (!accepted.contains(reader.getFormatName.toLowerCase)) Left(DecodeRefusal.NotAccepted)
+            else {
+              reader.setInput(stream, false, true)
+              val (width, height) = (reader.getWidth(0), reader.getHeight(0))
+              if (!acceptsSize(width, height)) Left(DecodeRefusal.BadSize(width, height))
+              else Right(reader.read(0))
+            }
+          } catch {
+            // Whatever a reader throws on bad input is the sender's doing, unchecked exceptions included.
+            case NonFatal(e) => Left(DecodeRefusal.Undecodable(e.getClass.getSimpleName))
           } finally reader.dispose()
-        }
       }
     }
 
