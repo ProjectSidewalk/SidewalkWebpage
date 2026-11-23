@@ -384,8 +384,9 @@ class UserController @Inject() (
    * Registers a new user.
    */
   def signUpPost() = silhouette.UserAwareAction.async { implicit request =>
-    val ipAddress: IpAddress      = request.ipAddress
-    val oldUserId: Option[String] = request.identity.map(_.userId)
+    val ipAddress: IpAddress       = request.ipAddress
+    val oldUserId: Option[String]  = request.identity.map(_.userId)
+    val anonUserId: Option[String] = request.identity.filter(_.role == Role.Anonymous).map(_.userId)
 
     // Grab the URL we want to redirect to that was passed as a hidden field in the form.
     val returnUrl: String = request.body.asFormUrlEncoded
@@ -394,9 +395,25 @@ class UserController @Inject() (
       .getOrElse("/") // Default redirect path if no returnUrl.
     val (returnUrlPath, returnUrlQuery) = parseURL(returnUrl)
 
+    /**
+     * Sends a caller who already has a registered account on to the page they were on, writing nothing. Typically
+     * a stale sign-up dialog submitted after signing in from another tab.
+     *
+     * @return The destination as JSON for the dialog, or a redirect to it for the no-JS page.
+     */
+    def alreadySignedIn(): Future[play.api.mvc.Result] = {
+      cc.loggingService.insert(oldUserId, ipAddress, "SignUp_Rejected_AlreadySignedIn")
+      val target = safeLocalPath(returnUrl)
+      Future.successful(if (wantsJson) Ok(Json.obj("redirect" -> target)) else Redirect(target))
+    }
+    val isSignedIn: Boolean = request.identity.exists(_.role != Role.Anonymous)
+
     // Per-IP throttle on account creation, checked pre-bind so rejected POSTs count too — each one still costs a form
     // bind and, past it, a bcrypt hash.
-    rateLimited("signup", Seq(s"signup:ip:$ipAddress"), "/signUp").map(Future.successful).getOrElse {
+    val refusal = rateLimited("signup", Seq(s"signup:ip:$ipAddress"), "/signUp")
+      .map(Future.successful)
+      .orElse(Option.when(isSignedIn)(alreadySignedIn()))
+    refusal.getOrElse {
       SignUpForm.form
         .bindFromRequest()
         .fold(
@@ -453,7 +470,7 @@ class UserController @Inject() (
               } else {
                 // If username and email are unique, create the new user.
                 val loginInfo         = LoginInfo(CredentialsProvider.ID, email)
-                val newUserId: String = oldUserId.getOrElse(UUID.randomUUID().toString)
+                val newUserId: String = anonUserId.getOrElse(UUID.randomUUID().toString)
                 val newUser           =
                   SidewalkUserWithRole(newUserId, data.username, email, Role.Registered, communityService = false,
                     false, measurementSystem = None)
@@ -461,7 +478,7 @@ class UserController @Inject() (
                 val newsEmailPreChecked = configService.getNewsEmailPreChecked
 
                 (for {
-                  user          <- authenticationService.createUser(newUser, CredentialsProvider.ID, pwInfo, oldUserId)
+                  user          <- authenticationService.createUser(newUser, CredentialsProvider.ID, pwInfo, anonUserId)
                   authenticator <- silhouette.env.authenticatorService.create(loginInfo)
                   value         <- silhouette.env.authenticatorService.init(authenticator)
                   result        <- silhouette.env.authenticatorService.embed(value, result)
@@ -503,6 +520,8 @@ class UserController @Inject() (
                         Conflict
                       )
                     else rejection("Duplicate_Email_Error", "email", Messages("user.exists"), Conflict)
+                  // Lost a race, e.g. a double submit whose other half registered the account first.
+                  case _: service.AccountNotAnonymousException => alreadySignedIn()
                 }
               }
             }).flatMap(identity) // Flatten the Future[Future[T]] to Future[T].
