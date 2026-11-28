@@ -684,13 +684,13 @@
 
 /* Smaller than the name beside them: a row's places are a hint, not its subject. */
 .report-places--compact .report-place__icon {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
 }
 
 .report-places--compact .report-map-place__glyph {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 
 /* On a map, a place is a button whose disc and glyph colors report.js sets from its nearest segment's score. */
