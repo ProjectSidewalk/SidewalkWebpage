@@ -270,6 +270,9 @@
   position: absolute;
   top: 0;
   left: calc(var(--at, 0) * 100%);
+  max-width: 100%; /* A name wider than the ramp ends in an ellipsis rather than hanging past it. */
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   transform: translateX(calc(var(--at, 0) * -100%));
 }
@@ -643,7 +646,6 @@
   min-height: 24px;
   padding: 0;
   font: var(--text-small-bold);
-  white-space: nowrap; /* A break after a hyphen ("Harrison/Denny- / Blaine") reads as two names. */
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -653,6 +655,14 @@
 
 .reports-table tbody tr {
   cursor: pointer;
+}
+
+/* var(--breakpoint-sm) and up: a break after a hyphen ("Harrison/Denny- / Blaine") reads as two names, and the column
+   can grow to fit. A phone's card can't, so there a long name wraps rather than push the card past the screen. */
+@media (width > 768px) {
+  .reports-table__name {
+    white-space: nowrap;
+  }
 }
 
 .reports-table__sort:focus-visible,
