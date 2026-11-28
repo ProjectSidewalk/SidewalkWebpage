@@ -371,6 +371,35 @@ class CityReportSpec extends AnyFunSuite with Matchers {
     unexplored.panelBars(row(unexplored, 1)) shouldBe empty
   }
 
+  test("draws a provisional profile's own bars without a median, and compares a scored one on the median's scale") {
+    val report = build(
+      Seq(1, 2, 3, 4),
+      Seq(completion(1, 900), completion(2, 900), completion(3, 900), completion(4, 100)),
+      Some(
+        AccessScores(
+          Seq(
+            street(1, 1, terms = Map("Obstacle" -> -2.0)),
+            street(2, 2, terms = Map("Obstacle" -> -1.0)),
+            street(3, 3, terms = Map("Obstacle" -> -0.4)),
+            // Provisional and far past the scale, so its drawn bars are shrunk to fit.
+            street(4, 4, terms = Map("Obstacle" -> -5.0, "NoSidewalk" -> -5.0))
+          ),
+          Seq.empty
+        )
+      )
+    )
+    report.barScale shouldBe (2.0 +- 1e-9)
+    report.typeMedians("Obstacle") shouldBe (0.5 +- 1e-9)
+    val provisional = report.panelBars(row(report, 4))
+    provisional.map(_.labelType).toSet shouldBe Set("Obstacle", "NoSidewalk")
+    provisional.flatMap(_.median) shouldBe empty
+    provisional.flatMap(_.compare) shouldBe empty
+    provisional.map(_.share).sum shouldBe (1.0 +- 1e-9)
+    report.panelBars(row(report, 1)).flatMap(_.compare) shouldBe Seq("above")
+    report.panelBars(row(report, 2)).flatMap(_.compare) shouldBe Seq("same")
+    report.panelBars(row(report, 3)).flatMap(_.compare) shouldBe Seq("below")
+  }
+
   test("reads a bar within a few pixels of the median as the same as it") {
     PanelBar.compare(0.50, 0.50 + PanelBar.SameBand / 2) shouldBe "same"
     PanelBar.compare(0.50, 0.40) shouldBe "above"

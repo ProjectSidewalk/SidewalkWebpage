@@ -182,15 +182,22 @@ case class CityReport(
    * that lowers the typical neighborhood's, at zero, so a neighborhood free of a common problem shows that too. None
    * for a neighborhood with nothing explored.
    *
+   * A provisional neighborhood gets its own bars only, with no median to read them against: it hasn't explored enough
+   * for a missing problem to mean it has none, and its drawn bars may be shrunk to fit ([[barShares]]).
+   *
    * @return Each bar.
    */
   def panelBars(row: CityReportRow): Seq[PanelBar] =
     if (row.contributions.isEmpty) Seq.empty
+    else if (row.provisional) barShares(row).map { case (t, share) => PanelBar(t, share, None, None) }
     else {
       val own    = barShares(row)
       val others = CityReport.BarTypes.filter(t => typeMedians.contains(t) && !own.exists(_._1 == t))
+      val raw    = row.causes.toMap
       (own ++ others.map(_ -> 0.0)).map { case (t, share) =>
-        PanelBar(t, share, typeMedians.get(t), typeMedians.get(t).map(PanelBar.compare(share, _)))
+        // Compared unfitted, on the median's own scale, whatever the drawn bar was fitted to.
+        val unfitted = raw.get(t).fold(0.0)(v => math.min(1.0, v / barScale))
+        PanelBar(t, share, typeMedians.get(t), typeMedians.get(t).map(PanelBar.compare(unfitted, _)))
       }
     }
 }
