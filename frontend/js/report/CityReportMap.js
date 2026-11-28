@@ -139,11 +139,13 @@ export class CityReportMap {
       bounds,
       fitBoundsOptions: { padding: 16 },
       maxZoom: 18,
-      // A map mid-page must not take the page's scroll, nor cover itself with a "use ⌘ + scroll" overlay to say so:
-      // the wheel scrolls the page, and zooming is the buttons, a double-click or a pinch. On a phone one finger
-      // scrolls the page too; two pan and zoom.
+      // A map mid-page must not take the page's scroll. With a mouse the wheel scrolls the page, never the map, so
+      // there's no "use ⌘ + scroll" overlay; zooming is the buttons, a double-click or a pinch. On a touch screen one
+      // finger scrolls the page and two pan and zoom: MapLibre's cooperative gestures, whose hint says so on a
+      // one-finger drag. Turning off dragPan instead would turn off touch panning with it.
       scrollZoom: false,
-      dragPan: !util.isMobile(),
+      cooperativeGestures: util.isMobile(),
+      locale: { 'CooperativeGesturesHandler.MobileHelpText': i18next.t('report:map.gesture-touch') },
       dragRotate: false,
       touchPitch: false,
       pitchWithRotate: false,

@@ -9,6 +9,7 @@
     "none": "De foto's van dit straatdeel kunnen nu niet worden getoond."
   },
   "map": {
+    "gesture-touch": "Gebruik twee vingers om de kaart te verplaatsen",
     "location": "{{type}}: foto tonen",
     "aligned": "Uitgelijnde labels",
     "aligned-note": "Elk label aan zijn kant van de straat, ongeveer op zijn plek langs de straat: niet de exacte plek."

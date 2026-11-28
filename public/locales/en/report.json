@@ -9,6 +9,7 @@
     "none": "This segment's photos can't be shown right now."
   },
   "map": {
+    "gesture-touch": "Use two fingers to move the map",
     "location": "{{type}}: show its photo",
     "aligned": "Aligned labels",
     "aligned-note": "Each label on its side of the street, at about its point along it: not its exact spot."

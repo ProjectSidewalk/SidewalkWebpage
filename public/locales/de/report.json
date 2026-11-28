@@ -9,6 +9,7 @@
     "none": "Die Fotos dieses Abschnitts können gerade nicht angezeigt werden."
   },
   "map": {
+    "gesture-touch": "Karte mit zwei Fingern bewegen",
     "location": "{{type}}: Foto anzeigen",
     "aligned": "Ausgerichtete Markierungen",
     "aligned-note": "Jede Markierung auf ihrer Straßenseite, ungefähr an ihrer Stelle entlang der Straße: nicht am genauen Punkt."
