@@ -91,6 +91,7 @@ class CrosswalkSurfaceTagMergeSpec extends SidewalkSpec with GuiceOneAppPerSuite
     "merge the three tags on Crosswalk labels only, once per label, where the first of them was" in {
       case class Seeded(
           threeOfMany: Int,
+          firstThenLast: Int,
           allThree: Int,
           unevenThenRail: Int,
           empty: Int,
@@ -107,6 +108,7 @@ class CrosswalkSurfaceTagMergeSpec extends SidewalkSpec with GuiceOneAppPerSuite
             tagRowsBefore  <- crosswalkSurfaceTagRows
             spBumpyBefore  <- surfaceProblemBumpyId
             threeOfMany    <- insertLabel("Crosswalk", Seq("paint fading", "bumpy", "broken surface"))
+            firstThenLast  <- insertLabel("Crosswalk", Seq("bumpy", "paint fading", "broken surface"))
             allThree       <- insertLabel("Crosswalk", Seq("broken surface", "uneven surface", "bumpy"))
             unevenThenRail <- insertLabel("Crosswalk", Seq("uneven surface", "rail/tram track"))
             empty          <- insertLabel("Crosswalk", Seq.empty)
@@ -117,10 +119,12 @@ class CrosswalkSurfaceTagMergeSpec extends SidewalkSpec with GuiceOneAppPerSuite
             _              <- sqlu"""INSERT INTO label_history (label_id, label_type, severity, tags, edited_by, source)
                       SELECT label_id, label_type, NULL, ARRAY['broken surface', 'bumpy'], user_id, 'Explore'
                       FROM label WHERE label_id = $historyLabel"""
-            s = Seeded(threeOfMany, allThree, unevenThenRail, empty, surfaceProblem, obstacle, deleted, historyLabel)
+            s = Seeded(threeOfMany, firstThenLast, allThree, unevenThenRail, empty, surfaceProblem, obstacle, deleted,
+              historyLabel)
             _     <- runHalf("ups")
             after <- DBIO.sequence(
-              Seq(threeOfMany, allThree, unevenThenRail, empty, surfaceProblem, obstacle, deleted, historyLabel)
+              Seq(threeOfMany, firstThenLast, allThree, unevenThenRail, empty, surfaceProblem, obstacle, deleted,
+                historyLabel)
                 .map(id => tagsOf(id).map(id -> _))
             )
             tagRowsAfter <- crosswalkSurfaceTagRows
@@ -139,6 +143,7 @@ class CrosswalkSurfaceTagMergeSpec extends SidewalkSpec with GuiceOneAppPerSuite
       spBumpyBefore mustBe defined
 
       after(seeded.threeOfMany) mustBe Seq("paint fading", Merged)
+      after(seeded.firstThenLast) mustBe Seq(Merged, "paint fading")
       after(seeded.allThree) mustBe Seq(Merged)
       after(seeded.unevenThenRail) mustBe Seq(Merged, "rail/tram track")
       after(seeded.empty) mustBe empty
@@ -177,6 +182,71 @@ class CrosswalkSurfaceTagMergeSpec extends SidewalkSpec with GuiceOneAppPerSuite
       afterUps must include(s""""tag": "$Merged", "label_type": "Crosswalk"""")
       afterUps must not include "broken surface"
       afterDowns must include(""""tag": "broken surface", "label_type": "Crosswalk"""")
+    }
+
+    "on the way down, give history written under the merged tag the old name, in every table that keeps it" in {
+      // Rows like these exist only after the merge ships, so the seed has none and the round-trip gate can't see them.
+      val rewritten = runRolledBack(for {
+        labelId <- insertLabel("Crosswalk", Seq(Merged))
+        _       <- sqlu"""INSERT INTO label_history (label_id, label_type, severity, tags, edited_by, source)
+                          SELECT label_id, label_type, NULL, ARRAY[$Merged, 'paint fading'], user_id, 'Explore'
+                          FROM label WHERE label_id = $labelId"""
+        _ <- sqlu"""INSERT INTO label_edit (label_id, user_id, old_severity, new_severity, old_tags, new_tags, source,
+                                           old_label_type, new_label_type)
+                    SELECT label_id, user_id, NULL, NULL, ARRAY[$Merged], ARRAY[$Merged, 'paint fading'], 'Validate',
+                           label_type, label_type
+                    FROM label WHERE label_id = $labelId"""
+        _ <- sqlu"""INSERT INTO voided_label_history (label_history_id, label_id, severity, tags, edited_by, edit_time,
+                                                     source)
+                    SELECT -1, label_id, NULL, ARRAY[$Merged], user_id, now(), 'Explore'
+                    FROM label WHERE label_id = $labelId"""
+        _ <- sqlu"""INSERT INTO voided_label_validation (label_validation_id, label_id, validation_result, user_id,
+                                                        mission_id, heading, pitch, zoom, canvas_height, canvas_width,
+                                                        start_timestamp, end_timestamp, source, old_tags, new_tags,
+                                                        viewer_type, old_render_error_px, old_history_id,
+                                                        old_history_edit_time, old_history_tags)
+                    SELECT -1, label_id, 'Agree', user_id, mission_id, 0, 0, 1, 480, 720, now(), now(), 'Validate',
+                           ARRAY[$Merged], ARRAY[$Merged, 'paint fading'], 'Default', 30, -1, now(), ARRAY[$Merged]
+                    FROM label WHERE label_id = $labelId"""
+        _         <- runHalf("downs")
+        rewritten <- sql"""SELECT 'label_history', array_to_string(tags, '|') FROM label_history
+                           WHERE label_id = $labelId
+                           UNION ALL
+                           SELECT 'label_edit',
+                                  array_to_string(old_tags, '|') || ' > ' || array_to_string(new_tags, '|')
+                           FROM label_edit WHERE label_id = $labelId
+                           UNION ALL
+                           SELECT 'voided_label_history', array_to_string(tags, '|') FROM voided_label_history
+                           WHERE label_id = $labelId
+                           UNION ALL
+                           SELECT 'voided_label_validation', array_to_string(old_history_tags, '|') || ' / '
+                                    || array_to_string(old_tags, '|') || ' > ' || array_to_string(new_tags, '|')
+                           FROM voided_label_validation WHERE label_id = $labelId""".as[(String, String)]
+      } yield rewritten.toMap)
+
+      rewritten mustBe Map(
+        "label_history"           -> "broken surface|paint fading",
+        "label_edit"              -> "broken surface > broken surface|paint fading",
+        "voided_label_history"    -> "broken surface",
+        "voided_label_validation" -> "broken surface / broken surface > broken surface|paint fading"
+      )
+    }
+  }
+
+  "TagTable.selectAllTags" should {
+    "list the tags in tag id order even after 437 has moved row 45 to the end of the table" in {
+      // A rename writes the row anew at the end of the table, as 437 does in every city. A freshly restored city is
+      // in id order, so the case does the rename itself and checks that it moved the row, or it would pass unsorted.
+      val tagTable                 = app.injector.instanceOf[TagTable]
+      val (storedOrder, listedIds) = runRolledBack(for {
+        _           <- runHalf("downs")
+        _           <- runHalf("ups")
+        storedOrder <- sql"SELECT tag_id FROM tag ORDER BY ctid".as[Int]
+        listed      <- tagTable.selectAllTags
+      } yield (storedOrder, listed.map(_.tagId)))
+
+      storedOrder must not equal storedOrder.sorted
+      listedIds mustBe storedOrder.sorted
     }
   }
 }
