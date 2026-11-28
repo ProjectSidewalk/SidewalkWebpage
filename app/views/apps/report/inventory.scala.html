@@ -1,5 +1,4 @@
 @import models.label.AccessImpact
-@import views.html.apps.report as reportViews
 @import models.report.{InventoryRow, NeighborhoodReport, RatingBucket, ReportLinks, ReportRules}
 
 @*
@@ -14,8 +13,6 @@
  *@
 @(report: NeighborhoodReport)(using messages: Messages, assets: AssetsFinder)
 
-@* A header and its definition's "i", the "i" held to the header's last word so a wrap never leaves it alone. *@
-@defined(label: String, definition: String) = {@defining(label.lastIndexOf(' ') + 1) { cut =>@label.take(cut)<span class="report-nowrap">@label.drop(cut) @reportViews.info(definition)</span>}}
 
 @typeFilter(row: InventoryRow) = @{ReportLinks.galleryFilter(report.regionId, Some(row.labelType))}
 @countCell(ids: Seq[Int], fallback: String) = {
@@ -56,10 +53,10 @@
         <tr>
           <th scope="col">@Messages("report.inventory.type")</th>
           @* Each count's definition is its header's hover, so the tables lead. *@
-          <th scope="col" class="num">@defined(Messages("report.inventory.locations"), Messages("report.inventory.define.locations"))</th>
-          <th scope="col" class="num">@defined(Messages("report.inventory.observed"), Messages("report.inventory.define.observed"))</th>
-          <th scope="col" class="num">@defined(Messages(s"report.inventory.worst.$key"), Messages("report.inventory.define.worst"))</th>
-          <th scope="col" class="num">@defined(Messages("report.inventory.confirmed"), Messages("report.inventory.define.confirmed"))</th>
+          <th scope="col" class="num">@common.term(Messages("report.inventory.locations"), Messages("report.inventory.define.locations"))</th>
+          <th scope="col" class="num">@common.term(Messages("report.inventory.observed"), Messages("report.inventory.define.observed"))</th>
+          <th scope="col" class="num">@common.term(Messages(s"report.inventory.worst.$key"), Messages("report.inventory.define.worst"))</th>
+          <th scope="col" class="num">@common.term(Messages("report.inventory.confirmed"), Messages("report.inventory.define.confirmed"))</th>
           <th scope="col">@Messages("report.inventory.tags")</th>
         </tr>
       </thead>

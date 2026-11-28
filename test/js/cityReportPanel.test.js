@@ -111,11 +111,14 @@ describe('renderPanel', () => {
     expect(median.querySelector('.reports-panel__key-mark')).not.toBeNull();
   });
 
-  test('puts each fact\'s meaning in a hover a keyboard can reach', () => {
+  test('puts each fact\'s meaning in a card a keyboard and a tap can open', () => {
     const root = panel();
     renderPanel(root, ROW, PAGE);
-    const term = root.querySelector('dt .reports-tip[data-i18n="report:city.reviewed"]');
+    const term = root.querySelector('dt .ps-term[data-i18n="report:city.reviewed"]');
     expect(term.getAttribute('tabindex')).toBe('0');
+    expect(term.getAttribute('role')).toBe('button');
+    expect(term.hasAttribute('data-ps-tooltip-pinnable')).toBe(true);
+    expect(term.dataset.i18nAriaLabel).toBe('report:city.reviewed');
     expect(term.dataset.psTooltip).toBe(PAGE.tips.reviewed);
   });
 

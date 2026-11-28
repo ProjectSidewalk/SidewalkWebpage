@@ -1368,10 +1368,6 @@ button.report-map-place--small .report-map-place__glyph {
   white-space: normal;
 }
 
-.report-nowrap {
-  white-space: nowrap;
-}
-
 .report-inventory__col--tags {
   width: 26%;
 }

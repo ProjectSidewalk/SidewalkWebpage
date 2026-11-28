@@ -54,6 +54,10 @@ These apply across every language in the repo.
 - **Hint text goes in `data-ps-tooltip`, not `title`** (`data-i18n-tooltip="ns:key"` when translated; see
   `psTooltip.js`). Keep `title` only as a plain-text fallback: the full text of an ellipsized value, the exact date
   behind a relative one, a plain permalink anchor, or a form field's pattern message.
+- **A word that needs defining is a `.ps-term`** (`views/common/term`: dotted underline, its definition in a
+  pinnable psTooltip card). A click, tap, Enter or Space pins the card, so it reaches touch and keyboard readers,
+  and the word stays its own accessible name, which matters in a table header: an "i" button there would make the
+  column's name the header plus its whole definition.
 - **Base element styles live at the top of `main.css`** (`box-sizing`, the body type, heading and paragraph
   rhythm, links, form controls inheriting their font). There is no CSS framework underneath: an unstyled element
   looks the way that block says, so add to it rather than re-declaring a default in a page stylesheet.

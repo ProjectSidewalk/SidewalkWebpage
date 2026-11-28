@@ -306,6 +306,28 @@ test.describe('/report/neighborhood', () => {
     await expect(card).not.toHaveClass(/is-lit/);
   });
 
+  test('an inventory header is named by its word, and Enter pins its definition open', async ({page, request}) => {
+    await openReport(page, request);
+    const term = page.locator('.report-inventory__table thead .ps-term').first();
+    await term.scrollIntoViewIfNeeded();
+    const word = (await term.textContent()).trim();
+    // The column's name is the word alone, not the word and its whole definition.
+    await expect(page.getByRole('columnheader', {name: word, exact: true}).first()).toBeVisible();
+    const definition = await term.getAttribute('data-ps-tooltip');
+    expect(definition, 'the header has no definition').toBeTruthy();
+
+    await term.focus();
+    await page.keyboard.press('Enter');
+    const card = page.locator('#ps-tooltip');
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute('role', 'dialog');
+    await expect(card).toHaveText(definition);
+    await expect(term).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(term).toHaveAttribute('aria-expanded', 'false');
+    await expect(term).toBeFocused();
+  });
+
   test('the fixes get their photos and map stills', async ({page, request}) => {
     const {data} = await openReport(page, request);
     test.skip(data.fixes.length === 0, 'the region has no fix clear enough to list');

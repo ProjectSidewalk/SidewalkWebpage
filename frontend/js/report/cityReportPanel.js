@@ -65,8 +65,11 @@ function fact(key, value, qualityReady, tips) {
     ? `<dd data-i18n="${util.escapeHTML(fallback)}"></dd>`
     : `<dd>${util.escapeHTML(value)}</dd>`;
   const tip = util.escapeHTML(tips[key] ?? '');
-  return `<div class="reports-panel__fact"><dt><span class="reports-tip" tabindex="0" data-ps-tooltip="${tip}"
-    data-i18n="report:city.${util.escapeHTML(key)}"></span></dt>${dd}</div>`;
+  // views/common/term's markup, its word and name from the locale.
+  const i18nKey = `report:city.${util.escapeHTML(key)}`;
+  return `<div class="reports-panel__fact"><dt><span class="ps-term" role="button" tabindex="0" aria-haspopup="dialog"
+    aria-expanded="false" data-ps-tooltip="${tip}" data-ps-tooltip-pinnable data-i18n="${i18nKey}"
+    data-i18n-aria-label="${i18nKey}"></span></dt>${dd}</div>`;
 }
 
 /**

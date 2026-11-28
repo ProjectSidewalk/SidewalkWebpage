@@ -86,18 +86,6 @@
   text-wrap: balance;
 }
 
-/* Something with a hover that says what it means: dotted, as an abbreviation is, so it reads as "point here". */
-.reports-tip {
-  text-decoration: underline dotted var(--color-neutral-600);
-  text-underline-offset: 3px;
-  cursor: help;
-}
-
-.reports-tip:focus-visible {
-  outline: 2px solid var(--color-link-200);
-  outline-offset: 2px;
-}
-
 .reports-summary {
   font: var(--text-body-bold);
 }

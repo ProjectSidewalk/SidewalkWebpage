@@ -11,8 +11,8 @@
 @(report: CityReport, row: CityReportRow)(using request: RequestHeader, messages: Messages)
 
 @tips = @{CityReportFormat.factTips(report).toMap}
-@* Each label carries its hover, focusable so a keyboard gets it too. *@
-@term(key: String, label: String) = {<dt><span class="reports-tip" tabindex="0" data-ps-tooltip="@tips(key)">@label</span></dt>}
+@* Each label carries its meaning, which a hover, focus, click or tap shows. *@
+@term(key: String, label: String) = {<dt>@common.term(label, tips(key))</dt>}
 @fact(key: String, label: String, value: Option[String]) = {
   <div class="reports-panel__fact">
     @term(key, label)

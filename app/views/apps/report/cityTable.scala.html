@@ -17,7 +17,7 @@
 @* The server's order is Score ascending (unscored rows after), so its header says so from the start. A header with a
    hover says what its column means; the button carries it, so a keyboard gets it on focus. *@
 @sortable(column: String, label: String, tip: Option[String] = None) = {
-  <th scope="col" data-column="@column"@if(column == "score" && report.scoresReady && report.scoredRows.nonEmpty){ aria-sort="ascending"}><button type="button" class="reports-table__sort@if(tip.isDefined){ reports-tip}" data-sort="@column"@for(t <- tip){ data-ps-tooltip="@t"}>@label</button></th>
+  <th scope="col" data-column="@column"@if(column == "score" && report.scoresReady && report.scoredRows.nonEmpty){ aria-sort="ascending"}><button type="button" class="reports-table__sort@if(tip.isDefined){ ps-term}" data-sort="@column"@for(t <- tip){ data-ps-tooltip="@t"}>@label</button></th>
 }
 @quality(row: CityReportRow)(value: models.report.RegionQuality => Option[String]) = {
   @row.quality.map { q =>
@@ -32,7 +32,7 @@
       @sortable("name", Messages("report.city.col.name"))
       @sortable("score", Messages("report.city.col.score"), Some(Messages("report.city.tip.score")))
       @* Not sortable, so the hover sits on a focusable span of its own. *@
-      <th scope="col" data-column="why"><span class="reports-tip" tabindex="0" data-ps-tooltip="@Messages("report.city.tip.why")">@Messages("report.city.col.why")</span></th>
+      <th scope="col" data-column="why">@common.term(Messages("report.city.col.why"), Messages("report.city.tip.why"))</th>
       @sortable("explored", Messages("report.city.col.explored"), Some(Messages("report.city.tip.explored", report.minCompletionPercent)))
       @sortable("reviewed", Messages("report.city.col.reviewed"))
       @sortable("latest", Messages("report.city.col.latest"))

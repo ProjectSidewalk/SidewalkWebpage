@@ -2441,6 +2441,19 @@ kbd {
 
 /* ---------- Shared tooltip (psTooltip.js) ---------- */
 
+/* A word whose meaning is the tooltip (views/common/term): dotted, as an abbreviation is, so it reads as "point here".
+   A real button with a hover (a sortable header, say) may take the class for the same look. */
+.ps-term {
+  text-decoration: underline dotted var(--color-neutral-600);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.ps-term:focus-visible {
+  outline: 2px solid var(--color-link-200);
+  outline-offset: 2px;
+}
+
 /* The single fixed-position card psTooltip.js shows for the active [data-ps-tooltip(-html)] trigger. Parked off-screen
    until positioned; pointer-events stays off so the card never steals the hover that opened it. Sits above the navbar
    and modals since a tooltip is always the most transient thing on screen.
