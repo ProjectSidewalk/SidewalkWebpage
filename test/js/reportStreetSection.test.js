@@ -186,13 +186,12 @@ describe('ReportStreetSection', () => {
   test('says so when none of its photos can be shown, and only then', async () => {
     const note = () => /** @type {HTMLElement} */ (document.querySelector('[data-street-unavailable]'));
     deps.fetchCards.mockResolvedValueOnce(new Map());
-    const empty = build([cardData(1)]);
-    await empty.loadCards();
+    const section = build([cardData(1)]);
+    await section.loadCards();
     expect(note().hidden).toBe(false);
     expect(note().textContent).toBe('report:card.none');
-
-    const shown = build([cardData(1)]);
-    await shown.loadCards();
+    // The same section, asked again once the photo can be had: the card comes, and the note goes.
+    await section.loadCards();
     expect(itemOf(1)).not.toBeNull();
     expect(note().hidden).toBe(true);
   });
