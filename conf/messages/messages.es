@@ -1189,6 +1189,7 @@ report.city.col.latest = Última observación
 report.city.col.imagery = Imágenes de
 report.city.col.labelers = Etiquetadores
 report.city.col.density = Observaciones por {0}
+report.city.col.links = Enlaces
 report.city.link.report = Abrir informe
 report.city.link.report.label = Abrir informe: {0}
 report.city.link.explore = Ayudar a explorar

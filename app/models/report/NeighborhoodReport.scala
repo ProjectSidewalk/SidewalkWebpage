@@ -1105,6 +1105,17 @@ object ReportPlace {
 object ReportFormat {
 
   /**
+   * Joins a phrase's last two words with a no-break space, so a narrow cell that wraps it never leaves one word alone
+   * on the last line. A phrase without spaces (Chinese, say) is returned as it is.
+   *
+   * @example `noWidow("Not scored yet")` is "Not scored\u00a0yet", which wraps as "Not / scored yet".
+   */
+  def noWidow(phrase: String): String = {
+    val last = phrase.lastIndexOf(' ')
+    if (last <= 0) phrase else phrase.substring(0, last) + "\u00a0" + phrase.substring(last + 1)
+  }
+
+  /**
    * @param score A score in [0, 1]
    * @return It on the 0-100 scale, to the one decimal the AccessScore Spotlight prints, in the reader's locale.
    */

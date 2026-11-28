@@ -1252,6 +1252,7 @@ report.city.col.latest = 最新觀察
 report.city.col.imagery = 影像年份
 report.city.col.labelers = 標記者
 report.city.col.density = 每{0}觀察數
+report.city.col.links = 連結
 report.city.link.report = 開啟報告
 report.city.link.report.label = 開啟報告：{0}
 report.city.link.explore = 協助探索

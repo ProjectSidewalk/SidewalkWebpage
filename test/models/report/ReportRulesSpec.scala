@@ -826,4 +826,11 @@ class ReportRulesSpec extends AnyFunSuite with Matchers {
     // A crossing's location stays at the intersection, so it has no side to be drawn on.
     ReportRules.sideOf(loc(1, crossing = Some(7), labelIds = Some(Seq(1, 2))), labels) shouldBe None
   }
+
+  test("joins a phrase's last two words so a wrap never leaves one alone") {
+    ReportFormat.noWidow("Not scored yet") shouldBe "Not scored\u00a0yet"
+    ReportFormat.noWidow("Nog geen score") shouldBe "Nog geen\u00a0score"
+    ReportFormat.noWidow("尚未評分") shouldBe "尚未評分"
+    ReportFormat.noWidow("one") shouldBe "one"
+  }
 }

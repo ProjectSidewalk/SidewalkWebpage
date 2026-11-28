@@ -39,27 +39,23 @@
       @sortable("imagery", Messages("report.city.col.imagery"))
       @sortable("labelers", Messages("report.city.col.labelers"))
       @sortable("density", Messages("report.city.col.density", unit))
+      <th scope="col" data-column="links"><span class="sr-only">@Messages("report.city.col.links")</span></th>
     </tr>
   </thead>
   <tbody>
     @for(row <- report.rows) {
       <tr data-region-id="@row.regionId"@if(report.selected.exists(_.regionId == row.regionId)){ class="is-selected"}>
         @* The name is a button: a click anywhere in the row selects it, and this is the keyboard's way to do the same.
-           Its actions sit under it, where the eye starts on a row. *@
+           Only the name: a row header is read again before every cell in its row, so the row's links have a cell of
+           their own, the last. *@
         <th scope="row" data-column="name">
           <button type="button" class="reports-table__name reports-table__select" aria-pressed="@report.selected.exists(_.regionId == row.regionId)">@row.name</button>
-          <span class="reports-pills">
-            <a class="reports-pill" href="@ReportLinks.report(row.slug, report.weights)" data-city-event="OpenReport" aria-label="@Messages("report.city.link.report.label", row.name)">@Messages("report.city.link.report")</a>
-            @if(row.helpExplore) {
-              <a class="reports-pill" href="@ReportLinks.explore(row.regionId)" data-city-event="HelpExplore" aria-label="@Messages("report.city.link.explore.label", row.name)">@Messages("report.city.link.explore")</a>
-            }
-          </span>
         </th>
         <td data-column="score" data-label="@Messages("report.city.col.score")">
           @row.score.score.map { score =>
             <span class="reports-swatch" data-score="@score" aria-hidden="true"></span><span class="reports-score__value">@ReportFormat.score(score)</span>
           }.getOrElse {
-            @if(report.scoresReady && row.hasStreets) {<span class="reports-muted">@Messages("report.score.none")</span>} else {@none}
+            @if(report.scoresReady && row.hasStreets) {<span class="reports-muted">@ReportFormat.noWidow(Messages("report.score.none"))</span>} else {@none}
           }
         </td>
         @* With a bar, its sentence is the bar's hover, so the column skims as bars; the sentence stays in the cell for a
@@ -91,6 +87,14 @@
         <td data-column="imagery" data-label="@Messages("report.city.col.imagery")">@quality(row)(_.medianImageryYear.map(_.toString))</td>
         <td data-column="labelers" data-label="@Messages("report.city.col.labelers")">@quality(row)(q => Some(q.labelers.toString))</td>
         <td data-column="density" data-label="@Messages("report.city.col.density", unit)">@quality(row)(q => CityReportFormat.density(q).map(ReportFormat.oneDecimal))</td>
+        <td data-column="links">
+          <span class="reports-pills">
+            <a class="reports-pill" href="@ReportLinks.report(row.slug, report.weights)" data-city-event="OpenReport" aria-label="@Messages("report.city.link.report.label", row.name)">@Messages("report.city.link.report")</a>
+            @if(row.helpExplore) {
+              <a class="reports-pill" href="@ReportLinks.explore(row.regionId)" data-city-event="HelpExplore" aria-label="@Messages("report.city.link.explore.label", row.name)">@Messages("report.city.link.explore")</a>
+            }
+          </span>
+        </td>
       </tr>
     }
   </tbody>

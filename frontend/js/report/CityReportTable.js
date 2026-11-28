@@ -158,7 +158,7 @@ export class CityReportTable {
     for (const [id, tr] of this.#rowElements) tr.hidden = !this.#state.inFilter(id);
   }
 
-  /** Tints the selected row and presses its "Show on map" button. */
+  /** Tints the selected row and presses its name, the button that selects it. */
   #markSelection() {
     for (const [id, tr] of this.#rowElements) {
       const selected = id === this.#state.selected;

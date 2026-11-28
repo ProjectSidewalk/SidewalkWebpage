@@ -1179,6 +1179,7 @@ report.city.col.latest = Latest observation
 report.city.col.imagery = Imagery from
 report.city.col.labelers = Labelers
 report.city.col.density = Observations per {0}
+report.city.col.links = Links
 report.city.link.report = Open report
 report.city.link.report.label = Open report for {0}
 report.city.link.explore = Help explore

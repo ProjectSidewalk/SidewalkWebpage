@@ -1174,6 +1174,7 @@ report.city.col.latest = Laatste waarneming
 report.city.col.imagery = Beelden uit
 report.city.col.labelers = Labelaars
 report.city.col.density = Waarnemingen per {0}
+report.city.col.links = Links
 report.city.link.report = Rapport openen
 report.city.link.report.label = Rapport openen voor {0}
 report.city.link.explore = Help verkennen

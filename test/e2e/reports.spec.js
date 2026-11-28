@@ -92,11 +92,12 @@ test.describe('/reports', () => {
       // Nothing to scroll, so no tab stop that scrolls nothing, and no group to announce.
       await expect(scroller).not.toHaveAttribute('tabindex');
       await expect(scroller).not.toHaveAttribute('role');
-      // Every row's pills end inside the scroller, not past its right edge.
-      const right = await page.locator('#reports-table .reports-pill')
-        .evaluateAll((pills) => Math.max(...pills.map((p) => p.getBoundingClientRect().right)));
+      // The rightmost column, the row's links, ends inside the scroller, not past its right edge.
+      const rights = await page.locator('#reports-table tbody td[data-column="links"]')
+        .evaluateAll((cells) => cells.map((c) => c.getBoundingClientRect().right));
+      expect(rights.length, 'no links column to measure').toBeGreaterThan(0);
       const box = await scroller.boundingBox();
-      expect(right, 'a row\'s pills are cut off').toBeLessThanOrEqual(box.x + box.width);
+      expect(Math.max(...rights), 'the links column is cut off').toBeLessThanOrEqual(box.x + box.width);
     });
   }
 

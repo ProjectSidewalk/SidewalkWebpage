@@ -33,12 +33,11 @@ function renderTable() {
   const body = ROWS.map((r) => `
     <tr data-region-id="${r.id}">
       <th scope="row" data-column="name">
-        <a class="reports-table__name" href="/report/neighborhood/${r.id}">${r.name}</a>
+        <button type="button" class="reports-table__name reports-table__select" aria-pressed="false">${r.name}</button>
       </th>
       ${COLUMNS.slice(1, -1).map((c) => `<td data-column="${c}"></td>`).join('')}
       <td data-column="links">
-        <a class="reports-link" href="/report/neighborhood/${r.id}">Open report</a>
-        <button type="button" class="reports-link reports-table__select" aria-pressed="false">Show on map</button>
+        <span class="reports-pills"><a class="reports-pill" href="/report/neighborhood/${r.id}">Open report</a></span>
       </td>
     </tr>`).join('');
   document.body.innerHTML = `<table id="reports-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;

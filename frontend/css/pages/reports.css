@@ -586,6 +586,12 @@
   .reports-table td:not([data-column="why"]) {
     white-space: nowrap;
   }
+
+  /* An unscored row's few words may wrap, so they don't widen the Score column past its numbers. The server joins the
+     last two (ReportFormat.noWidow), so none is left alone on a line. */
+  .reports-table td[data-column="score"] .reports-muted {
+    white-space: normal;
+  }
 }
 
 /* Tight inline padding: beside the sidebar, ten columns only just fit a 1440px screen. */
@@ -603,8 +609,10 @@
   border-bottom-width: 1px;
 }
 
+/* 140px: with the row's links in a column of their own, ten columns fit 1440px beside the sidebar only so. Every bar
+   is on one scale, so a shorter one still compares. */
 .reports-table td[data-column="why"] {
-  min-width: 200px;
+  min-width: 140px;
 }
 
 .reports-table td[data-column="why"] .reports-why {
@@ -702,7 +710,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xxs);
-  margin-top: var(--space-xxs);
 }
 
 .reports-page .reports-pill {
@@ -842,8 +849,18 @@
   }
 
   .reports-table tbody th,
-  .reports-table td[data-column="why"] {
+  .reports-table td[data-column="why"],
+  .reports-table td[data-column="links"] {
     grid-column: 1 / -1;
+  }
+
+  /* On a card the row's links sit under its name, where they sat in the table's last column on a wider screen. */
+  .reports-table tbody th {
+    order: -2;
+  }
+
+  .reports-table td[data-column="links"] {
+    order: -1;
   }
 
   .reports-table td[data-label]::before {
