@@ -49,9 +49,11 @@ trait ReportService {
    * behind it tallied. Never holds a request on the city-wide label pass: while either the scores or the tally are
    * still being computed for the first time, the page comes back with that part marked not ready.
    *
+   * @param weights The engine's own, or [[AccessScoreWeights.NoGrade]]: the page rescores the published numbers without
+   *                grade, the reader's one switch on it
    * @return The page's rows.
    */
-  def cityReport: Future[CityReport]
+  def cityReport(weights: AccessScoreWeights = AccessScoreWeights.Default): Future[CityReport]
 }
 
 /**
@@ -351,7 +353,7 @@ class ReportServiceImpl @Inject() (
         }
     }
 
-  def cityReport: Future[CityReport] = {
+  def cityReport(weights: AccessScoreWeights): Future[CityReport] = {
     // Started together: the scores can hold the request up to FullCityColdWait on a cold cache, and the rest is cheap.
     // A failed pass lists the neighborhoods unscored, as a cold one does, rather than costing the page.
     val scoresF      = accessScoreService.getFullCityScores(BatchSize).recover { case _ => None }
@@ -368,9 +370,10 @@ class ReportServiceImpl @Inject() (
       regions.filterNot(_.deleted).map(r => r.regionId -> r.name),
       slugs,
       completions,
-      scores,
+      scores.map(AccessScoreWeights.reweight(_, weights)),
       tallies,
-      OffsetDateTime.now(ZoneOffset.UTC)
+      OffsetDateTime.now(ZoneOffset.UTC),
+      weights
     )
   }
 

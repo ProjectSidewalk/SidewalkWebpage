@@ -351,6 +351,39 @@ describe('ReportPage', () => {
       expect(document.getElementById('acs-weight-Obstacle').value).toBe('1');
     });
 
+    test('"Include grade" reopens the report with grade left out, and back on the engine\'s own', async () => {
+      const graded = {
+        ...CONFIG, grade: { sources: ['usgs'] },
+        grade_scoring: { defaults: { weight: 1 }, weight_range: { min: 0, max: 3 } },
+      };
+      fetchJson.mockImplementation(async (url) => (url.startsWith('/v3/api/accessScoreConfig') ? graded : {}));
+      document.body.insertAdjacentHTML('beforeend', `
+        <section id="report-grade-control" hidden><input type="checkbox" id="report-grade-toggle" checked></section>`);
+      window.history.replaceState(null, '', '/report/neighborhood/10');
+      new ReportPage(weighted({ Obstacle: 1 }), deps).start();
+      await flush();
+      expect(document.getElementById('report-grade-control').hidden).toBe(false);
+      const toggle = /** @type {HTMLInputElement} */ (document.getElementById('report-grade-toggle'));
+      toggle.checked = false;
+      toggle.dispatchEvent(new Event('change'));
+      expect(deps.log).toHaveBeenCalledWith('Report_Grade_Off');
+      const off = new URL(deps.navigate.mock.calls[0][0]);
+      expect(off.searchParams.get('gs')).toBe('w:0');
+      toggle.checked = true;
+      toggle.dispatchEvent(new Event('change'));
+      const on = new URL(deps.navigate.mock.calls[1][0]);
+      expect(on.searchParams.has('gs')).toBe(false);
+      expect(on.searchParams.has('w')).toBe(false);
+    });
+
+    test('"Include grade" stays hidden in a city with no sampled grade', async () => {
+      document.body.insertAdjacentHTML('beforeend', `
+        <section id="report-grade-control" hidden><input type="checkbox" id="report-grade-toggle" checked></section>`);
+      new ReportPage(weighted({ Obstacle: 1 }), deps).start();
+      await flush();
+      expect(document.getElementById('report-grade-control').hidden).toBe(true);
+    });
+
     test('the reopened report scrolls back to where the reader was', () => {
       const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
       sessionStorage.setItem('report:scrollY', '640');

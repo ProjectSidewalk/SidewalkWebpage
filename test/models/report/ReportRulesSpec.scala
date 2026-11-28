@@ -796,6 +796,18 @@ class ReportRulesSpec extends AnyFunSuite with Matchers {
       custom
   }
 
+  test("a link leaves out whatever is the engine's own, so grade alone left out reads as gs=w:0") {
+    import service.AccessScoreWeights
+    ReportLinks.weightParams(AccessScoreWeights.NoGrade) shouldBe "&gs=w:0"
+    ReportLinks.report("a-st", AccessScoreWeights.NoGrade) shouldBe "/report/neighborhood/a-st?gs=w:0"
+    ReportLinks.city() shouldBe "/reports"
+    ReportLinks.city(AccessScoreWeights.NoGrade) shouldBe "/reports?gs=w:0"
+    // The city page has only the grade switch, so another custom weight doesn't follow a reader back to it.
+    ReportLinks.city(AccessScoreWeights.fromParams(Some("NoCurbRamp:2.5"), Some("w:0"))) shouldBe "/reports?gs=w:0"
+    ReportLinks.city(AccessScoreWeights.fromParams(Some("NoCurbRamp:2.5"), None)) shouldBe "/reports"
+    AccessScoreWeights.fromParams(None, Some("w:0")) shouldBe AccessScoreWeights.NoGrade
+  }
+
   test("a location's side is its own edge's labels' majority, and nothing on a tie") {
     val labels = Seq(
       label(1, side = Some(StreetSide.Left)),

@@ -1,4 +1,4 @@
-@import models.report.NeighborhoodReport
+@import models.report.{NeighborhoodReport, ReportLinks}
 @import views.html.apps.report as reportViews
 
 @*
@@ -13,10 +13,9 @@
 <aside class="page-sidebar ps-tool-sidebar report-sidebar" id="report-sidebar" aria-label="@Messages("report.sidebar.label")">
   <div class="ps-tool-sidebar__head">
     @* Not a heading: the page's <h1> is the neighborhood, in the report itself. *@
-    @common.toolHeader("reports", asHeading = false, name = Some(Messages("report.title.neighborhood")))
-    <p class="ps-tool-sidebar__place ps-tool-sidebar__place--echo">@report.regionName</p>
+    @common.toolHeader("reports", asHeading = false, name = Some(Messages("report.title.neighborhood")), place = Some(report.regionName))
     @* The attribute order is asserted by ReportControllerSpec; report.js logs the click from the shell. *@
-    <p class="ps-tool-sidebar__back"><a href="@routes.ReportController.city" data-report-event="Report_OpenCity"><span aria-hidden="true">←</span>@Messages("report.city.breadcrumb")</a></p>
+    <p class="ps-tool-sidebar__back"><a href="@ReportLinks.city(report.weights)" data-report-event="Report_OpenCity"><span aria-hidden="true">←</span>@Messages("report.city.breadcrumb")</a></p>
   </div>
   <button type="button" class="page-sidebar-toggle" id="report-sidebar-toggle" hidden>
     <span class="page-sidebar-toggle-label">@Messages("report.sidebar.label")</span>
@@ -53,6 +52,16 @@
     </section>
     @* The AccessScore tool's own panel, so the two read as one control. It needs the engine config, so report.js
        reveals it. *@
+    @* The one-click form of the weights panel's grade row: hills lower a score but usually can't be fixed. report.js
+       reveals it where the city has a sampled grade. *@
+    <section class="filter-sidebar__section report-control" id="report-grade-control" aria-labelledby="report-grade-title" hidden>
+      <h2 class="filter-sidebar__heading" id="report-grade-title">@Messages("report.scoring.label")</h2>
+      <div class="report-toggle">
+        <input type="checkbox" id="report-grade-toggle" aria-describedby="report-grade-help"@if(report.weights.countsGrade){ checked}>
+        <label for="report-grade-toggle">@Messages("report.grade.include")</label>
+      </div>
+      <p class="report-hint" id="report-grade-help">@Messages("report.grade.help")</p>
+    </section>
     <div id="report-weights-control" hidden>
       @common.accessScoreWeights(2, "report-control")(reportViews.info(Messages("report.weights.help")))
     </div>

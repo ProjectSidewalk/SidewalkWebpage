@@ -17,20 +17,8 @@
   border-bottom: 0;
 }
 
-/* The primary font, not the lockup's: a place name can hold digits, which Raleway doesn't render. */
-.ps-tool-sidebar__place {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  align-items: center;
-  margin: 0;
-  font: var(--text-title-bold);
-  color: var(--color-neutral-900);
-  overflow-wrap: anywhere;
-}
-
 .ps-tool-sidebar__back {
-  margin: var(--space-xs) 0 0;
+  margin: var(--space-sm) 0 0;
   font: var(--text-small-regular);
 }
 
@@ -72,8 +60,12 @@
   }
 
   /* Said again by the page's own heading just below. */
-  .ps-tool-sidebar__place--echo {
+  .ps-tool-sidebar__head .ps-tool-header__place--echo {
     display: none;
+  }
+
+  .ps-tool-sidebar__head .ps-tool-header--place:has(.ps-tool-header__place--echo) {
+    align-items: center;
   }
 
   /* Folds only once the script has revealed the button that opens it. */

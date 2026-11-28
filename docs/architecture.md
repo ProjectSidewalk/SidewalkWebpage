@@ -494,7 +494,8 @@ CSV. While that cache is cold after a deploy the page answers 503 with a `Retry-
 report and the Spotlight can't disagree about them. The page ranks explored street segments, roughly blocks: the unit
 AccessScore scores and the map colors, so a section never holds parts its number doesn't describe. Each is named by the
 streets at its ends ("between X and Y") and shown beside its whole road's score. Every ranked segment is in the list and
-on the map; the lowest `NeighborhoodReport.DetailSize` (20) get a section, and the fixes take at most one per road.
+on the map; the list shows the lowest `NeighborhoodReport.ListSize` (10) and folds the rest, the lowest
+`NeighborhoodReport.DetailSize` (20) get a section, and the fixes take at most one per road.
 Important places (#5311) within `ReportPlace.NearMeters` of a segment, by the place's nearest street, are named beside
 it, drawn on its maps and on its fix; they change no number, which is #5315's question. Every live map carries its own
 "Places" switch in a corner (`ReportPlacesToggle`, #5900) rather than one sidebar switch, since a map of the whole
@@ -573,12 +574,26 @@ table doesn't redraw the panel. The panel never scrolls inside: `pages/reports.j
 and holds the panel at the tallest one's height, so a preview never resizes it, and the map stretches to match. On a
 desktop screen at least 800px tall, the map and panel stay pinned while the table scrolls under them, so a pick far
 down a long table is seen, unless that height would take more than 55% of the window. The table is the keyboard and
-screen-reader path to the neighborhoods: a row's name opens its report, and its "Show on map" button selects it (a click
-anywhere else in the row does too); on a phone its rows become labeled cards, and its header row stays as a row of
-visible sort buttons. The page sits in the same
-left-sidebar shell as a neighborhood report (`components/tool-sidebar.css`): the sidebar's head names it ("City
-Report", the page's `<h1>`) and the city, and its body holds the lens and filter controls and the map's legend, folding
-behind the strip's button on a phone. A report's sidebar head reads "Neighborhood Report" and links back up. Beside the
+screen-reader path to the neighborhoods: each row's name is a button that selects it (a click anywhere else in the row
+does too), and an "Open report" pill under it opens its report; on a phone its rows become labeled cards, and its
+header row stays as a row of visible sort buttons. What a column, bar or fact means is a short hover on it (the shared
+`psTooltip`), not prose on the page. A row's "what lowers the score" sentence is its bar's hover, kept in the cell for a
+screen reader and shown under the bar on a phone. The panel answers "compared with what?": each of its bars carries a
+tick at the median of the city's scored neighborhoods for that type (`CityReport.typeMedians`, a neighborhood without
+the type counting as 0) whose hover says how this one compares, a type common in the city but absent here is drawn at
+zero, and the score sits beside the city's median score, which the sidebar's score ramp also marks. The sidebar's
+score and explored ramps tick the neighborhood under the pointer (map or table), or else the selected one, and label
+each tick where it stands: the neighborhood above the ramp, the median below it. Grade is a cause beside the label
+types (`CityReport.GradeKey`, colored `--color-grade-term`): its bar is the mean slope term per explored street, on
+the types' scale since it sits in the same pre-sigmoid sum. A hill lowers a score but usually can't be fixed, so both
+reports carry an "Include grade" checkbox (where the city has a sampled grade) that reopens the page with `gs=w:0`
+(`AccessScoreWeights.NoGrade`), rescoring the published numbers as the neighborhood report's weights already do; a
+page without grade says so in a notice, and its links to and from the reports keep it. The city page honors only
+that one weight, and points to the AccessScore tool for the rest. The page sits in the same
+left-sidebar shell as a neighborhood report (`components/tool-sidebar.css`): the sidebar's head leads with the city
+(the page's `<h1>`) beside the Reports mark, "City Report" as its caption (`toolHeader`'s `place`), and its body holds
+the lens, filter and scoring controls and the map's legend, folding behind the strip's button on a phone. A
+neighborhood report's head leads with the neighborhood, echoing its page's `<h1>`, and links back up. Beside the
 sidebar, laptop widths (≤1400px) hide the imagery, labelers and density columns, which stay in the panel.
 Every sentence, date and distance in a row is written by the server (`CityReportFormat`)
 and travels to the client in the page's `#reports-data` JSON, so the panel only lays it out.

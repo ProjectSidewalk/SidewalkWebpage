@@ -252,11 +252,13 @@ Sidewalk logo's four colors and its wheel (#5958). They live in `public/images/l
 - **Show one through `@common.toolHeader("<tool>")`**, which pairs the mark with the tool's name as the header of
   that tool's left sidebar. Don't assemble the pair by hand: the component is what keeps the size, face
   (`--text-tool-name`, Raleway ExtraBold) and spacing the same on all four pages.
-- **The Reports lockup names the kind of report**, not the tool: "City Report" on `/reports`, "Neighborhood Report"
-  on a neighborhood's report (the `name` parameter). The place goes on the line below in the primary font, never in
-  the lockup, since a region name can hold digits and Raleway doesn't render them.
-- **The name is also the page's `<h1>`**, except on a neighborhood report, which has its own (the neighborhood). In
-  Gallery and on `/reports` the lockup itself is the `<h1>`, kept outside the part of the sidebar that folds on a
+- **A report leads with its place** (the `place` parameter): the city or neighborhood large beside the mark, in the
+  primary font since a region name can hold digits and Raleway doesn't render them, and the kind of report ("City
+  Report", "Neighborhood Report", the `name` parameter) as a small caption under it, with any badge after it (`after`).
+  The subject outranks the page type, so the head reads as one block.
+- **The name is also the page's `<h1>`**, except on a report, where the place is: on `/reports` the header's place,
+  and on a neighborhood report the page's own heading, which the header's place echoes (hidden on a phone, where the
+  heading sits just below). In Gallery and on `/reports` the header is the `<h1>`, kept outside the part of the sidebar that folds on a
   phone so the page's heading never disappears (Gallery's review-list mode shows no sidebar, so neither). A map panel can be collapsed, which hides it from
   assistive technology, so Label Map and AccessScore pass `asHeading = false` and state the name in a visually hidden
   `<h1>` ahead of the map (`views.ToolLockup.name`).

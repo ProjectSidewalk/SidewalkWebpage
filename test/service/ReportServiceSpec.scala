@@ -81,7 +81,7 @@ class ReportServiceSpec extends SidewalkSpec with GuiceOneAppPerSuite with Scala
     "list every neighborhood, and agree with the busiest one's own report once its two passes are ready" in {
       // A cold suite starts both passes; the page renders without them, so wait for both to land in the cache.
       val city = eventually(timeout(Span(300, Seconds)), interval(Span(2, Seconds))) {
-        val c = service.cityReport.futureValue
+        val c = service.cityReport().futureValue
         c.scoresReady mustBe true
         c.qualityReady mustBe true
         c

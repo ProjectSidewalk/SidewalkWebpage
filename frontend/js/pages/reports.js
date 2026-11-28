@@ -10,7 +10,7 @@ import '../common/utilitiesSidewalk.js';
 import { ScoreRamp } from '../common/scoreRamp.js';
 import { CityReportState } from '../report/CityReportState.js';
 import { CityReportTable } from '../report/CityReportTable.js';
-import { CityReportMap } from '../report/CityReportMap.js';
+import { CityReportMap, causeColor } from '../report/CityReportMap.js';
 import { renderPanel } from '../report/cityReportPanel.js';
 import { wireSidebarDisclosure } from '../common/sidebarDisclosure.js';
 import '../../css/components/page-shell.css';
@@ -27,15 +27,20 @@ const FILTER_EVENTS = { all: 'All', scored: 'Scored', unscored: 'Unscored' };
  * Sizes and colors every bar and swatch under `root` from its data attributes, so the colors are the label types' and
  * the score ramp's own rather than anything the server wrote.
  * @param {ParentNode} root - Where to look.
+ * @param {string} gradeKey - What the server calls grade among the causes.
  */
-function paint(root) {
+function paint(root, gradeKey) {
   for (const element of root.querySelectorAll('[data-share]')) {
     const bar = /** @type {HTMLElement} */ (element);
     const share = Math.max(0, Math.min(1, Number(bar.dataset.share)));
-    // The floor mark is placed along its bar; everything else is a bar that fills to its share.
-    if (bar.classList.contains('reports-explored__floor')) bar.style.left = `${share * 100}%`;
+    // A mark (the scoring floor, a median) sits along its bar; anything else is a bar that fills to its share.
+    if (bar.classList.contains('reports-mark')) bar.style.left = `${share * 100}%`;
     else bar.style.width = `${share * 100}%`;
-    if (bar.dataset.labelType) bar.style.background = util.misc.getLabelColors(bar.dataset.labelType);
+    if (bar.dataset.labelType) bar.style.background = causeColor(bar.dataset.labelType, gradeKey);
+  }
+  for (const element of root.querySelectorAll('.reports-legend__label[data-at]')) {
+    const label = /** @type {HTMLElement} */ (element);
+    label.style.setProperty('--at', String(Math.max(0, Math.min(1, Number(label.dataset.at)))));
   }
   for (const element of root.querySelectorAll('.reports-swatch[data-score]')) {
     /** @type {HTMLElement} */ (element).style.background = ScoreRamp.at(Number(/** @type {HTMLElement} */ (element)
@@ -43,7 +48,7 @@ function paint(root) {
   }
   for (const element of root.querySelectorAll('.reports-legend__swatch[data-label-type]')) {
     const swatch = /** @type {HTMLElement} */ (element);
-    swatch.style.background = util.misc.getLabelColors(swatch.dataset.labelType);
+    swatch.style.background = causeColor(swatch.dataset.labelType, gradeKey);
   }
 }
 
@@ -144,12 +149,40 @@ function fitPanel(shell, panel, rows, data) {
 }
 
 /**
- * Presses one button of a segmented control.
- * @param {NodeListOf<HTMLButtonElement>} buttons - The control's buttons.
- * @param {(button: HTMLButtonElement) => boolean} pressed - Which one is pressed.
+ * Places a neighborhood on the score and explored ramps and labels its tick, so a hover on the map or the table shows
+ * where it falls. With nothing to place (no score, no streets), the tick hides and the label, at the ramp's start,
+ * says why.
+ * @param {ParentNode} shell - The page.
+ * @param {?import('../report/cityReportPanel.js').CityReportRow} row - The neighborhood, or null for none.
  */
-function press(buttons, pressed) {
-  for (const button of buttons) button.setAttribute('aria-pressed', String(pressed(button)));
+function showOnRamps(shell, row) {
+  const values = {
+    score: row?.scored ? { share: row.score, text: row.text.score } : null,
+    explored: row?.hasStreets ? { share: row.completion, text: row.text.explored } : null,
+  };
+  for (const [lens, value] of Object.entries(values)) {
+    const legend = shell.querySelector(`.reports-legend[data-legend="${lens}"]`);
+    const pointer = /** @type {?HTMLElement} */ (legend?.querySelector('.reports-legend__pointer'));
+    const label = /** @type {?HTMLElement} */ (legend?.querySelector('.reports-legend__label--pointer'));
+    if (!pointer || !label) continue;
+    const share = value ? Math.max(0, Math.min(1, Number(value.share))) : 0;
+    pointer.hidden = !value;
+    pointer.style.left = `${share * 100}%`;
+    label.style.setProperty('--at', String(share));
+    const noScore = lens === 'score' && row?.hasStreets ? i18next.t('report:city.not-scored') : null;
+    const said = value?.text ?? noScore;
+    label.textContent = row && said ? `${row.name}: ${said}` : '';
+    label.hidden = !label.textContent;
+  }
+}
+
+/**
+ * Checks one radio of a group, for a change that didn't come from the group itself.
+ * @param {NodeListOf<HTMLInputElement>} radios - The group.
+ * @param {string} value - The one to check.
+ */
+function check(radios, value) {
+  for (const radio of radios) radio.checked = radio.value === value;
 }
 
 window.appManager.ready(() => {
@@ -158,7 +191,7 @@ window.appManager.ready(() => {
   const rowsById = new Map(data.rows.map((row) => [row.id, row]));
   const log = (event) => window.logWebpageActivity(`Report_City_${event}`);
 
-  paint(shell);
+  paint(shell, data.gradeKey);
   paintLegends();
   localizeTimes(shell);
 
@@ -205,16 +238,19 @@ window.appManager.ready(() => {
   const state = new CityReportState(data.rows, { selected: data.selected, sort });
   new CityReportTable(/** @type {HTMLTableElement} */ (document.getElementById('reports-table')), data.rows, state);
 
-  const lensButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (shell.querySelectorAll('button[data-lens]'));
-  const filterButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (shell.querySelectorAll('button[data-filter]'));
+  const lensRadios = /** @type {NodeListOf<HTMLInputElement>} */ (shell.querySelectorAll('input[data-lens]'));
+  const filterRadios = /** @type {NodeListOf<HTMLInputElement>} */ (shell.querySelectorAll('input[data-filter]'));
+  // A browser may restore a checked radio on reload that the page's state doesn't start from.
+  check(lensRadios, state.lens);
+  check(filterRadios, state.filter);
   // The state rejects anything but its own lenses and filters, so the server's markup can't set a third.
-  for (const button of lensButtons) {
-    button.addEventListener('click', () => state.setLens(/** @type {any} */ (button.dataset.lens)));
+  for (const radio of lensRadios) {
+    radio.addEventListener('change', () => state.setLens(/** @type {any} */ (radio.value)));
   }
   const table = /** @type {HTMLTableElement} */ (document.getElementById('reports-table'));
-  for (const button of filterButtons) {
-    button.addEventListener('click', () => {
-      state.setFilter(/** @type {any} */ (button.dataset.filter));
+  for (const radio of filterRadios) {
+    radio.addEventListener('change', () => {
+      state.setFilter(/** @type {any} */ (radio.value));
       // A selection the filter hides would leave the panel describing a row the table doesn't show.
       if (state.selected !== null && !state.inFilter(state.selected)) {
         const first = /** @type {?HTMLElement} */ (table.querySelector('tbody tr[data-region-id]:not([hidden])'));
@@ -224,6 +260,13 @@ window.appManager.ready(() => {
   }
   document.getElementById('reports-lens-section').hidden = false;
   document.getElementById('reports-filter-section').hidden = false;
+  document.getElementById('reports-scoring-section').hidden = false;
+  // The server scores the page, so the switch reopens it with grade in or out (warned in the hint beside it).
+  const grade = /** @type {?HTMLInputElement} */ (document.getElementById('reports-grade'));
+  grade?.addEventListener('change', () => {
+    log(`Grade_${grade.checked ? 'On' : 'Off'}`);
+    window.location.assign(grade.dataset.href);
+  });
   document.getElementById('reports-sort-label').hidden = false;
 
   /**
@@ -234,16 +277,20 @@ window.appManager.ready(() => {
     if (!panel) return;
     if (panel.dataset.regionId !== String(id)) {
       renderPanel(panel, rowsById.get(id), data);
-      paint(panel);
+      paint(panel, data.gradeKey);
     }
     panel.toggleAttribute('data-previewing', id !== state.selected);
   };
 
+  const placeOnRamps = () => showOnRamps(shell, rowsById.get(state.hovered ?? state.selected) ?? null);
+  placeOnRamps();
+
   state.subscribe((current, change) => {
+    if (change.type === 'hover' || change.type === 'select') placeOnRamps();
     switch (change.type) {
       case 'select': {
-        // A selection of a hidden row resets the filter, so the buttons follow it too.
-        press(filterButtons, (b) => b.dataset.filter === current.filter);
+        // A selection of a hidden row resets the filter, so the radios follow it too.
+        check(filterRadios, current.filter);
         const row = rowsById.get(current.selected);
         showInPanel(current.selected);
         if (panelStatus) panelStatus.textContent = `${row.name}: ${row.text.why}`;
@@ -256,15 +303,15 @@ window.appManager.ready(() => {
         if (change.from === 'Map') showInPanel(current.hovered ?? current.selected);
         break;
       case 'lens':
-        press(lensButtons, (b) => b.dataset.lens === current.lens);
+        check(lensRadios, current.lens);
         for (const element of shell.querySelectorAll('.reports-legend')) {
           const legend = /** @type {HTMLElement} */ (element);
-          legend.hidden = legend.dataset.lens !== current.lens;
+          legend.hidden = legend.dataset.legend !== current.lens;
         }
         log(`Lens_${LENS_EVENTS[current.lens]}`);
         break;
       case 'filter':
-        press(filterButtons, (b) => b.dataset.filter === current.filter);
+        check(filterRadios, current.filter);
         log(`Filter_${FILTER_EVENTS[current.filter]}`);
         break;
       case 'sort':
@@ -287,7 +334,7 @@ window.appManager.ready(() => {
   const container = document.getElementById('reports-map');
   util.fetchJson('/regions')
     .then((regions) => new CityReportMap(container, {
-      basemap: data.basemap, regions, rows: data.rows, state,
+      basemap: data.basemap, regions, rows: data.rows, state, gradeKey: data.gradeKey,
     }))
     .catch((error) => console.error('The city reports map could not load its neighborhoods', error));
 });

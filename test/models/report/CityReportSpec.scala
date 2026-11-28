@@ -29,7 +29,8 @@ class CityReportSpec extends AnyFunSuite with Matchers {
       score: Double = 0.6,
       audits: Int = 1,
       length: Double = 100.0,
-      terms: Map[String, Double] = Map.empty
+      terms: Map[String, Double] = Map.empty,
+      slope: Double = 0.0
   ): StreetAccessScoreForApi = StreetAccessScoreForApi(
     id,
     id.toLong,
@@ -49,7 +50,7 @@ class CityReportSpec extends AnyFunSuite with Matchers {
     Map.empty,
     Map.empty,
     None,
-    0.0,
+    slope,
     line
   )
 
@@ -321,11 +322,98 @@ class CityReportSpec extends AnyFunSuite with Matchers {
     nothing.barShares(row(nothing, 1)) shouldBe empty
   }
 
+  test("takes each type's median across scored rows, counting a row without it as 0, and the median score") {
+    val report = build(
+      Seq(1, 2, 3, 4),
+      Seq(completion(1, 900), completion(2, 900), completion(3, 900), completion(4, 50)),
+      Some(
+        AccessScores(
+          Seq(
+            street(1, 1, score = 0.2, terms = Map("Obstacle" -> -0.8, "NoSidewalk" -> -0.2)),
+            street(2, 2, score = 0.5, terms = Map("Obstacle" -> -0.4)),
+            street(3, 3, score = 0.9, terms = Map("Obstacle" -> -0.2)),
+            // Provisional: left out of every median, however bad.
+            street(4, 4, score = 0.1, terms = Map("Obstacle" -> -5.0, "NoSidewalk" -> -5.0))
+          ),
+          Seq.empty
+        )
+      )
+    )
+    report.barScale shouldBe (1.0 +- 1e-9)
+    report.typeMedians("Obstacle") shouldBe (0.4 +- 1e-9)
+    // Two of three scored rows have no NoSidewalk, so the typical neighborhood has none and gets no tick.
+    report.typeMedians.contains("NoSidewalk") shouldBe false
+    report.medianScore.get shouldBe (row(report, 2).score.score.get +- 1e-9)
+  }
+
+  test("lists a profile's own bars first, then a common problem it doesn't have, at zero and better than typical") {
+    val report = build(
+      Seq(1, 2, 3),
+      Seq(completion(1, 900), completion(2, 900), completion(3, 900)),
+      Some(
+        AccessScores(
+          Seq(
+            street(1, 1, terms = Map("Obstacle" -> -0.5, "NoSidewalk" -> -0.5)),
+            street(2, 2, terms = Map("Obstacle" -> -0.3)),
+            street(3, 3, terms = Map("NoSidewalk" -> -0.1))
+          ),
+          Seq.empty
+        )
+      )
+    )
+    val bars = report.panelBars(row(report, 2))
+    bars.map(_.labelType) shouldBe Seq("Obstacle", "NoSidewalk")
+    bars.map(_.compare) shouldBe Seq(Some("same"), Some("below"))
+    bars(1).share shouldBe 0.0
+    report.panelBars(row(report, 1)).flatMap(_.compare) shouldBe Seq("above", "above")
+    // Nothing explored, so nothing to draw or compare.
+    val unexplored = build(Seq(1), Seq(completion(1, 0)), Some(AccessScores(Seq(street(1, 1, audits = 0)), Seq.empty)))
+    unexplored.panelBars(row(unexplored, 1)) shouldBe empty
+  }
+
+  test("reads a bar within a few pixels of the median as the same as it") {
+    PanelBar.compare(0.50, 0.50 + PanelBar.SameBand / 2) shouldBe "same"
+    PanelBar.compare(0.50, 0.40) shouldBe "above"
+    PanelBar.compare(0.30, 0.40) shouldBe "below"
+    CityReport.median(Seq(3.0, 1.0, 2.0, 10.0)) shouldBe 2.5
+    CityReport.median(Seq.empty) shouldBe 0.0
+  }
+
   test("breaks a tie between causes by the canonical type order, whichever order the terms arrive in") {
     val order  = AccessScoreCalculator.orderedScoredTypes
     val (a, b) = (order.head, order(1))
     CityReport.causesOf(Map(b -> -0.5, a -> -0.5)).map(_._1) shouldBe Seq(a, b)
     CityReport.causesOf(Map(a -> -0.5, b -> -0.5)).map(_._1) shouldBe Seq(a, b)
+  }
+
+  test("counts grade as a cause beside the label types, on their scale, only where it costs anything") {
+    val report = build(
+      Seq(1, 2),
+      Seq(completion(1, 900), completion(2, 900)),
+      Some(
+        AccessScores(
+          Seq(
+            street(1, 1, terms = Map("Obstacle" -> -0.2), slope = -0.6),
+            street(2, 1, terms = Map("Obstacle" -> -0.2), slope = 0.0),
+            // Unexplored: its grade is sampled but no one has looked at it, so it doesn't count, as a label wouldn't.
+            street(3, 1, audits = 0, slope = -5.0),
+            street(4, 2, terms = Map("Obstacle" -> -0.2))
+          ),
+          Seq.empty
+        )
+      )
+    )
+    row(report, 1).causes shouldBe Seq(CityReport.GradeKey -> (0.3 +- 1e-9), "Obstacle" -> (0.2 +- 1e-9))
+    row(report, 1).topTypes.head shouldBe CityReport.GradeKey
+    row(report, 2).contributions.contains(CityReport.GradeKey) shouldBe false
+    // A tie goes to the label type: grade comes last in the canonical order.
+    CityReport.causesOf(Map(CityReport.GradeKey -> -0.5, "Obstacle" -> -0.5)).map(_._1) shouldBe
+      Seq("Obstacle", CityReport.GradeKey)
+    given Messages = MessagesImpl(
+      Lang("en"),
+      DefaultMessagesApi(Map("default" -> Map("report.city.grade" -> "Steep Grade")))
+    )
+    CityReportFormat.typeName(CityReport.GradeKey) shouldBe "Steep Grade"
   }
 
   test("measures what is left to explore to the floor itself, and states it rounded up, never as nothing") {

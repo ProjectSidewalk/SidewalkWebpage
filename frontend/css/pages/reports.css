@@ -29,8 +29,8 @@
   }
 }
 
-/* Not a button: a primary button's text is black on its banana ground, as everywhere else on the site. */
-.reports-page a:not(.button) {
+/* Buttons and pills keep their own dark text: blue on a banana button fails the site's look. */
+.reports-page a:not(.button, .reports-pill) {
   color: var(--color-link-200);
 }
 
@@ -75,6 +75,29 @@
   font: var(--text-prose-regular);
 }
 
+/* No word left alone on a last line. */
+.reports-page :is(p, .reports-why),
+.reports-sidebar p {
+  /* stylelint-disable-next-line plugin/use-baseline -- progressive: ignored where unsupported, nothing breaks */
+  text-wrap: pretty;
+}
+
+.reports-page h2 {
+  text-wrap: balance;
+}
+
+/* Something with a hover that says what it means: dotted, as an abbreviation is, so it reads as "point here". */
+.reports-tip {
+  text-decoration: underline dotted var(--color-neutral-600);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.reports-tip:focus-visible {
+  outline: 2px solid var(--color-link-200);
+  outline-offset: 2px;
+}
+
 .reports-summary {
   font: var(--text-body-bold);
 }
@@ -88,42 +111,43 @@
   border-left: 4px solid var(--color-banana-700);
 }
 
-/* ---- Controls: two segmented button groups, stacked to fit the sidebar's width -------------------------------- */
+/* ---- Controls: two radio groups, drawn as the other tools' filter sidebars draw theirs ------------------------ */
 
-.reports-segmented {
+.reports-options {
   display: flex;
   flex-direction: column;
   margin-top: var(--space-xs);
-  overflow: hidden;
-  border: 1px solid var(--color-neutral-400);
-  border-radius: var(--border-radius);
 }
 
-/* 32px tall, past the 24px a pointer needs (WCAG 2.5.8). */
-.reports-segmented__option {
-  min-height: 32px;
-  padding: var(--space-xxs) var(--space-sm);
-  font: var(--text-small-bold);
-  color: var(--color-neutral-800);
-  text-align: left;
+/* 28px tall, past the 24px a pointer needs (WCAG 2.5.8); the whole row is the target. */
+.reports-option {
+  min-height: 28px;
+  font: var(--text-body-medium);
   cursor: pointer;
-  background: var(--color-neutral-white);
-  border: 0;
-  border-bottom: 1px solid var(--color-neutral-400);
 }
 
-.reports-segmented__option:last-child {
-  border-bottom: 0;
+/* filter-sidebar.css draws a radio as its square checkbox; a radio here is round, with a dot when chosen. */
+.reports-option input[type="radio"] {
+  border-radius: 50%;
 }
 
-.reports-segmented__option[aria-pressed="true"] {
-  color: var(--color-neutral-white);
-  background: var(--color-asphalt-500);
+.reports-option input[type="radio"]:checked {
+  background-image: none;
+  box-shadow: inset 0 0 0 3px var(--color-neutral-white);
 }
 
-.reports-segmented__option:focus-visible {
-  outline: 2px solid var(--color-link-200);
-  outline-offset: -2px;
+.reports-option:has(input[type="radio"]:checked) {
+  font: var(--text-body-bold);
+}
+
+.reports-hint {
+  margin: var(--space-xxs) 0 0;
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-800);
+}
+
+.reports-notice--weights a {
+  font-weight: 700;
 }
 
 /* ---- Map and panel ------------------------------------------------------------------------------------------ */
@@ -200,11 +224,75 @@
   display: none;
 }
 
-.reports-legend__ramp {
+.reports-legend__scale {
+  position: relative;
   display: block;
   flex: 1 1 100%;
+}
+
+.reports-legend__ramp {
+  display: block;
   height: 10px;
   border-radius: var(--border-radius-sm);
+}
+
+.reports-legend__median {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-neutral-black);
+}
+
+/* The hovered or selected neighborhood on the ramp: taller than the median's tick, with a white edge so it reads
+   apart from it and on the ramp's dark ends. */
+.reports-legend__pointer {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 2px;
+  margin-left: -1px;
+  pointer-events: none;
+  background: var(--color-neutral-black);
+  box-shadow: 0 0 0 1px var(--color-neutral-white);
+}
+
+.reports-legend__pointer[hidden] {
+  display: none;
+}
+
+/* A line for the labels on a ramp's ticks, held open while empty so the legend doesn't jump as the pointer crosses
+   the map. */
+.reports-legend__labels {
+  position: relative;
+  display: block;
+  flex: 1 1 100%;
+  min-height: 18px;
+  margin-bottom: 2px;
+}
+
+.reports-legend__labels--below {
+  margin: 2px 0 0;
+}
+
+/* Anchored at its tick, but shifted by the same share of its own width: centered mid-ramp, flush with an end at an
+   end, so it never hangs past the ramp and always sits over its tick. */
+.reports-legend__label {
+  position: absolute;
+  top: 0;
+  left: calc(var(--at, 0) * 100%);
+  white-space: nowrap;
+  transform: translateX(calc(var(--at, 0) * -100%));
+}
+
+.reports-legend__label[hidden] {
+  display: none;
+}
+
+.reports-legend__label--pointer {
+  font: var(--text-caption-semibold);
+  color: var(--color-neutral-900);
 }
 
 .reports-legend__ends {
@@ -270,6 +358,14 @@
   font: var(--text-title-bold);
 }
 
+/* Beside the score, smaller, so the neighborhood's own number leads. */
+.reports-panel__median {
+  margin: 0 0 0 var(--space-xs);
+  font: var(--text-small-regular);
+  color: var(--color-neutral-800);
+  white-space: nowrap;
+}
+
 .reports-panel__score--none {
   font: var(--text-small-bold);
   color: var(--color-neutral-800);
@@ -300,8 +396,19 @@
   display: contents;
 }
 
+/* One line each: a two-word type name broken across lines leaves its bar beside half a name. */
 .reports-panel__cause-name {
   font: var(--text-small-regular);
+  white-space: nowrap;
+}
+
+.reports-panel__key-mark {
+  display: inline-block;
+  margin-right: var(--space-xxs);
+  vertical-align: middle;
+  width: 2px;
+  height: 12px;
+  background: var(--color-neutral-black);
 }
 
 /* Two columns of label over value, so seven facts take four lines and the panel fits beside the map unscrolled. */
@@ -363,11 +470,43 @@
   height: 100%;
 }
 
+/* A profile's bar holds one type, so nothing needs clipping, and its median tick may stand proud of it. */
+.reports-bar--single {
+  position: relative;
+  overflow: visible;
+}
+
+.reports-bar--single .reports-bar__seg {
+  border-radius: var(--border-radius-sm);
+}
+
+.reports-bar__median {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  cursor: help;
+  background: var(--color-neutral-black);
+}
+
+/* A 2px tick is too thin to aim at. */
+.reports-bar__median::before {
+  position: absolute;
+  inset: -2px -6px;
+  content: "";
+}
+
 /* Not a score yet, so it is drawn as a sketch of one. */
 .reports-bar--provisional {
   opacity: 0.55;
   outline: 1px dashed var(--color-neutral-700);
   outline-offset: 1px;
+}
+
+/* The bar and its share on one line: a share wrapped under its bar reads as a stray. */
+.reports-explored-cell {
+  white-space: nowrap;
 }
 
 .reports-explored {
@@ -412,13 +551,6 @@
   font: var(--text-h3-bold);
 }
 
-.reports-table-section__note {
-  max-width: 90ch;
-  margin: 0 0 var(--space-sm);
-  font: var(--text-small-regular);
-  color: var(--color-neutral-800);
-}
-
 /* Positioned so it is the containing block of anything absolutely placed in the table (the links column's sr-only
    header): otherwise that sits at the table's full width against the page, outside this box's clipping, and widens the
    whole page wherever the table is wider than it. */
@@ -437,10 +569,23 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Headers wrap: one long header ("Latest observation") would otherwise set its column wider than its values need. */
+/* Balanced, so a stacked header never leaves a unit ("mi") alone on its line. */
 .reports-table thead th {
+  text-wrap: balance;
   white-space: normal;
   vertical-align: bottom;
+}
+
+/* var(--breakpoint-sm) and up: every value column shrinks to its widest word, so headers stack and the slack goes to
+   "What lowers the score", the one column whose content can use it. Values stay on one line so they set the width. */
+@media (width > 768px) {
+  .reports-table th:not([data-column="why"]) {
+    width: 1px;
+  }
+
+  .reports-table td:not([data-column="why"]) {
+    white-space: nowrap;
+  }
 }
 
 /* Tight inline padding: beside the sidebar, ten columns only just fit a 1440px screen. */
@@ -463,17 +608,51 @@
 }
 
 .reports-table td[data-column="why"] .reports-why {
-  margin: 0 0 var(--space-xxs);
+  margin: 0;
+}
+
+/* Behind a bar, its sentence is the bar's hover; a screen reader still reads it here. var(--breakpoint-sm): a phone,
+   with no hover, shows it under the bar. */
+@media (width > 768px) {
+  .reports-why--behind-bar {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
 }
 
 .reports-table th.is-lens {
   box-shadow: inset 0 -3px var(--color-asphalt-500);
 }
 
-.reports-table__sort,
-.reports-table__name {
+.reports-table__sort {
+  padding: 0;
   font: var(--text-small-bold);
   color: var(--color-link-200);
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+/* 24px tall, so it meets WCAG 2.5.8 outright and leaves the pills under it their spacing. */
+.reports-table__name {
+  display: block;
+  min-height: 24px;
+  padding: 0;
+  font: var(--text-small-bold);
+  white-space: nowrap; /* A break after a hyphen ("Harrison/Denny- / Blaine") reads as two names. */
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
 }
 
 .reports-table tbody tr {
@@ -482,7 +661,7 @@
 
 .reports-table__sort:focus-visible,
 .reports-table__name:focus-visible,
-.reports-table__select:focus-visible {
+.reports-pill:focus-visible {
   outline: 2px solid var(--color-link-200);
   outline-offset: 2px;
 }
@@ -518,32 +697,39 @@
   white-space: nowrap;
 }
 
-/* Buttons that read as text: the sort headers, and "Show on map" as the links beside it. */
-.reports-table__sort,
-.reports-table__select {
-  padding: 0;
-  text-align: left;
-  cursor: pointer;
-  background: none;
-  border: 0;
-}
-
-.reports-table__select {
-  font: inherit;
-  color: var(--color-link-200);
-  text-decoration: underline;
-}
-
-.reports-table__select[aria-pressed="true"] {
-  color: var(--color-neutral-800);
-  text-decoration: none;
-}
-
-/* Stacked, one per line, so the column stays narrow; each a 24px target (WCAG 2.5.8). */
-.reports-table td[data-column="links"] .reports-link {
+/* 20px pills pass WCAG 2.5.8 by spacing: no other target lies within 24px of either's center. */
+.reports-pills {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs);
+  margin-top: var(--space-xxs);
+}
+
+.reports-page .reports-pill {
+  display: inline-flex;
+  gap: 2px;
   align-items: center;
-  min-height: 24px;
+  min-height: 20px;
+  padding: 0 var(--space-xs);
+  font: var(--text-caption-semibold);
+  color: var(--color-neutral-900);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--color-neutral-100);
+  border: 1px solid var(--color-neutral-300);
+  border-radius: 999px;
+}
+
+/* It leaves the page; the empty alt text keeps a screen reader from saying "right arrow". */
+.reports-page .reports-pill::after {
+  content: "→" / "";
+}
+
+/* The site's primary-action yellow, so the pill reads as the same kind of thing as the panel's "Open report". */
+.reports-page .reports-pill:hover {
+  background: var(--color-banana-300);
+  border-color: var(--color-banana-700);
 }
 
 /* Only a phone shows it, above the sort buttons the header row becomes there. */
@@ -600,9 +786,8 @@
     display: none;
   }
 
-  /* Nothing to sort by: the sentence and the links. */
-  .reports-table thead th[data-column="why"],
-  .reports-table thead th[data-column="links"] {
+  /* Nothing to sort by: the sentence. */
+  .reports-table thead th[data-column="why"] {
     display: none;
   }
 
@@ -657,15 +842,8 @@
   }
 
   .reports-table tbody th,
-  .reports-table td[data-column="why"],
-  .reports-table td[data-column="links"] {
+  .reports-table td[data-column="why"] {
     grid-column: 1 / -1;
-  }
-
-  .reports-table td[data-column="links"] {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-md);
   }
 
   .reports-table td[data-label]::before {

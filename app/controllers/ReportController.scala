@@ -77,9 +77,17 @@ class ReportController @Inject() (
   def city = cc.securityService.UserAwareAction { implicit request =>
     for {
       commonData <- configService.getCommonPageData(request2Messages.lang)
-      report     <- reportService.cityReport
+      // Grade is the one weight this page lets a reader change; the AccessScore tool weighs the rest.
+      weights = if (AccessScoreWeights.fromParams(None, request.getQueryString("gs")).countsGrade)
+                  AccessScoreWeights.Default
+                else AccessScoreWeights.NoGrade
+      report <- reportService.cityReport(weights)
     } yield {
-      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_Report_City")
+      cc.loggingService.insert(
+        request.identity.map(_.userId),
+        request.ipAddress,
+        s"Visit_Report_City_Grade=${weights.countsGrade}"
+      )
       val cityName   = commonData.allCityInfo.find(_.cityId == commonData.cityId).map(_.cityNameFormatted)
       val clientData = CityReportClientData.toJson(report, BasemapController.pageData(basemapService.currentArchive))
       Ok(views.html.apps.report.city(commonData, request.identity, report, cityName, clientData))

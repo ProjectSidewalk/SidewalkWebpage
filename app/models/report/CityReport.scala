@@ -7,7 +7,7 @@ import models.utils.CommonUtils
 import play.api.i18n.Messages
 import play.api.libs.json.{JsObject, JsString, JsValue, Json}
 import play.api.mvc.RequestHeader
-import service.{AccessScoreCalculator, AccessScoreSpotlight, AccessScores, ReportService}
+import service.{AccessScoreCalculator, AccessScoreSpotlight, AccessScoreWeights, AccessScores, ReportService}
 
 import java.time.{LocalDate, OffsetDateTime}
 
@@ -68,8 +68,9 @@ case class CityTallies(byRegion: Map[Int, CoverageTally], countedAt: OffsetDateT
  *                       read as 100% explored
  * @param completionRate Its explored share of street length, as AccessScore reads it
  * @param contributions  Each scored type's signed mean term per explored street ([[ReportService.contributions]]), the
- *                       numbers behind the AccessScore tool's bars; empty with no explored street, or while the city's
- *                       scores are still being computed
+ *                       numbers behind the AccessScore tool's bars, and grade's under [[CityReport.GradeKey]] where it
+ *                       costs anything; empty with no explored street, or while the city's scores are still being
+ *                       computed
  * @param topTypes       Up to two types whose terms lower the score most, worst first
  * @param helpExplore    Whether to ask for help exploring it: it has streets and, as far as the published scores say, no
  *                       score yet. False while those scores are still being computed, since nobody knows yet
@@ -114,13 +115,17 @@ case class CityReportRow(
  * @param scoresReady          False while the city's AccessScores are being computed for the first time since a deploy
  * @param qualityCountedAt     When the labels behind the quality figures were tallied, or None while they are being
  *                             tallied for the first time
+ * @param weights              What the scores were computed under: the engine's own, or without grade
+ * @param hasGrade             Whether any of the city's streets has a sampled grade, so leaving it out changes anything
  */
 case class CityReport(
     rows: Seq[CityReportRow],
     generatedAt: OffsetDateTime,
     minCompletionPercent: Int,
     scoresReady: Boolean,
-    qualityCountedAt: Option[OffsetDateTime]
+    qualityCountedAt: Option[OffsetDateTime],
+    weights: AccessScoreWeights = AccessScoreWeights.Default,
+    hasGrade: Boolean = false
 ) {
 
   /** @return False while the city's labels are being tallied for the first time. */
@@ -153,9 +158,74 @@ case class CityReport(
       val fit = math.min(1.0, barScale / row.causeTotal)
       row.causes.map { case (t, v) => t -> v / barScale * fit }
     }
+
+  /**
+   * The typical scored neighborhood, as a reference for "what good looks like": the median across scored
+   * neighborhoods, so one extreme neighborhood can't drag it. A neighborhood with none of a problem counts as 0 for it.
+   *
+   * @return Each type that lowers the typical neighborhood's score, with that median's share of a full-width bar.
+   */
+  lazy val typeMedians: Map[String, Double] =
+    if (scoredRows.isEmpty || barScale <= 0) Map.empty
+    else
+      CityReport.BarTypes.flatMap { t =>
+        val median = CityReport.median(scoredRows.map(_.causes.toMap.getOrElse(t, 0.0)))
+        Option.when(median > 0)(t -> math.min(1.0, median / barScale))
+      }.toMap
+
+  /** @return The median score across scored neighborhoods, 0 to 1, or None with none scored. */
+  lazy val medianScore: Option[Double] =
+    Option.when(scoredRows.nonEmpty)(CityReport.median(scoredRows.flatMap(_.score.score)))
+
+  /**
+   * The neighborhood's bars in its profile: one per type that lowers its score, largest first, then each other type
+   * that lowers the typical neighborhood's, at zero, so a neighborhood free of a common problem shows that too. None
+   * for a neighborhood with nothing explored.
+   *
+   * @return Each bar.
+   */
+  def panelBars(row: CityReportRow): Seq[PanelBar] =
+    if (row.contributions.isEmpty) Seq.empty
+    else {
+      val own    = barShares(row)
+      val others = CityReport.BarTypes.filter(t => typeMedians.contains(t) && !own.exists(_._1 == t))
+      (own ++ others.map(_ -> 0.0)).map { case (t, share) =>
+        PanelBar(t, share, typeMedians.get(t), typeMedians.get(t).map(PanelBar.compare(share, _)))
+      }
+    }
+}
+
+/**
+ * One bar in a neighborhood's profile on the city reports page.
+ *
+ * @param labelType Its type
+ * @param share     Its length, as a share of a full-width bar
+ * @param median    Where the typical scored neighborhood's bar would end, on the same scale; None when the typical
+ *                  neighborhood has none of this problem
+ * @param compare   How it compares with that: "above" (worse), "below" (better) or "same"
+ */
+case class PanelBar(labelType: String, share: Double, median: Option[Double], compare: Option[String])
+
+object PanelBar {
+
+  /** How close to the median, as a share of a full bar, still reads as "about the same": a few pixels either way. */
+  val SameBand = 0.03
+
+  /** @return "above", "below" or "same", as a bar of this share compares with the median's. */
+  def compare(share: Double, median: Double): String =
+    if (math.abs(share - median) <= SameBand) "same" else if (share > median) "above" else "below"
 }
 
 object CityReport {
+
+  /**
+   * Grade's key among a row's causes. Not a label type: it comes from an elevation model, so its bar is colored and
+   * named here rather than by the label types' tables.
+   */
+  val GradeKey: String = "Grade"
+
+  /** Every cause a bar can show, in the order ties break: the scored label types, then grade. */
+  val BarTypes: Seq[String] = AccessScoreCalculator.orderedScoredTypes :+ GradeKey
 
   /**
    * @param regions     Every live region, as (id, name)
@@ -163,6 +233,7 @@ object CityReport {
    * @param completions Each region's explored and total distance
    * @param scores      The city's published AccessScores, or None while they are still being computed
    * @param tallies     The city's counted labels, folded by region, or None while they are still being tallied
+   * @param weights     What `scores` were computed under
    * @return The page.
    */
   def build(
@@ -171,7 +242,8 @@ object CityReport {
       completions: Seq[NamedRegionCompletion],
       scores: Option[AccessScores],
       tallies: Option[CityTallies],
-      generatedAt: OffsetDateTime
+      generatedAt: OffsetDateTime,
+      weights: AccessScoreWeights = AccessScoreWeights.Default
   ): CityReport = {
     val completionById = completions.map(c => c.regionId -> c).toMap
     // Grouped once rather than filtered per region: a large city has thousands of streets and a hundred regions.
@@ -186,7 +258,9 @@ object CityReport {
         val streets       = streetsByRegion.getOrElse(id, Seq.empty)
         val contributions =
           if (!streets.exists(_.auditCount > 0)) Map.empty[String, Double]
-          else ReportService.contributions(streets, crossingsByRegion.getOrElse(id, Seq.empty), id)
+          else
+            ReportService.contributions(streets, crossingsByRegion.getOrElse(id, Seq.empty), id) ++
+              gradeTerm(streets).map(GradeKey -> _)
         val score = NeighborhoodScore.from(streets, AccessScoreSpotlight.completionRate(completion))
         CityReportRow(
           regionId = id,
@@ -211,8 +285,21 @@ object CityReport {
       generatedAt = generatedAt,
       minCompletionPercent = math.round(AccessScoreSpotlight.MinRegionCompletion * 100).toInt,
       scoresReady = scores.isDefined,
-      qualityCountedAt = tallies.map(_.countedAt)
+      qualityCountedAt = tallies.map(_.countedAt),
+      weights = weights,
+      hasGrade = scores.exists(_.streets.exists(_.gradient.isDefined))
     )
+  }
+
+  /**
+   * Grade's mean term per explored street, on the label types' scale: it sits in the same pre-sigmoid sum
+   * ([[AccessScoreCalculator.segmentScoreWithSlope]]), so its bar is comparable with theirs.
+   *
+   * @return The term, or None where grade costs nothing (none sampled, or left out).
+   */
+  private def gradeTerm(streets: Seq[models.api.StreetAccessScoreForApi]): Option[Double] = {
+    val explored = streets.filter(_.auditCount > 0)
+    Option.when(explored.nonEmpty)(explored.map(_.slopeTerm).sum / explored.size).filter(_ < 0)
   }
 
   /** @return Scored rows lowest first, then unscored ones most explored first, then those with no streets. */
@@ -224,6 +311,15 @@ object CityReport {
       streetless.sortBy(_.name)
   }
 
+  /** @return The middle value, or the mean of the middle two; 0 for none. */
+  def median(values: Seq[Double]): Double =
+    if (values.isEmpty) 0.0
+    else {
+      val sorted = values.sorted
+      val mid    = sorted.size / 2
+      if (sorted.size % 2 == 1) sorted(mid) else (sorted(mid - 1) + sorted(mid)) / 2
+    }
+
   /**
    * @param contributions Signed terms by type
    * @return The negative ones as positive sizes, largest first; a tie keeps the canonical type order.
@@ -231,7 +327,7 @@ object CityReport {
   def causesOf(contributions: Map[String, Double]): Seq[(String, Double)] =
     contributions.toSeq
       .filter(_._2 < 0)
-      .sortBy { case (t, v) => (v, AccessScoreCalculator.orderedScoredTypes.indexOf(t)) }
+      .sortBy { case (t, v) => (v, BarTypes.indexOf(t)) }
       .map { case (t, v) => t -> -v }
 }
 
@@ -241,8 +337,10 @@ object CityReport {
  */
 object CityReportFormat {
 
-  /** @return A scored type's name as the rest of the site shows it. */
-  def typeName(labelType: String)(using messages: Messages): String = messages(LabelType.withName(labelType).nameKey)
+  /** @return A scored type's name as the rest of the site shows it, or grade's. */
+  def typeName(labelType: String)(using messages: Messages): String =
+    if (labelType == CityReport.GradeKey) messages("report.city.grade")
+    else messages(LabelType.withName(labelType).nameKey)
 
   /**
    * The one sentence beside a neighborhood that says why it scores as it does.
@@ -308,6 +406,33 @@ object CityReportFormat {
   /** @return The explored share, whole percent, as the score's floor compares it. */
   def explored(row: CityReportRow)(using messages: Messages): String =
     messages("report.city.percent", row.score.percentExplored)
+
+  /** @return The hover on a row's explored bar: its share, and where the tick on it says scoring starts. */
+  def exploredTip(row: CityReportRow, report: CityReport)(using messages: Messages): String =
+    messages("report.city.tip.explored.bar", explored(row), report.minCompletionPercent)
+
+  /** @return How a profile bar compares with the city median, in words. */
+  def compare(bar: PanelBar)(using messages: Messages): Option[String] =
+    bar.compare.map(c => messages(s"report.city.median.$c"))
+
+  /** @return The hover on a profile bar's median tick: what the tick is, and how this bar compares with it. */
+  def tickTip(bar: PanelBar)(using messages: Messages): Option[String] =
+    bar.compare.map(c => messages(s"report.city.median.tick.$c"))
+
+  /** @return The city's median score in words, or None with none scored. */
+  def medianScore(report: CityReport)(using messages: Messages): Option[String] =
+    report.medianScore.map(s => messages("report.city.median.score", ReportFormat.score(s)))
+
+  /** @return The hover on each of the profile's facts, by the key the panel names it with. */
+  def factTips(report: CityReport)(using request: RequestHeader, messages: Messages): Seq[(String, String)] = Seq(
+    "explored"     -> messages("report.city.tip.explored", report.minCompletionPercent),
+    "reviewed"     -> messages("report.city.tip.reviewed"),
+    "latest"       -> messages("report.city.tip.latest"),
+    "imagery"      -> messages("report.city.tip.imagery"),
+    "labelers"     -> messages("report.city.tip.labelers"),
+    "observations" -> messages("report.city.tip.density", ControllerUtils.distanceUnitWords.abbr),
+    "streets"      -> messages("report.city.tip.streets")
+  )
 }
 
 /** What the city reports page's map, table and panel are drawn from in the browser. */
@@ -315,8 +440,8 @@ object CityReportClientData {
 
   /**
    * @param basemap The city's tile archive and glyphs, as [[controllers.BasemapController.pageData]] gives them
-   * @return The page's `#reports-data`: each row's raw values, to sort and color by, and its words, to redraw the panel
-   *         with, plus each scored type's name and the scale every bar is drawn on.
+   * @return The page's `#reports-data`: each row's raw values, to sort and color by, and its words and bars, to redraw
+   *         the panel with, plus each scored type's name, the city's median score and the hover on each fact.
    */
   def toJson(report: CityReport, basemap: JsObject)(using request: RequestHeader, messages: Messages): JsValue =
     Json.obj(
@@ -324,15 +449,16 @@ object CityReportClientData {
       "scoresReady"  -> report.scoresReady,
       "qualityReady" -> report.qualityReady,
       "selected"     -> report.selected.map(_.regionId),
-      "typeNames"    -> JsObject(
-        AccessScoreCalculator.orderedScoredTypes.map(t => t -> JsString(CityReportFormat.typeName(t)))
-      ),
+      "typeNames"    -> JsObject(CityReport.BarTypes.map(t => t -> JsString(CityReportFormat.typeName(t)))),
+      "gradeKey"     -> CityReport.GradeKey,
+      "medianScore"  -> CityReportFormat.medianScore(report),
+      "tips"         -> JsObject(CityReportFormat.factTips(report).map { case (k, v) => k -> JsString(v) }),
       "rows" -> report.rows.map { row =>
         val quality = row.quality
         Json.obj(
           "id"          -> row.regionId,
           "name"        -> row.name,
-          "report"      -> ReportLinks.report(row.slug),
+          "report"      -> ReportLinks.report(row.slug, report.weights),
           "explore"     -> Option.when(row.helpExplore)(ReportLinks.explore(row.regionId)),
           "scored"      -> row.scored,
           "provisional" -> row.provisional,
@@ -341,7 +467,15 @@ object CityReportClientData {
           // None with no streets, where AccessScore's vacuous 1.0 would sort it first by Explored.
           "completion" -> Option.when(row.hasStreets)(row.completionRate),
           "topType"    -> row.topTypes.headOption,
-          "causes"     -> report.barShares(row).map { case (t, share) => Json.obj("type" -> t, "share" -> share) },
+          "bars"       -> report.panelBars(row).map { bar =>
+            Json.obj(
+              "type"    -> bar.labelType,
+              "share"   -> bar.share,
+              "median"  -> bar.median,
+              "compare" -> CityReportFormat.compare(bar),
+              "tickTip" -> CityReportFormat.tickTip(bar)
+            )
+          },
           "reviewed"   -> quality.flatMap(_.reviewedPercent),
           "latest"     -> quality.flatMap(_.lastObservation).map(_.toString),
           "imagery"    -> quality.flatMap(_.medianImageryYear),

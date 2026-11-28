@@ -12,7 +12,13 @@ mockModule('i18next', () => ({ default: i18next }));
 
 const { renderPanel } = await loadModules('frontend/js/report/cityReportPanel.js');
 
-const PAGE = { scoresReady: true, qualityReady: true, typeNames: { NoSidewalk: 'No Sidewalk', Obstacle: 'Obstacle in Path' } };
+const PAGE = {
+  scoresReady: true,
+  qualityReady: true,
+  typeNames: { NoSidewalk: 'No Sidewalk', Obstacle: 'Obstacle in Path' },
+  medianScore: 'City median: 51.0',
+  tips: { reviewed: 'Share of observations at least one person has voted on.' },
+};
 
 /** A scored neighborhood, every value present, its name and sentence carrying markup. */
 const ROW = {
@@ -24,7 +30,16 @@ const ROW = {
   provisional: false,
   hasStreets: true,
   score: 0.42,
-  causes: [{ type: 'NoSidewalk', share: 1 }, { type: 'Obstacle', share: 0.25 }],
+  bars: [
+    {
+      type: 'NoSidewalk',
+      share: 1,
+      median: 0.4,
+      compare: 'Worse than the city median.',
+      tickTip: 'City median. This neighborhood is worse.',
+    },
+    { type: 'Obstacle', share: 0.25, median: null, compare: null, tickTip: null },
+  ],
   text: {
     score: '42.0',
     why: 'Lowered most by <b>No Sidewalk</b>.',
@@ -77,6 +92,31 @@ describe('renderPanel', () => {
     const values = [...root.querySelectorAll('dd')].map((dd) => dd.textContent);
     expect(values).toEqual(expect.arrayContaining(['<i>7</i>', '<u>Oct</u> 2026']));
     expect(root.querySelector('.reports-panel__cause-name').textContent).toBe('<em>No Sidewalk</em>');
+  });
+
+  test('ticks each bar at the city median and says how it compares, in the tick\'s hover and to a screen reader', () => {
+    const root = panel();
+    renderPanel(root, ROW, PAGE);
+    const [first, second] = root.querySelectorAll('.reports-panel__causes li');
+    const tick = first.querySelector('.reports-bar__median');
+    expect(Number(tick.dataset.share)).toBe(0.4);
+    expect(tick.dataset.psTooltip).toBe('City median. This neighborhood is worse.');
+    expect(first.querySelector('.reports-bar').hasAttribute('data-ps-tooltip')).toBe(false);
+    expect(first.querySelector('.sr-only').textContent).toBe('Worse than the city median.');
+    // The typical neighborhood has none of this one, so there is nothing to compare with.
+    expect(second.querySelector('.reports-bar__median, .sr-only, [data-ps-tooltip]')).toBeNull();
+    // The median score leads with the tick's mark, so it is the ticks' key too.
+    const median = root.querySelector('.reports-panel__median');
+    expect(median.textContent).toBe('City median: 51.0');
+    expect(median.querySelector('.reports-panel__key-mark')).not.toBeNull();
+  });
+
+  test('puts each fact\'s meaning in a hover a keyboard can reach', () => {
+    const root = panel();
+    renderPanel(root, ROW, PAGE);
+    const term = root.querySelector('dt .reports-tip[data-i18n="report:city.reviewed"]');
+    expect(term.getAttribute('tabindex')).toBe('0');
+    expect(term.dataset.psTooltip).toBe(PAGE.tips.reviewed);
   });
 
   test('draws a bar per cause at its share, and offers Explore only when the row asks for help', () => {

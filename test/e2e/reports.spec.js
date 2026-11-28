@@ -64,7 +64,7 @@ test.describe('/reports', () => {
       const box = await canvas.boundingBox();
       expect(box.width * box.height, 'the map canvas has no area').toBeGreaterThan(0);
 
-      const hrefs = await page.locator('#reports-table a.reports-link[data-city-event="OpenReport"]')
+      const hrefs = await page.locator('#reports-table a.reports-pill[data-city-event="OpenReport"]')
         .evaluateAll((links) => links.map((a) => a.getAttribute('href')));
       expect(hrefs).toEqual(expect.arrayContaining(data.rows.map((r) => r.report)));
       expect(hrefs.length).toBe(data.rows.length);
@@ -76,7 +76,7 @@ test.describe('/reports', () => {
     });
 
   // Beside the sidebar, a laptop-wide page drops the three columns read least (they stay in the panel); a wide one
-  // shows all ten. Either way the table fits, links column included.
+  // shows all nine. Either way the table fits, the pills under each name included.
   for (const {width, demoted} of [{width: 1280, demoted: true}, {width: 1440, demoted: false}]) {
     test(`fits the page at ${width}px wide beside the sidebar, with nothing to scroll sideways`, async ({page}) => {
       await page.setViewportSize({width, height: 900});
@@ -92,11 +92,11 @@ test.describe('/reports', () => {
       // Nothing to scroll, so no tab stop that scrolls nothing, and no group to announce.
       await expect(scroller).not.toHaveAttribute('tabindex');
       await expect(scroller).not.toHaveAttribute('role');
-      // Every link in the links column ends inside the scroller, not past its right edge.
-      const right = await page.locator('#reports-table td[data-column="links"] a')
-        .evaluateAll((links) => Math.max(...links.map((a) => a.getBoundingClientRect().right)));
+      // Every row's pills end inside the scroller, not past its right edge.
+      const right = await page.locator('#reports-table .reports-pill')
+        .evaluateAll((pills) => Math.max(...pills.map((p) => p.getBoundingClientRect().right)));
       const box = await scroller.boundingBox();
-      expect(right, 'the links column is cut off').toBeLessThanOrEqual(box.x + box.width);
+      expect(right, 'a row\'s pills are cut off').toBeLessThanOrEqual(box.x + box.width);
     });
   }
 
@@ -159,7 +159,7 @@ test.describe('/reports', () => {
     await page.evaluate(() => window.scrollTo(0, 1500));
     await expect.poll(() => band.evaluate((b) => Math.round(b.getBoundingClientRect().top))).toBe(Math.round(navBottom));
 
-    // A row scrolled under the band, then its "Show on map" focused: it must land below the band, not behind it.
+    // A row scrolled under the band, then its name focused: it must land below the band, not behind it.
     const button = page.locator('#reports-table tbody tr .reports-table__select').first();
     await page.evaluate(() => {
       const bandBottom = document.querySelector('.reports-top').getBoundingClientRect().bottom;
@@ -174,7 +174,7 @@ test.describe('/reports', () => {
     expect(buttonTop).toBeGreaterThanOrEqual(bandBottom);
   });
 
-  test('a keyboard selects a neighborhood with its row\'s "Show on map" button', async ({page}) => {
+  test('a keyboard selects a neighborhood with its row\'s name, a button', async ({page}) => {
     const data = await openReports(page);
     test.skip(data.rows.length < 2, 'the city has one neighborhood, so there is nothing else to pick');
     const other = data.rows.find((r) => r.id !== data.selected);
@@ -285,14 +285,53 @@ test.describe('/reports', () => {
       expect(new Set(sizes.map((s) => s.height)).size, 'the panel changes height between neighborhoods').toBe(1);
     });
 
+  test('a bar\'s sentence is its hover, still in the cell for a screen reader', async ({page}) => {
+    await openReports(page);
+    const cell = page.locator('#reports-table td[data-column="why"]:has(.reports-bar)').first();
+    test.skip(await cell.count() === 0, 'no neighborhood has a bar');
+    const bar = cell.locator('.reports-bar');
+    const sentence = await bar.getAttribute('data-ps-tooltip');
+    await expect(cell.locator('.reports-why--behind-bar')).toHaveText(sentence);
+    await bar.hover();
+    await expect(page.locator('#ps-tooltip')).toHaveText(sentence);
+  });
+
+  test('a hovered row is ticked and labeled on the sidebar\'s score ramp; leaving it brings back the selection',
+    async ({page}) => {
+      const data = await openReports(page);
+      const scored = data.rows.filter((r) => r.scored && r.id !== data.selected);
+      test.skip(scored.length === 0, 'no other scored neighborhood to hover');
+      const legend = page.locator('.reports-legend[data-legend="score"]');
+      const readout = legend.locator('.reports-legend__label--pointer');
+      const selected = data.rows.find((r) => r.id === data.selected);
+      const said = (row) => `${row.name}: ${row.scored ? row.text.score : ''}`;
+      if (selected.scored) await expect(readout).toHaveText(said(selected));
+      const other = scored[0];
+      await page.locator(`#reports-table tr[data-region-id="${other.id}"] td[data-column="reviewed"]`).hover();
+      await expect(readout).toHaveText(said(other));
+      const pointer = legend.locator('.reports-legend__pointer');
+      await expect(pointer).toBeVisible();
+      const left = await pointer.evaluate((p) => parseFloat(p.style.left));
+      expect(left).toBeCloseTo(other.score * 100, 1);
+      // The label stands over its tick and inside the ramp.
+      const [tick, label, ramp] = await Promise.all([pointer, readout, legend.locator('.reports-legend__ramp')]
+        .map((l) => l.boundingBox()));
+      expect(label.x).toBeLessThanOrEqual(tick.x + 1);
+      expect(label.x + label.width).toBeGreaterThanOrEqual(tick.x + tick.width - 1);
+      expect(label.x).toBeGreaterThanOrEqual(ramp.x - 1);
+      expect(label.x + label.width).toBeLessThanOrEqual(ramp.x + ramp.width + 1);
+      await page.locator('#reports-table-title').hover();
+      if (selected.scored) await expect(readout).toHaveText(said(selected));
+    });
+
   test('a lens swaps the legend and the table\'s marked column', async ({page}) => {
     const activities = logged(page);
     await openReports(page);
     const lenses = {score: 'score', explored: 'explored', problem: 'why'};
     for (const [lens, column] of Object.entries(lenses)) {
-      await page.locator(`button[data-lens="${lens}"]`).click();
-      await expect(page.locator(`button[data-lens="${lens}"]`)).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.locator(`.reports-legend[data-lens="${lens}"]`)).toBeVisible();
+      await page.locator(`input[data-lens="${lens}"]`).check();
+      await expect(page.locator(`input[data-lens="${lens}"]`)).toBeChecked();
+      await expect(page.locator(`.reports-legend[data-legend="${lens}"]`)).toBeVisible();
       await expect(page.locator('.reports-legend:not([hidden])')).toHaveCount(1);
       await expect(page.locator(`#reports-table thead th[data-column="${column}"]`)).toHaveClass(/is-lens/);
       await expect(page.locator('#reports-table thead th.is-lens')).toHaveCount(1);
@@ -313,13 +352,13 @@ test.describe('/reports', () => {
       const shown = await visibleRowIds(page);
       if (shown.length) expect(shown).toContain(Number(await page.locator('#reports-panel').getAttribute('data-region-id')));
     };
-    await page.locator('button[data-filter="scored"]').click();
+    await page.locator('input[data-filter="scored"]').check();
     expect((await visibleRowIds(page)).sort()).toEqual([...scored].sort());
     await panelShown();
-    await page.locator('button[data-filter="unscored"]').click();
+    await page.locator('input[data-filter="unscored"]').check();
     expect((await visibleRowIds(page)).sort()).toEqual([...unscored].sort());
     await panelShown();
-    await page.locator('button[data-filter="all"]').click();
+    await page.locator('input[data-filter="all"]').check();
     expect((await visibleRowIds(page)).length).toBe(data.rows.length);
 
     const header = page.locator('#reports-table thead th[data-column="score"]');
@@ -344,16 +383,50 @@ test.describe('/reports', () => {
       `Report_City_Sort_Column=score_Dir=${scoreOrder ? 'desc' : 'asc'}`]));
   });
 
-  test('a row\'s name opens its neighborhood report', async ({page}) => {
+  test('a row\'s name selects it, and its "Open report" pill opens its neighborhood report', async ({page}) => {
     const activities = logged(page);
     const data = await openReports(page);
+    const other = data.rows.find((r) => r.id !== data.selected);
+    if (other) {
+      await page.locator(`#reports-table tr[data-region-id="${other.id}"] .reports-table__name`).click();
+      await expect(page.locator('#reports-panel-name')).toHaveText(other.name);
+    }
     const row = data.rows[0];
-    await page.locator(`#reports-table tr[data-region-id="${row.id}"] a.reports-table__name`).click();
+    await page.locator(`#reports-table tr[data-region-id="${row.id}"] a.reports-pill[data-city-event="OpenReport"]`)
+      .click();
     await page.waitForURL((url) => url.pathname === new URL(row.report, 'http://x').pathname, {timeout: 90_000});
     await expect.poll(() => activities).toContain(`Report_City_OpenReport_Region=${row.id}`);
     // The report leads back.
     await expect(page.locator('a[data-report-event="Report_OpenCity"]')).toHaveAttribute('href', '/reports');
   });
+
+  test('"Include grade" rescores without grade, says so, and keeps it on the way to a report and back',
+    async ({page}) => {
+      const activities = logged(page);
+      await openReports(page);
+      const grade = page.locator('#reports-grade');
+      test.skip(await grade.count() === 0, 'this city has no sampled grade to leave out');
+      await expect(page.locator('#reports-no-grade')).toHaveCount(0);
+      await expect(grade).toBeChecked();
+      await grade.uncheck();
+      await page.waitForURL((url) => url.searchParams.get('gs') === 'w:0');
+      await expect.poll(() => activities).toContain('Report_City_Grade_Off');
+      await waitForAppReady(page);
+      await expect(page.locator('#reports-no-grade')).toBeVisible();
+      await expect(page.locator('#reports-grade')).not.toBeChecked();
+      const data = await page.evaluate(() => JSON.parse(document.getElementById('reports-data').textContent));
+      // Left out, grade lowers nothing, so no bar shows it.
+      expect(data.rows.flatMap((r) => r.bars).some((b) => b.type === data.gradeKey)).toBe(false);
+      await expect(page.locator(`[data-label-type="${data.gradeKey}"]`)).toHaveCount(0);
+      const row = data.rows[0];
+      expect(row.report).toContain('gs=w:0');
+      await page.locator(`#reports-table tr[data-region-id="${row.id}"] a.reports-pill[data-city-event="OpenReport"]`)
+        .click();
+      await page.waitForURL((url) => url.pathname.startsWith('/report/neighborhood/'), {timeout: 90_000});
+      expect(new URL(page.url()).searchParams.get('gs')).toBe('w:0');
+      await expect(page.locator('#report-custom-stamp')).toBeVisible();
+      await expect(page.locator('a[data-report-event="Report_OpenCity"]')).toHaveAttribute('href', '/reports?gs=w:0');
+    });
 });
 
 test.describe('/reports on a phone', () => {

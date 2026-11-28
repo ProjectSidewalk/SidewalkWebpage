@@ -145,6 +145,25 @@ export class ReportPage {
       this.#reopen(panel.isDefault ? null : panel.values);
     });
     control.hidden = false;
+    this.#wireGrade(panel, config);
+  }
+
+  /**
+   * The one-click form of the panel's grade row: off sets grade's weight to 0, on back to the engine's, and either
+   * reopens the report as a slider does. Only where the city has a sampled grade to leave out.
+   * @param {AccessScoreWeightsPanel} panel - The weights panel, which holds the rest of the reader's weights.
+   * @param {import('../access-score/AccessScoreModel.js').AccessScoreConfig} config - The engine config.
+   */
+  #wireGrade(panel, config) {
+    const section = document.getElementById('report-grade-control');
+    const toggle = /** @type {?HTMLInputElement} */ (document.getElementById('report-grade-toggle'));
+    if (!section || !toggle || !AccessScoreWeightsPanel.hasGrade(config)) return;
+    toggle.addEventListener('change', () => {
+      this.#log(`Report_Grade_${toggle.checked ? 'On' : 'Off'}`);
+      panel.setWeights(panel.values.weights, toggle.checked ? config.grade_scoring.defaults.weight : 0);
+      this.#reopen(panel.isDefault ? null : panel.values);
+    });
+    section.hidden = false;
   }
 
   /**
@@ -332,6 +351,8 @@ export class ReportPage {
         edges: this.#data.edges,
         problems: this.#data.worst ?? [],
         places: this.#data.places ?? [],
+        // Off at first: this map is about the problems, and the places' discs crowd its dots.
+        placesVisible: false,
         onPlacesToggle: (shown) => this.#log(`Report_PlacesToggle_Shown=${shown}_Map=Worst`),
         onProblemHover: light,
         onProblemClick: (problem) => {

@@ -1019,6 +1019,12 @@ object NeighborhoodReport {
    * on the map; only the detail stops here, so a neighborhood of hundreds of blocks stays one readable page.
    */
   val DetailSize: Int = 20
+
+  /**
+   * How many of the lowest segments the list at the top shows before folding the rest away: a short list a reader can
+   * take in at a glance. The folded rows within [[DetailSize]] still jump to their sections.
+   */
+  val ListSize: Int = 10
 }
 
 /**
@@ -1185,17 +1191,25 @@ object ReportLinks {
    * The link parameters for a reader's weights, in the AccessScore tool's format, so a score followed to the tool lands
    * on the number the report printed.
    *
-   * @return `&w=…&gs=…`, or nothing for the engine's own weights.
+   * @return `&w=…&gs=…`, each only where it differs from the engine's, as the tool writes them; nothing for the
+   *         engine's own weights.
    */
-  def weightParams(weights: AccessScoreWeights): String =
-    if (weights.isDefault) ""
-    else {
-      def number(v: Double) =
-        BigDecimal(v).setScale(2, BigDecimal.RoundingMode.HALF_UP).bigDecimal.stripTrailingZeros.toPlainString
-      val types =
-        AccessScoreCalculator.orderedScoredTypes.map(t => s"$t:${number(weights.magnitudes(t))}").mkString(",")
-      s"&w=$types" + Option(weights.slopeParam).filter(_.nonEmpty).fold("")(gs => s"&gs=$gs")
+  def weightParams(weights: AccessScoreWeights): String = {
+    def number(v: Double) =
+      BigDecimal(v).setScale(2, BigDecimal.RoundingMode.HALF_UP).bigDecimal.stripTrailingZeros.toPlainString
+    val types = Option.when(weights.magnitudes != AccessScoreWeights.Default.magnitudes) {
+      AccessScoreCalculator.orderedScoredTypes.map(t => s"$t:${number(weights.magnitudes(t))}").mkString(",")
     }
+    types.fold("")(w => s"&w=$w") + Option(weights.slopeParam).filter(_.nonEmpty).fold("")(gs => s"&gs=$gs")
+  }
+
+  /** @return The city reports page, with grade left out where the reader left it out. */
+  def city(weights: AccessScoreWeights = AccessScoreWeights.Default): String =
+    if (weights.countsGrade) "/reports" else "/reports" + weightParams(AccessScoreWeights.NoGrade).replaceFirst("&", "?")
+
+  /** @return The AccessScore tool on the whole city, under these weights. */
+  def accessScoreCity(weights: AccessScoreWeights = AccessScoreWeights.Default): String =
+    "/accessScore" + weightParams(weights).replaceFirst("&", "?")
 
   def report(slug: String, weights: AccessScoreWeights = AccessScoreWeights.Default): String =
     s"/report/neighborhood/${java.net.URLEncoder.encode(slug, "UTF-8")}" + weightParams(weights).replaceFirst("&", "?")

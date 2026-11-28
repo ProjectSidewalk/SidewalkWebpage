@@ -1,4 +1,5 @@
-@import models.report.{CityReport, CityReportFormat}
+@import models.report.{CityReport, CityReportFormat, ReportLinks}
+@import service.AccessScoreWeights
 
 @*
  * The city reports page's sidebar (#6041). The head holds the page's <h1>, so it stays outside the part that folds on
@@ -18,15 +19,17 @@
    so the two can't disagree about the day. *@
 @generatedTime = {<time datetime="@report.generatedAt.toInstant.toString" data-local-date>@dateLabel(report.generatedAt.toLocalDate)</time>}
 @scoredCount = @{report.scoredRows.size}
-@problemTypes = @{models.label.LabelType.ordered.map(_.name).filter(t => report.rows.exists(_.topTypes.headOption.contains(t)))}
+@* One choice from a short list, so native radios, drawn as the other tools' filter sidebars draw theirs: arrow keys
+   move between them for free. *@
+@option(group: String, value: String, label: String, checked: Boolean) = {
+  <label class="filter-sidebar__item reports-option"><input type="radio" name="reports-@group" value="@value" data-@group="@value"@if(checked){ checked}><span>@label</span></label>
+}
+@betaBadge = {<span class="reports-badge">@Messages("report.beta.badge")</span>}
+@problemTypes = @{CityReport.BarTypes.filter(t => report.rows.exists(_.topTypes.headOption.contains(t)))}
 
 <aside class="page-sidebar ps-tool-sidebar reports-sidebar" id="reports-sidebar" aria-label="@Messages("report.sidebar.label")">
   <div class="ps-tool-sidebar__head">
-    @common.toolHeader("reports", name = Some(Messages("report.title.city")))
-    <p class="ps-tool-sidebar__place">
-      @for(name <- cityName) {<span>@name</span>}
-      <span class="reports-badge">@Messages("report.beta.badge")</span>
-    </p>
+    @common.toolHeader("reports", name = Some(Messages("report.title.city")), place = cityName, after = betaBadge)
   </div>
   <button type="button" class="page-sidebar-toggle" id="reports-sidebar-toggle" hidden>
     <span class="page-sidebar-toggle-label">@Messages("report.sidebar.label")</span>
@@ -47,21 +50,36 @@
 
     <section class="filter-sidebar__section reports-sidebar__section" id="reports-lens-section" aria-labelledby="reports-lens-label" hidden>
       <h2 class="filter-sidebar__heading" id="reports-lens-label">@Messages("report.city.lens.label")</h2>
-      <div class="reports-segmented" role="group" aria-labelledby="reports-lens-label">
-        <button type="button" class="reports-segmented__option" data-lens="score" aria-pressed="true">@Messages("report.city.lens.score")</button>
-        <button type="button" class="reports-segmented__option" data-lens="explored" aria-pressed="false">@Messages("report.city.lens.explored")</button>
-        <button type="button" class="reports-segmented__option" data-lens="problem" aria-pressed="false">@Messages("report.city.lens.problem")</button>
+      <div class="reports-options" role="radiogroup" aria-labelledby="reports-lens-label">
+        @option("lens", "score", Messages("report.city.lens.score"), checked = true)
+        @option("lens", "explored", Messages("report.city.lens.explored"), checked = false)
+        @option("lens", "problem", Messages("report.city.lens.problem"), checked = false)
       </div>
-      <div class="reports-legend" data-lens="score">
-        <span class="reports-legend__ramp" data-ramp="score" aria-hidden="true"></span>
+      @* Each tick is labeled where it stands: the hovered or selected neighborhood above the ramp, the median below,
+         so the two never collide. The neighborhood's label is visual only: a selection announces itself through the
+         panel's status. *@
+      <div class="reports-legend" data-legend="score">
+        <span class="reports-legend__labels" aria-hidden="true"><span class="reports-legend__label reports-legend__label--pointer" hidden></span></span>
+        <span class="reports-legend__scale">
+          <span class="reports-legend__ramp" data-ramp="score" aria-hidden="true"></span>
+          @for(median <- report.medianScore) {<span class="reports-legend__median reports-mark" data-share="@median" aria-hidden="true"></span>}
+          <span class="reports-legend__pointer" aria-hidden="true" hidden></span>
+        </span>
+        @for(share <- report.medianScore; median <- CityReportFormat.medianScore(report)) {
+          <span class="reports-legend__labels reports-legend__labels--below"><span class="reports-legend__label reports-legend__label--median" data-at="@share">@median</span></span>
+        }
         <span class="reports-legend__ends"><span>@Messages("report.city.legend.lower")</span><span>@Messages("report.city.legend.higher")</span></span>
         <span class="reports-legend__item"><span class="reports-legend__swatch reports-legend__swatch--none" aria-hidden="true"></span>@Messages("report.city.legend.unscored")</span>
       </div>
-      <div class="reports-legend" data-lens="explored" hidden>
-        <span class="reports-legend__ramp" data-ramp="explored" aria-hidden="true"></span>
+      <div class="reports-legend" data-legend="explored" hidden>
+        <span class="reports-legend__labels" aria-hidden="true"><span class="reports-legend__label reports-legend__label--pointer" hidden></span></span>
+        <span class="reports-legend__scale">
+          <span class="reports-legend__ramp" data-ramp="explored" aria-hidden="true"></span>
+          <span class="reports-legend__pointer" aria-hidden="true" hidden></span>
+        </span>
         <span class="reports-legend__ends"><span>@Messages("report.city.legend.unexplored")</span><span>@Messages("report.city.legend.explored")</span></span>
       </div>
-      <div class="reports-legend" data-lens="problem" hidden>
+      <div class="reports-legend" data-legend="problem" hidden>
         @for(labelType <- problemTypes) {
           <span class="reports-legend__item"><span class="reports-legend__swatch" data-label-type="@labelType" aria-hidden="true"></span>@CityReportFormat.typeName(labelType)</span>
         }
@@ -69,12 +87,23 @@
       </div>
     </section>
 
+    @* Grade is the one weight a reader changes here: a hill lowers a score but usually can't be fixed. Switching it
+       rescores the page on the server, so reports.js reveals and wires it; the AccessScore tool weighs everything. *@
+    <section class="filter-sidebar__section reports-sidebar__section" id="reports-scoring-section" aria-labelledby="reports-scoring-label" hidden>
+      <h2 class="filter-sidebar__heading" id="reports-scoring-label">@Messages("report.scoring.label")</h2>
+      @if(report.hasGrade) {
+        <label class="filter-sidebar__item reports-option reports-option--check"><input type="checkbox" id="reports-grade" aria-describedby="reports-grade-help" data-href="@ReportLinks.city(if (report.weights.countsGrade) AccessScoreWeights.NoGrade else AccessScoreWeights.Default)"@if(report.weights.countsGrade){ checked}><span>@Messages("report.grade.include")</span></label>
+        <p class="reports-hint" id="reports-grade-help">@Messages("report.grade.help")</p>
+      }
+      <p class="reports-hint"><a href="@ReportLinks.accessScoreCity(report.weights)" data-city-event="OpenAccessScore">@Messages("report.scoring.accessscore")</a></p>
+    </section>
+
     <section class="filter-sidebar__section reports-sidebar__section" id="reports-filter-section" aria-labelledby="reports-filter-label" hidden>
       <h2 class="filter-sidebar__heading" id="reports-filter-label">@Messages("report.city.filter.label")</h2>
-      <div class="reports-segmented" role="group" aria-labelledby="reports-filter-label">
-        <button type="button" class="reports-segmented__option" data-filter="all" aria-pressed="true">@Messages("report.city.filter.all", report.rows.size)</button>
-        <button type="button" class="reports-segmented__option" data-filter="scored" aria-pressed="false">@Messages("report.city.filter.scored", scoredCount)</button>
-        <button type="button" class="reports-segmented__option" data-filter="unscored" aria-pressed="false">@Messages("report.city.filter.unscored", report.rows.size - scoredCount)</button>
+      <div class="reports-options" role="radiogroup" aria-labelledby="reports-filter-label">
+        @option("filter", "all", Messages("report.city.filter.all", report.rows.size), checked = true)
+        @option("filter", "scored", Messages("report.city.filter.scored", scoredCount), checked = false)
+        @option("filter", "unscored", Messages("report.city.filter.unscored", report.rows.size - scoredCount), checked = false)
       </div>
     </section>
   </div>

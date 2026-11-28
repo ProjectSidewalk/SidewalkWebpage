@@ -1,4 +1,4 @@
-@import models.report.{CityReport, ReportFormat}
+@import models.report.{CityReport, ReportFormat, ReportLinks}
 @import models.user.SidewalkUserWithRole
 @import play.api.Configuration
 @import play.api.libs.json.JsValue
@@ -52,6 +52,11 @@
         } else {
           <p class="reports-notice" id="reports-scores-computing" role="status">@Messages("report.city.computing.scores")</p>
         }
+        @* Said on the page, and so on paper, whenever grade is left out: a forwarded page must not pass for the
+           published scores. *@
+        @if(!report.weights.countsGrade) {
+          <p class="reports-notice reports-notice--weights" id="reports-no-grade">@Messages("report.grade.off") <a href="@ReportLinks.city()" data-city-event="GradeOn">@Messages("report.grade.restore")</a></p>
+        }
         @if(!report.qualityReady) {
           <p class="reports-notice" id="reports-quality-computing" role="status">@Messages("report.city.computing.quality")</p>
         }
@@ -75,10 +80,6 @@
 
       <section class="reports-table-section" aria-labelledby="reports-table-title">
         <h2 class="reports-table-section__title" id="reports-table-title">@Messages("report.city.table.title")</h2>
-        <p class="reports-table-section__note">
-          @Messages("report.city.legend.bar")
-          @Messages("report.city.legend.floor", report.minCompletionPercent)
-        </p>
         @* Shown on a phone, above the header row that becomes a row of sort buttons there; like the controls above, only
            once the script has wired those buttons. *@
         <p class="reports-sort-label" id="reports-sort-label" aria-hidden="true" hidden>@Messages("report.city.sort.label")</p>

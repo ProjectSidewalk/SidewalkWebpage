@@ -66,6 +66,24 @@ class ToolHeaderViewSpec extends SidewalkSpec with ViewSpecFixtures {
       plain must not include "<h1"
     }
 
+    "lead with a place when given one, as the h1 or an echo, with the name as its caption and a badge after it" in {
+      val heading = views.html.common
+        .toolHeader(
+          "reports",
+          name = Some("City Report"),
+          place = Some("A/B"),
+          after = play.twirl.api.Html("""<span class="badge">Beta</span>""")
+        )
+        .body
+      heading must include("""<h1 class="ps-tool-header__place">A/<wbr>B</h1>""")
+      heading must include(
+        """<p class="ps-tool-header__kind"><span class="ps-tool-header__name">City Report</span><span class="badge">Beta</span></p>"""
+      )
+      val echo = views.html.common.toolHeader("reports", asHeading = false, place = Some("<b>")).body
+      echo must not include "<h1"
+      echo must include("""ps-tool-header__place--echo">&lt;b&gt;</p>""")
+    }
+
     "translate the ordinary words and keep the wordmark as written" in {
       val spanish: Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("es")))
       nameIn(render("gallery")(using spanish)) mustBe "Galería"

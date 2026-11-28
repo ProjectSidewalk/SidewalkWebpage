@@ -30,58 +30,93 @@ import { util } from '../common/utilities.js';
  * @property {boolean} provisional
  * @property {boolean} hasStreets
  * @property {?number} score - 0 to 1.
- * @property {Array<{type: string, share: number}>} causes - What lowers it, largest first, on the city's one scale.
+ * @property {?number} completion - Explored share, 0 to 1; null with no streets.
+ * @property {CityReportBar[]} bars - Its profile's bars: what lowers it, largest first, then the other types that lower
+ *   the typical neighborhood's score, all on the city's one scale.
  * @property {CityReportRowText} text
+ *
+ * @typedef {object} CityReportBar
+ * @property {string} type
+ * @property {number} share - Its length, as a share of a full-width bar.
+ * @property {?number} median - Where the typical scored neighborhood's bar would end; null when it has none.
+ * @property {?string} compare - How this one compares with that, in words.
+ * @property {?string} tickTip - The median tick's hover.
+ *
+ * @typedef {object} CityReportPage
+ * @property {boolean} scoresReady
+ * @property {boolean} qualityReady
+ * @property {Record<string, string>} typeNames - Each type's name, and grade's, in the page's language.
+ * @property {string} gradeKey - What the server calls grade among the causes.
+ * @property {?string} medianScore - The city's median score, in words.
+ * @property {Record<string, string>} tips - Each fact's hover, by its key.
  */
 
 /**
- * One fact in the panel's list.
- * @param {string} key - Its label's key in the report namespace.
+ * One fact in the panel's list, its label carrying a hover that says what it means.
+ * @param {string} key - Its label's key in the report namespace, and its hover's in the page's tips.
  * @param {?string} value - The value in words; null for none.
  * @param {boolean} qualityReady - Whether a missing value means "none" or "still counting".
+ * @param {Record<string, string>} tips - Each fact's hover.
  * @returns {string} Markup.
  */
-function fact(key, value, qualityReady) {
+function fact(key, value, qualityReady, tips) {
   const fallback = qualityReady ? 'report:city.no-data' : 'report:city.counting';
   const dd = value === null
     ? `<dd data-i18n="${util.escapeHTML(fallback)}"></dd>`
     : `<dd>${util.escapeHTML(value)}</dd>`;
-  return `<div class="reports-panel__fact"><dt data-i18n="report:city.${util.escapeHTML(key)}"></dt>${dd}</div>`;
+  const tip = util.escapeHTML(tips[key] ?? '');
+  return `<div class="reports-panel__fact"><dt><span class="reports-tip" tabindex="0" data-ps-tooltip="${tip}"
+    data-i18n="report:city.${util.escapeHTML(key)}"></span></dt>${dd}</div>`;
 }
 
 /**
- * The score, or the words for none where the table says them too.
+ * The score beside the city's median, or the words for none where the table says them too.
  * @param {CityReportRow} row
- * @param {boolean} scoresReady - Whether the city's scores are in; until then the sentence says why there is none.
+ * @param {CityReportPage} page
  * @returns {string} Markup; empty when the panel says nothing about a score.
  */
-function scoreOf(row, scoresReady) {
+function scoreOf(row, page) {
   if (!row.scored) {
-    return scoresReady && row.hasStreets
+    return page.scoresReady && row.hasStreets
       ? `<div class="reports-panel__score-line"><p class="reports-panel__score reports-panel__score--none"
         data-i18n="report:city.not-scored"></p></div>`
       : '';
   }
   const score = util.escapeHTML(row.text.score);
+  const median = page.medianScore
+    ? `<p class="reports-panel__median"><span class="reports-panel__key-mark" aria-hidden="true"></span>${
+      util.escapeHTML(page.medianScore)}</p>`
+    : '';
   return `<div class="reports-panel__score-line"><span class="reports-swatch reports-swatch--large"
-    data-score="${Number(row.score)}" aria-hidden="true"></span><p class="reports-panel__score">${score}</p></div>`;
+    data-score="${Number(row.score)}" aria-hidden="true"></span><p class="reports-panel__score">${score}</p>${median}
+    </div>`;
 }
 
 /**
- * One bar per type that lowers the score, on the city's one scale.
+ * One bar per type, on the city's one scale, each with a tick at the typical neighborhood's. The comparison is the
+ * tick's hover and, for a screen reader, text beside the bar.
  * @param {CityReportRow} row
- * @param {Record<string, string>} typeNames - Each type's name in the page's language.
- * @returns {string} Markup; empty when nothing lowers it.
+ * @param {CityReportPage} page
+ * @returns {string} Markup; empty with no bars.
  */
-function causesOf(row, typeNames) {
-  if (!row.causes.length) return '';
-  const barClass = row.provisional ? 'reports-bar reports-bar--provisional' : 'reports-bar';
-  const items = row.causes.map((c) => `
+function barsOf(row, page) {
+  if (!row.bars.length) return '';
+  const barClass = `reports-bar reports-bar--single${row.provisional ? ' reports-bar--provisional' : ''}`;
+  const items = row.bars.map((b) => {
+    const type = util.escapeHTML(b.type);
+    const compare = b.compare ? util.escapeHTML(b.compare) : '';
+    const median = b.median === null
+      ? ''
+      : `<span class="reports-bar__median reports-mark" data-share="${Number(b.median)}"
+        data-ps-tooltip="${util.escapeHTML(b.tickTip ?? '')}"></span>`;
+    return `
     <li>
-      <span class="reports-panel__cause-name">${util.escapeHTML(typeNames[c.type] ?? c.type)}</span>
-      <span class="${barClass}" aria-hidden="true"><span class="reports-bar__seg"
-        data-label-type="${util.escapeHTML(c.type)}" data-share="${Number(c.share)}"></span></span>
-    </li>`);
+      <span class="reports-panel__cause-name">${util.escapeHTML(page.typeNames[b.type] ?? b.type)}</span>
+      <span class="${barClass}" aria-hidden="true"><span class="reports-bar__seg" data-label-type="${type}"
+        data-share="${Number(b.share)}"></span>${median}</span>
+      ${compare ? `<span class="sr-only">${compare}</span>` : ''}
+    </li>`;
+  });
   return `<ul class="reports-panel__causes">${items.join('')}</ul>`;
 }
 
@@ -100,31 +135,31 @@ function exploreOf(row) {
  * Redraws the panel for a neighborhood.
  * @param {HTMLElement} panel - The `#reports-panel` section.
  * @param {CityReportRow} row - The neighborhood.
- * @param {{scoresReady: boolean, qualityReady: boolean, typeNames: Record<string, string>}} page - What the page knows
- *   of the city.
+ * @param {CityReportPage} page - What the page knows of the city.
  */
 export function renderPanel(panel, row, page) {
   const { text } = row;
   const explored = text.toGo ? `${text.explored} · ${text.toGo}` : text.explored;
+  const { tips } = page;
   const facts = [
-    row.hasStreets ? fact('explored', explored, true) : '',
-    fact('reviewed', text.reviewed, page.qualityReady),
-    fact('latest', text.latest, page.qualityReady),
-    fact('imagery', text.imagery, page.qualityReady),
-    fact('labelers', text.labelers, page.qualityReady),
-    fact('observations', text.density, page.qualityReady),
-    row.hasStreets ? fact('streets', text.streets, true) : '',
+    row.hasStreets ? fact('explored', explored, true, tips) : '',
+    fact('reviewed', text.reviewed, page.qualityReady, tips),
+    fact('latest', text.latest, page.qualityReady, tips),
+    fact('imagery', text.imagery, page.qualityReady, tips),
+    fact('labelers', text.labelers, page.qualityReady, tips),
+    fact('observations', text.density, page.qualityReady, tips),
+    row.hasStreets ? fact('streets', text.streets, true, tips) : '',
   ];
   panel.dataset.regionId = String(row.id);
   panel.innerHTML = `
     <div class="reports-panel__head">
-      ${scoreOf(row, page.scoresReady)}
+      ${scoreOf(row, page)}
       <h2 class="reports-panel__name" id="reports-panel-name">${util.escapeHTML(row.name)}</h2>
       <a class="button button--primary button--small reports-panel__open" href="${util.escapeHTML(row.report)}"
         data-city-event="OpenReport" data-i18n="report:city.open-report"></a>
     </div>
     <p class="reports-panel__why">${util.escapeHTML(text.why)}</p>
-    ${causesOf(row, page.typeNames)}
+    ${barsOf(row, page)}
     <dl class="reports-panel__facts">${facts.join('')}</dl>
     ${exploreOf(row)}`;
   localizeSubtree(panel);

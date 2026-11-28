@@ -65,23 +65,34 @@ function mix(from, to, t) {
  * @property {boolean} hasStreets
  * @property {?number} score - 0 to 1.
  * @property {?number} completion - 0 to 1; null with no streets.
- * @property {?string} topType - The type that lowers its score most.
+ * @property {?string} topType - The type, or grade, that lowers its score most.
  */
+
+/**
+ * The color of something that lowers a score: a label type's own, or grade's, which is no label type.
+ * @param {string} type - A label type, or `gradeKey`.
+ * @param {string} gradeKey - What the server calls grade among the causes.
+ * @returns {string} A color.
+ */
+export function causeColor(type, gradeKey) {
+  return type === gradeKey ? token('--color-grade-term') : util.misc.getLabelColors(type);
+}
 
 /**
  * The color a neighborhood wears under a lens. Exported for its tests.
  * @param {CityReportMapRow} row
  * @param {import('./CityReportState.js').CityReportLens} lens
+ * @param {string} [gradeKey] - What the server calls grade among the causes.
  * @returns {string} A color.
  */
-export function regionColor(row, lens) {
+export function regionColor(row, lens, gradeKey = '') {
   const none = token('--color-neutral-200');
   if (lens === 'score') return row.scored ? ScoreRamp.at(row.score) : none;
   if (lens === 'explored') {
     if (!row.hasStreets) return none;
     return mix(token('--color-explored-ramp-low'), token('--color-explored-ramp-high'), row.completion);
   }
-  return row.topType ? util.misc.getLabelColors(row.topType) : none;
+  return row.topType ? causeColor(row.topType, gradeKey) : none;
 }
 
 let archiveProtocolAdded = false;
@@ -94,6 +105,8 @@ export class CityReportMap {
   /** @type {CityReportMapRow[]} */
   #rows;
   #loaded = false;
+  /** @type {string} */
+  #gradeKey;
 
   /**
    * @param {HTMLElement} container - Where the map goes.
@@ -102,9 +115,11 @@ export class CityReportMap {
    * @param {GeoJSON.FeatureCollection} options.regions - The `/regions` polygons (`region_id`, `name`).
    * @param {CityReportMapRow[]} options.rows - The page's neighborhoods; a polygon with no row isn't drawn.
    * @param {import('./CityReportState.js').CityReportState} options.state - The page's shared state.
+   * @param {string} options.gradeKey - What the server calls grade among the causes.
    */
-  constructor(container, { basemap, regions, rows, state }) {
+  constructor(container, { basemap, regions, rows, state, gradeKey }) {
     this.#state = state;
+    this.#gradeKey = gradeKey;
     this.#rows = rows;
     const ids = new Set(rows.map((r) => r.id));
     const features = regions.features.filter((f) => ids.has(f.properties.region_id));
@@ -124,18 +139,16 @@ export class CityReportMap {
       bounds,
       fitBoundsOptions: { padding: 16 },
       maxZoom: 18,
-      // A map mid-page must not take the page's scroll: wheel zooming needs a modifier and touch panning two fingers.
-      cooperativeGestures: true,
+      // A map mid-page must not take the page's scroll, nor cover itself with a "use ⌘ + scroll" overlay to say so:
+      // the wheel scrolls the page, and zooming is the buttons, a double-click or a pinch. On a phone one finger
+      // scrolls the page too; two pan and zoom.
+      scrollZoom: false,
+      dragPan: !util.isMobile(),
       dragRotate: false,
       touchPitch: false,
       pitchWithRotate: false,
       maxPitch: 0,
       attributionControl: false,
-      locale: {
-        'CooperativeGesturesHandler.WindowsHelpText': i18next.t('report:map.gesture-windows'),
-        'CooperativeGesturesHandler.MacHelpText': i18next.t('report:map.gesture-mac'),
-        'CooperativeGesturesHandler.MobileHelpText': i18next.t('report:map.gesture-touch'),
-      },
     });
     this.#map.touchZoomRotate.disableRotation();
     this.#map.keyboard.disableRotation();
@@ -265,7 +278,7 @@ export class CityReportMap {
         faded: !this.#state.inFilter(row.id),
         hover: row.id === this.#state.hovered,
         selected: row.id === this.#state.selected,
-        ...(recolor ? { color: regionColor(row, this.#state.lens) } : {}),
+        ...(recolor ? { color: regionColor(row, this.#state.lens, this.#gradeKey) } : {}),
       };
       this.#map.setFeatureState({ source: SOURCE, id: row.id }, featureState);
     }

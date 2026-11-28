@@ -10,9 +10,12 @@
  *@
 @(report: CityReport, row: CityReportRow)(using request: RequestHeader, messages: Messages)
 
-@fact(label: String, value: Option[String]) = {
+@tips = @{CityReportFormat.factTips(report).toMap}
+@* Each label carries its hover, focusable so a keyboard gets it too. *@
+@term(key: String, label: String) = {<dt><span class="reports-tip" tabindex="0" data-ps-tooltip="@tips(key)">@label</span></dt>}
+@fact(key: String, label: String, value: Option[String]) = {
   <div class="reports-panel__fact">
-    <dt>@label</dt>
+    @term(key, label)
     <dd>@value.getOrElse(if (report.qualityReady) Messages("report.city.value.none") else Messages("report.city.computing.cell"))</dd>
   </div>
 }
@@ -22,6 +25,8 @@
     <div class="reports-panel__score-line">
       <span class="reports-swatch reports-swatch--large" data-score="@score" aria-hidden="true"></span>
       <p class="reports-panel__score">@ReportFormat.score(score)</p>
+      @* Led by the bars' tick mark, so it doubles as their key. *@
+      @for(median <- CityReportFormat.medianScore(report)) {<p class="reports-panel__median"><span class="reports-panel__key-mark" aria-hidden="true"></span>@median</p>}
     </div>
   }.getOrElse {
     @* As the table: while scores compute, or with no streets, the sentence below says why instead. *@
@@ -32,34 +37,37 @@
     }
   }
   <h2 class="reports-panel__name" id="reports-panel-name">@row.name</h2>
-  <a class="button button--primary button--small reports-panel__open" href="@ReportLinks.report(row.slug)" data-city-event="OpenReport">@Messages("report.city.link.report")</a>
+  <a class="button button--primary button--small reports-panel__open" href="@ReportLinks.report(row.slug, report.weights)" data-city-event="OpenReport">@Messages("report.city.link.report")</a>
 </div>
 <p class="reports-panel__why">@CityReportFormat.why(row, report.scoresReady)</p>
-@if(row.causes.nonEmpty) {
-  <ul class="reports-panel__causes">
-    @for((labelType, share) <- report.barShares(row)) {
-      <li>
-        <span class="reports-panel__cause-name">@CityReportFormat.typeName(labelType)</span>
-        <span class="reports-bar@if(row.provisional){ reports-bar--provisional}" aria-hidden="true"><span class="reports-bar__seg" data-label-type="@labelType" data-share="@share"></span></span>
-      </li>
-    }
-  </ul>
+@defining(report.panelBars(row)) { bars =>
+  @if(bars.nonEmpty) {
+    <ul class="reports-panel__causes">
+      @for(bar <- bars) {
+        <li>
+          <span class="reports-panel__cause-name">@CityReportFormat.typeName(bar.labelType)</span>
+          <span class="reports-bar reports-bar--single@if(row.provisional){ reports-bar--provisional}" aria-hidden="true"><span class="reports-bar__seg" data-label-type="@bar.labelType" data-share="@bar.share"></span>@for(m <- bar.median; t <- CityReportFormat.tickTip(bar)){<span class="reports-bar__median reports-mark" data-share="@m" data-ps-tooltip="@t"></span>}</span>
+          @for(c <- CityReportFormat.compare(bar)) {<span class="sr-only">@c</span>}
+        </li>
+      }
+    </ul>
+  }
 }
 <dl class="reports-panel__facts">
   @if(row.hasStreets) {
     <div class="reports-panel__fact">
-      <dt>@Messages("report.city.col.explored")</dt>
+      @term("explored", Messages("report.city.col.explored"))
       <dd>@CityReportFormat.explored(row)@for(toGo <- CityReportFormat.toGo(row)){ · @toGo}</dd>
     </div>
   }
-  @fact(Messages("report.city.col.reviewed"), row.quality.flatMap(_.reviewedPercent).map(p => Messages("report.city.reviewed.value", p)))
-  @fact(Messages("report.city.col.latest"), row.quality.flatMap(_.lastObservation).map(CityReportFormat.month))
-  @fact(Messages("report.city.col.imagery"), row.quality.flatMap(_.medianImageryYear).map(_.toString))
-  @fact(Messages("report.city.col.labelers"), row.quality.map(_.labelers.toString))
-  @fact(Messages("report.city.panel.observations"), row.quality.flatMap(CityReportFormat.density).map(d => Messages("report.city.density.value", ReportFormat.oneDecimal(d), controllers.helper.ControllerUtils.distanceUnitWords.abbr)))
+  @fact("reviewed", Messages("report.city.col.reviewed"), row.quality.flatMap(_.reviewedPercent).map(p => Messages("report.city.reviewed.value", p)))
+  @fact("latest", Messages("report.city.col.latest"), row.quality.flatMap(_.lastObservation).map(CityReportFormat.month))
+  @fact("imagery", Messages("report.city.col.imagery"), row.quality.flatMap(_.medianImageryYear).map(_.toString))
+  @fact("labelers", Messages("report.city.col.labelers"), row.quality.map(_.labelers.toString))
+  @fact("observations", Messages("report.city.panel.observations"), row.quality.flatMap(CityReportFormat.density).map(d => Messages("report.city.density.value", ReportFormat.oneDecimal(d), controllers.helper.ControllerUtils.distanceUnitWords.abbr)))
   @if(row.hasStreets) {
     <div class="reports-panel__fact">
-      <dt>@Messages("report.city.panel.streets")</dt>
+      @term("streets", Messages("report.city.panel.streets"))
       <dd>@CityReportFormat.distance(row.totalMeters)</dd>
     </div>
   }

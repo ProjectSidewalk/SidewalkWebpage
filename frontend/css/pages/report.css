@@ -183,15 +183,16 @@
 
 /* ---- Coverage ------------------------------------------------------------------------------------------------- */
 
+/* All five on one line wherever the column has room for five slim cards; narrower, they wrap. */
 .report-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
   gap: var(--space-sm);
   margin: 0;
 }
 
 .report-stat {
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-sm);
   background: var(--color-neutral-white);
   border: 1px solid var(--color-neutral-300);
   border-radius: var(--border-radius);
@@ -218,6 +219,9 @@
 .report-stat__detail {
   font: var(--text-small-regular);
   color: var(--color-neutral-800);
+
+  /* stylelint-disable-next-line plugin/use-baseline -- progressive: ignored where unsupported, nothing breaks */
+  text-wrap: pretty;
 }
 
 /* ---- Headline ------------------------------------------------------------------------------------------------- */
@@ -274,7 +278,10 @@
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) 96px 44px;
   gap: var(--space-xs);
-  align-items: center;
+
+  /* On the street's name, the first line: a row with a "near …" line under it would otherwise center its number
+     between the two. Every cell's first line is 18px tall, so they line up at the top. */
+  align-items: start;
   padding: var(--space-xxs) var(--space-xs);
   border-radius: var(--border-radius-sm);
 }
@@ -331,6 +338,7 @@
 .report-rank__track {
   display: block;
   height: 8px;
+  margin-top: 5px; /* Centered on the name's 18px line. */
   overflow: hidden;
   background: var(--color-neutral-200);
   border-radius: 4px;
@@ -674,9 +682,15 @@
   border-radius: 50%;
 }
 
+/* Smaller than the name beside them: a row's places are a hint, not its subject. */
 .report-places--compact .report-place__icon {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
+}
+
+.report-places--compact .report-map-place__glyph {
+  width: 10px;
+  height: 10px;
 }
 
 /* On a map, a place is a button whose disc and glyph colors report.js sets from its nearest segment's score. */
@@ -801,6 +815,12 @@ button.report-map-place--small .report-map-place__glyph {
 .report-toggle input {
   width: 16px;
   height: 16px;
+}
+
+.report-hint {
+  margin: var(--space-xxs) 0 0;
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-800);
 }
 
 .report-legend {
@@ -1327,25 +1347,12 @@ button.report-map-place--small .report-map-place__glyph {
   white-space: normal;
 }
 
+.report-nowrap {
+  white-space: nowrap;
+}
+
 .report-inventory__col--tags {
   width: 26%;
-}
-
-.report-inventory__legend {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--space-xs) var(--space-lg);
-  margin: 0 0 var(--space-sm);
-  font: var(--text-small-regular);
-}
-
-.report-inventory__legend dt {
-  font-weight: 700;
-}
-
-.report-inventory__legend dd {
-  margin: 0;
-  color: var(--color-neutral-800);
 }
 
 /* A rated type's histogram per card, as many to a row as fit. Bar colors are the rating faces' (#4724): both scales

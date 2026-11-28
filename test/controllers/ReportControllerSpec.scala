@@ -218,7 +218,7 @@ class ReportControllerStillComputingSpec extends SidewalkSpec with GuiceOneAppPe
   private val computing: ReportService = new ReportService {
     def neighborhoodReport(regionId: Int, weights: AccessScoreWeights) = Future.successful(ReportOutcome.StillComputing)
     def regionSlugs                                                    = Future.successful(Map(1 -> "a-neighborhood"))
-    def cityReport                                                     = Future.successful(cityPage)
+    def cityReport(weights: AccessScoreWeights)                        = Future.successful(cityPage)
   }
 
   /** Every activity string the app logged, in order. */
@@ -270,7 +270,7 @@ class ReportControllerStillComputingSpec extends SidewalkSpec with GuiceOneAppPe
       // The quality figures state their own time, five hours before the page's.
       body must include("""<time datetime="2026-11-26T07:00:00Z" data-local-time>""")
       // A visit is logged under its own name.
-      logged.toArray.toSeq must contain("Visit_Report_City")
+      logged.toArray.toSeq must contain("Visit_Report_City_Grade=true")
     }
 
     "print the scores, and say the quality columns are still being counted, while the label tally is" in {

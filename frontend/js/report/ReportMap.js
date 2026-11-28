@@ -251,8 +251,11 @@ export class ReportMap {
       ...(center ? { center, zoom: STILL_ZOOM } : { bounds, fitBoundsOptions: { padding: 32, maxZoom: 18 } }),
       ...(still ? { interactive: false, canvasContextAttributes: { preserveDrawingBuffer: true } } : {}),
       maxZoom: 19,
-      // A map mid-page must not take the page's scroll: wheel zooming needs a modifier and touch panning two fingers.
-      cooperativeGestures: true,
+      // A map mid-page must not take the page's scroll, nor cover itself with a "use ⌘ + scroll" overlay to say so:
+      // the wheel scrolls the page, and zooming is the buttons, a double-click or a pinch. On a phone one finger
+      // scrolls the page too; two pan and zoom.
+      scrollZoom: false,
+      dragPan: !util.isMobile(),
       // North stays up: the aligned view's side offsets are drawn in screen axes.
       dragRotate: false,
       touchPitch: false,
@@ -260,9 +263,6 @@ export class ReportMap {
       maxPitch: 0,
       attributionControl: false,
       locale: {
-        'CooperativeGesturesHandler.WindowsHelpText': i18next.t('report:map.gesture-windows'),
-        'CooperativeGesturesHandler.MacHelpText': i18next.t('report:map.gesture-mac'),
-        'CooperativeGesturesHandler.MobileHelpText': i18next.t('report:map.gesture-touch'),
         'Popup.Close': i18next.t('report:worst.close'),
       },
     });

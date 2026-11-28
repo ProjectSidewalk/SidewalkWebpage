@@ -1,4 +1,5 @@
 @import models.label.AccessImpact
+@import views.html.apps.report as reportViews
 @import models.report.{InventoryRow, NeighborhoodReport, RatingBucket, ReportLinks, ReportRules}
 
 @*
@@ -12,6 +13,9 @@
  * @param report The computed report.
  *@
 @(report: NeighborhoodReport)(using messages: Messages, assets: AssetsFinder)
+
+@* A header and its definition's "i", the "i" held to the header's last word so a wrap never leaves it alone. *@
+@defined(label: String, definition: String) = {@defining(label.lastIndexOf(' ') + 1) { cut =>@label.take(cut)<span class="report-nowrap">@label.drop(cut) @reportViews.info(definition)</span>}}
 
 @typeFilter(row: InventoryRow) = @{ReportLinks.galleryFilter(report.regionId, Some(row.labelType))}
 @countCell(ids: Seq[Int], fallback: String) = {
@@ -51,10 +55,11 @@
       <thead>
         <tr>
           <th scope="col">@Messages("report.inventory.type")</th>
-          <th scope="col" class="num">@Messages("report.inventory.locations")</th>
-          <th scope="col" class="num">@Messages("report.inventory.observed")</th>
-          <th scope="col" class="num">@Messages(s"report.inventory.worst.$key")</th>
-          <th scope="col" class="num">@Messages("report.inventory.confirmed")</th>
+          @* Each count's definition is its header's hover, so the tables lead. *@
+          <th scope="col" class="num">@defined(Messages("report.inventory.locations"), Messages("report.inventory.define.locations"))</th>
+          <th scope="col" class="num">@defined(Messages("report.inventory.observed"), Messages("report.inventory.define.observed"))</th>
+          <th scope="col" class="num">@defined(Messages(s"report.inventory.worst.$key"), Messages("report.inventory.define.worst"))</th>
+          <th scope="col" class="num">@defined(Messages("report.inventory.confirmed"), Messages("report.inventory.define.confirmed"))</th>
           <th scope="col">@Messages("report.inventory.tags")</th>
         </tr>
       </thead>
@@ -96,14 +101,6 @@
   @if(report.inventory.isEmpty) {
     <p class="report-empty">@Messages("report.inventory.none")</p>
   } else {
-    <dl class="report-inventory__legend">
-      @for(column <- Seq("locations", "observed", "worst", "confirmed")) {
-        <div>
-          <dt>@Messages(if (column == "worst") "report.inventory.worst.short" else s"report.inventory.$column")</dt>
-          <dd>@Messages(s"report.inventory.define.$column")</dd>
-        </div>
-      }
-    </dl>
     @for((impact, key) <- Seq(AccessImpact.Problem -> "problems", AccessImpact.Feature -> "features", AccessImpact.Neutral -> "neutral")) {
       @defining(report.inventory.filter(_.labelType.accessImpact == impact)) { rows =>
         @if(rows.nonEmpty) {

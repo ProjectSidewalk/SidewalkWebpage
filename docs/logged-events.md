@@ -81,16 +81,22 @@ story, #5900), `Report_StoryReadMore_Expanded=<bool>` (a long story's "Read more
 Escape, a click off the dots, or opening another),
 `Report_ProfileClass_<index>_value=<bool>`, and, from the AccessScore tool's shared weights panel,
 `Report_Weight_<type>_value=<n>`, `Report_GradeWeight_value=<n>` (each when the slider is let go, not during the drag),
-`Report_Reset`, `Report_Section_weights_open=<bool>` and, from the header's stamp, `Report_WeightsReset`; each is
-suffixed `_Region=<id>`. Its sidebar's link back to the City Report (#6041) logs `Report_OpenCity_Region=<id>`.
+`Report_Reset`, `Report_Section_weights_open=<bool>`, from the sidebar's "Include grade" checkbox
+`Report_Grade_<On|Off>` (it reopens the report with grade's weight at 0 or back at the engine's), and, from the
+header's stamp, `Report_WeightsReset`; each is suffixed `_Region=<id>`. Its sidebar's link back to the City Report (#6041) logs `Report_OpenCity_Region=<id>`.
 
-The city reports page (`/reports`, #6041) records `Visit_Report_City` from the server, and
+The city reports page (`/reports`, #6041) records `Visit_Report_City_Grade=<bool>` from the server (false when a
+`gs=w:0` link leaves grade out), `Report_City_Grade_<On|Off>` (its "Include grade" checkbox, which reopens the page),
+`Report_City_GradeOn` (the "Count grade again" link in the notice a page without grade carries),
+`Report_City_OpenAccessScore` (the sidebar's link to the AccessScore tool), and
 `Report_City_Lens_<Score|Explored|Problem>`, `Report_City_Filter_<All|Scored|Unscored>`,
 `Report_City_Sort_Column=<column>_Dir=<asc|desc>`, `Report_City_Select_Region=<id>_From=<Map|Table|Filter>` (a
-neighborhood picked by clicking its shape, its row's "Show on map" button, or anywhere in its row but the links, or the
+neighborhood picked by clicking its shape, its row's name (a button, so a keyboard can too), or anywhere else in its
+row but its pills, or the
 first row left showing when a filter hides the selected one; one picked from a shape the filter fades also resets the
 filter, which logs no `Filter` event), `Report_City_OpenReport_Region=<id>` and `Report_City_HelpExplore_Region=<id>`
-(from its table row or its profile panel alike; hovering a map shape previews it in the panel and logs nothing),
+(from its row's pills or its profile panel alike; hovering a map shape previews it in the panel and logs nothing, as
+does any hover that explains a column, a bar or a fact),
 `Report_City_Feedback` (the Beta note's email link), and `Report_City_SidebarToggle_Open=<bool>` (the phone strip's
 button that opens the sidebar's controls). The Tools menu's Reports item, on
 every page, logs `Click_module=Reports` with the navbar's usual `_location=<…>_route=<…>`.

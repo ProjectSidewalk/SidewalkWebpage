@@ -182,6 +182,10 @@
   --color-grade-ramp-4: var(--color-asphalt-400);
   --color-grade-ramp-5: var(--color-asphalt-600);
 
+  /* Grade as a cause beside the label types (the city reports page's bars and "Biggest problem" map, #6041): the
+     slope family's slate, apart from every label type's color and from Other's grey. */
+  --color-grade-term: var(--color-asphalt-300);
+
   /* The same classes on the dark basemap (land #292929), where steeper has to mean lighter: every step is >= 4:1
      there, from link-100 (4.1:1) up to white. */
   --color-grade-ramp-dark-1: var(--color-link-100);
@@ -2460,6 +2464,10 @@ kbd {
   border-radius: calc(6px * var(--ui-scale, 1));
   box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
   font: var(--text-caption-regular);
+
+  /* No lone word on a card's last line. Not `balance`: a balanced card keeps its max-content width, leaving a gap. */
+  /* stylelint-disable-next-line plugin/use-baseline -- progressive: ignored where unsupported, nothing breaks */
+  text-wrap: pretty;
 
   /* Tighter than the token's 18px leading, which is set for running body copy: a tooltip is a line or two of aside,
      and at that length the token's spacing opens the card up more than the text inside it warrants. */
