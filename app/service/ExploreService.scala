@@ -742,6 +742,19 @@ class ExploreServiceImpl @Inject() (
   }
 
   /**
+   * The names of the tags an Explore label was submitted with, from the ids the client sent.
+   *
+   * An id a merge retired counts as the tag that replaced it, so a page loaded before the merge keeps the tag rather
+   * than losing it to the unknown-id drop below.
+   *
+   * @param tagIds  The tag ids as submitted, possibly repeated.
+   * @param allTags Every tag in the city.
+   * @return        Each named tag once, in submitted order; ids with no tag are dropped.
+   */
+  private def tagNames(tagIds: Seq[Int], allTags: Seq[Tag]): List[String] =
+    tagIds.map(MergedTags.currentId).distinct.flatMap(id => allTags.find(_.tagId == id).map(_.tag)).toList
+
+  /**
    * Insert a new label into the database.
    * @param label The metadata for the label being submitted.
    * @param userId The user_id of the user who added the label.
@@ -802,7 +815,7 @@ class ExploreServiceImpl @Inject() (
           correct = None,
           severity = label.severity,
           description = label.description,
-          tags = label.tagIds.distinct.flatMap(t => allTags.filter(_.tagId == t).map(_.tag).headOption).toList,
+          tags = tagNames(label.tagIds, allTags),
           // A label removed before its first save arrives already deleted.
           deletedBy = deletedBy,
           deletedAt = deletedAt,
@@ -1129,9 +1142,7 @@ class ExploreServiceImpl @Inject() (
                     for {
                       // Map tag IDs to their string representations. Then update the label.
                       allTags: Seq[Tag] <- labelService.selectAllTags
-                      tagStrings: List[String] = label.tagIds.distinct
-                        .flatMap(t => allTags.filter(_.tagId == t).map(_.tag).headOption)
-                        .toList
+                      tagStrings: List[String] = tagNames(label.tagIds, allTags)
                       _ <- labelEditService.updateLabelFromExplore(existingLabel.labelId, label.deleted, label.severity,
                         label.description, tagStrings)
                     } yield None

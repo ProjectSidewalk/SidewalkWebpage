@@ -261,8 +261,10 @@ class LabelEditServiceImpl @Inject() (
    * changes nothing (its new state equals that old state).
    */
   private def revertEdit(edit: LabelEdit): DBIO[Unit] = {
-    val oldState = State(edit.oldLabelType, edit.oldSeverity, edit.oldTags)
     for {
+      // An edit filed before a tag merge records the retired names, and the label has to get their replacements.
+      oldTags <- labelService.cleanTagList(edit.oldTags, edit.oldLabelType)
+      oldState = State(edit.oldLabelType, edit.oldSeverity, oldTags.toList)
       next  <- labelEditTable.nextAfter(edit)
       label <- labelsUnfiltered.filter(_.labelId === edit.labelId).result.head
       _     <- labelHistoryTable.deleteForEdit(edit.labelEditId)
@@ -272,7 +274,7 @@ class LabelEditServiceImpl @Inject() (
         case Some(n) if oldState.sameAs(State(n.newLabelType, n.newSeverity, n.newTags)) =>
           labelHistoryTable.deleteForEdit(n.labelEditId).andThen(labelEditTable.delete(n.labelEditId))
         case Some(n) =>
-          labelEditTable.updateOldState(n.labelEditId, edit.oldLabelType, edit.oldSeverity, edit.oldTags)
+          labelEditTable.updateOldState(n.labelEditId, oldState.labelType, oldState.severity, oldState.tags)
       }
     } yield ()
   }
