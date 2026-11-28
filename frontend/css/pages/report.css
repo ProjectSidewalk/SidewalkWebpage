@@ -690,13 +690,13 @@
 
 /* Smaller than the name beside them: a row's places are a hint, not its subject. */
 .report-places--compact .report-place__icon {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 
 .report-places--compact .report-map-place__glyph {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 /* On a map, a place is a button whose disc and glyph colors report.js sets from its nearest segment's score. */
@@ -767,7 +767,7 @@ button.report-map-place--small {
   height: 16px;
 }
 
-/* Painted at the worst map's 16px scale, but the target stays at WCAG 2.2's 24px minimum (SC 2.5.8). */
+/* Painted at 16px on the region-wide maps, but the target stays at WCAG 2.2's 24px minimum (SC 2.5.8). */
 button.report-map-place--small::before {
   content: "";
   position: absolute;

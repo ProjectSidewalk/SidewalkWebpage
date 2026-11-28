@@ -770,8 +770,9 @@ export class ReportMap {
     const colors = this.#placeColors(place);
     const element = document.createElement('button');
     element.type = 'button';
-    // Beside the worst map's small dots a full-size disc reads as the bigger thing, so there it shrinks to their scale.
-    element.className = this.#options.problems ? 'report-map-place report-map-place--small' : 'report-map-place';
+    // Full size only on a street map, zoomed in on one segment. On the maps of the whole region a full-size disc
+    // crowds the streets it sits on and, beside the worst map's dots, reads as the bigger thing.
+    element.className = this.#options.focusEdgeIds ? 'report-map-place' : 'report-map-place report-map-place--small';
     element.style.background = colors.fill;
     element.style.boxShadow = `0 0 0 2px ${colors.halo}`;
     const glyph = document.createElement('span');
