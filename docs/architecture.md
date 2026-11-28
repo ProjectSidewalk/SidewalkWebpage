@@ -494,8 +494,8 @@ CSV. While that cache is cold after a deploy the page answers 503 with a `Retry-
 report and the Spotlight can't disagree about them. The page ranks explored street segments, roughly blocks: the unit
 AccessScore scores and the map colors, so a section never holds parts its number doesn't describe. Each is named by the
 streets at its ends ("between X and Y") and shown beside its whole road's score. Every ranked segment is in the list and
-on the map; the list shows the lowest `NeighborhoodReport.ListSize` (10) and folds the rest, the lowest
-`NeighborhoodReport.DetailSize` (20) get a section, and the fixes take at most one per road.
+on the map; the lowest `NeighborhoodReport.DetailSize` (10) lead the list, the rest folded, and get a section, and the
+fixes take at most one per road.
 Important places (#5311) within `ReportPlace.NearMeters` of a segment, by the place's nearest street, are named beside
 it, drawn on its maps and on its fix; they change no number, which is #5315's question. Every live map carries its own
 "Places" switch in a corner (`ReportPlacesToggle`, #5900) rather than one sidebar switch, since a map of the whole

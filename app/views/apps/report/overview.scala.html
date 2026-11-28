@@ -4,8 +4,8 @@
 
 @*
  * Overview first: every segment AccessScore ranks here, in its order and with its numbers. The lowest
- * [[NeighborhoodReport.ListSize]] show; the rest fold away. The lowest [[NeighborhoodReport.DetailSize]] jump down to
- * their sections, folded or not; the others open in the AccessScore tool.
+ * [[NeighborhoodReport.DetailSize]] show and jump down to their sections; the rest, folded away, open in the AccessScore
+ * tool.
  * The bars are painted by report.js from `data-score`, through the same ramp the landing page uses; the number beside
  * each is the fact and works without them.
  *
@@ -51,14 +51,14 @@
     <div class="report-overview__body">
       <div class="report-overview__list">
         <ol class="report-rank" id="report-rank">
-          @for(row <- report.streets.take(NeighborhoodReport.ListSize)) {@rankRow(row, row.rank <= NeighborhoodReport.DetailSize)}
+          @for(row <- report.detailed) {@rankRow(row, true)}
         </ol>
-        @defining(report.streets.drop(NeighborhoodReport.ListSize)) { rest =>
+        @defining(report.streets.drop(NeighborhoodReport.DetailSize)) { rest =>
           @if(rest.nonEmpty) {
             <details class="report-rank__more">
               <summary data-report-event="Report_ShowAllStreets">@Messages("report.streets.more", rest.size)</summary>
-              <ol class="report-rank" start="@(NeighborhoodReport.ListSize + 1)">
-                @for(row <- rest) {@rankRow(row, row.rank <= NeighborhoodReport.DetailSize)}
+              <ol class="report-rank" start="@(NeighborhoodReport.DetailSize + 1)">
+                @for(row <- rest) {@rankRow(row, false)}
               </ol>
             </details>
           }

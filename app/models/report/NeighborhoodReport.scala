@@ -1015,16 +1015,10 @@ case class NeighborhoodReport(
 object NeighborhoodReport {
 
   /**
-   * How many of the lowest segments get a section, with a map and photos. Every ranked segment is still in the list and
-   * on the map; only the detail stops here, so a neighborhood of hundreds of blocks stays one readable page.
+   * How many of the lowest segments get a section, with a map and photos, and show in the list at the top before the
+   * rest fold away. Every ranked segment is still in the list and on the map; ten is what a reader takes in at a glance.
    */
-  val DetailSize: Int = 20
-
-  /**
-   * How many of the lowest segments the list at the top shows before folding the rest away: a short list a reader can
-   * take in at a glance. The folded rows within [[DetailSize]] still jump to their sections.
-   */
-  val ListSize: Int = 10
+  val DetailSize: Int = 10
 }
 
 /**
