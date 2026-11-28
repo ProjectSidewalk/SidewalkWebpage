@@ -397,6 +397,26 @@ class ValidateSubmissionSpec
         .as[(Option[Int], Option[Int])]
     ).headOption
 
+  /** Crosswalk's merged surface tag (#4082), spelled as the `tag` table spells it. */
+  private val MergedSurfaceTag = "bumpy/cracked surface"
+
+  /**
+   * Turns a batch label into a Crosswalk carrying the given tags, since the batch holds whatever type the mission
+   * drew. The suite's backups put its type and tags back.
+   *
+   * @return The label as the Validate page would hold it after the change.
+   */
+  private def asCrosswalk(label: JsObject, tags: Seq[String]): JsObject = {
+    val labelId = (label \ "label_id").as[Int]
+    backupLabel(labelId)
+    if (!labelTypeBackup.contains(labelId)) labelTypeBackup += (labelId -> (label \ "label_type").as[String])
+    val _ = run(
+      sqlu"""UPDATE label SET label_type = 'Crosswalk', tags = string_to_array(${tags.mkString("|")}, '|')
+             WHERE label_id = $labelId"""
+    )
+    label ++ Json.obj("label_type" -> "Crosswalk", "tags" -> tags)
+  }
+
   /** The mission's recorded progress, which the client reports alongside each validation. */
   private def missionProgress(missionId: Int): Int =
     run(sql"SELECT labels_progress FROM mission WHERE mission_id = $missionId".as[Int]).head
@@ -1148,6 +1168,46 @@ class ValidateSubmissionSpec
 
       retype(newType, origType)
       votes mustBe Seq((origType, "Disagree"), (newType, "Agree")).sortBy(_._1)
+    }
+
+    "keep a merged tag that a tab loaded before the merge sends under an old name, filing no edit (#4082)" in {
+      val session = freshAnonSession()
+      val b       = fetchValidateBootstrap(session)
+      grantAdmin(b.userId)
+      val label   = asCrosswalk(b.labels.head, Seq(MergedSurfaceTag))
+      val labelId = (label \ "label_id").as[Int]
+
+      val stale  = label ++ Json.obj("tags" -> Json.arr("uneven surface"))
+      val posted =
+        postValidationTask(session, taskSubmission(b, Seq(validationJson(stale, b.missionId, "Agree")), None))
+      status(posted) mustBe OK
+      labelState(labelId).tags mustBe List(MergedSurfaceTag)
+      editForValidation(labelId, b.userId) mustBe None
+    }
+
+    "give back a merged tag when undoing a vote whose edit recorded the tag's old names (#4082)" in {
+      val session = freshAnonSession()
+      val b       = fetchValidateBootstrap(session)
+      grantAdmin(b.userId)
+      val label   = asCrosswalk(b.labels.head, Seq(MergedSurfaceTag))
+      val labelId = (label \ "label_id").as[Int]
+
+      val removing = label ++ Json.obj("tags" -> Json.arr())
+      status(
+        postValidationTask(session, taskSubmission(b, Seq(validationJson(removing, b.missionId, "Agree")), None))
+      ) mustBe OK
+      labelState(labelId).tags mustBe empty
+
+      // What an edit filed before the merge holds: the names the label carried then.
+      val _ = run(
+        sqlu"""UPDATE label_edit SET old_tags = ARRAY['broken surface', 'bumpy']
+               WHERE label_validation_id IN (SELECT label_validation_id FROM label_validation
+                                             WHERE label_id = $labelId AND user_id = ${b.userId})"""
+      )
+      val undo = validationJson(removing, b.missionId, "Agree", undone = true)
+      status(postValidationTask(session, taskSubmission(b, Seq(undo), None))) mustBe OK
+      validationRow(labelId, b.userId) mustBe None
+      labelState(labelId).tags mustBe List(MergedSurfaceTag)
     }
   }
 }

@@ -328,6 +328,24 @@ class LabelEditSpec
       status(postEdit(session, editBody(target.labelId, target.severity, target.tags))) mustBe OK
       editsBy(target.labelId, userId) mustBe empty
     }
+
+    "store a Crosswalk tag a popup loaded before the merge sends under an old name as the merged tag (#4082)" in {
+      val target = pickLabel()
+      // Any rated label will do; afterAll puts its type and tags back.
+      val _ = run(sqlu"UPDATE label SET label_type = 'Crosswalk', tags = '{}' WHERE label_id = ${target.labelId}")
+      val (userId, _, session) = signUpFreshUser()
+      grantAdmin(userId)
+
+      status(postEdit(session, editBody(target.labelId, target.severity, Seq("bumpy")))) mustBe OK
+      labelState(target.labelId) mustBe (target.severity, List("bumpy/cracked surface"))
+
+      // Later cases pick the same label, so it goes back now rather than in afterAll.
+      val _ = run(
+        sqlu"""UPDATE label SET label_type = ${target.labelType}::label_type,
+                   tags = string_to_array(${target.tags.mkString("|")}, '|')
+               WHERE label_id = ${target.labelId}"""
+      )
+    }
   }
 
   "POST /label/edit with a new_label_type" should {

@@ -104,6 +104,7 @@ class ExploreSubmissionSpec
    * save of the top-level `panos` list, and loses to the pano foreign key whenever it runs first.
    *
    * @param canvasFrame The frame the click is expressed in (#5085); None mimics a pre-#5085 client that sends no frame.
+   * @param tagIds      The ids of the tags the labeler picked, as the client sends them.
    */
   private def labelJson(
       tempId: Int,
@@ -111,16 +112,18 @@ class ExploreSubmissionSpec
       tutorial: Boolean,
       deleted: Boolean = false,
       severity: Int = 1,
-      canvasFrame: Option[(Int, Int)] = Some((720, 405))
+      canvasFrame: Option[(Int, Int)] = Some((720, 405)),
+      labelType: String = "CurbRamp",
+      tagIds: Seq[Int] = Seq.empty
   ): JsObject =
     Json.obj(
       "pano_id"     -> specPanoId,
       "pano_source" -> "gsv",
-      "label_type"  -> "CurbRamp",
+      "label_type"  -> labelType,
       "deleted"     -> deleted,
       "severity"    -> severity,
       "description" -> JsNull,
-      "tag_ids"     -> Json.arr(),
+      "tag_ids"     -> tagIds,
       "label_point" -> (Json.obj(
         "pano_x"             -> 8000,
         "pano_y"             -> 4000,
@@ -445,6 +448,33 @@ class ExploreSubmissionSpec
       val after = labelRows(b.userId, tempId)
       after must have size 1
       after.head.deleted mustBe true
+    }
+
+    "store a Crosswalk tag sent by a pre-merge id as the merged tag, once, on insert and on resend (#4082)" in {
+      val session  = freshAnonSession()
+      val b        = fetchExploreBootstrap(session)
+      val tutorial = b.missionType == "auditOnboarding"
+      val tempId   = 777002
+      // An Explore tab loaded before the merge still offers the three old tags, by their old ids.
+      def send(tagIds: Seq[Int], auditTaskId: Option[Int]) = postTask(
+        session,
+        submission(b, Seq(labelJson(tempId, b, tutorial, labelType = "Crosswalk", tagIds = tagIds)), auditTaskId)
+      )
+      def tags = run(
+        sql"""SELECT array_to_string(tags, '|') FROM label
+              WHERE user_id = ${b.userId} AND temporary_label_id = $tempId""".as[String]
+      )
+
+      val inserted = send(Seq(52), None)
+      status(inserted) mustBe OK
+      val auditTaskId = (contentAsJson(inserted) \ "audit_task_id").as[Int]
+      tags mustBe Seq("bumpy/cracked surface")
+
+      status(send(Seq(46), Some(auditTaskId))) mustBe OK
+      tags mustBe Seq("bumpy/cracked surface")
+
+      status(send(Seq(45, 52), Some(auditTaskId))) mustBe OK
+      tags mustBe Seq("bumpy/cracked surface")
     }
 
     "complete the tutorial mission, hand out an audit mission, and accept a non-tutorial submission under it" in {
