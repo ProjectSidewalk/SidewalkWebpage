@@ -81,7 +81,11 @@ class ToolHeaderViewSpec extends SidewalkSpec with ViewSpecFixtures {
       )
       // With no place to lead, the badge still shows, after the name and outside the heading.
       val placeless = views.html.common
-        .toolHeader("reports", name = Some("City Report"), after = play.twirl.api.Html("""<span class="badge">Beta</span>"""))
+        .toolHeader(
+          "reports",
+          name = Some("City Report"),
+          after = play.twirl.api.Html("""<span class="badge">Beta</span>""")
+        )
         .body
       placeless must include("""<h1 class="ps-tool-header__name">City Report</h1>""")
       placeless must include("""<span class="badge">Beta</span>""")
