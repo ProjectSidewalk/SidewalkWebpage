@@ -257,7 +257,6 @@ export class ReportMap {
       // one-finger drag. Turning off dragPan instead would turn off touch panning with it.
       scrollZoom: false,
       cooperativeGestures: util.isMobile(),
-      locale: { 'CooperativeGesturesHandler.MobileHelpText': i18next.t('report:map.gesture-touch') },
       // North stays up: the aligned view's side offsets are drawn in screen axes.
       dragRotate: false,
       touchPitch: false,
@@ -266,6 +265,7 @@ export class ReportMap {
       attributionControl: false,
       locale: {
         'Popup.Close': i18next.t('report:worst.close'),
+        'CooperativeGesturesHandler.MobileHelpText': i18next.t('report:map.gesture-touch'),
       },
     });
     if (!still) {
