@@ -403,7 +403,10 @@ class CityReportSpec extends AnyFunSuite with Matchers {
         )
       )
     )
-    row(report, 1).causes shouldBe Seq(CityReport.GradeKey -> (0.3 +- 1e-9), "Obstacle" -> (0.2 +- 1e-9))
+    val causes = row(report, 1).causes
+    causes.map(_._1) shouldBe Seq(CityReport.GradeKey, "Obstacle")
+    causes.head._2 shouldBe 0.3 +- 1e-9
+    causes(1)._2 shouldBe 0.2 +- 1e-9
     row(report, 1).topTypes.head shouldBe CityReport.GradeKey
     row(report, 2).contributions.contains(CityReport.GradeKey) shouldBe false
     // A tie goes to the label type: grade comes last in the canonical order.
