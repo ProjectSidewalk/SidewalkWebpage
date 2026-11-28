@@ -205,14 +205,15 @@ export class CityReportMap {
         'line-opacity': ['case', faded, 0.4, 1],
       },
     });
-    // Its own layer above every white edge: in one layer a neighbor drawn later paints over the shared border.
+    // Its own layer above every white edge: in one layer a neighbor drawn later paints over the shared border. A hover
+    // is a hairline so a preview never reads as a second selection.
     this.#map.addLayer({
       id: HIGHLIGHT_LAYER,
       type: 'line',
       source: SOURCE,
       paint: {
         'line-color': asphalt,
-        'line-width': ['case', selected, 3.5, hovered, 2.5, 0],
+        'line-width': ['case', selected, 3.5, hovered, 1.5, 0],
         'line-opacity': ['case', ['any', selected, hovered], 1, 0],
       },
     });
