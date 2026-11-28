@@ -148,8 +148,13 @@ test.describe('/report/neighborhood', () => {
       test.skip(data.streets.length === 0 && data.worst.length === 0, 'the region has nothing to map');
 
       const maps = [];
+      // The worst map is about its problems, so its places start hidden; every other map starts showing them.
+      const hiddenAtFirst = new Set();
       if (await page.locator('#report-region-map').count()) maps.push(page.locator('#report-region-map'));
-      if (data.worst.length) maps.push(page.locator('#report-worst-map'));
+      if (data.worst.length) {
+        maps.push(page.locator('#report-worst-map'));
+        hiddenAtFirst.add(maps.at(-1));
+      }
       if (data.streets.length) maps.push(page.locator(`.report-street[data-street="${data.streets[0].id}"] [data-street-map]`));
       expect(maps.length, 'a region with streets has at least one map').toBeGreaterThan(0);
       for (const host of maps) await expectLiveMap(host);
@@ -159,9 +164,10 @@ test.describe('/report/neighborhood', () => {
       // Every live map got every place and its own switch (#5900), found by name since street maps have two.
       const placesSwitch = (host) => host.getByRole('checkbox', {name: 'Places'});
       for (const host of maps) {
-        await expect(placesSwitch(host)).toBeChecked();
+        const shown = !hiddenAtFirst.has(host);
+        await expect(placesSwitch(host)).toBeChecked({checked: shown});
         await expect(host.locator('button.report-map-place')).toHaveCount(data.places.length);
-        await expect(host.locator('button.report-map-place[hidden]')).toHaveCount(0);
+        await expect(host.locator('button.report-map-place[hidden]')).toHaveCount(shown ? 0 : data.places.length);
       }
       test.skip(maps.length < 2, 'one map only: nothing to show the switch is per map');
 
@@ -171,9 +177,10 @@ test.describe('/report/neighborhood', () => {
       // Unchecking scrolled the first map into view, which can unmount a street section's map further down; bring the
       // second back so its toggle exists before asserting on it.
       await expectLiveMap(second);
-      // The other map's places stay, so a reader's choice on one map is not made for them on the rest.
-      await expect(second.locator('button.report-map-place[hidden]')).toHaveCount(0);
-      await expect(placesSwitch(second)).toBeChecked();
+      // The other map keeps its own state, so a reader's choice on one map is not made for them on the rest.
+      const secondShown = !hiddenAtFirst.has(second);
+      await expect(second.locator('button.report-map-place[hidden]')).toHaveCount(secondShown ? 0 : data.places.length);
+      await expect(placesSwitch(second)).toBeChecked({checked: secondShown});
 
       await expectLiveMap(first);
       await placesSwitch(first).check();
