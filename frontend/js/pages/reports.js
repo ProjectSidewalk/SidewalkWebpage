@@ -154,8 +154,9 @@ function fitPanel(shell, panel, rows, data) {
  * says why.
  * @param {ParentNode} shell - The page.
  * @param {?import('../report/cityReportPanel.js').CityReportRow} row - The neighborhood, or null for none.
+ * @param {boolean} scoresReady - Whether the city's scores have been computed.
  */
-function showOnRamps(shell, row) {
+function showOnRamps(shell, row, scoresReady) {
   const values = {
     score: row?.scored ? { share: row.score, text: row.text.score } : null,
     explored: row?.hasStreets ? { share: row.completion, text: row.text.explored } : null,
@@ -169,7 +170,8 @@ function showOnRamps(shell, row) {
     pointer.hidden = !value;
     pointer.style.left = `${share * 100}%`;
     label.style.setProperty('--at', String(share));
-    const noScore = lens === 'score' && row?.hasStreets ? i18next.t('report:city.not-scored') : null;
+    // Not while the scores are still computing: then no row is scored yet, and saying so of one would be wrong.
+    const noScore = lens === 'score' && scoresReady && row?.hasStreets ? i18next.t('report:city.not-scored') : null;
     const said = value?.text ?? noScore;
     label.textContent = row && said ? `${row.name}: ${said}` : '';
     label.hidden = !label.textContent;
@@ -261,8 +263,16 @@ window.appManager.ready(() => {
   document.getElementById('reports-lens-section').hidden = false;
   document.getElementById('reports-filter-section').hidden = false;
   document.getElementById('reports-scoring-section').hidden = false;
-  // The server scores the page, so the switch reopens it with grade in or out (warned in the hint beside it).
+  // The server scores the page, so the switch reopens it with grade in or out (warned in the hint beside it). Back can
+  // show this page with the switch as last flipped while the scores are the ones it opened with, and its link is the
+  // other state's, so it's put back to match now (a browser's form restore, before this runs) and on every later
+  // pageshow (the back-forward cache).
   const grade = /** @type {?HTMLInputElement} */ (document.getElementById('reports-grade'));
+  const matchScores = () => {
+    if (grade) grade.checked = grade.defaultChecked;
+  };
+  matchScores();
+  window.addEventListener('pageshow', matchScores);
   grade?.addEventListener('change', () => {
     log(`Grade_${grade.checked ? 'On' : 'Off'}`);
     window.location.assign(grade.dataset.href);
@@ -282,7 +292,8 @@ window.appManager.ready(() => {
     panel.toggleAttribute('data-previewing', id !== state.selected);
   };
 
-  const placeOnRamps = () => showOnRamps(shell, rowsById.get(state.hovered ?? state.selected) ?? null);
+  const placeOnRamps = () => showOnRamps(shell, rowsById.get(state.hovered ?? state.selected) ?? null,
+    data.scoresReady);
   placeOnRamps();
 
   state.subscribe((current, change) => {

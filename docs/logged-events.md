@@ -87,7 +87,7 @@ header's stamp, `Report_WeightsReset`; each is suffixed `_Region=<id>`. Its side
 
 The city reports page (`/reports`, #6041) records `Visit_Report_City_Grade=<bool>` from the server (false when a
 `gs=w:0` link leaves grade out), `Report_City_Grade_<On|Off>` (its "Include grade" checkbox, which reopens the page),
-`Report_City_GradeOn` (the "Count grade again" link in the notice a page without grade carries),
+`Report_City_GradeRestore` (the "Count grade again" link in the notice a page without grade carries),
 `Report_City_OpenAccessScore` (the sidebar's link to the AccessScore tool), and
 `Report_City_Lens_<Score|Explored|Problem>`, `Report_City_Filter_<All|Scored|Unscored>`,
 `Report_City_Sort_Column=<column>_Dir=<asc|desc>`, `Report_City_Select_Region=<id>_From=<Map|Table|Filter>` (a

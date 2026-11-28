@@ -136,7 +136,10 @@ export class ReportPage {
     const { weights } = this.#data;
     panel.setWeights(weights.types, weights.grade);
     panel.setContributions(this.#data.contributions);
-    if (weights.custom) panel.setOpen(true);
+    // Open for weights a reader set, but not for grade alone left out: that has its own switch and stamp.
+    const gradeOnly = weights.grade === 0
+      && AccessScoreWeightsPanel.isDefaultFor(config, { weights: weights.types, gradeWeight: null });
+    if (weights.custom && !gradeOnly) panel.setOpen(true);
     panel.onChange((partial, { kind, value, final }) => {
       if (!final) return;
       this.#log(`Report_${kind}${value ? `_${value}` : ''}`);
@@ -158,10 +161,22 @@ export class ReportPage {
     const section = document.getElementById('report-grade-control');
     const toggle = /** @type {?HTMLInputElement} */ (document.getElementById('report-grade-toggle'));
     if (!section || !toggle || !AccessScoreWeightsPanel.hasGrade(config)) return;
+    // Back can show this page with the switch as the reader last flipped it while the scores are the ones it opened
+    // with, so it's put back to match now (a browser's form restore, before this runs) and on every later pageshow
+    // (the back-forward cache).
+    const matchScores = () => {
+      toggle.checked = toggle.defaultChecked;
+    };
+    matchScores();
+    window.addEventListener('pageshow', matchScores);
     toggle.addEventListener('change', () => {
       this.#log(`Report_Grade_${toggle.checked ? 'On' : 'Off'}`);
-      panel.setWeights(panel.values.weights, toggle.checked ? config.grade_scoring.defaults.weight : 0);
-      this.#reopen(panel.isDefault ? null : panel.values);
+      // Built from a copy: the panel keeps the weights this page was scored with, should Back bring it back.
+      const values = {
+        weights: panel.values.weights,
+        gradeWeight: toggle.checked ? config.grade_scoring.defaults.weight : 0,
+      };
+      this.#reopen(AccessScoreWeightsPanel.isDefaultFor(config, values) ? null : values);
     });
     section.hidden = false;
   }

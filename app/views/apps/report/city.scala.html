@@ -55,7 +55,7 @@
         @* Said on the page, and so on paper, whenever grade is left out: a forwarded page must not pass for the
            published scores. *@
         @if(!report.weights.countsGrade) {
-          <p class="reports-notice reports-notice--weights" id="reports-no-grade">@Messages("report.grade.off") <a href="@ReportLinks.city()" data-city-event="GradeOn">@Messages("report.grade.restore")</a></p>
+          <p class="reports-notice reports-notice--weights" id="reports-no-grade">@Messages("report.grade.off") <a href="@ReportLinks.city()" data-city-event="GradeRestore">@Messages("report.grade.restore")</a></p>
         }
         @if(!report.qualityReady) {
           <p class="reports-notice" id="reports-quality-computing" role="status">@Messages("report.city.computing.quality")</p>

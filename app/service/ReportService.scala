@@ -370,7 +370,7 @@ class ReportServiceImpl @Inject() (
       regions.filterNot(_.deleted).map(r => r.regionId -> r.name),
       slugs,
       completions,
-      scores.map(AccessScoreWeights.reweight(_, weights)),
+      scores,
       tallies,
       OffsetDateTime.now(ZoneOffset.UTC),
       weights

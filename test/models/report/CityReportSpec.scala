@@ -10,7 +10,7 @@ import play.api.i18n.{DefaultMessagesApi, Lang, Messages, MessagesImpl}
 import play.api.libs.json.{JsNull, JsValue, Json}
 import play.api.test.FakeRequest
 import play.api.mvc.RequestHeader
-import service.{AccessScoreCalculator, AccessScoreSpotlight, AccessScores, ReportService}
+import service.{AccessScoreCalculator, AccessScoreSpotlight, AccessScoreWeights, AccessScores, ReportService}
 
 import java.time.{LocalDate, OffsetDateTime, ZoneOffset}
 
@@ -99,14 +99,16 @@ class CityReportSpec extends AnyFunSuite with Matchers {
       regions: Seq[Int],
       completions: Seq[NamedRegionCompletion],
       scores: Option[AccessScores],
-      tallies: Option[Map[Int, CoverageTally]] = Some(Map.empty)
+      tallies: Option[Map[Int, CoverageTally]] = Some(Map.empty),
+      weights: AccessScoreWeights = AccessScoreWeights.Default
   ): CityReport = CityReport.build(
     regions.map(r => r -> s"Region $r"),
     regions.map(r => r -> s"region-$r").toMap,
     completions,
     scores,
     tallies.map(CityTallies(_, now.minusHours(3))),
-    now
+    now,
+    weights
   )
 
   private def row(report: CityReport, region: Int): CityReportRow = report.rows.find(_.regionId == region).get
@@ -438,6 +440,19 @@ class CityReportSpec extends AnyFunSuite with Matchers {
     causes(1)._2 shouldBe 0.2 +- 1e-9
     row(report, 1).topTypes.head shouldBe CityReport.GradeKey
     row(report, 2).contributions.contains(CityReport.GradeKey) shouldBe false
+    report.hasGrade shouldBe true
+  }
+
+  test("leaves grade out under NoGrade, while still offering to count it again") {
+    val published = AccessScores(Seq(street(1, 1, terms = Map("Obstacle" -> -0.2), slope = -0.6)), Seq.empty)
+    val report    = build(Seq(1), Seq(completion(1, 900)), Some(published), weights = AccessScoreWeights.NoGrade)
+    report.weights shouldBe AccessScoreWeights.NoGrade
+    row(report, 1).contributions.contains(CityReport.GradeKey) shouldBe false
+    // From the published scores: rescored without grade, every slope term is 0.
+    report.hasGrade shouldBe true
+    // A city whose grade lowers nothing has no switch to offer.
+    val flat = AccessScores(Seq(street(1, 1, terms = Map("Obstacle" -> -0.2))), Seq.empty)
+    build(Seq(1), Seq(completion(1, 900)), Some(flat)).hasGrade shouldBe false
     // A tie goes to the label type: grade comes last in the canonical order.
     CityReport.causesOf(Map(CityReport.GradeKey -> -0.5, "Obstacle" -> -0.5)).map(_._1) shouldBe
       Seq("Obstacle", CityReport.GradeKey)

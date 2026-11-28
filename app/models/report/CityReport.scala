@@ -116,7 +116,7 @@ case class CityReportRow(
  * @param qualityCountedAt     When the labels behind the quality figures were tallied, or None while they are being
  *                             tallied for the first time
  * @param weights              What the scores were computed under: the engine's own, or without grade
- * @param hasGrade             Whether any of the city's streets has a sampled grade, so leaving it out changes anything
+ * @param hasGrade             Whether grade lowers any published score, so leaving it out changes something
  */
 case class CityReport(
     rows: Seq[CityReportRow],
@@ -238,20 +238,21 @@ object CityReport {
    * @param regions     Every live region, as (id, name)
    * @param slugs       Each region's report address; a region without one is left out, so every row links to a report
    * @param completions Each region's explored and total distance
-   * @param scores      The city's published AccessScores, or None while they are still being computed
+   * @param published   The city's published AccessScores, or None while they are still being computed
    * @param tallies     The city's counted labels, folded by region, or None while they are still being tallied
-   * @param weights     What `scores` were computed under
+   * @param weights     What to score under: the engine's own, or without grade
    * @return The page.
    */
   def build(
       regions: Seq[(Int, String)],
       slugs: Map[Int, String],
       completions: Seq[NamedRegionCompletion],
-      scores: Option[AccessScores],
+      published: Option[AccessScores],
       tallies: Option[CityTallies],
       generatedAt: OffsetDateTime,
       weights: AccessScoreWeights = AccessScoreWeights.Default
   ): CityReport = {
+    val scores         = published.map(AccessScoreWeights.reweight(_, weights))
     val completionById = completions.map(c => c.regionId -> c).toMap
     // Grouped once rather than filtered per region: a large city has thousands of streets and a hundred regions.
     val streetsByRegion   = scores.fold(Map.empty)(_.streets.groupBy(_.regionId))
@@ -294,7 +295,9 @@ object CityReport {
       scoresReady = scores.isDefined,
       qualityCountedAt = tallies.map(_.countedAt),
       weights = weights,
-      hasGrade = scores.exists(_.streets.exists(_.gradient.isDefined))
+      // From the published scores, so the switch stays while grade is off: there, every slope term is 0. A gradient row
+      // alone isn't enough, as an approximate one takes no part unless the engine is told to include it.
+      hasGrade = published.exists(_.streets.exists(_.slopeTerm < 0))
     )
   }
 

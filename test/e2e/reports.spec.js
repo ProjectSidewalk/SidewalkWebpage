@@ -408,13 +408,30 @@ test.describe('/reports', () => {
       test.skip(await grade.count() === 0, 'this city has no sampled grade to leave out');
       await expect(page.locator('#reports-no-grade')).toHaveCount(0);
       await expect(grade).toBeChecked();
+      const readData = () => page.evaluate(() => JSON.parse(document.getElementById('reports-data').textContent));
+      const before = await readData();
+      // The switch shows only where grade lowers a score, so with it counted some bar must show it.
+      expect(before.scoresReady).toBe(true);
+      expect(before.gradeKey).toBeTruthy();
+      expect(before.rows.flatMap((r) => r.bars).some((b) => b.type === before.gradeKey)).toBe(true);
+
       await grade.uncheck();
       await page.waitForURL((url) => url.searchParams.get('gs') === 'w:0');
       await expect.poll(() => activities).toContain('Report_City_Grade_Off');
       await waitForAppReady(page);
       await expect(page.locator('#reports-no-grade')).toBeVisible();
       await expect(page.locator('#reports-grade')).not.toBeChecked();
-      const data = await page.evaluate(() => JSON.parse(document.getElementById('reports-data').textContent));
+
+      // Back shows the page with grade counted, and the switch says so whatever the browser restored.
+      await page.goBack();
+      await waitForAppReady(page);
+      await expect(page.locator('#reports-grade')).toBeChecked();
+      await page.goForward();
+      await waitForAppReady(page);
+      await expect(page.locator('#reports-grade')).not.toBeChecked();
+
+      const data = await readData();
+      expect(data.scoresReady).toBe(true);
       // Left out, grade lowers nothing, so no bar shows it.
       expect(data.rows.flatMap((r) => r.bars).some((b) => b.type === data.gradeKey)).toBe(false);
       await expect(page.locator(`[data-label-type="${data.gradeKey}"]`)).toHaveCount(0);
@@ -425,7 +442,17 @@ test.describe('/reports', () => {
       await page.waitForURL((url) => url.pathname.startsWith('/report/neighborhood/'), {timeout: 90_000});
       expect(new URL(page.url()).searchParams.get('gs')).toBe('w:0');
       await expect(page.locator('#report-custom-stamp')).toBeVisible();
+      // Grade alone left out reads as that, not as custom weights, and its link counts grade again.
+      await expect(page.locator('#report-custom-stamp')).toContainText('Scored without grade');
+      await expect(page.locator('#report-custom-reset')).toHaveText('Count grade again');
       await expect(page.locator('a[data-report-event="Report_OpenCity"]')).toHaveAttribute('href', '/reports?gs=w:0');
+
+      // The notice's link counts grade again.
+      await page.goto('/reports?gs=w:0');
+      await waitForAppReady(page);
+      await page.locator('#reports-no-grade a').click();
+      await page.waitForURL((url) => url.pathname === '/reports' && !url.searchParams.has('gs'));
+      await expect.poll(() => activities).toContain('Report_City_GradeRestore');
     });
 });
 

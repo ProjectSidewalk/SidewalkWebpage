@@ -203,22 +203,33 @@ class ReportControllerStillComputingSpec extends SidewalkSpec with GuiceOneAppPe
     Seq.empty
   )
 
-  private def city(scores: Option[AccessScores], tallies: Option[CityTallies]): CityReport =
+  private def city(
+      scores: Option[AccessScores],
+      tallies: Option[CityTallies],
+      weights: AccessScoreWeights = AccessScoreWeights.Default
+  ): CityReport =
     CityReport.build(
       Seq(1 -> "A Neighborhood"),
       Map(1 -> "a-neighborhood"),
       Seq(NamedRegionCompletion(1, "A Neighborhood", 1000, 900)),
       scores,
       tallies,
-      now
+      now,
+      weights
     )
 
   @volatile private var cityPage: CityReport = city(None, None)
 
+  /** The weights the last `/reports` request asked the service for. */
+  @volatile private var cityWeights: Option[AccessScoreWeights] = None
+
   private val computing: ReportService = new ReportService {
     def neighborhoodReport(regionId: Int, weights: AccessScoreWeights) = Future.successful(ReportOutcome.StillComputing)
     def regionSlugs                                                    = Future.successful(Map(1 -> "a-neighborhood"))
-    def cityReport(weights: AccessScoreWeights)                        = Future.successful(cityPage)
+    def cityReport(weights: AccessScoreWeights)                        = {
+      cityWeights = Some(weights)
+      Future.successful(cityPage.copy(weights = weights))
+    }
   }
 
   /** Every activity string the app logged, in order. */
@@ -284,6 +295,26 @@ class ReportControllerStillComputingSpec extends SidewalkSpec with GuiceOneAppPe
       body must not include "reports-quality__value"
       body must not include "reports-scores-computing"
       body must not include "reports-quality-counted"
+    }
+
+    "score without grade for gs=w:0, say so, and keep it in every report link" in {
+      cityPage = city(Some(scores), None)
+      val resp = route(app, FakeRequest(GET, "/reports?gs=w:0")).get
+      status(resp) mustBe OK
+      cityWeights mustBe Some(AccessScoreWeights.NoGrade)
+      val body = contentAsString(resp)
+      body must include("""id="reports-no-grade"""")
+      body must include("""href="/reports" data-city-event="GradeRestore"""")
+      body must include("""href="/report/neighborhood/a-neighborhood?gs=w:0"""")
+      logged.toArray.toSeq must contain("Visit_Report_City_Grade=false")
+    }
+
+    "honor only grade: any other weight in the link scores as the engine's own" in {
+      cityPage = city(Some(scores), None)
+      val resp = route(app, FakeRequest(GET, "/reports?w=NoCurbRamp:3&gs=w:0.5")).get
+      status(resp) mustBe OK
+      cityWeights mustBe Some(AccessScoreWeights.Default)
+      contentAsString(resp) must not include "reports-no-grade"
     }
   }
 }
