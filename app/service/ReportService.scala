@@ -347,8 +347,9 @@ class ReportServiceImpl @Inject() (
             val rescored      = AccessScoreWeights.reweight(AccessScores(regionStreets, used), weights)
             val byId          = rescored.intersections.map(i => i.intersectionId -> i).toMap
             val intersections = published.intersections.map(i => byId.getOrElse(i.intersectionId, i))
+            val hasGrade      = regionStreets.exists(_.slopeTerm < 0)
             buildReport(regionId, region.name, rescored.streets, intersections, published.streets, weights).map(
-              ReportOutcome.Ready(_)
+              report => ReportOutcome.Ready(report.copy(hasGrade = hasGrade))
             )
         }
     }

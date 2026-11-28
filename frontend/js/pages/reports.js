@@ -173,8 +173,21 @@ function showOnRamps(shell, row, scoresReady) {
     // Not while the scores are still computing: then no row is scored yet, and saying so of one would be wrong.
     const noScore = lens === 'score' && scoresReady && row?.hasStreets ? i18next.t('report:city.not-scored') : null;
     const said = value?.text ?? noScore;
-    label.textContent = row && said ? `${row.name}: ${said}` : '';
-    label.hidden = !label.textContent;
+    // In two parts, so a long name is what an ellipsis shortens (reports.css); the title keeps the whole of it.
+    const text = row && said ? `${row.name}: ${said}` : '';
+    if (row && said) {
+      const name = document.createElement('span');
+      name.className = 'reports-legend__pointer-name';
+      name.textContent = `${row.name}:`;
+      const shown = document.createElement('span');
+      shown.className = 'reports-legend__pointer-value';
+      shown.textContent = said;
+      label.replaceChildren(name, ' ', shown);
+    } else {
+      label.replaceChildren();
+    }
+    label.title = text;
+    label.hidden = !text;
   }
 }
 

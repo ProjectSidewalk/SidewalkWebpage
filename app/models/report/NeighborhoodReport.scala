@@ -961,6 +961,9 @@ case class ReportMapEdge(
  * @param worst             Every location rated at the worst end of its type's scale, for the worst-problems map
  * @param stories           Community members' stories on labels here (#4054), newest first, up to
  *                          `ReportService.StoriesListSize`; they change no number
+ * @param hasGrade          Whether grade lowers any of its streets' published scores, read before any rescoring
+ *                          (grade's term is 0 once left out), so the "Include grade" switch shows only where it changes
+ *                          something, as on the city page
  */
 case class NeighborhoodReport(
     regionId: Int,
@@ -980,8 +983,12 @@ case class NeighborhoodReport(
     contributions: Map[String, Double] = Map.empty,
     places: Seq[ReportPlace] = Nil,
     worst: Seq[WorstProblem] = Nil,
-    stories: Seq[StoryForListing] = Nil
+    stories: Seq[StoryForListing] = Nil,
+    hasGrade: Boolean = false
 ) {
+
+  /** Whether the only change from the engine's weights is grade left out, which has its own switch and stamp. */
+  def gradeOnly: Boolean = weights == service.AccessScoreWeights.NoGrade
 
   /**
    * @param labelId      A label in the region
@@ -1289,9 +1296,11 @@ object ReportClientData {
       "cityId"   -> cityId,
       "basemap"  -> basemap,
       "weights"  -> Json.obj(
-        "types"  -> report.weights.magnitudes,
-        "grade"  -> report.weights.slopeWeight,
-        "custom" -> !report.weights.isDefault
+        "types"     -> report.weights.magnitudes,
+        "grade"     -> report.weights.slopeWeight,
+        "custom"    -> !report.weights.isDefault,
+        "gradeOnly" -> report.gradeOnly,
+        "hasGrade"  -> report.hasGrade
       ),
       "contributions" -> report.contributions,
       "places"        -> report.places.map { p =>

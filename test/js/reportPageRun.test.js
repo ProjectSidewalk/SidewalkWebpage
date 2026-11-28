@@ -268,8 +268,9 @@ describe('ReportPage', () => {
       type_weights: { Obstacle: { base_weight: -1 } },
     };
     let fetchJson;
-    const weighted = (types, custom = false) => ({
-      ...data(), weights: { types, grade: 1, custom }, contributions: { Obstacle: -0.4 },
+    const weighted = (types, custom = false, flags = {}) => ({
+      ...data(), weights: { types, grade: 1, custom, gradeOnly: false, hasGrade: false, ...flags },
+      contributions: { Obstacle: -0.4 },
     });
 
     beforeEach(() => {
@@ -375,7 +376,7 @@ describe('ReportPage', () => {
       test('off reopens the report with grade left out, leaving the panel as this page was scored', async () => {
         const toggle = addToggle(true);
         window.history.replaceState(null, '', '/report/neighborhood/10');
-        new ReportPage(weighted({ Obstacle: 1 }), deps).start();
+        new ReportPage(weighted({ Obstacle: 1 }, false, { hasGrade: true }), deps).start();
         await flush();
         expect(document.getElementById('report-grade-control').hidden).toBe(false);
         flip(toggle);
@@ -388,7 +389,7 @@ describe('ReportPage', () => {
       test('on, from a page without grade, reopens it on the engine\'s own weights', async () => {
         const toggle = addToggle(false);
         window.history.replaceState(null, '', '/report/neighborhood/10?gs=w:0');
-        const page = { ...weighted({ Obstacle: 1 }, true) };
+        const page = { ...weighted({ Obstacle: 1 }, true, { gradeOnly: true, hasGrade: true }) };
         page.weights = { ...page.weights, grade: 0 };
         new ReportPage(page, deps).start();
         await flush();
@@ -403,11 +404,18 @@ describe('ReportPage', () => {
 
       test('goes back to what the page was scored with on every pageshow', async () => {
         const toggle = addToggle(true);
-        new ReportPage(weighted({ Obstacle: 1 }), deps).start();
+        new ReportPage(weighted({ Obstacle: 1 }, false, { hasGrade: true }), deps).start();
         await flush();
         toggle.checked = false;
         window.dispatchEvent(new Event('pageshow'));
         expect(toggle.checked).toBe(true);
+      });
+
+      test('stays hidden where grade lowers none of the neighborhood\'s scores, though the city has a grade', async () => {
+        addToggle(true);
+        new ReportPage(weighted({ Obstacle: 1 }), deps).start();
+        await flush();
+        expect(document.getElementById('report-grade-control').hidden).toBe(true);
       });
     });
 

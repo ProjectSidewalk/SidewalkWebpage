@@ -136,10 +136,9 @@ export class ReportPage {
     const { weights } = this.#data;
     panel.setWeights(weights.types, weights.grade);
     panel.setContributions(this.#data.contributions);
-    // Open for weights a reader set, but not for grade alone left out: that has its own switch and stamp.
-    const gradeOnly = weights.grade === 0
-      && AccessScoreWeightsPanel.isDefaultFor(config, { weights: weights.types, gradeWeight: null });
-    if (weights.custom && !gradeOnly) panel.setOpen(true);
+    // Open for weights a reader set, but not for grade alone left out: that has its own switch and stamp, and the
+    // server says which (as the stamp does).
+    if (weights.custom && !weights.gradeOnly) panel.setOpen(true);
     panel.onChange((partial, { kind, value, final }) => {
       if (!final) return;
       this.#log(`Report_${kind}${value ? `_${value}` : ''}`);
@@ -153,14 +152,15 @@ export class ReportPage {
 
   /**
    * The one-click form of the panel's grade row: off sets grade's weight to 0, on back to the engine's, and either
-   * reopens the report as a slider does. Only where the city has a sampled grade to leave out.
+   * reopens the report as a slider does. Only where grade lowers a published score here (the server's `hasGrade`), so
+   * it always changes something.
    * @param {AccessScoreWeightsPanel} panel - The weights panel, which holds the rest of the reader's weights.
    * @param {import('../access-score/AccessScoreModel.js').AccessScoreConfig} config - The engine config.
    */
   #wireGrade(panel, config) {
     const section = document.getElementById('report-grade-control');
     const toggle = /** @type {?HTMLInputElement} */ (document.getElementById('report-grade-toggle'));
-    if (!section || !toggle || !AccessScoreWeightsPanel.hasGrade(config)) return;
+    if (!section || !toggle || !this.#data.weights.hasGrade) return;
     // Back can show this page with the switch as the reader last flipped it while the scores are the ones it opened
     // with, so it's put back to match now (a browser's form restore, before this runs) and on every later pageshow
     // (the back-forward cache).

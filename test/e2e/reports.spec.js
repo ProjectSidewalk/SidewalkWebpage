@@ -326,7 +326,7 @@ test.describe('/reports', () => {
       await page.locator('#reports-table-title').hover();
       // Back to the selection: its score, the words for none where it has streets but no score, or nothing at all.
       if (selected.scored) await expect(readout).toHaveText(said(selected));
-      else if (selected.hasStreets) {
+      else if (selected.hasStreets && data.scoresReady) {
         await expect.poll(async () => (await readout.textContent()).startsWith(`${selected.name}: `)).toBe(true);
       } else await expect(readout).toBeHidden();
       await expect(readout).not.toContainText(other.name);
