@@ -292,8 +292,10 @@ test.describe('/reports', () => {
     test.skip(await cell.count() === 0, 'no neighborhood has a bar');
     const bar = cell.locator('.reports-bar');
     const sentence = await bar.getAttribute('data-ps-tooltip');
+    expect(sentence?.trim(), 'the bar has no sentence').toBeTruthy();
     await expect(cell.locator('.reports-why--behind-bar')).toHaveText(sentence);
     await bar.hover();
+    await expect(page.locator('#ps-tooltip')).toBeVisible();
     await expect(page.locator('#ps-tooltip')).toHaveText(sentence);
   });
 
@@ -322,13 +324,19 @@ test.describe('/reports', () => {
       expect(label.x).toBeGreaterThanOrEqual(ramp.x - 1);
       expect(label.x + label.width).toBeLessThanOrEqual(ramp.x + ramp.width + 1);
       await page.locator('#reports-table-title').hover();
+      // Back to the selection: its score, the words for none where it has streets but no score, or nothing at all.
       if (selected.scored) await expect(readout).toHaveText(said(selected));
+      else if (selected.hasStreets) {
+        await expect.poll(async () => (await readout.textContent()).startsWith(`${selected.name}: `)).toBe(true);
+      } else await expect(readout).toBeHidden();
+      await expect(readout).not.toContainText(other.name);
     });
 
   test('a lens swaps the legend and the table\'s marked column', async ({page}) => {
     const activities = logged(page);
     await openReports(page);
-    const lenses = {score: 'score', explored: 'explored', problem: 'why'};
+    // Score last: the page opens on it, so checking it first would do nothing, and coming back to it is untested.
+    const lenses = {explored: 'explored', problem: 'why', score: 'score'};
     for (const [lens, column] of Object.entries(lenses)) {
       await page.locator(`input[data-lens="${lens}"]`).check();
       await expect(page.locator(`input[data-lens="${lens}"]`)).toBeChecked();
@@ -337,9 +345,8 @@ test.describe('/reports', () => {
       await expect(page.locator(`#reports-table thead th[data-column="${column}"]`)).toHaveClass(/is-lens/);
       await expect(page.locator('#reports-table thead th.is-lens')).toHaveCount(1);
     }
-    // Score is the lens the page opens on, so only the two changes are logged.
     await expect.poll(() => activities).toEqual(expect.arrayContaining(
-      ['Report_City_Lens_Explored', 'Report_City_Lens_Problem']));
+      ['Report_City_Lens_Explored', 'Report_City_Lens_Problem', 'Report_City_Lens_Score']));
   });
 
   test('the filter hides the rows it leaves out, and sorting by score keeps unscored ones last', async ({page}) => {

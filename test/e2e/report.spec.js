@@ -171,20 +171,26 @@ test.describe('/report/neighborhood', () => {
       }
       test.skip(maps.length < 2, 'one map only: nothing to show the switch is per map');
 
-      const [first, second] = maps;
-      await placesSwitch(first).uncheck();
-      await expect(first.locator('button.report-map-place[hidden]')).toHaveCount(data.places.length);
-      // Unchecking scrolled the first map into view, which can unmount a street section's map further down; bring the
-      // second back so its toggle exists before asserting on it.
-      await expectLiveMap(second);
-      // The other map keeps its own state, so a reader's choice on one map is not made for them on the rest.
-      const secondShown = !hiddenAtFirst.has(second);
-      await expect(second.locator('button.report-map-place[hidden]')).toHaveCount(secondShown ? 0 : data.places.length);
-      await expect(placesSwitch(second)).toBeChecked({checked: secondShown});
-
-      await expectLiveMap(first);
-      await placesSwitch(first).check();
-      await expect(first.locator('button.report-map-place[hidden]')).toHaveCount(0);
+      // Each map in turn flips its own switch, and every other map keeps its own state, so a reader's choice on one
+      // map is not made for them on the rest. In turn, since one map starts with its places hidden: flipping only that
+      // one would pass with a single switch driving every map.
+      const expectPlaces = async (host, shown) => {
+        // Flipping a switch scrolls its map into view, which can unmount a street section's map further down; bring
+        // this one back so its switch exists before asserting on it.
+        await expectLiveMap(host);
+        await expect(placesSwitch(host)).toBeChecked({checked: shown});
+        await expect(host.locator('button.report-map-place[hidden]')).toHaveCount(shown ? 0 : data.places.length);
+      };
+      for (const host of maps) {
+        const shown = !hiddenAtFirst.has(host);
+        await expectLiveMap(host);
+        await placesSwitch(host).setChecked(!shown);
+        await expectPlaces(host, !shown);
+        for (const other of maps.filter((m) => m !== host)) await expectPlaces(other, !hiddenAtFirst.has(other));
+        await expectLiveMap(host);
+        await placesSwitch(host).setChecked(shown);
+        await expectPlaces(host, shown);
+      }
       expect(consoleErrors).toEqual([]);
     });
 
