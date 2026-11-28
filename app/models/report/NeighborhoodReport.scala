@@ -1199,7 +1199,8 @@ object ReportLinks {
 
   /** @return The city reports page, with grade left out where the reader left it out. */
   def city(weights: AccessScoreWeights = AccessScoreWeights.Default): String =
-    if (weights.countsGrade) "/reports" else "/reports" + weightParams(AccessScoreWeights.NoGrade).replaceFirst("&", "?")
+    if (weights.countsGrade) "/reports"
+    else "/reports" + weightParams(AccessScoreWeights.NoGrade).replaceFirst("&", "?")
 
   /** @return The AccessScore tool on the whole city, under these weights. */
   def accessScoreCity(weights: AccessScoreWeights = AccessScoreWeights.Default): String =

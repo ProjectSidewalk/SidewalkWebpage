@@ -453,7 +453,7 @@ object CityReportClientData {
       "gradeKey"     -> CityReport.GradeKey,
       "medianScore"  -> CityReportFormat.medianScore(report),
       "tips"         -> JsObject(CityReportFormat.factTips(report).map { case (k, v) => k -> JsString(v) }),
-      "rows" -> report.rows.map { row =>
+      "rows"         -> report.rows.map { row =>
         val quality = row.quality
         Json.obj(
           "id"          -> row.regionId,
@@ -476,12 +476,12 @@ object CityReportClientData {
               "tickTip" -> CityReportFormat.tickTip(bar)
             )
           },
-          "reviewed"   -> quality.flatMap(_.reviewedPercent),
-          "latest"     -> quality.flatMap(_.lastObservation).map(_.toString),
-          "imagery"    -> quality.flatMap(_.medianImageryYear),
-          "labelers"   -> quality.map(_.labelers),
-          "density"    -> quality.flatMap(CityReportFormat.density),
-          "text"       -> Json.obj(
+          "reviewed" -> quality.flatMap(_.reviewedPercent),
+          "latest"   -> quality.flatMap(_.lastObservation).map(_.toString),
+          "imagery"  -> quality.flatMap(_.medianImageryYear),
+          "labelers" -> quality.map(_.labelers),
+          "density"  -> quality.flatMap(CityReportFormat.density),
+          "text"     -> Json.obj(
             "score"    -> row.score.score.map(ReportFormat.score),
             "why"      -> CityReportFormat.why(row, report.scoresReady),
             "explored" -> Option.when(row.hasStreets)(CityReportFormat.explored(row)),

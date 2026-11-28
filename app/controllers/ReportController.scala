@@ -78,9 +78,10 @@ class ReportController @Inject() (
     for {
       commonData <- configService.getCommonPageData(request2Messages.lang)
       // Grade is the one weight this page lets a reader change; the AccessScore tool weighs the rest.
-      weights = if (AccessScoreWeights.fromParams(None, request.getQueryString("gs")).countsGrade)
-                  AccessScoreWeights.Default
-                else AccessScoreWeights.NoGrade
+      weights =
+        if (AccessScoreWeights.fromParams(None, request.getQueryString("gs")).countsGrade)
+          AccessScoreWeights.Default
+        else AccessScoreWeights.NoGrade
       report <- reportService.cityReport(weights)
     } yield {
       cc.loggingService.insert(
