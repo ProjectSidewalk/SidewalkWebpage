@@ -267,16 +267,18 @@
 
 /* ---- Overview: every street ---------------------------------------------------------------------------------- */
 
+/* Pulled out by the rows' own padding, so a row's text lines up with the heading above while its hover and selected
+   backgrounds keep their inset. */
 .report-rank {
   padding: 0;
-  margin: 0;
+  margin: 0 calc(-1 * var(--space-xs));
   list-style: none;
 }
 
 /* The landing page's Spotlight row, so a ranked street looks the same wherever it's ranked. */
 .report-rank__row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) 96px 44px;
+  grid-template-columns: var(--rank-digits, 2ch) minmax(0, 1fr) 96px 44px;
   gap: var(--space-xs);
 
   /* On the street's name, the first line: a row with a "near …" line under it would otherwise center its number
@@ -326,10 +328,14 @@
 
 .report-rank__more {
   margin-top: var(--space-xs);
+
+  /* Past the first ten a rank can reach three digits. */
+  --rank-digits: 3ch;
 }
 
 .report-rank__more > summary {
   padding: var(--space-xxs) var(--space-xs);
+  margin: 0 calc(-1 * var(--space-xs));
   font: var(--text-small-medium);
   color: var(--color-link-200);
   cursor: pointer;
