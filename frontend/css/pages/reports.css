@@ -29,7 +29,8 @@
   }
 }
 
-.reports-page a {
+/* Not a button: a primary button's text is black on its banana ground, as everywhere else on the site. */
+.reports-page a:not(.button) {
   color: var(--color-link-200);
 }
 
