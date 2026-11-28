@@ -589,10 +589,10 @@ the types' scale since it sits in the same pre-sigmoid sum. A hill lowers a scor
 reports carry an "Include grade" checkbox (where the city has a sampled grade) that reopens the page with `gs=w:0`
 (`AccessScoreWeights.NoGrade`), rescoring the published numbers as the neighborhood report's weights already do; a
 page without grade says so in a notice, and its links to and from the reports keep it. The city page honors only
-that one weight, and points to the AccessScore tool for the rest. The page sits in the same
-left-sidebar shell as a neighborhood report (`components/tool-sidebar.css`): the sidebar's head leads with the city
-(the page's `<h1>`) beside the Reports mark, "City Report" as its caption (`toolHeader`'s `place`), and its body holds
-the lens, filter and scoring controls and the map's legend, folding behind the strip's button on a phone. A
+that one weight, and points to the AccessScore tool for the rest. The page sits in the same left-sidebar shell as a
+neighborhood report (`components/tool-sidebar.css`): the sidebar's head leads with the city (the page's `<h1>`,
+`toolHeader`'s `place`) beside the Reports mark, "City Report" as its caption (its `name`), and its body holds the
+lens, filter and scoring controls and the map's legend, folding behind the strip's button on a phone. A
 neighborhood report's head leads with the neighborhood, echoing its page's `<h1>`, and links back up. Beside the
 sidebar, laptop widths (≤1400px) hide the imagery, labelers and density columns, which stay in the panel.
 Every sentence, date and distance in a row is written by the server (`CityReportFormat`)
