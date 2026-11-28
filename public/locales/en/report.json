@@ -5,7 +5,8 @@
     "labels_one": "{{count}} label",
     "labels_other": "{{count}} labels",
     "more_one": "Show {{count}} more",
-    "more_other": "Show {{count}} more"
+    "more_other": "Show {{count}} more",
+    "none": "This segment's photos can't be shown right now."
   },
   "map": {
     "location": "{{type}}: show its photo",

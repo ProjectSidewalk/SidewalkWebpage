@@ -1034,6 +1034,21 @@ button.report-map-place--small .report-map-place__glyph {
   margin-top: var(--space-sm);
 }
 
+/* Where a section has no photos to show: a quiet note in the photos' place, so the space reads as empty on purpose. */
+.report-street__empty {
+  max-width: 60ch;
+  padding: var(--space-sm) var(--space-md);
+  margin: 0;
+  font: var(--text-small-regular);
+  color: var(--color-neutral-800);
+  background: var(--color-neutral-100);
+  border-radius: var(--border-radius);
+}
+
+.report-street__empty[hidden] {
+  display: none;
+}
+
 .report-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));

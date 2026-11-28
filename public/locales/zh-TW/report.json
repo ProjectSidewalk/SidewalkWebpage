@@ -3,7 +3,8 @@
     "cost": "扣 {{points}} 分",
     "cost-shared": "扣 {{points}} 分，另有 {{others}} 處",
     "labels_other": "{{count}} 個標籤",
-    "more_other": "再顯示 {{count}} 個"
+    "more_other": "再顯示 {{count}} 個",
+    "none": "目前無法顯示此街段的照片。"
   },
   "map": {
     "location": "{{type}}：顯示照片",

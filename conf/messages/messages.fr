@@ -1080,6 +1080,7 @@ report.street.crossings = Traversées {0}
 report.street.slope = La pente coûte {0} points
 report.street.length.partial = {0} sur {1} {2} explorés
 report.street.road = Un des {0,choice,1#1 tronçon exploré|1<{0} tronçons explorés} de cette rue ; ensemble, ils obtiennent {1} sur les {2} {3} explorés.
+report.street.unlabeled = Rien n''a été étiqueté sur ce tronçon, il n''y a donc aucune photo à montrer. Il figure parmi les plus bas, car rien qui relève une note, comme une bordure abaissée, n''a été trouvé ici.
 report.street.between = entre {0} et {1}
 report.street.near = près de {0}
 report.streets.more = Afficher {0,choice,1#l''autre tronçon|1<les {0} autres tronçons}

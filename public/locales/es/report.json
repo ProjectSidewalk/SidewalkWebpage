@@ -5,7 +5,8 @@
     "labels_one": "{{count}} etiqueta",
     "labels_other": "{{count}} etiquetas",
     "more_one": "Mostrar {{count}} más",
-    "more_other": "Mostrar {{count}} más"
+    "more_other": "Mostrar {{count}} más",
+    "none": "Las fotos de este tramo no se pueden mostrar ahora."
   },
   "map": {
     "location": "{{type}}: mostrar su foto",

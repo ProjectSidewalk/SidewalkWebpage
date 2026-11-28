@@ -5,7 +5,8 @@
     "labels_one": "{{count}} Markierung",
     "labels_other": "{{count}} Markierungen",
     "more_one": "{{count}} weitere anzeigen",
-    "more_other": "{{count}} weitere anzeigen"
+    "more_other": "{{count}} weitere anzeigen",
+    "none": "Die Fotos dieses Abschnitts können gerade nicht angezeigt werden."
   },
   "map": {
     "location": "{{type}}: Foto anzeigen",

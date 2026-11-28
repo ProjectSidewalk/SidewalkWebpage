@@ -37,7 +37,8 @@ const cardData = (id, labelType = 'Obstacle', costPoints = 2) => ({
 /** @returns {HTMLElement} A section as the template renders it. */
 function sectionElement() {
   document.body.innerHTML = `<li class="report-street" data-street="7">
-    <div data-street-map></div><div data-street-profile hidden></div><ul data-street-cards></ul><button data-street-more hidden></button></li>`;
+    <div data-street-map></div><div data-street-profile hidden></div><ul data-street-cards></ul><p data-street-unavailable hidden></p>
+    <button data-street-more hidden></button></li>`;
   return document.querySelector('.report-street');
 }
 
@@ -180,6 +181,20 @@ describe('ReportStreetSection', () => {
     const section = build([cardData(1)]);
     await section.loadCards();
     expect(itemOf(1)).toBeNull();
+  });
+
+  test('says so when none of its photos can be shown, and only then', async () => {
+    const note = () => /** @type {HTMLElement} */ (document.querySelector('[data-street-unavailable]'));
+    deps.fetchCards.mockResolvedValueOnce(new Map());
+    const empty = build([cardData(1)]);
+    await empty.loadCards();
+    expect(note().hidden).toBe(false);
+    expect(note().textContent).toBe('report:card.none');
+
+    const shown = build([cardData(1)]);
+    await shown.loadCards();
+    expect(itemOf(1)).not.toBeNull();
+    expect(note().hidden).toBe(true);
   });
 
   test('a failed fetch leaves the map and the section standing', async () => {

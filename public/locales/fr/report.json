@@ -5,7 +5,8 @@
     "labels_one": "{{count}} étiquette",
     "labels_other": "{{count}} étiquettes",
     "more_one": "Afficher {{count}} de plus",
-    "more_other": "Afficher {{count}} de plus"
+    "more_other": "Afficher {{count}} de plus",
+    "none": "Les photos de ce tronçon ne peuvent pas être affichées pour l'instant."
   },
   "map": {
     "location": "{{type}} : afficher sa photo",

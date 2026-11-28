@@ -5,7 +5,8 @@
     "labels_one": "{{count}} label",
     "labels_other": "{{count}} labels",
     "more_one": "Nog {{count}} tonen",
-    "more_other": "Nog {{count}} tonen"
+    "more_other": "Nog {{count}} tonen",
+    "none": "De foto's van dit straatdeel kunnen nu niet worden getoond."
   },
   "map": {
     "location": "{{type}}: foto tonen",
