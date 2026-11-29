@@ -1209,5 +1209,76 @@ class ValidateSubmissionSpec
       validationRow(labelId, b.userId) mustBe None
       labelState(labelId).tags mustBe List(MergedSurfaceTag)
     }
+
+    "drop a later pre-merge edit that undoing the vote turns into a no-op, read in current names (#4082)" in {
+      // The vote removed the tag and a later edit put it back, both filed before the merge. Undoing the vote leaves
+      // the later edit changing nothing, as it would have before the merge.
+      val chain = voteRemovingThenLaterEdit("broken surface", MergedSurfaceTag)
+      undoVote(chain)
+      validationRow(chain.labelId, chain.bootstrap.userId) mustBe None
+      editTags(chain.laterEditId) mustBe None
+      labelState(chain.labelId).tags mustBe List(MergedSurfaceTag)
+    }
+
+    "rebase a later edit onto the merged tag when undoing a vote whose edit recorded an old name (#4082)" in {
+      val chain = voteRemovingThenLaterEdit("paint fading", "paint fading")
+      undoVote(chain)
+      validationRow(chain.labelId, chain.bootstrap.userId) mustBe None
+      editTags(chain.laterEditId) mustBe Some((List(MergedSurfaceTag), List("paint fading")))
+    }
   }
+
+  /** A vote whose edit removed the merged tag, followed by a later standalone edit on the same label. */
+  private case class EditChain(
+      session: Seq[Cookie],
+      bootstrap: ValidateBootstrap,
+      removing: JsObject,
+      labelId: Int,
+      laterEditId: Int
+  )
+
+  /**
+   * An admin's vote that removed the merged tag from a Crosswalk label, its edit rewritten to the name it would have
+   * recorded before the merge (`broken surface`), then a later standalone edit from no tags to `laterTag`.
+   *
+   * @param laterTag   The later edit's new tag, spelled as it was filed.
+   * @param labelAfter The tag the label carries after the later edit, in current names.
+   */
+  private def voteRemovingThenLaterEdit(laterTag: String, labelAfter: String): EditChain = {
+    val session = freshAnonSession()
+    val b       = fetchValidateBootstrap(session)
+    grantAdmin(b.userId)
+    val label    = asCrosswalk(b.labels.head, Seq(MergedSurfaceTag))
+    val labelId  = (label \ "label_id").as[Int]
+    val removing = label ++ Json.obj("tags" -> Json.arr())
+    status(
+      postValidationTask(session, taskSubmission(b, Seq(validationJson(removing, b.missionId, "Agree")), None))
+    ) mustBe OK
+    val laterEditId = run(for {
+      _ <- sqlu"""UPDATE label_edit SET old_tags = ARRAY['broken surface']
+                  WHERE label_validation_id IN (SELECT label_validation_id FROM label_validation
+                                                WHERE label_id = $labelId AND user_id = ${b.userId})"""
+      laterEditId <- sql"""INSERT INTO label_edit (label_id, user_id, old_severity, new_severity, old_tags, new_tags,
+                                                   source, edit_time, old_label_type, new_label_type)
+                           SELECT label_id, ${b.userId}, severity, severity, '{}', ARRAY[$laterTag], 'LabelMap',
+                                  now() + interval '1 second', label_type, label_type
+                           FROM label WHERE label_id = $labelId
+                           RETURNING label_edit_id""".as[Int].head
+      _ <- sqlu"UPDATE label SET tags = ARRAY[$labelAfter] WHERE label_id = $labelId"
+    } yield laterEditId)
+    EditChain(session, b, removing, labelId, laterEditId)
+  }
+
+  /** Takes back the chain's vote, which unwinds its edit. */
+  private def undoVote(chain: EditChain): Unit = {
+    val undo = validationJson(chain.removing, chain.bootstrap.missionId, "Agree", undone = true)
+    status(postValidationTask(chain.session, taskSubmission(chain.bootstrap, Seq(undo), None))) mustBe OK
+  }
+
+  /** An edit's old and new tags, or None once it's gone. */
+  private def editTags(labelEditId: Int): Option[(List[String], List[String])] =
+    run(
+      sql"""SELECT array_to_string(old_tags, '|'), array_to_string(new_tags, '|') FROM label_edit
+            WHERE label_edit_id = $labelEditId""".as[(String, String)]
+    ).headOption.map((o, n) => (o.split('|').filter(_.nonEmpty).toList, n.split('|').filter(_.nonEmpty).toList))
 }
