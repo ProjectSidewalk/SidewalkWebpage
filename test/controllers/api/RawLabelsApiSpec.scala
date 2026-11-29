@@ -358,5 +358,15 @@ class RawLabelsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
       crosswalkTags must contain("bumpy/cracked surface")
       crosswalkTags must contain noneOf ("broken surface", "uneven surface", "bumpy")
     }
+
+    // End to end only: on a table already stored in id order it passes without the sort, which the TagTable case in
+    // CrosswalkSurfaceTagMergeSpec covers.
+    "serve the tags in tag id order" in {
+      val resp = route(app, FakeRequest(GET, "/v3/api/labelTags")).get
+      status(resp) mustBe OK
+      val ids = (contentAsJson(resp) \ "label_tags").as[Seq[play.api.libs.json.JsObject]].map(t => (t \ "id").as[Int])
+      ids must not be empty
+      ids mustBe ids.sorted
+    }
   }
 }
