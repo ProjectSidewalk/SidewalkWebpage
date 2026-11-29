@@ -191,11 +191,14 @@ class CrosswalkSurfaceTagMergeSpec extends SidewalkSpec with GuiceOneAppPerSuite
         _       <- sqlu"""INSERT INTO label_history (label_id, label_type, severity, tags, edited_by, source)
                           SELECT label_id, label_type, NULL, ARRAY[$Merged, 'paint fading'], user_id, 'Explore'
                           FROM label WHERE label_id = $labelId"""
+        // The first edit after the merge that adds the tag has it in new_tags only, so that shape is seeded too.
         _ <- sqlu"""INSERT INTO label_edit (label_id, user_id, old_severity, new_severity, old_tags, new_tags, source,
                                            old_label_type, new_label_type)
-                    SELECT label_id, user_id, NULL, NULL, ARRAY[$Merged], ARRAY[$Merged, 'paint fading'], 'Validate',
-                           label_type, label_type
-                    FROM label WHERE label_id = $labelId"""
+                    SELECT label_id, user_id, NULL, NULL, old_tags, new_tags, 'Validate', label_type, label_type
+                    FROM label,
+                         (VALUES (ARRAY[$Merged], ARRAY[$Merged, 'paint fading']),
+                                 (ARRAY['paint fading'], ARRAY['paint fading', $Merged])) AS edits(old_tags, new_tags)
+                    WHERE label_id = $labelId"""
         _ <- sqlu"""INSERT INTO voided_label_history (label_history_id, label_id, severity, tags, edited_by, edit_time,
                                                      source)
                     SELECT -1, label_id, NULL, ARRAY[$Merged], user_id, now(), 'Explore'
@@ -213,7 +216,8 @@ class CrosswalkSurfaceTagMergeSpec extends SidewalkSpec with GuiceOneAppPerSuite
                            WHERE label_id = $labelId
                            UNION ALL
                            SELECT 'label_edit',
-                                  array_to_string(old_tags, '|') || ' > ' || array_to_string(new_tags, '|')
+                                  string_agg(array_to_string(old_tags, '|') || ' > ' || array_to_string(new_tags, '|'),
+                                             ', ' ORDER BY label_edit_id)
                            FROM label_edit WHERE label_id = $labelId
                            UNION ALL
                            SELECT 'voided_label_history', array_to_string(tags, '|') FROM voided_label_history
@@ -225,8 +229,8 @@ class CrosswalkSurfaceTagMergeSpec extends SidewalkSpec with GuiceOneAppPerSuite
       } yield rewritten.toMap)
 
       rewritten mustBe Map(
-        "label_history"           -> "broken surface|paint fading",
-        "label_edit"              -> "broken surface > broken surface|paint fading",
+        "label_history" -> "broken surface|paint fading",
+        "label_edit"    -> "broken surface > broken surface|paint fading, paint fading > paint fading|broken surface",
         "voided_label_history"    -> "broken surface",
         "voided_label_validation" -> "broken surface / broken surface > broken surface|paint fading"
       )
@@ -234,18 +238,18 @@ class CrosswalkSurfaceTagMergeSpec extends SidewalkSpec with GuiceOneAppPerSuite
   }
 
   "TagTable.selectAllTags" should {
-    "list the tags in tag id order even after 437 has moved row 45 to the end of the table" in {
-      // A rename writes the row anew at the end of the table, as 437 does in every city. A freshly restored city is
-      // in id order, so the case does the rename itself and checks that it moved the row, or it would pass unsorted.
+    "list the tags in tag id order, whatever order the table stores them in" in {
+      // An update writes a row's new version wherever the table has room, so 437's rename leaves row 45 at no fixed
+      // place. A freshly restored table is in id order, where the case would pass without the sort, so it rewrites
+      // the lowest row itself. Should that leave the table in id order anyway, the case cancels instead of passing.
       val tagTable                 = app.injector.instanceOf[TagTable]
       val (storedOrder, listedIds) = runRolledBack(for {
-        _           <- runHalf("downs")
-        _           <- runHalf("ups")
+        _           <- sqlu"UPDATE tag SET tag = tag WHERE tag_id = (SELECT MIN(tag_id) FROM tag)"
         storedOrder <- sql"SELECT tag_id FROM tag ORDER BY ctid".as[Int]
         listed      <- tagTable.selectAllTags
       } yield (storedOrder, listed.map(_.tagId)))
 
-      storedOrder must not equal storedOrder.sorted
+      assume(storedOrder != storedOrder.sorted, "the rewritten row landed back in id order")
       listedIds mustBe storedOrder.sorted
     }
   }
