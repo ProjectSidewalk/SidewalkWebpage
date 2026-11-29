@@ -197,6 +197,7 @@
       <li><strong>Reconstruct a label's history</strong> by ordering its edits by <code>edit_time</code>: each edit's <code>old_*</code> values equal the previous edit's <code>new_*</code> values, starting from the label as it was placed.</li>
       <li><strong>Compare validator edits with direct edits</strong> using <code>withValidation</code> to see whether the two paths change labels differently.</li>
       <li><strong>Measure which tags and severities get corrected most</strong> by diffing <code>old_tags</code>/<code>new_tags</code> and <code>old_severity</code>/<code>new_severity</code> per label type.</li>
+      <li><strong>Read Crosswalk's old surface tags as the merged one.</strong> Edits recorded before November 2026 keep Crosswalk's <code>broken surface</code>, <code>uneven surface</code> and <code>bumpy</code> tags, which were then merged into <code>bumpy/cracked surface</code>, and the <a href="@routes.ApiDocsController.labelTags">Tags Reference</a> lists only that one. Map those three to it before diffing or chaining edits, or a label's history will seem to swap a tag nobody touched.</li>
     </ul>
 
     <div class="api-callout">

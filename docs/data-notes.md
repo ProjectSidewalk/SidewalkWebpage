@@ -18,7 +18,8 @@ the API output carries the new name. SurfaceProblem's own `bumpy` tag is unchang
 - A label that carried two or three of the old tags now carries the new one once, so the number of surface tags no
   longer says anything about how bad a crossing is. The severity rating is the only severity signal.
 - `label_history`, `label_edit`, `voided_label_history`, `voided_label_validation` and `label_ai_assessment` were not
-  rewritten and can still carry the three old names.
+  rewritten and can still carry the three old names. `/v3/api/labelEdits` serves `label_edit` as recorded, so map the
+  three to `bumpy/cracked surface` before diffing or chaining a label's edits across the merge.
 - In the `/v3/api` `tags` filter, `broken surface`, `uneven surface` and `Crosswalk:bumpy` now return 400. An unscoped
   `tags=bumpy` still works, but returns SurfaceProblem labels only.
 
