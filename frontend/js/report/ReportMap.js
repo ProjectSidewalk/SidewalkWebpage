@@ -776,7 +776,7 @@ export class ReportMap {
     // crowds the streets it sits on and, beside the worst map's dots, reads as the bigger thing.
     element.className = this.#options.focusEdgeIds ? 'report-map-place' : 'report-map-place report-map-place--small';
     element.style.background = colors.fill;
-    element.style.boxShadow = `0 0 0 2px ${colors.halo}`;
+    element.style.boxShadow = `0 0 0 1px ${colors.halo}`;
     const glyph = document.createElement('span');
     glyph.className = 'ps-mask-icon report-map-place__glyph';
     glyph.style.color = colors.glyph;

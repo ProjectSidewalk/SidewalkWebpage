@@ -704,8 +704,8 @@
 
 /* On a map, a place is a button whose disc and glyph colors report.js sets from its nearest segment's score. */
 button.report-map-place {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   cursor: pointer;
   border: 0;
@@ -759,28 +759,32 @@ button.report-map-place[hidden] {
 
 /* Whole pixels: the stroke icons go soft at a fractional size, and 12px maps their 24-unit grid 2:1. */
 .report-map-place__glyph {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
 }
 
 /* No position here: MapLibre's own absolute .maplibregl-marker already holds the ring, and relative would pull
    each marker into flow. */
 button.report-map-place--small {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 
-/* Painted at 16px on the region-wide maps, but the target stays at WCAG 2.2's 24px minimum (SC 2.5.8). */
-button.report-map-place--small::before {
+/* Painted smaller than 24px, but the target stays at WCAG 2.2's 24px minimum (SC 2.5.8), centered on the disc. */
+button.report-map-place::before {
   content: "";
   position: absolute;
-  inset: -4px;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
+  transform: translate(-50%, -50%);
 }
 
 button.report-map-place--small .report-map-place__glyph {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
 }
 
 .report-place-popup .maplibregl-popup-content {
