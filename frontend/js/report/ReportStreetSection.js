@@ -261,6 +261,13 @@ export class ReportStreetSection {
       if (answer && !this.#entries.get(data.clusterId).item) this.#buildItem(data, answer);
     }
     this.#arrange();
+    // Every card this section asked for failed: say so rather than leave the space beside the map blank.
+    const unavailable = this.#element.querySelector('[data-street-unavailable]');
+    if (unavailable) {
+      const none = shown.length > 0 && shown.every((c) => !this.#entries.get(c.clusterId).item);
+      unavailable.hidden = !none;
+      if (none) unavailable.textContent = i18next.t('report:card.none');
+    }
     await Promise.allSettled(shown.map((c) => this.#entries.get(c.clusterId).card?.loadImage()));
   }
 

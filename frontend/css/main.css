@@ -165,6 +165,12 @@
   --color-score-ramp-dark-4: var(--color-jade-500);
   --color-score-ramp-dark-5: var(--color-jade-300);
 
+  /* The city reports page's "Explored" map lens (#6041): a neighborhood's explored share, none to all, interpolated
+     between these two. One hue that only darkens, so it can't be read as the score ramp; the share also travels as
+     text in the table and panel. */
+  --color-explored-ramp-low: var(--color-pine-100);
+  --color-explored-ramp-high: var(--color-pine-800);
+
   /* Street slope classes, gentlest → steepest (#5223), read through AccessScoreGradeRamp. A single blue hue that only
      darkens, so it cannot be taken for the score ramp it replaces on the map, and so the order survives any color
      vision deficiency on lightness alone. Step 1 is 2.1:1 on the basemap on purpose: a level street should recede.
@@ -175,6 +181,10 @@
   --color-grade-ramp-3: var(--color-link-200);
   --color-grade-ramp-4: var(--color-asphalt-400);
   --color-grade-ramp-5: var(--color-asphalt-600);
+
+  /* Grade as a cause beside the label types (the city reports page's bars and "Biggest problem" map, #6041): the
+     slope family's slate, apart from every label type's color and from Other's grey. */
+  --color-grade-term: var(--color-asphalt-300);
 
   /* The same classes on the dark basemap (land #292929), where steeper has to mean lighter: every step is >= 4:1
      there, from link-100 (4.1:1) up to white. */
@@ -715,6 +725,9 @@ textarea.ps-input {
    variants are in components/tables.css, and a page adds only what its own table needs on top. Mark a numeric cell
    with `.num` so it right-aligns with tabular figures; `.ps-table--compact` tightens the cells for dense admin data. */
 .ps-table-wrapper {
+  /* The containing block for an absolute child (.sr-only text in a cell), which would otherwise escape the scroll
+     and widen the page on a phone. */
+  position: relative;
   overflow-x: auto;
   margin-bottom: var(--space-lg);
   border-radius: var(--border-radius);
@@ -1682,6 +1695,16 @@ kbd {
   opacity: 1;
 }
 
+/* "Beta" beside a menu item whose page is new (#6041), in the same banana as the badge on that page's header. */
+.navbar-badge {
+  flex: none;
+  padding: 0 var(--space-xs);
+  font: var(--text-caption-semibold);
+  color: var(--color-neutral-900);
+  background: var(--color-banana-300);
+  border-radius: var(--border-radius-lg);
+}
+
 /* Rule setting Sign out apart from the destinations above it. */
 .navbar-menu-divider {
   height: 1px;
@@ -2418,6 +2441,19 @@ kbd {
 
 /* ---------- Shared tooltip (psTooltip.js) ---------- */
 
+/* A word whose meaning is the tooltip (views/common/term): dotted, as an abbreviation is, so it reads as "point here".
+   A real button with a hover (a sortable header, say) may take the class for the same look. */
+.ps-term {
+  text-decoration: underline dotted var(--color-neutral-600);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.ps-term:focus-visible {
+  outline: 2px solid var(--color-link-200);
+  outline-offset: 2px;
+}
+
 /* The single fixed-position card psTooltip.js shows for the active [data-ps-tooltip(-html)] trigger. Parked off-screen
    until positioned; pointer-events stays off so the card never steals the hover that opened it. Sits above the navbar
    and modals since a tooltip is always the most transient thing on screen.
@@ -2441,6 +2477,10 @@ kbd {
   border-radius: calc(6px * var(--ui-scale, 1));
   box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
   font: var(--text-caption-regular);
+
+  /* No lone word on a card's last line. Not `balance`: a balanced card keeps its max-content width, leaving a gap. */
+  /* stylelint-disable-next-line plugin/use-baseline -- progressive: ignored where unsupported, nothing breaks */
+  text-wrap: pretty;
 
   /* Tighter than the token's 18px leading, which is set for running body copy: a tooltip is a line or two of aside,
      and at that length the token's spacing opens the card up more than the text inside it warrants. */

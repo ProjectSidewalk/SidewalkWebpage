@@ -252,6 +252,29 @@ class ReportRulesSpec extends AnyFunSuite with Matchers {
     s.items.map(_.locations.head.clusterId) shouldBe Seq(1, 2, 5)
   }
 
+  test("the costliest type is priced by rebuilding the score without all its locations") {
+    val evidence = ReportEvidence(
+      Seq(loc(1), loc(2), loc(3), loc(4, SurfaceProblem, severity = Some(1)), loc(5, CurbRamp, severity = Some(1)))
+    )
+    val s    = stretch(Seq(edge(1, evidence)), evidence)
+    val cost = s.costliestType.get
+    cost.labelType shouldBe Obstacle
+    cost.locations shouldBe 3
+    val without = ReportEvidence(evidence.locations.filterNot(_.labelType == Obstacle))
+    cost.costPoints shouldBe ((stretch(Seq(edge(1, without)), without).score - s.score) * 100 +- 1e-9)
+    cost.raisedScore(s.score) shouldBe ReportFormat.raised(s.score, cost.costPoints)
+  }
+
+  test("a stretch where nothing costs a printable tenth of a point names no costliest type") {
+    val helps = ReportEvidence(Seq(loc(1, CurbRamp, severity = Some(1))))
+    stretch(Seq(edge(1, helps)), helps).costliestType shouldBe None
+  }
+
+  test("a raised score is built from the printed figures and never passes 100") {
+    ReportFormat.raised(0.0149, 40.04) shouldBe 41.5
+    ReportFormat.raised(0.95, 10.0) shouldBe 100.0
+  }
+
   // ---- Streets ---------------------------------------------------------------------------------------------------
 
   test("every ranked segment is its own row, lowest first, each beside its whole road's number") {
@@ -796,6 +819,18 @@ class ReportRulesSpec extends AnyFunSuite with Matchers {
       custom
   }
 
+  test("a link leaves out whatever is the engine's own, so grade alone left out reads as gs=w:0") {
+    import service.AccessScoreWeights
+    ReportLinks.weightParams(AccessScoreWeights.NoGrade) shouldBe "&gs=w:0"
+    ReportLinks.report("a-st", AccessScoreWeights.NoGrade) shouldBe "/report/neighborhood/a-st?gs=w:0"
+    ReportLinks.city() shouldBe "/reports"
+    ReportLinks.city(AccessScoreWeights.NoGrade) shouldBe "/reports?gs=w:0"
+    // The city page has only the grade switch, so another custom weight doesn't follow a reader back to it.
+    ReportLinks.city(AccessScoreWeights.fromParams(Some("NoCurbRamp:2.5"), Some("w:0"))) shouldBe "/reports?gs=w:0"
+    ReportLinks.city(AccessScoreWeights.fromParams(Some("NoCurbRamp:2.5"), None)) shouldBe "/reports"
+    AccessScoreWeights.fromParams(None, Some("w:0")) shouldBe AccessScoreWeights.NoGrade
+  }
+
   test("a location's side is its own edge's labels' majority, and nothing on a tie") {
     val labels = Seq(
       label(1, side = Some(StreetSide.Left)),
@@ -813,5 +848,12 @@ class ReportRulesSpec extends AnyFunSuite with Matchers {
     ReportRules.sideOf(loc(1, labelIds = Some(Seq(5, 6))), labels) shouldBe None
     // A crossing's location stays at the intersection, so it has no side to be drawn on.
     ReportRules.sideOf(loc(1, crossing = Some(7), labelIds = Some(Seq(1, 2))), labels) shouldBe None
+  }
+
+  test("joins a phrase's last two words so a wrap never leaves one alone") {
+    ReportFormat.noWidow("Not scored yet") shouldBe "Not scored\u00a0yet"
+    ReportFormat.noWidow("Nog geen score") shouldBe "Nog geen\u00a0score"
+    ReportFormat.noWidow("尚未評分") shouldBe "尚未評分"
+    ReportFormat.noWidow("one") shouldBe "one"
   }
 }
