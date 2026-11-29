@@ -159,6 +159,10 @@ test.describe('/reports', () => {
     // Mid-spacer, not the bottom: at the column's end a sticky box leaves with it.
     await page.evaluate(() => window.scrollTo(0, 1500));
     await expect.poll(() => band.evaluate((b) => Math.round(b.getBoundingClientRect().top))).toBe(Math.round(navBottom));
+    // The focus margin below is built from this, so it must include the padding and border pinning adds.
+    await expect.poll(() => band.evaluate((b) => Math.round(parseFloat(
+      document.getElementById('reports-shell').style.getPropertyValue('--reports-top-height')) - b.getBoundingClientRect().height,
+    ))).toBe(0);
 
     // A row scrolled under the band, then its name focused: it must land below the band, not behind it.
     const button = page.locator('#reports-table tbody tr .reports-table__select').first();
@@ -191,6 +195,7 @@ test.describe('/reports', () => {
     async ({page}) => {
       const activities = logged(page);
       const data = await openReports(page);
+      test.skip(data.rows.length < 2, 'the city has one neighborhood, so no shape but the selection can be previewed');
       const panel = page.locator('#reports-panel');
       const name = page.locator('#reports-panel-name');
       const selectedName = await name.textContent();

@@ -239,11 +239,12 @@ window.appManager.ready(() => {
     }).observe(panel);
     window.addEventListener('resize', refit);
   }
-  // The pinned map and panel's height, so a row's focused control scrolls clear of them.
+  // The pinned map and panel's height, so a row's focused control scrolls clear of them. Watched by its border box:
+  // pinning adds padding and a border, which leave the content box as it was, so a content-box watch never hears it.
   const top = shell.querySelector('.reports-top');
   if (top) {
     new ResizeObserver(() => shell.style.setProperty('--reports-top-height', `${top.getBoundingClientRect().height}px`))
-      .observe(top);
+      .observe(top, { box: 'border-box' });
   }
 
   // Scored rows lowest first, unscored after: the server's order is the Score sort, ascending.
