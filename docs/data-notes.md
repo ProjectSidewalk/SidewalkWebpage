@@ -20,6 +20,10 @@ the API output carries the new name. SurfaceProblem's own `bumpy` tag is unchang
 - `label_history`, `label_edit`, `voided_label_history`, `voided_label_validation` and `label_ai_assessment` were not
   rewritten and can still carry the three old names. `/v3/api/labelEdits` serves `label_edit` as recorded, so map the
   three to `bumpy/cracked surface` before diffing or chaining a label's edits across the merge.
+- One way those rows can still change: undoing a vote unwinds its edit and drops the next edit on the label if, from
+  the restored state, that edit changes nothing. That is judged in current names, so a later edit recorded before the
+  merge that only swapped one of the three for another (`broken surface` to `uneven surface`) is dropped, with its
+  `label_history` row.
 - In the `/v3/api` `tags` filter, `broken surface`, `uneven surface` and `Crosswalk:bumpy` now return 400. An unscoped
   `tags=bumpy` still works, but returns SurfaceProblem labels only.
 
