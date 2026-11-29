@@ -252,6 +252,29 @@ class ReportRulesSpec extends AnyFunSuite with Matchers {
     s.items.map(_.locations.head.clusterId) shouldBe Seq(1, 2, 5)
   }
 
+  test("the costliest type is priced by rebuilding the score without all its locations") {
+    val evidence = ReportEvidence(
+      Seq(loc(1), loc(2), loc(3), loc(4, SurfaceProblem, severity = Some(1)), loc(5, CurbRamp, severity = Some(1)))
+    )
+    val s    = stretch(Seq(edge(1, evidence)), evidence)
+    val cost = s.costliestType.get
+    cost.labelType shouldBe Obstacle
+    cost.locations shouldBe 3
+    val without = ReportEvidence(evidence.locations.filterNot(_.labelType == Obstacle))
+    cost.costPoints shouldBe ((stretch(Seq(edge(1, without)), without).score - s.score) * 100 +- 1e-9)
+    cost.raisedScore(s.score) shouldBe ReportFormat.raised(s.score, cost.costPoints)
+  }
+
+  test("a stretch where nothing costs a printable tenth of a point names no costliest type") {
+    val helps = ReportEvidence(Seq(loc(1, CurbRamp, severity = Some(1))))
+    stretch(Seq(edge(1, helps)), helps).costliestType shouldBe None
+  }
+
+  test("a raised score is built from the printed figures and never passes 100") {
+    ReportFormat.raised(0.0149, 40.04) shouldBe 41.5
+    ReportFormat.raised(0.95, 10.0) shouldBe 100.0
+  }
+
   // ---- Streets ---------------------------------------------------------------------------------------------------
 
   test("every ranked segment is its own row, lowest first, each beside its whole road's number") {

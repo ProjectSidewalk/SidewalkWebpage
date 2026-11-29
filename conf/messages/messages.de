@@ -1065,6 +1065,7 @@ report.street.crossings = Querungen {0}
 report.street.slope = Steigung kostet {0} Punkte
 report.street.length.partial = {0} von {1} {2} erkundet
 report.street.road = Einer von {0,choice,1#1 erkundeten Abschnitt|1<{0} erkundeten Abschnitten} dieser Straße; zusammen erreichen sie {1} auf den erkundeten {2} {3}.
+report.street.why = {0} senkt diese Bewertung am stärksten: {1,choice,1#Diesen Ort|1<Diese {1} Orte} zu beheben würde sie von {2} auf {3} heben.
 report.street.unlabeled = Auf diesem Abschnitt wurde nichts markiert, daher gibt es keine Fotos.
 report.street.unpictured = Keine der Markierungen auf diesem Abschnitt kann als Foto gezeigt werden.
 report.street.between = zwischen {0} und {1}

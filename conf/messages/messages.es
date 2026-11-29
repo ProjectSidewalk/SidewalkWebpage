@@ -1076,6 +1076,7 @@ report.street.crossings = Cruces {0}
 report.street.slope = La pendiente resta {0} puntos
 report.street.length.partial = {0} de {1} {2} explorados
 report.street.road = Uno de {0,choice,1#1 tramo explorado|1<{0} tramos explorados} de esta calle; juntos obtienen {1} en los {2} {3} explorados.
+report.street.why = {0} es lo que más baja esta puntuación: arreglar {1,choice,1#esa ubicación|1<esas {1} ubicaciones} la subiría de {2} a {3}.
 report.street.unlabeled = No se ha etiquetado nada en este tramo, así que no hay fotos que mostrar.
 report.street.unpictured = Ninguna de las etiquetas de este tramo se puede mostrar como foto.
 report.street.between = entre {0} y {1}

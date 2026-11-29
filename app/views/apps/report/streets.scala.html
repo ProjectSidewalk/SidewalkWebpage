@@ -42,6 +42,9 @@
               }
             </span>
           </p>
+          @for(cost <- row.street.worst.costliestType) {
+            <p class="report-street__why">@Messages("report.street.why", Messages(cost.labelType.nameKey), cost.locations, ReportFormat.score(row.street.worst.score), ReportFormat.oneDecimal(cost.raisedScore(row.street.worst.score)))</p>
+          }
           @if(row.street.stretchCount > 1) {
             <p class="report-street__context">@Messages("report.street.road", row.street.stretchCount, ReportFormat.score(row.street.wholeScore), distance(row.street.wholeExploredMeters), unit)</p>
           }

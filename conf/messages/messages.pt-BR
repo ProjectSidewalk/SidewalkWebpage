@@ -1071,6 +1071,7 @@ report.street.crossings = Travessias {0}
 report.street.slope = A inclinação custa {0} pontos
 report.street.length.partial = {0} de {1} {2} explorados
 report.street.road = Um de {0,choice,1#1 trecho explorado|1<{0} trechos explorados} desta rua; juntos, somam {1} nos {2} {3} explorados.
+report.street.why = {0} é o que mais baixa esta pontuação: corrigir {1,choice,1#esse local|1<esses {1} locais} a elevaria de {2} para {3}.
 report.street.unlabeled = Nada foi rotulado neste trecho, então não há fotos para mostrar.
 report.street.unpictured = Nenhum dos rótulos deste trecho pode ser mostrado como foto.
 report.street.between = entre {0} e {1}

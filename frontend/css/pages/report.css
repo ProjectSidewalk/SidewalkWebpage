@@ -973,6 +973,8 @@ button.report-map-place--small .report-map-place__glyph {
   content: "·";
 }
 
+/* Why the number is what it is, then how the rest of its road fares: both read as notes on the meta line above. */
+.report-street__why,
 .report-street__context {
   margin: var(--space-xxs) 0 0;
   font: var(--text-small-regular);

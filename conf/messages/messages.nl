@@ -1061,6 +1061,7 @@ report.street.crossings = Oversteekplaatsen {0}
 report.street.slope = Helling kost {0} punten
 report.street.length.partial = {0} van {1} {2} verkend
 report.street.road = Een van {0,choice,1#1 verkend straatdeel|1<{0} verkende straatdelen} van deze straat; samen scoren ze {1} over de verkende {2} {3}.
+report.street.why = {0} verlaagt deze score het meest: {1,choice,1#die locatie|1<die {1} locaties} herstellen zou hem verhogen van {2} naar {3}.
 report.street.unlabeled = Op dit straatdeel is niets gelabeld, dus er zijn geen foto''s om te tonen.
 report.street.unpictured = Geen van de labels op dit straatdeel kan als foto worden getoond.
 report.street.between = tussen {0} en {1}

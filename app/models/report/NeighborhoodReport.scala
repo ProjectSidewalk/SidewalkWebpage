@@ -158,6 +158,22 @@ case class ReportItem(locations: Seq[ReportLocation], costPoints: Double) {
 }
 
 /**
+ * What one label type costs a stretch, all of its locations together. Items are priced one at a time, and a score is
+ * not a sum, so their costs can't be added up into a type's; this is the score rebuilt without the whole type.
+ *
+ * @param locations  How many of the stretch's locations are of this type, as its count on the page says
+ * @param costPoints How far the stretch's score, on its 0-100 scale, would rise without all of them
+ */
+case class TypeCost(labelType: LabelType, locations: Int, costPoints: Double) {
+
+  /**
+   * @param score The stretch's published score, in [0, 1]
+   * @return The score with this type fixed, on the 0-100 scale, built like [[ReportFix.raisedScore]].
+   */
+  def raisedScore(score: Double): Double = ReportFormat.raised(score, costPoints)
+}
+
+/**
  * One explored street segment, roughly a block: the unit AccessScore scores and the map colors, so a section shows
  * exactly what its number describes. Built through the same roll-up as a run of edges, so pricing is shared. An
  * unexplored edge's published score comes from the crossings at its ends alone, which says nothing of the block.
@@ -175,6 +191,8 @@ case class ReportItem(locations: Seq[ReportLocation], costPoints: Double) {
  * @param rebuiltScore       `score` rebuilt from the report's own evidence, which every item's cost is measured from.
  *                           It equals `score` unless the evidence is missing a cluster the engine scored
  * @param crossStreets       The other streets met at its ends, up to two, which tell a reader which block it is
+ * @param costliestType      The label type whose locations, together, cost the score the most, when any costs it
+ *                           enough to show on the page
  */
 case class ReportStretch(
     osmWayId: Long,
@@ -192,7 +210,8 @@ case class ReportStretch(
     locations: Seq[ReportLocation],
     items: Seq[ReportItem],
     rebuiltScore: Double,
-    crossStreets: Seq[String] = Nil
+    crossStreets: Seq[String] = Nil,
+    costliestType: Option[TypeCost] = None
 ) {
 
   /** @return Whether the rebuilt score has drifted from the published one by more than float noise. */
@@ -206,6 +225,9 @@ object ReportStretch {
 
   // Under half a point rounds to nothing on the page, so it isn't worth a sentence saying slope mattered.
   private val MinSlopePoints: Double = 0.5
+
+  // A type costing less than the tenth of a point the page prints would read as raising a score to itself.
+  private val MinStatedPoints: Double = 0.1
 
   /** @return An edge's scored end intersections, as the engine averaged them. */
   private def scoredEnds(edge: StreetAccessScoreForApi): Seq[(Int, Double)] =
@@ -229,7 +251,7 @@ object ReportStretch {
       val locations = edges
         .flatMap(e => evidence.block(e.streetEdgeId) ++ scoredEnds(e).flatMap { case (id, _) => evidence.crossing(id) })
         .distinctBy(_.clusterId)
-      val (baseline, items) = costlyItems(edges, locations, evidence, weights)
+      val (baseline, items, costliestType) = costlyItems(edges, locations, evidence, weights)
       ReportStretch(
         osmWayId = edges.head.osmWayId,
         name = wayEdges.flatMap(_.streetName).headOption,
@@ -250,7 +272,8 @@ object ReportStretch {
         auditCount = edges.map(_.auditCount).sum,
         locations = locations,
         items = items,
-        rebuiltScore = baseline
+        rebuiltScore = baseline,
+        costliestType = costliestType
       )
     }
   }
@@ -273,14 +296,16 @@ object ReportStretch {
    * Prices every item by rebuilding the stretch's score without it. A crossing's location is priced across every edge
    * meeting there, which is why the rebuild is of the stretch and not of the one edge the location sits on.
    *
-   * @return The score rebuilt with every item present, and the items that cost the stretch something, costliest first.
+   * @return The score rebuilt with every item present, the items that cost the stretch something, costliest first, and
+   *         the type that costs it the most, all its locations together, when that's at least the tenth of a point the
+   *         page prints.
    */
   private def costlyItems(
       edges: Seq[StreetAccessScoreForApi],
       locations: Seq[ReportLocation],
       evidence: ReportEvidence,
       weights: Map[String, Double]
-  ): (Double, Seq[ReportItem]) = {
+  ): (Double, Seq[ReportItem], Option[TypeCost]) = {
     def scoreWithout(removed: Set[Int]): Double = {
       def inputs(ls: Seq[ReportLocation]) = ls.filterNot(l => removed(l.clusterId)).map(_.scoreInput)
       val rebuilt                         = edges.map { e =>
@@ -298,10 +323,21 @@ object ReportStretch {
     }
 
     val baseline = scoreWithout(Set.empty)
-    baseline -> groupIntoItems(locations)
+    val items    = groupIntoItems(locations)
       .map(ls => ReportItem(ls, (scoreWithout(ls.map(_.clusterId).toSet) - baseline) * 100))
       .filter(_.costPoints > 0)
       .sortBy(i => (-i.costPoints, i.locations.head.clusterId))
+    // Only a type with a costly item can cost anything; the costliest item's type wins a tie.
+    val costliestType = items
+      .map(_.labelType)
+      .distinct
+      .map { t =>
+        val ofType = locations.filter(_.labelType == t)
+        TypeCost(t, ofType.size, (scoreWithout(ofType.map(_.clusterId).toSet) - baseline) * 100)
+      }
+      .maxByOption(_.costPoints)
+      .filter(_.costPoints >= MinStatedPoints)
+    (baseline, items, costliestType)
   }
 
   /** @return The locations grouped into what the score treats as one thing; see [[ReportItem]]. */
@@ -901,10 +937,7 @@ case class ReportFix(street: ReportStreet, item: ReportItem, label: ReportLabel)
    *
    * @return The raised score, never over 100.
    */
-  def raisedScore: Double = {
-    def tenth(value: Double) = math.round(value * 10) / 10.0
-    math.min(100.0, tenth(street.worst.score * 100) + tenth(item.costPoints))
-  }
+  def raisedScore: Double = ReportFormat.raised(street.worst.score, item.costPoints)
 
   /**
    * Why this one is worth fixing: the strongest fact the data holds, in order. No way around first, since that is a
@@ -1127,6 +1160,19 @@ object ReportFormat {
    * @return It on the 0-100 scale, to the one decimal the AccessScore Spotlight prints, in the reader's locale.
    */
   def score(score: Double)(using messages: Messages): String = oneDecimal(score * 100)
+
+  /**
+   * A score raised by a cost, built from the two figures as the page prints them (each to one decimal), so a sentence's
+   * "from" and "to" always differ by the points it states.
+   *
+   * @param score      A score in [0, 1]
+   * @param costPoints How many points, on the 0-100 scale, the fix would add
+   * @return The raised score on the 0-100 scale, never over 100.
+   */
+  def raised(score: Double, costPoints: Double): Double = {
+    def tenth(value: Double) = math.round(value * 10) / 10.0
+    math.min(100.0, tenth(score * 100) + tenth(costPoints))
+  }
 
   def oneDecimal(value: Double)(using messages: Messages): String = {
     val format = java.text.NumberFormat.getNumberInstance(messages.lang.toLocale)

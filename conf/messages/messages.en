@@ -1066,6 +1066,7 @@ report.street.crossings = Crossings {0}
 report.street.slope = Slope costs {0} points
 report.street.length.partial = {0} of {1} {2} explored
 report.street.road = One of {0,choice,1#1 explored segment|1<{0} explored segments} on this street; together they score {1} over {2} {3}.
+report.street.why = {0} lowers this score the most: fixing {1,choice,1#that location|1<those {1} locations} would raise it from {2} to {3}.
 report.street.unlabeled = Nothing has been labeled on this segment, so there are no photos to show.
 report.street.unpictured = None of the labels on this segment can be shown as a photo.
 report.street.between = between {0} and {1}
