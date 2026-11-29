@@ -70,7 +70,8 @@ a discrete action (e.g. `Click_module=SaveSettings` — which the `/welcome` pri
 Every `/v3/api-docs/*` page records `Visit_APIDocs_<Endpoint>` (e.g. `Visit_APIDocs_AccessScoreIntersections`).
 A neighborhood report (#3889) records `Visit_Report_Neighborhood_Region=<id>_CustomWeights=<bool>` from the server, and its links and buttons add `Report_OpenLabel`, `Report_OpenGallery`, `Report_OpenLabelMap`,
 `Report_OpenAccessScore`, `Report_OpenExplore`, `Report_DownloadCsv`, `Report_Feedback` (the Beta note's email link), `Report_CopyLink`, `Report_Print` (any way of
-printing, not just the button), `Report_TocClick`, `Report_OpenStreet`, `Report_SidebarToggle_Open=<bool>`,
+printing, not just the button), `Report_TocClick`, `Report_OpenStreet` (a street's name in the overview list, or a click anywhere else on its row),
+`Report_SidebarToggle_Open=<bool>`,
 `Report_RegionMapClick`, `Report_MapLocationClick`, `Report_LinkedHover` (at most once per card or icon),
 `Report_ShowMoreCards`, `Report_Card_<action>` (the Gallery card's own actions),
 `Report_SidewalksToggle_Shown=<bool>`, `Report_PlacesToggle_Shown=<bool>_Map=<Region|Worst|Street>` (a map's own

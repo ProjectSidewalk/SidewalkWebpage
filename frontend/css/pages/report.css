@@ -286,6 +286,9 @@
   align-items: start;
   padding: var(--space-xxs) var(--space-xs);
   border-radius: var(--border-radius-sm);
+
+  /* Anywhere on the row follows its name's link (ReportPage#wireRankRows). */
+  cursor: pointer;
 }
 
 .report-rank__row:hover,

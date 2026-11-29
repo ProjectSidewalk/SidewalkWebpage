@@ -181,6 +181,28 @@ describe('ReportPage', () => {
     expect(row.classList.contains('is-highlighted')).toBe(false);
   });
 
+  test('a click anywhere on a list row follows its name; its other links and a text selection keep their own', () => {
+    document.querySelector('.report-rank__row').innerHTML = `
+      <span class="report-rank__position">1</span>
+      <span><a class="report-rank__name" href="#street-100">A</a><span class="report-place" title="School"></span></span>
+      <a class="report-rank__score" href="#tool">1.5</a>`;
+    new ReportPage(data(), deps).start();
+    const name = /** @type {HTMLElement} */ (document.querySelector('.report-rank__name'));
+    const follow = vi.spyOn(name, 'click');
+
+    /** @type {HTMLElement} */ (document.querySelector('.report-rank__position')).click();
+    /** @type {HTMLElement} */ (document.querySelector('.report-place')).click();
+    expect(follow).toHaveBeenCalledTimes(2);
+
+    /** @type {HTMLElement} */ (document.querySelector('.report-rank__score')).click();
+    expect(follow).toHaveBeenCalledTimes(2);
+
+    const selection = vi.spyOn(window, 'getSelection').mockReturnValue(/** @type {any} */ ({ toString: () => 'A' }));
+    /** @type {HTMLElement} */ (document.querySelector('.report-rank__position')).click();
+    expect(follow).toHaveBeenCalledTimes(2);
+    selection.mockRestore();
+  });
+
   test('clicking a segment on the region map shows its row, opening the fold it may be in; an unlisted one does nothing', () => {
     document.getElementById('report-region-map').insertAdjacentHTML('beforebegin',
       '<details><ol><li class="report-rank__row" data-street="300"><a href="/accessScore">Far</a></li></ol></details>');

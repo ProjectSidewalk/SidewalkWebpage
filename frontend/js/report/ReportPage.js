@@ -74,6 +74,7 @@ export class ReportPage {
       const element = /** @type {?HTMLElement} */ (document.querySelector(selector));
       if (element) this.#sections.push(new ReportStreetSection(element, street, sectionDeps));
     }
+    this.#wireRankRows();
     this.#startRegionMap();
     this.#startWorstMap();
     this.#watchSections();
@@ -83,6 +84,23 @@ export class ReportPage {
     this.#wireWeights();
     this.#wireStoryReadMore();
     this.#restoreScroll();
+  }
+
+  /**
+   * Makes a whole overview row follow its name's link. The row is the target a reader aims at (it lights up under the
+   * pointer), but its link was only the name. This is a click handler rather than a link stretched over the row so
+   * the place icons keep their hover names. The name stays the one link a keyboard or screen reader meets, and the
+   * score keeps its own link to the tool.
+   */
+  #wireRankRows() {
+    for (const row of document.querySelectorAll('.report-rank__row')) {
+      row.addEventListener('click', (e) => {
+        if (/** @type {Element} */ (e.target).closest('a')) return;
+        // A drag that selects the row's text is a reader copying a name, not choosing the row.
+        if (window.getSelection()?.toString()) return;
+        /** @type {?HTMLElement} */ (row.querySelector('.report-rank__name'))?.click();
+      });
+    }
   }
 
   /** Gives each story clamped by its card's height a "Read more" toggle, so a long story keeps its row short. */
