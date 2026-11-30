@@ -37,5 +37,3 @@ class HealthController @Inject() (
     noStore(Ok(Json.toJson(MemoryReport.read(configService.getCityId, configService.appStartTime))))
   }
 }
-
-// Throwaway line to check the CI cache on a real recompile (#6047).
