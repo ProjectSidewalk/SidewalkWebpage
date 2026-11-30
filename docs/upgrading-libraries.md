@@ -89,7 +89,8 @@ are, since a 3.10 or 3.1 would otherwise merge as a "minor".
   with `-Werror` off (a failed compile writes no fixes):
   `set scalacOptions := scalacOptions.value.filterNot(_ == "-Werror") ++ Seq("-rewrite", "-source", "3.7-migration")`
   then `compile; Test/compile`, once per minor that changed the language (3.3 → 3.9 needed `3.7-migration`, for
-  `using`).
+  `using`). Once the compiler has [scala/scala3#27127](https://github.com/scala/scala3/pull/27127) (3.10.1 does, 3.9.0
+  doesn't), `backend-tests` can save its cache from PR runs again (#6047).
 - **sbt** — set in `project/build.properties`. The `Dockerfile` pins the apt `sbt` launcher to the same version, so
   also `docker compose build web` after a bump (Compose won't rebuild on its own). sbt **2.x** is gated on Play: its
   `sbt-plugin` has no sbt 2 build outside the 3.1.0 milestones, and sbt 2 build definitions are Scala 3, so it's a

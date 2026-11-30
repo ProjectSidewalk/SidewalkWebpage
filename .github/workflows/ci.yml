@@ -280,7 +280,6 @@ jobs:
         uses: sbt/setup-sbt@v1
 
       - name: Restore compiled Scala
-        id: scala-cache
         if: github.event_name == 'pull_request'
         uses: actions/cache/restore@v6
         with:
@@ -357,8 +356,10 @@ jobs:
       - name: Apply evolutions
         run: sbt coverage "testOnly models.utils.EvolutionsApplySpec"
 
+      # Never from a PR run: Scala 3.9 doubles the backslashes in a restored coverage file on each compile, so a cache
+      # passed from push to push grows until sbt runs out of memory (#6047). Until when: docs/upgrading-libraries.md.
       - name: Save compiled Scala
-        if: steps.scala-cache.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request'
         uses: actions/cache/save@v6
         with:
           path: *scala-cache-paths
