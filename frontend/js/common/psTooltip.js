@@ -305,11 +305,13 @@ import { util } from './utilities.js';
   const unpin = () => {
     if (!pinned) return;
     pinned = false;
+    // First: taking tabindex off a focused card makes Chrome blur it at once, and the focusout that fires then hides
+    // the card and lets go of the trigger before a later line could reach it.
+    if (activeTrigger?.hasAttribute('aria-haspopup')) activeTrigger.setAttribute('aria-expanded', 'false');
     tooltip.classList.remove('ps-tooltip--pinned');
     tooltip.setAttribute('role', 'tooltip');
     tooltip.removeAttribute('aria-label');
     tooltip.removeAttribute('tabindex');
-    if (activeTrigger?.hasAttribute('aria-haspopup')) activeTrigger.setAttribute('aria-expanded', 'false');
   };
 
   /**

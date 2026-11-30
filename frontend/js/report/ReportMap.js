@@ -251,8 +251,12 @@ export class ReportMap {
       ...(center ? { center, zoom: STILL_ZOOM } : { bounds, fitBoundsOptions: { padding: 32, maxZoom: 18 } }),
       ...(still ? { interactive: false, canvasContextAttributes: { preserveDrawingBuffer: true } } : {}),
       maxZoom: 19,
-      // A map mid-page must not take the page's scroll: wheel zooming needs a modifier and touch panning two fingers.
-      cooperativeGestures: true,
+      // A map mid-page must not take the page's scroll. With a mouse the wheel scrolls the page, never the map, so
+      // there's no "use ⌘ + scroll" overlay; zooming is the buttons, a double-click or a pinch. On a touch screen one
+      // finger scrolls the page and two pan and zoom: MapLibre's cooperative gestures, whose hint says so on a
+      // one-finger drag. Turning off dragPan instead would turn off touch panning with it.
+      scrollZoom: false,
+      cooperativeGestures: util.isMobile(),
       // North stays up: the aligned view's side offsets are drawn in screen axes.
       dragRotate: false,
       touchPitch: false,
@@ -260,10 +264,8 @@ export class ReportMap {
       maxPitch: 0,
       attributionControl: false,
       locale: {
-        'CooperativeGesturesHandler.WindowsHelpText': i18next.t('report:map.gesture-windows'),
-        'CooperativeGesturesHandler.MacHelpText': i18next.t('report:map.gesture-mac'),
-        'CooperativeGesturesHandler.MobileHelpText': i18next.t('report:map.gesture-touch'),
         'Popup.Close': i18next.t('report:worst.close'),
+        'CooperativeGesturesHandler.MobileHelpText': i18next.t('report:map.gesture-touch'),
       },
     });
     if (!still) {
@@ -770,10 +772,11 @@ export class ReportMap {
     const colors = this.#placeColors(place);
     const element = document.createElement('button');
     element.type = 'button';
-    // Beside the worst map's small dots a full-size disc reads as the bigger thing, so there it shrinks to their scale.
-    element.className = this.#options.problems ? 'report-map-place report-map-place--small' : 'report-map-place';
+    // Full size only on a street map, zoomed in on one segment. On the maps of the whole region a full-size disc
+    // crowds the streets it sits on and, beside the worst map's dots, reads as the bigger thing.
+    element.className = this.#options.focusEdgeIds ? 'report-map-place' : 'report-map-place report-map-place--small';
     element.style.background = colors.fill;
-    element.style.boxShadow = `0 0 0 2px ${colors.halo}`;
+    element.style.boxShadow = `0 0 0 1px ${colors.halo}`;
     const glyph = document.createElement('span');
     glyph.className = 'ps-mask-icon report-map-place__glyph';
     glyph.style.color = colors.glyph;

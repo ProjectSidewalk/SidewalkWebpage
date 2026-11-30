@@ -88,6 +88,16 @@ The backend follows a consistent layering: **routes → Controller → Service �
   start from the named sets (`LabelTable.labels` and its variants, `StreetEdgeTable.streets`, `countedAuditTasks`,
   `completedAuditTasks`); raw SQL starts from the matching fragments in `app/models/utils/FilteredTables.scala`
   (#5287), e.g. `FilteredTables.streets()`, or `notTutorialStreet` for a query that keeps streets of every status.
+- **Cross-city totals** — a number summed over every city (`/v3/api/aggregateStats` and `aggregateStatsByDay`, the
+  Leaderboard's community bands, the Admin cross-city contributor count) is complete or it is a failure, never a
+  smaller number (#5977). `ConfigService.queryEveryCity` queries two cities at a time; on prod, one city failing fails
+  the whole compute (elsewhere, where schemas lag on evolutions, it is skipped with a warning). `SwrCache` then keeps
+  serving the last complete value and starts no new compute for five minutes. With nothing cached (a failure, or a
+  first compute still running) the API answers `503` with `Retry-After` and the Leaderboard drops its bands. The
+  totals refresh hourly, plus a random extra per app so the city apps don't all refresh at once (#5238). A new
+  cross-city total goes through `queryEveryCity`; a read that can do without a city (the Admin cross-city pages,
+  `/v3/api/cities`) uses `queryEachCity` and recovers per city. The Spotlight's `/cities` scope does the same over its
+  own city list, at `CrossCityParallelism` (#6021).
 - **Values in raw SQL** — a value from a request goes into a `sql"..."` fragment as `$value`, so Postgres gets it
   separately from the query text; `#$` pastes text in and is only for SQL written in code. Optional filters are
   lists of fragments, combined with `SqlFragments.allOf` or `join` (#2756). `SqlFragments` also holds the bbox tests,
@@ -218,6 +228,11 @@ A pano's `pano_data.width`/`height` never change: Google re-renders pixels, neve
 sidewalk-panorama-tools, `reports/2026-08-09-photometa-census.md`). A stored image of another size is a mis-stitched
 file, not a resized pano (#5667).
 
+Every label has a `pano_data` row (`label_pano_id_fkey`, #4587), which normally arrives in the label's `pano` block.
+Tutorial labels carry no block, because the tutorial's two panos (`tutorial`, `afterWalkTutorial`) are app assets
+with fabricated metadata, so their rows (`source = 'tutorial'`) are seeded: by evolution 360 on cities that existed
+in August 2026, and by `db/scripts/seed-city-rows.sql` on a city onboarded since (#6036).
+
 Crops are the image Gallery, the landing validation grid and label popups fall back to when live imagery is
 unavailable; they are written by the browser's `POST /saveImage` canvas snapshot at labeling time and by the job for
 every label that has none (AI submissions, failed uploads, any past city). The card surfaces (Gallery, landing grid,
@@ -301,12 +316,9 @@ front — the move is to object storage (S3/MinIO), never the local filesystem.
 DI is Guice. The app bootstraps via `app/CustomApplicationLoader.scala`; modules are registered in
 `conf/application.conf` and defined in `app/modules/` (`CustomControllerModule`, `ActorModule`, `ExecutorsModule`,
 `SilhouetteModule`, and `StartupChecksModule` — the home for boot-time checks that surface deployment-level
-misconfiguration, like `PersistentMediaDirCheck`, and for boot-time repairs like `AiSeedRowsRepair`, which inserts
-the SidewalkAI user's per-schema rows wherever a schema was created without running 281.sql — a cloned or
-dump-restored city, #5349, and `OrphanedJobRunSweep`, which closes the job runs a previous process died in the
-middle of, #5236). Custom execution contexts live in `app/executors/`; background actors in `app/actor/`;
-HTTP filters in `app/filters/`, registered through `play.filters.enabled` in
-`conf/application.conf`.
+misconfiguration, like `PersistentMediaDirCheck`, and for boot-time repairs like `OrphanedJobRunSweep`, which closes
+the job runs a previous process died in the middle of, #5236). Custom execution contexts live in `app/executors/`;
+background actors in `app/actor/`; HTTP filters in `app/filters/`, registered through `play.filters.enabled`.
 
 **Views** are Twirl templates (`app/views/*.scala.html`).
 
@@ -371,6 +383,8 @@ inside a live process is not caught at boot; the Health panel reads it as `aband
 
 The same page's Fleet table asks every city's public `/health` (#4548), which reports the build's git SHA from
 `BuildInfo` and whether the database answers and loads PostGIS, so a release can be watched landing city by city.
+Its sibling `/health/memory` (#6022) reports the instance's own memory split: RAM, swap, heap, the non-heap pools,
+and the remainder Java can't name. The app reports it itself because nothing else can read it without root.
 
 The two derived tables, `intersection` and `sidewalk_presence`, share one pattern: the derivation is raw SQL held once
 in the DAO (`IntersectionTable.derivationSql`, `SidewalkPresenceTable.derivationSql`), the evolution that created the
@@ -480,7 +494,8 @@ CSV. While that cache is cold after a deploy the page answers 503 with a `Retry-
 report and the Spotlight can't disagree about them. The page ranks explored street segments, roughly blocks: the unit
 AccessScore scores and the map colors, so a section never holds parts its number doesn't describe. Each is named by the
 streets at its ends ("between X and Y") and shown beside its whole road's score. Every ranked segment is in the list and
-on the map; the lowest `NeighborhoodReport.DetailSize` (20) get a section, and the fixes take at most one per road.
+on the map; the lowest `NeighborhoodReport.DetailSize` (10) lead the list, the rest folded, and get a section, and the
+fixes take at most one per road.
 Important places (#5311) within `ReportPlace.NearMeters` of a segment, by the place's nearest street, are named beside
 it, drawn on its maps and on its fix; they change no number, which is #5315's question. Every live map carries its own
 "Places" switch in a corner (`ReportPlacesToggle`, #5900) rather than one sidebar switch, since a map of the whole
@@ -527,6 +542,61 @@ row already carries (the same arithmetic as the tool's client-side reweighting, 
 card costs and the street order all follow. The page never shows numbers from two weightings at once. Custom weights
 must not pass for AccessScore's own, so a stamp stays in the header and in print, and every score links to the tool
 under the same weights.
+
+### City reports page (`/reports`)
+
+The city's neighborhood reports in one page (#6041), reached from the Tools menu's Reports item on every device, with
+a link back from each report. One row per region in `CityReport` (`models/report/CityReport.scala`, pure code): the
+neighborhood report's own score (`NeighborhoodScore.from`, so the row and the report it opens can't disagree), scored
+only past AccessScore's completion floor (`AccessScoreSpotlight.MinRegionCompletion`); what lowers it, as each scored
+label type's mean signed contribution (`ReportService.contributions`, the report's own), drawn as bars on one scale
+for the whole city; and how much to trust it: explored share, reviewed share, latest observation, median imagery year,
+labelers and observations per explored distance. The bars show only the types that lower a score, per explored street,
+not the score itself: curb ramps, crosswalks and signals raise it and aren't drawn, and slope, which isn't a label type,
+lowers some scores without being in them, so the legend says a longer bar doesn't mean a lower score. The scale comes
+from the scored rows (`CityReport.barScale`); below the floor the bars are drawn as provisional, from the part explored
+so far, shrunk to fit when they pass it, so one barely explored neighborhood can't shrink every scored bar.
+
+`ReportService.cityReport` reads the same `getFullCityScores` cache as the reports. The quality columns come from one
+streamed pass over the city's raw labels (`ApiService.getRawLabels`), folded per region into `CoverageTally`, the
+same fold `Coverage.from` uses for a single report, and cached stale-while-revalidate (`ReportService.QualityCacheKey`,
+fresh an hour, kept twelve). The tally carries the time its pass finished (`CityTallies.countedAt`) and the sidebar
+states it, since it can be hours older than the page. Neither pass blocks the page for long: while scores or the tally
+are cold, it renders its rows without them and says what it is waiting for, rather than answering 503 as a report
+does. A failed tally leaves the quality columns "still counting"; `SwrCache` logs the failure once per attempt.
+
+The header, table and the first neighborhood's profile are server-rendered; `frontend/js/report/` adds the rest. One
+`CityReportState` holds the selection, hover, lens, filter and sort, and the map (`CityReportMap`, MapLibre over the
+city's PMTiles with the `/regions` polygons, so no billable Google or Mapbox call), the table (`CityReportTable`) and
+the profile panel each draw from it. Hovering a shape previews that neighborhood in the panel (a dashed border marks
+it, and leaving the map brings the selection back); a click selects it. Only the map previews, so moving down the
+table doesn't redraw the panel. The panel never scrolls inside: `pages/reports.js` draws every profile once, hidden,
+and holds the panel at the tallest one's height, so a preview never resizes it, and the map stretches to match. On a
+desktop screen at least 800px tall, the map and panel stay pinned while the table scrolls under them, so a pick far
+down a long table is seen, unless that height would take more than 55% of the window. The table is the keyboard and
+screen-reader path to the neighborhoods: each row's name is a button that selects it (a click anywhere else in the row
+does too), and an "Open report" pill under it opens its report; on a phone its rows become labeled cards, and its
+header row stays as a row of visible sort buttons. What a column, bar or fact means is a short hover on it (the shared
+`psTooltip`), not prose on the page. A row's "what lowers the score" sentence is its bar's hover, kept in the cell for a
+screen reader and shown under the bar on a phone. The panel answers "compared with what?": each of its bars carries a
+tick at the median of the city's scored neighborhoods for that type (`CityReport.typeMedians`, a neighborhood without
+the type counting as 0) whose hover says how this one compares, a type common in the city but absent here is drawn at
+zero, and the score sits beside the city's median score, which the sidebar's score ramp also marks. The sidebar's
+score and explored ramps tick the neighborhood under the pointer (map or table), or else the selected one, and label
+each tick where it stands: the neighborhood above the ramp, the median below it. Grade is a cause beside the label
+types (`CityReport.GradeKey`, colored `--color-grade-term`): its bar is the mean slope term per explored street, on
+the types' scale since it sits in the same pre-sigmoid sum. A hill lowers a score but usually can't be fixed, so both
+reports carry an "Include grade" checkbox (where the city has a sampled grade) that reopens the page with `gs=w:0`
+(`AccessScoreWeights.NoGrade`), rescoring the published numbers as the neighborhood report's weights already do; a
+page without grade says so in a notice, and its links to and from the reports keep it. The city page honors only
+that one weight, and points to the AccessScore tool for the rest. The page sits in the same left-sidebar shell as a
+neighborhood report (`components/tool-sidebar.css`): the sidebar's head leads with the city (the page's `<h1>`,
+`toolHeader`'s `place`) beside the Reports mark, "City Report" as its caption (its `name`), and its body holds the
+lens, filter and scoring controls and the map's legend, folding behind the strip's button on a phone. A
+neighborhood report's head leads with the neighborhood, echoing its page's `<h1>`, and links back up. Beside the
+sidebar, laptop widths (≤1400px) hide the imagery, labelers and density columns, which stay in the panel.
+Every sentence, date and distance in a row is written by the server (`CityReportFormat`)
+and travels to the client in the page's `#reports-data` JSON, so the panel only lays it out.
 
 ### Public label-share surface (`/label/:id`)
 
@@ -920,6 +990,8 @@ Supported languages: en, es, de, nl, zh-TW, pt-BR, fr, plus regional English var
 - `conf/application.conf` is the base; environment overlays are `application.local.conf`, `application.staging.conf`,
   `application.test.conf`. Local dev runs with `application.local.conf`.
 - Per-city settings live in `conf/cityparams.conf`, selected via the `SIDEWALK_CITY_ID` env var.
+- Every city's app shares one Postgres connection limit, so cities set to `true` under `city-params.low-traffic`
+  start with the smaller pool in `db-pool.low-traffic` (`modules.CityDbPool`).
 - Secrets/keys (Mapbox, Google Maps, Gemini, Mapillary, Infra3d, Silhouette signer/crypter, DB credentials) come
   from environment variables; local values live in a `docker-compose.override.yml`.
 

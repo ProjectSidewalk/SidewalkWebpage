@@ -5,13 +5,12 @@
     "labels_one": "{{count}} label",
     "labels_other": "{{count}} labels",
     "more_one": "Nog {{count}} tonen",
-    "more_other": "Nog {{count}} tonen"
+    "more_other": "Nog {{count}} tonen",
+    "none": "De foto's van dit straatdeel kunnen nu niet worden getoond."
   },
   "map": {
-    "location": "{{type}}: foto tonen",
-    "gesture-windows": "Gebruik Ctrl + scrollen om op de kaart te zoomen",
-    "gesture-mac": "Gebruik ⌘ + scrollen om op de kaart te zoomen",
     "gesture-touch": "Gebruik twee vingers om de kaart te verplaatsen",
+    "location": "{{type}}: foto tonen",
     "aligned": "Uitgelijnde labels",
     "aligned-note": "Elk label aan zijn kant van de straat, ongeveer op zijn plek langs de straat: niet de exacte plek."
   },
@@ -26,5 +25,19 @@
     "unavailable": "De kaart van dit label kon niet worden geladen.",
     "loading": "Laden…",
     "rejected": "Alle labels hier zijn als onjuist gemarkeerd nadat de scores van dit rapport voor het laatst zijn berekend, dus er is geen kaart om te tonen."
+  },
+  "city": {
+    "explored": "Bekeken",
+    "reviewed": "Beoordeeld",
+    "latest": "Laatste waarneming",
+    "imagery": "Beelden uit",
+    "labelers": "Labelaars",
+    "observations": "Waarnemingen",
+    "streets": "Straten",
+    "open-report": "Rapport openen",
+    "help-explore": "Help verkennen",
+    "not-scored": "Nog geen score",
+    "counting": "Wordt nog geteld",
+    "no-data": "Geen gegevens"
   }
 }

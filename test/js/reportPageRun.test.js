@@ -181,6 +181,28 @@ describe('ReportPage', () => {
     expect(row.classList.contains('is-highlighted')).toBe(false);
   });
 
+  test('a click anywhere on a list row follows its name; its other links and a text selection keep their own', () => {
+    document.querySelector('.report-rank__row').innerHTML = `
+      <span class="report-rank__position">1</span>
+      <span><a class="report-rank__name" href="#street-100">A</a><span class="report-place" title="School"></span></span>
+      <a class="report-rank__score" href="#tool">1.5</a>`;
+    new ReportPage(data(), deps).start();
+    const name = /** @type {HTMLElement} */ (document.querySelector('.report-rank__name'));
+    const follow = vi.spyOn(name, 'click');
+
+    /** @type {HTMLElement} */ (document.querySelector('.report-rank__position')).click();
+    /** @type {HTMLElement} */ (document.querySelector('.report-place')).click();
+    expect(follow).toHaveBeenCalledTimes(2);
+
+    /** @type {HTMLElement} */ (document.querySelector('.report-rank__score')).click();
+    expect(follow).toHaveBeenCalledTimes(2);
+
+    const selection = vi.spyOn(window, 'getSelection').mockReturnValue(/** @type {any} */ ({ toString: () => 'A' }));
+    /** @type {HTMLElement} */ (document.querySelector('.report-rank__position')).click();
+    expect(follow).toHaveBeenCalledTimes(2);
+    selection.mockRestore();
+  });
+
   test('clicking a segment on the region map shows its row, opening the fold it may be in; an unlisted one does nothing', () => {
     document.getElementById('report-region-map').insertAdjacentHTML('beforebegin',
       '<details><ol><li class="report-rank__row" data-street="300"><a href="/accessScore">Far</a></li></ol></details>');
@@ -268,8 +290,9 @@ describe('ReportPage', () => {
       type_weights: { Obstacle: { base_weight: -1 } },
     };
     let fetchJson;
-    const weighted = (types, custom = false) => ({
-      ...data(), weights: { types, grade: 1, custom }, contributions: { Obstacle: -0.4 },
+    const weighted = (types, custom = false, flags = {}) => ({
+      ...data(), weights: { types, grade: 1, custom, gradeOnly: false, hasGrade: false, ...flags },
+      contributions: { Obstacle: -0.4 },
     });
 
     beforeEach(() => {
@@ -349,6 +372,81 @@ describe('ReportPage', () => {
       expect(url.searchParams.has('w')).toBe(false);
       expect(url.searchParams.has('gs')).toBe(false);
       expect(document.getElementById('acs-weight-Obstacle').value).toBe('1');
+    });
+
+    describe('"Include grade"', () => {
+      const graded = {
+        ...CONFIG, grade: { sources: ['usgs'] },
+        grade_scoring: { defaults: { weight: 1 }, weight_range: { min: 0, max: 3 } },
+      };
+      /** @param {boolean} checked - Whether the page was scored with grade. @returns {HTMLInputElement} */
+      const addToggle = (checked) => {
+        document.body.insertAdjacentHTML('beforeend', `<section id="report-grade-control" hidden>
+          <input type="checkbox" id="report-grade-toggle"${checked ? ' checked' : ''}></section>`);
+        return /** @type {HTMLInputElement} */ (document.getElementById('report-grade-toggle'));
+      };
+      const flip = (toggle) => {
+        toggle.checked = !toggle.checked;
+        toggle.dispatchEvent(new Event('change'));
+      };
+      const gradeSlider = () => /** @type {HTMLInputElement} */ (document.getElementById('acs-weight-grade'));
+
+      beforeEach(() => {
+        fetchJson.mockImplementation(async (url) => (url.startsWith('/v3/api/accessScoreConfig') ? graded : {}));
+      });
+
+      test('off reopens the report with grade left out, leaving the panel as this page was scored', async () => {
+        const toggle = addToggle(true);
+        window.history.replaceState(null, '', '/report/neighborhood/10');
+        new ReportPage(weighted({ Obstacle: 1 }, false, { hasGrade: true }), deps).start();
+        await flush();
+        expect(document.getElementById('report-grade-control').hidden).toBe(false);
+        flip(toggle);
+        expect(deps.log).toHaveBeenCalledWith('Report_Grade_Off');
+        expect(new URL(deps.navigate.mock.calls[0][0]).searchParams.get('gs')).toBe('w:0');
+        // Back may bring this page back from the cache: its sliders must still say what it was scored with.
+        expect(gradeSlider().value).toBe('1');
+      });
+
+      test('on, from a page without grade, reopens it on the engine\'s own weights', async () => {
+        const toggle = addToggle(false);
+        window.history.replaceState(null, '', '/report/neighborhood/10?gs=w:0');
+        const page = { ...weighted({ Obstacle: 1 }, true, { gradeOnly: true, hasGrade: true }) };
+        page.weights = { ...page.weights, grade: 0 };
+        new ReportPage(page, deps).start();
+        await flush();
+        // Grade alone left out has its own switch and stamp, so the sliders stay folded.
+        expect(document.getElementById('acs-weights').hidden).toBe(true);
+        flip(toggle);
+        expect(deps.log).toHaveBeenCalledWith('Report_Grade_On');
+        const on = new URL(deps.navigate.mock.calls[0][0]);
+        expect(on.searchParams.has('gs')).toBe(false);
+        expect(on.searchParams.has('w')).toBe(false);
+      });
+
+      test('goes back to what the page was scored with on every pageshow', async () => {
+        const toggle = addToggle(true);
+        new ReportPage(weighted({ Obstacle: 1 }, false, { hasGrade: true }), deps).start();
+        await flush();
+        toggle.checked = false;
+        window.dispatchEvent(new Event('pageshow'));
+        expect(toggle.checked).toBe(true);
+      });
+
+      test('stays hidden where grade lowers none of the neighborhood\'s scores, though the city has a grade', async () => {
+        addToggle(true);
+        new ReportPage(weighted({ Obstacle: 1 }), deps).start();
+        await flush();
+        expect(document.getElementById('report-grade-control').hidden).toBe(true);
+      });
+    });
+
+    test('"Include grade" stays hidden in a city with no sampled grade', async () => {
+      document.body.insertAdjacentHTML('beforeend', `
+        <section id="report-grade-control" hidden><input type="checkbox" id="report-grade-toggle" checked></section>`);
+      new ReportPage(weighted({ Obstacle: 1 }), deps).start();
+      await flush();
+      expect(document.getElementById('report-grade-control').hidden).toBe(true);
     });
 
     test('the reopened report scrolls back to where the reader was', () => {

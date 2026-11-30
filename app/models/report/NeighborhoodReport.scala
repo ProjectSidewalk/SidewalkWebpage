@@ -41,6 +41,9 @@ case class ReportLabel(
 ) {
   def humanVotes: Int = humanAgree + humanDisagree + humanUnsure
 
+  /** At least one person voted on it, whichever way: what the report counts as reviewed. */
+  def reviewed: Boolean = humanVotes > 0
+
   /** More human reviewers agreed than disagreed: what the report calls confirmed. */
   def confirmed: Boolean = humanAgree > humanDisagree
 
@@ -155,6 +158,22 @@ case class ReportItem(locations: Seq[ReportLocation], costPoints: Double) {
 }
 
 /**
+ * What one label type costs a stretch, all of its locations together. Items are priced one at a time, and a score is
+ * not a sum, so their costs can't be added up into a type's; this is the score rebuilt without the whole type.
+ *
+ * @param locations  How many of the stretch's locations are of this type, as its count on the page says
+ * @param costPoints How far the stretch's score, on its 0-100 scale, would rise without all of them
+ */
+case class TypeCost(labelType: LabelType, locations: Int, costPoints: Double) {
+
+  /**
+   * @param score The stretch's published score, in [0, 1]
+   * @return The score with this type fixed, on the 0-100 scale, built like [[ReportFix.raisedScore]].
+   */
+  def raisedScore(score: Double): Double = ReportFormat.raised(score, costPoints)
+}
+
+/**
  * One explored street segment, roughly a block: the unit AccessScore scores and the map colors, so a section shows
  * exactly what its number describes. Built through the same roll-up as a run of edges, so pricing is shared. An
  * unexplored edge's published score comes from the crossings at its ends alone, which says nothing of the block.
@@ -172,6 +191,8 @@ case class ReportItem(locations: Seq[ReportLocation], costPoints: Double) {
  * @param rebuiltScore       `score` rebuilt from the report's own evidence, which every item's cost is measured from.
  *                           It equals `score` unless the evidence is missing a cluster the engine scored
  * @param crossStreets       The other streets met at its ends, up to two, which tell a reader which block it is
+ * @param costliestType      The label type whose locations, together, cost the score the most, when any costs it
+ *                           enough to show on the page
  */
 case class ReportStretch(
     osmWayId: Long,
@@ -189,7 +210,8 @@ case class ReportStretch(
     locations: Seq[ReportLocation],
     items: Seq[ReportItem],
     rebuiltScore: Double,
-    crossStreets: Seq[String] = Nil
+    crossStreets: Seq[String] = Nil,
+    costliestType: Option[TypeCost] = None
 ) {
 
   /** @return Whether the rebuilt score has drifted from the published one by more than float noise. */
@@ -203,6 +225,9 @@ object ReportStretch {
 
   // Under half a point rounds to nothing on the page, so it isn't worth a sentence saying slope mattered.
   private val MinSlopePoints: Double = 0.5
+
+  // A type costing less than the tenth of a point the page prints would read as raising a score to itself.
+  private val MinStatedPoints: Double = 0.1
 
   /** @return An edge's scored end intersections, as the engine averaged them. */
   private def scoredEnds(edge: StreetAccessScoreForApi): Seq[(Int, Double)] =
@@ -226,7 +251,7 @@ object ReportStretch {
       val locations = edges
         .flatMap(e => evidence.block(e.streetEdgeId) ++ scoredEnds(e).flatMap { case (id, _) => evidence.crossing(id) })
         .distinctBy(_.clusterId)
-      val (baseline, items) = costlyItems(edges, locations, evidence, weights)
+      val (baseline, items, costliestType) = costlyItems(edges, locations, evidence, weights)
       ReportStretch(
         osmWayId = edges.head.osmWayId,
         name = wayEdges.flatMap(_.streetName).headOption,
@@ -247,7 +272,8 @@ object ReportStretch {
         auditCount = edges.map(_.auditCount).sum,
         locations = locations,
         items = items,
-        rebuiltScore = baseline
+        rebuiltScore = baseline,
+        costliestType = costliestType
       )
     }
   }
@@ -270,14 +296,16 @@ object ReportStretch {
    * Prices every item by rebuilding the stretch's score without it. A crossing's location is priced across every edge
    * meeting there, which is why the rebuild is of the stretch and not of the one edge the location sits on.
    *
-   * @return The score rebuilt with every item present, and the items that cost the stretch something, costliest first.
+   * @return The score rebuilt with every item present, the items that cost the stretch something, costliest first, and
+   *         the type that costs it the most, all its locations together, when that's at least the tenth of a point the
+   *         page prints.
    */
   private def costlyItems(
       edges: Seq[StreetAccessScoreForApi],
       locations: Seq[ReportLocation],
       evidence: ReportEvidence,
       weights: Map[String, Double]
-  ): (Double, Seq[ReportItem]) = {
+  ): (Double, Seq[ReportItem], Option[TypeCost]) = {
     def scoreWithout(removed: Set[Int]): Double = {
       def inputs(ls: Seq[ReportLocation]) = ls.filterNot(l => removed(l.clusterId)).map(_.scoreInput)
       val rebuilt                         = edges.map { e =>
@@ -295,10 +323,21 @@ object ReportStretch {
     }
 
     val baseline = scoreWithout(Set.empty)
-    baseline -> groupIntoItems(locations)
+    val items    = groupIntoItems(locations)
       .map(ls => ReportItem(ls, (scoreWithout(ls.map(_.clusterId).toSet) - baseline) * 100))
       .filter(_.costPoints > 0)
       .sortBy(i => (-i.costPoints, i.locations.head.clusterId))
+    // Only a type with a costly item can cost anything; the costliest item's type wins a tie.
+    val costliestType = items
+      .map(_.labelType)
+      .distinct
+      .map { t =>
+        val ofType = locations.filter(_.labelType == t)
+        TypeCost(t, ofType.size, (scoreWithout(ofType.map(_.clusterId).toSet) - baseline) * 100)
+      }
+      .maxByOption(_.costPoints)
+      .filter(_.costPoints >= MinStatedPoints)
+    (baseline, items, costliestType)
   }
 
   /** @return The locations grouped into what the score treats as one thing; see [[ReportItem]]. */
@@ -674,9 +713,8 @@ object Coverage {
       auditedMeters: Double,
       today: LocalDate
   ): Coverage = {
-    val years     = counted.flatMap(_.imageryYear).sorted
-    val dates     = counted.map(_.timeCreated.toLocalDate)
-    val cutoff    = today.getYear - OldImageryYears
+    // The figures the city reports page states too come from the same tally it folds, so the two can't disagree.
+    val tally     = counted.foldLeft(CoverageTally.empty)(_.add(_))
     val clustered = locations.flatMap(_.labelIds).toSet
     Coverage(
       totalMeters = totalMeters,
@@ -686,15 +724,83 @@ object Coverage {
       unclusteredIds = counted
         .filter(l => AccessScoreCalculator.scoredTypeNames(l.labelType.name) && !clustered(l.labelId))
         .map(_.labelId),
-      labelers = counted.map(_.userId).distinct.size,
-      firstObservation = dates.minOption,
-      lastObservation = dates.maxOption,
-      reviewedIds = counted.filter(_.humanVotes > 0).map(_.labelId),
+      labelers = tally.labelers.size,
+      firstObservation = tally.firstObservation,
+      lastObservation = tally.lastObservation,
+      reviewedIds = counted.filter(_.reviewed).map(_.labelId),
       confirmedIds = counted.filter(_.confirmed).map(_.labelId),
-      medianImageryYear = Option.when(years.nonEmpty)(years(years.size / 2)),
-      oldImageryPercent = Option.when(years.nonEmpty)(math.round(100.0 * years.count(_ < cutoff) / years.size).toInt)
+      medianImageryYear = tally.medianImageryYear,
+      oldImageryPercent = tally.oldImageryPercent(today)
     )
   }
+}
+
+/**
+ * A region's coverage figures as a running tally (#6041), so they can be folded label by label from a stream the size of
+ * a whole city without holding its labels. [[Coverage.from]] folds the same tally over a list, which is what makes a
+ * figure on the city reports page the one its neighborhood report states.
+ *
+ * @param observations     Counted labels folded in
+ * @param reviewed         How many of them at least one person voted on
+ * @param labelers         The distinct people behind them
+ * @param firstObservation The date of the earliest
+ * @param lastObservation  The date of the latest
+ * @param imageryYears     How many have imagery from each year, among those whose capture date names one
+ */
+case class CoverageTally(
+    observations: Int,
+    reviewed: Int,
+    labelers: Set[String],
+    firstObservation: Option[LocalDate],
+    lastObservation: Option[LocalDate],
+    imageryYears: Map[Int, Int]
+) {
+
+  /** @return The tally with one more counted label in it. */
+  def add(label: ReportLabel): CoverageTally = {
+    val day = label.timeCreated.toLocalDate
+    CoverageTally(
+      observations = observations + 1,
+      reviewed = reviewed + (if (label.reviewed) 1 else 0),
+      labelers = labelers + label.userId,
+      firstObservation = Some(firstObservation.fold(day)(d => if (day.isBefore(d)) day else d)),
+      lastObservation = Some(lastObservation.fold(day)(d => if (day.isAfter(d)) day else d)),
+      imageryYears =
+        label.imageryYear.fold(imageryYears)(y => imageryYears.updated(y, imageryYears.getOrElse(y, 0) + 1))
+    )
+  }
+
+  private def datedCount: Int = imageryYears.values.sum
+
+  /**
+   * The upper median capture year: the one at index `n / 2` of the years sorted, one per label, so an even count takes
+   * the later of its middle two, as the report always has.
+   *
+   * @return The year, or None when no label has a usable date.
+   */
+  def medianImageryYear: Option[Int] = {
+    val target = datedCount / 2
+    imageryYears.toSeq.sorted
+      .scanLeft((0, Option.empty[Int])) { case ((seen, _), (year, count)) => (seen + count, Some(year)) }
+      .collectFirst { case (seen, year) if seen > target => year }
+      .flatten
+  }
+
+  /**
+   * @param today The date imagery age is measured from
+   * @return The share of dated labels on imagery over [[Coverage.OldImageryYears]] years old, whole percent; None when
+   *         no label has a usable date.
+   */
+  def oldImageryPercent(today: LocalDate): Option[Int] = {
+    val cutoff = today.getYear - Coverage.OldImageryYears
+    Option.when(datedCount > 0) {
+      math.round(100.0 * imageryYears.collect { case (y, n) if y < cutoff => n }.sum / datedCount).toInt
+    }
+  }
+}
+
+object CoverageTally {
+  val empty: CoverageTally = CoverageTally(0, 0, Set.empty, None, None, Map.empty)
 }
 
 /**
@@ -831,10 +937,7 @@ case class ReportFix(street: ReportStreet, item: ReportItem, label: ReportLabel)
    *
    * @return The raised score, never over 100.
    */
-  def raisedScore: Double = {
-    def tenth(value: Double) = math.round(value * 10) / 10.0
-    math.min(100.0, tenth(street.worst.score * 100) + tenth(item.costPoints))
-  }
+  def raisedScore: Double = ReportFormat.raised(street.worst.score, item.costPoints)
 
   /**
    * Why this one is worth fixing: the strongest fact the data holds, in order. No way around first, since that is a
@@ -891,6 +994,9 @@ case class ReportMapEdge(
  * @param worst             Every location rated at the worst end of its type's scale, for the worst-problems map
  * @param stories           Community members' stories on labels here (#4054), newest first, up to
  *                          `ReportService.StoriesListSize`; they change no number
+ * @param hasGrade          Whether grade lowers any of its streets' published scores, read before any rescoring
+ *                          (grade's term is 0 once left out), so the "Include grade" switch shows only where it changes
+ *                          something, as on the city page
  */
 case class NeighborhoodReport(
     regionId: Int,
@@ -910,8 +1016,12 @@ case class NeighborhoodReport(
     contributions: Map[String, Double] = Map.empty,
     places: Seq[ReportPlace] = Nil,
     worst: Seq[WorstProblem] = Nil,
-    stories: Seq[StoryForListing] = Nil
+    stories: Seq[StoryForListing] = Nil,
+    hasGrade: Boolean = false
 ) {
+
+  /** Whether the only change from the engine's weights is grade left out, which has its own switch and stamp. */
+  def gradeOnly: Boolean = weights == service.AccessScoreWeights.NoGrade
 
   /**
    * @param labelId      A label in the region
@@ -945,10 +1055,10 @@ case class NeighborhoodReport(
 object NeighborhoodReport {
 
   /**
-   * How many of the lowest segments get a section, with a map and photos. Every ranked segment is still in the list and
-   * on the map; only the detail stops here, so a neighborhood of hundreds of blocks stays one readable page.
+   * How many of the lowest segments get a section, with a map and photos, and show in the list at the top before the
+   * rest fold away. Every ranked segment is still in the list and on the map; ten is what a reader takes in at a glance.
    */
-  val DetailSize: Int = 20
+  val DetailSize: Int = 10
 }
 
 /**
@@ -1035,10 +1145,34 @@ object ReportPlace {
 object ReportFormat {
 
   /**
+   * Joins a phrase's last two words with a no-break space, so a narrow cell that wraps it never leaves one word alone
+   * on the last line. A phrase without spaces (Chinese, say) is returned as it is.
+   *
+   * @example `noWidow("Not scored yet")` is "Not scored\u00a0yet", which wraps as "Not / scored yet".
+   */
+  def noWidow(phrase: String): String = {
+    val last = phrase.lastIndexOf(' ')
+    if (last <= 0) phrase else phrase.substring(0, last) + "\u00a0" + phrase.substring(last + 1)
+  }
+
+  /**
    * @param score A score in [0, 1]
    * @return It on the 0-100 scale, to the one decimal the AccessScore Spotlight prints, in the reader's locale.
    */
   def score(score: Double)(using messages: Messages): String = oneDecimal(score * 100)
+
+  /**
+   * A score raised by a cost, built from the two figures as the page prints them (each to one decimal), so a sentence's
+   * "from" and "to" always differ by the points it states.
+   *
+   * @param score      A score in [0, 1]
+   * @param costPoints How many points, on the 0-100 scale, the fix would add
+   * @return The raised score on the 0-100 scale, never over 100.
+   */
+  def raised(score: Double, costPoints: Double): Double = {
+    def tenth(value: Double) = math.round(value * 10) / 10.0
+    math.min(100.0, tenth(score * 100) + tenth(costPoints))
+  }
 
   def oneDecimal(value: Double)(using messages: Messages): String = {
     val format = java.text.NumberFormat.getNumberInstance(messages.lang.toLocale)
@@ -1115,17 +1249,26 @@ object ReportLinks {
    * The link parameters for a reader's weights, in the AccessScore tool's format, so a score followed to the tool lands
    * on the number the report printed.
    *
-   * @return `&w=…&gs=…`, or nothing for the engine's own weights.
+   * @return `&w=…&gs=…`, each only where it differs from the engine's, as the tool writes them; nothing for the
+   *         engine's own weights.
    */
-  def weightParams(weights: AccessScoreWeights): String =
-    if (weights.isDefault) ""
-    else {
-      def number(v: Double) =
-        BigDecimal(v).setScale(2, BigDecimal.RoundingMode.HALF_UP).bigDecimal.stripTrailingZeros.toPlainString
-      val types =
-        AccessScoreCalculator.orderedScoredTypes.map(t => s"$t:${number(weights.magnitudes(t))}").mkString(",")
-      s"&w=$types" + Option(weights.slopeParam).filter(_.nonEmpty).fold("")(gs => s"&gs=$gs")
+  def weightParams(weights: AccessScoreWeights): String = {
+    def number(v: Double) =
+      BigDecimal(v).setScale(2, BigDecimal.RoundingMode.HALF_UP).bigDecimal.stripTrailingZeros.toPlainString
+    val types = Option.when(weights.magnitudes != AccessScoreWeights.Default.magnitudes) {
+      AccessScoreCalculator.orderedScoredTypes.map(t => s"$t:${number(weights.magnitudes(t))}").mkString(",")
     }
+    types.fold("")(w => s"&w=$w") + Option(weights.slopeParam).filter(_.nonEmpty).fold("")(gs => s"&gs=$gs")
+  }
+
+  /** @return The city reports page, with grade left out where the reader left it out. */
+  def city(weights: AccessScoreWeights = AccessScoreWeights.Default): String =
+    if (weights.countsGrade) "/reports"
+    else "/reports" + weightParams(AccessScoreWeights.NoGrade).replaceFirst("&", "?")
+
+  /** @return The AccessScore tool on the whole city, under these weights. */
+  def accessScoreCity(weights: AccessScoreWeights = AccessScoreWeights.Default): String =
+    "/accessScore" + weightParams(weights).replaceFirst("&", "?")
 
   def report(slug: String, weights: AccessScoreWeights = AccessScoreWeights.Default): String =
     s"/report/neighborhood/${java.net.URLEncoder.encode(slug, "UTF-8")}" + weightParams(weights).replaceFirst("&", "?")
@@ -1199,9 +1342,11 @@ object ReportClientData {
       "cityId"   -> cityId,
       "basemap"  -> basemap,
       "weights"  -> Json.obj(
-        "types"  -> report.weights.magnitudes,
-        "grade"  -> report.weights.slopeWeight,
-        "custom" -> !report.weights.isDefault
+        "types"     -> report.weights.magnitudes,
+        "grade"     -> report.weights.slopeWeight,
+        "custom"    -> !report.weights.isDefault,
+        "gradeOnly" -> report.gradeOnly,
+        "hasGrade"  -> report.hasGrade
       ),
       "contributions" -> report.contributions,
       "places"        -> report.places.map { p =>

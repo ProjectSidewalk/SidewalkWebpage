@@ -31,3 +31,42 @@
   /* A translated name can be one long word; it wraps rather than widening the column. */
   overflow-wrap: anywhere;
 }
+
+/* ---- About a place (Reports): the place leads, the report's kind is its caption. ---- */
+
+.ps-tool-header--place {
+  align-items: flex-start;
+}
+
+.ps-tool-header__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* The primary font, not the lockup's: a place name can hold digits, which Raleway doesn't render. */
+.ps-tool-header__place {
+  margin: 0;
+  font: var(--text-title-bold);
+  color: var(--color-asphalt-500);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.ps-tool-header__kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+  margin: 0;
+  font: var(--text-small-regular);
+  color: var(--color-neutral-800);
+}
+
+/* In a caption it takes the caption's face, not the lockup's. */
+.ps-tool-header__kind .ps-tool-header__name {
+  font: inherit;
+  letter-spacing: normal;
+  color: inherit;
+}
