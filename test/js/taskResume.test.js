@@ -66,14 +66,9 @@ describe('Task resumed from an earlier session', () => {
     current_lat: stopped[1],
   });
 
-  /** What TaskContainer.fetchTasks passes for an open task: the saved position, or nothing for a fresh street. */
-  const resumeAt = (props) => (props.audit_task_id && !props.completed
-    ? { lat: props.current_lat, lng: props.current_lng }
-    : undefined);
-
   let Task;
 
-  const makeTask = (geojson) => new Task(geojson, {}, false, resumeAt(geojson.properties));
+  const makeTask = (geojson) => new Task(geojson, {}, false);
 
   beforeEach(async () => {
     ({ Task } = await loadModules('frontend/js/explore/task/Task.js'));
@@ -87,6 +82,22 @@ describe('Task resumed from an earlier session', () => {
     expect(task.getStartCoordinate()).toEqual({ lat: street[1][1], lng: street[1][0] });
     expect(task.getFurthestPointReached().geometry.coordinates).toEqual(stopped);
     expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(WALKED_M, 1);
+  });
+
+  it('keeps its place when the saved position is too far off the street to advance it (#6056)', () => {
+    // 30 m aside is over the 25 m limit for moving the furthest point, so the update a page load makes is refused.
+    const along = pointAlong(street[0], street[1], 120);
+    const [lng, lat] = turf.destination(turf.point(along), 0.03, 0).geometry.coordinates;
+    const open = { audit_task_id: 9385, completed: false, current_lng: lng, current_lat: lat };
+    const task = makeTask(feature(street, open));
+
+    task.updateTheFurthestPointReached({ lat, lng });
+
+    expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(120, 0);
+    // The street runs east and the labeler stands north of it, so onward is south-east; back to the start is west.
+    const heading = task.headingAlongRoute({ lat, lng });
+    expect(heading).toBeGreaterThan(90);
+    expect(heading).toBeLessThan(180);
   });
 
   it('treats a finished street and an untouched one as nothing to resume', () => {

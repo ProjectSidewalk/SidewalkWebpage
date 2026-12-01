@@ -91,20 +91,18 @@ export class Task {
    * @param {GeoJSON.Feature<GeoJSON.LineString>} geojson
    * @param {StreetCoverage} streetCoverage - The credit rule, for recordVisit and isCoveredEnough.
    * @param {boolean} tutorialTask
-   * @param {{lat: number, lng: number}} [currentLatLng] - The user's current lat/lng to use if resuming.
    */
-  constructor(geojson, streetCoverage, tutorialTask, currentLatLng) {
+  constructor(geojson, streetCoverage, tutorialTask) {
     this.#streetCoverage = streetCoverage;
     this.#properties.tutorialTask = tutorialTask;
-    this.initialize(geojson, currentLatLng);
+    this.initialize(geojson);
   }
 
   /**
    * This method takes a task parameters and set up the current task.
    * @param {GeoJSON.Feature<GeoJSON.LineString>} geojson - The GeoJSON representation of the street
-   * @param {{lat: number, lng: number}} [currentLatLng] - The user's current lat/lng to use if resuming
    */
-  initialize(geojson, currentLatLng) {
+  initialize(geojson) {
     this.#geojson = geojson;
     const currMissionId = this.#geojson.properties.current_mission_id;
     // Where the current mission began on this street, as ExploreFormats.pointWrites serializes it: {lat, lng}.
@@ -145,24 +143,22 @@ export class Task {
     }
     // Clipped to turf's length: the server's can run a few decimeters longer, which the minimap slicing can't take.
     const lengthM = this.lineDistance({ units: 'meters' });
+    // Only an open row's current_lat/lng is where the labeler stopped; a fresh street's is just its start (#5370).
+    const { current_lat: lat, current_lng: lng } = this.#geojson.properties;
+    const stoppedAt = this.#status.resumed ? { lat, lng } : null;
     if (Array.isArray(this.#geojson.properties.covered_ranges)) {
       this.#coveredRanges = Task.mergeRanges(this.#geojson.properties.covered_ranges, lengthM);
-    } else if (this.#status.resumed) {
+    } else if (stoppedAt) {
       // An open row from before coverage was tracked (#5669): the walk from the start to where they stopped is
       // credited, or the rest alone would fail the rule and file the street as imagery-less.
-      const { current_lat: lat, current_lng: lng } = this.#geojson.properties;
-      const walkedM = this.getDistanceFromStart({ lat, lng }, { units: 'meters' });
+      const walkedM = this.getDistanceFromStart(stoppedAt, { units: 'meters' });
       /** @type {[number, number]} */
       const walked = this.#properties.startPointReversed ? [lengthM - walkedM, lengthM] : [0, walkedM];
       this.#coveredRanges = Task.mergeRanges([walked], lengthM);
     }
     // After the direction, never before it: reversing re-seeds the furthest point from the new first coordinate, so a
     // saved position applied first would be thrown away and the walked stretch measured from the wrong end.
-    if (currentLatLng) {
-      this.#furthestPoint = turf.point([currentLatLng.lng, currentLatLng.lat]);
-    } else {
-      this.#furthestPoint = turf.point(this.#geojson.geometry.coordinates[0]);
-    }
+    this.#furthestPoint = turf.point(stoppedAt ? [lng, lat] : this.#geojson.geometry.coordinates[0]);
   }
 
   reverseStreetDirection() {
