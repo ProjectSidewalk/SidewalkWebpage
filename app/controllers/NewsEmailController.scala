@@ -105,29 +105,22 @@ class NewsEmailController @Inject() (
    * Opts out the accounts behind the mail sender's suppression list, as `sync-news-suppressions.py` in
    * sidewalk-server-tools exports it. A bad row refuses the whole file, and a repeat import changes nothing.
    */
-  def importNewsEmailSuppressions =
-    cc.securityService.SecuredAction(WithAdmin(), parse.json(NewsEmailController.MaxSuppressionBytes)) {
-      implicit request =>
-        request.body.validate[Seq[NewsEmailSuppression]] match {
-          case JsError(errors) =>
-            // The first bad row and field is enough to fix the file by.
-            val (path, problems) = errors.head
-            val reason           = problems.flatMap(_.messages).mkString("; ")
-            Future.successful(BadRequest(s"Not a suppression list ($path: $reason)"))
-          case JsSuccess(suppressions, _) =>
-            userService.importNewsEmailSuppressions(suppressions).map { optedOut =>
-              cc.loggingService.insert(
-                request.identity.userId,
-                request.ipAddress,
-                s"Click_module=ImportNewsEmailSuppressions_addresses=${suppressions.size}_optedOut=$optedOut"
-              )
-              Ok(Json.obj("addresses" -> suppressions.size, "opted_out" -> optedOut))
-            }
+  def importNewsEmailSuppressions = cc.securityService.SecuredAction(WithAdmin(), parse.json) { implicit request =>
+    request.body.validate[Seq[NewsEmailSuppression]] match {
+      case JsError(errors) =>
+        // The first bad row and field is enough to fix the file by.
+        val (path, problems) = errors.head
+        val reason           = problems.flatMap(_.messages).mkString("; ")
+        Future.successful(BadRequest(s"Not a suppression list ($path: $reason)"))
+      case JsSuccess(suppressions, _) =>
+        userService.importNewsEmailSuppressions(suppressions).map { updated =>
+          cc.loggingService.insert(
+            request.identity.userId,
+            request.ipAddress,
+            s"Click_module=ImportNewsEmailSuppressions_addresses=${suppressions.size}_updated=$updated"
+          )
+          Ok(Json.obj("addresses" -> suppressions.size, "updated" -> updated))
         }
     }
-}
-
-object NewsEmailController {
-  // Play stops a JSON body at 100 KB by default, which a few thousand rows would pass.
-  val MaxSuppressionBytes: Long = 5L * 1024 * 1024
+  }
 }

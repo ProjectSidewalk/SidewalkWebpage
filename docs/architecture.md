@@ -83,7 +83,9 @@ The backend follows a consistent layering: **routes → Controller → Service �
   opted out, each with its unsubscribe link) and imports SES's suppression list afterwards, both through the scripts
   in sidewalk-server-tools (`newsletter.md` there is the runbook). The import writes `bounce` and `complaint` by
   address; a `complaint` replaces any other reason and locks the Settings box, since that address must never be
-  mailed again, and a future email-change flow should clear a `bounce`. Accounts from before the box that first
+  mailed again, and a future email-change flow should clear a `bounce`. SES lists an address until someone removes
+  it, so every import carries the old bounces again: one older than the user's latest tick of the box is skipped,
+  and that user gets mail only once the address is taken off SES's list. Accounts from before the box that first
   signed up in a consent-law country were opted out by `tools/one-off/5864-opt-out-consent-country-signups.sql`,
   stamped at their sign-up time, so ticking the Settings box is their consent. Password resets are never opt-out-able.
 - **Which rows count** — never re-type the "deleted / tutorial / excluded user / tutorial street" filters. Slick queries

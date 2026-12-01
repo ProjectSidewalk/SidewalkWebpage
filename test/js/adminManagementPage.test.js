@@ -594,15 +594,23 @@ describe('the newsletter bounce import', () => {
 
   test('asks with the number of addresses, sends the list, and says how many accounts changed', async () => {
     const { sent } = await load({ user_stats: [], teams: [] },
-      { [`POST ${URLS.newsSuppressionsUrl}`]: { addresses: 2, opted_out: 1 } });
+      { [`POST ${URLS.newsSuppressionsUrl}`]: { addresses: 2, updated: 1 } });
     await pick(JSON.stringify(SUPPRESSIONS));
     expect(ConfirmDialog.confirm.mock.calls[0][0].message).toBe(
       'Import 2 bounced or spam-reported address(es)? Their accounts stop getting project news.');
     expect(sent().at(-1)).toEqual({ method: 'POST', url: URLS.newsSuppressionsUrl, body: SUPPRESSIONS });
     expect(result().textContent).toBe(
-      'Done: 1 account(s) newly opted out, from 2 address(es). The rest had opted out already or have no account.');
+      'Done: 1 account(s) updated, from 2 address(es). The rest needed no change or have no account.');
     expect(result().classList.contains('error')).toBe(false);
     expect(importButton().disabled).toBe(false);
+  });
+
+  test('still imports when the page\'s own data failed to load', async () => {
+    const { sent } = await load({ status: 500, body: 'boom' },
+      { [`POST ${URLS.newsSuppressionsUrl}`]: { addresses: 2, updated: 1 } });
+    await pick(JSON.stringify(SUPPRESSIONS));
+    expect(sent().at(-1)).toEqual({ method: 'POST', url: URLS.newsSuppressionsUrl, body: SUPPRESSIONS });
+    expect(result().classList.contains('error')).toBe(false);
   });
 
   test('turns away a file that is not a list, without asking or sending', async () => {

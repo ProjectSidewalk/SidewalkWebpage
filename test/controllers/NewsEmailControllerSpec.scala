@@ -210,7 +210,7 @@ class NewsEmailControllerSpec extends SidewalkSpec with SignedUpAccounts with Gu
       await(authService.updateRole(admin, Role.Administrator))
       val imported = importSuppressions(sessionCookies, rows)
       status(imported) mustBe OK
-      contentAsJson(imported) mustBe Json.obj("addresses" -> 3, "opted_out" -> 2)
+      contentAsJson(imported) mustBe Json.obj("addresses" -> 3, "updated" -> 2)
       optedOut(bounced).value.source mustBe NewsEmailOptOutSource.Bounce
       optedOut(bounced).value.at.toInstant mustBe Instant.parse("2026-11-20T12:00:00Z")
       optedOut(complained).value.source mustBe NewsEmailOptOutSource.Complaint
@@ -218,7 +218,7 @@ class NewsEmailControllerSpec extends SidewalkSpec with SignedUpAccounts with Gu
       await(userService.getNewsEmailRecipients).map(_._1) must contain noneOf (bounced, complained)
 
       // The whole list is exported after every send, so the same rows come back each time.
-      contentAsJson(importSuppressions(sessionCookies, rows)) mustBe Json.obj("addresses" -> 3, "opted_out" -> 0)
+      contentAsJson(importSuppressions(sessionCookies, rows)) mustBe Json.obj("addresses" -> 3, "updated" -> 0)
     }
 
     "keep an earlier opt-out's reason over a bounce, but not over a spam report" in {
@@ -231,6 +231,31 @@ class NewsEmailControllerSpec extends SidewalkSpec with SignedUpAccounts with Gu
       reportSpam(email)
       optedOut(userId).value.source mustBe NewsEmailOptOutSource.Complaint
       await(userService.importNewsEmailSuppressions(Seq(bounce))) mustBe 0
+      optedOut(userId).value.source mustBe NewsEmailOptOutSource.Complaint
+    }
+
+    "let a tick of the news box outlast the bounce before it, but not a newer bounce or a spam report" in {
+      val (userId, email, sessionCookies) = signUpFreshUser()
+      val username                        = await(authService.findByUserId(userId)).value.username
+      def resubscribe(): Unit             = {
+        status(saveSettings(sessionCookies, username, newsEmail = true)) mustBe OK
+        optedOut(userId) mustBe None
+      }
+      val oldBounce = NewsEmailSuppression(email, NewsEmailOptOutSource.Bounce, OffsetDateTime.now().minusDays(1))
+      await(userService.importNewsEmailSuppressions(Seq(oldBounce))) mustBe 1
+      resubscribe()
+
+      // The sender lists an address until someone removes it, so every later import carries the same bounce.
+      await(userService.importNewsEmailSuppressions(Seq(oldBounce))) mustBe 0
+      optedOut(userId) mustBe None
+
+      val newBounce = oldBounce.copy(at = OffsetDateTime.now().plusDays(1))
+      await(userService.importNewsEmailSuppressions(Seq(newBounce))) mustBe 1
+      optedOut(userId).value.source mustBe NewsEmailOptOutSource.Bounce
+      resubscribe()
+
+      val oldComplaint = oldBounce.copy(reason = NewsEmailOptOutSource.Complaint)
+      await(userService.importNewsEmailSuppressions(Seq(oldComplaint))) mustBe 1
       optedOut(userId).value.source mustBe NewsEmailOptOutSource.Complaint
     }
 

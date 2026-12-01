@@ -133,7 +133,8 @@ class UserSettingsTable @Inject() (protected val dbConfigProvider: DatabaseConfi
 
   /**
    * Opts out the account behind a suppressed address, at the sender's own time (#5864). A bounce leaves an earlier
-   * opt-out alone; a spam report replaces its reason, since only that one locks the Settings box.
+   * opt-out alone, and skips anyone who ticked the news box after it happened: the sender keeps listing an old
+   * bounce, and their newer choice wins. A spam report replaces any reason, since only that one locks the Settings box.
    * @return The number of `user_settings` rows written: 0 for an address with no account, or nothing to change.
    */
   def recordNewsEmailSuppression(suppression: NewsEmailSuppression): DBIO[Int] = {
@@ -146,9 +147,11 @@ class UserSettingsTable @Inject() (protected val dbConfigProvider: DatabaseConfi
       ON CONFLICT (user_id) DO UPDATE
       SET news_email_opt_out_at     = EXCLUDED.news_email_opt_out_at,
           news_email_opt_out_source = EXCLUDED.news_email_opt_out_source
-      WHERE user_settings.news_email_opt_out_at IS NULL
-         OR (EXCLUDED.news_email_opt_out_source = 'complaint'
-             AND user_settings.news_email_opt_out_source <> 'complaint')
+      WHERE (EXCLUDED.news_email_opt_out_source = 'complaint'
+             AND user_settings.news_email_opt_out_source IS DISTINCT FROM 'complaint')
+         OR (user_settings.news_email_opt_out_at IS NULL
+             AND (user_settings.news_email_consented_at IS NULL
+                  OR user_settings.news_email_consented_at < EXCLUDED.news_email_opt_out_at))
     """
   }
 

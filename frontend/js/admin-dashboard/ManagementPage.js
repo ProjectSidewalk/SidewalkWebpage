@@ -43,6 +43,9 @@ export class ManagementPage {
   }
 
   async init() {
+    // Wired first: these buttons need none of the data below, so they still work when it fails to load.
+    this.#wireMaintenance();
+    this.#wireNewsletter();
     try {
       const data = await util.fetchJson(this.#urls.userStatsUrl);
       this.#users = (data && data.user_stats) || [];
@@ -55,8 +58,6 @@ export class ManagementPage {
       this.#wireUsers();
       this.#wireTeams();
       this.#wireSearch();
-      this.#wireMaintenance();
-      this.#wireNewsletter();
 
       this.#setStatus('', false, true);
     } catch (err) {
@@ -455,8 +456,8 @@ export class ManagementPage {
       report('Importing…');
       try {
         const result = await AdminShell.mutate(this.#urls.newsSuppressionsUrl, 'POST', suppressions);
-        report(`Done: ${AdminShell.num(result.opted_out)} account(s) newly opted out, from `
-          + `${AdminShell.num(result.addresses)} address(es). The rest had opted out already or have no account.`);
+        report(`Done: ${AdminShell.num(result.updated)} account(s) updated, from `
+          + `${AdminShell.num(result.addresses)} address(es). The rest needed no change or have no account.`);
       } catch (err) {
         report(`Import failed: ${err.message}`, true);
       } finally {
