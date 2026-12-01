@@ -45,7 +45,7 @@ describe('Task geometry', () => {
   const street = straightStreet(START, 200);
   let Task;
 
-  const makeTask = (geojson, resumeAt) => new Task(geojson, COVERAGE, false, resumeAt);
+  const makeTask = (geojson) => new Task(geojson, COVERAGE, false);
 
   beforeEach(async () => {
     ({ Task } = await loadModules('frontend/js/explore/task/Task.js'));
@@ -88,7 +88,8 @@ describe('Task geometry', () => {
 
     it('is where a walk enters a part-walked street, and its start otherwise', () => {
       const stopped = standingAt(street, 70);
-      const resumed = makeTask(feature(street, { audit_task_id: 9, completed: false }), stopped);
+      const open = { audit_task_id: 9, completed: false, current_lat: stopped.lat, current_lng: stopped.lng };
+      const resumed = makeTask(feature(street, open));
       const fresh = makeTask(feature(street));
 
       expect(resumed.getEntryCoordinate()).toEqual(stopped);

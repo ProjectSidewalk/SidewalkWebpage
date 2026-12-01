@@ -333,7 +333,7 @@ describe('Task.minimapLines for a street of the planned walk', () => {
         street_edge_id: 7, priority: 1, task_start: '2026-09-27T12:00:00Z', audit_task_id: 42, completed: false,
         current_lng: midway.lng, current_lat: midway.lat,
       },
-    }, { pano_window_m: 10, max_hop_m: 50, max_uncovered_m: 50, min_covered_frac: 0.5 }, false, midway);
+    }, { pano_window_m: 10, max_hop_m: 50, max_uncovered_m: 50, min_covered_frac: 0.5 }, false);
     task.setPlannedAhead(true);
 
     expect(lines().map((line) => line.kind)).toEqual(['completed', 'remaining']);
