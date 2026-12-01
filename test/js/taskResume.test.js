@@ -84,12 +84,17 @@ describe('Task resumed from an earlier session', () => {
     expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(WALKED_M, 1);
   });
 
+  /** An open row saved 120 m along the (eastward) street and `asideM` north of it, having seen its first 100 m. */
+  const openTaskAside = (asideM, properties = {}) => {
+    const along = pointAlong(street[0], street[1], 120);
+    const [lng, lat] = turf.destination(turf.point(along), asideM / 1000, 0).geometry.coordinates;
+    const open = { audit_task_id: 9385, completed: false, current_lng: lng, current_lat: lat };
+    return { task: makeTask(feature(street, { ...open, covered_ranges: [[0, 100]], ...properties })), lat, lng };
+  };
+
   it('keeps its place when the saved position is too far off the street to advance it (#6056)', () => {
     // 30 m aside is over the 25 m limit for moving the furthest point, so the update a page load makes is refused.
-    const along = pointAlong(street[0], street[1], 120);
-    const [lng, lat] = turf.destination(turf.point(along), 0.03, 0).geometry.coordinates;
-    const open = { audit_task_id: 9385, completed: false, current_lng: lng, current_lat: lat };
-    const task = makeTask(feature(street, open));
+    const { task, lat, lng } = openTaskAside(30);
 
     task.updateTheFurthestPointReached({ lat, lng });
 
@@ -98,6 +103,22 @@ describe('Task resumed from an earlier session', () => {
     const heading = task.headingAlongRoute({ lat, lng });
     expect(heading).toBeGreaterThan(90);
     expect(heading).toBeLessThan(180);
+  });
+
+  it('starts over when the labeler was saved somewhere off the street', () => {
+    // 100 m aside is another street: where it falls along this one says nothing about how far they walked here.
+    const { task } = openTaskAside(100);
+
+    expect(task.isResumed()).toBe(true);
+    expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(0, 3);
+    expect(task.getEntryCoordinate()).toEqual({ lat: street[0][1], lng: street[0][0] });
+  });
+
+  it('starts over on a row that has seen none of the street, as a drop-in\'s has (#4451)', () => {
+    // A drop-in's row is created holding the searched address, before the labeler has stood anywhere.
+    const { task } = openTaskAside(20, { covered_ranges: [] });
+
+    expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(0, 3);
   });
 
   it('treats a finished street and an untouched one as nothing to resume', () => {

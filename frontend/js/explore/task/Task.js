@@ -143,11 +143,14 @@ export class Task {
     }
     // Clipped to turf's length: the server's can run a few decimeters longer, which the minimap slicing can't take.
     const lengthM = this.lineDistance({ units: 'meters' });
-    // Only an open row's current_lat/lng is where the labeler stopped; a fresh street's is just its start (#5370).
-    const { current_lat: lat, current_lng: lng } = this.#geojson.properties;
-    const stoppedAt = this.#status.resumed ? { lat, lng } : null;
-    if (Array.isArray(this.#geojson.properties.covered_ranges)) {
-      this.#coveredRanges = Task.mergeRanges(this.#geojson.properties.covered_ranges, lengthM);
+    const { covered_ranges: served, current_lat: lat, current_lng: lng } = this.#geojson.properties;
+    // An open row's current_lat/lng is where the labeler stopped on the street (#5370). Not so on a fresh street
+    // (it is just the start), far from the street (they wandered off), or on a row that has seen none of the street
+    // (a drop-in's starts out holding the searched address, #4451).
+    const sawNothing = Array.isArray(served) && served.length === 0;
+    const stoppedAt = this.#status.resumed && !sawNothing && this.isNearRoute({ lat, lng }) ? { lat, lng } : null;
+    if (Array.isArray(served)) {
+      this.#coveredRanges = Task.mergeRanges(served, lengthM);
     } else if (stoppedAt) {
       // An open row from before coverage was tracked (#5669): the walk from the start to where they stopped is
       // credited, or the rest alone would fail the rule and file the street as imagery-less.

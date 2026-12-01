@@ -313,8 +313,10 @@ export class PanoManager {
 
     // If we started from a lat/lng and used a backup point closer to the end of the street, reverse the street
     // direction. An explicitly requested pano that loaded isn't a "couldn't start at the start" signal, so it
-    // doesn't reverse anything.
-    if (panoViewer.initialSeed === 'latLng' && panoOptions.backupLatLngs) {
+    // doesn't reverse anything. Nor does a street walked in part: its row fixes its direction, and turning it
+    // would throw away where the labeler stopped (#5370).
+    if (panoViewer.initialSeed === 'latLng' && panoOptions.backupLatLngs
+      && errorParams.task.getCoveredRanges().length === 0) {
       const start = turf.point([seed.startLng, seed.startLat]);
       const end = turf.point([errorParams.task.getEndCoordinate().lng, errorParams.task.getEndCoordinate().lat]);
       const curr = turf.point([panoViewer.getPosition().lng, panoViewer.getPosition().lat]);
