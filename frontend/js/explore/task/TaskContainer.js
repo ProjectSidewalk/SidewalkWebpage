@@ -279,8 +279,8 @@ export class TaskContainer {
 
   /**
    * The part of a street still to walk, as [lng, lat] coordinates in walking order. A part-walked street (#5370) is
-   * entered where the labeler left it, its furthest point reached, not at its start: planning it whole would call a
-   * step "connected" that Explore turns into a mid-street jump.
+   * entered at its furthest point reached, not at its start: planning it whole would call a step "connected" that
+   * Explore turns into a mid-street jump.
    *
    * @param {Task} task - A street to be planned.
    * @returns {number[][]} The whole street, or for a resumed one its unwalked remainder.

@@ -102,7 +102,7 @@ describe('Task resumed from an earlier session', () => {
 
     it('keeps its place when the saved position is too far off the street to advance it (#6056)', () => {
       // 30 m aside is over the 25 m limit for moving the furthest point, so the update a page load makes is refused.
-      const { task, lat, lng } = openTask(110, 30);
+      const { task, lat, lng } = openTask(125, 30);
 
       task.updateTheFurthestPointReached({ lat, lng });
 

@@ -164,7 +164,8 @@ export class Task {
 
   /**
    * How far an open row's walk got, read from what it has seen of the street: the last saved position can be behind
-   * that, or off the street. A pano credits a window either side of itself, so it stood a window short of the far end.
+   * that, or off the street. A pano credits a window either side of itself, so it stood a window short of the far end
+   * (nearer than that when the window ran off the street's end, which the next pano makes up).
    *
    * @param {number} lengthM - The street's length in meters.
    * @returns {?GeoJSON.Feature<GeoJSON.Point>} On the street's line; null when the row has seen none of the street.
@@ -316,7 +317,7 @@ export class Task {
   }
 
   /**
-   * Where a walk enters this street: its start, or on a part-walked street (#5370) where the labeler left it, since
+   * Where a walk enters this street: its start, or on a part-walked street (#5370) the furthest point reached, since
    * the walked part is never walked again.
    * @returns {{lat: number, lng: number}}
    */

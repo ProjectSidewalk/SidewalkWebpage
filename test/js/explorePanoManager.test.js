@@ -51,7 +51,7 @@ describe('Explore PanoManager', () => {
   let task;
   let pov;
   let position;
-  let coveredRanges;
+  let resumed;
   let removeListener;
 
   /**
@@ -88,7 +88,7 @@ describe('Explore PanoManager', () => {
 
     pov = { heading: 0, pitch: 0, zoom: 1 };
     position = { ...START };
-    coveredRanges = [];
+    resumed = false;
     viewer = {
       initialSeed: 'pano',
       currPanoData: panoData('pano1', { lat: LAT, lng: START_LNG, cameraHeading: 12, cameraPitch: -1 }),
@@ -109,7 +109,7 @@ describe('Explore PanoManager', () => {
       getGeoJSON: () => STREET,
       getEndCoordinate: () => END,
       reverseStreetDirection: vi.fn(),
-      getCoveredRanges: () => coveredRanges,
+      isResumed: () => resumed,
       getStreetEdgeId: () => 101,
     };
     fakePanoOverlays();
@@ -173,8 +173,8 @@ describe('Explore PanoManager', () => {
       expect(task.reverseStreetDirection).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps a part-walked street\'s direction wherever the fallback landed (#5370)', async () => {
-      coveredRanges = [[0, 40]];
+    it('keeps the direction of a street with an open row wherever the fallback landed (#5370)', async () => {
+      resumed = true;
       viewer.initialSeed = 'latLng';
       position = { ...END };
       await load({ startLat: LAT, startLng: START_LNG });
