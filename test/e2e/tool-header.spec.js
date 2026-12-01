@@ -12,13 +12,16 @@ const {PAGES} = require('./pages');
 
 /**
  * `name` is the English the header shows. `heading` says where the page's `<h1>` is: 'lockup' (the name itself),
- * 'outside' (a map page, whose panel can be collapsed, states it outside the panel) or 'own' (the page's subject).
+ * 'place' (the place a report is about, which leads the header with the name as its caption), 'outside' (a map page,
+ * whose panel can be collapsed, states it outside the panel) or 'own' (the page's subject, which the header's place
+ * only echoes).
  */
 const TOOLS = [
   {path: '/accessScore', name: 'AccessScore', mark: 'access-score', heading: 'outside'},
   {path: '/gallery', name: 'Gallery', mark: 'gallery', heading: 'lockup'},
   {path: '/labelMap', name: 'Label Map', mark: 'label-map', heading: 'outside'},
-  {path: '/report/neighborhood/tyron-park', name: 'Reports', mark: 'reports', heading: 'own'},
+  {path: '/reports', name: 'City Report', mark: 'reports', heading: 'place'},
+  {path: '/report/neighborhood/tyron-park', name: 'Neighborhood Report', mark: 'reports', heading: 'own'},
 ];
 
 for (const tool of TOOLS) {
@@ -52,6 +55,8 @@ for (const tool of TOOLS) {
     await expect(pageHeadings).toHaveCount(1);
     if (tool.heading === 'own') {
       await expect(header.locator('h1')).toHaveCount(0);
+    } else if (tool.heading === 'place') {
+      await expect(header.locator('h1.ps-tool-header__place')).toHaveCount(1);
     } else {
       await expect(pageHeadings).toHaveText(tool.name);
     }

@@ -259,7 +259,7 @@ export class StreetProgress {
    * Whether finishing `task` carries the labeler straight onto `nextTask` with no jump.
    *
    * On a planned walk (#5526) the plan fixed which end of `nextTask` is its start, so only that end (or, for a
-   * part-walked street, where the labeler left it) counts: accepting its far end as well, as isConnectedTo does, would
+   * part-walked street, its furthest point reached) counts: accepting its far end as well, as isConnectedTo does, would
    * switch seamlessly onto a street that begins a block away, and the first move would teleport the labeler there
    * unannounced.
    *

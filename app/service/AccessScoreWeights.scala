@@ -19,6 +19,9 @@ case class AccessScoreWeights(magnitudes: Map[String, Double], slope: AccessScor
 
   def slopeWeight: Double = slope.weight
 
+  /** @return Whether grade counts against a street at all. */
+  def countsGrade: Boolean = slope.weight > 0
+
   /** @return Whether these are exactly the engine's own, so the published scores already answer them. */
   def isDefault: Boolean = this == AccessScoreWeights.Default
 
@@ -48,6 +51,9 @@ object AccessScoreWeights {
 
   val Default: AccessScoreWeights =
     AccessScoreWeights(AccessScoreCalculator.presets("default"), AccessScoreCalculator.defaultSlopeSettings)
+
+  /** The engine's own weights with grade left out: a reports reader's "Include grade" switched off (#6041). */
+  val NoGrade: AccessScoreWeights = Default.copy(slope = Default.slope.copy(weight = 0.0))
 
   /** A grade is written to five decimals, so one read back this close to a default is that default. */
   private val GradeStep: Double = 1e-5

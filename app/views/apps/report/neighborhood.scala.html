@@ -50,8 +50,10 @@
         @* Printed whenever a reader's weights are in force, on paper too: a forwarded report must not pass them off. *@
         @if(!report.weights.isDefault) {
           <p class="report-custom-stamp" id="report-custom-stamp">
-            @Messages("report.weights.custom")
-            <a class="button button--secondary button--small" id="report-custom-reset" href="@ReportLinks.report(slug)" data-report-event="Report_WeightsReset">@Messages("report.weights.reset")</a>
+            @defining(report.gradeOnly) { gradeOnly =>
+              @Messages(if (gradeOnly) "report.grade.off" else "report.weights.custom")
+              <a class="button button--secondary button--small" id="report-custom-reset" href="@ReportLinks.report(slug)" data-report-event="Report_WeightsReset">@Messages(if (gradeOnly) "report.grade.restore" else "report.weights.reset")</a>
+            }
           </p>
         }
       </header>

@@ -91,20 +91,18 @@ export class Task {
    * @param {GeoJSON.Feature<GeoJSON.LineString>} geojson
    * @param {StreetCoverage} streetCoverage - The credit rule, for recordVisit and isCoveredEnough.
    * @param {boolean} tutorialTask
-   * @param {{lat: number, lng: number}} [currentLatLng] - The user's current lat/lng to use if resuming.
    */
-  constructor(geojson, streetCoverage, tutorialTask, currentLatLng) {
+  constructor(geojson, streetCoverage, tutorialTask) {
     this.#streetCoverage = streetCoverage;
     this.#properties.tutorialTask = tutorialTask;
-    this.initialize(geojson, currentLatLng);
+    this.initialize(geojson);
   }
 
   /**
    * This method takes a task parameters and set up the current task.
    * @param {GeoJSON.Feature<GeoJSON.LineString>} geojson - The GeoJSON representation of the street
-   * @param {{lat: number, lng: number}} [currentLatLng] - The user's current lat/lng to use if resuming
    */
-  initialize(geojson, currentLatLng) {
+  initialize(geojson) {
     this.#geojson = geojson;
     const currMissionId = this.#geojson.properties.current_mission_id;
     // Where the current mission began on this street, as ExploreFormats.pointWrites serializes it: {lat, lng}.
@@ -145,24 +143,41 @@ export class Task {
     }
     // Clipped to turf's length: the server's can run a few decimeters longer, which the minimap slicing can't take.
     const lengthM = this.lineDistance({ units: 'meters' });
-    if (Array.isArray(this.#geojson.properties.covered_ranges)) {
-      this.#coveredRanges = Task.mergeRanges(this.#geojson.properties.covered_ranges, lengthM);
+    const { covered_ranges: served, current_lat: lat, current_lng: lng } = this.#geojson.properties;
+    // Set after the direction, never before it: reversing re-seeds the furthest point from the new first coordinate,
+    // so a walked stretch applied first would be thrown away and measured from the wrong end.
+    this.#furthestPoint = turf.point(this.#geojson.geometry.coordinates[0]);
+    if (Array.isArray(served)) {
+      this.#coveredRanges = Task.mergeRanges(served, lengthM);
+      if (this.#status.resumed) this.#furthestPoint = this.#furthestPointSeen(lengthM) ?? this.#furthestPoint;
     } else if (this.#status.resumed) {
       // An open row from before coverage was tracked (#5669): the walk from the start to where they stopped is
-      // credited, or the rest alone would fail the rule and file the street as imagery-less.
-      const { current_lat: lat, current_lng: lng } = this.#geojson.properties;
+      // credited, or the rest alone would fail the rule and file the street as imagery-less. Only on such a row is
+      // current_lat/lng all there is to go on; a fresh street's is just its start (#5370).
       const walkedM = this.getDistanceFromStart({ lat, lng }, { units: 'meters' });
       /** @type {[number, number]} */
       const walked = this.#properties.startPointReversed ? [lengthM - walkedM, lengthM] : [0, walkedM];
       this.#coveredRanges = Task.mergeRanges([walked], lengthM);
+      this.#furthestPoint = turf.point([lng, lat]);
     }
-    // After the direction, never before it: reversing re-seeds the furthest point from the new first coordinate, so a
-    // saved position applied first would be thrown away and the walked stretch measured from the wrong end.
-    if (currentLatLng) {
-      this.#furthestPoint = turf.point([currentLatLng.lng, currentLatLng.lat]);
-    } else {
-      this.#furthestPoint = turf.point(this.#geojson.geometry.coordinates[0]);
-    }
+  }
+
+  /**
+   * How far an open row's walk got, read from what it has seen of the street: the last saved position can be behind
+   * that, or off the street. A pano credits a window either side of itself, so it stood a window short of the far end
+   * (nearer than that when the window ran off the street's end, which the next pano makes up).
+   *
+   * @param {number} lengthM - The street's length in meters.
+   * @returns {?GeoJSON.Feature<GeoJSON.Point>} On the street's line; null when the row has seen none of the street.
+   */
+  #furthestPointSeen(lengthM) {
+    if (this.#coveredRanges.length === 0) return null;
+    // The ranges sit in the server's frame; a reversed street is walked from its other end.
+    const farEndM = this.#properties.startPointReversed
+      ? lengthM - this.#coveredRanges[0][0]
+      : this.#coveredRanges.at(-1)[1];
+    const furthestM = Math.max(farEndM - this.#streetCoverage.pano_window_m, 0);
+    return turf.along(this.#geojson, furthestM, { units: 'meters' });
   }
 
   reverseStreetDirection() {
@@ -302,7 +317,7 @@ export class Task {
   }
 
   /**
-   * Where a walk enters this street: its start, or on a part-walked street (#5370) where the labeler left it, since
+   * Where a walk enters this street: its start, or on a part-walked street (#5370) the furthest point reached, since
    * the walked part is never walked again.
    * @returns {{lat: number, lng: number}}
    */

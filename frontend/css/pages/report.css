@@ -16,21 +16,6 @@
   color: var(--color-neutral-900);
 }
 
-/* Doubled up for the same reason as .page-content.report-page: the shell's .page-nav rule may load after this file. */
-.page-nav.report-sidebar__body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-lg);
-  padding: var(--space-lg) var(--space-md);
-}
-
-/* Pulled up out of the column's 24px top padding to the height every tool's header starts at. The column's gap
-   already spaces it from the first control. */
-.report-sidebar__body > .ps-tool-header {
-  margin-top: calc(var(--tool-header-top) - var(--space-lg));
-  margin-bottom: 0;
-}
-
 /* A long contents list scrolls in its own column, so an anchor needs clearing from the navbar only on the page side. */
 .report-toc {
   padding: var(--space-lg) var(--space-md);
@@ -79,19 +64,6 @@
 @media (width <= 768px) {
   .page-content.report-page {
     padding-inline: var(--space-md);
-  }
-
-  /* The folded-out body is a plain block here, with no column gap to space the header from the first control. */
-  .report-sidebar__body > .ps-tool-header {
-    margin-top: 0;
-    margin-bottom: var(--space-md);
-  }
-}
-
-/* The strip's disclosure button belongs to narrow screens only, whatever report.js reveals. */
-@media (width > 768px) {
-  .report-sidebar .page-sidebar-toggle {
-    display: none;
   }
 }
 
@@ -211,15 +183,16 @@
 
 /* ---- Coverage ------------------------------------------------------------------------------------------------- */
 
+/* All five on one line wherever the column has room for five slim cards; narrower, they wrap. */
 .report-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
   gap: var(--space-sm);
   margin: 0;
 }
 
 .report-stat {
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-sm);
   background: var(--color-neutral-white);
   border: 1px solid var(--color-neutral-300);
   border-radius: var(--border-radius);
@@ -246,6 +219,9 @@
 .report-stat__detail {
   font: var(--text-small-regular);
   color: var(--color-neutral-800);
+
+  /* stylelint-disable-next-line plugin/use-baseline -- progressive: ignored where unsupported, nothing breaks */
+  text-wrap: pretty;
 }
 
 /* ---- Headline ------------------------------------------------------------------------------------------------- */
@@ -291,20 +267,28 @@
 
 /* ---- Overview: every street ---------------------------------------------------------------------------------- */
 
+/* Pulled out by the rows' own padding, so a row's text lines up with the heading above while its hover and selected
+   backgrounds keep their inset. */
 .report-rank {
   padding: 0;
-  margin: 0;
+  margin: 0 calc(-1 * var(--space-xs));
   list-style: none;
 }
 
 /* The landing page's Spotlight row, so a ranked street looks the same wherever it's ranked. */
 .report-rank__row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) 96px 44px;
+  grid-template-columns: var(--rank-digits, 2ch) minmax(0, 1fr) 96px 44px;
   gap: var(--space-xs);
-  align-items: center;
+
+  /* On the street's name, the first line: a row with a "near …" line under it would otherwise center its number
+     between the two. Every cell's first line is 18px tall, so they line up at the top. */
+  align-items: start;
   padding: var(--space-xxs) var(--space-xs);
   border-radius: var(--border-radius-sm);
+
+  /* Anywhere on the row follows its name's link (ReportPage#wireRankRows). */
+  cursor: pointer;
 }
 
 .report-rank__row:hover,
@@ -347,10 +331,14 @@
 
 .report-rank__more {
   margin-top: var(--space-xs);
+
+  /* Past the first ten a rank can reach three digits. */
+  --rank-digits: 3ch;
 }
 
 .report-rank__more > summary {
   padding: var(--space-xxs) var(--space-xs);
+  margin: 0 calc(-1 * var(--space-xs));
   font: var(--text-small-medium);
   color: var(--color-link-200);
   cursor: pointer;
@@ -359,6 +347,7 @@
 .report-rank__track {
   display: block;
   height: 8px;
+  margin-top: 5px; /* Centered on the name's 18px line. */
   overflow: hidden;
   background: var(--color-neutral-200);
   border-radius: 4px;
@@ -702,15 +691,21 @@
   border-radius: 50%;
 }
 
+/* Smaller than the name beside them: a row's places are a hint, not its subject. */
 .report-places--compact .report-place__icon {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
+}
+
+.report-places--compact .report-map-place__glyph {
+  width: 10px;
+  height: 10px;
 }
 
 /* On a map, a place is a button whose disc and glyph colors report.js sets from its nearest segment's score. */
 button.report-map-place {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   cursor: pointer;
   border: 0;
@@ -764,28 +759,32 @@ button.report-map-place[hidden] {
 
 /* Whole pixels: the stroke icons go soft at a fractional size, and 12px maps their 24-unit grid 2:1. */
 .report-map-place__glyph {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
 }
 
 /* No position here: MapLibre's own absolute .maplibregl-marker already holds the ring, and relative would pull
    each marker into flow. */
 button.report-map-place--small {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 
-/* Painted at the worst map's 16px scale, but the target stays at WCAG 2.2's 24px minimum (SC 2.5.8). */
-button.report-map-place--small::before {
+/* Painted smaller than 24px, but the target stays at WCAG 2.2's 24px minimum (SC 2.5.8), centered on the disc. */
+button.report-map-place::before {
   content: "";
   position: absolute;
-  inset: -4px;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
+  transform: translate(-50%, -50%);
 }
 
 button.report-map-place--small .report-map-place__glyph {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
 }
 
 .report-place-popup .maplibregl-popup-content {
@@ -829,6 +828,12 @@ button.report-map-place--small .report-map-place__glyph {
 .report-toggle input {
   width: 16px;
   height: 16px;
+}
+
+.report-hint {
+  margin: var(--space-xxs) 0 0;
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-800);
 }
 
 .report-legend {
@@ -972,6 +977,8 @@ button.report-map-place--small .report-map-place__glyph {
   content: "·";
 }
 
+/* Why the number is what it is, then how the rest of its road fares: both read as notes on the meta line above. */
+.report-street__why,
 .report-street__context {
   margin: var(--space-xxs) 0 0;
   font: var(--text-small-regular);
@@ -1034,6 +1041,21 @@ button.report-map-place--small .report-map-place__glyph {
 
 .report-street__profile {
   margin-top: var(--space-sm);
+}
+
+/* Where a section has no photos to show: a quiet note in the photos' place, so the space reads as empty on purpose. */
+.report-street__empty {
+  max-width: 60ch;
+  padding: var(--space-sm) var(--space-md);
+  margin: 0;
+  font: var(--text-small-regular);
+  color: var(--color-neutral-800);
+  background: var(--color-neutral-100);
+  border-radius: var(--border-radius);
+}
+
+.report-street__empty[hidden] {
+  display: none;
 }
 
 .report-cards {
@@ -1357,23 +1379,6 @@ button.report-map-place--small .report-map-place__glyph {
 
 .report-inventory__col--tags {
   width: 26%;
-}
-
-.report-inventory__legend {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--space-xs) var(--space-lg);
-  margin: 0 0 var(--space-sm);
-  font: var(--text-small-regular);
-}
-
-.report-inventory__legend dt {
-  font-weight: 700;
-}
-
-.report-inventory__legend dd {
-  margin: 0;
-  color: var(--color-neutral-800);
 }
 
 /* A rated type's histogram per card, as many to a row as fit. Bar colors are the rating faces' (#4724): both scales

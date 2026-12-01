@@ -89,7 +89,8 @@ are, since a 3.10 or 3.1 would otherwise merge as a "minor".
   with `-Werror` off (a failed compile writes no fixes):
   `set scalacOptions := scalacOptions.value.filterNot(_ == "-Werror") ++ Seq("-rewrite", "-source", "3.7-migration")`
   then `compile; Test/compile`, once per minor that changed the language (3.3 → 3.9 needed `3.7-migration`, for
-  `using`).
+  `using`). Once the compiler has [scala/scala3#27127](https://github.com/scala/scala3/pull/27127) (3.10.1 does, 3.9.0
+  doesn't), `backend-tests` can save its cache from PR runs again (#6047).
 - **sbt** — set in `project/build.properties`. The `Dockerfile` pins the apt `sbt` launcher to the same version, so
   also `docker compose build web` after a bump (Compose won't rebuild on its own). sbt **2.x** is gated on Play: its
   `sbt-plugin` has no sbt 2 build outside the 3.1.0 milestones, and sbt 2 build definitions are Scala 3, so it's a
@@ -146,6 +147,9 @@ Dependabot bumps straight past it; mapbox-gl's is the one in place.
 - **chart.js** — the API docs' preview charts. Chart.js is modular, and `frontend/js/api-docs/apiDocsChart.js`
   registers only the chart types, scales and plugins the previews use, so a new kind of chart means adding its pieces
   there, or it fails at draw time.
+- **htmlhint** — its latest release still asks for glob 13, which has a security advisory and no fixed 13.x, so the
+  `overrides` entry in `package.json` gives it glob 14 (#6058). **Keep the override on 14:** glob 15 removes
+  `globStream`, which htmlhint's command line calls. Drop the entry once htmlhint asks for a fixed glob itself.
 - **i18next** and **i18next-http-backend** — `test/js/i18nextLocales.test.js` runs both over our real locale files in
   every language, so `make test-js args=i18nextLocales` is the check after a bump of either. Two i18next defaults we
   lean on: an empty string counts as missing and falls back to `en` (`returnEmptyString`), and a plural form a
