@@ -84,41 +84,58 @@ describe('Task resumed from an earlier session', () => {
     expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(WALKED_M, 1);
   });
 
-  /** An open row saved 120 m along the (eastward) street and `asideM` north of it, having seen its first 100 m. */
-  const openTaskAside = (asideM, properties = {}) => {
-    const along = pointAlong(street[0], street[1], 120);
-    const [lng, lat] = turf.destination(turf.point(along), asideM / 1000, 0).geometry.coordinates;
-    const open = { audit_task_id: 9385, completed: false, current_lng: lng, current_lat: lat };
-    return { task: makeTask(feature(street, { ...open, covered_ranges: [[0, 100]], ...properties })), lat, lng };
-  };
+  describe('with its coverage saved', () => {
+    const WINDOW_M = 10;
+    const coverage = { pano_window_m: WINDOW_M, max_hop_m: 50, max_uncovered_m: 50, min_covered_frac: 0.5 };
 
-  it('keeps its place when the saved position is too far off the street to advance it (#6056)', () => {
-    // 30 m aside is over the 25 m limit for moving the furthest point, so the update a page load makes is refused.
-    const { task, lat, lng } = openTaskAside(30);
+    /**
+     * An open row whose furthest pano stood 120 m along the (eastward) street, so 130 m of it is covered, with the
+     * labeler last saved `alongM` along and `asideM` north of it.
+     */
+    const openTask = (alongM, asideM, properties = {}) => {
+      const onStreet = pointAlong(street[0], street[1], alongM);
+      const [lng, lat] = turf.destination(turf.point(onStreet), asideM / 1000, 0).geometry.coordinates;
+      const open = { audit_task_id: 9385, completed: false, current_lng: lng, current_lat: lat };
+      const geojson = feature(street, { ...open, covered_ranges: [[0, 120 + WINDOW_M]], ...properties });
+      return { task: new Task(geojson, coverage, false), lat, lng };
+    };
 
-    task.updateTheFurthestPointReached({ lat, lng });
+    it('keeps its place when the saved position is too far off the street to advance it (#6056)', () => {
+      // 30 m aside is over the 25 m limit for moving the furthest point, so the update a page load makes is refused.
+      const { task, lat, lng } = openTask(110, 30);
 
-    expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(120, 0);
-    // The street runs east and the labeler stands north of it, so onward is south-east; back to the start is west.
-    const heading = task.headingAlongRoute({ lat, lng });
-    expect(heading).toBeGreaterThan(90);
-    expect(heading).toBeLessThan(180);
-  });
+      task.updateTheFurthestPointReached({ lat, lng });
 
-  it('starts over when the labeler was saved somewhere off the street', () => {
-    // 100 m aside is another street: where it falls along this one says nothing about how far they walked here.
-    const { task } = openTaskAside(100);
+      expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(120, 0);
+      // The street runs east and the labeler stands north of it, so onward is south-east; back to the start is west.
+      const heading = task.headingAlongRoute({ lat, lng });
+      expect(heading).toBeGreaterThan(90);
+      expect(heading).toBeLessThan(180);
+    });
 
-    expect(task.isResumed()).toBe(true);
-    expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(0, 3);
-    expect(task.getEntryCoordinate()).toEqual({ lat: street[0][1], lng: street[0][0] });
-  });
+    it('keeps its place when the labeler walked back, or wandered off the street, before leaving', () => {
+      expect(openTask(40, 0).task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(120, 0);
+      // 100 m aside is another street: where that falls along this one says nothing about what was walked here.
+      expect(openTask(180, 100).task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(120, 0);
+    });
 
-  it('starts over on a row that has seen none of the street, as a drop-in\'s has (#4451)', () => {
-    // A drop-in's row is created holding the searched address, before the labeler has stood anywhere.
-    const { task } = openTaskAside(20, { covered_ranges: [] });
+    it('measures a street walked from its far end from that end', () => {
+      // The ranges stay in the server's frame, so a walk 120 m in from the far end covers the last 130 m.
+      const farEnd = [[STREET_LENGTH_M - 120 - WINDOW_M, STREET_LENGTH_M]];
+      const { task } = openTask(40, 0, { start_point_reversed: true, covered_ranges: farEnd });
 
-    expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(0, 3);
+      expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(120, 0);
+      expect(task.getEntryCoordinate().lng).toBeCloseTo(pointAlong(street[1], street[0], 120)[0], 5);
+    });
+
+    it('starts over on a row that has seen none of the street, as a drop-in\'s has (#4451)', () => {
+      // A drop-in's row is created holding the searched address, before the labeler has stood anywhere.
+      const { task } = openTask(120, 20, { covered_ranges: [] });
+
+      expect(task.isResumed()).toBe(true);
+      expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(0, 3);
+      expect(task.getEntryCoordinate()).toEqual({ lat: street[0][1], lng: street[0][0] });
+    });
   });
 
   it('treats a finished street and an untouched one as nothing to resume', () => {
