@@ -27,7 +27,7 @@ By participating, you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md
 We use a branch-and-pull-request model. **Always branch off `develop`**, never `master`.
 
 - **`develop`** — the active development branch and the target for every pull request.
-- **`master`** — the release branch, deployed to production ([projectsidewalk.io](https://projectsidewalk.io)).
+- **`master`** — the release branch, deployed to production ([projectsidewalk.org](https://projectsidewalk.org)).
   Don't branch from it or target it.
 
 ### 1. Create a branch
