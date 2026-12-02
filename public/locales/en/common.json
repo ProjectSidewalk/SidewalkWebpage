@@ -460,8 +460,9 @@
       "tooltip-surface-problem": "If there is no sidewalk or the issue is not on the part of the sidewalk meant for pedestrians, a Surface Problem label is not needed."
     },
     "ample-space": {
-      "text": "There is ample space to avoid this object",
-      "tooltip": "On very wide sidewalks, easily avoidable objects should <b>not</b> be labeled as obstacles."
+      "text": "There is ample space to go around this issue",
+      "tooltip-obstacle": "On very wide sidewalks, easily avoidable objects should <b>not</b> be labeled as obstacles.",
+      "tooltip-surface-problem": "On very wide sidewalks, a problem that is easy to go around should <b>not</b> be labeled as a surface problem."
     },
     "normal-tiles": {
       "text": "These are normal sidewalk tiles",
