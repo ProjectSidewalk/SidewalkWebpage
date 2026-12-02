@@ -196,7 +196,7 @@ export const FIXTURE = `
  */
 function defaultFakes(Gate, task, mission) {
   return {
-    Toast: { show: vi.fn(), repositionAll: vi.fn() },
+    Toast: { show: vi.fn(), repositionAll: vi.fn(), hold: vi.fn(), release: vi.fn() },
     Tracker: standIn('tracker'),
     TemporaryStorage: standIn('storage'),
     RegionModel: standIn('regionModel', { isRoute: false, currentRegion: () => REGION }),

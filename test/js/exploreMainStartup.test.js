@@ -418,18 +418,21 @@ describe('Explore Main raises the mission-start screen', () => {
     expect(exploreMain.fakes.Toast.show).not.toHaveBeenCalled();
   });
 
-  /** The toast Main queued behind the mission-start screen, with the event it logged. */
+  /** The toast Main queued behind the mission-start screen, with the event it logged on appearing. */
   function toastShown() {
     dismissMissionStart();
     const { tracker } = exploreMain.built;
-    const { show } = exploreMain.fakes.Toast;
+    const options = exploreMain.fakes.Toast.show.mock.calls[0]?.[0];
+    const loggedEarly = tracker.push.mock.calls.some(([name]) => name.endsWith('Toast_Shown'));
+    options?.onShow();
     const event = tracker.push.mock.calls.map(([name]) => name).find((name) => name.endsWith('Toast_Shown'));
-    return { event, options: show.mock.calls[0]?.[0] };
+    return { event, options, loggedEarly };
   }
 
   it('says when the route in the link could not be opened', async () => {
     await startExploreMain({ session: { ...SESSION, route_unavailable: true, region_finished: true } });
-    const { event, options } = toastShown();
+    const { event, options, loggedEarly } = toastShown();
+    expect(loggedEarly).toBe(false);
     expect(event).toBe('RouteUnavailableToast_Shown');
     expect(options).toMatchObject({
       reference: document.getElementById('pano'), dark: true, duration: 10000,

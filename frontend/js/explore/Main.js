@@ -551,14 +551,17 @@ export class Main {
       missionProgressBar, immersiveMode, keyboard, iconsPreloaded,
     };
 
-    // A pop-up stops the tool under it until it closes.
+    // A pop-up stops the tool under it until it closes, and holds back the pano's toasts, which draw above it (#6072).
     const stopped = [navigationService.walking, panoManager.panning, canvas.labeling, labelModes.switching,
       keyboardLock];
+    const pano = document.getElementById('pano');
     interactionLock.onChanged((held) => {
       for (const gate of stopped) {
         if (held) gate.hold('interaction');
         else gate.release('interaction');
       }
+      if (held) Toast.hold(pano);
+      else Toast.release(pano);
     });
     // Absent when signed in; the tool dims under it (events from common/Modal.js).
     const signInModal = document.getElementById('sign-in-modal-container');
@@ -838,8 +841,13 @@ export class Main {
     // asked" wins over a resume note. `Toast` queues the re-audit notice (#4895) behind whichever one shows.
     const toastOnDone = (event, options) => {
       document.addEventListener('ps:mission-start-tutorial:done', () => {
-        m.tracker.push(event);
-        Toast.show({ reference: document.getElementById('pano'), dark: true, duration: 10000, ...options });
+        Toast.show({
+          reference: document.getElementById('pano'),
+          dark: true,
+          duration: 10000,
+          onShow: () => m.tracker.push(event),
+          ...options,
+        });
       }, { once: true });
     };
     // Both are taken up front so a held notice is consumed even when the other one is the toast that shows.
