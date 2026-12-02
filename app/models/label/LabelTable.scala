@@ -1822,24 +1822,30 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
   }
 
   /**
-   * The pinned examples of this type the user could be shown (#1445), in random order: those passing every rule the
-   * mission's own labels pass and teaching a lesson they aren't done with. The reason rides as a second column, since
-   * the metadata projection is the ordinary queue's.
+   * The pinned examples of this type the user could be shown (#1445): those passing every rule the mission's own
+   * labels pass and teaching a lesson they aren't done with. The reason rides as a second column, since the metadata
+   * projection is the ordinary queue's.
+   * @param pending The mission's own unanswered example, to lead the otherwise random order (#6075).
    */
   def goldExampleForValidationQuery(
       userId: String,
       viewer: PanoSource,
       labelType: LabelType,
-      includeAiTags: Boolean
+      includeAiTags: Boolean,
+      pending: Option[Int] = None
   ): Query[(LabelValidationMetadataRep, Rep[ValidationReason]), (LabelValidationMetadata, ValidationReason), Seq] = {
-    validationCandidates(userId, viewer, labelType, ValidationLabelFilter(), unvalidatedOnly = false, Set.empty,
-      Set.empty, asGoldExample = true)
+    val open = validationCandidates(userId, viewer, labelType, ValidationLabelFilter(), unvalidatedOnly = false,
+      Set.empty, Set.empty, asGoldExample = true)
       .join(goldExamples)
       .on { case ((l, _, _, _, _, _, _, _, _, _), g) => g.labelId === l.labelId }
       .filter { case ((l, _, _, _, _, _, _, _, _, _), g) =>
         !GoldExampleTable.reasonSettled(userId, g.reason, l.labelType)
       }
-      .sortBy(_ => random)
+    // A rebuild keeps the mission's unanswered example rather than swapping in a new pick (#6075).
+    pending
+      .fold(open.sortBy(_ => random)) { id =>
+        open.sortBy { case ((l, _, _, _, _, _, _, _, _, _), _) => ((l.labelId =!= id).asc, random.asc) }
+      }
       .map { case (row, g) => (asValidationMetadata(row, includeAiTags), g.reason) }
   }
 
