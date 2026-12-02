@@ -106,19 +106,19 @@ def test_is_retryable_waits_only_on_transport_faults_and_refusals(exc, retryable
     (502, 'https://overpass-api.de/api/interpreter', True),
     (503, 'https://overpass-api.de/api/interpreter', True),
     (504, 'https://overpass-api.de/api/interpreter', True),
+    (429, 'https://z.overpass-api.de/api/interpreter', True),  # A redirect can answer from another host.
     (200, 'https://overpass-api.de/api/interpreter', False),
     (400, 'https://overpass-api.de/api/interpreter', False),  # A query Overpass cannot read is a bug, not a "not now".
     (429, 'https://overpass-api.de/api/status', False),       # osmnx reads /status itself and paces on what it says.
     (502, 'https://nominatim.openstreetmap.org/search', False),
 ])
-def test_only_a_refusal_status_from_this_instances_interpreter_is_raised_as_refused(status, url, refused):
-    hook = op.refusals_raise('https://overpass-api.de/api/')
+def test_only_a_refusal_status_from_an_interpreter_is_raised_as_refused(status, url, refused):
     response = SimpleNamespace(status_code=status, url=url, reason='Reason', text='<html>at capacity</html>')
     if refused:
         with pytest.raises(op.Refused, match=f'{status} Reason <html>at capacity</html>'):
-            hook(response, timeout=210)
+            op.raise_refusal(response, timeout=210)
     else:
-        assert hook(response, timeout=210) is None
+        assert op.raise_refusal(response, timeout=210) is None
 
 
 # ------------------------------------------------------------------------------------------------- retry
@@ -158,8 +158,22 @@ def test_retry_counts_the_attempts_own_time_against_the_window():
         raise requests.ConnectTimeout('slow')
     with pytest.raises(op.OverpassUnavailable):
         op.call_with_retry(slow_refusal, 'request', sleep=clock.sleep, clock=clock, rng=no_jitter)
-    # 200 + 30 + 200 + 60 = 490 s in; a 120 s wait after the third attempt (690 s) would overrun the window.
+    # 30 + 200 + 60 + 200 = 490 s after the first refusal; a 120 s wait would overrun the window.
     assert clock.sleeps == [30, 60]
+
+
+def test_the_window_opens_at_the_first_refusal_so_a_fetch_served_for_minutes_first_keeps_all_of_it():
+    clock = FakeClock()
+    refusals = [op.Refused('429 Too Many Requests')] * 4
+
+    def served_then_refused():
+        if len(refusals) == 4:
+            clock.now += 590  # A street graph's earlier requests, all answered.
+        if refusals:
+            raise refusals.pop()
+        return 'ok'
+    assert op.call_with_retry(served_then_refused, 'graph', sleep=clock.sleep, clock=clock, rng=no_jitter) == 'ok'
+    assert clock.sleeps == [30, 60, 120, 240]
 
 
 def test_retry_raises_anything_that_is_not_a_refusal_at_once():
@@ -284,11 +298,7 @@ def test_configure_identifies_us_declares_the_limits_and_caches_by_day(tmp_path)
     assert ox.settings.overpass_url == op.OVERPASS_URL and ox.settings.overpass_rate_limit is True
     op.configure(ox, tmp_path, 60, 256, today=lambda: date(2026, 10, 20), url='https://x/api')
     assert ox.settings.overpass_url == 'https://x/api' and ox.settings.overpass_rate_limit is False
-    # The hook follows whichever instance configure() was last given.
-    refuse = ox.settings.requests_kwargs['hooks']['response']
-    with pytest.raises(op.Refused):
-        refuse(SimpleNamespace(status_code=502, url='https://x/api/interpreter', reason='Bad Gateway', text=''))
-    assert refuse(SimpleNamespace(status_code=502, url=f'{op.OVERPASS_URL}/interpreter', reason='', text='')) is None
+    assert ox.settings.requests_kwargs == {'hooks': {'response': op.raise_refusal}}
     # The server gets 60 s and says so in the query; the client waits longer, so a "timed out" remark can arrive.
     assert ox.settings.overpass_settings == '[out:json][timeout:60]{maxsize}'
     assert ox.settings.requests_timeout == 60 + op.CLIENT_SLACK_S and ox.settings.overpass_memory == 256 * 1024 * 1024

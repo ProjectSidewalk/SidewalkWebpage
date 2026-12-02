@@ -32,6 +32,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import date, timedelta
+from urllib.parse import urlsplit
 
 import requests
 
@@ -69,7 +70,7 @@ class RetryPolicy:
     """
     How long to keep asking after a refusal: the wait doubles from ``initial_wait_s`` up to ``max_wait_s``, times
     ``1 + jitter * u`` for a random ``u`` in [0, 1), so it never goes under the floor. No attempt starts if its wait
-    would end more than ``window_s`` after the first one began. An attempt itself is unbounded here; a fetcher that
+    would end more than ``window_s`` after the first refusal. An attempt itself is unbounded here; a fetcher that
     knows one call is one request wraps it in :func:`with_deadline`.
     """
     initial_wait_s: float = 30.0
@@ -94,19 +95,16 @@ def is_retryable(exc):
                             Refused))
 
 
-def refusals_raise(url):
+def raise_refusal(response, *args, **kwargs):
     """
-    A ``requests`` response hook that raises :class:`Refused` when ``url``'s interpreter answers with a refusal status.
+    A ``requests`` response hook that raises :class:`Refused` when an interpreter answers with a refusal status.
 
     The hook sees each answer before osmnx, which would sleep 55 s and resend a 429, 502 or 504 with no limit, never
-    reaching the schedule or the give-up here.
+    reaching the schedule or the give-up here. It goes by the path alone, since a redirect can change the host;
+    osmnx's other requests (/status, Nominatim) end differently.
     """
-    interpreter = f'{url.rstrip("/")}/interpreter'
-
-    def refuse(response, *args, **kwargs):
-        if response.status_code in REFUSAL_STATUSES and response.url.startswith(interpreter):
-            raise Refused(f'{response.status_code} {response.reason} {response.text}')
-    return refuse
+    if response.status_code in REFUSAL_STATUSES and urlsplit(response.url).path.endswith('/interpreter'):
+        raise Refused(f'{response.status_code} {response.reason} {response.text}')
 
 
 def with_deadline(attempt, seconds):
@@ -149,7 +147,7 @@ def call_with_retry(attempt, what, policy=RetryPolicy(), sleep=time.sleep, clock
     Raises:
         OverpassUnavailable: when the window closes without an answer; the last failure is its cause.
     """
-    started = clock()
+    first_refusal = None
     failures = 0
     while True:
         try:
@@ -158,8 +156,10 @@ def call_with_retry(attempt, what, policy=RetryPolicy(), sleep=time.sleep, clock
             if not is_retryable(exc):
                 raise
             failures += 1
+            # From the first refusal, not the first attempt: a street graph can be served for minutes before one.
+            first_refusal = clock() if first_refusal is None else first_refusal
             wait = policy.wait_after(failures, rng())
-            elapsed = clock() - started
+            elapsed = clock() - first_refusal
             if elapsed + wait > policy.window_s:
                 raise OverpassUnavailable(f'{what}: Overpass still not answering after {failures} attempt(s) over '
                                           f'{elapsed:.0f} s ({summary(exc)}); stop and resume later, do not keep '
@@ -236,7 +236,7 @@ def configure(ox, cache_root, request_timeout_s=180, memory_mb=None, today=date.
     ox.settings.http_user_agent = USER_AGENT
     ox.settings.http_referer = USER_AGENT
     ox.settings.overpass_url = url
-    ox.settings.requests_kwargs = {'hooks': {'response': refusals_raise(url)}}
+    ox.settings.requests_kwargs = {'hooks': {'response': raise_refusal}}
     # osmnx asks /status for a free slot before every query and waits a fixed 60 s when it cannot read the answer;
     # the main instance serves it, the others may not (openstreetmap.fr answers 403), and the pacing here stands in.
     ox.settings.overpass_rate_limit = url == OVERPASS_URL

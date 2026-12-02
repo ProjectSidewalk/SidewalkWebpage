@@ -202,9 +202,9 @@ needs an `ignore` entry there**, or Dependabot bumps straight past it; mapbox-gl
   line), which would rewrite about 150 files against how we wrap, so `eslint.config.js` turns it off and keeps
   `object-curly-spacing` and `array-bracket-spacing`, the two rules it replaced. Those print a deprecation notice on
   every run and will be gone in 7, so that bump means choosing between `list-style` and no brace-spacing check.
-- **stylelint** — its major moves with stylelint-config-standard's and @stylistic/stylelint-plugin's (18, 41 and 6
-  go together), once `stylelint-plugin-use-baseline` accepts it. npm can't re-resolve the four in place (`ERESOLVE`):
-  `npm uninstall` them, then `npm install --save-dev` all four in one command.
+- **stylelint** — a new major means moving stylelint-config-standard and @stylistic/stylelint-plugin with it (we
+  run 18, 41 and 6), after `stylelint-plugin-use-baseline` accepts it. npm can't re-resolve the four in place
+  (`ERESOLVE`): `npm uninstall` them, then `npm install --save-dev` all four in one command.
 - **tom-select** — the tag picker on Validate. We import the `tom-select/base` build, which has no plugins, plus the
   unthemed `tom-select.css`; the picker's look comes from `svv-validation-menu.css`.
 - **vega, vega-lite, vega-embed** — the coverage charts on the admin dashboard. We write Vega-Lite specs and hand them

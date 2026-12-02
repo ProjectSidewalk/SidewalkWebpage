@@ -62,7 +62,7 @@ export default {
     '@stylistic/indentation': 2,
     '@stylistic/string-quotes': 'double',
     '@stylistic/max-empty-lines': 2,
-    // One declaration per line.
+    // Keeps a block to one declaration per line, which no core Stylelint rule does.
     '@stylistic/declaration-block-semicolon-newline-after': 'always',
     // Braces on their own lines for multi-line blocks (newline after `{`, before `}`), so a split block reads as
     // one-declaration-per-line rather than leaving the outer declarations hugging the braces. `-multi-line` leaves
