@@ -187,7 +187,10 @@ class NewsEmailControllerSpec extends SidewalkSpec with SignedUpAccounts with Gu
 
       val page = contentAsString(route(app, FakeRequest(GET, "/dashboard/settings").withCookies(sessionCookies*)).get)
       page must include regex """id="set-news-email"[^>]*disabled"""
-      page must include("reported one of our emails as spam")
+      page must include(
+        """reported one of our emails as spam, so we can no longer send you project news. """ +
+          """To get it again, email <a href="mailto:sidewalk@cs.uw.edu">"""
+      )
     }
   }
 

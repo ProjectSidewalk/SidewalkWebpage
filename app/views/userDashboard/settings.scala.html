@@ -145,9 +145,9 @@
         <input type="checkbox" id="set-news-email" @if(newsEmail){checked} @if(newsEmailBlocked){disabled}>
         <span class="ud-check-text">
           <strong>@Messages("dashboard.settings.news.email.toggle")</strong>
-          <span class="ud-field-help">@Messages(
+          <span class="ud-field-help">@Html(Messages(
             if (newsEmailBlocked) "dashboard.settings.news.email.blocked" else "dashboard.settings.news.email.help"
-          )</span>
+          ))</span>
         </span>
       </label>
     </div>
