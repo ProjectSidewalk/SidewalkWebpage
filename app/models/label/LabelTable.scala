@@ -1830,16 +1830,21 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       userId: String,
       viewer: PanoSource,
       labelType: LabelType,
-      includeAiTags: Boolean
+      includeAiTags: Boolean,
+      pending: Option[Int] = None
   ): Query[(LabelValidationMetadataRep, Rep[ValidationReason]), (LabelValidationMetadata, ValidationReason), Seq] = {
-    validationCandidates(userId, viewer, labelType, ValidationLabelFilter(), unvalidatedOnly = false, Set.empty,
-      Set.empty, asGoldExample = true)
+    val open = validationCandidates(userId, viewer, labelType, ValidationLabelFilter(), unvalidatedOnly = false,
+      Set.empty, Set.empty, asGoldExample = true)
       .join(goldExamples)
       .on { case ((l, _, _, _, _, _, _, _, _, _), g) => g.labelId === l.labelId }
       .filter { case ((l, _, _, _, _, _, _, _, _, _), g) =>
         !GoldExampleTable.reasonSettled(userId, g.reason, l.labelType)
       }
-      .sortBy(_ => random)
+    // A rebuild keeps the mission's unanswered example rather than swapping in a new pick (#6075).
+    pending
+      .fold(open.sortBy(_ => random)) { id =>
+        open.sortBy { case ((l, _, _, _, _, _, _, _, _, _), _) => ((l.labelId =!= id).asc, random.asc) }
+      }
       .map { case (row, g) => (asValidationMetadata(row, includeAiTags), g.reason) }
   }
 

@@ -224,6 +224,15 @@ class GoldExampleTable @Inject() (protected val dbConfigProvider: DatabaseConfig
   def answeredInMission(missionId: Int): DBIO[Boolean] =
     goldExampleResponses.filter(r => r.missionId === missionId && r.validationResult.isDefined).exists.result
 
+  /** The mission's unanswered, still-pinned example; an unpinned one is a real label again. */
+  def pendingInMission(missionId: Int): DBIO[Option[Int]] =
+    goldExampleResponses
+      .filter(r => r.missionId === missionId && r.validationResult.isEmpty)
+      .filter(r => goldExamples.filter(_.labelId === r.labelId).exists)
+      .map(_.labelId)
+      .result
+      .headOption
+
   /** Files the user's first answer; a later vote, an undo included, leaves it alone. */
   def recordAnswer(
       labelId: Int,

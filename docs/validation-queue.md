@@ -344,8 +344,9 @@ toward voting it back to correct.
   there on one is its answer (the Gallery and label page vote through another endpoint). The first answer stands: a
   validator told the answer could otherwise undo and get it "right", so the client sends it at once rather than
   after the usual wait, and before the explanation is shown, so a tab closed on it still counts. A reload before the
-  example is answered rebuilds the mission with one (the same or another open lesson); a reload after it gets no
-  second. A serve answered in no mission is re-pointed at the next, with the pin's current reason.
+  example is answered rebuilds the mission with the same one (`pendingInMission`), or another open lesson if that
+  one has since been unpinned or lost its imagery; a reload after it gets no second. A serve answered in no mission
+  is re-pointed at the next, with the pin's current reason.
 - **What they see.** Nothing on a Disagree. On Agree or Unsure, `ModalGoldFeedback` explains the pinned reason in a
   modal dialog over the page, beside the label's own crop (`gold_crop_url`, when one is on disk), with the reason
   menu's text and tooltip (or `gold-feedback.explanation.<reason>`, for a tooltip that points at a picture the card
