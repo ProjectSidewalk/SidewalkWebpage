@@ -64,8 +64,8 @@ container-dir = $(check-host-dir)/home$(patsubst $(main-root)%,%,$(host-dir))
 check-host-dir = $(if $(findstring /,$(wt)),$(error wt= takes a worktree's name, not a path))$(if $(wildcard \
   $(host-dir)),,$(error no checkout at $(host-dir)))$(if $(filter $(main-root) $(main-root)/%,$(host-dir)),,$(error \
   the container can't see $(host-dir), only checkouts inside $(main-root)))
-# A worktree may have no node_modules of its own, so always use the main checkout's.
-node-modules = /home/node_modules
+# The checkout's own install if it has one (a branch may pin other tool versions), else the main checkout's.
+node-modules = $(if $(wildcard $(host-dir)/node_modules/eslint),$(container-dir)/node_modules,/home/node_modules)
 # The checkout `make` ran from, whatever wt= points the work at, so a repo script matches the Makefile calling it.
 self-container-dir = /home$(patsubst $(main-root)%,%,$(CURDIR))
 # Same sbt settings as tools/dev/qa-worktree.sh (reuse the main checkout's downloads, cap memory). Set through SBT_OPTS,
@@ -86,6 +86,8 @@ eslint-paths   = $(if $(filter ./,$(dir)),frontend/js/ public/locales/ test/js/ 
 htmlhint-paths = $(if $(filter ./,$(dir)),./app/views,$(dir))
 css-glob       = $(if $(filter ./,$(dir)),frontend/css/**/*.css,$(if $(filter %.css,$(dir)),$(dir),$(dir)/**/*.css))
 
+# The lockfile beside the specs being run (wt='s when given), since a branch may pin other versions.
+e2e-lockfile = $(host-dir)/package-lock.json
 # The browser smoke suite's runner image (docker/e2e/Dockerfile), tagged from the tool versions read out of
 # package-lock.json — the base image bundles the matching Chromium, so deriving both from one pin is what keeps the
 # runner and the browser from drifting apart when Dependabot bumps it. Read from the lockfile rather than
@@ -93,11 +95,11 @@ css-glob       = $(if $(filter ./,$(dir)),frontend/css/**/*.css,$(if $(filter %.
 # of the lockfile's node_modules, so anything else here puts a different Playwright in front of the same specs. The
 # sed expression is plain BRE for macOS. Simply-expanded so the subprocess runs once per make invocation rather
 # than once per expansion.
-pw-version := $(shell sed -n '/"node_modules\/@playwright\/test": {/,/}/ s/.*"version": "\([0-9][0-9.]*\)".*/\1/p' package-lock.json | head -1)
+pw-version := $(shell sed -n '/"node_modules\/@playwright\/test": {/,/}/ s/.*"version": "\([0-9][0-9.]*\)".*/\1/p' "$(e2e-lockfile)" 2>/dev/null | head -1)
 # @axe-core/playwright drives the accessibility gate (a11y.spec.js, #5060) and is installed into the image for the
 # same reason the runner is — the repo's node_modules is masked at run time. Read from the same one pin, and folded
 # into the image tag below so a bump rebuilds the image instead of silently reusing the old axe.
-axe-version := $(shell sed -n '/"node_modules\/@axe-core\/playwright": {/,/}/ s/.*"version": "\([0-9][0-9.]*\)".*/\1/p' package-lock.json | head -1)
+axe-version := $(shell sed -n '/"node_modules\/@axe-core\/playwright": {/,/}/ s/.*"version": "\([0-9][0-9.]*\)".*/\1/p' "$(e2e-lockfile)" 2>/dev/null | head -1)
 e2e-image   = projectsidewalk/e2e
 e2e-tag      = $(pw-version)-axe$(axe-version)
 # Playwright writes test-results/ into the bind-mounted repo, and the base image has no USER — so without this the
@@ -359,7 +361,8 @@ test-e2e:
 	  echo "==> building the Playwright runner image (first run for $(e2e-tag): downloads ~2GB)"; \
 	  docker build --build-arg PW_VERSION=$(pw-version) --build-arg AXE_VERSION=$(axe-version) -t $(e2e-image):$(e2e-tag) docker/e2e; \
 	fi
-	@WEB_CONTAINER=$(web-container) DB_CONTAINER=$(db-container) bash test/e2e/fixtures/ensure-admin.sh \
+# The specs' own copy, since the script writes the account file next to itself, where they read it.
+	@WEB_CONTAINER=$(web-container) DB_CONTAINER=$(db-container) bash "$(host-dir)/test/e2e/fixtures/ensure-admin.sh" \
 	  || echo "warning: no e2e admin, so the admin specs will fail at sign-in; the rest of the suite still runs"
 	@docker run --rm --init --ipc=host \
 	  --network container:$(web-container) --volumes-from $(web-container) --tmpfs /home/node_modules \

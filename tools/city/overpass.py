@@ -53,7 +53,7 @@ CACHE_KEEP_DAYS = 7
 # so the client would hang up just as the server stopped, and the server's "timed out" remark would never arrive.
 CLIENT_SLACK_S = 30
 # Only transport faults and these answers mean "ask again later"; anything else is a bug to see, not to wait on.
-RETRYABLE_STATUS = re.compile(r'responded: (406|429|502|503|504)\b')
+REFUSAL_STATUSES = frozenset({406, 429, 502, 503, 504})
 
 
 class OverpassUnavailable(Exception):
@@ -61,7 +61,7 @@ class OverpassUnavailable(Exception):
 
 
 class Refused(Exception):
-    """A settled refusal the retry treats like a transport fault (the probe not answering, an attempt timing out)."""
+    """A settled refusal the retry treats like a transport fault (a refusal status, a probe or attempt timing out)."""
 
 
 @dataclass(frozen=True)
@@ -89,17 +89,31 @@ class RetryPolicy:
 
 
 def is_retryable(exc):
-    """Whether ``exc`` is Overpass saying "not now": a transport fault, a refusal status, or one of ours."""
-    if isinstance(exc, (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError, Refused)):
-        return True
-    return type(exc).__name__ == 'ResponseStatusCodeError' and bool(RETRYABLE_STATUS.search(str(exc)))
+    """Whether ``exc`` is Overpass saying "not now": a transport fault or a :class:`Refused`."""
+    return isinstance(exc, (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError,
+                            Refused))
+
+
+def refusals_raise(url):
+    """
+    A ``requests`` response hook that raises :class:`Refused` when ``url``'s interpreter answers with a refusal status.
+
+    The hook sees each answer before osmnx, which would sleep 55 s and resend a 429, 502 or 504 with no limit, never
+    reaching the schedule or the give-up here.
+    """
+    interpreter = f'{url.rstrip("/")}/interpreter'
+
+    def refuse(response, *args, **kwargs):
+        if response.status_code in REFUSAL_STATUSES and response.url.startswith(interpreter):
+            raise Refused(f'{response.status_code} {response.reason} {response.text}')
+    return refuse
 
 
 def with_deadline(attempt, seconds):
     """
     Runs ``attempt()``, raising :class:`Refused` if it has not returned after ``seconds``.
 
-    This bounds osmnx's own retry of a 429 or 504 (a fixed 55 s sleep and a resend, with no limit), so a server that
+    This bounds osmnx's wait for a free slot (it sleeps until whenever /status says one opens), so a server that
     throttles for an hour costs the retry window, not the night. Only for a call that is one Overpass request (osmnx
     cuts a polygon over 2,500 km² into several, and a street graph fetch is many). ``seconds`` None runs it unbounded,
     as does any thread but the main one, since this uses SIGALRM.
@@ -203,7 +217,7 @@ def wait_until_answering(policy=RetryPolicy(), url=OVERPASS_URL, **retry_kwargs)
 
 def configure(ox, cache_root, request_timeout_s=180, memory_mb=None, today=date.today, url=OVERPASS_URL):
     """
-    Points osmnx at Overpass the polite way: our identity, the declared limits, and a cache that lasts a day.
+    Points osmnx at Overpass politely: our identity, the declared limits, refusals left to our retry, a day's cache.
 
     Args:
         ox:                The osmnx module.
@@ -222,6 +236,7 @@ def configure(ox, cache_root, request_timeout_s=180, memory_mb=None, today=date.
     ox.settings.http_user_agent = USER_AGENT
     ox.settings.http_referer = USER_AGENT
     ox.settings.overpass_url = url
+    ox.settings.requests_kwargs = {'hooks': {'response': refusals_raise(url)}}
     # osmnx asks /status for a free slot before every query and waits a fixed 60 s when it cannot read the answer;
     # the main instance serves it, the others may not (openstreetmap.fr answers 403), and the pacing here stands in.
     ox.settings.overpass_rate_limit = url == OVERPASS_URL
@@ -236,8 +251,8 @@ class RemarkWatch(logging.Handler):
     """
     Listens to osmnx's log for the server's remarks. A query the server cuts short, out of the time or memory it
     declared, comes back as a 200 with a ``remark`` and whatever the server had got to, and osmnx only logs that; a
-    tile would quietly lose its ways with no one reading the log. osmnx's own warnings (its 55 s retry of a 429) are
-    passed on to our log, so an operator sees why an attempt is slow.
+    tile would quietly lose its ways with no one reading the log. osmnx's other warnings are passed on to our log, so
+    an operator sees what it ran into.
     """
 
     def __init__(self):

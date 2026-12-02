@@ -401,10 +401,12 @@ check out a branch that has it or run the script directly:
 `make scalafmt`, `make test-python` and the rest, run from a worktree, check that worktree, and `wt=<name>` points them
 at one from anywhere. `make lint` opens by naming the tree it checks. Make stops with an error for a checkout the
 container can't see (one outside the main checkout). This takes the worktree's own Makefile, so a branch older than
-#5291 needs `develop` merged in first. The exceptions:
+#5291 needs `develop` merged in first. The linters and Vitest use the worktree's own `node_modules` if it has one
+(`npm ci` there for a branch that changes `package.json`), else the main checkout's. The exceptions:
 
 - `make test-e2e` runs the worktree's specs against whatever app is on `:9000`, and stops if another checkout holds
-  it. Start the worktree's app with `make qa-worktree wt=<name>` first.
+  it. Start the worktree's app with `make qa-worktree wt=<name>` first. The runner's Playwright and axe-core versions
+  are the ones in that worktree's `package-lock.json`.
 - `make build-city-data` and `make check-imagery` always run in the main checkout, whose `db/` the db container reads.
 - A hand-typed `docker exec … "cd /home && …"` always runs in the main checkout.
 
