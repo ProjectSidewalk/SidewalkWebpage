@@ -61,18 +61,19 @@ export class ReauditNotice {
     const key = `right-ui.reaudit.message-${byThisUser ? 'you' : 'others'}${haveDates ? '' : '-no-dates'}`;
 
     this.#shownStreetIds.add(streetEdgeId);
-    this.#tracker.push('ReauditToast_Shown', {
-      streetEdgeId,
-      mappedByThisUser: byThisUser,
-      lastMappedAt: task.getProperty('lastMappedAt') ?? null,
-      newImageryDate: task.getProperty('newImageryDate') ?? null,
-    });
     Toast.show({
       title: i18next.t('right-ui.reaudit.title'),
       message: haveDates ? i18next.t(key, { lastMapped, newImagery }) : i18next.t(key),
       reference: document.getElementById('pano'),
       dark: true,
       duration: ReauditNotice.DURATION_MS,
+      // Logged when it appears, not now: a pop-up such as the mission-complete card holds it back until it closes.
+      onShow: () => this.#tracker.push('ReauditToast_Shown', {
+        streetEdgeId,
+        mappedByThisUser: byThisUser,
+        lastMappedAt: task.getProperty('lastMappedAt') ?? null,
+        newImageryDate: task.getProperty('newImageryDate') ?? null,
+      }),
       onClose: () => this.#tracker.push('Click_ReauditToast_Close', { streetEdgeId }),
     });
     return true;

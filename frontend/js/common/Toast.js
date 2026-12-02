@@ -11,6 +11,10 @@
  * button pauses its timer on hover, so an incumbent under the cursor holds the queue indefinitely; a caller whose
  * message can go stale should re-check it still applies when its turn comes.
  *
+ * Holding: a toast sits above every dialog on the page, so one raised while a dialog covers its anchor would draw on
+ * top of the dialog. A page holds the anchor for as long as the dialog is up (`Toast.hold`): the toast on screen
+ * waits at the front of the queue, and nothing shows until `Toast.release`.
+ *
  * Specialized toasts (e.g. badge-unlock celebrations) should extend or compose this class rather than re-implement it.
  */
 
@@ -29,6 +33,7 @@ export class Toast {
   static #ANCHORLESS = Symbol('anchorless');
   static #live = new Map();
   static #waiting = new Map();
+  static #held = new Set();
 
   #el;
   #reference;
@@ -40,6 +45,8 @@ export class Toast {
   #resizeObserver = null;
   #pauseOnHover;
   #onClose;
+  #onShow;
+  #shown = false;
   #hovered = false;
   #focused = false;
   #queued = false;
@@ -65,12 +72,15 @@ export class Toast {
    *      announcement with a title and an action.
    * @param {() => void} [opts.onClose] - Called when the user clicks the close button, and not when the toast fades
    *      out on its own: the two say different things about whether the message was read.
+   * @param {() => void} [opts.onShow] - Called once, when the toast first appears, which a queue or a hold can put
+   *      off for a while, or forever if the page is left first.
    */
   constructor(opts) {
     this.#reference = opts.reference || null;
     this.#top = opts.top ?? null;
     this.#duration = opts.duration ?? 5000;
     this.#onClose = opts.onClose || null;
+    this.#onShow = opts.onShow || null;
     // A toast anchored to a small control (a failed dashboard rename) opens under the cursor that just clicked it,
     // so pausing on hover would strand it on screen until the user happened to move the mouse. Only a toast with an
     // action button to reach for earns the pause.
@@ -199,7 +209,7 @@ export class Toast {
   show() {
     const anchor = this.#anchorKey();
     const live = Toast.#live.get(anchor);
-    if (live && live !== this) {
+    if ((live && live !== this) || Toast.#held.has(anchor)) {
       this.#queued = true;
       const waiting = Toast.#waiting.get(anchor) || [];
       waiting.push(this);
@@ -208,6 +218,35 @@ export class Toast {
     }
     Toast.#live.set(anchor, this);
     this.#mount();
+  }
+
+  /**
+   * Keeps toasts off an anchor while something covers it. The toast on screen is taken down and goes first once the
+   * anchor is released, with its full time again, since it may have been up only a moment. One fading out is left to
+   * finish. Holding twice is one hold: a page with several dialogs tracks them itself.
+   * @param {?HTMLElement} reference - The element the toasts float over; null for anchorless toasts.
+   */
+  static hold(reference) {
+    const anchor = reference || Toast.#ANCHORLESS;
+    if (Toast.#held.has(anchor)) return;
+    Toast.#held.add(anchor);
+    const live = Toast.#live.get(anchor);
+    if (!live || live.#dismissed) return;
+    live.#unmount();
+    live.#el.remove();
+    Toast.#live.delete(anchor);
+    live.#queued = true;
+    Toast.#waiting.set(anchor, [live, ...(Toast.#waiting.get(anchor) || [])]);
+  }
+
+  /**
+   * Lets toasts back onto an anchor, starting with the first in line.
+   * @param {?HTMLElement} reference - The element passed to `hold`.
+   */
+  static release(reference) {
+    const anchor = reference || Toast.#ANCHORLESS;
+    if (!Toast.#held.delete(anchor)) return;
+    if (!Toast.#live.has(anchor)) Toast.#showNext(anchor);
   }
 
   /**
@@ -230,6 +269,15 @@ export class Toast {
   #releaseAnchor() {
     const anchor = this.#anchorKey();
     Toast.#live.delete(anchor);
+    Toast.#showNext(anchor);
+  }
+
+  /**
+   * Shows the first toast waiting on a free anchor, unless the anchor is held.
+   * @param {Element|symbol} anchor - Queue key.
+   */
+  static #showNext(anchor) {
+    if (Toast.#held.has(anchor)) return;
     const waiting = Toast.#waiting.get(anchor) || [];
     const next = waiting.shift();
     if (waiting.length) Toast.#waiting.set(anchor, waiting);
@@ -259,6 +307,24 @@ export class Toast {
     void this.#el.offsetWidth;
     this.#el.classList.add('ps-toast--visible');
     this.#startTimer();
+    if (!this.#shown) {
+      this.#shown = true;
+      this.#onShow?.();
+    }
+  }
+
+  /**
+   * Undoes #mount short of removing the element, which dismiss() does only after the fade. The hover and focus a
+   * removed element had can't end with an event, so they are cleared here.
+   */
+  #unmount() {
+    this.#clearTimer();
+    window.removeEventListener('resize', this.#repositionHandler);
+    this.#resizeObserver?.disconnect();
+    this.#resizeObserver = null;
+    this.#hovered = false;
+    this.#focused = false;
+    this.#el.classList.remove('ps-toast--visible', 'ps-toast--hover');
   }
 
   /**
@@ -308,7 +374,7 @@ export class Toast {
     if (this.#dismissed) return;
     this.#dismissed = true;
     this.#clearTimer();
-    // Never mounted: nothing to fade, and the live toast keeps the anchor.
+    // Waiting off screen: nothing to fade, and whatever holds the anchor keeps it.
     if (this.#queued) {
       const anchor = this.#anchorKey();
       const waiting = Toast.#waiting.get(anchor).filter((t) => t !== this);
@@ -317,9 +383,7 @@ export class Toast {
       this.#queued = false;
       return;
     }
-    window.removeEventListener('resize', this.#repositionHandler);
-    this.#resizeObserver?.disconnect();
-    this.#el.classList.remove('ps-toast--visible');
+    this.#unmount();
     setTimeout(() => {
       this.#el.remove();
       this.#releaseAnchor();

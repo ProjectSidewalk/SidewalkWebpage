@@ -63,6 +63,9 @@ describe('ReauditNotice.showForTask', () => {
     expect(opts.dark).toBe(true);
     expect(opts.reference).toBe(document.getElementById('pano'));
 
+    // Logged when the toast appears, which a pop-up over the pano can put off.
+    expect(tracker.push).not.toHaveBeenCalled();
+    opts.onShow();
     expect(tracker.push).toHaveBeenCalledWith('ReauditToast_Shown', {
       streetEdgeId: 7,
       mappedByThisUser: true,
@@ -84,6 +87,7 @@ describe('ReauditNotice.showForTask', () => {
 
     expect(toast.show.mock.calls[0][0].message)
       .toBe('right-ui.reaudit.message-others|June 2019|March 2025');
+    toast.show.mock.calls[0][0].onShow();
     expect(tracker.push.mock.calls[0][1].mappedByThisUser).toBe(false);
   });
 

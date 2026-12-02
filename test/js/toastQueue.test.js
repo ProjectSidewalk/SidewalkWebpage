@@ -106,6 +106,77 @@ describe('Toast queueing', () => {
     expect(mountedMessages()).toEqual(['later']);
   });
 
+  it('holds a toast raised while its anchor is held until the anchor is released', () => {
+    Toast.hold(anchorA);
+    Toast.show({ message: 'held', reference: anchorA, duration: 1000 });
+    vi.advanceTimersByTime(5000);
+    expect(mounted()).toHaveLength(0);
+
+    Toast.release(anchorA);
+    expect(mountedMessages()).toEqual(['held']);
+  });
+
+  it('takes the toast on screen down when its anchor is held, and shows it first, for its full time, on release', () => {
+    Toast.show({ message: 'live', reference: anchorA, duration: 1000 });
+    Toast.show({ message: 'next', reference: anchorA, duration: 1000 });
+    vi.advanceTimersByTime(900);
+
+    Toast.hold(anchorA);
+    expect(mounted()).toHaveLength(0);
+    vi.advanceTimersByTime(5000);
+    expect(mounted()).toHaveLength(0);
+
+    Toast.release(anchorA);
+    vi.advanceTimersByTime(900);
+    expect(mountedMessages()).toEqual(['live']);
+    elapse(100);
+    expect(mountedMessages()).toEqual(['next']);
+  });
+
+  it('lets a toast already fading out finish, and holds the next until release', () => {
+    Toast.show({ message: 'fading', reference: anchorA, duration: 1000 });
+    Toast.show({ message: 'next', reference: anchorA, duration: 1000 });
+    vi.advanceTimersByTime(1000);
+
+    Toast.hold(anchorA);
+    expect(mountedMessages()).toEqual(['fading']);
+    vi.advanceTimersByTime(Toast.FADE_MS);
+    expect(mounted()).toHaveLength(0);
+
+    Toast.release(anchorA);
+    expect(mountedMessages()).toEqual(['next']);
+  });
+
+  it('drops a toast dismissed while held back', () => {
+    const live = Toast.show({ message: 'live', reference: anchorA, duration: 1000 });
+    Toast.hold(anchorA);
+    live.dismiss();
+    Toast.release(anchorA);
+
+    expect(mounted()).toHaveLength(0);
+  });
+
+  it('does not hold the toasts of other anchors', () => {
+    Toast.hold(anchorA);
+    Toast.show({ message: 'on B', reference: anchorB, duration: 1000 });
+
+    expect(mountedMessages()).toEqual(['on B']);
+  });
+
+  it('calls onShow once, when the toast first appears', () => {
+    const onShow = vi.fn();
+    Toast.show({ message: 'first', reference: anchorA, duration: 1000 });
+    Toast.show({ message: 'second', reference: anchorA, duration: 1000, onShow });
+    expect(onShow).not.toHaveBeenCalled();
+
+    elapse(1000);
+    expect(onShow).toHaveBeenCalledTimes(1);
+    Toast.hold(anchorA);
+    Toast.release(anchorA);
+    expect(mountedMessages()).toEqual(['second']);
+    expect(onShow).toHaveBeenCalledTimes(1);
+  });
+
   it('queues anchorless toasts against each other, since they share one position', () => {
     Toast.show({ message: 'first', duration: 1000 });
     Toast.show({ message: 'second', duration: 1000 });

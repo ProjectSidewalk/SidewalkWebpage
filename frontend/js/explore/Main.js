@@ -551,14 +551,18 @@ export class Main {
       missionProgressBar, immersiveMode, keyboard, iconsPreloaded,
     };
 
-    // A pop-up stops the tool under it until it closes.
+    // A pop-up stops the tool under it until it closes. The pano's toasts wait too: they draw above every pop-up, so a
+    // street handed over on the step that finishes a mission would announce itself on the mission-complete card.
     const stopped = [navigationService.walking, panoManager.panning, canvas.labeling, labelModes.switching,
       keyboardLock];
+    const pano = document.getElementById('pano');
     interactionLock.onChanged((held) => {
       for (const gate of stopped) {
         if (held) gate.hold('interaction');
         else gate.release('interaction');
       }
+      if (held) Toast.hold(pano);
+      else Toast.release(pano);
     });
     // Absent when signed in; the tool dims under it (events from common/Modal.js).
     const signInModal = document.getElementById('sign-in-modal-container');
