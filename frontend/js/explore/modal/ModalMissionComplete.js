@@ -218,6 +218,7 @@ export class ModalMissionComplete {
     this.#els.badge.hidden = this.#celebrating;
     this.#els.seal.hidden = !this.#celebrating;
     this.#els.finishingLegendItem.hidden = !hasFinishingStreet;
+    this.#els.foreground.classList.toggle('mission-complete--finishing-street', hasFinishingStreet);
     if (!this.#celebrating) return;
     this.#els.sealText.textContent = `${ProgressBar.formatPercent(1)}%`;
     this.#els.seal.setAttribute('role', 'img');

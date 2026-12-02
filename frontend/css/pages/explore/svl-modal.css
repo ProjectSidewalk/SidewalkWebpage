@@ -203,6 +203,11 @@
   overflow: hidden;
 }
 
+/* The legend gains a row for the finishing street; without the extra height it runs into the map's attribution. */
+.mission-complete--finishing-street .mission-complete__map-wrap {
+  height: calc(384px * var(--ui-scale));
+}
+
 #modal-mission-complete-map {
   position: absolute;
   inset: 0;

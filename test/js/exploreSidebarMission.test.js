@@ -173,6 +173,14 @@ describe('RegionProgressBar', () => {
     expect(rate()).toBe('25%');
   });
 
+  it('reads 100% when rounding leaves a fully explored region a hair short', () => {
+    // 0.1 + 0.2 falls just short of 0.3 in floating point; everyone has covered all of it.
+    bar({ total: 0.3, you: 0.1, everyone: 0.1 + 0.2 - 1e-12, completed: [0.1] }).update();
+
+    expect(width('region-fill')).toBe('100%');
+    expect(rate()).toBe('100%');
+  });
+
   it('never overflows the track when the figures add up to more than the region', () => {
     bar({ everyone: 20, completed: [] }).update();
 

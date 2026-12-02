@@ -412,8 +412,11 @@ export class ModalMissionCompleteMap {
     if (!target.features.length) return;
 
     const scale = util.uiScale();
+    // The finishing street's callout is centered on it, so a street at the edge needs half a callout more room to
+    // keep the text clear of the cards.
+    const side = (wholeNeighborhood ? 270 : 210) * scale;
     map.fitBounds(turf.bbox(target), {
-      padding: { top: 60 * scale, bottom: 30 * scale, left: 210 * scale, right: 210 * scale },
+      padding: { top: 60 * scale, bottom: 30 * scale, left: side, right: side },
       animate: false,
     });
   }

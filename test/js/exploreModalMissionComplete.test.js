@@ -404,6 +404,8 @@ describe('ModalMissionComplete', () => {
       expect(seal.getAttribute('aria-label')).toBe('mission-complete.seal-label');
       expect(el('modal-mission-complete-seal-text').textContent).toBe('100%');
       expect(el('modal-mission-complete-legend-finishing').hidden).toBe(false);
+      expect(el('modal-mission-complete-foreground').classList.contains('mission-complete--finishing-street'))
+        .toBe(true);
     });
 
     it('hands the map the finishing street to call out', () => {
@@ -444,6 +446,8 @@ describe('ModalMissionComplete', () => {
       expect(el('modal-mission-complete-badge').hidden).toBe(false);
       expect(el('modal-mission-complete-seal').hidden).toBe(true);
       expect(el('modal-mission-complete-legend-finishing').hidden).toBe(true);
+      expect(el('modal-mission-complete-foreground').classList.contains('mission-complete--finishing-street'))
+        .toBe(false);
       expect(map.update.mock.calls.at(-1)[2]).toEqual({});
       expect(confettiBurst).not.toHaveBeenCalled();
     });
