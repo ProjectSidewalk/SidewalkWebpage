@@ -1846,7 +1846,7 @@ kbd {
 }
 
 /* Overlay box - start */
-#area-completion-overlay-wrapper, #already-completed-region-overlay {
+#already-completed-region-overlay {
   display:none;
 }
 
@@ -1860,7 +1860,7 @@ kbd {
   z-index: 5;
 }
 
-#area-completion-overlay, #already-completed-region-text {
+#already-completed-region-text {
   color: var(--color-neutral-white);
   text-align: center;
   width: 70%;
@@ -1871,7 +1871,7 @@ kbd {
   top: 28%;
 }
 
-#area-completion-overlay p, #already-completed-region-text p {
+#already-completed-region-text p {
   border-radius: 5px;
   padding: 7px;
 }

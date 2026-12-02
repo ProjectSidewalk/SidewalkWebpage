@@ -79,6 +79,7 @@
   --mc-line-this-mission: var(--color-pine-700);
   --mc-line-previous: var(--color-pine-500);
   --mc-line-community: var(--color-pine-200);
+  --mc-line-finishing: var(--color-banana-700);
 }
 
 #modal-mission-complete-holder {
@@ -136,6 +137,62 @@
   flex-shrink: 0;
   width: calc(50px * var(--ui-scale));
   height: calc(50px * var(--ui-scale));
+}
+
+/* Stands in for the badge when the mission finished the neighborhood's last unexplored street. */
+.mission-complete__seal {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: calc(72px * var(--ui-scale));
+  height: calc(72px * var(--ui-scale));
+  border: calc(4px * var(--ui-scale)) solid var(--color-banana-700);
+  border-radius: 50%;
+  background: var(--color-banana-500);
+  color: var(--color-neutral-900);
+  font: var(--text-small-bold);
+}
+
+.mission-complete__seal-icon {
+  width: calc(26px * var(--ui-scale));
+  height: calc(26px * var(--ui-scale));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mission-complete__seal:not([hidden]) {
+    animation: mission-complete-seal-pop 0.45s ease-out;
+  }
+}
+
+@keyframes mission-complete-seal-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+
+  70% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* The label pinned to the street that finished the neighborhood. */
+.mission-complete__finishing-callout {
+  padding: calc(4px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  border: calc(1px * var(--ui-scale)) solid var(--color-banana-900);
+  border-radius: calc(8px * var(--ui-scale));
+  background: var(--color-banana-100);
+  color: var(--color-neutral-900);
+  font: var(--text-caption-semibold);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .mission-complete__map-wrap {
@@ -225,6 +282,10 @@
 
 .mission-complete__legend-line--community {
   background: var(--mc-line-community);
+}
+
+.mission-complete__legend-line--finishing {
+  background: var(--mc-line-finishing);
 }
 
 .mission-complete__progress {
