@@ -1,11 +1,6 @@
 /**
- * Explore's pano toasts wait out a pop-up (#6072). A street handed over on the step that finishes a mission announces
- * itself ("this street has newer imagery") in the same moment the mission-complete card opens, and a toast draws
- * above every pop-up, so unless it waits it sits on the card.
- *
- * Which street ends a mission is down to where its distance falls, so the spec sets the moment up in the page: every
- * street is made a re-audit, streets are finished as walking them would until the mission's distance is covered, and
- * the labeler is switched onto an unwalked one, raising its toast. The next landing notices the mission is done.
+ * Explore's pano toasts wait out a pop-up (#6072): a re-audit toast raised as a mission ends stays off the
+ * mission-complete card and shows once it closes. The spec makes every street a re-audit and sets the moment up.
  */
 const {test, expect, stubMapbox, waitForAppReady} = require('./fixtures');
 
@@ -55,7 +50,7 @@ test('the re-audit toast waits out the mission-complete card and shows once it c
   // An anonymous labeler who has walked far enough is asked to sign up, which holds the tool until answered.
   const signUpPrompt = page.locator('#pop-up-message-cancel-button');
   if (await signUpPrompt.isVisible()) await signUpPrompt.click();
-  // Toasts from the mission's start would stand in front of the one under test.
+  // Clear the toasts left from the mission's start.
   for (const close of await page.locator('.ps-toast__close').all()) await close.click();
   await expect(page.locator('.ps-toast')).toHaveCount(0);
 
@@ -73,7 +68,7 @@ test('the re-audit toast waits out the mission-complete card and shows once it c
 
   await page.locator('#modal-mission-complete-close-button-primary').click();
   await expect(card).toBeHidden();
-  // Past 100 m, the same move also brought up a first-mission tip, which holds the toast back in its turn.
+  // Past 100 m the same move also opens a first-mission tip, which the toast waits out too.
   const tip = page.locator('#pop-up-message-button-holder button');
   if (await tip.isVisible()) {
     await expect(reauditToast).toHaveCount(0);

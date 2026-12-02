@@ -11,10 +11,6 @@
  * button pauses its timer on hover, so an incumbent under the cursor holds the queue indefinitely; a caller whose
  * message can go stale should re-check it still applies when its turn comes.
  *
- * Holding: a toast sits above every dialog on the page, so one raised while a dialog covers its anchor would draw on
- * top of the dialog. A page holds the anchor for as long as the dialog is up (`Toast.hold`): the toast on screen
- * waits at the front of the queue, and nothing shows until `Toast.release`.
- *
  * Specialized toasts (e.g. badge-unlock celebrations) should extend or compose this class rather than re-implement it.
  */
 
@@ -72,8 +68,7 @@ export class Toast {
    *      announcement with a title and an action.
    * @param {() => void} [opts.onClose] - Called when the user clicks the close button, and not when the toast fades
    *      out on its own: the two say different things about whether the message was read.
-   * @param {() => void} [opts.onShow] - Called once, when the toast first appears, which a queue or a hold can put
-   *      off for a while, or forever if the page is left first.
+   * @param {() => void} [opts.onShow] - Called once, when the toast first appears, which a queue or hold can delay.
    */
   constructor(opts) {
     this.#reference = opts.reference || null;
@@ -221,9 +216,7 @@ export class Toast {
   }
 
   /**
-   * Keeps toasts off an anchor while something covers it. The toast on screen is taken down and goes first once the
-   * anchor is released, with its full time again, since it may have been up only a moment. One fading out is left to
-   * finish. Holding twice is one hold: a page with several dialogs tracks them itself.
+   * Keeps toasts off an anchor while a dialog covers it; the one on screen comes back first, with its full time.
    * @param {?HTMLElement} reference - The element the toasts float over; null for anchorless toasts.
    */
   static hold(reference) {
@@ -240,7 +233,7 @@ export class Toast {
   }
 
   /**
-   * Lets toasts back onto an anchor, starting with the first in line.
+   * Lets toasts back onto an anchor.
    * @param {?HTMLElement} reference - The element passed to `hold`.
    */
   static release(reference) {
@@ -314,8 +307,7 @@ export class Toast {
   }
 
   /**
-   * Undoes #mount short of removing the element, which dismiss() does only after the fade. The hover and focus a
-   * removed element had can't end with an event, so they are cleared here.
+   * Undoes #mount, short of removing the element (a removed element can't end its own hover or focus).
    */
   #unmount() {
     this.#clearTimer();

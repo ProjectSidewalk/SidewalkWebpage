@@ -63,7 +63,6 @@ describe('ReauditNotice.showForTask', () => {
     expect(opts.dark).toBe(true);
     expect(opts.reference).toBe(document.getElementById('pano'));
 
-    // Logged when the toast appears, which a pop-up over the pano can put off.
     expect(tracker.push).not.toHaveBeenCalled();
     opts.onShow();
     expect(tracker.push).toHaveBeenCalledWith('ReauditToast_Shown', {

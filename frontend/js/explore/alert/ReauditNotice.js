@@ -67,7 +67,7 @@ export class ReauditNotice {
       reference: document.getElementById('pano'),
       dark: true,
       duration: ReauditNotice.DURATION_MS,
-      // Logged when it appears, not now: a pop-up such as the mission-complete card holds it back until it closes.
+      // Logged on appearance, which a pop-up can delay.
       onShow: () => this.#tracker.push('ReauditToast_Shown', {
         streetEdgeId,
         mappedByThisUser: byThisUser,
