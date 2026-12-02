@@ -135,9 +135,9 @@ edited.**
 **To upgrade by hand:** `docker exec projectsidewalk-web bash -c 'cd /home && npm install --save-exact <pkg>@<ver>'`,
 then `bash tools/dev/npm-sync.sh --write-stamp` so the next `make dev` doesn't redo `npm ci`. Dependabot
 ([`.github/dependabot.yml`](../.github/dependabot.yml)) opens the monthly bumps; majors wait for a person, and so does
-anything in its `npm-imagery` groups (the viewer SDKs, MapLibre, pmtiles, proj4), since CI never drives a
-pano viewer or the minimap: try those in a city that uses each one. **A version hold needs an `ignore` entry there**, or
-Dependabot bumps straight past it; mapbox-gl's is the one in place.
+anything in its `npm-imagery` groups (the viewer SDKs, MapLibre, pmtiles, proj4), since CI drives no pano viewer and
+only the minimap's street lines (`explore-minimap.spec.js`): try those in a city that uses each one. **A version hold
+needs an `ignore` entry there**, or Dependabot bumps straight past it; mapbox-gl's is the one in place.
 
 - **basemap-glyphs** (`public/vendor/basemap-glyphs/`, from protomaps/basemaps-assets at `028c18f`) — the one
   third-party asset served as files: the Noto Sans Regular and Italic glyphs for the minimap's labels (#5716), with
@@ -165,7 +165,7 @@ Dependabot bumps straight past it; mapbox-gl's is the one in place.
   file, which in the bundle is the page's chunk, so `Minimap.js` and `ReportMap.js` import the worker through Vite's
   `?worker&url` and hand the URL to `setWorkerUrl`. A bump that renames `dist/maplibre-gl-worker.mjs` fails the build
   at that import; a worker that builds but won't start leaves a blank map. The minimap logs that as `Minimap_Error`
-  or `Minimap_Unavailable` (#5810); a report map logs nothing, so open a report after a bump.
+  or `Minimap_Unavailable` (#5810) and fails `explore-minimap.spec.js`; a report map logs nothing, so open one.
 - **mapbox-gl** — imported through `frontend/js/common/mapboxgl.js`, which takes the CSP build and hands it the worker
   Vite builds from `dist/mapbox-gl-csp-worker.js` (the comment there says why the regular build can't be bundled).
   **Held below 3.25 on purpose**, by the `ignore` entry in `.github/dependabot.yml`: from 3.25.0 a symbol layer that
@@ -202,9 +202,9 @@ Dependabot bumps straight past it; mapbox-gl's is the one in place.
   line), which would rewrite about 150 files against how we wrap, so `eslint.config.js` turns it off and keeps
   `object-curly-spacing` and `array-bracket-spacing`, the two rules it replaced. Those print a deprecation notice on
   every run and will be gone in 7, so that bump means choosing between `list-style` and no brace-spacing check.
-- **stylelint** — **held on 17.** `stylelint-plugin-use-baseline` has no release that accepts stylelint 18
-  ([its #186](https://github.com/ryo-manba/stylelint-plugin-use-baseline/issues/186)), and stylelint 18,
-  stylelint-config-standard 41 and @stylistic/stylelint-plugin 6 only install together, so all three wait for it.
+- **stylelint** — a new major means moving stylelint-config-standard and @stylistic/stylelint-plugin with it (we
+  run 18, 41 and 6), after `stylelint-plugin-use-baseline` accepts it. npm can't re-resolve the four in place
+  (`ERESOLVE`): `npm uninstall` them, then `npm install --save-dev` all four in one command.
 - **tom-select** — the tag picker on Validate. We import the `tom-select/base` build, which has no plugins, plus the
   unthemed `tom-select.css`; the picker's look comes from `svv-validation-menu.css`.
 - **vega, vega-lite, vega-embed** — the coverage charts on the admin dashboard. We write Vega-Lite specs and hand them
@@ -233,5 +233,8 @@ package goes in is decided by **where it has to be installed**, not which Python
   OSM lineage pair; shapely, geopy, tenacity, tqdm, the onboarding geo stack of osmnx, geopandas and pyogrio, and the
   street-gradient raster stack of rasterio, whose wheel bundles GDAL so nothing comes from the OS, and pyproj) — layers
   on `requirements.txt` with `-r`, and is installed only in the container. **Requires Python ≥ 3.12**, set by scipy,
-  rasterio and pyproj: re-check that floor when bumping any of them, and update the docs that quote it.
+  rasterio, pyproj and osmnx: re-check that floor when bumping any of them, and update the docs that quote it.
+- **osmnx** — resends some Overpass refusals itself, with no limit, and which ones changes between releases (2.2
+  added the 502), so `tools/city/overpass.py` raises every refusal before osmnx sees it. `test_overpass.py` runs the
+  real osmnx against scripted refusals, so `make test-python` is the check after a bump.
 - **`requirements-dev.txt`** (pytest, pytest-cov).
