@@ -68,6 +68,10 @@ test('finishing a neighborhood\'s last unexplored street is celebrated when the 
   await expect(modal).toBeHidden();
   await expect(page.locator('#area-completion-overlay-wrapper')).toHaveCount(0);
 
+  // An anonymous labeler who has walked far enough is asked to sign up, which holds the tool until answered.
+  const signUpPrompt = page.locator('#pop-up-message-cancel-button');
+  if (await signUpPrompt.isVisible()) await signUpPrompt.click();
+
   // The next landing is what notices the mission is done.
   await page.evaluate(() => window.svl.navigationService.moveForward());
   await expect(modal).toBeVisible();
