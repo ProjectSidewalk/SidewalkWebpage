@@ -333,9 +333,10 @@ toward voting it back to correct.
   the mission's example isn't already answered and that some pin (`anyOpen`) teaches a lesson the user isn't done with.
 - **Which one.** `LabelTable.goldExampleForValidationQuery`: the pinned labels of the mission's type that pass every
   rule the mission's own labels pass (`validationCandidates`: not the validator's, not voted on by them, imagery
-  their viewer renders) and teach a lesson the validator isn't done with, in random order, through the same imagery
-  check, minus one whose type changed since the pin so its reason no longer fits. A missed reason so comes round
-  again on a fresh label while the city has one. The example takes one of the mission's slots, never the first, and
+  their viewer renders) and teach a lesson the validator isn't done with, the mission's own pending example first
+  and the rest in random order, through the same imagery check, minus one whose type changed since the pin so its
+  reason no longer fits. A missed reason so comes round again on a fresh label while the city has one. The example
+  takes one of the mission's slots, never the first (so a mission down to its last slot gets none), and
   its block face counts as taken for a NoSidewalk mission (#5285).
 - **The answer is not a vote.** The examples are picked for being commonly mistaken, so counting beginners' Agrees
   would vote a known-wrong label back to correct, and with it the labeler's accuracy and the API's `correct`. The
@@ -344,9 +345,9 @@ toward voting it back to correct.
   there on one is its answer (the Gallery and label page vote through another endpoint). The first answer stands: a
   validator told the answer could otherwise undo and get it "right", so the client sends it at once rather than
   after the usual wait, and before the explanation is shown, so a tab closed on it still counts. A reload before the
-  example is answered rebuilds the mission with the same one (`pendingInMission`), or another open lesson if that
-  one has since been unpinned or lost its imagery; a reload after it gets no second. A serve answered in no mission
-  is re-pointed at the next, with the pin's current reason.
+  example is answered rebuilds the mission with the same one (`pendingInMission`, the newest serve), or another
+  open lesson if that one has since been unpinned or lost its imagery; a reload after it gets no second. A serve
+  answered in no mission is re-pointed at the next, with the pin's current reason.
 - **What they see.** Nothing on a Disagree. On Agree or Unsure, `ModalGoldFeedback` explains the pinned reason in a
   modal dialog over the page, beside the label's own crop (`gold_crop_url`, when one is on disk), with the reason
   menu's text and tooltip (or `gold-feedback.explanation.<reason>`, for a tooltip that points at a picture the card

@@ -1822,9 +1822,10 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
   }
 
   /**
-   * The pinned examples of this type the user could be shown (#1445), in random order: those passing every rule the
-   * mission's own labels pass and teaching a lesson they aren't done with. The reason rides as a second column, since
-   * the metadata projection is the ordinary queue's.
+   * The pinned examples of this type the user could be shown (#1445): those passing every rule the mission's own
+   * labels pass and teaching a lesson they aren't done with. The reason rides as a second column, since the metadata
+   * projection is the ordinary queue's.
+   * @param pending The mission's own unanswered example, to lead the otherwise random order (#6075).
    */
   def goldExampleForValidationQuery(
       userId: String,

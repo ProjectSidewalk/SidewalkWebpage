@@ -224,11 +224,16 @@ class GoldExampleTable @Inject() (protected val dbConfigProvider: DatabaseConfig
   def answeredInMission(missionId: Int): DBIO[Boolean] =
     goldExampleResponses.filter(r => r.missionId === missionId && r.validationResult.isDefined).exists.result
 
-  /** The mission's unanswered, still-pinned example; an unpinned one is a real label again. */
+  /**
+   * The mission's unanswered, still-pinned example; an unpinned one is a real label again. The newest serve, since a
+   * rebuild that found the earlier one unservable left it behind and served another.
+   * @return The example's label id, if the mission has one.
+   */
   def pendingInMission(missionId: Int): DBIO[Option[Int]] =
     goldExampleResponses
       .filter(r => r.missionId === missionId && r.validationResult.isEmpty)
       .filter(r => goldExamples.filter(_.labelId === r.labelId).exists)
+      .sortBy(_.servedAt.desc)
       .map(_.labelId)
       .result
       .headOption
