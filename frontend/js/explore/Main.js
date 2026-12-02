@@ -841,8 +841,13 @@ export class Main {
     // asked" wins over a resume note. `Toast` queues the re-audit notice (#4895) behind whichever one shows.
     const toastOnDone = (event, options) => {
       document.addEventListener('ps:mission-start-tutorial:done', () => {
-        m.tracker.push(event);
-        Toast.show({ reference: document.getElementById('pano'), dark: true, duration: 10000, ...options });
+        Toast.show({
+          reference: document.getElementById('pano'),
+          dark: true,
+          duration: 10000,
+          onShow: () => m.tracker.push(event),
+          ...options,
+        });
       }, { once: true });
     };
     // Both are taken up front so a held notice is consumed even when the other one is the toast that shows.

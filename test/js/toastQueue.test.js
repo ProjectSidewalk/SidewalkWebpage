@@ -116,7 +116,7 @@ describe('Toast queueing', () => {
     expect(mountedMessages()).toEqual(['held']);
   });
 
-  it('takes the toast on screen down when its anchor is held, and shows it first, for its full time, on release', () => {
+  it('takes the toast on screen down when its anchor is held, and shows it first, with its full time, after', () => {
     Toast.show({ message: 'live', reference: anchorA, duration: 1000 });
     Toast.show({ message: 'next', reference: anchorA, duration: 1000 });
     vi.advanceTimersByTime(900);
@@ -145,6 +145,19 @@ describe('Toast queueing', () => {
 
     Toast.release(anchorA);
     expect(mountedMessages()).toEqual(['next']);
+  });
+
+  it('keeps a focused toast that is taken down waiting, though Chrome reports it losing focus', () => {
+    Toast.show({ message: 'focused', reference: anchorA, duration: 1000 });
+    const el = mounted()[0];
+    el.dispatchEvent(new FocusEvent('focusin'));
+
+    Toast.hold(anchorA);
+    el.dispatchEvent(new FocusEvent('focusout'));
+    elapse(5000);
+    Toast.release(anchorA);
+
+    expect(mountedMessages()).toEqual(['focused']);
   });
 
   it('drops a toast dismissed while held back', () => {

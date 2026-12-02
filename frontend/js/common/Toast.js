@@ -225,10 +225,10 @@ export class Toast {
     Toast.#held.add(anchor);
     const live = Toast.#live.get(anchor);
     if (!live || live.#dismissed) return;
+    live.#queued = true;
     live.#unmount();
     live.#el.remove();
     Toast.#live.delete(anchor);
-    live.#queued = true;
     Toast.#waiting.set(anchor, [live, ...(Toast.#waiting.get(anchor) || [])]);
   }
 
@@ -388,7 +388,8 @@ export class Toast {
    * hover can't keep extending its life.
    */
   #applyHoverFocusState() {
-    if (this.#dismissed) return;
+    // Chrome fires focusout on a focused toast that hold() takes down, which would start its timer off screen.
+    if (this.#dismissed || this.#queued) return;
     this.#el.classList.toggle('ps-toast--hover', this.#hovered || this.#focused);
     if (this.#focused || (this.#hovered && this.#pauseOnHover)) this.#clearTimer();
     else if (this.#timerId === null) this.#startTimer();
