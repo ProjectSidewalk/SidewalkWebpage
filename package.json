@@ -12,7 +12,7 @@
     "@types/google.maps": "^3.67.0",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
-    "eslint-plugin-jsdoc": "^65.6.0",
+    "eslint-plugin-jsdoc": "^65.6.1",
     "globals": "^17.14.0",
     "htmlhint": "^1.9.2",
     "jsdom": "^31.0.1",
