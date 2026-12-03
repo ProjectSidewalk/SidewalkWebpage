@@ -460,8 +460,9 @@
       "tooltip-surface-problem": "Wenn kein Trottoir vorhanden ist oder sich das Problem nicht auf dem für Fussgänger:innen vorgesehenen Teil des Trottoirs befindet, ist keine Oberflächenproblem-Kennzeichnung erforderlich."
     },
     "ample-space": {
-      "text": "Es ist ausreichend Platz vorhanden, um diesem Objekt auszuweichen.",
-      "tooltip": "Auf sehr breiten Trottoirs sollten leicht vermeidbare Objekte <b>nicht</b> als Hindernisse gekennzeichnet werden."
+      "text": "Es ist ausreichend Platz vorhanden, um dies zu umgehen.",
+      "tooltip-obstacle": "Auf sehr breiten Trottoirs sollten leicht vermeidbare Objekte <b>nicht</b> als Hindernisse gekennzeichnet werden.",
+      "tooltip-surface-problem": "Auf sehr breiten Trottoirs sollten leicht umgehbare Probleme <b>nicht</b> als Oberflächenproblem gekennzeichnet werden."
     },
     "normal-tiles": {
       "text": "Das sind normale Belagsplatten.",
