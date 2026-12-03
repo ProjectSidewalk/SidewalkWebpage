@@ -1,8 +1,8 @@
 /**
  * What the minimap shows of where the user has looked (frontend/js/explore/navigation/ObservedArea.js, #5840): the fog
  * that opens as the view sweeps a pano, the cone of the current view, the ring that fills toward a full turn, the
- * breadcrumb trail back to visited panos, and the first-run coach mark with its one-time celebration. The canvases
- * are recorders, since jsdom draws nothing; what each test reads is the geometry and styles sent to them.
+ * breadcrumb trail back to visited panos, and the one-time celebration of a first full turn. The canvases are
+ * recorders, since jsdom draws nothing; what each test reads is the geometry and styles sent to them.
  */
 
 import { loadModules, mockModule } from './loader.js';
@@ -30,22 +30,17 @@ describe('ObservedArea', () => {
   let routeOverview;
   let navigationService;
   let markers;
-  let config;
 
   /** The minimap's elements, with the canvases as recorders and the holder carrying the base size the CSS defines. */
   function buildUi() {
     const holder = document.createElement('div');
     holder.style.setProperty('--minimap-base-size', `${BASE_SIZE}px`);
     document.body.appendChild(holder);
-    const coach = document.createElement('div');
-    coach.className = 'minimap-coach-hidden';
     return {
       holder,
       fogOfWar: fakeCanvas(),
       fov: fakeCanvas(),
       progressCircle: fakeCanvas(),
-      coach,
-      coachDismiss: document.createElement('button'),
       percentObserved: document.createElement('span'),
     };
   }
@@ -76,8 +71,8 @@ describe('ObservedArea', () => {
       onHeadingSettled: (listener) => { listeners.headingSettled = listener; },
       returnToPano: vi.fn(),
     };
-    return new ObservedArea(ui, config, storage, { renderedHFov: () => fov }, panoManager, minimap, peg,
-      routeOverview, navigationService, { isRoute }, tracker);
+    return new ObservedArea(ui, storage, { renderedHFov: () => fov }, panoManager, minimap, peg, routeOverview,
+      navigationService, { isRoute }, tracker);
   }
 
   /** Stands the user on a pano and looks a given way, as a move and the first pov reading do. */
@@ -121,7 +116,6 @@ describe('ObservedArea', () => {
     tracker = fakeTracker();
     peg = { setHeading: vi.fn() };
     routeOverview = { render: vi.fn() };
-    config = { isOnboarding: false, userHasCompletedAMission: false };
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
   });
 
@@ -381,60 +375,6 @@ describe('ObservedArea', () => {
       expect(markers[0].remove).toHaveBeenCalledTimes(1);
       expect(markers[1].remove).not.toHaveBeenCalled();
       expect(markers.map((marker) => marker.latLng.lat)).toEqual([100, 120, 140]);
-    });
-  });
-
-  describe('coach mark', () => {
-    const coachShown = () => !ui.coach.classList.contains('minimap-coach-hidden');
-
-    test('shows once there is something to look at, and only once', () => {
-      const area = build();
-      expect(coachShown()).toBe(false);
-      standAt(area, 'pano-a', { lat: 100, lng: 100 });
-      expect(coachShown()).toBe(true);
-      lookAt(area, 30);
-      expect(tracked('MinimapCoach_Shown')).toHaveLength(1);
-    });
-
-    test('got it dismisses it for good', () => {
-      const area = build();
-      standAt(area, 'pano-a', { lat: 100, lng: 100 });
-
-      ui.coachDismiss.click();
-      expect(coachShown()).toBe(false);
-      expect(storage.get('minimapCoachDismissed')).toBe(true);
-      ui.coachDismiss.click();
-      expect(tracked('Click_MinimapCoach_GotIt')).toHaveLength(1);
-
-      lookAt(area, 30);
-      expect(coachShown()).toBe(false);
-      ui = buildUi();
-      standAt(build(), 'pano-a', { lat: 100, lng: 100 });
-      expect(coachShown()).toBe(false);
-    });
-
-    test('a user with a finished mission is not taught again, and is remembered as such', () => {
-      config.userHasCompletedAMission = true;
-      standAt(build(), 'pano-a', { lat: 100, lng: 100 });
-      expect(coachShown()).toBe(false);
-      expect(storage.get('minimapCoachDismissed')).toBe(true);
-      expect(tracked('MinimapCoach_Shown')).toEqual([]);
-    });
-
-    test('the tutorial teaches the minimap itself', () => {
-      config.isOnboarding = true;
-      standAt(build(), 'pano-a', { lat: 100, lng: 100 });
-      expect(coachShown()).toBe(false);
-      expect(storage.get('minimapCoachDismissed')).toBeNull();
-    });
-
-    test('a full turn dismisses it by itself', () => {
-      const area = build();
-      standAt(area, 'pano-a', { lat: 100, lng: 100 }, 0);
-      for (const heading of [90, 180, 270, 0]) lookAt(area, heading);
-      expect(coachShown()).toBe(false);
-      expect(tracked('MinimapCoach_AutoDismissed')).toHaveLength(1);
-      expect(storage.get('minimapCoachDismissed')).toBe(true);
     });
   });
 

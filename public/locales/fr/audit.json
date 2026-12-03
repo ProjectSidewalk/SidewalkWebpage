@@ -180,9 +180,7 @@
     },
     "minimap": {
       "attribution-toggle": "Crédits des données cartographiques",
-      "coach-dismiss": "Compris",
       "distance-left": "{{distance}} restants",
-      "explore-current-location": "Tournez à 360 degrés pour ne rien manquer.",
       "fit-mission": "Afficher toute la mission",
       "fit-street": "Revenir au niveau de la rue",
       "route-overview": "Aperçu de l'itinéraire : touchez pour voir tout l'itinéraire",

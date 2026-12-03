@@ -175,7 +175,6 @@ export const SESSION = {
   task: { properties: { street_edge_id: 42, current_lat: 47.6, current_lng: -122.3 } },
   region_id: 5,
   region_name: 'Ballard',
-  has_completed_mission: true,
   next_temporary_label_id: 1,
   start_pano_id: 'pano1',
 };
