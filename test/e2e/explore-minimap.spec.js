@@ -47,9 +47,8 @@ test('the minimap draws the streets, fits them on request, and returns to street
   const links = await page.evaluate(() => window.svl.panoManager.panoViewer.getLinkedPanos());
   test.skip(links.length > 0, 'this city\'s imagery is not Google\'s, so the stub did not make the pano link-less');
 
-  // A first-time labeler's start pop-up holds walking, and their coach mark covers the map's buttons.
+  // A first-time labeler's start pop-up holds walking.
   await page.locator('#pop-up-message-button-holder button').click();
-  await page.locator('#minimap-coach-dismiss').click();
 
   const holder = page.locator('#minimap-holder');
   await expect(holder, 'the minimap fell back to its can\'t-draw note').not.toHaveClass(/minimap-unavailable/);
