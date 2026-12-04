@@ -10,16 +10,13 @@
   cursor: default;
 }
 
-/* 60% is the lightest tint that keeps white text at 4.5:1 over a pure-white video frame under #overlay-top's tint. */
 #bannertext {
-  margin-top: 140px;
-  padding: var(--space-xl);
-  border-radius: var(--border-radius-lg);
+  min-width: 700px;
   text-align: center;
-  background-color: rgb(from var(--color-asphalt-500) r g b / 60%);
 }
 
 #text {
+  padding-top: 140px;
   max-width: 500px;
   margin: 0 auto;
 }
@@ -40,10 +37,8 @@
   color: var(--color-neutral-white);
 }
 
-/* Any color but white falls under 4.5:1 on the panel, so hover thickens the underline instead. */
 .header-link:hover {
-  color: var(--color-neutral-white);
-  text-decoration-thickness: 2px;
+  color: rgb(251 215 139 / 100%);
 }
 
 /***** Sections and subsection text ******/

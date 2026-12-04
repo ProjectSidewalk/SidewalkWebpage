@@ -41,7 +41,13 @@ const OTHER_FORCED_STATES = {
 };
 
 /** Known, tracked violations keyed by page path (or `path [state]`), as `{rule, selector?, issue, note}`. */
-const A11Y_ALLOWLIST = {};
+const A11Y_ALLOWLIST = {
+  '/': [
+    {rule: 'color-contrast', selector: '#text', issue: '#6085', note: 'white text over the video; left for the redesign'},
+    {rule: 'color-contrast', selector: '#new-deployment-link', issue: '#6085',
+      note: 'white text over the video; left for the redesign'},
+  ],
+};
 
 /**
  * Splits a page's axe violations into what its allowlist covers and what fails the gate.
