@@ -4,7 +4,7 @@ import com.typesafe.sbt.web.pipeline.Pipeline
 
 name := """sidewalk-webpage"""
 
-version := "11.21.2"
+version := "11.22.0"
 
 scalaVersion := "3.9.0"
 
