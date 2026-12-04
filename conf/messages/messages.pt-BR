@@ -163,6 +163,7 @@ seo.title.forgot.password = Recuperar senha — Project Sidewalk
 seo.title.reset.password = Redefinir senha — Project Sidewalk
 seo.title.service.hours = Informação voluntária — Project Sidewalk
 seo.title.unsubscribe = Cancelar inscrição — Project Sidewalk
+seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = Verificação de tempo — Project Sidewalk
 seo.title.about = Sobre nós — Project Sidewalk
 seo.description.default = Ajude a mapear e avaliar as calçadas de {0} por meio de exploração virtual. Dados abertos sobre rampas de calçada, obstáculos e problemas de superfície para um mundo mais acessível.
@@ -175,6 +176,7 @@ seo.description.access.score = Explore as pontuações de acessibilidade das cal
 seo.description.cities = O Project Sidewalk está presente em cidades do mundo todo. Veja todas as cidades ou leve o Project Sidewalk para a sua.
 seo.description.api = Dados abertos e gratuitos de acessibilidade de calçadas de {0}: rótulos, grupos de rótulos, ruas e pontuações de acesso em JSON, CSV, GeoJSON, GeoPackage e Shapefile.
 seo.description.about = Conheça o Project Sidewalk: nossa missão de mapear as calçadas do mundo, a equipe de pesquisa por trás dele e os dados abertos que ele produz.
+seo.description.newsletter = Leia as edições anteriores do boletim do Project Sidewalk: novidades do projeto, novas cidades e histórias da comunidade.
 seo.og.image.alt = Captura de tela da exploração virtual do Project Sidewalk com rótulos de acessibilidade ao longo de uma calçada.
 
 # Página "Sobre" (#4237, redesenhada em #4631). O texto estático é renderizado no servidor; os números em
@@ -529,6 +531,9 @@ unsubscribe.done.title = Inscrição cancelada
 unsubscribe.done.intro = Não enviaremos mais novidades do projeto para você. Mudou de ideia? Ative novamente em <a href="{0}">Configurações</a>.
 unsubscribe.invalid.title = Este link não é válido
 unsubscribe.invalid.intro = O link para cancelar a inscrição pode ter sido cortado ao ser copiado. Você também pode gerenciar e-mails em <a href="{0}">Configurações</a> ou escrever para <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+newsletter.title = Boletim informativo
+newsletter.none = Ainda não há boletins. Volte em breve.
+newsletter.unavailable = Não foi possível carregar os boletins agora. Tente novamente em alguns minutos.
 reset.pw.email.send.failed = Não foi possível enviar o e-mail agora. Por favor, tente novamente mais tarde.
 reset.pw.email.reset.request.message = Você solicitou recentemente a redefinição da senha da sua conta Project Sidewalk. Clique no link abaixo para redefinir sua senha:
 reset.pw.email.reset.not.requested = Se você não solicitou a redefinição da senha, por favor ignore esta mensagem ou nos envie um e-mail para nos informar.

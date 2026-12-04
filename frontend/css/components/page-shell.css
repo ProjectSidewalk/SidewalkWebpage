@@ -411,7 +411,9 @@ var(--breakpoint-md) → 992px */
 
   .page-sidebar .page-nav {
     display: none;
-    padding: 0 0 var(--space-sm);
+
+    /* The top padding keeps the first group's header off the disclosure button it opens under. */
+    padding: var(--space-sm) 0;
   }
 
   .page-sidebar.mobile-visible .page-nav {

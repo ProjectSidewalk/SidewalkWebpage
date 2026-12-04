@@ -1,0 +1,42 @@
+/* The newsletter archive, /newsletter (#6083): the page shell, with an issue shown in a frame beside the list. */
+
+/* A title can run to a couple of lines, so it leads in the darker text and the date sits small beneath it. */
+.newsletter-nav-item .page-nav-label {
+  display: block;
+  color: var(--color-neutral-900);
+}
+
+/* The primary face, since a date is digits and Raleway doesn't render those. */
+.newsletter-nav-date {
+  display: block;
+  margin-top: var(--space-xxs);
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-700);
+}
+
+/* An issue brings its own background and margins, so its pane gives it all the space beside the sidebar. */
+.page-content.newsletter-content {
+  max-width: calc(100% - var(--sidebar-width));
+  padding: 0;
+}
+
+/* This height is for a visitor without scripts, whose frame scrolls on its own; issueFrame.js sets the issue's. */
+.newsletter-frame {
+  display: block;
+  width: 100%;
+  height: var(--sidebar-height);
+  border: 0;
+}
+
+.newsletter-notice {
+  padding: var(--space-md);
+  background: var(--color-neutral-100);
+  border-radius: var(--border-radius-lg);
+}
+
+/* Where the shell stacks the sidebar above the content (--breakpoint-sm), the pane is the full width. */
+@media (width <= 768px) {
+  .page-content.newsletter-content {
+    max-width: 100%;
+  }
+}

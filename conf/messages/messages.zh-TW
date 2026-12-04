@@ -231,6 +231,7 @@ seo.title.forgot.password = 找回密碼 — Project Sidewalk
 seo.title.reset.password = 重設密碼 — Project Sidewalk
 seo.title.service.hours = 志工資訊 — Project Sidewalk
 seo.title.unsubscribe = 取消訂閱 — Project Sidewalk
+seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = 時間檢查 — Project Sidewalk
 seo.title.about = 關於我們 — Project Sidewalk
 seo.description.default = 透過虛擬探索，協助繪製並評估{0}的人行道。提供路緣斜坡、障礙物與鋪面問題的開放資料，打造更無障礙的世界。
@@ -243,6 +244,7 @@ seo.description.access.score = 逐街或逐社區探索 {0} 的人行道無障�
 seo.description.cities = Project Sidewalk 已在世界各地的城市推行。查看所有城市，或將 Project Sidewalk 帶到您的城市。
 seo.description.api = {0}的免費開放人行道無障礙資料：原始標記、標記群集、街道與無障礙分數，支援 JSON、CSV、GeoJSON、GeoPackage 與 Shapefile 格式。
 seo.description.about = 認識 Project Sidewalk：我們繪製全世界人行道的使命、背後的研究團隊，以及其產出的開放資料。
+seo.description.newsletter = 閱讀 Project Sidewalk 過去的電子報：專案最新消息、新加入的城市，以及社群的故事。
 seo.og.image.alt = Project Sidewalk 虛擬街景探索的螢幕截圖，人行道旁放置了無障礙標記。
 
 # 關於頁面 (#4237，於 #4631 重新設計)。靜態文字由伺服器渲染；data-live-stat 中的數字會從 /v3/api/aggregateStats
@@ -596,6 +598,9 @@ unsubscribe.done.title = 已取消訂閱
 unsubscribe.done.intro = 我們不會再寄送專案消息給您。改變主意了嗎？可在<a href="{0}">設定</a>中重新開啟。
 unsubscribe.invalid.title = 此連結無效
 unsubscribe.invalid.intro = 取消訂閱連結可能在複製時被截斷。您也可以在<a href="{0}">設定</a>中管理電子郵件，或來信 <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>。
+newsletter.title = 電子報
+newsletter.none = 目前還沒有電子報，請稍後再來看看。
+newsletter.unavailable = 目前無法載入電子報，請過幾分鐘再試一次。
 reset.pw.email.send.failed = 目前無法寄送電子郵件，請稍後再試。
 reset.pw.email.reset.request.message = 您最近要求重設Project Sidewalk密碼，點擊以下連結以重設密碼：
 reset.pw.email.reset.not.requested = 如果您沒有要求重設密碼，請忽略此訊息，或發送電子郵件通知我們。

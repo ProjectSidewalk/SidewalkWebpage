@@ -154,6 +154,7 @@ seo.title.forgot.password = Wachtwoord herstellen — Project Sidewalk
 seo.title.reset.password = Wachtwoord opnieuw instellen — Project Sidewalk
 seo.title.service.hours = Vrijwilligersinformatie — Project Sidewalk
 seo.title.unsubscribe = Afmelden — Project Sidewalk
+seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = Tijdcontrole — Project Sidewalk
 seo.title.about = Over ons — Project Sidewalk
 seo.description.default = Help de trottoirs van {0} in kaart te brengen en te beoordelen via virtuele verkenning. Open data over opritten, obstakels en oppervlakteproblemen voor een toegankelijkere wereld.
@@ -166,6 +167,7 @@ seo.description.access.score = Verken de toegankelijkheidsscores van de stoepen 
 seo.description.cities = Project Sidewalk is actief in steden over de hele wereld. Bekijk alle steden of breng Project Sidewalk naar jouw stad.
 seo.description.api = Gratis en open data over trottoirtoegankelijkheid in {0}: labels, labelclusters, straten en toegankelijkheidsscores in JSON, CSV, GeoJSON, GeoPackage en Shapefile.
 seo.description.about = Maak kennis met Project Sidewalk: onze missie om de trottoirs van de wereld in kaart te brengen, het onderzoeksteam erachter en de open data die het oplevert.
+seo.description.newsletter = Lees eerdere edities van de nieuwsbrief van Project Sidewalk: projectnieuws, nieuwe steden en verhalen uit de community.
 seo.og.image.alt = Schermafbeelding van de virtuele straatverkenning van Project Sidewalk met toegankelijkheidslabels langs een trottoir.
 
 # Over-ons-pagina (#4237, herontwerp in #4631). Statische tekst wordt server-side gerenderd; getallen in
@@ -520,6 +522,9 @@ unsubscribe.done.title = Je bent afgemeld
 unsubscribe.done.intro = We sturen je geen projectnieuws meer. Van gedachten veranderd? Zet het weer aan bij <a href="{0}">Instellingen</a>.
 unsubscribe.invalid.title = Deze link is niet geldig
 unsubscribe.invalid.intro = De afmeldlink is misschien afgebroken bij het kopiëren. Je kunt e-mail ook beheren bij <a href="{0}">Instellingen</a>, of schrijven naar <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+newsletter.title = Nieuwsbrief
+newsletter.none = Er zijn nog geen nieuwsbrieven. Kom snel nog eens terug.
+newsletter.unavailable = De nieuwsbrieven kunnen nu niet worden geladen. Probeer het over een paar minuten opnieuw.
 reset.pw.email.send.failed = We konden de e-mail nu niet verzenden. Probeer het later opnieuw.
 reset.pw.email.reset.request.message = Je hebt onlangs gevraagd om je wachtwoord voor je Project Sidewalk-account opnieuw in te stellen. Klik op de onderstaande link om je wachtwoord opnieuw in te stellen:
 reset.pw.email.reset.not.requested = Als je geen wachtwoordreset hebt aangevraagd, negeer dan dit bericht of stuur ons een e-mail om het ons te laten weten.
