@@ -153,6 +153,8 @@ seo.title.forgot.password = Recover Password — Project Sidewalk
 seo.title.reset.password = Reset Password — Project Sidewalk
 seo.title.service.hours = Volunteer Info — Project Sidewalk
 seo.title.unsubscribe = Unsubscribe — Project Sidewalk
+seo.title.newsletter = Newsletter — Project Sidewalk
+seo.title.newsletter.issue = {0} — Project Sidewalk
 seo.title.time.check = Time Check — Project Sidewalk
 seo.title.about = About — Project Sidewalk
 seo.description.default = Help map and assess sidewalks in {0} through virtual exploration. Open data on curb ramps, obstacles, and surface problems for a more accessible world.
@@ -165,6 +167,7 @@ seo.description.access.score = Explore {0}''s sidewalk accessibility scores stre
 seo.description.cities = Project Sidewalk is deployed in cities around the world. See every deployment city or bring Project Sidewalk to yours.
 seo.description.api = Free and open sidewalk accessibility data for {0}: raw labels, label clusters, streets, and Access Scores in JSON, CSV, GeoJSON, GeoPackage, and Shapefile formats.
 seo.description.about = Learn about Project Sidewalk: our mission to map the world''s sidewalks, the research team behind it, and the open data it produces.
+seo.description.newsletter = Read past issues of the Project Sidewalk newsletter: project news, new cities, and stories from the community.
 seo.og.image.alt = Screenshot of Project Sidewalk''s virtual street-view exploration with accessibility labels placed along a sidewalk.
 
 # About page (#4237, #4631). Numbers, team, publications, and funders load from APIs, not from here.
@@ -317,6 +320,7 @@ landing.mobile.cta.content = Your validations make accessibility data more relia
 footer.about = About Us
 footer.terms = Terms of Use
 footer.guide = Labeling Guide
+footer.newsletter = Newsletter
 footer.developer = DEVELOPER
 footer.api = Sidewalk API
 footer.connect = CONNECT
@@ -521,6 +525,11 @@ unsubscribe.done.title = You''re unsubscribed
 unsubscribe.done.intro = We won''t send you project news anymore. Changed your mind? Turn it back on in <a href="{0}">Settings</a>.
 unsubscribe.invalid.title = This link isn''t valid
 unsubscribe.invalid.intro = The unsubscribe link may have been cut off when it was copied. You can also manage email in <a href="{0}">Settings</a>, or write to <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+newsletter.title = Newsletter
+newsletter.nav.aria = Newsletter issues
+newsletter.frame.title = Newsletter issue
+newsletter.none = No newsletters yet. Check back soon.
+newsletter.unavailable = The newsletters can''t be loaded right now. Please try again in a few minutes.
 reset.pw.email.send.failed = We couldn''t send the email right now. Please try again later.
 reset.pw.email.reset.request.message = You recently asked to reset your password for your Project Sidewalk account. Click the link below to reset your password:
 reset.pw.email.reset.not.requested = If you did not request a password reset, please ignore this message or send us an email to let us know.

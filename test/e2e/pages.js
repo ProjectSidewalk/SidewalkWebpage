@@ -20,6 +20,8 @@ const PAGES = [
   {path: '/signUp'},
   {path: '/forgotPassword'},
   {path: '/terms'},
+  // Its list comes from the newsletter's bucket; when that can't be reached the page still loads, with a notice.
+  {path: '/newsletter'},
   {path: '/serviceHoursInstructions'},
   // /about hydrates from the Makeability Lab API (stubbed for determinism) and lazy-builds a Mapbox map.
   {path: '/about', makeabilityLab: true, mapbox: true},

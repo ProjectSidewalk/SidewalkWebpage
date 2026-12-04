@@ -88,6 +88,12 @@ The backend follows a consistent layering: **routes → Controller → Service �
   and that user gets mail only once the address is taken off SES's list. Accounts from before the box that first
   signed up in a consent-law country were opted out by `tools/one-off/5864-opt-out-consent-country-signups.sql`,
   stamped at their sign-up time, so ticking the Settings box is their consent. Password resets are never opt-out-able.
+- **Newsletter archive (#6083)** — `/newsletter` and `/newsletter/<id>` list the issues in the page shell's sidebar
+  with one open beside it. `NewsletterArchiveService` reads them from the newsletter's public S3 bucket
+  (`issues/index.json` and `issues/<id>.html`, uploaded by the send script in sidewalk-server-tools), so a new issue
+  needs no deploy. Nothing from the bucket is trusted: an issue's HTML is only ever shown in a sandboxed frame
+  (`/newsletter/<id>/content`, scripts and forms off; `NewsletterControllerSpec` pins its headers), and each fetch
+  has a size cap and a timeout and is cached ten minutes.
 - **Which rows count** — never re-type the "deleted / tutorial / excluded user / tutorial street" filters. Slick queries
   start from the named sets (`LabelTable.labels` and its variants, `StreetEdgeTable.streets`, `countedAuditTasks`,
   `completedAuditTasks`); raw SQL starts from the matching fragments in `app/models/utils/FilteredTables.scala`

@@ -30,6 +30,9 @@ const CONSOLE_ERROR_ALLOWLIST = [
   // Street View imagery) emit these on every load. Enforcement policy is a backend-config concern, not the
   // page-runtime breakage this suite exists to catch.
   /report-only Content Security Policy/,
+  // The newsletter archive shows an issue in a frame that may run no script (#6083). This suite injects its own
+  // init scripts into every frame, and the browser reports each one it refused there, which is the frame working.
+  /Blocked script execution in '[^']*\/newsletter\/[^']*\/content' because the document's frame is sandboxed/,
 ];
 
 // Minimal Mapbox style the app's runtime accepts: MapboxLanguage throws unless the style has a vector source

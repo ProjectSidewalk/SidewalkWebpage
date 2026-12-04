@@ -168,6 +168,8 @@ seo.title.forgot.password = Recuperar contraseña — Project Sidewalk
 seo.title.reset.password = Restablecer contraseña — Project Sidewalk
 seo.title.service.hours = Información voluntaria — Project Sidewalk
 seo.title.unsubscribe = Darse de baja — Project Sidewalk
+seo.title.newsletter = Boletín — Project Sidewalk
+seo.title.newsletter.issue = {0} — Project Sidewalk
 seo.title.time.check = Chequeo de tiempo — Project Sidewalk
 seo.title.about = Sobre nosotros — Project Sidewalk
 seo.description.default = Ayuda a mapear y evaluar las banquetas de {0} mediante exploración virtual. Datos abiertos sobre rampas peatonales, obstáculos y problemas de superficie para un mundo más accesible.
@@ -180,6 +182,7 @@ seo.description.access.score = Explora las puntuaciones de accesibilidad de las 
 seo.description.cities = Project Sidewalk está presente en ciudades de todo el mundo. Consulta todas las ciudades o lleva Project Sidewalk a la tuya.
 seo.description.api = Datos abiertos y gratuitos de accesibilidad de banquetas de {0}: etiquetas, grupos de etiquetas, calles y puntuaciones de acceso en JSON, CSV, GeoJSON, GeoPackage y Shapefile.
 seo.description.about = Conoce Project Sidewalk: nuestra misión de mapear las banquetas del mundo, el equipo de investigación detrás y los datos abiertos que produce.
+seo.description.newsletter = Lee los números anteriores del boletín de Project Sidewalk: novedades del proyecto, nuevas ciudades e historias de la comunidad.
 seo.og.image.alt = Captura de pantalla de la exploración virtual de Project Sidewalk con etiquetas de accesibilidad colocadas a lo largo de una banqueta.
 
 # Página "Acerca de" (#4237, rediseñada en #4631). El texto estático se renderiza en el servidor; los números en
@@ -332,6 +335,7 @@ landing.mobile.cta.content = Tus validaciones hacen que los datos de accesibilid
 footer.about = Sobre nosotros
 footer.terms = Términos de uso
 footer.guide = Guía de etiquetado
+footer.newsletter = Boletín
 footer.developer = DESARROLLADORES
 footer.api = Sidewalk API
 footer.connect = CONECTA
@@ -534,6 +538,11 @@ unsubscribe.done.title = Te has dado de baja
 unsubscribe.done.intro = Ya no te enviaremos novedades del proyecto. ¿Cambiaste de opinión? Vuelve a activarlas en <a href="{0}">Configuración</a>.
 unsubscribe.invalid.title = Este enlace no es válido
 unsubscribe.invalid.intro = Puede que el enlace para darse de baja se haya cortado al copiarlo. También puedes gestionar el correo en <a href="{0}">Configuración</a> o escribirnos a <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+newsletter.title = Boletín
+newsletter.nav.aria = Números del boletín
+newsletter.frame.title = Número del boletín
+newsletter.none = Todavía no hay boletines. Vuelve pronto.
+newsletter.unavailable = No se pueden cargar los boletines en este momento. Inténtalo de nuevo en unos minutos.
 reset.pw.email.send.failed = No pudimos enviar el correo electrónico en este momento. Por favor, inténtalo de nuevo más tarde.
 reset.pw.email.reset.request.message = Recientemente solicitaste que se restablezca la contraseña de tu cuenta de Project Sidewalk. Haz clic en el siguiente enlace para restablecer tu contraseña:
 reset.pw.email.reset.not.requested = Si no has solicitado el restablecimiento de la contraseña, por favor, ignora este mensaje o envíanos un correo electrónico para informarnos.

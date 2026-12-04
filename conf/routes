@@ -55,6 +55,13 @@ GET     /unsubscribe                                    controllers.NewsEmailCon
 + nocsrf
 POST    /unsubscribe                                    controllers.NewsEmailController.unsubscribe(token: Option[String] ?= None)
 
+# Newsletter archive (#6083). /content is an issue's own HTML for the page's frame, with a strict policy of its own;
+# nocsp keeps the app-wide report-only policy off it.
+GET     /newsletter                                     controllers.NewsletterController.index
+GET     /newsletter/:id                                 controllers.NewsletterController.issue(id: String)
++ nocsp
+GET     /newsletter/:id/content                         controllers.NewsletterController.issueContent(id: String)
+
 # Security policy endpoints.
 + nocsrf
 POST    /cspReport                                      controllers.SecurityPolicyController.cspReport

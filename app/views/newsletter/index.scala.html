@@ -1,0 +1,78 @@
+@import models.user.SidewalkUserWithRole
+@import play.api.Configuration
+@import service.{CommonPageData, NewsletterIssue, PageMeta}
+@import views.NewsletterPane
+
+@*
+ * The newsletter archive (#6083), on the page shell: every issue in the sidebar and one of them open beside it, in a
+ * sandboxed frame because its HTML comes from outside the app. newsletter.js sizes the frame to its content.
+ *
+ * @param commonData   Per-page config.
+ * @param user         The signed-in user, if any.
+ * @param issues       The listed issues, newest first; empty when there are none or the list couldn't be loaded.
+ * @param pane         What to show beside the list.
+ * @param frameSandbox What the issue's frame is allowed, from the controller so it matches the issue's own policy.
+ *@
+@(commonData: CommonPageData, user: Option[SidewalkUserWithRole], issues: Seq[NewsletterIssue], pane: NewsletterPane,
+  frameSandbox: String
+)(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
+
+@dateLabel(date: java.time.LocalDate) = @{
+  date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG)
+    .withLocale(messages.lang.toLocale))
+}
+
+@openId = @{pane match {
+  case NewsletterPane.Issue(id) => Some(id)
+  case _                        => None
+}}
+@* None for an issue the list doesn't name, such as a test send's. *@
+@openIssue = @{openId.flatMap(id => issues.find(_.id == id))}
+@title = @{
+  openIssue.map(issue => Messages("seo.title.newsletter.issue", issue.title))
+    .getOrElse(Messages("seo.title.newsletter"))
+}
+
+@common.main(commonData, title,
+  pageMeta = PageMeta(description = Some(Messages("seo.description.newsletter")))) {
+  @common.navbar(commonData, user)
+  @ViteAssets.stylesheets("newsletter")
+
+  <div class="page-container">
+    <div class="page-sidebar">
+      <nav class="page-nav" aria-label="@Messages("newsletter.nav.aria")">
+        <div class="page-nav-header">@Messages("newsletter.title")</div>
+        @for(issue <- issues) {
+          <a href="@routes.NewsletterController.issue(issue.id)"
+             class="page-nav-item newsletter-nav-item @if(openId.contains(issue.id)){is-active}"
+             @if(openId.contains(issue.id)){aria-current="page"}>
+            <span class="page-nav-label">@issue.title</span>
+            <time class="newsletter-nav-date" datetime="@issue.date">@dateLabel(issue.date)</time>
+          </a>
+        }
+      </nav>
+    </div>
+
+    @pane match {
+      case NewsletterPane.Issue(id) => {
+        <main class="page-content newsletter-content">
+          <h1 class="sr-only">@openIssue.map(_.title).getOrElse(Messages("newsletter.title"))</h1>
+          <iframe class="newsletter-frame" src="@routes.NewsletterController.issueContent(id)"
+                  title="@Messages("newsletter.frame.title")" sandbox="@frameSandbox"></iframe>
+        </main>
+      }
+      case _ => {
+        <main class="page-content">
+          <h1 class="page-heading">@Messages("newsletter.title")</h1>
+          @if(pane == NewsletterPane.Empty) {
+            <p class="newsletter-notice">@Messages("newsletter.none")</p>
+          } else {
+            <p class="newsletter-notice" role="status">@Messages("newsletter.unavailable")</p>
+          }
+        </main>
+      }
+    }
+  </div>
+
+  <script type="module" src='@assets.path("build/js/newsletter.js")'></script>
+}
