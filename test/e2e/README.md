@@ -155,8 +155,10 @@ here. What a spec there can't reach still gets a checklist:
 - **Call `serveAnyPano(context)`** in a Validate or label-card spec. Without it, a dev database's live panos don't
   load, the page lands on the no-mission modal, and the spec skips, which looks like a pass.
 - **Street View itself never renders** (the stub stands in), so Street View-only behavior isn't covered.
-- **Explore specs reach only the tutorial**, where a new user lands. A change outside it needs new setup to reach
-  a mission, or a PR note that it's untested.
+- **Explore specs start at the tutorial**, where a new user lands. Its skip link leads to a neighborhood mission:
+  `explore-neighborhood-complete.spec.js` goes that way, rewrites the `/tasks` street list to set up the
+  neighborhood it needs, and finishes streets through `window.svl` rather than walking them. Free exploration is
+  reached with `?lat=&lng=` (`explore-free-exploration.spec.js`).
 
 ## Where it runs in CI
 

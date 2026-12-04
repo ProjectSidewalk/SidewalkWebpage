@@ -101,7 +101,7 @@ describe('TaskContainer', () => {
       isRoute: false,
       currentRegion: () => ({ getRegionId: () => 7 }),
       getRegionCompleteAcrossAllUsers: () => false,
-      setRegionCompleteAcrossAllUsers: vi.fn(),
+      completeRegionAcrossAllUsers: vi.fn(),
       ...options.regionModel,
     };
     container = new TaskContainer(makeTask(1), config, regionModel, minimap, { getPosition: () => position },
@@ -115,7 +115,6 @@ describe('TaskContainer', () => {
       'frontend/js/explore/task/TaskContainer.js'));
     FakeWalkPlanner.plan = null;
     useUtil({ turfDistanceUnits: () => 'kilometers' });
-    document.body.innerHTML = '<div id="area-completion-overlay-wrapper" style="display: none"></div>';
     tracker = fakeTracker();
     minimap = { setStreetLines: vi.fn() };
     overallStats = { setRegionAuditedDistance: vi.fn() };
@@ -148,25 +147,21 @@ describe('TaskContainer', () => {
   });
 
   describe('the neighborhood finishing across all users', () => {
-    const overlayShown = () => document.getElementById('area-completion-overlay-wrapper').style.display === 'block';
-
-    it('shows the overlay once no street anyone still needs is left', () => {
+    it('tells the region model which street finished it, once no street anyone still needs is left', () => {
       // Street 2 was already walked by someone else (its priority dropped), so finishing street 1 ends the region.
       build([makeTask(2, { priority: 0.3 })]);
 
       container.endTask(task(1));
 
-      expect(overlayShown()).toBe(true);
-      expect(regionModel.setRegionCompleteAcrossAllUsers).toHaveBeenCalled();
-      expect(tracker.push).toHaveBeenCalledWith('NeighborhoodComplete_AcrossAllUsers', { RegionId: 7 });
+      expect(regionModel.completeRegionAcrossAllUsers).toHaveBeenCalledWith(1);
     });
 
-    it('shows it when the labeler finishes the region\'s last street themselves', () => {
+    it('does so when the labeler finishes the region\'s last street themselves', () => {
       build();
 
       container.endTask(task(1));
 
-      expect(overlayShown()).toBe(true);
+      expect(regionModel.completeRegionAcrossAllUsers).toHaveBeenCalledWith(1);
     });
 
     it('waits while a street nobody has walked remains', () => {
@@ -174,18 +169,17 @@ describe('TaskContainer', () => {
 
       container.endTask(task(1));
 
-      expect(overlayShown()).toBe(false);
-      expect(regionModel.setRegionCompleteAcrossAllUsers).not.toHaveBeenCalled();
+      expect(regionModel.completeRegionAcrossAllUsers).not.toHaveBeenCalled();
     });
 
     it('is not a route\'s concern, and is announced once', () => {
       build([], { regionModel: { isRoute: true } });
       container.endTask(task(1));
-      expect(overlayShown()).toBe(false);
+      expect(regionModel.completeRegionAcrossAllUsers).not.toHaveBeenCalled();
 
       build([], { regionModel: { getRegionCompleteAcrossAllUsers: () => true } });
       container.endTask(task(1));
-      expect(overlayShown()).toBe(false);
+      expect(regionModel.completeRegionAcrossAllUsers).not.toHaveBeenCalled();
     });
   });
 

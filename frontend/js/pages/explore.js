@@ -36,13 +36,6 @@ util.onDomReady(() => {
   };
   enableTouchSupport();
 
-  // Region Completion Overlay
-  document.getElementById('continue-current').addEventListener('click', () => {
-    document.getElementById('area-completion-overlay-wrapper').style.display = 'none';
-  });
-  document.getElementById('redirect-new').addEventListener('click', () => {
-    window.location.href = '/explore?newRegion=true';
-  });
   // Already Completed Region Overlay
   document.getElementById('accept-redirect').addEventListener('click', () => {
     window.location.href = '/explore';
