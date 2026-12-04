@@ -127,9 +127,10 @@ class ClusterController @Inject() (
       val submission = request.body.validate[ClusteringSubmission]
       submission.fold(
         errors => {
-          logger.error("Failed to parse JSON POST request for clustering results.")
-          logger.info(Json.prettyPrint(request.body))
-          Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors))))
+          // The body can be megabytes, so only the start of what is wrong with it goes in the log.
+          val problems = JsError.toJson(errors)
+          logger.error(s"Failed to parse JSON POST request for clustering results: ${problems.toString.take(1000)}")
+          Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> problems)))
         },
         submission => {
           apiService
