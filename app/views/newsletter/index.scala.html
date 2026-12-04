@@ -28,19 +28,17 @@
 }}
 @* None for an issue the list doesn't name, such as a test send's. *@
 @openIssue = @{openId.flatMap(id => issues.find(_.id == id))}
-@title = @{
-  openIssue.map(issue => Messages("seo.title.newsletter.issue", issue.title))
-    .getOrElse(Messages("seo.title.newsletter"))
-}
+@* The open issue's title, or the word "Newsletter" where there is none to name. *@
+@heading = @{openIssue.map(_.title).getOrElse(Messages("newsletter.title"))}
 
-@common.main(commonData, title,
+@common.main(commonData, Messages("seo.title.newsletter", heading),
   pageMeta = PageMeta(description = Some(Messages("seo.description.newsletter")))) {
   @common.navbar(commonData, user)
   @ViteAssets.stylesheets("newsletter")
 
   <div class="page-container">
     <div class="page-sidebar">
-      <nav class="page-nav" aria-label="@Messages("newsletter.nav.aria")">
+      <nav class="page-nav" aria-label="@Messages("newsletter.title")">
         <div class="page-nav-header">@Messages("newsletter.title")</div>
         @for(issue <- issues) {
           <a href="@routes.NewsletterController.issue(issue.id)"
@@ -56,9 +54,9 @@
     @pane match {
       case NewsletterPane.Issue(id) => {
         <main class="page-content newsletter-content">
-          <h1 class="sr-only">@openIssue.map(_.title).getOrElse(Messages("newsletter.title"))</h1>
+          <h1 class="sr-only">@heading</h1>
           <iframe class="newsletter-frame" src="@routes.NewsletterController.issueContent(id)"
-                  title="@Messages("newsletter.frame.title")" sandbox="@frameSandbox"></iframe>
+                  title="@heading" sandbox="@frameSandbox"></iframe>
         </main>
       }
       case _ => {

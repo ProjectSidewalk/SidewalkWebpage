@@ -34,10 +34,6 @@ class NewsletterController @Inject() (
 
   private val logger = Logger(this.getClass)
 
-  /** Where the site's web fonts are served from, which an issue's styles name. */
-  private val fontOrigin: String =
-    NewsletterArchiveService.originOf(config.get[String]("newsletter.font-origin"), "newsletter.font-origin")
-
   /**
    * What the browser may do with an issue's HTML, which comes from outside the app: no scripts or forms, and nothing
    * loaded but inline styles, the bucket's pictures and the site's fonts. Only our own pages may frame it.
@@ -47,7 +43,7 @@ class NewsletterController @Inject() (
     "default-src 'none'",
     "style-src 'unsafe-inline'",
     s"img-src ${newsletters.bucketOrigin}",
-    s"font-src $fontOrigin",
+    "font-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'self'"

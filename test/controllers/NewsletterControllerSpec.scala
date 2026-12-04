@@ -82,7 +82,7 @@ class NewsletterControllerSpec extends SidewalkSpec with GuiceOneAppPerSuite wit
       // bucket's pictures and the site's fonts, and only our own pages may frame it.
       header(CONTENT_SECURITY_POLICY, result) mustBe Some(
         s"sandbox $Sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src https://bucket.example; " +
-          "font-src https://sidewalk-sea.cs.washington.edu; base-uri 'none'; form-action 'none'; " +
+          "font-src 'self'; base-uri 'none'; form-action 'none'; " +
           "frame-ancestors 'self'"
       )
     }
@@ -126,7 +126,7 @@ class NewsletterControllerSpec extends SidewalkSpec with GuiceOneAppPerSuite wit
       val body = contentAsString(result)
 
       body must include("""<iframe class="newsletter-frame" src="/newsletter/2026-11/content"""")
-      body must include(s"""title="Newsletter issue" sandbox="$Sandbox"></iframe>""")
+      body must include(s"""title="Waltham students lead the way" sandbox="$Sandbox"></iframe>""")
       body must not include "<h1>Issue one</h1>"
       body must not include "alert(1)"
       // The archive page is an ordinary page of ours: nothing else may frame it.
