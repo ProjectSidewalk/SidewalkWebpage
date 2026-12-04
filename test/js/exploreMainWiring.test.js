@@ -100,6 +100,17 @@ describe('Explore Main wires what a pop-up stops', () => {
     expect(gates.some((gate) => gate.isHeld())).toBe(false);
   });
 
+  it('a pop-up holds back the toasts over the pano until it closes', () => {
+    const { Toast } = exploreMain.fakes;
+    const pano = document.getElementById('pano');
+
+    interactionLock().hold('mission-complete');
+    expect(Toast.hold).toHaveBeenCalledWith(pano);
+    expect(Toast.release).not.toHaveBeenCalled();
+    interactionLock().release('mission-complete');
+    expect(Toast.release).toHaveBeenCalledWith(pano);
+  });
+
   it('the sign-in dialog is one of those pop-ups', async () => {
     // Registered on the element at start-up, so the dialog has to exist before Main runs.
     document.body.insertAdjacentHTML('beforeend', '<div id="sign-in-modal-container"></div>');

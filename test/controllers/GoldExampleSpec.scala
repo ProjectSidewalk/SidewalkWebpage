@@ -291,6 +291,36 @@ class GoldExampleSpec
       offered mustBe empty
     }
 
+    "keep the same example when a reload rebuilds the mission before it is answered" in {
+      val session = freshAnonSession()
+      val b       = bootstrap(session)
+      val lt      = LabelType.withName((b.mission \ "label_type").as[String])
+      val example = b.labels.find(l => goldReason(l).isDefined).getOrElse(cancel(s"no servable $lt label to pin"))
+      val goldId  = (example \ "label_id").as[Int]
+      // With a rival pin a fresh pick is a coin flip, so repeated rebuilds landing on the same one isn't luck.
+      val rival = servableLabel(lt).getOrElse(cancel(s"too few servable $lt labels to pin"))
+      run(goldExampleTable.pin(rival, ValidationReason.withName(goldReason(example).get), adminUserId))
+      extraPins += rival
+
+      run(goldExampleTable.pendingInMission(b.missionId)) mustBe Some(goldId)
+      (1 to 6).foreach { _ =>
+        val offered = run(
+          labelTable.goldExampleForValidationQuery(b.userId, viewer, lt, includeAiTags = false, Some(goldId)).result
+        ).map(_._1.labelId)
+        offered must contain allOf (goldId, rival)
+        offered.head mustBe goldId
+      }
+
+      // Each page request reruns the type lottery, so only those drawing this type resume the mission.
+      val rebuilds = (1 to 20).map(_ => bootstrap(session)).filter(_.missionId == b.missionId)
+      if (rebuilds.isEmpty) cancel(s"the lottery never drew $lt again in 20 requests")
+      rebuilds.foreach { again =>
+        again.labels.filter(l => goldReason(l).isDefined).map(l => (l \ "label_id").as[Int]) mustBe Seq(goldId)
+      }
+      answer(goldId, b.userId) mustBe Some((None, b.missionId))
+      answer(rival, b.userId) mustBe None
+    }
+
     "not quiz an admin, who pins the examples" in {
       val b = bootstrap(adminCookies)
       b.labels.filter(l => goldReason(l).isDefined) mustBe empty

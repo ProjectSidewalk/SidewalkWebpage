@@ -44,8 +44,8 @@ functions — no network, no live Google/Mapillary/OSM or app calls.
   when Overpass will not answer, with the fetch and the probe faked.
 - `test_overpass.py` — how the fetchers talk to Overpass (`tools/city/overpass.py`): the retry schedule on a fake clock
   (at least 30 s after a 429, a 502 or a refused connection, doubling, giving up only when the window runs out, an
-  attempt cut off at its deadline), what counts as a refusal, the probe query and its identity, osmnx's settings and
-  the day cache's pruning, and the paced multi-request fetch. Stdlib + requests.
+  attempt cut off at its deadline), what counts as a refusal and that the real osmnx never resends one on its own, the
+  probe query and its identity, osmnx's settings and the day cache's pruning, and the paced multi-request fetch.
 
 ### Resilience coverage
 

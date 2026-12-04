@@ -29,6 +29,7 @@ export class Toast {
   static #ANCHORLESS = Symbol('anchorless');
   static #live = new Map();
   static #waiting = new Map();
+  static #held = new Set();
 
   #el;
   #reference;
@@ -40,6 +41,8 @@ export class Toast {
   #resizeObserver = null;
   #pauseOnHover;
   #onClose;
+  #onShow;
+  #shown = false;
   #hovered = false;
   #focused = false;
   #queued = false;
@@ -65,12 +68,14 @@ export class Toast {
    *      announcement with a title and an action.
    * @param {() => void} [opts.onClose] - Called when the user clicks the close button, and not when the toast fades
    *      out on its own: the two say different things about whether the message was read.
+   * @param {() => void} [opts.onShow] - Called once, when the toast first appears, which a queue or hold can delay.
    */
   constructor(opts) {
     this.#reference = opts.reference || null;
     this.#top = opts.top ?? null;
     this.#duration = opts.duration ?? 5000;
     this.#onClose = opts.onClose || null;
+    this.#onShow = opts.onShow || null;
     // A toast anchored to a small control (a failed dashboard rename) opens under the cursor that just clicked it,
     // so pausing on hover would strand it on screen until the user happened to move the mouse. Only a toast with an
     // action button to reach for earns the pause.
@@ -199,7 +204,7 @@ export class Toast {
   show() {
     const anchor = this.#anchorKey();
     const live = Toast.#live.get(anchor);
-    if (live && live !== this) {
+    if ((live && live !== this) || Toast.#held.has(anchor)) {
       this.#queued = true;
       const waiting = Toast.#waiting.get(anchor) || [];
       waiting.push(this);
@@ -208,6 +213,33 @@ export class Toast {
     }
     Toast.#live.set(anchor, this);
     this.#mount();
+  }
+
+  /**
+   * Keeps toasts off an anchor while a dialog covers it; the one on screen comes back first, with its full time.
+   * @param {?HTMLElement} reference - The element the toasts float over; null for anchorless toasts.
+   */
+  static hold(reference) {
+    const anchor = reference || Toast.#ANCHORLESS;
+    if (Toast.#held.has(anchor)) return;
+    Toast.#held.add(anchor);
+    const live = Toast.#live.get(anchor);
+    if (!live || live.#dismissed) return;
+    live.#queued = true;
+    live.#unmount();
+    live.#el.remove();
+    Toast.#live.delete(anchor);
+    Toast.#waiting.set(anchor, [live, ...(Toast.#waiting.get(anchor) || [])]);
+  }
+
+  /**
+   * Lets toasts back onto an anchor.
+   * @param {?HTMLElement} reference - The element passed to `hold`.
+   */
+  static release(reference) {
+    const anchor = reference || Toast.#ANCHORLESS;
+    if (!Toast.#held.delete(anchor)) return;
+    if (!Toast.#live.has(anchor)) Toast.#showNext(anchor);
   }
 
   /**
@@ -230,6 +262,15 @@ export class Toast {
   #releaseAnchor() {
     const anchor = this.#anchorKey();
     Toast.#live.delete(anchor);
+    Toast.#showNext(anchor);
+  }
+
+  /**
+   * Shows the first toast waiting on a free anchor, unless the anchor is held.
+   * @param {Element|symbol} anchor - Queue key.
+   */
+  static #showNext(anchor) {
+    if (Toast.#held.has(anchor)) return;
     const waiting = Toast.#waiting.get(anchor) || [];
     const next = waiting.shift();
     if (waiting.length) Toast.#waiting.set(anchor, waiting);
@@ -259,6 +300,23 @@ export class Toast {
     void this.#el.offsetWidth;
     this.#el.classList.add('ps-toast--visible');
     this.#startTimer();
+    if (!this.#shown) {
+      this.#shown = true;
+      this.#onShow?.();
+    }
+  }
+
+  /**
+   * Undoes #mount, short of removing the element (a removed element can't end its own hover or focus).
+   */
+  #unmount() {
+    this.#clearTimer();
+    window.removeEventListener('resize', this.#repositionHandler);
+    this.#resizeObserver?.disconnect();
+    this.#resizeObserver = null;
+    this.#hovered = false;
+    this.#focused = false;
+    this.#el.classList.remove('ps-toast--visible', 'ps-toast--hover');
   }
 
   /**
@@ -308,7 +366,7 @@ export class Toast {
     if (this.#dismissed) return;
     this.#dismissed = true;
     this.#clearTimer();
-    // Never mounted: nothing to fade, and the live toast keeps the anchor.
+    // Waiting off screen: nothing to fade, and whatever holds the anchor keeps it.
     if (this.#queued) {
       const anchor = this.#anchorKey();
       const waiting = Toast.#waiting.get(anchor).filter((t) => t !== this);
@@ -317,9 +375,7 @@ export class Toast {
       this.#queued = false;
       return;
     }
-    window.removeEventListener('resize', this.#repositionHandler);
-    this.#resizeObserver?.disconnect();
-    this.#el.classList.remove('ps-toast--visible');
+    this.#unmount();
     setTimeout(() => {
       this.#el.remove();
       this.#releaseAnchor();
@@ -332,7 +388,8 @@ export class Toast {
    * hover can't keep extending its life.
    */
   #applyHoverFocusState() {
-    if (this.#dismissed) return;
+    // Chrome fires focusout on a focused toast that hold() takes down, which would start its timer off screen.
+    if (this.#dismissed || this.#queued) return;
     this.#el.classList.toggle('ps-toast--hover', this.#hovered || this.#focused);
     if (this.#focused || (this.#hovered && this.#pauseOnHover)) this.#clearTimer();
     else if (this.#timerId === null) this.#startTimer();

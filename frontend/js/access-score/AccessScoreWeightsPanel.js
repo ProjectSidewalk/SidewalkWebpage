@@ -136,13 +136,21 @@ export class AccessScoreWeightsPanel {
 
   /** @returns {boolean} Whether every slider sits on the engine's default. */
   get isDefault() {
-    const defaults = this.#config.presets.default;
+    return AccessScoreWeightsPanel.isDefaultFor(this.#config, this.values);
+  }
+
+  /**
+   * Whether some weights are the engine's own, without a panel holding them: a host can then ask about weights it is
+   * about to open the page with, rather than setting the sliders first.
+   * @param {import('./AccessScoreModel.js').AccessScoreConfig} config - The engine config.
+   * @param {{weights: Record<string, number>, gradeWeight: ?number}} values - A null grade weight isn't checked.
+   * @returns {boolean}
+   */
+  static isDefaultFor(config, { weights, gradeWeight }) {
     const near = (a, b) => Math.abs(a - b) < 1e-9;
-    const typesAtDefault = Object.entries(this.#rows)
-      .every(([type, row]) => near(defaults[type], Number.parseFloat(row.input.value)));
-    const grade = this.#gradeRow;
-    return typesAtDefault
-      && (!grade || near(this.#config.grade_scoring.defaults.weight, Number.parseFloat(grade.input.value)));
+    const typesAtDefault = Object.entries(weights).every(([type, w]) => near(config.presets.default[type], w));
+    return typesAtDefault && (gradeWeight === null || !config.grade_scoring
+      || near(config.grade_scoring.defaults.weight, gradeWeight));
   }
 
   /** @returns {{weights: Record<string, number>, gradeWeight: ?number}} What the sliders say. */

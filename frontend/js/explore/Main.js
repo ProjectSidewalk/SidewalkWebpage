@@ -89,7 +89,6 @@ import '../common/utilitiesSidewalk.js';
  * @property {?number} routeId - The route being walked, if any.
  * @property {?number} userRouteId - The user's walk of that route, if any.
  * @property {?string} routeName - The route's name, if any.
- * @property {boolean} userHasCompletedAMission - Whether the user has ever finished a mission.
  * @property {string} userRole - The user's role, as the server names it ('Anonymous', 'Registered', ...).
  * @property {boolean} makeCrops - Whether a placed label's imagery is cropped and uploaded.
  * @property {import('./label/Label.js').LatLngEstimation} latLngEstimation - The label lat/lng estimator's
@@ -120,8 +119,6 @@ import '../common/utilitiesSidewalk.js';
  * @property {HTMLElement} missionProgressFill
  * @property {HTMLElement} missionProgressPercent
  * @property {HTMLElement} missionProgressDistance
- * @property {HTMLElement} coach
- * @property {HTMLElement} coachDismiss
  * @property {HTMLElement} legendToggle
  * @property {HTMLElement} legendCard
  * @property {HTMLElement} legendClose
@@ -268,7 +265,6 @@ export class Main {
       routeId: session.route_id ?? null,
       userRouteId: session.user_route_id ?? null,
       routeName: session.route_name ?? null,
-      userHasCompletedAMission: session.has_completed_mission,
       userRole: params.user.role,
       makeCrops: params.makeCrops,
       latLngEstimation: params.latLngEstimation,
@@ -432,7 +428,7 @@ export class Main {
       tracker);
 
     const routeOverview = new RouteOverview(ui.minimap, regionModel, taskContainer, panoManager, minimap, tracker);
-    const observedArea = new ObservedArea(ui.minimap, config, storage, frame, panoManager, minimap, peg,
+    const observedArea = new ObservedArea(ui.minimap, storage, frame, panoManager, minimap, peg,
       routeOverview, navigationService, regionModel, tracker);
     new MinimapLegend(ui.minimap, labelContainer, tracker);
     const forwardCrumbs = new ForwardCrumbs(config, panoManager, taskContainer, compass, minimap, observedArea,
@@ -551,14 +547,17 @@ export class Main {
       missionProgressBar, immersiveMode, keyboard, iconsPreloaded,
     };
 
-    // A pop-up stops the tool under it until it closes.
+    // A pop-up stops the tool under it until it closes, and holds back the pano's toasts, which draw above it (#6072).
     const stopped = [navigationService.walking, panoManager.panning, canvas.labeling, labelModes.switching,
       keyboardLock];
+    const pano = document.getElementById('pano');
     interactionLock.onChanged((held) => {
       for (const gate of stopped) {
         if (held) gate.hold('interaction');
         else gate.release('interaction');
       }
+      if (held) Toast.hold(pano);
+      else Toast.release(pano);
     });
     // Absent when signed in; the tool dims under it (events from common/Modal.js).
     const signInModal = document.getElementById('sign-in-modal-container');
@@ -838,8 +837,13 @@ export class Main {
     // asked" wins over a resume note. `Toast` queues the re-audit notice (#4895) behind whichever one shows.
     const toastOnDone = (event, options) => {
       document.addEventListener('ps:mission-start-tutorial:done', () => {
-        m.tracker.push(event);
-        Toast.show({ reference: document.getElementById('pano'), dark: true, duration: 10000, ...options });
+        Toast.show({
+          reference: document.getElementById('pano'),
+          dark: true,
+          duration: 10000,
+          onShow: () => m.tracker.push(event),
+          ...options,
+        });
       }, { once: true });
     };
     // Both are taken up front so a held notice is consumed even when the other one is the toast that shows.
@@ -1014,8 +1018,6 @@ export class Main {
         missionProgressFill: byId('minimap-mission-progress-fill'),
         missionProgressPercent: byId('minimap-mission-progress-percent'),
         missionProgressDistance: byId('minimap-mission-progress-distance'),
-        coach: byId('minimap-coach'),
-        coachDismiss: byId('minimap-coach-dismiss'),
         legendToggle: byId('minimap-legend-toggle'),
         legendCard: byId('minimap-legend-card'),
         legendClose: byId('minimap-legend-close'),

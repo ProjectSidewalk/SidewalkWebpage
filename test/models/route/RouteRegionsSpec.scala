@@ -146,7 +146,11 @@ class RouteRegionsSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
         INNER JOIN label_point ON label.label_id = label_point.label_id
         INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
         INNER JOIN street_edge_region ON label.street_edge_id = street_edge_region.street_edge_id
+        INNER JOIN audit_task ON label.audit_task_id = audit_task.audit_task_id
+        INNER JOIN user_stat ON audit_task.user_id = user_stat.user_id
         WHERE label.tutorial = FALSE
+            AND label.deleted = FALSE
+            AND user_stat.excluded = FALSE
             AND label_point.lat IS NOT NULL
             AND label_point.lng IS NOT NULL
         LIMIT 1

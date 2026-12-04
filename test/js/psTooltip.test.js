@@ -532,6 +532,25 @@ describe('psTooltip pinning (#5495)', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  test('Escape from inside the card collapses the trigger, though Chrome blurs the card as it closes', () => {
+    const trigger = addPinnable();
+    trigger.setAttribute('tabindex', '0');
+    trigger.focus();
+    key(trigger, 'Enter');
+    // Chrome blurs a focused element the moment it stops being focusable, firing focusout before the next line runs;
+    // jsdom doesn't, so the card here does it by hand.
+    const tip = card();
+    const removeAttribute = tip.removeAttribute.bind(tip);
+    tip.removeAttribute = (name) => {
+      removeAttribute(name);
+      if (name === 'tabindex') tip.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    };
+
+    key(tip, 'Escape');
+    expect(isPinned()).toBe(false);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
   test('Space pins too, without scrolling the page', () => {
     const trigger = addPinnable();
     const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });

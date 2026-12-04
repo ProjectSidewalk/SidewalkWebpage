@@ -139,7 +139,7 @@ export class FunnelsSection {
     if (!types.length) {
       host.innerHTML = '';
       // No funnel_stat rows yet: the nightly job hasn't run for this deployment, or it was never triggered.
-      AdminShell.setText(this.#statusId, 'No funnel data yet. Recompute it at /adminapi/updateFunnelStats.');
+      AdminShell.setText(this.#statusId, 'No funnel data yet. Recompute it from the Management tab.');
       return;
     }
     host.innerHTML = types.map((t) => this.#funnelBlock(t, this.#funnels[t], segs)).join('');

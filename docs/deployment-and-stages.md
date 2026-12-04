@@ -33,6 +33,13 @@ mechanism as `application.local.conf` in local dev). For example, the Silhouette
 `prod-authenticator` in the base config and is overridden in the test/local overlays, so sessions don't collide
 across environments.
 
+**Emailed links use the city's configured address.** Password-reset and unsubscribe links are built from the
+city's `city-params.landing-page-url.<ENV_TYPE>.<SIDEWALK_CITY_ID>` entry in `conf/cityparams.conf`, so that entry
+must be the host the city is really served from.
+
+A request other than a GET, HEAD or OPTIONS that a browser marks as coming from another origin gets a 403 from
+`SameOriginFilter`, logged as `Refused cross-origin <method> <path> (Sec-Fetch-Site=…, Origin=…)`.
+
 ### Search-engine indexing
 
 The app decides whether a deployment may be indexed, from static config only. `SeoUtils.isIndexable` requires all
@@ -58,20 +65,6 @@ INFO m.SearchIndexingCheck - Search indexing: seattle-wa is INDEXABLE (environme
 pano-viewer-type=gsv); 41 of 60 configured cities are public. A vhost X-Robots-Tag header can still override this.
 ```
 
-`AiSeedRowsRepair` (the same module) logs one line per boot about the SidewalkAI user's per-schema rows, which a city
-created by cloning a donor or restoring an onboarding dump lacks until its first boot on a release that carries the
-repair (#5349). A restart is what triggers it; the two lines to expect are:
-
-```
-INFO m.AiSeedRowsRepair - SidewalkAI seed rows: present.
-WARN m.AiSeedRowsRepair - SidewalkAI seed rows: inserted its user_stat row and aiValidation missions for CurbRamp,
-NoCurbRamp, Obstacle, SurfaceProblem, Crosswalk, Signal, NoSidewalk, Occlusion, Other. This schema was created without
-281.sql's rows (#5349).
-```
-
-An `ERROR` line there means the AI's labels stay invisible in that city; the message says whether it is the
-foreign-key case (`sidewalk_login` has no SidewalkAI account).
-
 `OrphanedJobRunSweep` (the same module) closes the `background_job_run` rows the previous process left open (#5236):
 a deploy or crash that kills a job mid-run leaves its row `running`, and nothing else would ever close it. Every run
 that started before this JVM did is marked `interrupted` (one WARN line each), which is safe because a stage runs
@@ -93,7 +86,8 @@ refusing to boot over it would take the city offline instead. The public/total c
 the Taiwan deployments all read `${city-params.status.taipei}`, so editing one entry moves six.
 
 `SeoRobotsFilter` is prepended to `play.filters.enabled` so it is the outermost filter — Play composes that list
-outermost-first, so appending it would leave CSRF and AllowedHosts rejections uncovered.
+outermost-first, so appending it would leave CSRF and AllowedHosts rejections uncovered. `SameOriginFilter` comes
+right after it (see `docs/architecture.md`, "Requests that change state must be same-origin").
 
 Every vhost `lab/sidewalk-tools` provisions hardcodes `Header set X-Robots-Tag "noindex, nofollow"`. Apache applies
 that *after* the backend, so it masks whatever the app says — suppressing all of production, while being the only
@@ -421,14 +415,16 @@ every deployed stage *and* a staged binary run by hand (export the four variable
 same env file as the media paths, so the incomplete-env-file mistake behind #4925 would disarm the guard exactly when
 it is needed. Dev and test runs (`sbt run`, the test suites) skip the check.
 
-`SIDEWALK_IMAGES_DIR` is the one the app writes on its own schedule — the nightly crop job cuts the crops — so it has
-to be local and writable by the app's user. The same job also records each crop's provenance in `label_crop` (#2660),
-and its first run after that table lands walks every crop the city has to classify it (a header read and a stat per
-file); to have that done before the next night, trigger the job from the Management page or
-`POST /adminapi/generateCrops`. The pano store they are cut *from* is read-only to that user, which is right for a
-store nothing in the app writes. The downscaled display copies of panos too wide for a WebGL texture are cut on
-demand into `SIDEWALK_IMAGES_DIR` instead, under `pano-display/` beside the crops (#5256), so the pano store holds
-nothing derived and anything copying it can take the directory whole.
+`SIDEWALK_IMAGES_DIR` is the one the app writes on its own schedule — the nightly crop job cuts the crops — so it has to
+be local and writable by the app's user. It also needs a filesystem with hard links (any local Linux one has them; some
+network mounts don't), which `POST /saveImage` uses to put a crop in place; without them every upload is a 500 with
+`Could not store the snapshot crop` in the log. The same job also records each crop's provenance in `label_crop`
+(#2660), and its first run after that table lands walks every crop the city has to classify it (a header read and a stat
+per file); to have that done before the next night, trigger the job from the Management page or
+`POST /adminapi/generateCrops`. The pano store they are cut *from* is read-only to that user, which is right for a store
+nothing in the app writes. The downscaled display copies of panos too wide for a WebGL texture are cut on demand into
+`SIDEWALK_IMAGES_DIR` instead, under `pano-display/` beside the crops (#5256), so the pano store holds nothing derived
+and anything copying it can take the directory whole.
 
 The minimap basemap job writes there too (#5716): tile archives in each city's `basemap/` folder, and one shared
 `pmtiles` tool in `tools/` (or the city's own folder if `tools/` isn't writable). Both are rebuilt if deleted. The job
@@ -590,6 +586,11 @@ find / -name 'application-*.log' 2>/dev/null
 may require membership in that account's group; if you're locked out, ask UW CSE IT. (Absolute on-server paths,
 hostnames, and ports are omitted here for the same reason as the rest of this doc — see the note at the top.)
 
+**Request body sizes.** The app reads at most 512K of a request body unless the route sets its own limit (listed in
+`docs/architecture.md` → "Request flow"). The largest body a browser sends is a story with its photo, 26 MiB, so a body
+limit on the reverse proxy (`LimitRequestBody`) must stay at or above that. A `413` on `/task` in the app log means a
+labeler's work was too large to save, so act on it.
+
 **A `502` with nothing in the app log — where to look.** Successful requests aren't access-logged and a reverse-proxy
 `502` can originate at the proxy itself, so a failing page may leave **no** trace in the application log. Apache's
 `ProxyTimeout` is **60 s**: a request the app takes longer than that to answer is a `502` at the client no matter
@@ -694,7 +695,7 @@ run without it, whether or not it fails fast. The clustering script's own enviro
 
 | Variable | Purpose | Unset |
 |----------|---------|-------|
-| `RATE_LIMIT_ENABLED` | `false` turns off every rate limit that lacks its own `enabled` flag (sign-in, sign-up, password, anon sign-up, speed limit, …) | On |
+| `RATE_LIMIT_ENABLED` | `false` turns off every rate limit that lacks its own `enabled` flag (sign-in, sign-up, password, anon sign-up, speed limit, crop upload, activity log, …) | On |
 | `STREET_IMAGERY_POLL_BATCH_SIZE` | Streets the nightly imagery-age poll checks | 500 |
 | `STREET_IMAGERY_POLL_NO_IMAGERY_BATCH_SIZE` | Extra `no_imagery` streets it re-checks for regained imagery | 25 |
 | `WALK_PLANNER_PRIORITY_TOLERANCE` | How far below the top priority a neighboring street may be and still be walked next | 0.15 |

@@ -74,6 +74,7 @@ export class ReportPage {
       const element = /** @type {?HTMLElement} */ (document.querySelector(selector));
       if (element) this.#sections.push(new ReportStreetSection(element, street, sectionDeps));
     }
+    this.#wireRankRows();
     this.#startRegionMap();
     this.#startWorstMap();
     this.#watchSections();
@@ -83,6 +84,23 @@ export class ReportPage {
     this.#wireWeights();
     this.#wireStoryReadMore();
     this.#restoreScroll();
+  }
+
+  /**
+   * Makes a whole overview row follow its name's link. The row is the target a reader aims at (it lights up under the
+   * pointer), but its link was only the name. This is a click handler rather than a link stretched over the row so
+   * the place icons keep their hover names. The name stays the one link a keyboard or screen reader meets, and the
+   * score keeps its own link to the tool.
+   */
+  #wireRankRows() {
+    for (const row of document.querySelectorAll('.report-rank__row')) {
+      row.addEventListener('click', (e) => {
+        if (/** @type {Element} */ (e.target).closest('a')) return;
+        // A drag that selects the row's text is a reader copying a name, not choosing the row.
+        if (window.getSelection()?.toString()) return;
+        /** @type {?HTMLElement} */ (row.querySelector('.report-rank__name'))?.click();
+      });
+    }
   }
 
   /** Gives each story clamped by its card's height a "Read more" toggle, so a long story keeps its row short. */
@@ -136,7 +154,9 @@ export class ReportPage {
     const { weights } = this.#data;
     panel.setWeights(weights.types, weights.grade);
     panel.setContributions(this.#data.contributions);
-    if (weights.custom) panel.setOpen(true);
+    // Open for weights a reader set, but not for grade alone left out: that has its own switch and stamp, and the
+    // server says which (as the stamp does).
+    if (weights.custom && !weights.gradeOnly) panel.setOpen(true);
     panel.onChange((partial, { kind, value, final }) => {
       if (!final) return;
       this.#log(`Report_${kind}${value ? `_${value}` : ''}`);
@@ -145,6 +165,38 @@ export class ReportPage {
       this.#reopen(panel.isDefault ? null : panel.values);
     });
     control.hidden = false;
+    this.#wireGrade(panel, config);
+  }
+
+  /**
+   * The one-click form of the panel's grade row: off sets grade's weight to 0, on back to the engine's, and either
+   * reopens the report as a slider does. Only where grade lowers a published score here (the server's `hasGrade`), so
+   * it always changes something.
+   * @param {AccessScoreWeightsPanel} panel - The weights panel, which holds the rest of the reader's weights.
+   * @param {import('../access-score/AccessScoreModel.js').AccessScoreConfig} config - The engine config.
+   */
+  #wireGrade(panel, config) {
+    const section = document.getElementById('report-grade-control');
+    const toggle = /** @type {?HTMLInputElement} */ (document.getElementById('report-grade-toggle'));
+    if (!section || !toggle || !this.#data.weights.hasGrade) return;
+    // Back can show this page with the switch as the reader last flipped it while the scores are the ones it opened
+    // with, so it's put back to match now (a browser's form restore, before this runs) and on every later pageshow
+    // (the back-forward cache).
+    const matchScores = () => {
+      toggle.checked = toggle.defaultChecked;
+    };
+    matchScores();
+    window.addEventListener('pageshow', matchScores);
+    toggle.addEventListener('change', () => {
+      this.#log(`Report_Grade_${toggle.checked ? 'On' : 'Off'}`);
+      // Built from a copy: the panel keeps the weights this page was scored with, should Back bring it back.
+      const values = {
+        weights: panel.values.weights,
+        gradeWeight: toggle.checked ? config.grade_scoring.defaults.weight : 0,
+      };
+      this.#reopen(AccessScoreWeightsPanel.isDefaultFor(config, values) ? null : values);
+    });
+    section.hidden = false;
   }
 
   /**
@@ -332,6 +384,8 @@ export class ReportPage {
         edges: this.#data.edges,
         problems: this.#data.worst ?? [],
         places: this.#data.places ?? [],
+        // Off at first: this map is about the problems, and the places' discs crowd its dots.
+        placesVisible: false,
         onPlacesToggle: (shown) => this.#log(`Report_PlacesToggle_Shown=${shown}_Map=Worst`),
         onProblemHover: light,
         onProblemClick: (problem) => {

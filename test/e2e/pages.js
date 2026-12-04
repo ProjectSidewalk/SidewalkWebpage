@@ -20,6 +20,9 @@ const PAGES = [
   {path: '/signUp'},
   {path: '/forgotPassword'},
   {path: '/terms'},
+  // The list comes from the newsletter's bucket (the page still loads, with a notice, when that can't be reached);
+  // the issue it frames is a stand-in, so what the browser loads doesn't change with each issue.
+  {path: '/newsletter', newsletterIssue: true},
   {path: '/serviceHoursInstructions'},
   // /about hydrates from the Makeability Lab API (stubbed for determinism) and lazy-builds a Mapbox map.
   {path: '/about', makeabilityLab: true, mapbox: true},
@@ -29,6 +32,8 @@ const PAGES = [
   // Region 18 (Tyron Park) is the one region in CI's seed (fixtures/ci-seed.sql). By its slug, since the id URL
   // redirects there and the gate checks the page landed where it asked.
   {path: '/report/neighborhood/tyron-park'},
+  // The city's neighborhoods (#6041); its map runs on the city's own tile archive.
+  {path: '/reports'},
   {path: '/labelingGuide'},
   {path: '/labelingGuide/curbRamps'},
   {path: '/labelingGuide/surfaceProblems'},

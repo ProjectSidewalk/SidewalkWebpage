@@ -42,6 +42,9 @@
               }
             </span>
           </p>
+          @for(cost <- row.street.worst.costliestType) {
+            <p class="report-street__why">@Messages("report.street.why", Messages(cost.labelType.nameKey), cost.locations, ReportFormat.score(row.street.worst.score), ReportFormat.oneDecimal(cost.raisedScore(row.street.worst.score)))</p>
+          }
           @if(row.street.stretchCount > 1) {
             <p class="report-street__context">@Messages("report.street.road", row.street.stretchCount, ReportFormat.score(row.street.wholeScore), distance(row.street.wholeExploredMeters), unit)</p>
           }
@@ -63,7 +66,14 @@
               <div class="report-street__profile" data-street-profile hidden></div>
             </div>
             <div class="report-street__what">
+              @* A section keeps its place in the ranking even with nothing to show, so it says why the space is empty. *@
+              @if(row.evidence.isEmpty) {
+                <p class="report-street__empty">@Messages("report.street.unlabeled")</p>
+              } else if(row.cards.isEmpty) {
+                <p class="report-street__empty">@Messages("report.street.unpictured")</p>
+              }
               <ul class="report-cards" data-street-cards></ul>
+              <p class="report-street__empty" data-street-unavailable role="status" hidden></p>
               <button type="button" class="button button--secondary button--small report-cards__more" data-street-more hidden></button>
             </div>
           </div>

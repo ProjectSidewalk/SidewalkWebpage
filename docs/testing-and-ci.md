@@ -38,6 +38,13 @@ phases**, the first of which requires *zero tests to exist* so it can land immed
   `pgdata18` makes the entrypoint skip `init.sh`, and the suites run against whatever city you last imported.
   Simpler/faster than Testcontainers (no Docker-in-Docker, no per-suite startup), and contributors aren't forced to run
   Docker locally.
+- **The test city is built the way a launched city is** (#6036). Both DB jobs rename the template to
+  `sidewalk_teaneck`, evolve it to HEAD, then run
+  [`test/e2e/fixtures/build-ci-city.sh`](../test/e2e/fixtures/build-ci-city.sh): the evolved schema becomes a donor,
+  and `sidewalk_teaneck` is cloned from it by `create-new-schema.sh`, dumped by `setup_new_city.py`'s `dump_schema`
+  and restored by `import-dump.sh`, the steps that stand up a real city. The script then fails if a table with
+  rows in the donor came through empty, unless it names the table with a reason. So a row an evolution seeds
+  reaches the specs only if it would reach a launched city.
 - Connection comes from env vars so the *same* tests run against the CI database or a local dev DB (`DATABASE_URL`
   overrides the default).
 - **Schema:** `play.evolutions.db.default.autoApply=true` is already set and `conf/application.test.conf` does `include
@@ -107,14 +114,23 @@ helpers. Formatting and coverage come from the **sbt-scalafmt** and **sbt-scover
   payloads in regionName/tags/labelType/wayType; assert safe execution + correct results; mirror for
   `ClusterTable`/`StreetEdgeTable`. **`ValidationServiceSpec` (#4228)** — assert the previously-discarded `DBIO` side
   effect actually persists inside `.transactionally`.
-- **Functional (c):** **`ImageControllerSpec` (#4239)** — `saveImage` rejects path-traversal `label_type`/`name` and
-  requires a signed-in user; `serveCropImage` enforces `labelTypeNames` + HMAC + Referer. `PublicApiSpec` — v3
+- **Functional (c):** **`ImageControllerSpec` (#4239)** — `saveImage` rejects path-traversal `label_type`/`name`,
+  requires a signed-in user, and stores a crop for the caller's own label that has none (each refusal checked against
+  the file, the cached preview and the `label_crop` row), on labels the suite inserts and in a temporary store;
+  `RequestBodyLimitSpec` covers the body limits and that a credential is checked before a body is read,
+  `WebpageActivityLogSpec` and `WebpageActivityRateLimitSpec` what the activity log stores and how fast;
+  `serveCropImage` enforces `labelTypeNames` + HMAC + Referer. `PublicApiSpec` — v3
   bbox/date/CSV parsing + output shape. **`RouteAuthPostureSpec` (#4441)** — table-driven over `Router.documentation`:
   every declared `/adminapi/` route must refuse an anonymous request (explicit allow-list for the two that stay public),
   plus authenticated checks that pin the *required role*, which the anonymous cases cannot distinguish.
   **`WithRoleSpec` + `RoleCheckRoutesSpec` + `StaleSessionSpec` (#5841)** — every role against each check in
   `WithRole.scala`; each "own data" and signed-in-only route wired to its check with the URL's user id; and a garbage,
   tampered, or expired session cookie counting as logged out.
+  **`SignUpTransferSpec`** — `POST /signUp` converts an anonymous session's account and no other, and two racing
+  conversions leave one winner; `SignUpLostRaceSpec` pins the controller's answer to a lost race.
+  **`SameOriginFilterSpec`** — a state-changing request the browser marks as cross-origin gets a 403, while
+  same-origin, header-less, `+ nocsrf` and GET requests pass. **`PublicBaseUrlSpec`** (pure) — the address emailed
+  links are built from, and that every city in `cityparams.conf` has one for prod and test.
   **`AssetManifestServiceSpec` + `AssetManifestWiringSpec` (#4893)** — the digest map behind `util.assetPath`: md5
   extraction, the build-generated asset inventory (non-empty, sorted, sentinels present), and that `main.scala.html`
   stamps `window.assetDigests` ahead of `utilities.js`. Every failure here is invisible in a browser — assets still load
@@ -170,7 +186,9 @@ helpers. Formatting and coverage come from the **sbt-scalafmt** and **sbt-scover
 ## CI — GitHub Actions (`.github/workflows/ci.yml`)
 
 On PRs, `backend-tests` and `e2e-smoke` restore cached compiled classes, so they only recompile what changed. `backend`
-always compiles from scratch, so the compile gate stays a full build, and saves the cache (#5972).
+always compiles from scratch, so the compile gate stays a full build, and saves the cache (#5972). `backend-tests`
+keeps a second cache, compiled with coverage on, and saves it only on a push to `develop` or `master`: a PR run starts
+from the base branch's and recompiles the PR's whole diff (#6047).
 
 Parallel jobs:
 - **evolutions-lint** — host bash; `bash db/scripts/lint-evolutions.sh` (also `make lint-evolutions`, and included in
@@ -197,10 +215,11 @@ Parallel jobs:
   and a required status check (`Python tests`), because `label_clustering.py` is shelled out to by the running app.
 - **backend-tests** — `setup-java` + the repo `db` image (TCP readiness probe, `sidewalk_init` → `sidewalk_teaneck`
   schema rename); runs **all of `test/`** (`sbt coverage test`) against a real Postgres+PostGIS. **Blocking**, and a
-  required status check. Four ordered steps, and the order is the whole design: `EvolutionsApplySpec` alone first
+  required status check. Five ordered steps, and the order is the whole design: `EvolutionsApplySpec` alone first
   (booting the app auto-applies pending evolutions, so this is also the forward-apply gate — the class of failure that
   shipped the broken evolution 325 — and the spec asserts the schema reached HEAD rather than stopping partway), then
-  the shared `test/e2e/fixtures/ci-seed.sql`, which needs the evolved schema, then `install-media.sh` beside it, then
+  `build-ci-city.sh`, which rebuilds the evolved city by clone, dump and restore (see "Test database"), then
+  the shared `test/e2e/fixtures/ci-seed.sql`, which needs the rebuilt schema, then `install-media.sh` beside it, then
   the suite, which needs both. The seed is generated: `test/e2e/fixtures/gen_ci_seed.py` rebuilds it from a prod slice
   pulled by `test/e2e/fixtures/ci_seed_slice.sql`, and the invariants it has to preserve (derived caches matching their
   runtime recomputes, the label-id window the share and phone-viewport specs read from opposite ends,
@@ -238,10 +257,12 @@ Parallel jobs:
 - **e2e-smoke** — the Playwright browser smoke suite ([`test/e2e/`](../test/e2e), #4504). Reuses `backend-tests`' DB
   recipe (repo `db` image, TCP readiness probe, `sidewalk_init` → `sidewalk_teaneck` schema rename), builds the frontend
   assets (`npm run build`), then `sbt stage` and boots the **prod-mode binary** on `:9000` (evolutions auto-apply at
-  startup; readiness = `GET /signIn` returning 200; `ActorModule` disabled, because the nightly actors' first tick lands
-  uniformly at random within 24h and would rewrite the very `user_stat` and `street_edge_priority` rows the seed pins —
-  harmless against the old empty schema, a rare red run against a seeded one) and seeds the test city (`ci-seed.sql` +
-  `install-media.sh`), and runs the suite against it in two steps — the accessibility gate, then the runtime-error smoke
+  startup; it then stops the app, rebuilds the city by clone, dump and restore, checks the rows and restarts it, as
+  "Test database" describes; readiness = `GET /signIn` returning 200; `ActorModule` disabled, because the nightly
+  actors' first tick lands uniformly at random within 24h and would rewrite the very `user_stat` and
+  `street_edge_priority` rows the seed pins — harmless against the old empty schema, a rare red run against a seeded
+  one) and seeds the test city (`ci-seed.sql` + `install-media.sh`), and runs the suite against it in two steps — the
+  accessibility gate, then the runtime-error smoke
   half (after `ensure-admin.sh` makes the account its admin specs sign in as, #5946), **both blocking** since #5115 — on
   every PR, then checks that the file log landed in `SIDEWALK_LOG_DIR` and nowhere under the stage dir (#5138); uploads
   the Playwright report + `app.log` as an artifact when either half fails. CI installs Playwright on the runner directly
@@ -289,13 +310,8 @@ blocks a *red* merge), **no required reviews** (maintainers self-merge; review s
 **Dependency automation:** **Scala Steward** (VirtusLab's hosted instance, `.scala-steward.conf`) for sbt deps —
 Dependabot has no native sbt updater — plus **`.github/dependabot.yml`** for `npm`, `github-actions`, `docker`, and
 `pip`, monthly. Dependabot groups each ecosystem's patch & minor bumps into one PR and its majors into another.
-[`dependency-auto-merge.yml`](../.github/workflows/dependency-auto-merge.yml) turns on auto-merge for patch & minor PRs
-from both bots, so GitHub merges each once its required checks pass (#4395). Majors and Steward PRs with extra
-generated commits wait for a human. Steward's half runs every 6 hours, since its PRs come from a fork (#5944), and
-usually merges a green PR on the spot. To hold a bot PR, mark it a draft, or turn its auto-merge off; the workflow never
-turns it back on. A Steward PR is usually never in auto-merge, so hold one with a draft. A hold doesn't carry over when
-the bot replaces the PR with a newer one. A Steward PR the workflow can't merge fails each run until it's merged, closed
-or drafted.
+Nothing merges on its own: a maintainer looks at each bot PR before merging it, because a merge to `develop`
+redeploys the test stage and a poisoned release would pass CI.
 
 **Security scanning (CodeQL, #5614):** [`codeql.yml`](../.github/workflows/codeql.yml) checks our frontend JS, Twirl
 page templates and workflow files for security bugs on every PR into `develop`, every push to `develop`, and weekly.

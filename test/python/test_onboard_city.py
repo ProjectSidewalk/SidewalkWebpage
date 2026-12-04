@@ -706,6 +706,25 @@ def test_fetch_osm_neighborhoods_survives_failed_query_and_missing_names(monkeyp
     assert hoods['name'].iloc[0] is None
 
 
+def test_fetch_osm_neighborhoods_waits_out_a_refusal_and_never_reads_one_as_no_neighborhoods(monkeypatch):
+    place = gpd.GeoDataFrame({'name': ['west']}, geometry=[_W], crs='EPSG:4326')
+    answers = [oc.Refused('429 Too Many Requests'), place, ValueError('no matches')]
+
+    def features_from_polygon(poly, tags):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    _fake_osmnx(monkeypatch, features_from_polygon=features_from_polygon)
+    sleeps = []
+    assert list(oc.fetch_osm_neighborhoods(_CITY, sleep=sleeps.append, rng=lambda: 0.0)['name']) == ['west']
+    assert sleeps == [30]
+
+    _fake_features(monkeypatch, oc.Refused('429 Too Many Requests'), place)
+    with pytest.raises(oc.OverpassUnavailable, match='neighborhoods'):
+        oc.fetch_osm_neighborhoods(_CITY, oc.RetryPolicy(window_s=45), sleep=sleeps.append, rng=lambda: 0.0)
+
+
 def test_fetch_osm_neighborhoods_ignores_non_polygons_and_unleveled_admin(monkeypatch):
     place = gpd.GeoDataFrame({'name': ['pt']}, geometry=[Point(0, 0)], crs='EPSG:4326')
     admin = gpd.GeoDataFrame({'name': ['x']}, geometry=[_W], crs='EPSG:4326')

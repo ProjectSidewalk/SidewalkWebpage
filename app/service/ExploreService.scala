@@ -46,7 +46,6 @@ case class ExplorePageData(
     servedStreetId: Option[Int],
     streetUnavailable: Boolean,
     regionFinished: Boolean,
-    hasCompletedAMission: Boolean,
     nextTempLabelId: Int
 )
 
@@ -377,9 +376,6 @@ class ExploreServiceImpl @Inject() (
           DBIO.successful(mission)
         }
       }
-
-      // Check if they've already completed an explore mission. Used to suggest Validate/Explore missions on front-end.
-      hasCompletedAMission: Boolean <- missionTable.countCompletedMissions(userId, MissionType.Audit).map(_ > 0)
     } yield {
       // The tutorial takes over the whole session, so a resumable route must not surface mid-tutorial: shipping its
       // id flips the client into route mode and draws the route over the tutorial map (#4816). Only the page payload
@@ -398,7 +394,6 @@ class ExploreServiceImpl @Inject() (
         servedStreetId = streetToServe,
         streetUnavailable = streetEdgeId.isDefined && streetToServe.isEmpty,
         regionFinished,
-        hasCompletedAMission,
         nextTempLabelId
       )
     }
@@ -430,14 +425,12 @@ class ExploreServiceImpl @Inject() (
                   userId,
                   includeCompleted = true
                 )
-                nextTempLabelId: Int          <- labelTable.nextTempLabelId(userId)
-                hasCompletedAMission: Boolean <-
-                  missionTable.countCompletedMissions(userId, missionType = MissionType.Audit).map(_ > 0)
+                nextTempLabelId: Int <- labelTable.nextTempLabelId(userId)
               } yield {
                 Some(
                   ExplorePageData(task, updatedMission, region, userRoute = None, route = None, routeResumed = false,
                     routeUnavailable = false, servedStreetId = None, streetUnavailable = false, regionFinished = false,
-                    hasCompletedAMission, nextTempLabelId)
+                    nextTempLabelId)
                 )
               }
           }

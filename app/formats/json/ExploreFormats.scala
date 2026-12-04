@@ -2,7 +2,7 @@ package formats.json
 
 import formats.json.LabelFormats.POVWrites
 import formats.json.MissionFormats.given
-import formats.json.PanoFormats.PanoDate
+import formats.json.PanoFormats.{panoIdReads, PanoDate}
 import models.audit.{AuditTask, AuditTaskInteraction, CoveredRange, NewTask}
 import models.label.{ComputationMethod, LabelPointTable, LabelType, POV}
 import models.mission.Mission
@@ -166,7 +166,6 @@ object ExploreFormats {
       regionId: Int,
       regionName: String,
       nextTemporaryLabelId: Int,
-      hasCompletedMission: Boolean,
       routeId: Option[Int],
       userRouteId: Option[Int],
       routeName: Option[String],
@@ -268,11 +267,11 @@ object ExploreFormats {
 
   given panoLinkSubmissionReads: Reads[PanoLinkSubmission] = Json.reads[PanoLinkSubmission]
 
-  // Ceiling on the provider blob a single submission may persist (#4806). It is stored verbatim, the JSON body parser
-  // accepts up to play.http.parser.maxMemoryBuffer (100M), and the column rides pano_data's default projection, so
-  // without a bound one caller could park an arbitrarily fat row on a table other paths read whole. Real Mapillary
-  // blobs run a few KB, so this leaves ample headroom while turning an absurd payload into a 400 rather than a row
-  // that has to be cleaned up by hand.
+  // Ceiling on the provider blob a single submission may persist (#4806). It is stored verbatim, the routes that
+  // carry it accept bodies of several MiB (/task, /ai/submitLabelsOnPano), and the column rides pano_data's default
+  // projection, so without a bound one caller could park an arbitrarily fat row on a table other paths read whole.
+  // Real Mapillary blobs run a few KB, so this leaves ample headroom while turning an absurd payload into a 400
+  // rather than a row that has to be cleaned up by hand.
   private val maxSourceMetadataBytes = 64 * 1024
 
   // Object-only: the blob is a provider metadata document, never a scalar or array. pano_data carries the matching
@@ -282,7 +281,7 @@ object ExploreFormats {
   )(blob => Json.stringify(blob).getBytes(StandardCharsets.UTF_8).length <= maxSourceMetadataBytes)
 
   given panoSubmissionReads: Reads[PanoSubmission] = (
-    (JsPath \ "pano_id").read[String] and
+    (JsPath \ "pano_id").read[String](using panoIdReads) and
       (JsPath \ "source").read[PanoSource] and
       (JsPath \ "capture_date").read[String] and
       (JsPath \ "width").readNullable[Int] and
@@ -303,7 +302,7 @@ object ExploreFormats {
   )(PanoSubmission.apply)
 
   given labelSubmissionReads: Reads[LabelSubmission] = (
-    (JsPath \ "pano_id").read[String] and
+    (JsPath \ "pano_id").read[String](using panoIdReads) and
       (JsPath \ "pano_source").read[PanoSource] and
       (JsPath \ "label_type").read[LabelType] and
       (JsPath \ "deleted").read[Boolean] and

@@ -151,4 +151,18 @@ class ExploreFormatsSpec extends AnyFunSuite with Matchers {
     panoWithoutLat.validate[AiLabelsSubmission].isError shouldBe true
     (panoWithoutLat + ("labels" -> Json.arr())).validate[AiLabelsSubmission].isSuccess shouldBe true
   }
+
+  test("LabelSubmission and the AI pano block accept real pano ids and refuse one that could leave the pano store") {
+    val real               = Seq("some-pano", "1234567890", "CAoSLEFGMVFpcE5.x_y-z", "a" * 64)
+    val bad                = Seq("", "../../etc/passwd", "a/b", "a\\b", ".hidden", "a b", "a" * 129)
+    def aiWith(id: String) = aiSubmissionJson + ("pano" -> (aiPanoJson + ("pano_id" -> Json.toJson(id))))
+    for (id <- real) withClue(s"$id: ") {
+      (labelJson + ("pano_id" -> Json.toJson(id))).validate[LabelSubmission].isSuccess shouldBe true
+      aiWith(id).validate[AiLabelsSubmission].isSuccess shouldBe true
+    }
+    for (id <- bad) withClue(s"$id: ") {
+      (labelJson + ("pano_id" -> Json.toJson(id))).validate[LabelSubmission].isError shouldBe true
+      aiWith(id).validate[AiLabelsSubmission].isError shouldBe true
+    }
+  }
 }

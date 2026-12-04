@@ -173,14 +173,8 @@ export class TaskContainer {
         for (let i = 0; i < result.features.length; i++) {
           // Skip the task that we were given to start with so that we don't add a duplicate.
           if (result.features[i].properties.street_edge_id !== currStreetId) {
-            // current_lat/lng comes back for every street, but on a fresh one it is just the street's start point;
-            // only an open audit_task's position means "where the labeler stopped" and should seed the walked
-            // stretch (#5370).
             const props = result.features[i].properties;
-            const resumeAt = props.audit_task_id && !props.completed
-              ? { lat: props.current_lat, lng: props.current_lng }
-              : undefined;
-            task = new Task(result.features[i], this.#config.streetCoverage, false, resumeAt);
+            task = new Task(result.features[i], this.#config.streetCoverage, false);
             task.markFromTaskList();
             if ((result.features[i].properties.completed)) task.complete();
             // A route's flag covers this walk only, so it is this walk's give-up (#5008); a region's covers every
@@ -285,8 +279,8 @@ export class TaskContainer {
 
   /**
    * The part of a street still to walk, as [lng, lat] coordinates in walking order. A part-walked street (#5370) is
-   * entered where the labeler left it, its furthest point reached, not at its start: planning it whole would call a
-   * step "connected" that Explore turns into a mid-street jump.
+   * entered at its furthest point reached, not at its start: planning it whole would call a step "connected" that
+   * Explore turns into a mid-street jump.
    *
    * @param {Task} task - A street to be planned.
    * @returns {number[][]} The whole street, or for a resumed one its unwalked remainder.
