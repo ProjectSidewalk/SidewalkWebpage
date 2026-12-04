@@ -1,6 +1,7 @@
 package controllers
 
 import controllers.base.*
+import controllers.helper.ControllerUtils
 import formats.json.UserFormats.newsEmailSuppressionReads
 import models.api.ApiModelUtils
 import models.auth.{DefaultEnv, WithAdmin}
@@ -91,8 +92,9 @@ class NewsEmailController @Inject() (
   def newsEmailRecipientsCsv = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>
     userService.getNewsEmailRecipients.map { recipients =>
       cc.loggingService.insert(request.identity.userId, request.ipAddress, "Click_module=DownloadNewsEmailRecipients")
-      val rows = recipients.map { case (userId, username, email) =>
-        val unsubscribeUrl = routes.NewsEmailController.unsubscribePage(Some(tokens.token(userId))).absoluteURL()
+      val baseUrl = ControllerUtils.publicBaseUrl(config)
+      val rows    = recipients.map { case (userId, username, email) =>
+        val unsubscribeUrl = baseUrl + routes.NewsEmailController.unsubscribePage(Some(tokens.token(userId))).url
         Seq(userId, username, email, unsubscribeUrl).map(csvCell).mkString(",")
       }
       Ok(("user_id,username,email,unsubscribe_url" +: rows).mkString("\n"))

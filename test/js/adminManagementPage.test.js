@@ -20,6 +20,9 @@ const URLS = {
   clearCacheUrl: '/adminapi/clearPlayCache',
   recalcStatsUrl: '/adminapi/updateUserStats',
   recalcPriorityUrl: '/adminapi/recalculateStreetPriority',
+  recalcFunnelsUrl: '/adminapi/updateFunnelStats',
+  refreshOsmWaysUrl: '/adminapi/refreshOsmWayData',
+  checkImageryUrl: '/adminapi/checkImagery',
   recalcValidationCountsUrl: '/adminapi/recalculateValidationCounts',
   generateCropsUrl: '/adminapi/generateCrops',
   rebuildSidewalkPresenceUrl: '/adminapi/rebuildSidewalkPresence',
@@ -35,6 +38,9 @@ const ROLES = ['Registered', 'Researcher', 'Administrator'];
 const JOBS = [
   ['mgmt-recalc-stats', 'Recalculate user stats for every contributor?'],
   ['mgmt-recalc-priority', 'Recalculate street priority for all streets?'],
+  ['mgmt-recalc-funnels', 'Recalculate funnel stats?'],
+  ['mgmt-refresh-osm-ways', 'Refresh OSM way data for every street?'],
+  ['mgmt-check-imagery', 'Check every panorama for expired imagery?'],
   ['mgmt-recalc-validation-counts', 'Recount validations on every label?'],
   ['mgmt-generate-crops', 'Generate missing crops?'],
   ['mgmt-rebuild-sidewalk-presence', 'Rebuild sidewalk presence for every street?'],
@@ -508,8 +514,11 @@ describe('maintenance jobs', () => {
     }
     expect(ConfirmDialog.confirm.mock.calls.map(([opts]) => opts.message)).toEqual(JOBS.map(([, q]) => q));
     expect(sent().slice(1).map((r) => `${r.method} ${r.url}`)).toEqual([
-      'GET /adminapi/updateUserStats',
-      'GET /adminapi/recalculateStreetPriority',
+      'POST /adminapi/updateUserStats',
+      'POST /adminapi/recalculateStreetPriority',
+      'POST /adminapi/updateFunnelStats',
+      'POST /adminapi/refreshOsmWayData',
+      'POST /adminapi/checkImagery',
       'POST /adminapi/recalculateValidationCounts',
       'POST /adminapi/generateCrops',
       'POST /adminapi/rebuildSidewalkPresence',

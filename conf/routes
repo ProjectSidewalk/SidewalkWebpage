@@ -116,8 +116,8 @@ GET     /adminapi/label/id/:labelId                     controllers.AdminControl
 GET     /adminapi/panos                                 controllers.api.LabelApiController.getAllPanoIdsWithLabels
 GET     /adminapi/labels/cvMetadata                     controllers.api.LabelApiController.getAllLabelMetadataForCV(filetype: Option[String], inline: Option[Boolean])
 PUT     /adminapi/clearPlayCache                        controllers.AdminController.clearPlayCache()
-GET     /adminapi/updateUserStats                       controllers.AdminController.updateUserStats(hoursCutoff: Option[Int])
-GET     /adminapi/updateFunnelStats                     controllers.AdminController.updateFunnelStats
+POST    /adminapi/updateUserStats                       controllers.AdminController.updateUserStats(hoursCutoff: Option[Int])
+POST    /adminapi/updateFunnelStats                     controllers.AdminController.updateFunnelStats
 GET     /adminapi/getContributionTimeStats              controllers.AdminController.getContributionTimeStats
 GET     /adminapi/recentActivity                        controllers.AdminController.getRecentActivity(n: Int ?= 25)
 GET     /adminapi/getUserStats                          controllers.AdminController.getUserStats
@@ -138,7 +138,7 @@ PUT     /adminapi/setTaskFlagsBeforeDate                controllers.AdminControl
 PUT     /adminapi/setTaskFlag                           controllers.AdminController.setTaskFlag()
 PUT     /adminapi/updateTeamStatus/:teamId              controllers.AdminController.updateTeamStatus(teamId: Int)
 PUT     /adminapi/updateTeamVisibility/:teamId          controllers.AdminController.updateTeamVisibility(teamId: Int)
-GET     /adminapi/checkImagery                          controllers.AdminController.checkImagery()
+POST    /adminapi/checkImagery                          controllers.AdminController.checkImagery()
 POST    /adminapi/generateCrops                         controllers.AdminController.generateCrops
 POST    /adminapi/rebuildSidewalkPresence               controllers.AdminController.rebuildSidewalkPresence
 POST    /adminapi/refreshPlaces                         controllers.AdminController.refreshPlaces
@@ -161,8 +161,8 @@ DELETE  /adminapi/goldExamples/:labelId                 controllers.GoldExampleC
 # The "contact <city> directly" notice in the landing page's partners section (#5462), edited on the same admin page.
 GET     /adminapi/officialContact                       controllers.PartnerController.getOfficialContact
 PUT     /adminapi/officialContact                       controllers.PartnerController.updateOfficialContact
-GET     /adminapi/refreshOsmWayData                     controllers.AdminController.refreshOsmWayData()
-GET     /adminapi/recalculateStreetPriority             controllers.AdminController.recalculateStreetPriority
+POST    /adminapi/refreshOsmWayData                     controllers.AdminController.refreshOsmWayData()
+POST    /adminapi/recalculateStreetPriority             controllers.AdminController.recalculateStreetPriority
 POST    /adminapi/recalculateValidationCounts           controllers.AdminController.recalculateValidationCounts
 GET     /adminapi/threadPoolStats                       controllers.AdminController.getThreadPoolStats
 
@@ -264,7 +264,7 @@ GET     /basemap/:name                                  controllers.BasemapContr
 
 # Clustering
 GET     /clustering                                     controllers.ClusterController.index
-GET     /runClustering                                  controllers.ClusterController.runClustering(allRegions: Boolean ?= false)
+POST    /runClustering                                  controllers.ClusterController.runClustering(allRegions: Boolean ?= false)
 GET     /labelsToClusterInRegion                        controllers.ClusterController.getLabelsToClusterInRegion(regionId: Int)
 # Authenticated by the internal key (ControllerUtils.internalKeyValid), not a browser session.
 + nocsrf

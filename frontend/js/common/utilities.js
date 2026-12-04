@@ -684,6 +684,7 @@ export async function lazyIdentityFetch(url, options) {
 }
 
 util.lazyIdentityFetch = lazyIdentityFetch;
+util.mintAnonSession = mintAnonSession;
 
 /**
  * Whether the server rendered this page for a visitor who has an identity — signed in or on an anonymous account.

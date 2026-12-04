@@ -56,6 +56,10 @@ table (`app/models/utils/WebpageActivityTable.scala`) rather than the interactio
 
 A visitor with no session (a crawler, say) is logged with no `user_id` (#4643).
 
+The endpoint is open to everyone, so it bounds what it stores. An activity string is at most **1000 characters**; a
+longer one is refused with a 400, not truncated. It is also rate-limited (`rate-limit.webpage-activity`: 600 a
+minute per user, or per IP with no session), so a client-side event must never fire per frame or per mousemove.
+
 **Campaign links (`user_utm`).** A link's `utm_*` params are saved to `sidewalk_login.user_utm`, one row per visit,
 timestamped when the visit happened. A signed-in visitor's row is written as they land on `/`. A visitor without an
 account gets their visits held in a `sidewalk_utm` cookie (kept a week, shared across cities like the session cookie)
@@ -348,6 +352,7 @@ ones whose meaning, parameters, or history aren't obvious:
 | `Visit_SharedLabel=<labelId>` | Server-logged (not via a `Tracker.js`) in `ShareController.label` when the public `/label/:id` share page is loaded; the suffix is the shared label id. When the visit came from a story-anchored share (`?storyId=`, #4722) **and** that story resolved to a visible story on the label, the event continues `_storyId=<id>` — so a bare event on a story-share URL means the link outlived its story. |
 | `Visit_LabelView_Label=<labelId>_Admin=true` | Server-logged in `ShareController.adminLabel` when an admin opens `/admin/label/:id` — the same spotlight page as `/label/:id`, with the card in admin mode (#4633). The `_Admin=true` suffix is constant; it's kept so the event stays continuous with the old `/admin/label` page, which logged the same name with the visitor's admin status. |
 | `Visit_Welcome` | Server-logged in `UserController.welcome` when the post-registration `/welcome` page renders (#4375); every fresh registration lands there, so its volume tracks completed sign-ups. |
+| `SignUp_Rejected_AlreadySignedIn` | Server-logged in `UserController.signUpPost` when the sign-up form is submitted by a session that already has a non-anonymous account, typically a dialog left open in one tab after signing in from another. The caller is sent on to the page they were on. Also logged for the second of two submissions racing to register the same anonymous account. |
 | `Visit_MobileSignIn` / `Visit_MobileSignUp` | **Retired in #4884** (the forked `/signInMobile`·`/signUpMobile` pages were removed; those URLs now 301 to the responsive pages). Historical data only — and **not** continued by `Visit_SignIn` / `Visit_SignUp`: the taps that used to navigate to the forked pages (the `/mobile` mission-modal button was the dominant source) now open the shared auth dialog in place, which logs `ModalAuth_Show=SignIn\|SignUp` instead, while `Visit_SignIn` / `Visit_SignUp` count only full-page loads (direct links, redirects, the no-JS fallback). To track mobile sign-in *intent* across the boundary, compare `Visit_MobileSignIn` before it against `ModalAuth_Show=SignIn` from mobile UAs after it. |
 | `Visit_LabelMap_RedirectMobileLanding` | **Retired** with the responsive `/labelMap` conversion (#4875 phase 2): mobile UAs are now served the page instead of bouncing to `/mobileLanding`. Historical data only — the visits it counted continue as ordinary `Visit_LabelMap` / `Visit_LabelMap_Regions=<ids>` events, which now include mobile UAs. |
 | `Visit_Gallery_RedirectMobileLanding` | **Retired** with the responsive `/gallery` conversion (#4691, #4875 phase 2): mobile UAs are now served the page instead of bouncing to `/mobileLanding`. Historical data only — the visits it counted continue as the ordinary `Visit_Gallery_LabelType=…` events, which now include mobile UAs. |

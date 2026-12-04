@@ -2,20 +2,14 @@ package controllers
 
 import controllers.base.*
 import controllers.helper.SignedMediaUtils
-import executors.CpuIntensiveExecutionContext
-import formats.json.LabelFormats
+import formats.json.{LabelFormats, PanoFormats}
 import models.label.LabelType
-import models.utils.ImageUtils
-import play.api.libs.json.*
-import play.api.mvc.{AnyContent, Request, RequestHeader}
+import play.api.mvc.{RequestHeader, Result}
 import play.api.{Configuration, Logger}
+import service.CropService.SnapshotOutcome
 import service.ImageSigningService
 
-import java.awt.Image
-import java.awt.image.BufferedImage
-import java.io.*
-import java.util.Base64
-import javax.imageio.ImageIO
+import java.io.File
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Try
@@ -28,77 +22,25 @@ class ImageController @Inject() (
     displayCopyService: service.PanoDisplayCopyService,
     cropService: service.CropService,
     signingService: ImageSigningService,
-    shareImageCache: service.ShareImageCache,
     config: Configuration,
-    cpuEc: CpuIntensiveExecutionContext
+    rateLimiter: service.RateLimiter
 )(using ec: ExecutionContext)
     extends CustomBaseController(cc) {
+  import ImageController.*
+
   private val logger = Logger(this.getClass)
 
-  // This is the name of the directory in which all the crops are saved. Subdirectory by city ID.
-  private val CROPS_DIR_NAME = panoDataService.getCropDirectory
-
-  // Allowed characters in a pano ID: GSV uses base64url-style (alphanumeric + - + _); Mapillary uses digits.
-  private val PANO_ID_PATTERN = "^[A-Za-z0-9_-]+$".r
-
-  // Owned by the crop service: its reconcile pass tells the two crop writers apart by this width and the frame's
-  // aspect ratio (#2660, #5085).
-  val CROP_WIDTH = service.CropService.ExploreFrameCropWidth
-
-  // Resize the image to the new width and height.
-  def resize(img: BufferedImage, newWidth: Int, newHeight: Int): BufferedImage = {
-    val tmp: Image          = img.getScaledInstance(newWidth, newHeight, Image.SCALE_SMOOTH)
-    val dimg: BufferedImage = BufferedImage(newWidth, newHeight, img.getType)
-    val g2d                 = dimg.createGraphics()
-    g2d.drawImage(tmp, 0, 0, null)
-    g2d.dispose()
-    dimg
-  }
-
-  // Write the image to a file.
-  /**
-   * Decodes and stores a crop upload at `CROP_WIDTH` wide, keeping its aspect ratio.
-   *
-   * Browsers send different sizes for different zoom levels and pixel densities, so the width is normalized. The
-   * height is not: a snapshot of an immersive-mode frame has the window's aspect ratio (#5085), and the marker every
-   * card draws on it is a fraction of the crop, so squashing it to 3:2 would move the labeled spot as well as distort
-   * the picture. `CropService.exploreSnapshotSize` mirrors this rounding.
-   *
-   * The upload's declared size is checked before anything is decoded (`CropService.acceptsSnapshot`): the stored
-   * height follows the upload's aspect ratio, so without the check a hundred-byte 1x300 file would have the server
-   * allocate a 1440x432,000 raster, and the resulting OutOfMemoryError is no `Exception` for the caller to recover.
-   *
-   * @return The stored image's (width, height), or the reason the upload was refused.
-   */
-  def writeImageFile(filename: String, b64String: String): Either[String, (Int, Int)] = {
-    val imageBytes: Array[Byte] = Base64.getDecoder.decode(b64String)
-    ImageUtils.encodedDimensions(imageBytes) match {
-      case None                                                                   => Left("The upload is not an image.")
-      case Some((srcW, srcH)) if !service.CropService.acceptsSnapshot(srcW, srcH) =>
-        Left(s"Refusing a ${srcW}x$srcH upload: not the shape of a labeling frame.")
-      case Some(_) =>
-        val inputStream                  = ByteArrayInputStream(imageBytes)
-        val bufferedImage: BufferedImage =
-          try ImageIO.read(inputStream)
-          finally inputStream.close()
-        val (w, h) = service.CropService.exploreSnapshotSize(bufferedImage.getWidth, bufferedImage.getHeight)
-        val resizedImage: BufferedImage = resize(bufferedImage, w, h)
-
-        val f = File(filename)
-        // A failed write is refused rather than reported as stored: the caller records the crop's provenance on a
-        // Right, and a label_crop row for a file that isn't there would send every card to a broken image.
-        try {
-          if (ImageIO.write(resizedImage, "png", f)) Right((w, h))
-          else {
-            logger.error("Failed to write image file: " + filename)
-            Left("The crop could not be stored.")
-          }
-        } catch {
-          case e: IOException =>
-            logger.error(s"IOException while writing image file $filename: ${e.getMessage}")
-            Left("The crop could not be stored.")
-        }
-    }
+  /** The response for each way an upload can end. None names a file path or an exception. */
+  private def snapshotResult(outcome: SnapshotOutcome, labelId: Int): Result = outcome match {
+    case SnapshotOutcome.Stored(_, _)     => Ok("Got: crop_" + labelId)
+    case SnapshotOutcome.Rejected(reason) => BadRequest(reason)
+    case SnapshotOutcome.WrongType        => BadRequest("The label type does not match the label.")
+    case SnapshotOutcome.TutorialLabel    => BadRequest("Tutorial labels have no crop.")
+    case SnapshotOutcome.NotOwner         => Forbidden("Only a label's creator may upload its crop.")
+    case SnapshotOutcome.CropsDisabled    => Forbidden("This city does not store crops.")
+    case SnapshotOutcome.LabelNotFound    => NotFound("No such label.")
+    case SnapshotOutcome.AlreadyHasCrop   => Conflict("This label already has a crop.")
+    case SnapshotOutcome.Failed           => InternalServerError("The crop could not be stored.")
   }
 
   private def refererAllowed(request: RequestHeader): Boolean =
@@ -106,17 +48,6 @@ class ImageController @Inject() (
 
   private def verifySignature(request: RequestHeader, path: String): Option[play.api.mvc.Result] =
     SignedMediaUtils.verifySignature(request, path, signingService)
-
-  // Creates the base directory for the crops if it doesn't exist. Uses subdirectories /<city-id>/<label-type>.
-  private def initializeDirIfNeeded(labelType: String): Unit = {
-    val file = File(CROPS_DIR_NAME + File.separator + labelType)
-    if (!file.exists()) {
-      val result = file.mkdirs()
-      if (!result) {
-        logger.error("Error creating directory: " + CROPS_DIR_NAME)
-      }
-    }
-  }
 
   /**
    * Returns the backup image metadata for a pano as JSON, used by PopupPanoManager's lazy-fetch fallback.
@@ -127,7 +58,7 @@ class ImageController @Inject() (
   def getBackupImageMetadata(panoId: String) = cc.securityService.UserAwareAction { implicit request =>
     if (!refererAllowed(request)) {
       Future.successful(Forbidden("Request origin not allowed."))
-    } else if (PANO_ID_PATTERN.findFirstIn(panoId).isEmpty) {
+    } else if (!PanoFormats.isPanoId(panoId)) {
       Future.successful(BadRequest(s"Invalid pano ID: $panoId"))
     } else {
       panoDataService.getLocalBackupImage(panoId).map {
@@ -163,7 +94,7 @@ class ImageController @Inject() (
   def serveBackupImage(panoId: String) = cc.securityService.UserAwareAction { implicit request =>
     val earlyReject =
       if (!refererAllowed(request)) Some(Forbidden("Request origin not allowed."))
-      else if (PANO_ID_PATTERN.findFirstIn(panoId).isEmpty) Some(BadRequest(s"Invalid pano ID: $panoId"))
+      else if (!PanoFormats.isPanoId(panoId)) Some(BadRequest(s"Invalid pano ID: $panoId"))
       else verifySignature(request, s"/backupImage/$panoId")
 
     earlyReject match {
@@ -279,52 +210,52 @@ class ImageController @Inject() (
     }
   }
 
-  // TODO multipart form data would be better for uploading images than using JSON.
-  def saveImage = cc.securityService.SecuredAction { implicit request: Request[AnyContent] =>
-    val body: AnyContent          = request.body
-    val jsonBody: Option[JsValue] = body.asJson
-
-    jsonBody
-      .map { json =>
-        val labelType: String = (json \ "label_type").as[String]
-        val labelId: Int      = (json \ "label_id").as[Int]
-        // Validate the label type (matching serveCropImage) before using it to build a filesystem path.
-        if (!LabelType.labelTypeNames.contains(labelType)) {
-          Future.successful(BadRequest(s"Invalid label type provided: $labelType."))
-        } else {
-          initializeDirIfNeeded(labelType)
-          val b64String: String = (json \ "b64").as[String].split(",")(1)
-          val filename: String  = panoDataService.cropFile(labelId, labelType).getPath
-          // Base64 decode + ImageIO read/resize/write is CPU-bound; run it off the request EC so concurrent crop
-          // uploads can't starve the HTTP dispatcher (#4415).
-          Future(writeImageFile(filename, b64String))(using cpuEc)
-            .flatMap {
-              case Left(reason) if reason.startsWith("The crop could not be stored") =>
-                Future.successful(InternalServerError(reason))
-              case Left(reason) =>
-                logger.warn(s"Refused crop upload for label $labelId: $reason")
-                Future.successful(BadRequest(reason))
-              case Right((width, height)) =>
-                // The label's social-preview image may have been built and cached before this crop existed, from a
-                // Street View still or the branded placeholder. That cache never expires, so drop it here and let the
-                // next request rebuild it from the crop we just wrote (#4726).
-                shareImageCache.invalidate(labelId)
-                // Best effort: the crop is on disk either way, and the reconcile pass records any row this misses.
-                cropService
-                  .recordExploreFrameCrop(labelId, width, height)
-                  .recover { case e: Exception =>
-                    logger.warn(s"Could not record crop provenance for label $labelId: $e")
-                  }
-                  .map(_ => Ok("Got: crop_" + labelId))
+  /**
+   * Stores the browser's snapshot of the Explore canvas as a label's crop, but only for the caller's own, existing,
+   * non-tutorial label of the declared type that has no crop yet (`CropService.storeExploreSnapshot`).
+   *
+   * @return 200 once stored, else the refusal's status ([[snapshotResult]]); 413 or 429 over a limit.
+   */
+  def saveImage = cc.securityService.SecuredAction(
+    signedInFirst(parse.json(maxLength = SaveImageMaxBytes))
+  ) { request =>
+    val userId    = request.identity.userId
+    val limitKey  = s"crop-upload:user:$userId"
+    val cropLimit = rateLimiter.limit("crop-upload")
+    // `b64` is a data: URL; the image is what follows its comma.
+    val upload = for {
+      labelId   <- (request.body \ "label_id").asOpt[Int]
+      labelType <- (request.body \ "label_type").asOpt[String]
+      image     <- (request.body \ "b64").asOpt[String].map(_.split(",", 2)).collect { case Array(_, b64) => b64 }
+    } yield (labelId, labelType, image)
+    if (!rateLimiter.allow(limitKey, cropLimit)) {
+      val retryAfter = rateLimiter.retryAfterSeconds(limitKey).getOrElse(cropLimit.window.toSeconds)
+      Future.successful(TooManyRequests("Too many crop uploads.").withHeaders(RETRY_AFTER -> retryAfter.toString))
+    } else {
+      upload match {
+        case None => Future.successful(BadRequest("Expecting label_id, label_type and a data: URL in b64."))
+        case Some((labelId, labelType, image)) =>
+          cropService
+            .storeExploreSnapshot(labelId, userId, labelType, image)
+            .map { outcome =>
+              outcome match {
+                case SnapshotOutcome.Stored(_, _) | SnapshotOutcome.Failed => ()
+                case refusal => logger.warn(s"Refused crop upload for label $labelId from user $userId: $refusal")
+              }
+              snapshotResult(outcome, labelId)
             }
+            // The detail stays in the log: an exception's text can carry the crop store's path.
             .recover { case e: Exception =>
-              logger.error("Exception when writing image file: " + filename + "\n\t" + e)
-              InternalServerError("Exception when writing image file: " + filename + "\n\t" + e)
+              logger.error(s"Exception while storing the crop of label $labelId", e)
+              InternalServerError("The crop could not be stored.")
             }
-        }
       }
-      .getOrElse {
-        Future.successful(BadRequest("Expecting application/json request body"))
-      }
+    }
   }
+}
+
+object ImageController {
+
+  /** Largest `POST /saveImage` body the server reads: 8 MB. The biggest real crop is about 4 MB. */
+  val SaveImageMaxBytes: Long = 8L << 20
 }

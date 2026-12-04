@@ -73,6 +73,11 @@ class UserRoleTable @Inject() (protected val dbConfigProvider: DatabaseConfigPro
     userRoles.filter(_.userId === userId).map(_.role).update(newRole)
   }
 
+  /** Changes a role only if it is still `from`, so two racing sign-ups can't both convert one account. */
+  def updateRoleIf(userId: String, from: Role, to: Role): DBIO[Int] = {
+    userRoles.filter(r => r.userId === userId && r.role === from).map(_.role).update(to)
+  }
+
   /**
    * Updates the infra3D imagery access flag for the city this deployment serves. No-op for non-infra3d cities.
    * @param userId The ID of the user whose access is to be updated
