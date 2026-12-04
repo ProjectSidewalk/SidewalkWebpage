@@ -434,22 +434,23 @@ class LabelServiceImpl @Inject() (
     }
   }
 
-  /**
-   * Removes any tags that are invalid or conflicting.
-   * @param tags List of tags to clean
-   * @param labelType Label type to filter tags by
-   * @return Cleaned list of tags
-   */
   def findLabel(labelId: Int): Future[Option[Label]] = db.run(labelTable.find(labelId))
 
   /** A severity a label of this type can carry: the one given, or none for an unrated type. */
   def severityFor(labelType: LabelType, severity: Option[Int]): Option[Int] =
     if (labelType.ratingScale == RatingScale.Unrated) None else severity
 
+  /**
+   * Removes any tags that are invalid or conflicting, after renaming any a merge retired to the tag that replaced them.
+   *
+   * @param tags      Tags as a client or an old edit names them.
+   * @param labelType Label type to filter tags by.
+   * @return          The cleaned tags, each once, in their submitted order.
+   */
   def cleanTagList(tags: Seq[String], labelType: LabelType): DBIO[Seq[String]] = {
     for {
       validTags: Seq[String] <- selectTagsByLabelTypeDbio(labelType).map(_.map(_.tag))
-      cleanedTags: Seq[String] = tags.distinct.filter(t => validTags.contains(t))
+      cleanedTags: Seq[String] = tags.map(MergedTags.currentName(labelType, _)).distinct.filter(validTags.contains)
       conflictingTags: Seq[String] <- findConflictingTags(cleanedTags.toSet, labelType)
     } yield {
       if (conflictingTags.nonEmpty) {

@@ -392,8 +392,9 @@ jobs:
 
       # The rollback gate (#5839, docs/evolutions.md). After the suite because it churns the seeded data, but runs even
       # when the suite fails. Needs `coverage`, or sbt recompiles and empties the ratchet's data. The second city is a
-      # copy of the first because the template can't replay to HEAD. The final grep catches a renamed spec or a lost
-      # env var, which would otherwise run zero tests and pass.
+      # copy of the first because the template can't replay to HEAD. Like a real second city, the copy gets its own
+      # role first: the restored city's default privileges name the city role, and the rename carries that over. The
+      # final grep catches a renamed spec or a lost env var, which would otherwise run zero tests and pass.
       - name: Round-trip the evolutions newer than the last release
         if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
         run: |
@@ -404,7 +405,9 @@ jobs:
           if [ "$head" -le "$released" ]; then
             echo "Nothing to check: no evolution past $released (released in ${release% *})."; exit 0
           fi
-          docker compose exec -T db bash -c "set -o pipefail
+          docker compose exec -T db bash -c "set -eo pipefail
+            psql -q -v ON_ERROR_STOP=1 -U postgres -d sidewalk \
+              -c 'CREATE ROLE sidewalk_rollback_twin' -c 'GRANT sidewalk TO sidewalk_rollback_twin'
             pg_dump -U sidewalk -n sidewalk_teaneck sidewalk | sed 's/\bsidewalk_teaneck\b/sidewalk_rollback_twin/g' \
               | psql -q -o /dev/null -v ON_ERROR_STOP=1 -U sidewalk -d sidewalk"
           LAST_RELEASE_EVOLUTION=$released sbt coverage "testOnly models.utils.EvolutionsRoundTripSpec" \

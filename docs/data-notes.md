@@ -9,6 +9,24 @@ impact, add a dated, version-tagged entry here (newest first) so future analysts
 
 ## Data caveats by release
 
+### Crosswalk's three surface tags became one, `bumpy/cracked surface` (#4082)
+
+Neither labelers nor the AI tagger could tell Crosswalk's `broken surface`, `uneven surface` and `bumpy` tags apart,
+so from this release they are one tag, `bumpy/cracked surface`. Every Crosswalk label's `label.tags` was rewritten, so
+the API output carries the new name. SurfaceProblem's own `bumpy` tag is unchanged. For analysis:
+
+- A label that carried two or three of the old tags now carries the new one once, so the number of surface tags no
+  longer says anything about how bad a crossing is. The severity rating is the only severity signal.
+- `label_history`, `label_edit`, `voided_label_history`, `voided_label_validation` and `label_ai_assessment` were not
+  rewritten and can still carry the three old names. `/v3/api/labelEdits` serves `label_edit` as recorded, so map the
+  three to `bumpy/cracked surface` before diffing or chaining a label's edits across the merge.
+- One way those rows can still change: undoing a vote unwinds its edit and drops the next edit on the label if, from
+  the restored state, that edit changes nothing. That is judged in current names, so a later edit recorded before the
+  merge that only swapped one of the three for another (`broken surface` to `uneven surface`) is dropped, with its
+  `label_history` row.
+- In the `/v3/api` `tags` filter, `broken surface`, `uneven surface` and `Crosswalk:bumpy` now return 400. An unscoped
+  `tags=bumpy` still works, but returns SurfaceProblem labels only.
+
 ### Visit-only anonymous accounts were deleted (#5612)
 
 Until v11.8.0, opening any page made an anonymous account. The roughly 5.3 million that never did anything and never

@@ -345,21 +345,13 @@ function UtilitiesMisc(JSON) {
             keyChar: 'F',
             text: i18next.t('center-ui.context-menu.tag.paint-fading'),
           },
-          'broken surface': {
+          'bumpy/cracked surface': {
             keyChar: 'R',
-            text: i18next.t('center-ui.context-menu.tag.broken-surface'),
-          },
-          'uneven surface': {
-            keyChar: 'E',
-            text: i18next.t('center-ui.context-menu.tag.uneven-surface'),
+            text: i18next.t('center-ui.context-menu.tag.bumpy-cracked-surface'),
           },
           'brick/cobblestone': {
             keyChar: 'I',
             text: i18next.t('center-ui.context-menu.tag.brick-cobblestone'),
-          },
-          'bumpy': {
-            keyChar: 'Y',
-            text: i18next.t('center-ui.context-menu.tag.bumpy'),
           },
           'rail/tram track': {
             keyChar: 'L',

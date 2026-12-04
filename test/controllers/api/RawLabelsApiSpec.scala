@@ -241,7 +241,7 @@ class RawLabelsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
     }
 
     "accept both scoped and unscoped tags entries, one per repeated parameter" in {
-      val url  = s"/v3/api/rawLabels?$tinyBbox&tags=CurbRamp:narrow&tags=uneven surface"
+      val url  = s"/v3/api/rawLabels?$tinyBbox&tags=CurbRamp:narrow&tags=paint fading"
       val resp = route(app, FakeRequest(GET, url)).get
       status(resp) mustBe OK
       (contentAsJson(resp) \ "type").as[String] mustBe "FeatureCollection"
@@ -257,7 +257,7 @@ class RawLabelsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
     }
 
     "still accept an older comma-joined tags value whose pieces name real tags" in {
-      val resp = route(app, FakeRequest(GET, s"/v3/api/rawLabels?$tinyBbox&tags=CurbRamp:narrow,uneven surface")).get
+      val resp = route(app, FakeRequest(GET, s"/v3/api/rawLabels?$tinyBbox&tags=CurbRamp:narrow,paint fading")).get
       status(resp) mustBe OK
       (contentAsJson(resp) \ "type").as[String] mustBe "FeatureCollection"
     }
@@ -317,6 +317,22 @@ class RawLabelsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
       (contentAsJson(resp) \ "parameter").as[String] mustBe "tags"
     }
 
+    "reject Crosswalk's three pre-merge surface tags, and accept the merged one (#4082)" in {
+      Seq("tags=uneven surface", "tags=broken surface", "tags=Crosswalk:bumpy").foreach { query =>
+        withClue(s"$query: ") {
+          val resp = route(app, FakeRequest(GET, s"/v3/api/rawLabels?$tinyBbox&$query")).get
+          status(resp) mustBe BAD_REQUEST
+          (contentAsJson(resp) \ "parameter").as[String] mustBe "tags"
+        }
+      }
+      // SurfaceProblem still has a bumpy tag, so an unscoped bumpy stays valid.
+      Seq("tags=Crosswalk:bumpy/cracked surface", "tags=bumpy").foreach { query =>
+        withClue(s"$query: ") {
+          status(route(app, FakeRequest(GET, s"/v3/api/rawLabels?$tinyBbox&$query")).get) mustBe OK
+        }
+      }
+    }
+
     "name the GeoJSON download with a .geojson extension and no colons" in {
       val resp        = route(app, FakeRequest(GET, s"/v3/api/rawLabels?$tinyBbox")).get
       val disposition = header(CONTENT_DISPOSITION, resp).value
@@ -328,6 +344,29 @@ class RawLabelsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
       val resp = route(app, FakeRequest(GET, s"/v3/api/rawLabels?$tinyBbox&filetype=csv&inline=true")).get
       status(resp) mustBe OK
       header(CONTENT_DISPOSITION, resp).value must startWith("inline")
+    }
+  }
+
+  "GET /v3/api/labelTags" should {
+    "list Crosswalk's merged surface tag and none of the three it replaced (#4082)" in {
+      val resp = route(app, FakeRequest(GET, "/v3/api/labelTags")).get
+      status(resp) mustBe OK
+      val crosswalkTags = (contentAsJson(resp) \ "label_tags")
+        .as[Seq[play.api.libs.json.JsObject]]
+        .filter(t => (t \ "label_type").as[String] == "Crosswalk")
+        .map(t => (t \ "tag").as[String])
+      crosswalkTags must contain("bumpy/cracked surface")
+      crosswalkTags must contain noneOf ("broken surface", "uneven surface", "bumpy")
+    }
+
+    // End to end only: on a table already stored in id order it passes without the sort, which the TagTable case in
+    // CrosswalkSurfaceTagMergeSpec covers.
+    "serve the tags in tag id order" in {
+      val resp = route(app, FakeRequest(GET, "/v3/api/labelTags")).get
+      status(resp) mustBe OK
+      val ids = (contentAsJson(resp) \ "label_tags").as[Seq[play.api.libs.json.JsObject]].map(t => (t \ "id").as[Int])
+      ids must not be empty
+      ids mustBe ids.sorted
     }
   }
 }
