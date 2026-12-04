@@ -45,7 +45,7 @@
 }
 
 /* The map's markers carry their own z-indexes (the peg's is 1000). Isolating the map keeps those inside it, so a
-   marker stacks against other markers and never above the panes laid over the map (fog, legend card, coach). */
+   marker stacks against other markers and never above the panes laid over the map (fog, legend card). */
 #minimap {
   isolation: isolate;
 }
@@ -58,8 +58,7 @@
 #minimap-holder.minimap-unavailable #minimap-zoom-controls,
 #minimap-holder.minimap-unavailable #minimap-recenter,
 #minimap-holder.minimap-unavailable #minimap-legend-toggle,
-#minimap-holder.minimap-unavailable #minimap-legend-card,
-#minimap-holder.minimap-unavailable #minimap-coach {
+#minimap-holder.minimap-unavailable #minimap-legend-card {
   display: none;
 }
 
@@ -178,42 +177,6 @@
 
 #minimap-mission-progress-distance {
   color: var(--color-neutral-600);
-}
-
-/* First-run "turn 360°" coach mark; sits above the legend pill / zoom buttons row. Replaces the old permanent
-   banner (#4639); ObservedArea shows it once and dismisses it on "Got it" or the first completed 360°. */
-#minimap-coach {
-  position: absolute;
-  left: calc(4px * var(--ui-scale));
-  right: calc(4px * var(--ui-scale));
-  bottom: calc(34px * var(--ui-scale));
-  display: flex;
-  align-items: center;
-  gap: calc(6px * var(--ui-scale));
-  font: var(--text-tiny-regular);
-  padding: calc(4px * var(--ui-scale)) calc(6px * var(--ui-scale));
-  border-radius: calc(8px * var(--ui-scale));
-  background: rgb(255 255 255 / 92%);
-  color: var(--color-neutral-900);
-  box-shadow: 0 calc(1px * var(--ui-scale)) calc(6px * var(--ui-scale)) rgb(0 0 0 / 25%);
-  z-index: 5;
-  transition: opacity 0.3s ease;
-}
-
-.minimap-coach-hidden {
-  opacity: 0;
-  pointer-events: none;
-}
-
-#minimap-coach-dismiss {
-  flex: none;
-  font: var(--text-tiny-medium);
-  padding: calc(2px * var(--ui-scale)) calc(6px * var(--ui-scale));
-  border: 0;
-  border-radius: calc(6px * var(--ui-scale));
-  background: var(--color-pine-700);
-  color: var(--color-neutral-white);
-  cursor: pointer;
 }
 
 /* Always-on mini legend in the bottom-left: two labeled marks (Explored / Route ahead). Click to expand the full key
@@ -599,13 +562,12 @@
   stroke-linejoin: round;
 }
 
-/* While fitted to the whole route, the user-centered overlays (fog/FOV/ring/%/coach) don't apply; the route-overview
+/* While fitted to the whole route, the user-centered overlays (fog/FOV/ring/%) don't apply; the route-overview
    inset is redundant then too (the whole map is the route). */
 #minimap-holder.minimap-overview #minimap-fog-of-war-canvas,
 #minimap-holder.minimap-overview #minimap-fov-canvas,
 #minimap-holder.minimap-overview #minimap-progress-circle-canvas,
 #minimap-holder.minimap-overview #minimap-percent-observed,
-#minimap-holder.minimap-overview #minimap-coach,
 #minimap-holder.minimap-overview #minimap-route-overview {
   display: none;
 }
@@ -769,13 +731,6 @@
 #minimap-holder.minimap-tutorial #minimap-mission-progress,
 #minimap-holder.minimap-tutorial #minimap-legend-toggle,
 #minimap-holder.minimap-tutorial #minimap-legend-card,
-#minimap-holder.minimap-tutorial #minimap-coach,
 #minimap-holder.minimap-tutorial .maplibregl-ctrl-attrib {
   display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #minimap-coach {
-    transition: none;
-  }
 }

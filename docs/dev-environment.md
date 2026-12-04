@@ -225,8 +225,8 @@ truth**; the snapshot below is a convenience copy (it may lag as new cities are 
 | kaohsiung-tw | sidewalk_kaohsiung | | newport-ky | sidewalk_newport_ky |
 | bayonne-fr | sidewalk_bayonne_fr | | laurens-ia | sidewalk_laurens_ia |
 | juneau-ak | sidewalk_juneau_ak | | beringen-be | sidewalk_beringen_be |
-| goiania-br | sidewalk_goiania_br | | niteroi-br | sidewalk_niteroi_br |
-| rio-linda-ca | sidewalk_rio_linda_ca | | | |
+| goiania-br | sidewalk_goiania_br | | evansdale-ia | sidewalk_evansdale_ia |
+| niteroi-br | sidewalk_niteroi_br | | rio-linda-ca | sidewalk_rio_linda_ca |
 
 ---
 
@@ -407,9 +407,14 @@ container can't see (one outside the main checkout). This takes the worktree's o
 #5291 needs `develop` merged in first. The exceptions:
 
 - `make test-e2e` runs the worktree's specs against whatever app is on `:9000`, and stops if another checkout holds
-  it. Start the worktree's app with `make qa-worktree wt=<name>` first.
+  it. Start the worktree's app with `make qa-worktree wt=<name>` first. The runner's Playwright and axe-core versions
+  are the ones in that worktree's `package-lock.json`.
 - `make build-city-data` and `make check-imagery` always run in the main checkout, whose `db/` the db container reads.
 - A hand-typed `docker exec … "cd /home && …"` always runs in the main checkout.
+
+The linters and Vitest run from the main checkout's `node_modules` unless the worktree has an install of its own,
+which a branch that changes `package.json` needs. In the container, from the worktree's folder: `rm` the
+`node_modules` link `make qa-worktree` left there (`npm ci` would empty the main install through it), then `npm ci`.
 
 ### Sharing the app and the test database
 

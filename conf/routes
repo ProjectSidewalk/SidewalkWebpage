@@ -55,6 +55,13 @@ GET     /unsubscribe                                    controllers.NewsEmailCon
 + nocsrf
 POST    /unsubscribe                                    controllers.NewsEmailController.unsubscribe(token: Option[String] ?= None)
 
+# Newsletter archive (#6083). /content is an issue's own HTML for the page's frame, with a strict policy of its own;
+# nocsp keeps the app-wide report-only policy off it.
+GET     /newsletter                                     controllers.NewsletterController.index
+GET     /newsletter/:id                                 controllers.NewsletterController.issue(id: String)
++ nocsp
+GET     /newsletter/:id/content                         controllers.NewsletterController.issueContent(id: String)
+
 # Security policy endpoints.
 + nocsrf
 POST    /cspReport                                      controllers.SecurityPolicyController.cspReport
@@ -100,6 +107,7 @@ GET     /adminapi/team/:teamId                          controllers.AdminDashboa
 GET     /adminapi/userSearch                            controllers.AdminDashboardController.searchUsers(query: String ?= "", limit: Int ?= controllers.AdminDashboardController.MaxUserSearchResults)
 GET     /adminapi/auditedStreetTimes                    controllers.AdminController.getAuditedStreetsWithTimestamps
 GET     /adminapi/newsEmailRecipients.csv               controllers.NewsEmailController.newsEmailRecipientsCsv
+POST    /adminapi/newsEmailSuppressions                 controllers.NewsEmailController.importNewsEmailSuppressions
 GET     /adminapi/labels/all                            controllers.AdminController.getAllLabels
 GET     /adminapi/labelTags                             controllers.AdminController.getTagCounts
 GET     /adminapi/tagSeverity                           controllers.AdminController.getTagSeverityCounts
@@ -279,7 +287,8 @@ GET     /cropImage/:labelType/:labelId                  controllers.ImageControl
 GET     /backupImage/:panoId/metadata                   controllers.ImageController.getBackupImageMetadata(panoId: String)
 GET     /backupImage/:panoId                            controllers.ImageController.serveBackupImage(panoId: String)
 
-# Neighborhood reports (#3889). Public, like the API they are built from.
+# Neighborhood reports (#3889). Public, like the API they are built from. /reports compares a city's neighborhoods (#6041).
+GET     /reports                                        controllers.ReportController.city
 GET     /report/neighborhood/:key                       controllers.ReportController.neighborhood(key: String)
 
 # Lived-experience stories (#4054). Read + media serving are public (the /label/:id share page has no session).

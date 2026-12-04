@@ -166,7 +166,6 @@ object ExploreFormats {
       regionId: Int,
       regionName: String,
       nextTemporaryLabelId: Int,
-      hasCompletedMission: Boolean,
       routeId: Option[Int],
       userRouteId: Option[Int],
       routeName: Option[String],

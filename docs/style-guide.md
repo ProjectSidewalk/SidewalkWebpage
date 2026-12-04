@@ -54,6 +54,10 @@ These apply across every language in the repo.
 - **Hint text goes in `data-ps-tooltip`, not `title`** (`data-i18n-tooltip="ns:key"` when translated; see
   `psTooltip.js`). Keep `title` only as a plain-text fallback: the full text of an ellipsized value, the exact date
   behind a relative one, a plain permalink anchor, or a form field's pattern message.
+- **A word that needs defining is a `.ps-term`** (`views/common/term`: dotted underline, its definition in a
+  pinnable psTooltip card). A click, tap, Enter or Space pins the card, so it reaches touch and keyboard readers,
+  and the word stays its own accessible name, which matters in a table header: an "i" button there would make the
+  column's name the header plus its whole definition.
 - **Base element styles live at the top of `main.css`** (`box-sizing`, the body type, heading and paragraph
   rhythm, links, form controls inheriting their font). There is no CSS framework underneath: an unstyled element
   looks the way that block says, so add to it rather than re-declaring a default in a page stylesheet.
@@ -252,8 +256,14 @@ Sidewalk logo's four colors and its wheel (#5958). They live in `public/images/l
 - **Show one through `@common.toolHeader("<tool>")`**, which pairs the mark with the tool's name as the header of
   that tool's left sidebar. Don't assemble the pair by hand: the component is what keeps the size, face
   (`--text-tool-name`, Raleway ExtraBold) and spacing the same on all four pages.
-- **The name is also the page's `<h1>`**, except on a report, which has its own. In Gallery the lockup itself is the
-  `<h1>` (its review-list mode shows no sidebar, so neither). A map panel can be collapsed, which hides it from
+- **A report leads with its place** (the `place` parameter): the city or neighborhood large beside the mark, in the
+  primary font since a region name can hold digits and Raleway doesn't render them, and the kind of report ("City
+  Report", "Neighborhood Report", the `name` parameter) as a small caption under it, with any badge after it (`after`).
+  The subject outranks the page type, so the head reads as one block.
+- **The name is also the page's `<h1>`**, except on a report, where the place is: on `/reports` the header's place,
+  and on a neighborhood report the page's own heading, which the header's place echoes (hidden on a phone, where the
+  heading sits just below). In Gallery and on `/reports` the header is the `<h1>`, kept outside the part of the sidebar that folds on a
+  phone so the page's heading never disappears (Gallery's review-list mode shows no sidebar, so neither). A map panel can be collapsed, which hides it from
   assistive technology, so Label Map and AccessScore pass `asHeading = false` and state the name in a visually hidden
   `<h1>` ahead of the map (`views.ToolLockup.name`).
 - **Sidebar section headings take their level from the page.** `common.filterSidebar` and

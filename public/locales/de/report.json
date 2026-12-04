@@ -5,13 +5,12 @@
     "labels_one": "{{count}} Markierung",
     "labels_other": "{{count}} Markierungen",
     "more_one": "{{count}} weitere anzeigen",
-    "more_other": "{{count}} weitere anzeigen"
+    "more_other": "{{count}} weitere anzeigen",
+    "none": "Die Fotos dieses Abschnitts können gerade nicht angezeigt werden."
   },
   "map": {
-    "location": "{{type}}: Foto anzeigen",
-    "gesture-windows": "Strg + Scrollen zum Zoomen der Karte",
-    "gesture-mac": "⌘ + Scrollen zum Zoomen der Karte",
     "gesture-touch": "Karte mit zwei Fingern bewegen",
+    "location": "{{type}}: Foto anzeigen",
     "aligned": "Ausgerichtete Markierungen",
     "aligned-note": "Jede Markierung auf ihrer Straßenseite, ungefähr an ihrer Stelle entlang der Straße: nicht am genauen Punkt."
   },
@@ -26,5 +25,19 @@
     "unavailable": "Die Karte dieses Labels konnte nicht geladen werden.",
     "loading": "Wird geladen…",
     "rejected": "Alle Labels hier wurden als falsch markiert, nachdem die Scores dieses Berichts zuletzt berechnet wurden, daher gibt es keine Karte."
+  },
+  "city": {
+    "explored": "Erkundet",
+    "reviewed": "Überprüft",
+    "latest": "Letzte Beobachtung",
+    "imagery": "Bilder von",
+    "labelers": "Beschriftende",
+    "observations": "Beobachtungen",
+    "streets": "Straßen",
+    "open-report": "Bericht öffnen",
+    "help-explore": "Beim Erkunden helfen",
+    "not-scored": "Noch kein Wert",
+    "counting": "Wird noch gezählt",
+    "no-data": "Keine Daten"
   }
 }

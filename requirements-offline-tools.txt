@@ -13,7 +13,7 @@ tqdm==4.70.1
 
 # onboard_city.py's geo stack. osmnx imports scipy unconditionally; requirements.txt pins it so pip can't resolve to a
 # build mismatched with the numpy it picks.
-osmnx==2.1.1
+osmnx==2.2.0
 geopandas==1.2.0
 pyogrio==0.13.0
 

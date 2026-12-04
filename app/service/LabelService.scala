@@ -334,7 +334,8 @@ class LabelServiceImpl @Inject() (
   /**
    * The mission's labels with one training example slipped in while the validator is owed one (#1445). It takes one
    * of the `n` slots, never the first so they have settled in, and its serve is recorded so the vote on it can be
-   * told from a real validation (`ValidateController`). A mission of only the example is no mission.
+   * told from a real validation (`ValidateController`). A reload keeps the example unless it became unservable
+   * (#6075). A mission of only the example is no mission.
    *
    * @param fetch The ordinary labels: how many, and the example's id. Pinned labels are already out of the queue; the
    *              id is passed so the example's block face counts as taken (#5285).
@@ -348,12 +349,13 @@ class LabelServiceImpl @Inject() (
       validateParams: ValidateParams
   )(fetch: (Int, Set[Int]) => Future[Seq[LabelValidationMetadata]]): Future[Seq[LabelValidationMetadata]] = {
     def pickExample: Future[Option[(LabelValidationMetadata, ValidationReason)]] = db
-      .run(
+      .run(goldExampleTable.pendingInMission(missionId).flatMap { pending =>
         labelTable
-          .goldExampleForValidationQuery(user.userId, viewer, labelType, configService.getAiTagSuggestionsEnabled)
+          .goldExampleForValidationQuery(user.userId, viewer, labelType, configService.getAiTagSuggestionsEnabled,
+            pending)
           .take(LabelServiceImpl.GoldExampleCandidates)
           .result
-      )
+      })
       .flatMap { candidates =>
         // A label whose type changed since it was pinned carries a reason the new type has no words for.
         val teachable = candidates.filter { case (_, reason) =>

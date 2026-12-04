@@ -177,7 +177,9 @@ with `fixtures/ci_seed_slice.sql` and rebuilt by `fixtures/gen_ci_seed.py`, plus
 (#5936): the label clusters the app's own clusterer makes of those labels, one place and one story. Real, because a
 fixture that invents its own coordinates and panorama ids can only show that the code runs, not that it runs on the
 shape of data it will meet. Small on purpose: enough that every page renders real content and every backend spec has
-something to read, not a second city dump to maintain. Three things about it shape this suite:
+something to read, not a second city dump to maintain. It goes onto a city cloned, dumped and restored the way a
+launched city is (`fixtures/build-ci-city.sh`, #6036), so a spec sees only the rows a real city would have. Three
+things about it shape this suite:
 
 - **Every panorama it names is expired**, as the rows it was taken from are. That is what keeps the server side
   hermetic: an expired pano is never fetched from a provider, so building a validation mission needs neither live
@@ -253,6 +255,7 @@ something to read, not a second city dump to maintain. Three things about it sha
 | `../../playwright.config.js` | Config: `testDir`, retries, reporters, the `setup` → `chromium` projects |
 | `../../docker/e2e/Dockerfile` | The runner image `make test-e2e` builds and runs (Chromium + the pinned runner) |
 | `fixtures.js` | `consoleErrors` + `googleMapsLeaks` fixtures, Mapbox / minimap-basemap / Google Maps / ML-API stubs, `loadAndSettle`, `waitForAppReady`, `loadValidate` and its mission helpers, `signInAsAdmin`, `withoutMissingBackups`, `requireData`, `firstGalleryLabelId`, `openStreetSegment`, `horizontalOverflowReport`, allowlist |
+| `fixtures/build-ci-city.sh` | Rebuilds the CI city by clone, dump and restore, checks no needed rows were lost, and drops the donor. Run by both CI jobs before the seed |
 | `fixtures/ci-seed.sql` | The CI test city: region, streets, users, labels, missions, panos, clusters, a place, a story. Applied by both CI jobs |
 | `fixtures/install-media.sh` | Copies `fixtures/media/` into the app's pano and crop directories |
 | `fixtures/media/` | The seeded labels' real imagery, downscaled: backup panoramas and label crops |
@@ -262,7 +265,7 @@ something to read, not a second city dump to maintain. Three things about it sha
 | `auth.setup.js` | Registers a throwaway user, saves storageState for registered-user specs |
 | `pages.js` | **The** page table: every anonymous page the suite walks, and how each loads. Adding one here opts it into the smoke tests *and* the accessibility gate |
 | `pages.spec.js` | Table-driven phase-1 anonymous pages |
-| `gallery-sidebar.spec.js` | Gallery's filter column fits a short window and scrolls on its own; stacked on a phone, it doesn't (#5967) |
+| `gallery-sidebar.spec.js` | Gallery's filter column fits a short window and scrolls on its own; stacked on a phone, it doesn't (#5967). Tab reaches a filter's "Only" button (#5999) |
 | `tool-header.spec.js` | The tool logo and name atop the four tools' sidebars, and each page's one `<h1>` (#5958) |
 | `phone-viewport.spec.js` | The same pages at a 390×844 phone viewport: no horizontal overflow (#4883) |
 | `a11y.spec.js` | The accessibility gate: axe-core over every page in `pages.js`, WCAG 2.1 AA (#5060) |
@@ -275,6 +278,7 @@ something to read, not a second city dump to maintain. Three things about it sha
 | `pano-info.spec.js` | The Details (info) button's popover on Explore and on Gallery's open card (#4504, #4464) |
 | `explore-validate.spec.js` | Phase-2 Explore/Validate/mobile-Validate specs, against the Google Maps stub |
 | `explore-tutorial-labeling.spec.js` | Labels a curb ramp in Explore's tutorial and reads it back (#4777) |
+| `explore-minimap.spec.js` | Explore's minimap draws its streets (MapLibre), fits them on request, and returns to street level on a step |
 | `validate-interactions.spec.js` | Votes and undoes on a Validate mission by mouse and keyboard, and reads the votes back (#4948). Also Expert Validate as the admin (#5946), in the same file so its votes can't land between another test's count and its check |
 | `label-card-paging.spec.js` | Pages Gallery's open card to the first label; Prev switches off but keeps focus (#5135); axe over the open card and the faded grid (#5917) |
 | `validate-marker-click.spec.js` | Hovers, clicks, drags and keys Validate's label marker to open, pin and close its card (#4843) |

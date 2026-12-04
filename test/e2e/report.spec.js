@@ -148,8 +148,13 @@ test.describe('/report/neighborhood', () => {
       test.skip(data.streets.length === 0 && data.worst.length === 0, 'the region has nothing to map');
 
       const maps = [];
+      // The worst map is about its problems, so its places start hidden; every other map starts showing them.
+      const hiddenAtFirst = new Set();
       if (await page.locator('#report-region-map').count()) maps.push(page.locator('#report-region-map'));
-      if (data.worst.length) maps.push(page.locator('#report-worst-map'));
+      if (data.worst.length) {
+        maps.push(page.locator('#report-worst-map'));
+        hiddenAtFirst.add(maps.at(-1));
+      }
       if (data.streets.length) maps.push(page.locator(`.report-street[data-street="${data.streets[0].id}"] [data-street-map]`));
       expect(maps.length, 'a region with streets has at least one map').toBeGreaterThan(0);
       for (const host of maps) await expectLiveMap(host);
@@ -159,25 +164,33 @@ test.describe('/report/neighborhood', () => {
       // Every live map got every place and its own switch (#5900), found by name since street maps have two.
       const placesSwitch = (host) => host.getByRole('checkbox', {name: 'Places'});
       for (const host of maps) {
-        await expect(placesSwitch(host)).toBeChecked();
+        const shown = !hiddenAtFirst.has(host);
+        await expect(placesSwitch(host)).toBeChecked({checked: shown});
         await expect(host.locator('button.report-map-place')).toHaveCount(data.places.length);
-        await expect(host.locator('button.report-map-place[hidden]')).toHaveCount(0);
+        await expect(host.locator('button.report-map-place[hidden]')).toHaveCount(shown ? 0 : data.places.length);
       }
       test.skip(maps.length < 2, 'one map only: nothing to show the switch is per map');
 
-      const [first, second] = maps;
-      await placesSwitch(first).uncheck();
-      await expect(first.locator('button.report-map-place[hidden]')).toHaveCount(data.places.length);
-      // Unchecking scrolled the first map into view, which can unmount a street section's map further down; bring the
-      // second back so its toggle exists before asserting on it.
-      await expectLiveMap(second);
-      // The other map's places stay, so a reader's choice on one map is not made for them on the rest.
-      await expect(second.locator('button.report-map-place[hidden]')).toHaveCount(0);
-      await expect(placesSwitch(second)).toBeChecked();
-
-      await expectLiveMap(first);
-      await placesSwitch(first).check();
-      await expect(first.locator('button.report-map-place[hidden]')).toHaveCount(0);
+      // Each map in turn flips its own switch, and every other map keeps its own state, so a reader's choice on one
+      // map is not made for them on the rest. In turn, since one map starts with its places hidden: flipping only that
+      // one would pass with a single switch driving every map.
+      const expectPlaces = async (host, shown) => {
+        // Flipping a switch scrolls its map into view, which can unmount a street section's map further down; bring
+        // this one back so its switch exists before asserting on it.
+        await expectLiveMap(host);
+        await expect(placesSwitch(host)).toBeChecked({checked: shown});
+        await expect(host.locator('button.report-map-place[hidden]')).toHaveCount(shown ? 0 : data.places.length);
+      };
+      for (const host of maps) {
+        const shown = !hiddenAtFirst.has(host);
+        await expectLiveMap(host);
+        await placesSwitch(host).setChecked(!shown);
+        await expectPlaces(host, !shown);
+        for (const other of maps.filter((m) => m !== host)) await expectPlaces(other, !hiddenAtFirst.has(other));
+        await expectLiveMap(host);
+        await placesSwitch(host).setChecked(shown);
+        await expectPlaces(host, shown);
+      }
       expect(consoleErrors).toEqual([]);
     });
 
@@ -299,6 +312,28 @@ test.describe('/report/neighborhood', () => {
     await expect(card).not.toHaveClass(/is-lit/);
   });
 
+  test('an inventory header is named by its word, and Enter pins its definition open', async ({page, request}) => {
+    await openReport(page, request);
+    const term = page.locator('.report-inventory__table thead .ps-term').first();
+    await term.scrollIntoViewIfNeeded();
+    const word = (await term.textContent()).trim();
+    // The column's name is the word alone, not the word and its whole definition.
+    await expect(page.getByRole('columnheader', {name: word, exact: true}).first()).toBeVisible();
+    const definition = await term.getAttribute('data-ps-tooltip');
+    expect(definition, 'the header has no definition').toBeTruthy();
+
+    await term.focus();
+    await page.keyboard.press('Enter');
+    const card = page.locator('#ps-tooltip');
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute('role', 'dialog');
+    await expect(card).toHaveText(definition);
+    await expect(term).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(term).toHaveAttribute('aria-expanded', 'false');
+    await expect(term).toBeFocused();
+  });
+
   test('the fixes get their photos and map stills', async ({page, request}) => {
     const {data} = await openReport(page, request);
     test.skip(data.fixes.length === 0, 'the region has no fix clear enough to list');
@@ -338,4 +373,21 @@ test.describe('/report/neighborhood', () => {
         await expect(story.locator('.report-story__text')).not.toBeEmpty();
       }
     });
+});
+
+test.describe('/report/neighborhood on a phone', () => {
+  test.use({viewport: {width: 390, height: 844}});
+
+  test('screen-reader text in a table\'s far cell stays inside its scroller', async ({page, request}) => {
+    await openReport(page, request);
+    // Planted, since which cells say "Not rated" depends on the city's data.
+    const pageWidth = await page.evaluate(() => {
+      const cell = document.querySelector('.ps-table-wrapper tbody tr td:last-child');
+      if (!cell) return null;
+      cell.insertAdjacentHTML('beforeend', '<span class="sr-only">Not rated</span>');
+      return document.documentElement.scrollWidth;
+    });
+    test.skip(pageWidth === null, 'the report has no table to scroll');
+    expect(pageWidth).toBeLessThanOrEqual(390);
+  });
 });

@@ -3,13 +3,12 @@
     "cost": "扣 {{points}} 分",
     "cost-shared": "扣 {{points}} 分，另有 {{others}} 處",
     "labels_other": "{{count}} 個標籤",
-    "more_other": "再顯示 {{count}} 個"
+    "more_other": "再顯示 {{count}} 個",
+    "none": "目前無法顯示此街段的照片。"
   },
   "map": {
-    "location": "{{type}}：顯示照片",
-    "gesture-windows": "使用 Ctrl + 捲動來縮放地圖",
-    "gesture-mac": "使用 ⌘ + 捲動來縮放地圖",
     "gesture-touch": "使用兩指移動地圖",
+    "location": "{{type}}：顯示照片",
     "aligned": "對齊標籤",
     "aligned-note": "每個標籤顯示在其所屬的街道側，位置約略沿街排列，並非精確地點。"
   },
@@ -24,5 +23,19 @@
     "unavailable": "無法載入此標籤的卡片。",
     "loading": "載入中…",
     "rejected": "此處的所有標籤在本報告分數上次計算後都被標記為不正確，因此沒有可顯示的卡片。"
+  },
+  "city": {
+    "explored": "已探索",
+    "reviewed": "已審查",
+    "latest": "最新觀察",
+    "imagery": "影像年份",
+    "labelers": "標記者",
+    "observations": "觀察",
+    "streets": "街道",
+    "open-report": "開啟報告",
+    "help-explore": "協助探索",
+    "not-scored": "尚未評分",
+    "counting": "統計中",
+    "no-data": "無資料"
   }
 }
