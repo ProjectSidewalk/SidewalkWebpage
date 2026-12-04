@@ -24,9 +24,7 @@ function frameWithIssue(issueHtml = '<p>News</p>') {
   frame.contentDocument.body.innerHTML = issueHtml;
   // jsdom lays nothing out, so the height a browser would report is supplied here.
   const height = { value: 1200 };
-  Object.defineProperty(frame.contentDocument.documentElement, 'scrollHeight', {
-    configurable: true, get: () => height.value,
-  });
+  frame.contentDocument.documentElement.getBoundingClientRect = () => /** @type {DOMRect} */ ({ height: height.value });
   return { frame, height };
 }
 
@@ -57,22 +55,25 @@ describe('fitIssueFrame', () => {
     expect(frame.style.height).toBe('900px');
   });
 
-  it('goes back to the stylesheet\'s height before measuring, so a grown frame can shrink', () => {
+  it('measures without shrinking the frame first, which would move a reader who had scrolled down', () => {
     const { frame } = frameWithIssue();
     frame.style.height = '5000px';
     const heightsWhenMeasured = [];
-    Object.defineProperty(frame.contentDocument.documentElement, 'scrollHeight', {
-      get: () => { heightsWhenMeasured.push(frame.style.height); return 1200; },
-    });
+    frame.contentDocument.documentElement.getBoundingClientRect = () => {
+      heightsWhenMeasured.push(frame.style.height);
+      return /** @type {DOMRect} */ ({ height: 1200 });
+    };
     fitIssueFrame(frame);
-    expect(heightsWhenMeasured).toEqual(['']);
+    expect(heightsWhenMeasured).toEqual(['5000px']);
+    expect(frame.style.height).toBe('1200px');
   });
 
-  it('points the issue\'s links at the whole tab, leaving alone one that already says where it opens', () => {
+  it('points the issue\'s links at the whole tab, except one that names a target or stays in the issue', () => {
     const { frame } = frameWithIssue(`
       <a id="plain" href="https://projectsidewalk.org/about">About</a>
       <a id="mail" href="mailto:sidewalk@cs.uw.edu">Write to us</a>
       <a id="new-tab" href="https://example.org" target="_blank">Elsewhere</a>
+      <a id="in-issue" href="#spotlight">Jump to the spotlight</a>
       <a id="anchor-only">Not a link</a>`);
     fitIssueFrame(frame);
 
@@ -80,6 +81,7 @@ describe('fitIssueFrame', () => {
     expect(target('plain')).toBe('_top');
     expect(target('mail')).toBe('_top');
     expect(target('new-tab')).toBe('_blank');
+    expect(target('in-issue')).toBeNull();
     expect(target('anchor-only')).toBeNull();
   });
 

@@ -56,7 +56,7 @@ const PAGES = [
   {path: '/stories'},
   {path: '/cities', mapbox: true},
   {path: '/reports'},
-  {path: '/newsletter'},
+  {path: '/newsletter', newsletterIssue: true},
   {path: '/labelMap', mapbox: true, loadingOverlay: true},
   {path: '/gallery', loadingOverlay: true},
   {path: '/api'},

@@ -15,18 +15,19 @@
  */
 export function fitIssueFrame(frame) {
   const fit = () => {
-    const page = frame.contentDocument?.documentElement;
+    const issue = frame.contentDocument;
     // Nothing readable yet, or ever (a browser that refused the frame): the stylesheet's height stays.
-    if (!page) return;
+    if (!issue?.documentElement) return;
 
-    // A link with no target would load inside the frame, where most sites refuse to be shown.
-    const links = /** @type {NodeListOf<HTMLAnchorElement>} */ (page.querySelectorAll('a[href]:not([target])'));
+    // A link with no target would load inside the frame, where most sites refuse to be shown. A link to a spot in
+    // the issue itself is left alone, or it would open the bare issue in place of the page.
+    const links = /** @type {NodeListOf<HTMLAnchorElement>} */ (
+      issue.querySelectorAll('a[href]:not([target]):not([href^="#"])'));
     for (const link of links) link.target = '_top';
 
-    // Back to the stylesheet's height first: it is the least the frame should be, and without the reset a frame
-    // that had grown could never shrink again. The picture loads are done by now, since `load` waits for them.
-    frame.style.height = '';
-    const height = Math.max(page.scrollHeight, page.getBoundingClientRect().height);
+    // The issue's own height, which doesn't depend on the frame's. Shrinking the frame to measure it would shorten
+    // the page for a moment, and the browser would move a reader who had scrolled down back up.
+    const height = Math.max(issue.documentElement.getBoundingClientRect().height, issue.body?.scrollHeight ?? 0);
     frame.style.height = `${Math.ceil(height)}px`;
   };
 

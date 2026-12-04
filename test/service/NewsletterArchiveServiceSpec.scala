@@ -114,6 +114,11 @@ class NewsletterArchiveServiceSpec extends SidewalkSpec with GuiceOneAppPerSuite
       parseIssues(json).map(_.title.length) mustBe Seq(MaxTitleLength)
     }
 
+    "be refused when none of its entries fit, so a changed format can't empty the page" in {
+      an[IllegalArgumentException] mustBe thrownBy(parseIssues(Json.parse("""{"issues": [{"id": "nope"}]}""")))
+      parseIssues(Json.parse("""{"issues": []}""")) mustBe empty
+    }
+
     "be refused when it has no list of issues, so a broken upload can't empty the page" in {
       an[IllegalArgumentException] mustBe thrownBy(parseIssues(Json.obj("issues" -> "none")))
       an[IllegalArgumentException] mustBe thrownBy(parseIssues(Json.arr()))
@@ -129,8 +134,19 @@ class NewsletterArchiveServiceSpec extends SidewalkSpec with GuiceOneAppPerSuite
       await(service.issues) mustBe Seq(NewsletterIssue("2026-11", "First", LocalDate.of(2026, 12, 3)))
     }
 
-    "list nothing when the bucket has no list file yet" in withBucket(_ => Results.Forbidden) { (service, _, _) =>
-      await(service.issues) mustBe empty
+    "fail when the bucket shows no list file, which is also what broken public access looks like" in withBucket(_ =>
+      Results.Forbidden
+    ) { (service, _, _) => a[NoSuchFile] mustBe thrownBy(await(service.issues)) }
+
+    "keep the list and an issue it holds when the bucket stops showing them" in withBucket(_ => Results.Forbidden) {
+      (service, swrCache, _) =>
+        val listed    = Seq(NewsletterIssue("2026-11", "From before", LocalDate.of(2026, 12, 3)))
+        val anHourAgo = OffsetDateTime.now().minusHours(1)
+        await(swrCache.putComputedAt(ListKey, listed, anHourAgo, KeepFor))
+        await(swrCache.putComputedAt("newsletter:issue:2026-11:v1", "<html>saved</html>", anHourAgo, KeepFor))
+
+        await(service.issues) mustBe listed
+        await(service.issueHtml("2026-11")) mustBe Some("<html>saved</html>")
     }
 
     "serve an issue's page as the bucket holds it" in withBucket {

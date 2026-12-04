@@ -28,7 +28,8 @@
 }}
 @* None for an issue the list doesn't name, such as a test send's. *@
 @openIssue = @{openId.flatMap(id => issues.find(_.id == id))}
-@* The open issue's title, or the word "Newsletter" where there is none to name. *@
+@* The open issue's title, or the word "Newsletter" where there is none to name. Issues are written in English, so
+   their titles are marked as English for screen readers on every language's page. *@
 @heading = @{openIssue.map(_.title).getOrElse(Messages("newsletter.title"))}
 
 @common.main(commonData, Messages("seo.title.newsletter", heading),
@@ -44,7 +45,7 @@
           <a href="@routes.NewsletterController.issue(issue.id)"
              class="page-nav-item newsletter-nav-item @if(openId.contains(issue.id)){is-active}"
              @if(openId.contains(issue.id)){aria-current="page"}>
-            <span class="page-nav-label">@issue.title</span>
+            <span class="page-nav-label" lang="en">@issue.title</span>
             <time class="newsletter-nav-date" datetime="@issue.date">@dateLabel(issue.date)</time>
           </a>
         }
@@ -54,8 +55,8 @@
     @pane match {
       case NewsletterPane.Issue(id) => {
         <main class="page-content newsletter-content">
-          <h1 class="sr-only">@heading</h1>
-          <iframe class="newsletter-frame" src="@routes.NewsletterController.issueContent(id)"
+          <h1 class="sr-only" @if(openIssue.isDefined){lang="en"}>@heading</h1>
+          <iframe class="newsletter-frame" src="@routes.NewsletterController.issueContent(id)" lang="en"
                   title="@heading" sandbox="@frameSandbox"></iframe>
         </main>
       }

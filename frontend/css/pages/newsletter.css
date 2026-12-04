@@ -31,7 +31,7 @@
 .newsletter-notice {
   padding: var(--space-md);
   background: var(--color-neutral-100);
-  border-radius: 8px;
+  border-radius: var(--border-radius-lg);
 }
 
 /* Where the shell stacks the sidebar above the content (--breakpoint-sm), the pane is the full width. */

@@ -203,6 +203,21 @@ async function stubMakeabilityLab(context) {
  *
  * @param {import('@playwright/test').BrowserContext} context - The context whose requests to intercept.
  */
+/**
+ * Stands in for the issue the newsletter archive frames (#6083). The real one comes from the newsletter's bucket and
+ * changes with every issue, so a fixed page keeps what the browser loads the same on every run.
+ *
+ * @param {import('@playwright/test').BrowserContext} context - The context whose requests to stub.
+ * @returns {Promise<void>}
+ */
+async function stubNewsletterIssue(context) {
+  await context.route((url) => /^\/newsletter\/[^/]+\/content$/.test(url.pathname), (route) => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><html lang="en"><head><title>A stand-in issue</title></head><body><h1>A stand-in issue</h1>'
+      + '<p><a href="https://projectsidewalk.org/">A link</a></p></body></html>',
+  }));
+}
+
 async function stubMapBaseLayers(context) {
   const emptyGeoJson = {type: 'FeatureCollection', features: []};
   // Matched on the exact path: a `**/regions*` glob would also stub the public /v3/api/regions.
@@ -231,14 +246,16 @@ async function waitForAppReady(page) {
  *
  * @param {import('@playwright/test').Page} page - The test's page.
  * @param {import('@playwright/test').BrowserContext} context - The page's context (route stubs are per-context).
- * @param {{path: string, mapbox?: boolean, makeabilityLab?: boolean, loadingOverlay?: boolean,
- *   waitFor?: function(import('@playwright/test').Page): Promise<void>}} p - The page-table entry: `mapbox` /
- *   `makeabilityLab` install the stubs above before navigating, `loadingOverlay` waits for the shared
- *   #page-loading overlay to hide, and `waitFor` is an extra page-specific readiness wait.
+ * @param {{path: string, mapbox?: boolean, makeabilityLab?: boolean, newsletterIssue?: boolean,
+ *   loadingOverlay?: boolean, waitFor?: function(import('@playwright/test').Page): Promise<void>}} p - The
+ *   page-table entry: `mapbox` / `makeabilityLab` / `newsletterIssue` install the stubs above before navigating,
+ *   `loadingOverlay` waits for the shared #page-loading overlay to hide, and `waitFor` is an extra page-specific
+ *   readiness wait.
  */
 async function loadAndSettle(page, context, p) {
   if (p.mapbox) await stubMapbox(context);
   if (p.makeabilityLab) await stubMakeabilityLab(context);
+  if (p.newsletterIssue) await stubNewsletterIssue(context);
   const response = await page.goto(p.path);
   base.expect(response.status(), `${p.path} responded ${response.status()}`).toBeLessThan(400);
   // Asserted before any waiting so a redirected load fails fast and legibly: a bounced session lands on

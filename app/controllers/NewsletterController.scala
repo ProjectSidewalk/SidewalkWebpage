@@ -134,9 +134,15 @@ class NewsletterController @Inject() (
       .recover { case NonFatal(_) => ServiceUnavailable }
   }
 
-  /** Adds the headers that lock an issue's HTML down, and let our own pages, and only those, frame it. */
-  private def contentResult(result: Result): Result =
-    result.withHeaders(CONTENT_SECURITY_POLICY -> contentPolicy, X_FRAME_OPTIONS -> "SAMEORIGIN")
+  /**
+   * Adds the headers that lock an issue's HTML down, let only our own pages frame it, and keep search engines from
+   * listing the bare issue as a page of its own.
+   */
+  private def contentResult(result: Result): Result = result.withHeaders(
+    CONTENT_SECURITY_POLICY -> contentPolicy,
+    X_FRAME_OPTIONS         -> "SAMEORIGIN",
+    "X-Robots-Tag"          -> "noindex"
+  )
 }
 
 object NewsletterController {

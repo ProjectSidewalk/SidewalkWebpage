@@ -85,6 +85,8 @@ class NewsletterControllerSpec extends SidewalkSpec with GuiceOneAppPerSuite wit
           "font-src 'self'; base-uri 'none'; form-action 'none'; " +
           "frame-ancestors 'self'"
       )
+      // The bare issue is not a page of its own for search engines.
+      header("X-Robots-Tag", result).value must include("noindex")
     }
 
     "never let the page run scripts or post forms" in {

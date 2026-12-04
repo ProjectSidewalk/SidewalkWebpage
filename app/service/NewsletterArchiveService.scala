@@ -14,6 +14,7 @@ import javax.inject.{Inject, Singleton}
 import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Try
+import scala.util.control.NoStackTrace
 
 /**
  * One past newsletter, as the archive's list names it.
@@ -61,30 +62,27 @@ class NewsletterArchiveServiceImpl @Inject() (ws: WSClient, swrCache: SwrCache, 
 
   def issues: Future[Seq[NewsletterIssue]] =
     swrCache.staleWhileRevalidate("newsletter:issues:v1", FreshFor, KeepFor, FailureBackoff) {
-      fetch("issues/index.json", MaxListBytes).map {
-        case Some(body) => parseIssues(Json.parse(body))
-        // No list file is a bucket nobody has published to yet, not an outage.
-        case None => Seq.empty
-      }
+      fetch("issues/index.json", MaxListBytes).map(body => parseIssues(Json.parse(body)))
     }
 
   def issueHtml(id: String): Future[Option[String]] =
     if (!isIssueId(id)) Future.successful(None)
-    else {
-      // A miss is cached like a hit, so asking for issues that don't exist can't turn into a stream of bucket calls.
-      swrCache.staleWhileRevalidate(s"newsletter:issue:$id:v1", FreshFor, KeepFor, FailureBackoff) {
-        fetch(s"issues/$id.html", MaxIssueBytes)
-      }
-    }
+    else
+      swrCache
+        .staleWhileRevalidate(s"newsletter:issue:$id:v1", FreshFor, KeepFor, FailureBackoff) {
+          fetch(s"issues/$id.html", MaxIssueBytes)
+        }
+        .map(Some(_))
+        .recover { case _: NoSuchFile => None }
 
   /**
    * Fetches one file from the bucket, reading no more than `maxBytes` of it.
    *
    * @param path     The file's path under the bucket address, always built here and never from request text.
    * @param maxBytes The most the file may weigh; a bigger one fails the fetch instead of filling memory.
-   * @return         The file as text, or None when the bucket has no such file. Fails on any other answer.
+   * @return         The file as text. Fails with [[NoSuchFile]] when the bucket has none, and on any other answer.
    */
-  private def fetch(path: String, maxBytes: Long): Future[Option[String]] =
+  private def fetch(path: String, maxBytes: Long): Future[String] =
     ws.url(s"$bucketUrl/$path")
       .addHttpHeaders("User-Agent" -> OutboundHttp.UserAgent)
       // A redirect could point the server anywhere, so one is treated as a failure rather than followed.
@@ -98,11 +96,11 @@ class NewsletterArchiveServiceImpl @Inject() (ws: WSClient, swrCache: SwrCache, 
             response.bodyAsSource
               .limitWeighted(maxBytes)(_.size.toLong)
               .runFold(ByteString.empty)(_ ++ _)
-              .map(bytes => Some(bytes.utf8String))
+              .map(_.utf8String)
           // S3 answers 403, not 404, for a missing file in a bucket that doesn't let the public list its contents.
           case 403 | 404 =>
             val _ = response.bodyAsSource.runWith(Sink.cancelled)
-            Future.successful(None)
+            Future.failed(NoSuchFile(path))
           case status =>
             val _ = response.bodyAsSource.runWith(Sink.cancelled)
             Future.failed(RuntimeException(s"Newsletter bucket answered $status for $path"))
@@ -111,6 +109,12 @@ class NewsletterArchiveServiceImpl @Inject() (ws: WSClient, swrCache: SwrCache, 
 }
 
 object NewsletterArchiveService {
+
+  /**
+   * The bucket has no such file, or won't show it. A failure rather than an answer, because S3 says the same thing
+   * when public access breaks: the cache then keeps the copy it holds, and asks again after `FailureBackoff`.
+   */
+  class NoSuchFile(path: String) extends RuntimeException(s"The newsletter bucket has no $path") with NoStackTrace
 
   /** How long a fetched list or issue is served before the next request also refreshes it in the background. */
   val FreshFor: FiniteDuration = 10.minutes
@@ -154,7 +158,8 @@ object NewsletterArchiveService {
 
   /**
    * Reads the list file, `{"issues": [{"id": "2026-11", "title": "…", "date": "2026-12-03"}]}`. An entry that doesn't
-   * fit is left out, but a file with no `issues` list is an error, so a broken upload can't empty a good cached list.
+   * fit is left out, but a file with no `issues` list, or with entries and none that fit, is an error, so a broken
+   * upload can't empty a good cached list.
    *
    * @param json The parsed list file.
    * @return     The usable issues, newest first.
@@ -163,14 +168,15 @@ object NewsletterArchiveService {
     val entries = (json \ "issues").asOpt[Seq[JsValue]].getOrElse {
       throw IllegalArgumentException("The newsletter list file has no \"issues\" list")
     }
-    entries
-      .flatMap { entry =>
-        for {
-          id    <- (entry \ "id").asOpt[String].filter(isIssueId)
-          title <- (entry \ "title").asOpt[String].map(_.trim.take(MaxTitleLength)).filter(_.nonEmpty)
-          date  <- (entry \ "date").asOpt[String].flatMap(text => Try(LocalDate.parse(text)).toOption)
-        } yield NewsletterIssue(id, title, date)
-      }
+    val usable = entries.flatMap { entry =>
+      for {
+        id    <- (entry \ "id").asOpt[String].filter(isIssueId)
+        title <- (entry \ "title").asOpt[String].map(_.trim.take(MaxTitleLength)).filter(_.nonEmpty)
+        date  <- (entry \ "date").asOpt[String].flatMap(text => Try(LocalDate.parse(text)).toOption)
+      } yield NewsletterIssue(id, title, date)
+    }
+    if (entries.nonEmpty && usable.isEmpty) throw IllegalArgumentException("No entry in the newsletter list fits")
+    usable
       .distinctBy(_.id)
       .sortBy(issue => (issue.date.toEpochDay, issue.id))
       .reverse
