@@ -197,7 +197,8 @@ Run this against any page you substantially change, and against the whole set pe
 - 200% browser zoom, and 400% at a 1280px viewport (WCAG 1.4.10): no content or function is lost, and nothing needs
   horizontal scrolling except a sanctioned wide-content scroller (a table, a code block).
 - 390px-wide phone viewport: no horizontal overflow. This half is automated —
-  `test/e2e/phone-viewport.spec.js` ([#4883](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4883)).
+  `test/e2e/phone-viewport.spec.js` ([#4883](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4883)), and
+  for `/label/:id`, `test/e2e/label-page.spec.js` ([#6095](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/6095)).
 
 **Motion and color:**
 

@@ -4,9 +4,10 @@ A thin headless-browser suite (issue #4504) that loads each core page and **fail
 error or non-allowlisted `console.error`**. It exists to catch the class of regression that compile, the
 asset build (`npm run build`), and all four linters are blind to: runtime-only JS errors — a stale bundle, a missing global,
 an unbound-method `this` bug, a route-ordering 400 breaking a fetch. It asserts *pages initialize cleanly*
-plus two pieces of layout geometry — `phone-viewport.spec.js` re-loads the responsive pages at a 390×844
-phone viewport and fails on horizontal overflow (#4883), and `stat-bands.spec.js` sweeps the `/about` and
-community stat bands across widths and fails when one stat runs into the next (#5151) — and one accessibility gate:
+plus three pieces of layout geometry — `phone-viewport.spec.js` re-loads the responsive pages at a 390×844
+phone viewport and fails on horizontal overflow (#4883), `stat-bands.spec.js` sweeps the `/about` and
+community stat bands across widths and fails when one stat runs into the next (#5151), and `label-page.spec.js` checks
+that `/label/:id` stacks its map and legend under the card on a phone (#6095) — and one accessibility gate:
 `a11y.spec.js` runs axe-core over each audited page and fails on any untracked WCAG 2.1 AA violation
 (#5060). It also holds interaction specs, which every new or changed interaction on a pano page needs (see
 "Pano pages" below). One spec checks content rather than errors: `api-docs-streets-grade.spec.js` requires the
@@ -273,6 +274,7 @@ things about it shape this suite:
 | `a11y-allowlist.js` | Per-page allowlist of tracked violations, the shared WCAG tag list, plus the partition/format helpers |
 | `overflow-report.spec.js` | `horizontalOverflowReport`'s exemption rules, pinned against synthetic DOM |
 | `stat-bands.spec.js` | The `/about` and `/leaderboard` stat bands across viewport widths, with worst-case values swapped in: no stat's value or caption collides with its neighbour (#5151, #5175) |
+| `label-page.spec.js` | `/label/:id` at 390px and 320px: the map and legend stack under the card at full width, the legend's names, the card's title and a German call to action stay in their boxes, no overflow; on a desktop, two columns down to 769px and stacked at 768px (#6095) |
 | `dashboard.spec.js` | Registered-user pages |
 | `admin-pages.spec.js` | Every admin page but the two Owner-only ones, signed in as the admin: no uncaught errors (#4276) |
 | `pano-info.spec.js` | The Details (info) button's popover on Explore and on Gallery's open card (#4504, #4464) |
