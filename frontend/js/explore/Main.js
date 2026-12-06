@@ -353,6 +353,9 @@ export class Main {
     if (skippedStreetId !== null && skippedStreetId !== newTask.getStreetEdgeId()) {
       stuckAlert.announceSkippedStreetNear(newTask.getMidpoint(), config.mapboxApiKey);
     }
+    // Where a pano stands is decided against the street being walked (#6055): the first street until the task
+    // container takes over below.
+    panoManager.setWalkStreet(() => newTask);
     const currLatLng = panoManager.getPosition();
     newTask.updateTheFurthestPointReached(currLatLng);
     newTask.recordVisit(currLatLng);
@@ -361,6 +364,7 @@ export class Main {
 
     // The containers subscribe to one another, so the first mission is created only once all three exist.
     const taskContainer = new TaskContainer(newTask, config, regionModel, minimap, panoManager, overallStats, tracker);
+    panoManager.setWalkStreet(() => taskContainer.getCurrentTask());
     const missionContainer = new MissionContainer(config, missionPanel, missionModel, storage, taskContainer,
       panoManager);
     const labelContainer = new LabelContainer(session.next_temporary_label_id, config, frame, panoStore, minimap,

@@ -321,6 +321,62 @@ describe('Explore PanoManager', () => {
     });
   });
 
+  describe('where the walk stands (#6055)', () => {
+    const RAW = { lat: LAT, lng: lngAt(100) };
+    let panoId;
+
+    /** A street whose rule picks the raw fix when told to, recording what it was asked about. */
+    const walkStreet = (pickRaw) => ({
+      getStreetEdgeId: () => 101,
+      walkPosition: vi.fn((p) => (pickRaw ? { ...p, lat: p.rawLat, lng: p.rawLng } : p)),
+    });
+
+    beforeEach(() => {
+      panoId = 'pano1';
+      position = { lat: LAT + 0.0004, lng: lngAt(100) }; // The SfM position, ~45 m north of the street.
+      viewer.getRawPosition = vi.fn(() => RAW);
+      viewer.getPanoId = () => panoId;
+    });
+
+    it('is the viewer\'s own position until a street is named, without asking for the raw fix', async () => {
+      const manager = await load();
+      expect(manager.getPosition()).toBe(position);
+      expect(viewer.getRawPosition).not.toHaveBeenCalled();
+    });
+
+    it('is the viewer\'s own position while the street keeps it, and nothing is logged', async () => {
+      const manager = await load();
+      const street = walkStreet(false);
+      manager.setWalkStreet(() => street);
+
+      expect(manager.getPosition()).toBe(position);
+      expect(street.walkPosition).toHaveBeenCalledWith(
+        { lat: position.lat, lng: position.lng, rawLat: RAW.lat, rawLng: RAW.lng });
+      expect(tracker.push).not.toHaveBeenCalledWith('WalkPosition_UsedRaw', expect.anything());
+    });
+
+    it('is the raw fix where the street picks it, logged once per pano with how far the two lie apart', async () => {
+      const manager = await load();
+      manager.setWalkStreet(() => walkStreet(true));
+
+      expect(manager.getPosition()).toEqual(RAW);
+      manager.getPosition();
+      panoId = 'pano2';
+      manager.getPosition();
+
+      const logged = tracker.push.mock.calls.filter(([action]) => action === 'WalkPosition_UsedRaw');
+      expect(logged.map(([, notes]) => notes.panoId)).toEqual(['pano1', 'pano2']);
+      expect(logged[0][1]).toEqual({ panoId: 'pano1', streetEdgeId: 101, driftM: 44 });
+    });
+
+    it('is the viewer\'s own position when the viewer has no raw fix yet', async () => {
+      const manager = await load();
+      viewer.getRawPosition = () => null;
+      manager.setWalkStreet(() => walkStreet(true));
+      expect(manager.getPosition()).toBe(position);
+    });
+  });
+
   describe('moving', () => {
     it('to a pano, announcing it', async () => {
       const manager = await load();

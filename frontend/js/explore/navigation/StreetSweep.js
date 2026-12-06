@@ -160,7 +160,9 @@ export class StreetSweep {
       try {
         // A viewer that can't search has not said the street is empty.
         if (!viewer.supportsLocationSearch()) throw new Error('This viewer cannot search for a pano by location.');
-        const hit = await viewer.findPanoNear(currLoc, excluded);
+        // Judged where the walk would stand on landing, which may be the raw GPS fix (#6055).
+        const found = await viewer.findPanoNear(currLoc, excluded);
+        const hit = found && task.walkPosition(found);
         if (!hit) {
           const failure = new NoImageryError(`No pano near ${at}.`);
           yield { currLoc, hit: null, nothingFound: true, failure, excluded };
@@ -261,7 +263,8 @@ export class StreetSweep {
       ({ currLoc, remainder } = StreetSweep.#stepAlong(remainder));
       let hit = null;
       try {
-        hit = await viewer.findPanoNear(currLoc, excluded);
+        const found = await viewer.findPanoNear(currLoc, excluded);
+        hit = found && task.walkPosition(found);
         if (hit && wontLoad.has(hit.panoId)) {
           throw wontLoad.get(hit.panoId);
         } else if (hit && !Task.isStepDown(stretch, hit)) {

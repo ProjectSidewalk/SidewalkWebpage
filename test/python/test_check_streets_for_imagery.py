@@ -422,6 +422,46 @@ def test_mapillary_pano_info_accepts_a_position_with_an_altitude():
     assert (info.pano_lat, info.pano_lng) == (_LAT, _LNG)
 
 
+def _drifted(raw_m, computed_m):
+    """An image whose raw fix sits `raw_m` and whose SfM position sits `computed_m` north of _LINE_60 (#6055)."""
+    return _image(lat=_lat_north_of_origin(raw_m),
+                  computed_geometry={'type': 'Point', 'coordinates': [_LNG, _lat_north_of_origin(computed_m)]})
+
+
+def test_score_pano_judges_an_image_by_its_nearer_position():
+    # Rio Linda's street 397: the GPS fix on the street, the SfM position bowed 45 m off it. The viewer ranks it by the
+    # fix, so the scan must too, or it reports a gap Explore can walk.
+    on_street = _image(lat=_lat_north_of_origin(1))
+    assert cs.score_pano(_drifted(1, 45), _LAT, _LNG, _NOW_MS) == pytest.approx(
+        cs.score_pano(on_street, _LAT, _LNG, _NOW_MS))
+
+
+def test_walk_position_keeps_the_sfm_position_while_it_is_on_the_street():
+    # Also the urban-canyon case: a GPS fix bounced 30 m out, the SfM position on the street.
+    assert cs.walk_position(_drifted(30, 2), _LINE_60)[0] == pytest.approx(_lat_north_of_origin(2))
+
+
+def test_walk_position_falls_back_to_the_raw_fix_when_only_it_is_on_the_street():
+    assert cs.walk_position(_drifted(1, 45), _LINE_60)[0] == pytest.approx(_lat_north_of_origin(1))
+
+
+def test_walk_position_keeps_the_sfm_position_when_neither_is_on_the_street():
+    assert cs.walk_position(_drifted(30, 45), _LINE_60)[0] == pytest.approx(_lat_north_of_origin(45))
+
+
+def test_walk_position_keeps_the_sfm_position_without_a_street_or_a_second_position():
+    assert cs.walk_position(_drifted(1, 45), None)[0] == pytest.approx(_lat_north_of_origin(45))
+    computed_only = {'computed_geometry': {'type': 'Point', 'coordinates': [_LNG, _lat_north_of_origin(45)]}}
+    assert cs.walk_position(computed_only, _LINE_60)[0] == pytest.approx(_lat_north_of_origin(45))
+    raw_only = _image(lat=_lat_north_of_origin(45))
+    assert cs.walk_position(raw_only, _LINE_60) == pytest.approx((_lat_north_of_origin(45), _LNG))
+
+
+def test_mapillary_pano_info_reports_where_the_walk_would_stand():
+    info = cs.mapillary_pano_info({'data': [_drifted(1, 45)]}, _LAT, _LNG, _NOW_MS, street_geom=_LINE_60)
+    assert info.pano_lat == pytest.approx(_lat_north_of_origin(1))
+
+
 # --------------------------------------------------------------------------------------------------------------------
 # cross_track_m — how far off the street the chosen pano sits
 # --------------------------------------------------------------------------------------------------------------------

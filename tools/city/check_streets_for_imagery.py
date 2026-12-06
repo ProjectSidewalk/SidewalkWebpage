@@ -276,6 +276,9 @@ COVERAGE_RULE_ID = 'unseen<=%gm,seen>=%g%%,window%gm,hop%gm' % (
 # interval, or the box can straddle a gap and report no imagery where there is some: Mapillary's smart spacing targets
 # 20 m on highways, and 12.6% of Budapest's consecutive captures exceed 20 m (#5091 collects the measurements).
 SEARCH_RADIUS_KM = 0.025
+# How far off a street's centerline (m) a Mapillary position counts as on the street when choosing between its SfM and
+# raw positions (walk_position); Explore's Task.ON_STREET_MAX_DISTANCE_M, which is the search radius.
+ON_STREET_MAX_DISTANCE_M = SEARCH_RADIUS_KM * 1000
 # How far off a street's centerline (cross_track_m), in metres, a GSV pano may sit and still count as imagery of it;
 # --max-cross-track-m overrides it. Measured with --point-log on every pano a street's walk visited (#5091). The
 # answers to points between a street's endpoints, which the limit governs, sit at p99 6.6 m / p99.9 14.7 m in Teaneck
@@ -652,15 +655,67 @@ def score_pano(image: dict, lat: float, lng: float, now_ms: float) -> float | No
         ``captured_at`` makes its score ``NaN``, which loses every ``>`` comparison in ``#selectBestPano`` — so a
         dropped candidate here is one the viewer would not have chosen either.
     """
-    geometry = image.get('computed_geometry') or image.get('geometry')
-    coordinates = (geometry or {}).get('coordinates') or ()
+    positions = [coordinates for coordinates in (_coordinates(image, 'computed_geometry'), _coordinates(image, 'geometry'))
+                 if coordinates is not None]
     captured_at = image.get('captured_at')
     # bool is a subclass of int, so it would otherwise pass as a timestamp of 0 or 1.
-    if len(coordinates) < 2 or isinstance(captured_at, bool) or not isinstance(captured_at, (int, float)):
+    if not positions or isinstance(captured_at, bool) or not isinstance(captured_at, (int, float)):
         return None
-    # GeoJSON positions may carry an altitude the viewer's turf.point also ignores, so only the first two ordinates
-    # are read. captured_at is a Unix epoch timestamp in milliseconds, UTC.
-    return _score(coordinates[1], coordinates[0], image.get('width') or 0, captured_at, lat, lng, now_ms, PANO_SCORING)
+    # Judged by whichever of its two positions is nearer the point, as the viewer does (#6055): every other term is
+    # the same for both, so the higher score is the nearer one's. captured_at is a Unix epoch timestamp in ms, UTC.
+    return max(_score(position_lat, position_lng, image.get('width') or 0, captured_at, lat, lng, now_ms, PANO_SCORING)
+               for position_lng, position_lat in positions)
+
+
+def _coordinates(image: dict, field: str) -> tuple[float, float] | None:
+    """
+    Reads one of a Mapillary image's positions as ``(lng, lat)``.
+
+    GeoJSON positions may carry an altitude the viewer's turf.point also ignores, so only the first two ordinates are
+    read. Mapillary answers with the key present and ``null`` where it has no value.
+
+    Args:
+        image: One entry from a Graph API response.
+        field: ``'computed_geometry'`` (the SfM-refined position) or ``'geometry'`` (the raw GPS fix).
+
+    Returns:
+        The ``(lng, lat)`` pair, or ``None`` when the image has no such position.
+    """
+    coordinates = (image.get(field) or {}).get('coordinates') or ()
+    return (coordinates[0], coordinates[1]) if len(coordinates) >= 2 else None
+
+
+def walk_position(image: dict, street_geom: LineString | None) -> tuple[float, float]:
+    """
+    Where Explore's walk stands on a Mapillary image: a port of ``Task.walkPosition`` (``frontend/js/explore/task/
+    Task.js``), so this scan credits a street by the same positions Explore does (#6055).
+
+    The SfM-refined position stands while it is on the street; else the raw GPS fix, if that is; else the refined
+    one. "On the street" is ``ON_STREET_MAX_DISTANCE_M`` of its centerline, as in ``Task.ON_STREET_MAX_DISTANCE_M``.
+
+    Args:
+        image:       One entry from a Graph API response, with at least one position.
+        street_geom: The street's centerline; ``None`` keeps the refined position, as before.
+
+    Returns:
+        ``(lat, lng)`` of the position the walk stands at.
+
+    Example:
+        >>> street = LineString([(-121.4754, 38.685), (-121.4754, 38.691)])
+        >>> walk_position({'computed_geometry': {'coordinates': [-121.4759, 38.688]},
+        ...                'geometry': {'coordinates': [-121.4754, 38.688]}}, street)
+        (38.688, -121.4754)
+    """
+    computed = _coordinates(image, 'computed_geometry')
+    raw = _coordinates(image, 'geometry')
+    refined = computed or raw
+    if street_geom is None or raw is None or refined == raw:
+        return refined[1], refined[0]
+    if cross_track_m(street_geom, refined[1], refined[0]) < ON_STREET_MAX_DISTANCE_M:
+        return refined[1], refined[0]
+    if cross_track_m(street_geom, raw[1], raw[0]) < ON_STREET_MAX_DISTANCE_M:
+        return raw[1], raw[0]
+    return refined[1], refined[0]
 
 
 def best_pano(response_json: dict, lat: float, lng: float, now_ms: float) -> dict | None:
@@ -685,7 +740,8 @@ def best_pano(response_json: dict, lat: float, lng: float, now_ms: float) -> dic
     return max(scored, key=lambda pair: pair[0])[1]
 
 
-def mapillary_pano_info(response_json: dict, lat: float, lng: float, now_ms: float | None = None) -> PanoInfo:
+def mapillary_pano_info(response_json: dict, lat: float, lng: float, now_ms: float | None = None,
+                        street_geom: LineString | None = None) -> PanoInfo:
     """
     Interprets a Mapillary images response for the point it was queried at.
 
@@ -702,6 +758,8 @@ def mapillary_pano_info(response_json: dict, lat: float, lng: float, now_ms: flo
         lat:           Latitude of the sampled point.
         lng:           Longitude of the sampled point.
         now_ms:        Current time as a Unix epoch timestamp in milliseconds; defaults to now.
+        street_geom:   The street being checked, which decides the winner's position (``walk_position``); ``None``
+                       reports its SfM-refined position.
 
     Returns:
         A ``PanoInfo``: imagery presence, plus the winning image's capture date and position when one was scorable.
@@ -716,8 +774,7 @@ def mapillary_pano_info(response_json: dict, lat: float, lng: float, now_ms: flo
     if winner is None:
         return PanoInfo(has_imagery, None)
     capture_date = datetime.fromtimestamp(winner['captured_at'] / 1000, tz=timezone.utc).date().isoformat()
-    # [lng, lat] or [lng, lat, alt]: score_pano accepts the 3-D form, so reading it here must too.
-    winner_lng, winner_lat = (winner.get('computed_geometry') or winner['geometry'])['coordinates'][:2]
+    winner_lat, winner_lng = walk_position(winner, street_geom)
     return PanoInfo(has_imagery, capture_date, winner_lat, winner_lng)
 
 
@@ -1271,7 +1328,8 @@ def choose_infra3d_campaigns(campaigns: Collection[tuple[str, str | None]],
     return [campaigns[0][0]]
 
 
-def _pano_info(api: str, response_json: dict, lat: float, lng: float) -> PanoInfo:
+def _pano_info(api: str, response_json: dict, lat: float, lng: float,
+               street_geom: LineString | None = None) -> PanoInfo:
     """
     Builds a ``PanoInfo`` from one provider response.
 
@@ -1285,7 +1343,7 @@ def _pano_info(api: str, response_json: dict, lat: float, lng: float) -> PanoInf
                         location.get('lat'), location.get('lng'))
     if api == 'Panoramax':
         return panoramax_pano_info(response_json, lat, lng)
-    return mapillary_pano_info(response_json, lat, lng)
+    return mapillary_pano_info(response_json, lat, lng, street_geom=street_geom)
 
 
 def within_search_radius(info: PanoInfo, lat: float, lng: float, radius_km: float,
@@ -1349,7 +1407,7 @@ def _point_pano_info(api: str, lat: float, lng: float, fetch: Callable[..., dict
         return _pano_info(api, fetch(_panoramax_bbox_url(lat, lng, radius_km), headers=PANORAMAX_HEADERS), lat, lng)
     if api == 'Infra3d':
         return _infra3d_point_pano_info(infra3d, lat, lng, radius_km, fetch)
-    return _pano_info(api, fetch(_mapillary_bbox_url(mapillary_url, lat, lng, radius_km)), lat, lng)
+    return _pano_info(api, fetch(_mapillary_bbox_url(mapillary_url, lat, lng, radius_km)), lat, lng, street_geom)
 
 
 def _check_endpoints(street: pd.Series, api: str, fetch: Callable[..., dict], gsv_url: str, mapillary_url: str,

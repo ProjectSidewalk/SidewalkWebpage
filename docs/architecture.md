@@ -896,6 +896,17 @@ loaded by the corresponding Twirl view:
   beyond `PanoViewer.SEARCH_RADIUS_M` exactly like `ZERO_RESULTS`. Mapillary and Panoramax search a square box of
   that half-width, so their corners reach about 35 m; Infra3d checks the radius in `findPanoNear` but not yet in
   `setLocation`.
+  A Mapillary pano has two positions: its structure-from-motion one (`computed_geometry`, mapillary-js's `lngLat`) and
+  its raw GPS fix (`geometry`, `originalLngLat`). Either can be wrong. On Rio Linda's street 397 the SfM positions
+  bowed 50 m off a straight street while the GPS stayed within 5 m. Under tall buildings it is usually the GPS that
+  bounces (#6055). `getPosition()` and everything stored (`pano_data`, so label positions) keep the SfM one, and
+  `getRawPosition()`, `findPanoNear` and `lookupPanoPosition` also report the raw fix. A search candidate is ranked
+  by whichever of its two positions is nearer the target. Explore's walk stands where the street says:
+  `Task.walkPosition` keeps the SfM position while it is within `Task.ON_STREET_MAX_DISTANCE_M` of the street,
+  else uses the raw fix if that is, else keeps the SfM one. `PanoManager.getPosition()` applies it for the street
+  being walked, so the sweep, street credit, compass, arrows, peg and minimap all agree. `check_streets_for_imagery.py`
+  ports the same rule (`walk_position`). Mapillary's search box filters on the raw fix, so a pano whose fix lands
+  outside the box is never found, whatever its SfM position.
   `PanoViewer.setPano` types its rejections, because callers decide from them whether to give up on what needed the
   pano: `NoImageryError` means the provider no longer has it, `PanoLoadTimeoutError` means it didn't load in time or
   the network failed and the provider didn't say it is gone, and anything else is a failure on a pano the provider

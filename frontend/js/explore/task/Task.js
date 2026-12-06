@@ -834,6 +834,32 @@ export class Task {
   }
 
   /**
+   * Where a pano counts as standing for walking this street (#6055). Mapillary gives each pano two positions: its
+   * structure-from-motion one (`lat/lng`) and its raw GPS fix (`rawLat/rawLng`). Either can be the wrong one. The SfM
+   * position can bow tens of meters off a long straight street (Rio Linda's street 397 drifted 50 m while its GPS
+   * stayed within 5 m), and raw GPS can bounce off tall buildings where SfM holds the street. The street itself says
+   * which to trust: the SfM position while it is on the street, else the GPS fix if that is, else the SfM one, as
+   * before. Stored positions (pano_data, labels) keep the SfM one; this only decides where the walk stands.
+   *
+   * @example
+   * // SfM 45 m off the street, GPS 1 m off: the walk stands at the GPS fix.
+   * task.walkPosition({ panoId: 'p', lat: 38.6881, lng: -121.4759, rawLat: 38.6881, rawLng: -121.4754 });
+   *
+   * @template {{lat: number, lng: number, rawLat?: number, rawLng?: number}} P
+   * @param {P} position - A pano's position, with its raw fix when the provider has a separate one.
+   * @returns {P} The same object when the SfM position stands; otherwise a copy with `lat/lng` set to the raw fix.
+   */
+  walkPosition(position) {
+    const { lat, lng, rawLat, rawLng } = position;
+    if (!Number.isFinite(rawLat) || !Number.isFinite(rawLng) || (rawLat === lat && rawLng === lng)) return position;
+    const meters = { units: /** @type {const} */ ('meters') };
+    const offStreetM = (pLat, pLng) => turf.pointToLineDistance(turf.point([pLng, pLat]), this.#geojson, meters);
+    if (offStreetM(lat, lng) < Task.ON_STREET_MAX_DISTANCE_M) return position;
+    if (offStreetM(rawLat, rawLng) >= Task.ON_STREET_MAX_DISTANCE_M) return position;
+    return { ...position, lat: rawLat, lng: rawLng };
+  }
+
+  /**
    * Flip the coordinates of the linestring if the last point is closer to the endpoint of the current street segment.
    */
   reverseCoordinates() {

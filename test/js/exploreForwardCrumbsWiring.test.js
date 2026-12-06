@@ -48,6 +48,7 @@ function makeTask(streetEdgeId, { lengthM = 200, furthestM = 0, complete = false
     getProperty: () => false,
     isComplete: () => complete,
     getGeoJSON: () => feature,
+    walkPosition: (position) => position,
     getFurthestPointReached: () => turf.point([START_LNG + furthestM / M_PER_DEG_LNG, LAT]),
   };
 }

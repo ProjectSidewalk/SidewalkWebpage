@@ -71,6 +71,19 @@ describe('MapillaryViewer location search', () => {
       expect((await viewer.setLocation(HERE)).getPanoId()).toBe('refined');
     });
 
+    it('judges a candidate by its nearer position, so one whose refined position drifted off still ranks (#6055)',
+      async () => {
+        // Rio Linda's street 397: the GPS fix on the street, the SfM position bowed 45 m off it.
+        const drifted = graphImage('drifted', north(1), { computed_geometry: { type: 'Point', coordinates: north(45) } });
+        searchFinds(graphImage('further', north(12)), drifted);
+        expect((await viewer.setLocation(HERE)).getPanoId()).toBe('drifted');
+      });
+
+    it('ranks an image Graph gives no position at all last, rather than failing the search', async () => {
+      searchFinds(graphImage('nowhere', north(0), { geometry: null }), graphImage('far', north(20)));
+      expect((await viewer.setLocation(HERE)).getPanoId()).toBe('far');
+    });
+
     it('prefers the sharper image at one spot, ranking one with no width below any with one', async () => {
       searchFinds(graphImage('small', north(1), { width: 2048 }),
         graphImage('unsized', north(1), { width: undefined }));
@@ -267,12 +280,15 @@ describe('MapillaryViewer location search', () => {
   describe('findPanoNear', () => {
     it('names the pano a move would land on and where it stands, preferring the refined position', async () => {
       searchFinds(graphImage('raw', north(1)));
-      expect(await viewer.findPanoNear(HERE)).toEqual({ panoId: 'raw', lat: HERE.lat + METER, lng: HERE.lng });
+      expect(await viewer.findPanoNear(HERE)).toEqual({
+        panoId: 'raw', lat: HERE.lat + METER, lng: HERE.lng, rawLat: HERE.lat + METER, rawLng: HERE.lng,
+      });
 
       viewer.clearPrefetchCache();
       searchFinds(graphImage('refined', north(9), { computed_geometry: { type: 'Point', coordinates: north(2) } }));
+      // The raw fix rides along, for Explore's walk to fall back on (#6055).
       expect(await viewer.findPanoNear(HERE)).toEqual({
-        panoId: 'refined', lat: HERE.lat + 2 * METER, lng: HERE.lng,
+        panoId: 'refined', lat: HERE.lat + 2 * METER, lng: HERE.lng, rawLat: HERE.lat + 9 * METER, rawLng: HERE.lng,
       });
       expect(viewer.getPanoId()).toBe('start');
     });
@@ -288,8 +304,11 @@ describe('MapillaryViewer location search', () => {
     it("answers from the SDK's own graph when it holds the image, at no network cost", async () => {
       const fetchStub = routeFetch({});
       sdk.images.ahead = mapillaryImage('ahead', { lngLat: { lat: 1, lng: 2 } });
+      sdk.images.drifted = mapillaryImage('drifted', { lngLat: { lat: 3, lng: 4 }, originalLngLat: { lat: 1, lng: 2 } });
 
-      expect(await viewer.lookupPanoPosition('ahead')).toEqual({ lat: 1, lng: 2 });
+      // An image with no separate raw fix stands at its one position either way.
+      expect(await viewer.lookupPanoPosition('ahead')).toEqual({ lat: 1, lng: 2, rawLat: 1, rawLng: 2 });
+      expect(await viewer.lookupPanoPosition('drifted')).toEqual({ lat: 3, lng: 4, rawLat: 1, rawLng: 2 });
       expect(fetchStub).not.toHaveBeenCalled();
     });
 
@@ -301,8 +320,8 @@ describe('MapillaryViewer location search', () => {
         'https://graph.mapillary.com/raw?': { geometry: { type: 'Point', coordinates: [2, 1] } },
       });
 
-      expect(await viewer.lookupPanoPosition('evicted')).toEqual({ lat: 3, lng: 4 });
-      expect(await viewer.lookupPanoPosition('raw')).toEqual({ lat: 1, lng: 2 });
+      expect(await viewer.lookupPanoPosition('evicted')).toEqual({ lat: 3, lng: 4, rawLat: 1, rawLng: 2 });
+      expect(await viewer.lookupPanoPosition('raw')).toEqual({ lat: 1, lng: 2, rawLat: 1, rawLng: 2 });
       expect(sentRequests(fetchStub)[0].url).toContain('fields=geometry,computed_geometry&access_token=MLY|token');
     });
 
@@ -310,7 +329,7 @@ describe('MapillaryViewer location search', () => {
       sdk._navigator.graphService._graph$ = { subscribe: () => { throw new Error('internals moved'); } };
       routeFetch({ 'https://graph.mapillary.com/ahead?': { geometry: { type: 'Point', coordinates: [2, 1] } } });
 
-      expect(await viewer.lookupPanoPosition('ahead')).toEqual({ lat: 1, lng: 2 });
+      expect(await viewer.lookupPanoPosition('ahead')).toEqual({ lat: 1, lng: 2, rawLat: 1, rawLng: 2 });
     });
 
     it('answers null for an image Graph has no position for, and fails on a Graph error', async () => {

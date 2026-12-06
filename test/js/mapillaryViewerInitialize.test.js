@@ -162,10 +162,19 @@ describe('MapillaryViewer', () => {
 
       expect(viewer.getPanoId()).toBeNull();
       expect(viewer.getPosition()).toBeNull();
+      expect(viewer.getRawPosition()).toBeNull();
     });
   });
 
   describe('the camera', () => {
+    it('reports the pano\'s raw GPS fix apart from its refined position (#6055)', async () => {
+      const start = mapillaryImage('start', { originalLngLat: { lat: 37.5409, lng: -77.4360 } });
+      const viewer = await create({}, { start });
+
+      expect(viewer.getPosition()).toEqual({ lat: 37.5407, lng: -77.4360 });
+      expect(viewer.getRawPosition()).toEqual({ lat: 37.5409, lng: -77.4360 });
+    });
+
     it('reports position and links of the pano on screen', async () => {
       const link = { source: 'start', target: 'ahead', data: { direction: 9, worldMotionAzimuth: 0 } };
       const flatLink = { source: 'start', target: 'photo', data: { direction: 3, worldMotionAzimuth: 0 } };
