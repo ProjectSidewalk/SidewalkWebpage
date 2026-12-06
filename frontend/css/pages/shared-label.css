@@ -7,8 +7,8 @@
  * main.css (:root). Scoped under .spotlight.
  */
 
-/* A capped, centered content column: two columns (card, then the map and legend rail) down to --breakpoint-sm, one
-   below it, where the rail stacks under the card at the card's full width (#6095). The overrides sit at the end. */
+/* A capped, centered content column: two columns (card, then the map and legend rail) above --breakpoint-sm, one at
+   and below it, where the rail stacks under the card at the card's full width (#6095). See "Narrow viewports". */
 .spotlight {
   box-sizing: border-box;
   display: flex;
@@ -363,8 +363,8 @@
 
 /* ── Narrow viewports ────────────────────────────────────────────────────── */
 
-/* --breakpoint-sm (var() can't be used in a media query). Below it the 1.5fr/1fr columns leave the card about 200px
-   and the map about 100px on a phone, so the rail stacks under the card instead (#6095). */
+/* --breakpoint-sm (var() can't be used in a media query). At and below it the 1.5fr/1fr columns leave the card about
+   200px and the map about 100px on a phone, so the rail stacks under the card instead (#6095). */
 @media (width <= 768px) {
   .spotlight__cols {
     grid-template-columns: minmax(0, 1fr);
@@ -375,12 +375,6 @@
     height: auto;
     aspect-ratio: 4 / 3;
     max-height: 380px;
-  }
-
-  /* A long translated call to action wraps inside its pill rather than running out of the call-to-action panel. */
-  .spotlight-btn {
-    overflow-wrap: anywhere;
-    text-align: center;
   }
 }
 
