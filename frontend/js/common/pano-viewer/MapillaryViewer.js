@@ -336,7 +336,8 @@ export class MapillaryViewer extends PanoViewer {
     // position at all ranks last instead of failing the search.
     const geom = pano.computed_geometry?.coordinates ? pano.computed_geometry : pano.geometry;
     const distToTarget = geom?.coordinates
-      ? turf.distance(centerPoint, turf.point(geom.coordinates), { units: 'meters' }) : Infinity;
+      ? turf.distance(centerPoint, turf.point(geom.coordinates), { units: 'meters' })
+      : Infinity;
 
     // Distance to target (dominant factor). Exponential decay, so at the default 10m scale:
     // 0m → 1.0, 10m → 0.37, 25m → 0.08.
