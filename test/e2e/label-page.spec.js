@@ -20,10 +20,18 @@ const WORST_CASE_STATS = {
 };
 
 // The longest label-type name in English, written into the card's title so its wrap is measured at a known length.
-const LONG_TITLE = 'Missing Curb Ramp';
+const LONG_TITLE = 'Can\'t See the Sidewalk';
 
-// German's Explore call to action, whose first word is the longest unbreakable run any locale puts in a button.
-const GERMAN_EXPLORE_CTA = 'Barrierefreiheitsprobleme in Seattle, WA finden';
+// Dutch's Explore call to action, whose second word is the longest unbreakable run any locale puts in a button.
+const LONG_EXPLORE_CTA = 'Vind toegankelijkheidsproblemen in Seattle, WA';
+
+// German's legend names, the longest words any locale puts in the legend.
+const GERMAN_LEGEND = ['Trottoirabsenkung', 'Fehlende Trottoirabsenkung', 'Hindernis im Weg', 'Oberflächenproblem',
+  'Markierter Fussgängerstreifen', 'Fussgänger:innensignal', 'Kein Trottoir', 'Trottoir nicht sichtbar', 'Andere'];
+
+// One legend entry per label type (LabelType.ordered); checked first so a missing legend can't pass by looping over
+// nothing.
+const LEGEND_ITEM_COUNT = 9;
 
 /**
  * Loads a label's page and waits until its card has a pano and its stats band is filled.
@@ -44,21 +52,27 @@ async function loadLabelPage(page, context) {
   await expect(page.locator('.spotlight__detail .label-detail__pano-loading')).toBeHidden({timeout: 30_000});
   await expect(page.locator('.spotlight__detail .label-detail__title')).not.toBeEmpty();
   await expect(page.locator('#spotlight-stats')).toBeVisible();
+  // A label with a location gets the nearby map; its requests have to finish before the console check means much.
+  if (await page.locator('#spotlight-map').count()) {
+    await expect(page.locator('#spotlight-map .mapboxgl-canvas')).toBeVisible();
+  }
 }
 
 /**
  * Writes the worst-case strings into the page, then measures it.
  *
- * Authored through the DOM because the strings under test vary by label, city and locale. The title is written last
- * thing before measuring because the card sets it when the label loads, which has finished by now.
+ * Authored through the DOM because the strings under test vary by label, city and locale. The title goes into the
+ * type trigger's visible name, beside its icon, because the card sets it when the label loads, which has finished
+ * by now.
  *
  * @param {import('@playwright/test').Page} page - The loaded label page.
  * @param {Object} [opts] - Options.
- * @param {boolean} [opts.germanCta=false] - Put the German Explore call to action in its button first.
+ * @param {boolean} [opts.longCta=false] - Put the Dutch Explore call to action in its button first.
+ * @param {boolean} [opts.germanLegend=false] - Put the German label-type names in the legend first.
  * @returns {Promise<Object>} Rects (as plain {left, right, top, bottom, width, height}) and derived facts.
  */
-function measure(page, {germanCta = false} = {}) {
-  return page.evaluate(async ({title, cta, germanCta}) => {
+function measure(page, {longCta = false, germanLegend = false} = {}) {
+  return page.evaluate(async ({title, cta, legendNames, longCta, germanLegend}) => {
     const rect = (r) => ({left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width,
       height: r.height});
     const box = (el) => (el ? rect(el.getBoundingClientRect()) : null);
@@ -70,14 +84,22 @@ function measure(page, {germanCta = false} = {}) {
       return rect(range.getBoundingClientRect());
     };
 
-    const titleEl = document.querySelector('.spotlight__detail .label-detail__title');
+    const visible = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible';
+    // The trigger renders a plain and a button form of the name; only the one on screen is measured.
+    const titleEl = [...document.querySelectorAll('.spotlight__detail .label-type-trigger__name')].find(visible);
     titleEl.textContent = title;
     const ctaEl = document.getElementById('spotlight-explore-cta');
-    if (germanCta) ctaEl.textContent = cta;
+    if (longCta) ctaEl.textContent = cta;
+    const legendEls = [...document.querySelectorAll('.spotlight-legend__item')];
+    if (germanLegend) legendEls.forEach((item, i) => { item.lastElementChild.textContent = legendNames[i]; });
     await document.fonts.ready;
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 
-    const visible = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible';
+    // One rect per line box: a Range over the text reports each line the name wraps onto.
+    const titleRange = document.createRange();
+    titleRange.selectNodeContents(titleEl);
+    const titleLines = new Set([...titleRange.getClientRects()].filter((r) => r.width > 0)
+      .map((r) => Math.round(r.top))).size;
     const footer = document.querySelector('.spotlight__detail .label-detail__footer');
     return {
       viewportWidth: document.documentElement.clientWidth,
@@ -86,13 +108,13 @@ function measure(page, {germanCta = false} = {}) {
       side: box(document.querySelector('.spotlight__side')),
       map: box(document.getElementById('spotlight-map')),
       legend: box(document.querySelector('.spotlight-legend')),
-      legendItems: [...document.querySelectorAll('.spotlight-legend__item')].map((item) => ({
+      legendItems: legendEls.map((item) => ({
         name: item.textContent.trim(),
         item: box(item),
         ink: ink(item.lastElementChild),
       })),
       title: ink(titleEl),
-      titleLineHeight: parseFloat(getComputedStyle(titleEl).lineHeight),
+      titleLines,
       footerButtons: footer ? [...footer.children].filter(visible).map((el) => ({
         name: el.className,
         box: box(el),
@@ -100,7 +122,7 @@ function measure(page, {germanCta = false} = {}) {
       cta: {box: box(ctaEl), ink: ink(ctaEl)},
       ctaPanel: box(document.querySelector('.spotlight-cta')),
     };
-  }, {title: LONG_TITLE, cta: GERMAN_EXPLORE_CTA, germanCta});
+  }, {title: LONG_TITLE, cta: LONG_EXPLORE_CTA, legendNames: GERMAN_LEGEND, longCta, germanLegend});
 }
 
 /** @returns {boolean} Whether box `a` lies inside box `b`, allowing sub-pixel rounding. */
@@ -118,10 +140,10 @@ const intersect = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left
  * @param {import('@playwright/test').Page} page - The loaded label page, at a phone viewport.
  * @param {string[]} consoleErrors - The test's consoleErrors.
  * @param {Object} [opts] - Options.
- * @param {boolean} [opts.germanCta=false] - Also check the German Explore call to action stays in its panel.
+ * @param {boolean} [opts.longCta=false] - Also check the Dutch Explore call to action stays in its panel.
  */
-async function checkPhoneLayout(page, consoleErrors, {germanCta = false} = {}) {
-  const m = await measure(page, {germanCta});
+async function checkPhoneLayout(page, consoleErrors, {longCta = false} = {}) {
+  const m = await measure(page, {longCta});
   const at = `at ${m.viewportWidth}px`;
 
   expect.soft(m.side.top, `the side rail sits beside the card instead of under it ${at}: ${JSON.stringify(m)}`)
@@ -132,12 +154,20 @@ async function checkPhoneLayout(page, consoleErrors, {germanCta = false} = {}) {
     .toBeLessThanOrEqual(1);
 
   if (m.map) {
-    expect.soft(m.map.width, `the nearby map is ${Math.round(m.map.width)}px wide ${at}`)
-      .toBeGreaterThanOrEqual(0.8 * m.viewportWidth);
+    // Against the content column: the map card's own padding and border are all that may come off it.
+    expect.soft(m.map.width, `the nearby map is ${Math.round(m.map.width)}px of a ${m.cols.width}px column ${at}`)
+      .toBeGreaterThanOrEqual(0.8 * m.cols.width);
+    expect.soft(m.map.height, `the nearby map has no height ${at}`).toBeGreaterThan(0);
+    expect.soft(m.map.height, `the nearby map is ${Math.round(m.map.width)}×${Math.round(m.map.height)}, taller ` +
+      `than wide, ${at}`).toBeLessThan(m.map.width);
   } else {
     test.info().annotations.push({type: 'skip', description: 'the map check: this label has no location, so no map'});
   }
 
+  expect(m.legendItems, `the legend has the wrong number of entries ${at}`).toHaveLength(LEGEND_ITEM_COUNT);
+  // At --breakpoint-xs and below the legend is one column.
+  const [first, second] = m.legendItems;
+  expect.soft(second.item.top, `the legend is not one column ${at}`).toBeGreaterThanOrEqual(first.item.bottom - 0.5);
   for (const {name, item, ink} of m.legendItems) {
     expect.soft(inside(ink, item), `legend "${name}" paints outside its item ${at}: ${JSON.stringify({item, ink})}`)
       .toBe(true);
@@ -153,8 +183,7 @@ async function checkPhoneLayout(page, consoleErrors, {germanCta = false} = {}) {
   }
   expect.soft(collisions, `legend names paint over each other ${at}`).toEqual([]);
 
-  expect.soft(m.title.height, `"${LONG_TITLE}" takes more than two lines ${at}`)
-    .toBeLessThanOrEqual(2 * m.titleLineHeight + 1);
+  expect.soft(m.titleLines, `"${LONG_TITLE}" takes more than two lines ${at}`).toBeLessThanOrEqual(2);
 
   // How many buttons the footer shows depends on the viewer, so this guards the row rather than a count.
   const tops = m.footerButtons.map((b) => b.box.top);
@@ -162,10 +191,11 @@ async function checkPhoneLayout(page, consoleErrors, {germanCta = false} = {}) {
   expect.soft(Math.max(...tops) - Math.min(...tops), `the card's footer buttons wrap ${at}: ` +
     JSON.stringify(m.footerButtons)).toBeLessThanOrEqual(2);
 
-  if (germanCta) {
-    expect.soft(inside(m.cta.box, m.ctaPanel), `the German Explore button leaves its panel ${at}: ` +
+  // A guard: the button fits already, and this keeps it fitting.
+  if (longCta) {
+    expect.soft(inside(m.cta.box, m.ctaPanel), `the Dutch Explore button leaves its panel ${at}: ` +
       JSON.stringify(m.cta)).toBe(true);
-    expect.soft(inside(m.cta.ink, m.ctaPanel), `the German Explore text paints outside its panel ${at}`).toBe(true);
+    expect.soft(inside(m.cta.ink, m.ctaPanel), `the Dutch Explore text paints outside its panel ${at}`).toBe(true);
   }
 
   const report = await horizontalOverflowReport(page);
@@ -188,10 +218,10 @@ test.describe('label page at a phone viewport (390px)', () => {
 test.describe('label page at a narrow phone viewport (320px)', () => {
   test.use({...PHONE_DEVICE, viewport: {width: 320, height: 653}});
 
-  test('label page stacks its map and legend under the card, and keeps a German button in its panel', async ({page,
+  test('label page stacks its map and legend under the card, and keeps a Dutch button in its panel', async ({page,
     context, consoleErrors}) => {
     await loadLabelPage(page, context);
-    await checkPhoneLayout(page, consoleErrors, {germanCta: true});
+    await checkPhoneLayout(page, consoleErrors, {longCta: true});
   });
 });
 
@@ -202,11 +232,12 @@ test.describe('label page on a desktop', () => {
    * @param {import('@playwright/test').Page} page - The loaded label page.
    * @param {number} width - The viewport width.
    * @param {number} height - The viewport height.
+   * @param {Object} [opts] - Passed to measure.
    * @returns {Promise<Object>} The measurements, plus `twoColumns` and `ratio` (card width over rail width).
    */
-  async function at(page, width, height) {
+  async function at(page, width, height, opts = {}) {
     await page.setViewportSize({width, height});
-    const m = await measure(page);
+    const m = await measure(page, opts);
     return {
       ...m,
       twoColumns: m.side.left >= m.detail.right - 1 && Math.abs(m.side.top - m.detail.top) <= 1,
@@ -231,8 +262,17 @@ test.describe('label page on a desktop', () => {
     expect.soft(landscape.twoColumns, '844px: not two columns').toBe(true);
     const report = await horizontalOverflowReport(page);
     expect.soft(report.offenders, `844px: ${report.offenderCount} element(s) overflow the viewport`).toEqual([]);
+    expect.soft(report.pageScrollWidth, '844px: the page scrollWidth exceeds the viewport')
+      .toBeLessThanOrEqual(report.viewportWidth + 1);
 
-    expect.soft((await at(page, 769, 900)).twoColumns, '769px: not two columns').toBe(true);
+    // The narrowest two-column width, where each legend track is narrowest, with the longest words any locale has.
+    const narrowest = await at(page, 769, 900, {germanLegend: true});
+    expect.soft(narrowest.twoColumns, '769px: not two columns').toBe(true);
+    expect(narrowest.legendItems, '769px: the legend has the wrong number of entries').toHaveLength(LEGEND_ITEM_COUNT);
+    for (const {name, item, ink} of narrowest.legendItems) {
+      expect.soft(inside(ink, item), `769px: legend "${name}" paints outside its item: ${JSON.stringify({item, ink})}`)
+        .toBe(true);
+    }
 
     const stacked = await at(page, 768, 900);
     expect.soft(stacked.twoColumns, '768px: still two columns').toBe(false);
