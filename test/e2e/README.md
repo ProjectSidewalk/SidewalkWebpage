@@ -274,7 +274,7 @@ things about it shape this suite:
 | `a11y-allowlist.js` | Per-page allowlist of tracked violations, the shared WCAG tag list, plus the partition/format helpers |
 | `overflow-report.spec.js` | `horizontalOverflowReport`'s exemption rules, pinned against synthetic DOM |
 | `stat-bands.spec.js` | The `/about` and `/leaderboard` stat bands across viewport widths, with worst-case values swapped in: no stat's value or caption collides with its neighbour (#5151, #5175) |
-| `label-page.spec.js` | `/label/:id` at 390px and 320px: the map and legend stack under the card at full width, the legend's names, the card's title and a German call to action stay in their boxes, no overflow; on a desktop, two columns down to 769px and stacked at 768px (#6095) |
+| `label-page.spec.js` | `/label/:id` at 390px and 320px: the map and legend stack under the card at full width, the map stays landscape, the legend is one column with its names in their boxes, the card's title wraps to two lines at most, a Dutch call to action stays in its panel, no overflow or console errors; on a desktop, two columns down to 769px (German legend names kept in their boxes there) and stacked at 768px (#6095) |
 | `dashboard.spec.js` | Registered-user pages |
 | `admin-pages.spec.js` | Every admin page but the two Owner-only ones, signed in as the admin: no uncaught errors (#4276) |
 | `pano-info.spec.js` | The Details (info) button's popover on Explore and on Gallery's open card (#4504, #4464) |

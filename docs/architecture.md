@@ -636,9 +636,10 @@ and travels to the client in the page's `#reports-data` JSON, so the panel only 
 A public, account-free share surface (issue #456, `ShareController`) lets a single label be linked externally.
 `GET /label/:id` renders a single-label spotlight page — the shared LabelDetail component as the hero plus a
 nearby-labels minimap fed by the cheap, bbox-bounded `/v3/api/rawLabels` API (deliberately not LabelMap's
-city-wide `/labels/all` layer), beside the card on a desktop and stacked under it at 768px and below — with server-rendered Open Graph / Twitter Card meta so a pasted link produces a
-rich preview. `GET /label/:id/image` serves the preview image — self-hosted, with the label-type marker
-composited onto the crop (or a Street View still, or a branded fallback) — cached under `share.image.directory`
+city-wide `/labels/all` layer), beside the card on a desktop and stacked under it at 768px and below — with
+server-rendered Open Graph / Twitter Card meta so a pasted link produces a rich preview. `GET /label/:id/image`
+serves the preview image — self-hosted, with the label-type marker composited onto the crop (or a Street View still, or
+a branded fallback) — cached under `share.image.directory`
 (`SIDEWALK_SHARE_IMAGES_DIR`), the same mounted volume as label crops so share links persist across container
 recreation; the per-city cache is LRU-bounded so the public, enumerable URL space can't fill the volume. Previews
 never expire, so a change to how they are built bumps `ShareImageCache.Generation`: it is in the filename, so a

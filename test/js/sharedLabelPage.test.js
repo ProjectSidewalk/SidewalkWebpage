@@ -441,7 +441,9 @@ describe('the nearby-labels map', () => {
 
   test('pans with one finger on a desktop and two on a phone, so a phone visitor can scroll past it', async () => {
     await buildPage();
-    expect(mapParams[0]).toMatchObject({ mapName: 'spotlight-map', scrollWheelZoom: false, cooperativeGestures: false });
+    expect(mapParams[0]).toMatchObject({
+      mapName: 'spotlight-map', scrollWheelZoom: false, cooperativeGestures: false,
+    });
 
     mobile = true;
     await buildPage();
