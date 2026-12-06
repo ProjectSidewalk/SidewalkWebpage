@@ -52,7 +52,8 @@ async function loadLabelPage(page, context) {
   await expect(page.locator('.spotlight__detail .label-detail__pano-loading')).toBeHidden({timeout: 30_000});
   await expect(page.locator('.spotlight__detail .label-detail__title')).not.toBeEmpty();
   await expect(page.locator('#spotlight-stats')).toBeVisible();
-  // A label with a location gets the nearby map; its requests have to finish before the console check means much.
+  // A label with a location gets the nearby map. Its canvas means the map was built, so an error building it is logged
+  // before the console check; the nearby-labels fetch that follows may still be in flight.
   if (await page.locator('#spotlight-map').count()) {
     await expect(page.locator('#spotlight-map .mapboxgl-canvas')).toBeVisible();
   }
@@ -184,6 +185,7 @@ async function checkPhoneLayout(page, consoleErrors, {longCta = false} = {}) {
   expect.soft(collisions, `legend names paint over each other ${at}`).toEqual([]);
 
   expect.soft(m.titleLines, `"${LONG_TITLE}" takes more than two lines ${at}`).toBeLessThanOrEqual(2);
+  expect.soft(m.titleLines, `"${LONG_TITLE}" renders no line at all ${at}`).toBeGreaterThanOrEqual(1);
 
   // How many buttons the footer shows depends on the viewer, so this guards the row rather than a count.
   const tops = m.footerButtons.map((b) => b.box.top);
@@ -196,6 +198,7 @@ async function checkPhoneLayout(page, consoleErrors, {longCta = false} = {}) {
     expect.soft(inside(m.cta.box, m.ctaPanel), `the Dutch Explore button leaves its panel ${at}: ` +
       JSON.stringify(m.cta)).toBe(true);
     expect.soft(inside(m.cta.ink, m.ctaPanel), `the Dutch Explore text paints outside its panel ${at}`).toBe(true);
+    expect.soft(inside(m.cta.ink, m.cta.box), `the Dutch Explore text paints outside its button ${at}`).toBe(true);
   }
 
   const report = await horizontalOverflowReport(page);
@@ -272,12 +275,26 @@ test.describe('label page on a desktop', () => {
     for (const {name, item, ink} of narrowest.legendItems) {
       expect.soft(inside(ink, item), `769px: legend "${name}" paints outside its item: ${JSON.stringify({item, ink})}`)
         .toBe(true);
+      expect.soft(inside(ink, narrowest.legend), `769px: legend "${name}" paints outside the legend`).toBe(true);
     }
+    const [narrowFirst, narrowSecond] = narrowest.legendItems;
+    expect.soft(narrowSecond.item.left > narrowFirst.item.right
+      && Math.abs(narrowSecond.item.top - narrowFirst.item.top) <= 1, '769px: the legend is not in two columns')
+      .toBe(true);
+    const narrowReport = await horizontalOverflowReport(page);
+    expect.soft(narrowReport.offenders, `769px: ${narrowReport.offenderCount} element(s) overflow the viewport`)
+      .toEqual([]);
 
     const stacked = await at(page, 768, 900);
     expect.soft(stacked.twoColumns, '768px: still two columns').toBe(false);
     expect.soft(stacked.side.top, '768px: the rail is not under the card').toBeGreaterThanOrEqual(stacked.detail.bottom
       - 1);
+    // Stacked, the map is as wide as the column; it stays landscape and keeps its desktop height as a ceiling.
+    if (stacked.map) {
+      expect.soft(stacked.map.height, `768px: the map is ${Math.round(stacked.map.width)}×` +
+        `${Math.round(stacked.map.height)}, not landscape`).toBeLessThan(stacked.map.width);
+      expect.soft(stacked.map.height, '768px: the map is taller than 380px').toBeLessThanOrEqual(380.5);
+    }
 
     expect.soft(withoutMissingBackups(consoleErrors)).toEqual([]);
   });
