@@ -462,6 +462,42 @@ def test_mapillary_pano_info_reports_where_the_walk_would_stand():
     assert info.pano_lat == pytest.approx(_lat_north_of_origin(1))
 
 
+def _street_397_scan(with_raw_fix, points):
+    """
+    Scans Rio Linda's street 397 against the Mapillary imagery Graph returned around it on 2026-12-06 (#6055), the
+    fixture Explore's walk of the same street reads (test/js/exploreWalkStreet397.test.js). Graph's box filters on each
+    image's GPS fix. Without the fix, every image is shown with its SfM position for both, which is all the scan read
+    before #6055.
+    """
+    with open(os.path.join(cs.REPO_ROOT, 'test/js/fixtures/rioLindaStreet397Mapillary.json')) as f:
+        fixture = json.load(f)
+
+    def fetch(url):
+        west, south, east, north = (float(v) for v in url.split('&bbox=')[1].split(','))
+        return {'data': [
+            {'id': image['id'], 'captured_at': image['captured_at'], 'width': 8192, 'sequence': image['sequence'],
+             'geometry': {'type': 'Point', 'coordinates': image['geometry' if with_raw_fix else 'computed_geometry']},
+             'computed_geometry': {'type': 'Point', 'coordinates': image['computed_geometry']}}
+            for image in fixture['images']
+            if west <= image['geometry'][0] <= east and south <= image['geometry'][1] <= north]}
+
+    return cs.process_street(_street(LineString(fixture['street']), street_edge_id=397), 'Mapillary', fetch, None,
+                             'mapillary', points=points)
+
+
+def test_street_397_is_scanned_where_explore_walks_it():
+    # The scan reads a street's panos where Explore's walk stands on them, so the two agree on it. Before #6055 it
+    # measured the bowed sequence where its SfM positions lie, up to 50 m off the street, while it was walked there.
+    before_points, after_points = [], []
+    before = _street_397_scan(False, before_points)
+    after = _street_397_scan(True, after_points)
+
+    assert after.outcome == cs.HAS_IMAGERY
+    assert after.max_cross_track_m < cs.ON_STREET_MAX_DISTANCE_M
+    assert all(point.counted for point in after_points)
+    assert before.max_cross_track_m > 40
+
+
 # --------------------------------------------------------------------------------------------------------------------
 # cross_track_m — how far off the street the chosen pano sits
 # --------------------------------------------------------------------------------------------------------------------
