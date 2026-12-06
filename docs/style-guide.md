@@ -154,7 +154,9 @@ generated `public/build/` output. Most rules below are enforced by
   uniformly to fit the viewport (`util.applyToolScale` sets `--ui-scale` on `.tool-ui` and the document root). Author
   every fixed dimension for that UI as `calc(<base>px * var(--ui-scale, 1))` (paddings, gaps, sizes, borders, radii,
   and any raw `font-size`); prefer the `--text-*` type tokens, which already include it. A bare `px` there won't scale.
-  Fixed page chrome (e.g. the navbar) stays unscaled on purpose.
+  Fixed page chrome (e.g. the navbar) stays unscaled on purpose. The size tokens resolve at `:root`, so in chrome that
+  renders on a tool page (the navbar, the test-server banner) they scale with the tool too: keep the `font:` token
+  and override `font-size`/`line-height` in px after it, and write spacing and radii in px (#6093).
 
 ## Frontend file & directory organization
 
