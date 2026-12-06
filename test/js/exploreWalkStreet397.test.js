@@ -162,7 +162,7 @@ describe('Walking Rio Linda street 397 on its real Mapillary imagery (#6055)', (
       expect(after.task.isCoveredEnough()).toBe(true);
     });
 
-  it('makes, before the fix, the very jump the labeler\'s log recorded on 2026-12-01, and ends on the pano reported',
+  it('makes, before the fix, the very jump the labeler\'s log recorded on 2026-12-01, and lands on the pano reported',
     () => {
       const ids = before.landings.map(({ panoId }) => panoId);
       const jumpFrom = ids.indexOf('1187287753230187');

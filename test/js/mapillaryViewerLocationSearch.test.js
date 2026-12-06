@@ -80,9 +80,28 @@ describe('MapillaryViewer location search', () => {
         expect((await viewer.setLocation(HERE)).getPanoId()).toBe('here');
       });
 
-    it('ranks an image Graph gives no position at all last, rather than failing the search', async () => {
+    it('passes over an image Graph gives no position at all, rather than failing the search', async () => {
       searchFinds(graphImage('nowhere', north(0), { geometry: null }), graphImage('far', north(20)));
       expect((await viewer.setLocation(HERE)).getPanoId()).toBe('far');
+
+      viewer.clearPrefetchCache();
+      searchFinds(graphImage('nowhere', north(0), { geometry: null, captured_at: Date.now(), width: 16384 }));
+      await expect(viewer.findPanoNear(HERE)).resolves.toBeNull();
+    });
+
+    it('reads each position on its own, so an empty one stands in for neither', async () => {
+      const there = north(3);
+      searchFinds(graphImage('refinedEmpty', there, { computed_geometry: {} }));
+      await expect(viewer.findPanoNear(HERE)).resolves.toEqual({
+        panoId: 'refinedEmpty', lat: there[1], lng: there[0], rawLat: there[1], rawLng: there[0],
+      });
+
+      viewer.clearPrefetchCache();
+      const refined = { type: 'Point', coordinates: there };
+      searchFinds(graphImage('rawEmpty', there, { geometry: {}, computed_geometry: refined }));
+      await expect(viewer.findPanoNear(HERE)).resolves.toEqual({
+        panoId: 'rawEmpty', lat: there[1], lng: there[0], rawLat: there[1], rawLng: there[0],
+      });
     });
 
     it('prefers the sharper image at one spot, ranking one with no width below any with one', async () => {

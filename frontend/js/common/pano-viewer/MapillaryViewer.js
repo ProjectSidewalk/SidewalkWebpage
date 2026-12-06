@@ -201,7 +201,7 @@ export class MapillaryViewer extends PanoViewer {
 
   // The image's EXIF GPS fix; lngLat above is the SfM-computed position when Mapillary has one (#6055).
   getRawPosition = () => {
-    return this.currImage ? this.currImage.originalLngLat : null;
+    return this.currImage ? (this.currImage.originalLngLat ?? this.currImage.lngLat) : null;
   };
 
   _getPanoramaCallback = async (newImage) => {
@@ -330,14 +330,10 @@ export class MapillaryViewer extends PanoViewer {
    */
   #scorePano = (pano, centerPoint, currentSequenceId) => {
     const scoring = util.pano.scoring('mapillary');
-    // Judged at its SfM position, where a walk on the street stands on it. Not by the nearer of its two positions
-    // (#6055): a GPS fix that lags along the street then wins a pano whose SfM position is tens of meters further on,
-    // and the walk leaves gaps (Juneau streets 206, 208 and 215 lost their imagery that way). An image with no
-    // position at all ranks last instead of failing the search.
-    const geom = pano.computed_geometry?.coordinates ? pano.computed_geometry : pano.geometry;
-    const distToTarget = geom?.coordinates
-      ? turf.distance(centerPoint, turf.point(geom.coordinates), { units: 'meters' })
-      : Infinity;
+    // Judged at its SfM position, where a walk on the street stands on it, not by the nearer of its two (#6055): a
+    // GPS fix lagging along the street would win a pano whose SfM position is tens of meters further on, leaving gaps.
+    const [position] = MapillaryViewer.#coordinates(pano);
+    const distToTarget = turf.distance(centerPoint, turf.point(position), { units: 'meters' });
 
     // Distance to target (dominant factor). Exponential decay, so at the default 10m scale:
     // 0m → 1.0, 10m → 0.37, 25m → 0.08.
@@ -546,8 +542,7 @@ export class MapillaryViewer extends PanoViewer {
       + `?fields=geometry,computed_geometry&access_token=${token}`;
     const image = await (await fetch(url)).json();
     if (image.error) throw new Error(image.error.message);
-    if (!(image.computed_geometry || image.geometry)?.coordinates) return null;
-    return MapillaryViewer.#positions(image);
+    return MapillaryViewer.#coordinates(image) ? MapillaryViewer.#positions(image) : null;
   };
 
   /**
@@ -557,9 +552,21 @@ export class MapillaryViewer extends PanoViewer {
    * @returns {{lat: number, lng: number, rawLat: number, rawLng: number}} GeoJSON coordinates are [lng, lat].
    */
   static #positions(image) {
-    const [lng, lat] = (image.computed_geometry || image.geometry).coordinates;
-    const [rawLng, rawLat] = (image.geometry || image.computed_geometry).coordinates;
+    const [[lng, lat], [rawLng, rawLat]] = MapillaryViewer.#coordinates(image);
     return { lat, lng, rawLat, rawLng };
+  }
+
+  /**
+   * A Graph API image's SfM-refined and raw coordinates, each standing in for the other when Graph gives only one.
+   * Checked per field: Graph answers a missing value with the key present and null.
+   * @param {{geometry?: ?GeoJSON.Point, computed_geometry?: ?GeoJSON.Point}} image - From the Graph API.
+   * @returns {?[number[], number[]]} `[refined, raw]`, each `[lng, lat]`; null when the image has no position.
+   */
+  static #coordinates(image) {
+    const refined = image.computed_geometry?.coordinates;
+    const raw = image.geometry?.coordinates;
+    if (!refined && !raw) return null;
+    return [refined || raw, raw || refined];
   }
 
   /**
@@ -751,9 +758,9 @@ export class MapillaryViewer extends PanoViewer {
    * @returns {?Record<string, any>} The best candidate pano, or null if none are viable.
    */
   #selectBestPano = (panos, excludedPanoIds, excludedTimestamps, centerPoint, currentSequenceId) => {
-    const candidates = panos.filter(
-      (pano) => !excludedPanoIds.has(pano.id) && !excludedTimestamps.has(pano.captured_at),
-    );
+    // An image Graph gives no position can't be stood on, so it is no candidate, as in check_streets_for_imagery.py.
+    const candidates = panos.filter((pano) => MapillaryViewer.#coordinates(pano)
+      && !excludedPanoIds.has(pano.id) && !excludedTimestamps.has(pano.captured_at));
 
     let bestPano = null;
     let bestScore = -1;

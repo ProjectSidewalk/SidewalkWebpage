@@ -355,19 +355,28 @@ describe('Explore PanoManager', () => {
       expect(tracker.push).not.toHaveBeenCalledWith('WalkPosition_UsedRaw', expect.anything());
     });
 
-    it('is the raw fix where the street picks it, logged once per pano with how far the two lie apart', async () => {
-      const manager = await load();
-      manager.setWalkStreet(() => walkStreet(true));
+    it('is the raw fix where the street picks it, logged once per pano and street with how far the two lie apart',
+      async () => {
+        const manager = await load();
+        let street = walkStreet(true);
+        manager.setWalkStreet(() => street);
 
-      expect(manager.getPosition()).toEqual(RAW);
-      manager.getPosition();
-      panoId = 'pano2';
-      manager.getPosition();
+        expect(manager.getPosition()).toEqual(RAW);
+        manager.getPosition();
+        // Stepping back and forth in a drifted stretch logs nothing more.
+        panoId = 'pano2';
+        manager.getPosition();
+        panoId = 'pano1';
+        manager.getPosition();
+        // The next street, on the same pano, is its own count.
+        street = { ...walkStreet(true), getStreetEdgeId: () => 102 };
+        manager.getPosition();
 
-      const logged = tracker.push.mock.calls.filter(([action]) => action === 'WalkPosition_UsedRaw');
-      expect(logged.map(([, notes]) => notes.panoId)).toEqual(['pano1', 'pano2']);
-      expect(logged[0][1]).toEqual({ panoId: 'pano1', streetEdgeId: 101, driftM: 44 });
-    });
+        const logged = tracker.push.mock.calls.filter(([action]) => action === 'WalkPosition_UsedRaw');
+        expect(logged.map(([, { panoId: id, streetEdgeId }]) => `${streetEdgeId}:${id}`))
+          .toEqual(['101:pano1', '101:pano2', '102:pano1']);
+        expect(logged[0][1]).toEqual({ panoId: 'pano1', streetEdgeId: 101, driftM: 44 });
+      });
 
     it('is the viewer\'s own position when the viewer has no raw fix yet', async () => {
       const manager = await load();

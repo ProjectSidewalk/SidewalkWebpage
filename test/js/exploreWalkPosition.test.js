@@ -59,6 +59,11 @@ describe('Task.walkPosition', () => {
     expect(task.walkPosition(canyon)).toBe(canyon);
   });
 
+  it('keeps the SfM position while it is on the street, even with the GPS fix on the street too', () => {
+    const both = pano(2, 20);
+    expect(task.walkPosition(both)).toBe(both);
+  });
+
   it('stands at the GPS fix when only it is on the street, keeping the pano\'s other fields', () => {
     const bowed = pano(45, 1);
     expect(task.walkPosition(bowed)).toEqual({ ...bowed, lat: bowed.rawLat, lng: bowed.rawLng });
@@ -191,5 +196,33 @@ describe('Walking a street whose SfM positions bow off it (Rio Linda street 397)
 
     expect(task.isCoveredEnough()).toBe(true);
     expect(alongs).toEqual((await walk(sequence(0, 0), false)).alongs);
+  });
+});
+
+describe('Free exploration\'s step along a street whose SfM positions bow off it (#6055)', () => {
+  it('lands on a pano ahead by its GPS fix, though its SfM position lies behind and off the street', async () => {
+    const { Task, StreetSweep } = await loadModules('frontend/js/explore/task/Task.js',
+      'frontend/js/explore/navigation/StreetSweep.js');
+    const task = new Task(streetFeature(), COVERAGE, false);
+    const raw = at(120, 1);
+    const sfm = at(97, 45);
+    const viewer = {
+      supportsLocationSearch: () => true,
+      findPanoNearCanMiss: () => false,
+      findPanoNear: async () => ({ panoId: 'ahead', lat: sfm.lat, lng: sfm.lng, rawLat: raw.lat, rawLng: raw.lng }),
+    };
+    let current = 'here';
+    const panoManager = {
+      panoViewer: viewer,
+      getPanoId: () => current,
+      getPosition: () => at(100),
+      setPanorama: vi.fn(async (panoId) => { current = panoId; }),
+    };
+    const alerts = { showAlert: vi.fn() };
+    const sweep = new StreetSweep({}, {}, { getCurrentTask: () => task }, { getPanoData: () => null }, panoManager,
+      alerts, {}, {}, fakeTracker());
+
+    await expect(sweep.stepAlongStreet(true)).resolves.toBe('ahead');
+    expect(panoManager.setPanorama).toHaveBeenCalledWith('ahead');
   });
 });

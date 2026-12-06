@@ -441,6 +441,10 @@ def test_walk_position_keeps_the_sfm_position_while_it_is_on_the_street():
     assert cs.walk_position(_drifted(30, 2), _LINE_60)[0] == pytest.approx(_lat_north_of_origin(2))
 
 
+def test_walk_position_keeps_the_sfm_position_while_it_is_on_the_street_even_with_the_gps_fix_on_it_too():
+    assert cs.walk_position(_drifted(20, 2), _LINE_60)[0] == pytest.approx(_lat_north_of_origin(2))
+
+
 def test_walk_position_falls_back_to_the_raw_fix_when_only_it_is_on_the_street():
     assert cs.walk_position(_drifted(1, 45), _LINE_60)[0] == pytest.approx(_lat_north_of_origin(1))
 

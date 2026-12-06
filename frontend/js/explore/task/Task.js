@@ -838,8 +838,8 @@ export class Task {
    * structure-from-motion one (`lat/lng`) and its raw GPS fix (`rawLat/rawLng`). Either can be the wrong one. The SfM
    * position can bow tens of meters off a long straight street (Rio Linda's street 397 drifted 50 m while its GPS
    * stayed within 5 m), and raw GPS can bounce off tall buildings where SfM holds the street. The street itself says
-   * which to trust: the SfM position while it is on the street, else the GPS fix if that is, else the SfM one, as
-   * before. Stored positions (pano_data, labels) keep the SfM one; this only decides where the walk stands.
+   * which to trust: the SfM position while it is on the street, else the GPS fix if that is, else the SfM one.
+   * Stored positions (pano_data, labels) keep the SfM one; this only decides where the walk stands.
    *
    * @example
    * // SfM 45 m off the street, GPS 1 m off: the walk stands at the GPS fix.

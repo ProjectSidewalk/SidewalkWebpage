@@ -86,6 +86,19 @@ describe('Explore Main builds in dependency order', () => {
   });
 });
 
+describe('Explore Main tells the pano manager which street the walk is on (#6055)', () => {
+  it('the first street from the start, then whichever street the task container is on', () => {
+    const { built } = exploreMain;
+    const providers = built.panoManager.setWalkStreet.mock.calls.map(([provider]) => provider);
+    expect(providers).toHaveLength(2);
+    expect(providers[0]()).toBe(built.task);
+
+    const nextStreet = { getStreetEdgeId: () => 2 };
+    built.taskContainer.getCurrentTask = () => nextStreet;
+    expect(providers.at(-1)()).toBe(nextStreet);
+  });
+});
+
 describe('Explore Main wires what a pop-up stops', () => {
   it('a pop-up holds walking, panning, labeling, mode switching and the shortcuts, and lets all of them go', () => {
     const { navigationService, panoManager, canvas, labelModes, missionStartTutorial } = exploreMain.built;

@@ -693,7 +693,7 @@ def walk_position(image: dict, street_geom: LineString | None) -> tuple[float, f
 
     Args:
         image:       One entry from a Graph API response, with at least one position.
-        street_geom: The street's centerline; ``None`` keeps the refined position, as before.
+        street_geom: The street's centerline; ``None`` keeps the refined position.
 
     Returns:
         ``(lat, lng)`` of the position the walk stands at.

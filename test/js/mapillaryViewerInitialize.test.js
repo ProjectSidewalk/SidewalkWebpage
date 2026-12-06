@@ -175,6 +175,11 @@ describe('MapillaryViewer', () => {
       expect(viewer.getRawPosition()).toEqual({ lat: 37.5409, lng: -77.4360 });
     });
 
+    it('reports the refined position as the raw fix too when the pano carries no separate fix', async () => {
+      const viewer = await create({}, { start: mapillaryImage('start') });
+      expect(viewer.getRawPosition()).toEqual(viewer.getPosition());
+    });
+
     it('reports position and links of the pano on screen', async () => {
       const link = { source: 'start', target: 'ahead', data: { direction: 9, worldMotionAzimuth: 0 } };
       const flatLink = { source: 'start', target: 'photo', data: { direction: 3, worldMotionAzimuth: 0 } };

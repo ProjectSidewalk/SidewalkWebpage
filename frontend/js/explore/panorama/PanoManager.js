@@ -84,8 +84,8 @@ export class PanoManager {
 
   /** @type {() => ?Task} The street the labeler is walking, which decides where a pano stands (#6055). */
   #walkStreet = () => null;
-  /** @type {?string} The last pano logged as standing at its raw GPS fix, so each is logged once. */
-  #loggedRawPanoId = null;
+  /** @type {Set<string>} `streetEdgeId:panoId` pairs already logged as standing at the raw GPS fix, each logged once. */
+  #loggedRawStands = new Set();
 
   /**
    * Starts loading the viewer at the seed (`ready` says when it is there) and has the tracker stamp each action with
@@ -136,11 +136,14 @@ export class PanoManager {
     const walk = task.walkPosition({ lat: position.lat, lng: position.lng, rawLat: raw.lat, rawLng: raw.lng });
     if (walk.lat === position.lat && walk.lng === position.lng) return position;
     const panoId = this.#panoViewer.getPanoId();
-    if (panoId !== this.#loggedRawPanoId) {
-      this.#loggedRawPanoId = panoId;
+    const streetEdgeId = task.getStreetEdgeId();
+    const key = `${streetEdgeId}:${panoId}`;
+    if (!this.#loggedRawStands.has(key)) {
+      // Added before the push, since a flush the push triggers reads getPosition() again.
+      this.#loggedRawStands.add(key);
       this.#tracker.push('WalkPosition_UsedRaw', {
         panoId,
-        streetEdgeId: task.getStreetEdgeId(),
+        streetEdgeId,
         driftM: Math.round(turf.distance([position.lng, position.lat], [raw.lng, raw.lat], { units: 'meters' })),
       });
     }
