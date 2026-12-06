@@ -59,8 +59,8 @@ describe('Task.walkPosition', () => {
     expect(task.walkPosition(canyon)).toBe(canyon);
   });
 
-  it('keeps the SfM position while it is on the street, even with the GPS fix on the street too', () => {
-    const both = pano(2, 20);
+  it('keeps the SfM position while it is on the street, even with the GPS fix on the street and nearer it', () => {
+    const both = pano(20, 2);
     expect(task.walkPosition(both)).toBe(both);
   });
 

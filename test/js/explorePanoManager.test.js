@@ -378,6 +378,17 @@ describe('Explore PanoManager', () => {
         expect(logged[0][1]).toEqual({ panoId: 'pano1', streetEdgeId: 101, driftM: 44 });
       });
 
+    it('logs once even when the flush its log triggers asks where the labeler stands', async () => {
+      const manager = await load();
+      manager.setWalkStreet(() => walkStreet(true));
+      // Tracker.push can flush to the form, which reads getPosition() for the resume point.
+      tracker.push.mockImplementation(() => manager.getPosition());
+
+      manager.getPosition();
+
+      expect(tracker.push.mock.calls.filter(([action]) => action === 'WalkPosition_UsedRaw')).toHaveLength(1);
+    });
+
     it('is the viewer\'s own position when the viewer has no raw fix yet', async () => {
       const manager = await load();
       viewer.getRawPosition = () => null;

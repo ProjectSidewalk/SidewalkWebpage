@@ -84,7 +84,7 @@ export class PanoManager {
 
   /** @type {() => ?Task} The street the labeler is walking, which decides where a pano stands (#6055). */
   #walkStreet = () => null;
-  /** @type {Set<string>} `streetEdgeId:panoId` pairs already logged as standing at the raw GPS fix, each logged once. */
+  /** @type {Set<string>} `streetEdgeId:panoId` pairs logged as standing at the raw GPS fix, so each is logged once. */
   #loggedRawStands = new Set();
 
   /**

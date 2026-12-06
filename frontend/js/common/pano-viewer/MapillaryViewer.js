@@ -542,29 +542,33 @@ export class MapillaryViewer extends PanoViewer {
       + `?fields=geometry,computed_geometry&access_token=${token}`;
     const image = await (await fetch(url)).json();
     if (image.error) throw new Error(image.error.message);
-    return MapillaryViewer.#coordinates(image) ? MapillaryViewer.#positions(image) : null;
+    return MapillaryViewer.#positions(image);
   };
 
   /**
    * A Graph API image's two positions: the SfM-refined one as `lat/lng`, as mapillary-js's lngLat gives it, and the
    * raw GPS fix as `rawLat/rawLng`. Explore's walk picks between them by the street (Task.walkPosition, #6055).
    * @param {{geometry?: GeoJSON.Point, computed_geometry?: GeoJSON.Point}} image - From the Graph API.
-   * @returns {{lat: number, lng: number, rawLat: number, rawLng: number}} GeoJSON coordinates are [lng, lat].
+   * @returns {?{lat: number, lng: number, rawLat: number, rawLng: number}} Null when the image has no position.
    */
   static #positions(image) {
-    const [[lng, lat], [rawLng, rawLat]] = MapillaryViewer.#coordinates(image);
+    const coordinates = MapillaryViewer.#coordinates(image);
+    if (!coordinates) return null;
+    const [[lng, lat], [rawLng, rawLat]] = coordinates;
     return { lat, lng, rawLat, rawLng };
   }
 
   /**
    * A Graph API image's SfM-refined and raw coordinates, each standing in for the other when Graph gives only one.
-   * Checked per field: Graph answers a missing value with the key present and null.
+   * Checked per field, as check_streets_for_imagery.py's _coordinates does: Graph answers a missing value with the key
+   * present and null, and a position needs at least [lng, lat].
    * @param {{geometry?: ?GeoJSON.Point, computed_geometry?: ?GeoJSON.Point}} image - From the Graph API.
    * @returns {?[number[], number[]]} `[refined, raw]`, each `[lng, lat]`; null when the image has no position.
    */
   static #coordinates(image) {
-    const refined = image.computed_geometry?.coordinates;
-    const raw = image.geometry?.coordinates;
+    const read = (geometry) => (geometry?.coordinates?.length >= 2 ? geometry.coordinates : null);
+    const refined = read(image.computed_geometry);
+    const raw = read(image.geometry);
     if (!refined && !raw) return null;
     return [refined || raw, raw || refined];
   }

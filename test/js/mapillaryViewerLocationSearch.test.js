@@ -87,6 +87,12 @@ describe('MapillaryViewer location search', () => {
       viewer.clearPrefetchCache();
       searchFinds(graphImage('nowhere', north(0), { geometry: null, captured_at: Date.now(), width: 16384 }));
       await expect(viewer.findPanoNear(HERE)).resolves.toBeNull();
+
+      // Nor one whose coordinates are too few to be a position, even beside a good candidate.
+      viewer.clearPrefetchCache();
+      const empty = { type: 'Point', coordinates: [] };
+      searchFinds(graphImage('empty', north(0), { geometry: empty }), graphImage('far', north(20)));
+      await expect(viewer.findPanoNear(HERE)).resolves.toMatchObject({ panoId: 'far' });
     });
 
     it('reads each position on its own, so an empty one stands in for neither', async () => {

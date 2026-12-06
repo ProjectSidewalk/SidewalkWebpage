@@ -94,8 +94,10 @@ describe('Explore Main tells the pano manager which street the walk is on (#6055
     expect(providers[0]()).toBe(built.task);
 
     const nextStreet = { getStreetEdgeId: () => 2 };
-    built.taskContainer.getCurrentTask = () => nextStreet;
+    vi.spyOn(built.taskContainer, 'getCurrentTask').mockReturnValue(nextStreet);
     expect(providers.at(-1)()).toBe(nextStreet);
+    // The first is held to the start street, not handed to the container, which doesn't exist yet when it is set.
+    expect(providers[0]()).toBe(built.task);
   });
 });
 

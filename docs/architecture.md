@@ -900,7 +900,8 @@ loaded by the corresponding Twirl view:
   A Mapillary pano has two positions: its structure-from-motion one (`computed_geometry`, mapillary-js's `lngLat`) and
   its raw GPS fix (`geometry`, `originalLngLat`). Either can be wrong. On Rio Linda's street 397 the SfM positions
   bowed 50 m off a straight street while the GPS stayed within 5 m. Under tall buildings it is usually the GPS that
-  bounces (#6055). `getPosition()` and everything stored (`pano_data`, so label positions) keep the SfM one, and
+  bounces (#6055). `getPosition()`, `pano_data` and so label positions keep the SfM one (the resume point and a feedback
+  comment's lat/lng record the walk position, below), and
   `getRawPosition()`, `findPanoNear` and `lookupPanoPosition` also report the raw fix. A search candidate is still
   ranked at its SfM position: ranked by the nearer of the two, a GPS fix lagging along the street won panos the walk
   then stood on tens of meters further on, and three Juneau streets lost their imagery. Explore's walk stands where
