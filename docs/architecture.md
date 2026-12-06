@@ -901,8 +901,10 @@ loaded by the corresponding Twirl view:
   its raw GPS fix (`geometry`, `originalLngLat`). Either can be wrong. On Rio Linda's street 397 the SfM positions
   bowed 50 m off a straight street while the GPS stayed within 5 m. Under tall buildings it is usually the GPS that
   bounces (#6055). `getPosition()` and everything stored (`pano_data`, so label positions) keep the SfM one, and
-  `getRawPosition()`, `findPanoNear` and `lookupPanoPosition` also report the raw fix. A search candidate is ranked
-  by whichever of its two positions is nearer the target. Explore's walk stands where the street says:
+  `getRawPosition()`, `findPanoNear` and `lookupPanoPosition` also report the raw fix. A search candidate is still
+  ranked at its SfM position: ranked by the nearer of the two, a GPS fix lagging along the street won panos the walk
+  then stood on tens of meters further on, and three Juneau streets lost their imagery. Explore's walk stands where
+  the street says:
   `Task.walkPosition` keeps the SfM position while it is within `Task.ON_STREET_MAX_DISTANCE_M` of the street,
   else uses the raw fix if that is, else keeps the SfM one. `PanoManager.getPosition()` applies it for the street
   being walked, so the sweep, street credit, compass, arrows, peg and minimap all agree. `check_streets_for_imagery.py`

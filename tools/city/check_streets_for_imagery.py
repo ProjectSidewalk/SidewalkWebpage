@@ -655,16 +655,14 @@ def score_pano(image: dict, lat: float, lng: float, now_ms: float) -> float | No
         ``captured_at`` makes its score ``NaN``, which loses every ``>`` comparison in ``#selectBestPano`` — so a
         dropped candidate here is one the viewer would not have chosen either.
     """
-    positions = [coordinates for coordinates in (_coordinates(image, 'computed_geometry'), _coordinates(image, 'geometry'))
-                 if coordinates is not None]
+    position = _coordinates(image, 'computed_geometry') or _coordinates(image, 'geometry')
     captured_at = image.get('captured_at')
     # bool is a subclass of int, so it would otherwise pass as a timestamp of 0 or 1.
-    if not positions or isinstance(captured_at, bool) or not isinstance(captured_at, (int, float)):
+    if position is None or isinstance(captured_at, bool) or not isinstance(captured_at, (int, float)):
         return None
-    # Judged by whichever of its two positions is nearer the point, as the viewer does (#6055): every other term is
-    # the same for both, so the higher score is the nearer one's. captured_at is a Unix epoch timestamp in ms, UTC.
-    return max(_score(position_lat, position_lng, image.get('width') or 0, captured_at, lat, lng, now_ms, PANO_SCORING)
-               for position_lng, position_lat in positions)
+    # Judged at its SfM position, as the viewer does, and not by the nearer of its two positions (#6055): see
+    # MapillaryViewer.#scorePano. captured_at is a Unix epoch timestamp in milliseconds, UTC.
+    return _score(position[1], position[0], image.get('width') or 0, captured_at, lat, lng, now_ms, PANO_SCORING)
 
 
 def _coordinates(image: dict, field: str) -> tuple[float, float] | None:

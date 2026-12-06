@@ -71,12 +71,13 @@ describe('MapillaryViewer location search', () => {
       expect((await viewer.setLocation(HERE)).getPanoId()).toBe('refined');
     });
 
-    it('judges a candidate by its nearer position, so one whose refined position drifted off still ranks (#6055)',
+    it('judges a candidate at its refined position, not its GPS fix, even where the fix is nearer (#6055)',
       async () => {
-        // Rio Linda's street 397: the GPS fix on the street, the SfM position bowed 45 m off it.
-        const drifted = graphImage('drifted', north(1), { computed_geometry: { type: 'Point', coordinates: north(45) } });
-        searchFinds(graphImage('further', north(12)), drifted);
-        expect((await viewer.setLocation(HERE)).getPanoId()).toBe('drifted');
+        // Juneau: a GPS fix lagging along the street lands on the target while the walk would stand 40 m further on.
+        const refined = { type: 'Point', coordinates: north(40) };
+        const lagging = graphImage('lagging', north(0), { computed_geometry: refined });
+        searchFinds(lagging, graphImage('here', north(5)));
+        expect((await viewer.setLocation(HERE)).getPanoId()).toBe('here');
       });
 
     it('ranks an image Graph gives no position at all last, rather than failing the search', async () => {
@@ -304,7 +305,9 @@ describe('MapillaryViewer location search', () => {
     it("answers from the SDK's own graph when it holds the image, at no network cost", async () => {
       const fetchStub = routeFetch({});
       sdk.images.ahead = mapillaryImage('ahead', { lngLat: { lat: 1, lng: 2 } });
-      sdk.images.drifted = mapillaryImage('drifted', { lngLat: { lat: 3, lng: 4 }, originalLngLat: { lat: 1, lng: 2 } });
+      sdk.images.drifted = mapillaryImage('drifted', {
+        lngLat: { lat: 3, lng: 4 }, originalLngLat: { lat: 1, lng: 2 },
+      });
 
       // An image with no separate raw fix stands at its one position either way.
       expect(await viewer.lookupPanoPosition('ahead')).toEqual({ lat: 1, lng: 2, rawLat: 1, rawLng: 2 });

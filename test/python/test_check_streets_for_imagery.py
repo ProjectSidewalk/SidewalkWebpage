@@ -428,12 +428,12 @@ def _drifted(raw_m, computed_m):
                   computed_geometry={'type': 'Point', 'coordinates': [_LNG, _lat_north_of_origin(computed_m)]})
 
 
-def test_score_pano_judges_an_image_by_its_nearer_position():
-    # Rio Linda's street 397: the GPS fix on the street, the SfM position bowed 45 m off it. The viewer ranks it by the
-    # fix, so the scan must too, or it reports a gap Explore can walk.
-    on_street = _image(lat=_lat_north_of_origin(1))
-    assert cs.score_pano(_drifted(1, 45), _LAT, _LNG, _NOW_MS) == pytest.approx(
-        cs.score_pano(on_street, _LAT, _LNG, _NOW_MS))
+def test_score_pano_judges_an_image_at_its_sfm_position_even_where_its_gps_fix_is_nearer():
+    # Juneau: a GPS fix lagging along the street lands on the point while the walk would stand 40 m further on. Ranked
+    # by the nearer of the two, it beat panos at the point and the scan left gaps (#6055), as the viewer did.
+    at_its_sfm_position = _image(lat=_lat_north_of_origin(40))
+    assert cs.score_pano(_drifted(0, 40), _LAT, _LNG, _NOW_MS) == pytest.approx(
+        cs.score_pano(at_its_sfm_position, _LAT, _LNG, _NOW_MS))
 
 
 def test_walk_position_keeps_the_sfm_position_while_it_is_on_the_street():

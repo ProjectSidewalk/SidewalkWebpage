@@ -113,8 +113,8 @@ describe('Walking a street whose SfM positions bow off it (Rio Linda street 397)
     let current = panos.keys().next().value;
     const panoData = new Map([...panos.keys()].map((id) => [id, { panoId: id }]));
 
-    // What findPanoNear() answers, as MapillaryViewer does: Graph's box filters on the GPS fix, and a candidate is
-    // ranked by its nearer position (before #6055, by its SfM one, with no fix reported).
+    // What findPanoNear() answers, as MapillaryViewer does: Graph's box filters on the GPS fix, a candidate is ranked
+    // by its SfM position, and (since #6055) the fix is reported too.
     const findPanoNear = async (latLng, excluded) => {
       const skipped = new Set([...excluded].map((data) => data.panoId));
       const target = turf.point([latLng.lng, latLng.lat]);
@@ -122,7 +122,7 @@ describe('Walking a street whose SfM positions bow off it (Rio Linda street 397)
       let best = null;
       for (const [panoId, { raw, sfm }] of panos) {
         if (skipped.has(panoId) || distM(raw) > 25) continue;
-        const rank = withRawFix ? Math.min(distM(raw), distM(sfm)) : distM(sfm);
+        const rank = distM(sfm);
         if (!best || rank < best.rank) best = { panoId, rank, raw, sfm };
       }
       if (!best) return null;

@@ -330,12 +330,13 @@ export class MapillaryViewer extends PanoViewer {
    */
   #scorePano = (pano, centerPoint, currentSequenceId) => {
     const scoring = util.pano.scoring('mapillary');
-    // Judged by whichever of its two positions is nearer the target, a point on the street. The SfM position can bow
-    // tens of meters off a straight street while the GPS fix stays on it (#6055), and the GPS fix can bounce off tall
-    // buildings while the SfM position holds; the bbox search already filters on the GPS fix.
-    const distToTarget = Math.min(...[pano.computed_geometry, pano.geometry]
-      .filter((geom) => geom && geom.coordinates)
-      .map((geom) => turf.distance(centerPoint, turf.point(geom.coordinates), { units: 'meters' })));
+    // Judged at its SfM position, where a walk on the street stands on it. Not by the nearer of its two positions
+    // (#6055): a GPS fix that lags along the street then wins a pano whose SfM position is tens of meters further on,
+    // and the walk leaves gaps (Juneau streets 206, 208 and 215 lost their imagery that way). An image with no
+    // position at all ranks last instead of failing the search.
+    const geom = pano.computed_geometry?.coordinates ? pano.computed_geometry : pano.geometry;
+    const distToTarget = geom?.coordinates
+      ? turf.distance(centerPoint, turf.point(geom.coordinates), { units: 'meters' }) : Infinity;
 
     // Distance to target (dominant factor). Exponential decay, so at the default 10m scale:
     // 0m → 1.0, 10m → 0.37, 25m → 0.08.
