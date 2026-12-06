@@ -55,7 +55,8 @@ run without a key and the dev app's real key is never billed by a test run.
 
 Note that a `-g`-scoped run still executes the `setup` project first (Playwright runs project dependencies
 regardless of filters), so every run registers a throwaway `ci-smoke-<timestamp>` user in the dev DB. Add
-`--no-deps` to skip it when your filter doesn't include `/dashboard`: `make test-e2e args="-g labelMap --no-deps"`.
+`--no-deps` to skip it when your filter doesn't include `/dashboard` or `chrome-ui-scale.spec.js`, both of which reuse
+that user's saved session: `make test-e2e args="-g labelMap --no-deps"`.
 
 ### Watching it run, and debugging a failure
 
