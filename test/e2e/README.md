@@ -4,9 +4,10 @@ A thin headless-browser suite (issue #4504) that loads each core page and **fail
 error or non-allowlisted `console.error`**. It exists to catch the class of regression that compile, the
 asset build (`npm run build`), and all four linters are blind to: runtime-only JS errors — a stale bundle, a missing global,
 an unbound-method `this` bug, a route-ordering 400 breaking a fetch. It asserts *pages initialize cleanly*
-plus two pieces of layout geometry — `phone-viewport.spec.js` re-loads the responsive pages at a 390×844
-phone viewport and fails on horizontal overflow (#4883), and `stat-bands.spec.js` sweeps the `/about` and
-community stat bands across widths and fails when one stat runs into the next (#5151) — and one accessibility gate:
+plus three pieces of layout geometry — `phone-viewport.spec.js` re-loads the responsive pages at a 390×844
+phone viewport and fails on horizontal overflow (#4883), `stat-bands.spec.js` sweeps the `/about` and
+community stat bands across widths and fails when one stat runs into the next (#5151), and `chrome-ui-scale.spec.js`
+fails when the navbar or test-server banner grows with a tool's `--ui-scale` (#6093) — and one accessibility gate:
 `a11y.spec.js` runs axe-core over each audited page and fails on any untracked WCAG 2.1 AA violation
 (#5060). It also holds interaction specs, which every new or changed interaction on a pano page needs (see
 "Pano pages" below). One spec checks content rather than errors: `api-docs-streets-grade.spec.js` requires the
@@ -268,6 +269,7 @@ things about it shape this suite:
 | `gallery-sidebar.spec.js` | Gallery's filter column fits a short window and scrolls on its own; stacked on a phone, it doesn't (#5967). Tab reaches a filter's "Only" button (#5999) |
 | `tool-header.spec.js` | The tool logo and name atop the four tools' sidebars, and each page's one `<h1>` (#5958) |
 | `phone-viewport.spec.js` | The same pages at a 390×844 phone viewport: no horizontal overflow (#4883) |
+| `chrome-ui-scale.spec.js` | The navbar (menus open, signed out and in, inline and hamburger) and the test-server banner keep their size when `--ui-scale` on `<html>` changes, as Explore and Validate set it (#6093) |
 | `a11y.spec.js` | The accessibility gate: axe-core over every page in `pages.js`, WCAG 2.1 AA (#5060) |
 | `a11y-api-docs-states.spec.js` | The same gate over the api-docs previews' error and empty renders, forced by intercepting their feeds (#5122) |
 | `a11y-allowlist.js` | Per-page allowlist of tracked violations, the shared WCAG tag list, plus the partition/format helpers |

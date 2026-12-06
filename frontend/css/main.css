@@ -1705,7 +1705,7 @@ kbd {
 
 /* "Beta" beside a menu item whose page is new (#6041), in the same banana as the badge on that page's header. Sizes
    are plain px: the --text-*, --space-* and --border-radius-* tokens resolve at :root against --ui-scale, which
-   Explore and Validate set on <html> (up to 3x), and the navbar is fixed chrome that must not scale with the tool. */
+   Explore and Validate set on <html>, and the navbar is fixed chrome that must not scale with the tool. */
 .navbar-badge {
   flex: none;
   padding: 0 8px;
