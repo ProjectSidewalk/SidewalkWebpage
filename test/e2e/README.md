@@ -77,7 +77,7 @@ interactive debugging; `make test-e2e` is the normal run.
    top-level navigation to one behind a `SecuredAction` 303s through `/anonSignUp` (which mints an anonymous
    session) and back. A page under test therefore may load with **or** without a session, which is itself
    part of what the suite covers — an init-time fetch that assumes a session `console.error`s and fails the
-   spec. Registered-user pages (`dashboard.spec.js`) reuse the storageState saved by `auth.setup.js`
+   spec. Registered-user pages (`dashboard.spec.js`, `chrome-ui-scale.spec.js`) reuse the storageState saved by `auth.setup.js`
    (two-step CSRF `POST /signUp`). Admin pages call `signInAsAdmin(context)` first. It signs in as an
    admin that `fixtures/ensure-admin.sh` makes (sign up through the app, then set the role in the database)
    with a random name and password, kept in the git-ignored `.admin-account.json`: a dev database's logins
@@ -270,7 +270,7 @@ things about it shape this suite:
 | `gallery-sidebar.spec.js` | Gallery's filter column fits a short window and scrolls on its own; stacked on a phone, it doesn't (#5967). Tab reaches a filter's "Only" button (#5999) |
 | `tool-header.spec.js` | The tool logo and name atop the four tools' sidebars, and each page's one `<h1>` (#5958) |
 | `phone-viewport.spec.js` | The same pages at a 390×844 phone viewport: no horizontal overflow (#4883) |
-| `chrome-ui-scale.spec.js` | The navbar (menus open, signed out and in, inline and hamburger) and the test-server banner keep their size when `--ui-scale` on `<html>` changes, as Explore and Validate set it (#6093) |
+| `chrome-ui-scale.spec.js` | The navbar (menus closed and open, signed out and in, inline and hamburger) and the test-server banner keep their size when `--ui-scale` on `<html>` changes, as Explore and Validate set it (#6093) |
 | `a11y.spec.js` | The accessibility gate: axe-core over every page in `pages.js`, WCAG 2.1 AA (#5060) |
 | `a11y-api-docs-states.spec.js` | The same gate over the api-docs previews' error and empty renders, forced by intercepting their feeds (#5122) |
 | `a11y-allowlist.js` | Per-page allowlist of tracked violations, the shared WCAG tag list, plus the partition/format helpers |
