@@ -1,0 +1,25 @@
+@import models.label.LabelSource
+@*
+ * The admin-only "Placed by" select (#6105): whose labels a page shows. The options are the LabelSource enum, so the
+ * frontend never re-declares the list. English-only, as admin UI is.
+ *
+ * @param id       The select's id; its label points at it.
+ * @param selected The value the page opened with.
+ * @param disabled Whether it renders disabled, for a host that enables its controls once its data has loaded.
+ *@
+@(id: String, selected: LabelSource, disabled: Boolean = false)
+
+@optionText(s: LabelSource) = @{
+  s match {
+    case LabelSource.All   => "Anyone (AI and people)"
+    case LabelSource.Ai    => "The AI"
+    case LabelSource.Human => "People"
+  }
+}
+
+<label for="@id" class="ps-admin-only__label">Placed by</label>
+<select id="@id" class="ps-select"@if(disabled){ disabled}>
+  @for(s <- LabelSource.values) {
+    <option value="@s.name"@if(s == selected){ selected}>@optionText(s)</option>
+  }
+</select>
