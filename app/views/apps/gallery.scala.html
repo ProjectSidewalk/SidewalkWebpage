@@ -4,16 +4,20 @@
 @import service.CommonPageData
 @import models.label.Tag
 @import models.gallery.GallerySort
+@import models.label.LabelSource
 @import controllers.GalleryController
 @*
  * @param isAdmin Whether to render the "Sort by" control (#2705). Only an admin gets it; the controller passes false
  *                for everyone else, and `sort` is then Random whatever the URL said.
  * @param sort    The order the page opens in, from `?sort=`; the control's selected option and the footer's wording.
+ * @param source  Whose labels the page shows, from `?source=` (#6105). Anyone's link may carry it.
+ * @param includeLowQuality Whether the cards include low-quality contributors' labels (#6105); the controller only
+ *                passes true for an admin who asked.
  *@
 @(commonData: service.CommonPageData, title: String, user: Option[models.user.SidewalkUserWithRole], labelTypes: Seq[String],
   allTags: Seq[Tag], regionIds: Seq[Int], regionNames: Map[Int, String], severities: Seq[String], tags: List[String],
   valOptions: Seq[String], aiValOptions: Seq[String], labelIds: Seq[Int], idsOverCap: Int, isAdmin: Boolean = false,
-  sort: GallerySort = GallerySort.Random
+  sort: GallerySort = GallerySort.Random, source: LabelSource = LabelSource.Default, includeLowQuality: Boolean = false
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: play.api.Configuration)
 @currentCity = @{commonData.allCityInfo.filter(_.cityId == commonData.cityId).head}
 @* The option's message key: `most_severe` -> `gallery.sort.most.severe` for Play, `gallery:sort-most-severe` for i18next. *@
@@ -155,12 +159,17 @@
     "dataStoreUrl": "@routes.GalleryController.post",
     @* The filters with controls of their own are read off the rendered sidebar; these two have no UI yet, so the page
        carries them through for the card query and the URL. A non-empty labelIds puts Gallery in review-list mode:
-       these labels, in this order, filters ignored. defaultValidationOptions is what a reset goes back to. *@
+       these labels, in this order, filters ignored. defaultValidationOptions is what a reset goes back to. source
+       and includeLowQuality (#6105) have a control for admins only, so the page carries them for everyone else's
+       card query; includeLowQuality is already false unless an admin asked. *@
     "initialFilters": {
       "regionIds": @jsonForScript(regionIds),
       "aiValidationOptions": @jsonForScript(aiValOptions),
       "defaultValidationOptions": @jsonForScript(controllers.GalleryController.DefaultValidationOptions),
-      "labelIds": @jsonForScript(labelIds)
+      "labelIds": @jsonForScript(labelIds),
+      "source": @jsonForScript(source.name),
+      "defaultSource": @jsonForScript(LabelSource.Default.name),
+      "includeLowQuality": @includeLowQuality
     },
     @* Region names, keyed by the region id each label carries, for the location line on a card. *@
     "regionNames": @jsonForScript(regionNames),

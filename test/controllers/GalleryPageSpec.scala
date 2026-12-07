@@ -2,6 +2,7 @@ package controllers
 
 import models.gallery.GallerySort
 import models.user.Role
+import models.utils.MyPostgresProfile.api.given
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
@@ -10,7 +11,7 @@ import play.api.libs.json.{JsObject, JsValue, Json}
 import play.api.mvc.Cookie
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import util.{AnonSession, RoleSession, SidewalkSpec, UserAgents}
+import util.{AnonSession, RoleSession, RolledBackDb, SidewalkSpec, UserAgents}
 
 import java.net.URLEncoder
 import java.time.OffsetDateTime
@@ -31,7 +32,12 @@ import java.time.OffsetDateTime
  *
  * Requires a Postgres+PostGIS database (via DATABASE_URL / DATABASE_USER / DATABASE_PASSWORD env, as in dev/CI).
  */
-class GalleryPageSpec extends SidewalkSpec with RoleSession with GuiceOneAppPerSuite with AnonSession {
+class GalleryPageSpec
+    extends SidewalkSpec
+    with RoleSession
+    with GuiceOneAppPerSuite
+    with AnonSession
+    with RolledBackDb {
 
   override def fakeApplication(): Application =
     GuiceApplicationBuilder()
@@ -53,9 +59,9 @@ class GalleryPageSpec extends SidewalkSpec with RoleSession with GuiceOneAppPerS
   // Twirl HTML-escapes ">" in attribute values, so [^>]* can't end the element early.
   private val tagPillElement = """<button\b[^>]*\bdata-tag="([^"]*)"[^>]*>""".r
 
-  /** Fetches /gallery with the given query and returns its HTML. */
-  private def galleryPage(query: String = ""): String = {
-    val resp = route(app, FakeRequest(GET, s"/gallery$query")).get
+  /** Fetches /gallery with the given query, as whoever the cookies say (signed out by default), and returns its HTML. */
+  private def galleryPage(query: String = "", cookies: Seq[Cookie] = Seq.empty): String = {
+    val resp = route(app, FakeRequest(GET, s"/gallery$query").withCookies(cookies*)).get
     status(resp) mustBe OK
     contentAsString(resp)
   }
@@ -245,6 +251,60 @@ class GalleryPageSpec extends SidewalkSpec with RoleSession with GuiceOneAppPerS
 
     "render no sort control in list mode" in {
       galleryPageAsAdmin("?labelIds=8,3") must not include "gallery-sort"
+    }
+  }
+
+  /**
+   * The admin-only block (#6105): Sort-by, the label source select and the low-quality override, in one marked zone.
+   * Only an admin gets the controls, but anyone's link can carry `?source=`, so the page carries it for everyone.
+   */
+  "GET /gallery's admin block" should {
+    // Guard: passes before and after #6105, kept so the block never leaks to a non-admin.
+    "be absent for a signed-out visitor and for a Registered user" in {
+      galleryPage() must not include "ps-admin-only"
+      galleryPage(cookies = sessionAs(Role.Registered)) must not include "ps-admin-only"
+    }
+
+    "carry ?source= into the page data for anyone, and fall back to all for a value it doesn't know" in {
+      galleryPage("?source=ai") must include(""""source": "ai"""")
+      galleryPage("?source=AI") must include(""""source": "ai"""")
+      galleryPage("?source=garbage") must include(""""source": "all"""")
+      galleryPageAsAdmin("?source=human") must include(""""source": "human"""")
+    }
+
+    "honor ?includeLowQuality=true for an admin only" in {
+      galleryPageAsAdmin("?includeLowQuality=true") must include(""""includeLowQuality": true""")
+      galleryPage("?includeLowQuality=true") must include(""""includeLowQuality": false""")
+      galleryPage("?includeLowQuality=true", sessionAs(Role.Registered)) must include(""""includeLowQuality": false""")
+    }
+  }
+
+  "POST /label/labels with a source" should {
+    val allValidations                             = Json.arr("correct", "incorrect", "unsure", "unvalidated")
+    def sourceRequest(source: String, n: Int = 30) =
+      Json.obj("n" -> n, "loaded_labels" -> Json.arr(), "validation_options" -> allValidations, "source" -> source)
+
+    /** The ids among `labelIds` whose labeler does not have the AI role, read straight from the database. */
+    def notAiPlaced(labelIds: Seq[Int]): Seq[Int] =
+      if (labelIds.isEmpty) Seq.empty
+      else
+        run(
+          sql"""SELECT label.label_id
+                FROM label
+                INNER JOIN sidewalk_login.user_role ON label.user_id = user_role.user_id
+                WHERE label.label_id = ANY(${labelIds}) AND user_role.role <> 'AI'""".as[Int]
+        )
+
+    // The seed has no AI-placed labels, so this can only prove the human ones are kept out; GallerySourceFilterSpec
+    // proves the AI's come back. It pins that the body's `source` reaches the query at all.
+    "return only AI-placed labels under source ai" in {
+      assume(labelIdsIn(labelsFor(sourceRequest("all"))).nonEmpty, "connected database serves no gallery labels")
+      notAiPlaced(labelIdsIn(labelsFor(sourceRequest("ai")))) mustBe empty
+    }
+
+    // Guard: an unknown source is the default, as an unknown sort is, never a 400.
+    "answer 200 for a source it doesn't know" in {
+      labelsFor(sourceRequest("garbage")) // labelsFor asserts the 200.
     }
   }
 
