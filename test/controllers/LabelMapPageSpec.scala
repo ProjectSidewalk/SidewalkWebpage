@@ -2,6 +2,9 @@ package controllers
 
 import models.label.LabelSource
 import models.user.Role
+import models.utils.MyPostgresProfile.api.given
+import org.scalatest.concurrent.Eventually
+import org.scalatest.time.{Millis, Seconds, Span}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
@@ -9,7 +12,9 @@ import play.api.libs.json.{JsValue, Json}
 import play.api.mvc.Cookie
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import util.{AnonSession, RoleSession, SidewalkSpec}
+import util.{AnonSession, RoleSession, RolledBackDb, SidewalkSpec}
+
+import java.time.OffsetDateTime
 
 /**
  * Locks the Label Map's admin-only block and its `?source=` contract (#6105).
@@ -20,7 +25,13 @@ import util.{AnonSession, RoleSession, SidewalkSpec}
  *
  * Requires a Postgres+PostGIS database (via DATABASE_URL / DATABASE_USER / DATABASE_PASSWORD env, as in dev/CI).
  */
-class LabelMapPageSpec extends SidewalkSpec with RoleSession with GuiceOneAppPerSuite with AnonSession {
+class LabelMapPageSpec
+    extends SidewalkSpec
+    with RoleSession
+    with GuiceOneAppPerSuite
+    with AnonSession
+    with RolledBackDb
+    with Eventually {
 
   override def fakeApplication(): Application =
     GuiceApplicationBuilder()
@@ -75,6 +86,24 @@ class LabelMapPageSpec extends SidewalkSpec with RoleSession with GuiceOneAppPer
       LabelSource.values.foreach(s => (ai \ "aiPlaced" \ s.name).asOpt[Boolean] mustBe s.aiPlaced)
 
       (labelSource(page("/labelMap?source=garbage")) \ "value").as[String] mustBe LabelSource.Default.name
+    }
+
+    // Non-admins have no control, so the visit is the only record of a shared source link being used.
+    "log a non-default source on the visit, for anyone" in {
+      val cookies = sessionAs(Role.Registered)
+      val userId  = userIdOf(cookies)
+      val before  = OffsetDateTime.now().minusSeconds(1)
+      page("/labelMap?source=ai", cookies)
+      val visit = eventually(timeout(Span(10, Seconds)), interval(Span(200, Millis))) {
+        val rows = run(
+          sql"""SELECT activity FROM webpage_activity
+                WHERE user_id = $userId AND activity LIKE 'Visit_LabelMap%' AND timestamp >= $before
+                ORDER BY webpage_activity_id DESC LIMIT 1""".as[String]
+        )
+        rows must not be empty
+        rows.head
+      }
+      visit mustBe "Visit_LabelMap_Source=ai"
     }
 
     "start the admin's select on the source the link carries" in {

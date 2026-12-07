@@ -2,6 +2,8 @@ package models.label
 
 import models.utils.{NamedEnum, NamedEnumCompanion}
 
+import java.util.Locale
+
 /**
  * Who placed a label: the AI account or a person (#6105). Gallery and the Label Map filter on it.
  *
@@ -36,7 +38,7 @@ object LabelSource extends NamedEnumCompanion[LabelSource] {
    * @param raw The value as given, in any case and with any surrounding space.
    * @return    The named value, or [[Default]] for anything else.
    */
-  def fromParam(raw: String): LabelSource = withNameOption(raw.trim.toLowerCase).getOrElse(Default)
+  def fromParam(raw: String): LabelSource = withNameOption(raw.trim.toLowerCase(Locale.ROOT)).getOrElse(Default)
 
   /** [[fromParam]] for an optional value; absent is [[Default]]. */
   def fromParam(raw: Option[String]): LabelSource = raw.map(fromParam).getOrElse(Default)

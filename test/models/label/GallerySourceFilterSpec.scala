@@ -72,6 +72,15 @@ class GallerySourceFilterSpec extends SidewalkSpec with GuiceOneAppPerSuite with
       LabelSource.fromParam("human") mustBe LabelSource.Human
     }
 
+    // Under a Turkish default locale, "AI".toLowerCase is "aı" (dotless i), which no source is named.
+    "read an upper-case name whatever the JVM's default locale" in {
+      val saved = java.util.Locale.getDefault
+      try {
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"))
+        LabelSource.fromParam("AI") mustBe LabelSource.Ai
+      } finally java.util.Locale.setDefault(saved)
+    }
+
     "fall back to all for an unknown or empty value, never failing" in {
       LabelSource.fromParam("garbage") mustBe LabelSource.All
       LabelSource.fromParam("") mustBe LabelSource.All
