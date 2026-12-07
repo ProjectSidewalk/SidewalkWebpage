@@ -131,6 +131,8 @@ test.describe('as an admin', () => {
     await expect(block.locator('#gallery-sort')).toBeVisible();
     await expect(block.locator('#gallery-source')).toBeVisible();
     await expect(block.getByLabel('Include low-quality users')).toBeVisible();
+    // The first card load disables the controls; the screenshot is of the block as an admin uses it.
+    await expect(block.locator('#gallery-source')).toBeEnabled();
     await block.screenshot({path: `${SHOTS}/gallery.png`});
 
     const next = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/label/labels');
@@ -171,6 +173,8 @@ test.describe('as an admin', () => {
       const bottom = await page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().bottom);
       expect(bottom).toBeLessThanOrEqual(page.viewportSize().height);
       const lastRow = page.locator('.sidebar .filter-sidebar__item').last();
+      // The first card load holds the filters disabled, and focusing a disabled input does nothing.
+      await expect(lastRow.locator('input')).toBeEnabled();
       await lastRow.locator('input').focus();
       await expect(lastRow.locator('.filter-sidebar__item-name')).toBeInViewport({ratio: 1});
       expect(await page.evaluate(() => window.scrollY), 'the page stayed where it was').toBe(0);
@@ -181,6 +185,7 @@ test.describe('as an admin', () => {
     await openMap(page, context, '/labelMap');
     const block = page.locator('.ps-admin-only');
     await expect(block.locator('#not-admin-validated')).toHaveCount(0);
+    await expect(block.locator('#labelmap-source')).toBeEnabled();
     await block.screenshot({path: `${SHOTS}/labelmap.png`});
     await expect(curbRampCount(page)).toHaveText('2');
 
