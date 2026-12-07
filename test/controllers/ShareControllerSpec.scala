@@ -112,6 +112,8 @@ class ShareControllerSpec extends SidewalkSpec with GuiceOneAppPerSuite {
           body must include("label-detail--inline")
           body must include("spotlight-legend")
           body must include("spotlight-explore-cta")
+          // A visitor with no session is told so (#6095): the card skips /userapi/basicStats, which would 401.
+          body must include("data-has-session=\"false\"")
       }
     }
 
