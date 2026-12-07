@@ -6,19 +6,21 @@ import util.SidewalkSpec
 import scala.jdk.CollectionConverters.*
 
 /**
- * Shape checks on the per-city boolean blocks in `cityparams.conf` that `ConfigServiceImpl.cityFlag` reads.
+ * Shape checks on the per-city boolean blocks in `cityparams.conf` where an unlisted city is legal, and the rule that
+ * picks the default for `ai-label-submission-enabled`.
  *
- * These blocks are deliberately *not* exhaustive: `cityFlag` returns false for a missing key or a missing parent, so a
- * city omitted from a block just gets the default. That default-false design has one failure mode with no other
- * tripwire — a misspelled city id silently reads as "not configured" rather than raising, so e.g. a typo'd entry in
- * `ai-label-submission-enabled` would leave a city gated off with no error anywhere. Play never validates these keys,
- * and the flags are consumed one city at a time on a running deployment, so nothing else would catch it.
+ * These blocks are deliberately *not* exhaustive: a city omitted from a block just gets the default (false through
+ * `ConfigServiceImpl.cityFlag`; for `ai-label-submission-enabled`, on for Mapillary cities, #6102). That design has
+ * one failure mode with no other tripwire — a misspelled city id silently reads as "not configured" rather than
+ * raising, so e.g. a typo'd `= false` in `ai-label-submission-enabled` would leave a Mapillary city open with no
+ * error anywhere. Play never validates these keys, and the flags are consumed one city at a time on a running
+ * deployment, so nothing else would catch it.
  *
  * Pure config parsing — no app boot and no database.
  */
 class CityFlagConfigSpec extends SidewalkSpec {
 
-  /** The `city-params` blocks read through `cityFlag`, i.e. the ones where an unlisted city is legal. */
+  /** The per-city boolean `city-params` blocks where an unlisted city is legal and reads as a default. */
   private val optionalFlagBlocks =
     Seq("ai-label-submission-enabled", "private-profiles-by-default", "global-leaderboard-excluded")
 
@@ -31,7 +33,7 @@ class CityFlagConfigSpec extends SidewalkSpec {
   private lazy val config: Config       = ConfigFactory.load()
   private lazy val cityIds: Set[String] = config.getStringList("city-params.city-ids").asScala.toSet
 
-  "the per-city flag blocks read through cityFlag" should {
+  "the optional per-city flag blocks" should {
     "key every entry on a configured city id, so a typo can't silently read as the default" in {
       cityIds must not be empty
       optionalFlagBlocks.foreach { block =>
@@ -44,7 +46,7 @@ class CityFlagConfigSpec extends SidewalkSpec {
       }
     }
 
-    "hold boolean values, since cityFlag reads them as Boolean and would throw on anything else" in {
+    "hold boolean values, since they are read as Boolean and anything else would throw" in {
       optionalFlagBlocks.foreach { block =>
         val path = s"city-params.$block"
         if (config.hasPath(path)) {
@@ -86,6 +88,32 @@ class CityFlagConfigSpec extends SidewalkSpec {
     // preserving as long as Vancouver stays listed — dropping the entry would silently close the pilot's gate.
     "keep the vancouver-wa pilot enabled, the city the flag replaced a hard-coded check for (#4760)" in {
       config.getBoolean("city-params.ai-label-submission-enabled.vancouver-wa") mustBe true
+    }
+
+    // A two-city fixture rather than cityparams.conf, so the rule is pinned whatever entries the real file holds.
+    val fixture = ConfigFactory.parseString(
+      """city-params {
+        |  pano-viewer-type { map-city = "mapillary", gsv-city = "gsv" }
+        |  ai-label-submission-enabled { }
+        |}""".stripMargin
+    )
+
+    "accept submissions for an unlisted Mapillary city (#6102)" in {
+      ConfigService.aiLabelSubmissionEnabled(fixture, "map-city") mustBe true
+    }
+
+    "refuse submissions for an unlisted city on any other imagery" in {
+      ConfigService.aiLabelSubmissionEnabled(fixture, "gsv-city") mustBe false
+    }
+
+    "let an explicit entry decide, so a Mapillary city can be kept closed and a GSV city opened" in {
+      val listed = ConfigFactory
+        .parseString(
+          "city-params.ai-label-submission-enabled { map-city = false, gsv-city = true }"
+        )
+        .withFallback(fixture)
+      ConfigService.aiLabelSubmissionEnabled(listed, "map-city") mustBe false
+      ConfigService.aiLabelSubmissionEnabled(listed, "gsv-city") mustBe true
     }
   }
 }

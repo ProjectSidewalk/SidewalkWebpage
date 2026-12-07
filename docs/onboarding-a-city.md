@@ -143,8 +143,9 @@ its default either way.
    Friday of next week) and URLs, then registers the city in every per-city map of `conf/cityparams.conf` (GA ids
    empty — the layout skips the tag for an empty id), adds `city.name.<id>` (and a new state's or country's name) to
    `conf/messages/messages`, the state abbreviation to `messages.en`, the City IDs row to `docs/dev-environment.md`,
-   and prints the translation keys you still owe. The false-by-default flags (`private-profiles-by-default`,
-   `global-leaderboard-excluded`, `ai-label-submission-enabled`) are left unset. A city in a new country also needs
+   and prints the translation keys you still owe. The optional flags (`private-profiles-by-default`,
+   `global-leaderboard-excluded`, `ai-label-submission-enabled`) are left unset. All three read as false then, except
+   that a Mapillary city accepts AI label submissions (#6102). A city in a new country also needs
    a decision on `news-email-opt-out-countries` in `conf/application.conf` (#5864): list the country only if its
    email law lets a newsletter go out without prior consent, since that is what pre-checks the sign-up form's
    project-news box. The city's `landing-page-url` entries are also the address its emailed links carry (password

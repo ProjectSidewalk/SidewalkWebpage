@@ -667,6 +667,23 @@ case class CurrentCityFunnels(computedAt: Option[OffsetDateTime], byType: Map[St
  */
 object ConfigService {
 
+  /**
+   * Whether a city accepts AI-generated label submissions on /ai/submitLabelsOnPano (#4760). A city's entry in
+   * `ai-label-submission-enabled` decides when it has one. Otherwise a Mapillary city accepts them and every other
+   * city refuses (#6102): Mapillary cities are where the sidewalk-auto-labeler is deployed, so the default spares a
+   * config change per city, and `<city> = false` still keeps one closed.
+   *
+   * @param config The application config, whose `city-params` blocks are read.
+   * @param cityId The city whose gate to read.
+   * @return       True when the city accepts AI label submissions.
+   */
+  def aiLabelSubmissionEnabled(config: com.typesafe.config.Config, cityId: String): Boolean = {
+    val entryPath  = s"city-params.ai-label-submission-enabled.$cityId"
+    val sourcePath = s"city-params.pano-viewer-type.$cityId"
+    if (config.hasPath(entryPath)) config.getBoolean(entryPath)
+    else config.hasPath(sourcePath) && config.getString(sourcePath) == PanoSource.Mapillary.name
+  }
+
   /** Longest official-contact name the admin page accepts; it renders mid-sentence on the landing page (#5462). */
   val OfficialContactMaxNameLength: Int = 100
 
@@ -2418,7 +2435,7 @@ class ConfigServiceImpl @Inject() (
 
   def getAiTagSuggestionsEnabled: Boolean = config.get[Boolean](s"city-params.ai-tag-suggestions-enabled.$getCityId")
 
-  def getAiLabelSubmissionEnabled: Boolean = cityFlag("ai-label-submission-enabled", getCityId)
+  def getAiLabelSubmissionEnabled: Boolean = ConfigService.aiLabelSubmissionEnabled(config.underlying, getCityId)
 
   def getPrivateProfilesByDefault: Boolean = cityFlag("private-profiles-by-default", getCityId)
 

@@ -96,7 +96,8 @@ they're optional with `labels: []`. A label whose nearest street has no live reg
 request), and it rolls back the whole submission.
 
 **City gate:** `submitAiLabel` only accepts cities whose `ai-label-submission-enabled` flag in `cityparams.conf` is
-`true` (default **false**), so onboarding a city to AI labeling (e.g. Bend) means setting it. Submission also needs a
+`true`. A city with no entry defaults to **true if its imagery is Mapillary** and **false otherwise** (#6102), so
+onboarding a GSV city to AI labeling (e.g. Bend) means setting it, and `<city> = false` keeps a Mapillary city closed. Submission also needs a
 valid `INTERNAL_API_KEY` on that instance, and every submission is refused when the key is unset.
 
 **Model** ([`RampNet`](https://github.com/ProjectSidewalk/RampNet), ICCV'25 workshop paper): ConvNeXtV2-Base with a

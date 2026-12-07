@@ -183,7 +183,8 @@ Watch the fill's closing summary (streets, km, sub-20 m share, per-region km, ce
   `args="--dump-only"` and hand over that dump. Tell the maintainer the pick and the cities it shares the slot
   with. Goiânia (UTC−3, #5959) took −5, shared with two small New Jersey towns.
 - **Optional flags** left unset on purpose: `private-profiles-by-default`, `global-leaderboard-excluded`,
-  `ai-label-submission-enabled` (all false by default).
+  `ai-label-submission-enabled` (all false by default, except that a Mapillary city accepts AI label submissions,
+  #6102).
 - **A new country** also needs a call on `news-email-opt-out-countries` in `conf/application.conf` (#5864): the
   sign-up form's project-news box starts checked only in countries listed there, whose email law is opt-out (CAN-SPAM
   style). Leave a country off unless its law clearly allows newsletters without prior consent; the EU, UK, Switzerland,

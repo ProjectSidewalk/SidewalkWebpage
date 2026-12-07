@@ -155,8 +155,8 @@ PROVIDERS = {
     'infra3d': ('--infra3d', ('INFRA3D_CLIENT_ID', 'INFRA3D_CLIENT_SECRET')),
 }
 
-# Per-city maps a new city is deliberately *not* added to: each is a false-by-default flag (ConfigService.cityFlag)
-# that a maintainer opts a city into; a missing entry is the default.
+# Per-city maps a new city is deliberately *not* added to: a missing entry is the default, false for each, except that
+# a Mapillary city accepts AI label submissions (ConfigService.aiLabelSubmissionEnabled, #6102).
 OPTIONAL_FLAG_MAPS = ('private-profiles-by-default', 'global-leaderboard-excluded', 'ai-label-submission-enabled')
 
 # The message files besides the base `messages` that carry place names. Each carries a line for every place name —
@@ -1446,7 +1446,7 @@ def main(argv=None):
         (['low-traffic'], 'false'),
     ], args.dry_run)
     if registered:
-        print(f'  Left unset (false by default; opt in by hand if wanted): {", ".join(OPTIONAL_FLAG_MAPS)}.')
+        print(f'  Left unset (false by default, but on for AI labels in a Mapillary city; set by hand if wanted): {", ".join(OPTIONAL_FLAG_MAPS)}.')
     added = set()
     if add_message_line('messages', f'city.name.{city_id}', display_name, args.dry_run):
         added.add(f'city.name.{city_id}')
