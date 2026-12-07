@@ -4,10 +4,11 @@ A thin headless-browser suite (issue #4504) that loads each core page and **fail
 error or non-allowlisted `console.error`**. It exists to catch the class of regression that compile, the
 asset build (`npm run build`), and all four linters are blind to: runtime-only JS errors — a stale bundle, a missing global,
 an unbound-method `this` bug, a route-ordering 400 breaking a fetch. It asserts *pages initialize cleanly*
-plus three pieces of layout geometry — `phone-viewport.spec.js` re-loads the responsive pages at a 390×844
+plus four pieces of layout geometry — `phone-viewport.spec.js` re-loads the responsive pages at a 390×844
 phone viewport and fails on horizontal overflow (#4883), `stat-bands.spec.js` sweeps the `/about` and
-community stat bands across widths and fails when one stat runs into the next (#5151), and `label-page.spec.js` checks
-that `/label/:id` stacks its map and legend under the card on a phone (#6095) — and one accessibility gate:
+community stat bands across widths and fails when one stat runs into the next (#5151), `label-page.spec.js` checks
+that `/label/:id` stacks its map and legend under the card on a phone (#6095), and `chrome-ui-scale.spec.js` fails
+when the navbar or test-server banner grows with a tool's `--ui-scale` (#6093) — and one accessibility gate:
 `a11y.spec.js` runs axe-core over each audited page and fails on any untracked WCAG 2.1 AA violation
 (#5060). It also holds interaction specs, which every new or changed interaction on a pano page needs (see
 "Pano pages" below). One spec checks content rather than errors: `api-docs-streets-grade.spec.js` requires the
@@ -55,7 +56,8 @@ run without a key and the dev app's real key is never billed by a test run.
 
 Note that a `-g`-scoped run still executes the `setup` project first (Playwright runs project dependencies
 regardless of filters), so every run registers a throwaway `ci-smoke-<timestamp>` user in the dev DB. Add
-`--no-deps` to skip it when your filter doesn't include `/dashboard`: `make test-e2e args="-g labelMap --no-deps"`.
+`--no-deps` to skip it when your filter doesn't include `/dashboard` or `chrome-ui-scale.spec.js`, both of which reuse
+that user's saved session: `make test-e2e args="-g labelMap --no-deps"`.
 
 ### Watching it run, and debugging a failure
 
@@ -76,7 +78,7 @@ interactive debugging; `make test-e2e` is the normal run.
    top-level navigation to one behind a `SecuredAction` 303s through `/anonSignUp` (which mints an anonymous
    session) and back. A page under test therefore may load with **or** without a session, which is itself
    part of what the suite covers — an init-time fetch that assumes a session `console.error`s and fails the
-   spec. Registered-user pages (`dashboard.spec.js`) reuse the storageState saved by `auth.setup.js`
+   spec. Registered-user pages (`dashboard.spec.js`, `chrome-ui-scale.spec.js`) reuse the storageState saved by `auth.setup.js`
    (two-step CSRF `POST /signUp`). Admin pages call `signInAsAdmin(context)` first. It signs in as an
    admin that `fixtures/ensure-admin.sh` makes (sign up through the app, then set the role in the database)
    with a random name and password, kept in the git-ignored `.admin-account.json`: a dev database's logins
@@ -269,6 +271,7 @@ things about it shape this suite:
 | `gallery-sidebar.spec.js` | Gallery's filter column fits a short window and scrolls on its own; stacked on a phone, it doesn't (#5967). Tab reaches a filter's "Only" button (#5999) |
 | `tool-header.spec.js` | The tool logo and name atop the four tools' sidebars, and each page's one `<h1>` (#5958) |
 | `phone-viewport.spec.js` | The same pages at a 390×844 phone viewport: no horizontal overflow (#4883) |
+| `chrome-ui-scale.spec.js` | The navbar (menus closed and open, signed out and in, inline and hamburger) and the test-server banner keep their size when `--ui-scale` on `<html>` changes, as Explore and Validate set it (#6093) |
 | `a11y.spec.js` | The accessibility gate: axe-core over every page in `pages.js`, WCAG 2.1 AA (#5060) |
 | `a11y-api-docs-states.spec.js` | The same gate over the api-docs previews' error and empty renders, forced by intercepting their feeds (#5122) |
 | `a11y-allowlist.js` | Per-page allowlist of tracked violations, the shared WCAG tag list, plus the partition/format helpers |
