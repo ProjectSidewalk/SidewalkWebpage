@@ -791,6 +791,16 @@ loaded by the corresponding Twirl view:
   level or no rated type); `cardOrder.sortMootReason` names those, and the page keeps the choice but says under the
   select and in the footer that it is showing newest first, rather than greying the option out, which would have to
   snap the sort to Random and rewrite the URL under the admin.
+  Sort-by shares the sidebar's marked admin block (`.ps-admin-only`, #6105) with two more admin controls. **"Placed
+  by"** (`?source=all|ai|human`, the `LabelSource` enum in `app/models/label/`) narrows the cards to the AI account's
+  labels or to people's, by the labeler's role alone, so an AI label a person retyped still counts as the AI's even
+  though it loses its AI badge. Anyone's link may carry `source` and is honoured, since it only narrows; only admins
+  get the control. **"Include low-quality users"** (`?includeLowQuality=true`) waives the contributor-quality gate
+  (`highQuality || correct`), and is honoured for admins only (`GalleryController.honorIncludeLowQuality`), on both
+  the page and the card query, since it widens the public Gallery. Both are sent in the `/label/labels` body only when
+  non-default, written to the URL only then and never in list mode, left alone by "Clear filters", and a change of
+  either empties the card cache and starts over, as a sort change does. Non-default values are logged on the visit
+  (`_Source=`, `_LowQuality=true`).
 - **`admin-dashboard/`** — the admin dashboard (#4272): one `<PageName>Page.js` per route, started by that page's entry
   in `pages/admin/`. `AdminShell.js` loads on every one of those
   pages (and the user dashboard's) and holds the shared shell behaviors — the "On this page" list and its
@@ -863,7 +873,15 @@ loaded by the corresponding Twirl view:
   through the same `hover` feature-state the maps' own pointer handlers use, and the map never moves. The completion
   floor below which a neighborhood is not ranked is the backend's `min_region_completion`, the same number the
   AccessScore tool hatches by.
-- **`ps-map/`** — shared map component used across pages, on Mapbox GL.
+- **`ps-map/`** — shared map component used across pages, on Mapbox GL. On the public Label Map and the admin Map tab,
+  admins get a marked `.ps-admin-only` block in the filter sidebar (#6105): "Placed by", "Include low-quality users",
+  and, on the admin tab only, "Not validated by an admin" (only that tab's feed says whether an admin validated a
+  label). Unlike Gallery, the map filters by source in the browser, on the feed's `ai_generated` (the labeler's role):
+  the sidebar's `data-label-source` carries the current `LabelSource`, the default, and each value's `aiPlaced`, so
+  the frontend declares no source names. `?source=` is read by the server for anyone, logged on `Visit_LabelMap`, and
+  written back by `MapSidebarUrlSync` only when it isn't the default; the low-quality toggle never goes in the URL.
+  Downloads can't be narrowed by source, so a non-default source shows the download panel's partial-filter caveat,
+  and the low-quality toggle drops `highQualityUserOnly` from the file.
 - **The Explore minimap is the one map that isn't `ps-map/`** (#5429): MapLibre GL over OpenStreetMap vector tiles that
   we serve ourselves (#5716), so a city on Mapillary or Panoramax imagery loads no Google JavaScript on Explore at all,
   and the minimap talks to no third party. Three rules keep it that way. *The library is named in exactly one file*,
