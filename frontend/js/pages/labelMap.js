@@ -172,9 +172,10 @@ window.appManager.ready(async () => {
     // Restore shared-link filters from the URL and keep the URL updated as filters and viewport change.
     new MapSidebarUrlSync(sidebarFilter, self.map);
     // "Download" control (#4095). Downloads follow the current view (GIS "export what you see", #5002): the
-    // same bbox narrows the file that the view narrows the on-screen count by, so the two agree. Page-level
-    // params the download can't carry (regions, routes, AI validation) leave the file wider than the count,
-    // caveat included — bbox supersedes regionId at the endpoint, so a region link can't narrow the file.
+    // same bbox narrows the file that the view narrows the on-screen count by, so the two agree. Filters the
+    // download can't carry (regions, routes, AI validation, and a label source other than the default, #6105)
+    // leave the file wider than the count, caveat included — bbox supersedes regionId at the endpoint, so a region
+    // link can't narrow the file. The source can change after load, so the caveat is asked on each open.
     self.map.addControl(new MapDownloadControl({
       getFilterState: () => sidebarFilter.getState(),
       getVisibleLabelCount: () => sidebarFilter.getVisibleLabelCount(),
@@ -182,8 +183,8 @@ window.appManager.ready(async () => {
         const b = self.map.getBounds();
         return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map((v) => v.toFixed(5)).join(',');
       },
-      showsPartialFilterCaveat: Boolean(regionsParam) || Boolean(routesParam)
-        || Boolean(aiValidationOptionsParam),
+      showsPartialFilterCaveat: () => Boolean(regionsParam) || Boolean(routesParam)
+        || Boolean(aiValidationOptionsParam) || sidebarFilter.getSource() !== sidebarFilter.getDefaultSource(),
     }), 'top-right');
     // Popup arrows step through spatially nearby labels using the already-loaded map data, skipping any the
     // sidebar filters hide (#5124). Built after MapSidebarUrlSync above has restored the URL's filters: that

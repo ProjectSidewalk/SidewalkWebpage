@@ -33,8 +33,16 @@ const TAGS_BY_TYPE = {
   Obstacle: ['shared', COMMA_TAG],
 };
 
-/** Builds the sidebar markup the classes bind to, mirroring the Twirl partial's hooks and default state. */
-function buildFixture() {
+/** The label source the sidebar carries (#6105), as filterSidebar.scala.html renders it from the backend enum. */
+const SOURCE_CONFIG = { value: 'all', default: 'all', aiPlaced: { all: null, ai: true, human: false } };
+
+/**
+ * Builds the sidebar markup the classes bind to, mirroring the Twirl partial's hooks and default state.
+ * @param {object} [options]
+ * @param {?object} [options.source] - The sidebar's `data-label-source` config, or null to render none.
+ * @param {boolean} [options.admin=false] - Render the admin block's source select and low-quality checkbox.
+ */
+function buildFixture({ source = null, admin = false } = {}) {
   const severityCells = [0, 1, 2, 3].map((severity) => `
         <div class="filter-sidebar__severity-cell">
           <button type="button" class="severity-button" data-severity="${severity}" aria-pressed="true">
@@ -81,8 +89,14 @@ function buildFixture() {
         </li>`).join('');
 
   document.body.innerHTML = `
-      <div id="filter-sidebar">
+      <div id="filter-sidebar" ${source ? `data-label-source='${JSON.stringify(source)}'` : ''}>
         <button type="button" id="filter-sidebar-close">close</button>
+        ${admin ? `<section class="ps-admin-only">
+          <select id="labelmap-source" disabled>
+            <option value="all">Anyone</option><option value="ai">The AI</option><option value="human">People</option>
+          </select>
+          <input type="checkbox" id="include-low-quality" data-filter-type="admin-quality" disabled>
+        </section>` : ''}
         <section class="filter-sidebar__section">
           <button type="button" class="filter-sidebar__deselect-all" data-section="severity">Deselect all</button>
           <div class="filter-sidebar__severity-toggles">${severityCells}</div>
@@ -142,10 +156,12 @@ describe('MapSidebarUrlSync', () => {
    * Builds the sidebar + URL sync over the fixture with a stub map; the URL should be set before calling.
    * @param {object} [options]
    * @param {boolean} [options.severityOnly=false] - Drop every section but severity, as a host page may.
+   * @param {?object} [options.source] - The sidebar's label source config (#6105), or null for none.
+   * @param {boolean} [options.admin=false] - Render the admin block.
    * @returns {MapSidebarUrlSync} The sync under test.
    */
-  function build({ severityOnly = false } = {}) {
-    buildFixture();
+  function build({ severityOnly = false, source = null, admin = false } = {}) {
+    buildFixture({ source, admin });
     if (severityOnly) {
       document.querySelectorAll('.filter-sidebar__section').forEach((section) => {
         if (!section.querySelector('.severity-button')) section.remove();
@@ -480,6 +496,55 @@ describe('MapSidebarUrlSync', () => {
       mapHandlers.moveend({ originalEvent: {} });
       vi.advanceTimersByTime(300);
       expect(search()).toBe('?lat=47.61235&lng=-122.33457&zoom=11.26');
+    });
+  });
+
+  // The label source (#6105): written when it isn't the default, deleted otherwise, and never the admin's
+  // low-quality toggle, which isn't shareable.
+  describe('the label source', () => {
+    /** Picks a source the way an admin would, so the change event fires. */
+    function chooseSource(value) {
+      const select = /** @type {HTMLSelectElement} */ (checkbox('labelmap-source'));
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    }
+
+    it('writes a non-default source, and deletes it again for the default', () => {
+      build({ source: SOURCE_CONFIG, admin: true });
+      chooseSource('ai');
+      vi.advanceTimersByTime(300);
+      expect(search()).toContain('source=ai');
+
+      chooseSource('all');
+      vi.advanceTimersByTime(300);
+      expect(search()).not.toContain('source=');
+    });
+
+    it('keeps the source a page opened on through another filter\'s write, with no control at all', () => {
+      window.history.replaceState({}, '', '/labelMap?source=human');
+      build({ source: { ...SOURCE_CONFIG, value: 'human' } });
+      sevBtn(0).click();
+      vi.advanceTimersByTime(300);
+      expect(search()).toContain('source=human');
+    });
+
+    it('drops a value the server did not recognize on the next write', () => {
+      // The server parsed ?source=garbage to the default, so that is what the sidebar carries.
+      window.history.replaceState({}, '', '/labelMap?source=garbage&regions=1');
+      build({ source: SOURCE_CONFIG });
+      sevBtn(0).click();
+      vi.advanceTimersByTime(300);
+      expect(search()).not.toContain('source=');
+      expect(search()).toContain('regions=1');
+    });
+
+    // Guard: the toggle was never written before #6105 either; this keeps it that way now there is one.
+    it('never writes the low-quality toggle', () => {
+      build({ source: SOURCE_CONFIG, admin: true });
+      checkbox('include-low-quality').click();
+      vi.advanceTimersByTime(300);
+      expect(search()).not.toContain('Quality');
+      expect(search()).not.toContain('include-low-quality');
     });
   });
 
