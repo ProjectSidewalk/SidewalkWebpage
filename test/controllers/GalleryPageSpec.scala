@@ -1,6 +1,7 @@
 package controllers
 
 import models.gallery.GallerySort
+import models.label.LabelSource
 import models.user.Role
 import models.utils.MyPostgresProfile.api.given
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
@@ -259,6 +260,21 @@ class GalleryPageSpec
    * Only an admin gets the controls, but anyone's link can carry `?source=`, so the page carries it for everyone.
    */
   "GET /gallery's admin block" should {
+    // The block from its opening tag to its closing one, so a control elsewhere on the page can't satisfy the test.
+    def adminBlock(page: String): String = {
+      val start = page.indexOf("""class="ps-admin-only"""")
+      assert(start >= 0, "the page has no .ps-admin-only block")
+      page.substring(start, page.indexOf("</section>", start))
+    }
+
+    "hold the sort, the source select with every LabelSource, and the low-quality checkbox for an admin" in {
+      val block = adminBlock(galleryPageAsAdmin())
+      block must include("""id="gallery-sort"""")
+      block must include("""id="gallery-source"""")
+      LabelSource.values.foreach(s => block must include(s"""<option value="${s.name}""""))
+      block must include("""<input type="checkbox" id="gallery-include-low-quality"""")
+    }
+
     // Guard: passes before and after #6105, kept so the block never leaks to a non-admin.
     "be absent for a signed-out visitor and for a Registered user" in {
       galleryPage() must not include "ps-admin-only"

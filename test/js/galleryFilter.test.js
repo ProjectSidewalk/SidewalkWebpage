@@ -114,7 +114,7 @@ describe('GalleryFilter', () => {
   /** @type {import('vitest').Mock} What the filter tells to refetch the cards. */
   let onUpdate;
   /** @type {import('vitest').Mock} What the filter tells to start over in a new order. */
-  let onSortChange;
+  let onRestart;
 
   /** @returns {string} The path + query the page has pushed to the address bar. */
   const currentUrl = () => window.location.pathname + window.location.search;
@@ -140,7 +140,7 @@ describe('GalleryFilter', () => {
       regionIds: [], aiValidationOptions: [], defaultValidationOptions: DEFAULT_VALIDATIONS, ...initialFilters,
     }, tracker);
     built.onUpdate(onUpdate);
-    built.onSortChange(onSortChange);
+    built.onRestart(onRestart);
     return built;
   }
 
@@ -153,7 +153,7 @@ describe('GalleryFilter', () => {
     window.history.replaceState({}, '', '/gallery');
     tracker = fakeTracker();
     onUpdate = vi.fn();
-    onSortChange = vi.fn();
+    onRestart = vi.fn();
     filter = build();
   });
 
@@ -434,7 +434,7 @@ describe('GalleryFilter', () => {
         regionIds: [], aiValidationOptions: [], defaultValidationOptions: DEFAULT_VALIDATIONS,
       }, tracker);
       built.onUpdate(onUpdate);
-      built.onSortChange(onSortChange);
+      built.onRestart(onRestart);
       return built;
     }
 
@@ -459,7 +459,7 @@ describe('GalleryFilter', () => {
       expect(filter.getSort()).toBe('most_severe');
       expect(currentUrl()).toBe('/gallery?sort=most_severe');
       expect(tracker.push).toHaveBeenCalledWith('SortApply', null, { Sort: 'most_severe' });
-      expect(onSortChange).toHaveBeenCalled();
+      expect(onRestart).toHaveBeenCalled();
       expect(onUpdate).not.toHaveBeenCalled();
     });
 
@@ -564,7 +564,7 @@ describe('GalleryFilter', () => {
     it('hands focus back to the select after the load it started', () => {
       sortSelect().focus();
       expect(document.activeElement).toBe(sortSelect());
-      onSortChange.mockImplementation(() => filter.disable());
+      onRestart.mockImplementation(() => filter.disable());
 
       choose('newest');
       // A browser drops focus to the body the moment the focused element is disabled; jsdom leaves it (and
@@ -581,7 +581,7 @@ describe('GalleryFilter', () => {
 
     it('does not take focus back from somewhere the admin moved it during the load', () => {
       sortSelect().focus();
-      onSortChange.mockImplementation(() => filter.disable());
+      onRestart.mockImplementation(() => filter.disable());
       choose('newest');
       const elsewhere = document.querySelector('.filter-sidebar__deselect-all');
       elsewhere.focus();
@@ -595,6 +595,135 @@ describe('GalleryFilter', () => {
       filter.disable();
       filter.enable();
       expect(document.activeElement).not.toBe(sortSelect());
+    });
+  });
+
+  // The admin block's "Placed by" and "Include low-quality users" (#6105). Like the sort, neither is a filter: each
+  // rides in the URL when it isn't the default, starts the cards over, and is left alone by the reset.
+  describe('the source select and the low-quality checkbox', () => {
+    /** @returns {HTMLSelectElement} The source select. */
+    const sourceSelect = () => document.getElementById('gallery-source');
+    /** @returns {HTMLInputElement} The low-quality checkbox. */
+    const lowQualityBox = () => document.getElementById('gallery-include-low-quality');
+    const SOURCE_DEFAULTS = { source: 'all', defaultSource: 'all', includeLowQuality: false };
+
+    /**
+     * Builds the filter over the fixture plus the admin block's source select and checkbox, as the page renders them.
+     * @param {object} [initialFilters] - Overrides for the filters the server parsed out of the URL.
+     * @returns {GalleryFilter} The filter under test.
+     */
+    function buildAsAdmin(initialFilters = {}) {
+      buildFixture();
+      document.body.insertAdjacentHTML('afterbegin', `
+              <select id="gallery-source" class="ps-select">
+                <option value="all" selected>Anyone</option>
+                <option value="ai">The AI</option>
+                <option value="human">People</option>
+              </select>
+              <input type="checkbox" id="gallery-include-low-quality">`);
+      const built = new GalleryFilter(document.getElementById('card-filter'), clearBtn(), null, {
+        regionIds: [], aiValidationOptions: [], defaultValidationOptions: DEFAULT_VALIDATIONS, ...SOURCE_DEFAULTS,
+        ...initialFilters,
+      }, tracker, { sourceSelect: sourceSelect(), lowQualityBox: lowQualityBox() });
+      built.onUpdate(onUpdate);
+      built.onRestart(onRestart);
+      return built;
+    }
+
+    /** Picks a source the way a user would, so the change event fires. */
+    function chooseSource(value) {
+      sourceSelect().value = value;
+      sourceSelect().dispatchEvent(new Event('change'));
+    }
+
+    beforeEach(() => {
+      filter = buildAsAdmin();
+    });
+
+    it('puts a chosen source in the URL, logs it, and starts the cards over', () => {
+      chooseSource('ai');
+
+      expect(filter.getSource()).toBe('ai');
+      expect(currentUrl()).toBe('/gallery?source=ai');
+      expect(tracker.push).toHaveBeenCalledWith('SourceApply', null, { Source: 'ai' });
+      expect(onRestart).toHaveBeenCalled();
+      expect(onUpdate).not.toHaveBeenCalled();
+
+      chooseSource('all');
+      expect(currentUrl()).toBe('/gallery');
+    });
+
+    it('puts the low-quality override in the URL while it is on, logs both ways, and starts the cards over', () => {
+      lowQualityBox().click();
+      expect(filter.getIncludeLowQuality()).toBe(true);
+      expect(currentUrl()).toBe('/gallery?includeLowQuality=true');
+      expect(tracker.push).toHaveBeenCalledWith('IncludeLowQualityApply');
+      expect(onRestart).toHaveBeenCalledTimes(1);
+
+      lowQualityBox().click();
+      expect(currentUrl()).toBe('/gallery');
+      expect(tracker.push).toHaveBeenCalledWith('IncludeLowQualityUnapply');
+      expect(onRestart).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a ?source= from the URL with no widget at all, as for everyone but an admin', () => {
+      window.history.replaceState({}, '', '/gallery?source=ai&includeLowQuality=true');
+      // What the server hands a non-admin for that link: the source kept, the override refused.
+      filter = build({ ...SOURCE_DEFAULTS, source: 'ai' });
+
+      expect(filter.getSource()).toBe('ai');
+      expect(filter.getIncludeLowQuality()).toBe(false);
+      expect(currentUrl()).toBe('/gallery?source=ai');
+    });
+
+    it('leaves the reset hidden for them, and is not reset by it', () => {
+      chooseSource('human');
+      lowQualityBox().click();
+      expect(clearBtn().hidden).toBe(true);
+
+      typeBox('Obstacle').click();
+      clearBtn().click();
+
+      expect(sourceSelect().value).toBe('human');
+      expect(lowQualityBox().checked).toBe(true);
+      expect(currentUrl()).toBe('/gallery?source=human&includeLowQuality=true');
+    });
+
+    it('is blocked and restored with the filters while cards load', () => {
+      filter.disable();
+      expect(sourceSelect().disabled).toBe(true);
+      expect(lowQualityBox().disabled).toBe(true);
+      filter.enable();
+      expect(sourceSelect().disabled).toBe(false);
+      expect(lowQualityBox().disabled).toBe(false);
+    });
+
+    // As for the sort: disabling the focused control drops focus to the body, which jsdom has to be told by hand.
+    it.each([
+      ['the source select', () => sourceSelect(), () => chooseSource('ai')],
+      ['the low-quality checkbox', () => lowQualityBox(), () => lowQualityBox().click()],
+    ])('hands focus back to %s after the load it started', (_name, control, act) => {
+      control().focus();
+      onRestart.mockImplementation(() => filter.disable());
+      act();
+      document.body.tabIndex = -1;
+      document.body.focus();
+
+      filter.enable();
+      expect(document.activeElement).toBe(control());
+      document.body.removeAttribute('tabindex');
+    });
+
+    // Guard: the server ignores both in list mode, so the address bar must not claim them.
+    it('writes neither in review-list mode', () => {
+      window.history.replaceState({}, '', '/gallery?labelIds=5,6&source=ai&includeLowQuality=true');
+      buildFixture();
+      new GalleryFilter(null, null, null, {
+        regionIds: [], aiValidationOptions: [], defaultValidationOptions: DEFAULT_VALIDATIONS, labelIds: [5, 6],
+        ...SOURCE_DEFAULTS, source: 'ai', includeLowQuality: true,
+      }, tracker);
+
+      expect(currentUrl()).toBe('/gallery?labelIds=5,6');
     });
   });
 });

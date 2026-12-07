@@ -39,21 +39,35 @@
     @if(labelIds.isEmpty) {
       <div class="sidebar">
         @common.toolHeader("gallery")
-        @* Admin-only "Sort by" (#2705). Above "Filter By" and outside the filter disclosure on purpose: an order is
-           not a filter, so the reset below leaves it alone and a phone reaches it without opening the filters. The
-           options are the GallerySort enum, so the JS never re-declares the list. *@
+        @* Admin-only controls (#2705, #6105), in the one marked block every admin-only control goes in. Above
+           "Filter By" and outside the filter disclosure on purpose: neither an order nor whose labels to show is a
+           filter, so the reset below leaves them alone and a phone reaches them without opening the filters. The
+           sort's and the source's options are the GallerySort and LabelSource enums, so the JS never re-declares
+           them. Sort-by keeps its translations; the rest is English-only, as admin UI is. *@
         @if(isAdmin) {
-          <div class="gallery-sidebar-block gallery-sort">
-            <label for="gallery-sort" class="gallery-sidebar-title" data-i18n="gallery:sort-by">@Messages("gallery.sort.by")</label>
-            <select id="gallery-sort" class="ps-select" aria-describedby="gallery-sort-note">
-              @for(s <- GallerySort.values) {
-                <option value="@s.name" @if(s==sort){selected} data-i18n="@sortI18nKey(s)">@Messages(sortMsgKey(s))</option>
-              }
-            </select>
-            @* Filled by GalleryFilter when the filters leave the sort nothing to rank (every label unvalidated under
-               "Most disputed", say): the choice stays, the page says what it is really showing. Always in the
-               document, empty rather than hidden, so the live region is in the accessibility tree when text lands. *@
-            <p id="gallery-sort-note" class="gallery-sort__note" aria-live="polite"></p>
+          <div class="gallery-sidebar-block gallery-admin">
+            @common.adminOnly(headingLevel = 2) {
+              <div class="gallery-sort">
+                <label for="gallery-sort" class="gallery-sidebar-title" data-i18n="gallery:sort-by">@Messages("gallery.sort.by")</label>
+                <select id="gallery-sort" class="ps-select" aria-describedby="gallery-sort-note">
+                  @for(s <- GallerySort.values) {
+                    <option value="@s.name" @if(s==sort){selected} data-i18n="@sortI18nKey(s)">@Messages(sortMsgKey(s))</option>
+                  }
+                </select>
+                @* Filled by GalleryFilter when the filters leave the sort nothing to rank (every label unvalidated
+                   under "Most disputed", say): the choice stays, the page says what it is really showing. Always in
+                   the document, empty rather than hidden, so the live region is in the accessibility tree when text
+                   lands. *@
+                <p id="gallery-sort-note" class="gallery-sort__note" aria-live="polite"></p>
+              </div>
+              <div class="gallery-admin__source">
+                @common.labelSourceSelect("gallery-source", source)
+              </div>
+              <div class="ps-admin-only__check">
+                <input type="checkbox" id="gallery-include-low-quality" @if(includeLowQuality){checked}>
+                <label for="gallery-include-low-quality">Include low-quality users</label>
+              </div>
+            }
           </div>
         }
         <section class="gallery-sidebar-block gallery-filter" aria-labelledby="filter-header">
