@@ -11,10 +11,11 @@ mockModule('i18next', () => ({ default: { t: (key) => key, language: 'en' } }));
 
 // The layer helpers drive a real Mapbox map; here we only check what they're asked to do.
 const toggleLabelLayer = vi.fn();
+const filterLabelLayers = vi.fn();
 mockModule('frontend/js/ps-map/psMapUtilities.js', async (importOriginal) => ({
   ...await importOriginal(),
   emphasizeStreetState: () => {},
-  filterLabelLayers: () => {},
+  filterLabelLayers,
   filterStreetLayer: () => {},
   toggleLabelLayer,
 }));
@@ -120,6 +121,7 @@ describe('MapSidebarFilter', () => {
   beforeEach(() => {
     window.logWebpageActivity = vi.fn();
     toggleLabelLayer.mockClear();
+    filterLabelLayers.mockClear();
   });
 
   afterEach(() => {
@@ -244,6 +246,11 @@ describe('MapSidebarFilter', () => {
       const human = humanLabel();
       build({ CurbRamp: [aiLabel(), human] }, { source: { ...SOURCE, value: 'ai' } });
 
+      // The layers, not only the counts: the server-rendered defaults that let the constructor skip a first filter
+      // pass don't include a source, so a ?source=ai link has to filter the map itself.
+      expect(filterLabelLayers).toHaveBeenCalledWith(expect.anything(), mapData, expect.anything());
+      expect(filterLabelLayers.mock.calls.at(-1)[1].sourceAiPlaced).toBe(true);
+
       expect(mapData).toMatchObject({ source: 'ai', sourceAiPlaced: true });
       expect(sidebar.getSource()).toBe('ai');
       expect(sidebar.getVisibleLabelCount()).toBe(1);
@@ -269,19 +276,35 @@ describe('MapSidebarFilter', () => {
       expect(changed).toHaveBeenCalled();
     });
 
-    test('setSource applies a source without notifying, and an unknown one shows the default', () => {
+    // Guard: the default needs no first filter pass; the constructor's server-rendered defaults already match it.
+    test('the default source leaves the map to its first filter pass', () => {
       build({ CurbRamp: [aiLabel(), humanLabel()] }, { source: SOURCE });
-      const changed = vi.fn();
-      sidebar.onChange(changed);
+      expect(filterLabelLayers).not.toHaveBeenCalled();
+    });
 
-      sidebar.setSource('ai');
+    // The layer filter's `==` matches no feature that lacks ai_generated, so the counts mustn't count one either.
+    test('a label with no ai_generated counts under neither the AI nor people, as on the map', () => {
+      build({ CurbRamp: [label({ ai_generated: undefined }), humanLabel()] }, { source: { ...SOURCE, value: 'human' } });
       expect(sidebar.getVisibleLabelCount()).toBe(1);
-      expect(document.getElementById('labelmap-source').value).toBe('ai');
+    });
 
-      sidebar.setSource('garbage');
+    test('a source the config does not name shows the default', () => {
+      build({ CurbRamp: [aiLabel(), humanLabel()] }, { source: { ...SOURCE, value: 'garbage' } });
       expect(sidebar.getSource()).toBe('all');
       expect(sidebar.getVisibleLabelCount()).toBe(2);
-      expect(changed).not.toHaveBeenCalled();
+    });
+
+    // The attribute is server-rendered, so a bad one is a bug there; the map shows every label rather than breaking.
+    test.each([
+      ['not JSON', '{'],
+      ['JSON with no aiPlaced map', '{"value":"ai","default":"all"}'],
+      ['a default the map does not name', '{"value":"ai","default":"x","aiPlaced":{"ai":true}}'],
+    ])('a data-label-source that is %s is ignored', (_name, raw) => {
+      build({ CurbRamp: [aiLabel(), humanLabel()] }, { admin: false });
+      document.getElementById('filter-sidebar').dataset.labelSource = raw;
+      expect(() => { sidebar = new MapSidebarFilter({ getLayer: () => true }, mapData); }).not.toThrow();
+      expect(sidebar.getSource()).toBeNull();
+      expect(sidebar.getVisibleLabelCount()).toBe(2);
     });
 
     test('the low-quality toggle sets lowQualityUsers, which lets low-quality authors\' labels back in', () => {

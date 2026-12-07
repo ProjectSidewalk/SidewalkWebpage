@@ -207,6 +207,11 @@ test.describe('as an admin', () => {
     await expect(block.locator('#labelmap-source')).toBeEnabled();
     await expect(block.locator('#include-low-quality')).toBeEnabled();
     await expect(block.locator('#not-admin-validated')).toBeEnabled();
+    // The block's checkboxes get the sidebar's drawn 16px box, not the browser's native one.
+    for (const id of ['#include-low-quality', '#not-admin-validated']) {
+      await expect(block.locator(id)).toHaveCSS('appearance', 'none');
+      await expect(block.locator(id)).toHaveCSS('width', '16px');
+    }
     await block.screenshot({path: `${SHOTS}/admin-label-map.png`});
   });
 });

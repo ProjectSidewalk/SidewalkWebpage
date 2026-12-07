@@ -89,14 +89,7 @@ export class MapSidebarFilter {
    * here, right after them: FilterSidebar only knows checkboxes.
    */
   #initSource() {
-    const raw = this.#sidebar.dataset.labelSource;
-    if (raw) {
-      try {
-        this.#sourceConfig = JSON.parse(raw);
-      } catch {
-        this.#sourceConfig = null; // A malformed attribute shows every label rather than breaking the map.
-      }
-    }
+    this.#sourceConfig = MapSidebarFilter.#parseSourceConfig(this.#sidebar.dataset.labelSource);
     if (!this.#sourceConfig) return;
 
     this.#setSourceState(this.#sourceConfig.value);
@@ -112,6 +105,26 @@ export class MapSidebarFilter {
       this.#applyFilters();
       this.#changeCallbacks.forEach((callback) => callback());
     });
+  }
+
+  /**
+   * Parses the sidebar's `data-label-source`. The attribute is server-rendered, so a bad one is a bug there: the map
+   * then shows every label, as on a sidebar without one, rather than failing to start.
+   * @param {string|undefined} raw - The attribute's value.
+   * @returns {?{value: string, default: string, aiPlaced: Record<string, ?boolean>}} The config, or null.
+   */
+  static #parseSourceConfig(raw) {
+    if (!raw) return null;
+    let config;
+    try {
+      config = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    const valid = config !== null && typeof config === 'object' && typeof config.value === 'string'
+      && typeof config.aiPlaced === 'object' && config.aiPlaced !== null
+      && typeof config.default === 'string' && Object.hasOwn(config.aiPlaced, config.default);
+    return valid ? config : null;
   }
 
   /**
@@ -139,17 +152,6 @@ export class MapSidebarFilter {
    */
   getDefaultSource() {
     return this.#sourceConfig?.default ?? null;
-  }
-
-  /**
-   * Shows another label source and applies it to the map, as applyState() does: subscribers are not notified.
-   * @param {string} source - A `LabelSource` name; an unknown one shows the default.
-   */
-  setSource(source) {
-    if (!this.#sourceConfig) return;
-    this.#setSourceState(source);
-    if (this.#sourceSelect) this.#sourceSelect.value = this.getSource();
-    this.#applyFilters();
   }
 
   /**
@@ -491,7 +493,8 @@ export class MapSidebarFilter {
     if (this.#highQualityFilter && !this.#mapData.lowQualityUsers && props.high_quality_user !== true) return false;
     if (this.#mapData.notAdminValidated && props.has_admin_validation !== false) return false;
     const aiPlaced = this.#mapData.sourceAiPlaced;
-    if (aiPlaced !== null && aiPlaced !== undefined && (props.ai_generated === true) !== aiPlaced) return false;
+    // Strict, as the layer filter's `==` is: a label whose feed row lacks ai_generated matches neither source.
+    if (aiPlaced !== null && aiPlaced !== undefined && props.ai_generated !== aiPlaced) return false;
     return true;
   }
 

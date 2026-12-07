@@ -2515,6 +2515,36 @@ kbd {
   font: var(--text-small-regular);
 }
 
+/* The block's checkboxes match the filter sidebar's (components/filter-sidebar.css), which they sit beside on the
+   maps and in Gallery: the 16px box with an asphalt fill and a white tick when checked. */
+.ps-admin-only__check input[type="checkbox"] {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  border: 1.5px solid var(--color-neutral-700);
+  border-radius: 3px;
+  background: var(--color-neutral-white);
+}
+
+.ps-admin-only__check input[type="checkbox"]:checked {
+  background-color: var(--color-asphalt-500);
+  border-color: var(--color-asphalt-500);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23FFFFFF' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+  background-size: 12px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.ps-admin-only__check input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 2px;
+}
+
 .ps-admin-only__icon {
   width: calc(12px * var(--ui-scale, 1));
   height: calc(12px * var(--ui-scale, 1));

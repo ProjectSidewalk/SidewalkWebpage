@@ -319,8 +319,8 @@ body.filter-sidebar-resizing {
 }
 
 /* Rows whose icon doubles as the checkbox (#4585) hide the native input: it stays in the DOM so assistive tech
-   announces the checked state and Space still toggles, but the filled/hollow icon carries the visual. Rows with no
-   icon of their own (the admin-only filter) keep the rendered checkbox styled above. */
+   announces the checked state and Space still toggles, but the filled/hollow icon carries the visual. The admin-only
+   block's checkboxes (#6105) sit outside these rows and get the same box from `.ps-admin-only__check` in main.css. */
 .filter-sidebar__item input.filter-sidebar__checkbox {
   position: absolute;
   width: 1px;
