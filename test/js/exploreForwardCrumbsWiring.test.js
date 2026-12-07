@@ -48,6 +48,7 @@ function makeTask(streetEdgeId, { lengthM = 200, furthestM = 0, complete = false
     getProperty: () => false,
     isComplete: () => complete,
     getGeoJSON: () => feature,
+    walkPosition: (position) => position,
     getFurthestPointReached: () => turf.point([START_LNG + furthestM / M_PER_DEG_LNG, LAT]),
   };
 }
@@ -141,6 +142,40 @@ describe('ForwardCrumbs wiring', () => {
   const markerAt = (meters) => onMap().find((marker) => Math.abs(marker.latLng.lng - lngAt(meters)) < 1e-9);
   const classesAt = (meters) => [...markerAt(meters).content.classList];
   const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+  describe('where the walk would stand on a pano (#6055)', () => {
+    /** About 45 m north of the street: a pano whose SfM position bowed off it, its GPS fix still on it. */
+    const BOWED_LAT = LAT + 45 / 111132;
+    const bowed = (panoId, meters) => ({
+      panoId, lat: BOWED_LAT, lng: lngAt(meters), rawLat: LAT, rawLng: lngAt(meters),
+    });
+
+    beforeEach(() => {
+      // The street's rule, cut down: stand at the GPS fix whenever there is one.
+      task.walkPosition = (p) => (p.rawLat === undefined ? p : { ...p, lat: p.rawLat, lng: p.rawLng });
+    });
+
+    it('draws a route stop at its GPS fix, where its SfM position lies too far off the street to be drawn',
+      async () => {
+        viewer.findPanoNear = vi.fn(async (latLng) => {
+          const hit = nearestPano(latLng);
+          return hit && hit.panoId === 'p40' ? bowed('p40', 40) : hit;
+        });
+
+        await crumbs.refresh();
+
+        expect(markerAt(40).latLng.lat).toBe(LAT);
+      });
+
+    it('draws an arrow destination at its GPS fix', async () => {
+      panosAlongStreet = new Map();
+      links = [{ ...bowed('east', 30), heading: 90 }];
+
+      await crumbs.refresh();
+
+      expect(markerAt(30).latLng.lat).toBe(LAT);
+    });
+  });
 
   describe('redraws', () => {
     it('after a move, and when another street becomes current', async () => {

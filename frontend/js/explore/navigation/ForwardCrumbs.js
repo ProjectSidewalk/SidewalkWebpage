@@ -191,7 +191,9 @@ export class ForwardCrumbs {
       return { landing, next };
     });
     const [links, ahead, { landing, next }] = await Promise.all([
-      this.#positionedLinks(),
+      // Placed where the walk would stand on each, as the route stops are (#6055).
+      this.#positionedLinks()
+        .then((positioned) => (task ? positioned.map((link) => task.walkPosition(link)) : positioned)),
       task ? this.#routeStopsAhead(task) : Promise.resolve([]),
       walkNext,
     ]);
@@ -595,8 +597,9 @@ export class ForwardCrumbs {
     });
 
     const hits = await Promise.all(pending);
+    // Each stop sits where the walk would stand on it (#6055), so a pano the walk can reach is drawn on the street.
     const measured = ForwardCrumbs.dedupByPanoId(hits.filter(Boolean))
-      .map((hit) => ForwardCrumbs.measureAgainstStreet(street, hit));
+      .map((hit) => ForwardCrumbs.measureAgainstStreet(street, task.walkPosition(hit)));
     return ForwardCrumbs.aheadOnStreet(measured, {
       fromKm: originKm, minAheadM: ForwardCrumbs.MIN_AHEAD_M, maxOffsetM: ForwardCrumbs.MAX_OFFSET_M,
     });

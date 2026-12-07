@@ -82,6 +82,11 @@ export class PanoManager {
   #panoLinksClickable = false;
   #linksListener = null;
 
+  /** @type {() => ?Task} The street the labeler is walking, which decides where a pano stands (#6055). */
+  #walkStreet = () => null;
+  /** @type {Set<string>} `streetEdgeId:panoId` pairs logged as standing at the raw GPS fix, so each is logged once. */
+  #loggedRawStands = new Set();
+
   /**
    * Starts loading the viewer at the seed (`ready` says when it is there) and has the tracker stamp each action with
    * the pano on screen from here on.
@@ -115,9 +120,43 @@ export class PanoManager {
     return this.#panoViewer.getPov();
   }
 
-  /** @returns {{lat: number, lng: number}} Where the viewer stands. */
+  /**
+   * Where the labeler stands for walking the current street: the viewer's position, or its raw GPS fix where the
+   * street says the refined one has drifted off it (Task.walkPosition, #6055). Everything that walks, credits or draws
+   * the labeler reads this, so the peg, the minimap and street credit agree. Stored positions (pano_data, labels, the
+   * interaction log) read the viewer's own position instead.
+   * @returns {{lat: number, lng: number}}
+   */
   getPosition() {
-    return this.#panoViewer.getPosition();
+    const position = this.#panoViewer.getPosition();
+    const task = this.#walkStreet();
+    if (!task || !position) return position;
+    const raw = this.#panoViewer.getRawPosition();
+    if (!raw) return position;
+    const walk = task.walkPosition({ lat: position.lat, lng: position.lng, rawLat: raw.lat, rawLng: raw.lng });
+    if (walk.lat === position.lat && walk.lng === position.lng) return position;
+    const panoId = this.#panoViewer.getPanoId();
+    const streetEdgeId = task.getStreetEdgeId();
+    const key = `${streetEdgeId}:${panoId}`;
+    if (!this.#loggedRawStands.has(key)) {
+      // Added before the push, since a flush the push triggers reads getPosition() again.
+      this.#loggedRawStands.add(key);
+      this.#tracker.push('WalkPosition_UsedRaw', {
+        panoId,
+        streetEdgeId,
+        driftM: Math.round(turf.distance([position.lng, position.lat], [raw.lng, raw.lat], { units: 'meters' })),
+      });
+    }
+    return { lat: walk.lat, lng: walk.lng };
+  }
+
+  /**
+   * Names the street whose line decides where a pano stands (see getPosition()). Until it is set, or while it
+   * answers null (free exploration between streets), the viewer's position stands as is.
+   * @param {() => ?Task} currentTask - Answers the street being walked.
+   */
+  setWalkStreet(currentTask) {
+    this.#walkStreet = currentTask;
   }
 
   /** @returns {string} The pano on screen. */

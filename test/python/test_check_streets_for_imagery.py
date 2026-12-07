@@ -422,6 +422,86 @@ def test_mapillary_pano_info_accepts_a_position_with_an_altitude():
     assert (info.pano_lat, info.pano_lng) == (_LAT, _LNG)
 
 
+def _drifted(raw_m, computed_m):
+    """An image whose raw fix sits `raw_m` and whose SfM position sits `computed_m` north of _LINE_60 (#6055)."""
+    return _image(lat=_lat_north_of_origin(raw_m),
+                  computed_geometry={'type': 'Point', 'coordinates': [_LNG, _lat_north_of_origin(computed_m)]})
+
+
+def test_score_pano_judges_an_image_at_its_sfm_position_even_where_its_gps_fix_is_nearer():
+    # Juneau: a GPS fix lagging along the street lands on the point while the walk would stand 40 m further on. Ranked
+    # by the nearer of the two, it beat panos at the point and the scan left gaps (#6055), as the viewer did.
+    at_its_sfm_position = _image(lat=_lat_north_of_origin(40))
+    assert cs.score_pano(_drifted(0, 40), _LAT, _LNG, _NOW_MS) == pytest.approx(
+        cs.score_pano(at_its_sfm_position, _LAT, _LNG, _NOW_MS))
+
+
+def test_walk_position_keeps_the_sfm_position_while_it_is_on_the_street():
+    # Also the urban-canyon case: a GPS fix bounced 30 m out, the SfM position on the street.
+    assert cs.walk_position(_drifted(30, 2), _LINE_60)[0] == pytest.approx(_lat_north_of_origin(2))
+
+
+def test_walk_position_keeps_the_sfm_position_while_it_is_on_the_street_even_with_the_gps_fix_nearer_it():
+    assert cs.walk_position(_drifted(2, 20), _LINE_60)[0] == pytest.approx(_lat_north_of_origin(20))
+
+
+def test_walk_position_falls_back_to_the_raw_fix_when_only_it_is_on_the_street():
+    assert cs.walk_position(_drifted(1, 45), _LINE_60)[0] == pytest.approx(_lat_north_of_origin(1))
+
+
+def test_walk_position_keeps_the_sfm_position_when_neither_is_on_the_street():
+    assert cs.walk_position(_drifted(30, 45), _LINE_60)[0] == pytest.approx(_lat_north_of_origin(45))
+
+
+def test_walk_position_keeps_the_sfm_position_without_a_street_or_a_second_position():
+    assert cs.walk_position(_drifted(1, 45), None)[0] == pytest.approx(_lat_north_of_origin(45))
+    computed_only = {'computed_geometry': {'type': 'Point', 'coordinates': [_LNG, _lat_north_of_origin(45)]}}
+    assert cs.walk_position(computed_only, _LINE_60)[0] == pytest.approx(_lat_north_of_origin(45))
+    raw_only = _image(lat=_lat_north_of_origin(45))
+    assert cs.walk_position(raw_only, _LINE_60) == pytest.approx((_lat_north_of_origin(45), _LNG))
+
+
+def test_mapillary_pano_info_reports_where_the_walk_would_stand():
+    info = cs.mapillary_pano_info({'data': [_drifted(1, 45)]}, _LAT, _LNG, _NOW_MS, street_geom=_LINE_60)
+    assert info.pano_lat == pytest.approx(_lat_north_of_origin(1))
+
+
+def _street_397_scan(with_raw_fix, points):
+    """
+    Scans Rio Linda's street 397 against the Mapillary imagery Graph returned around it on 2026-12-06 (#6055), the
+    fixture Explore's walk of the same street reads (test/js/exploreWalkStreet397.test.js). Graph's box filters on each
+    image's GPS fix. Without the fix, every image is shown with its SfM position for both, which is all the scan read
+    before #6055.
+    """
+    with open(os.path.join(cs.REPO_ROOT, 'test/js/fixtures/rioLindaStreet397Mapillary.json')) as f:
+        fixture = json.load(f)
+
+    def fetch(url):
+        west, south, east, north = (float(v) for v in url.split('&bbox=')[1].split(','))
+        return {'data': [
+            {'id': image['id'], 'captured_at': image['captured_at'], 'width': 8192, 'sequence': image['sequence'],
+             'geometry': {'type': 'Point', 'coordinates': image['geometry' if with_raw_fix else 'computed_geometry']},
+             'computed_geometry': {'type': 'Point', 'coordinates': image['computed_geometry']}}
+            for image in fixture['images']
+            if west <= image['geometry'][0] <= east and south <= image['geometry'][1] <= north]}
+
+    return cs.process_street(_street(LineString(fixture['street']), street_edge_id=397), 'Mapillary', fetch, None,
+                             'mapillary', points=points)
+
+
+def test_street_397_is_scanned_where_explore_walks_it():
+    # The scan reads a street's panos where Explore's walk stands on them, so the two agree on it. Before #6055 it
+    # measured the bowed sequence where its SfM positions lie, up to 50 m off the street, while it was walked there.
+    before_points, after_points = [], []
+    before = _street_397_scan(False, before_points)
+    after = _street_397_scan(True, after_points)
+
+    assert after.outcome == cs.HAS_IMAGERY
+    assert after.max_cross_track_m < cs.ON_STREET_MAX_DISTANCE_M
+    assert all(point.counted for point in after_points)
+    assert before.max_cross_track_m > 40
+
+
 # --------------------------------------------------------------------------------------------------------------------
 # cross_track_m — how far off the street the chosen pano sits
 # --------------------------------------------------------------------------------------------------------------------

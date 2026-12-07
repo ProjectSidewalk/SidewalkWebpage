@@ -145,6 +145,7 @@ function makeTask(streetEdgeId, { lengthKm = 0.1, atEnd = false, seenEnough = at
     getDistanceFromStart: () => 0,
     headingAlongRoute: () => streetEdgeId,
     advancesWalk: () => true,
+    walkPosition: (position) => position,
   };
 }
 
