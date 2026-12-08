@@ -399,6 +399,11 @@ export class Main {
       panoManager, navigationService, streetSweep, jumpAlert, tracker);
     navigationService.onMoveStarted(() => streetSweep.rememberStanding());
     streetProgress.onLabelBeforeJumpChanged((armed) => navArrows.setWalkEnded(armed));
+    streetProgress.onDeadEndChanged((atDeadEnd) => navArrows.setDeadEnd(atDeadEnd));
+    streetProgress.onSkippedLinksChanged((panoIds) => {
+      navArrows.setSkippedLinks(panoIds);
+      navigationService.setSkippedLinks(panoIds);
+    });
     navArrows.onLinkClick((panoId) => navigationService.moveToPano(panoId));
     navArrows.onRouteForwardClick(() => {
       tracker.push('Click_RouteForwardArrow');
@@ -438,6 +443,9 @@ export class Main {
     const forwardCrumbs = new ForwardCrumbs(config, panoManager, taskContainer, compass, minimap, observedArea,
       navigationService, streetSweep, navArrows, tracker);
     streetProgress.onLabelBeforeJumpChanged((armed) => forwardCrumbs.setWalkEnded(armed));
+    streetProgress.onDeadEndChanged((atDeadEnd) => forwardCrumbs.setDeadEnd(atDeadEnd));
+    streetProgress.onSkippedLinksChanged((panoIds) => forwardCrumbs.setSkippedLinks(panoIds));
+    streetProgress.judgeStartingPano();
     const minimapMissionProgress = new MinimapMissionProgress(ui.minimap, config, regionModel, taskContainer,
       missionContainer, minimap);
     const walkPlanLayer = new WalkPlanLayer(taskContainer, missionContainer);

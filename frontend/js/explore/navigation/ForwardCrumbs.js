@@ -88,6 +88,8 @@ export class ForwardCrumbs {
   #facedPanoId = null;
   #nextStepPanoId = null; // The crumb the spacebar would step to; tinted until the next refresh moves it.
   #walkEnded = false; // The prompt to move on from a finished street is up.
+  #deadEnd = false; // The labeler stands at a dead end (StreetProgress.onDeadEndChanged).
+  #skippedLinks = []; // Panos whose links the walk skips (StreetProgress.onSkippedLinksChanged).
   #landingToldFor = null; // The pano whose walk landing the arrows last heard.
   #highlightedPanoId = null;
   #memo = new Map(); // sampleIndex -> Promise<?PanoHit> for the street #memoKey names.
@@ -199,9 +201,10 @@ export class ForwardCrumbs {
     ]);
     if (!isCurrent()) return;
 
-    this.#links = links;
+    // A link the walk skips has no arrow, so no crumb either.
+    this.#links = links.filter((link) => !this.#skippedLinks.includes(link.panoId));
     this.#walkNext = next;
-    const crumbs = ForwardCrumbs.mergeSources(ahead, links, {
+    const crumbs = ForwardCrumbs.mergeSources(ahead, this.#links, {
       currentPanoId,
       landing,
       isVisited: (panoId) => this.#observedArea.hasVisited(panoId),
@@ -221,11 +224,30 @@ export class ForwardCrumbs {
     this.#markSpacebarStep();
   }
 
-  /** Tints the crumb the spacebar would step to: on an ended street, only the walk's next stop. */
+  /** @param {boolean} atDeadEnd - Whether the labeler stands at a dead end (StreetProgress.onDeadEndChanged). */
+  setDeadEnd(atDeadEnd) {
+    this.#deadEnd = atDeadEnd;
+    this.#markSpacebarStep();
+  }
+
+  /**
+   * @param {string[]} panoIds - Panos whose links the walk skips (StreetProgress.onSkippedLinksChanged).
+   * @returns {Promise<void>} Settles once the crumbs are redrawn without them.
+   */
+  setSkippedLinks(panoIds) {
+    this.#skippedLinks = panoIds;
+    return this.refresh();
+  }
+
+  /**
+   * Tints the crumb the spacebar would step to. On an ended street, at a dead end or where a link is skipped, that
+   * is only ever the walk's next stop.
+   */
   #markSpacebarStep() {
     const walkNextId = this.#walkNext?.panoId ?? null;
     const linkOrWalk = () => ForwardCrumbs.nextStepPanoId(this.#links, this.#targetAngle(), walkNextId);
-    this.#markNextStep(this.#walkEnded ? walkNextId : linkOrWalk());
+    const walkOnly = this.#walkEnded || this.#deadEnd || this.#skippedLinks.length > 0;
+    this.#markNextStep(walkOnly ? walkNextId : linkOrWalk());
   }
 
   /**

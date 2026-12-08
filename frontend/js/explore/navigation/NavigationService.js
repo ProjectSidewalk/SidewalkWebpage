@@ -43,6 +43,8 @@ export class NavigationService {
   #moveState = 'idle';
 
   #cooldownTimer = null; // Set for a beat after a move lands, so a mission can't be spam-walked without labeling.
+  /** @type {string[]} */
+  #skippedLinks = [];
 
   #povSettlePoll = null; // Interval id; see #refreshHeadingViewsAfterPovSettles.
 
@@ -342,8 +344,13 @@ export class NavigationService {
     return result;
   }
 
+  /** @param {string[]} panoIds - Panos whose links the walk skips (StreetProgress.onSkippedLinksChanged). */
+  setSkippedLinks(panoIds) {
+    this.#skippedLinks = panoIds;
+  }
+
   /**
-   * Move to the linked pano closest to the given heading angle.
+   * Move to the linked pano closest to the given heading angle. A link the walk skips is no link here.
    * @param {number} heading - The user's heading in degrees.
    * @param {{alertOnFailure?: boolean}} [options] - Passed through to moveToPano; see its `alertOnFailure`.
    * @returns {Promise<boolean>}
@@ -351,7 +358,8 @@ export class NavigationService {
   moveToLinkedPano(heading, options) {
     if (!this.canWalk()) return Promise.resolve(false);
 
-    const linkedPanos = this.#panoManager.panoViewer.getLinkedPanos();
+    const linkedPanos = this.#panoManager.panoViewer.getLinkedPanos()
+      .filter((link) => !this.#skippedLinks.includes(link.panoId));
     const index = ForwardCrumbs.stepLinkIndex(linkedPanos, this.#panoManager.getPov().heading + heading);
     return index === -1 ? Promise.resolve(false) : this.moveToPano(linkedPanos[index].panoId, false, options);
   }

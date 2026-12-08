@@ -184,11 +184,19 @@ arbitrary line, fewer tiny disconnected pieces, and enough of a plan that the to
   keeps a street open only if a walk could finish it. So a regular mission's street ends, credited, once the labeler
   reaches its end having seen enough of it; if the imagery runs out first, it is credited when enough was seen, else
   reported as missing imagery and left unfinished (`StreetProgress`, `StreetSweep`): a hole of more than 50 m is a
-  stretch nobody could look at, so the street waits for better imagery. A report is evidence for the checker, not a
-  verdict (#4922); it only stops the neighborhood handing that street back to the labeler who bounced off it
-  (`selectANewTaskInARegion`, `reported_no_imagery` on the region task list, #5017), until the street has imagery
-  newer than the report. A region down to such streets is skipped by region assignment and sizes no mission
-  (`getRegionsWithNothingLeftToPick`, `getUnauditedDistance`), though its progress still reads as unfinished.
+  stretch nobody could look at, so the street waits for better imagery. That give-up happens in the forward search,
+  which the spacebar and the blue arrow only run where no link leads the route's way. At the end of a street seen too
+  little of, a link usually does, back and forth between its last panos, so `StreetProgress` calls that a dead end and
+  both take the search there instead (#6096). Mid-street they take the search too wherever a link hops further down
+  the street than a walked stretch may span (`Task.hopLeavesGap`) and the search can land nearer: Street View links one
+  drive's panos straight over another's, and the ground between would go unseen. Every such link is skipped: it has no
+  arrow and no minimap crumb, and the up key won't take it. The checker counts no pano further off a street than Explore
+  credits one (`Task.ON_STREET_MAX_DISTANCE_M`; GSV is held tighter), so a street it keeps open is one this walk can
+  finish. A report is evidence for the checker, not a verdict (#4922); it only stops the neighborhood handing that
+  street back to the labeler who bounced off it (`selectANewTaskInARegion`, `reported_no_imagery` on the region task
+  list, #5017), until the street has imagery newer than the report. A region down to such streets is skipped by region
+  assignment and sizes no mission (`getRegionsWithNothingLeftToPick`, `getUnauditedDistance`), though its progress still
+  reads as unfinished.
   The `?lat&lng` drop-in (#4451) has no route or direction, so there the client credits each pano to whichever
   loaded street it is on, switching tasks as the labeler wanders (`TaskContainer.recordExploreMove`), and the
   server finds the task by user, street and mission, never by the posted id. A street the user already has an

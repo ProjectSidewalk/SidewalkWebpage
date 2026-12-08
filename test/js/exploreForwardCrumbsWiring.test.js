@@ -318,6 +318,31 @@ describe('ForwardCrumbs wiring', () => {
       expect(classesAt(12)).toContain('minimap-crumb-next');
     });
 
+    it('at a dead end leaves the nearest link untinted: the spacebar no longer steps to it (#6096)', async () => {
+      links = [link('side', 80, 12)];
+      await crumbs.refresh();
+      expect(classesAt(12)).toContain('minimap-crumb-next');
+
+      crumbs.setDeadEnd(true);
+      expect(classesAt(12)).not.toContain('minimap-crumb-next');
+
+      crumbs.setDeadEnd(false);
+      expect(classesAt(12)).toContain('minimap-crumb-next');
+    });
+
+    it('drops the crumb of a link the walk skips, and tints the walk\'s next stop instead (#6096)', async () => {
+      links = [link('far', 90, 100.5)];
+      await crumbs.refresh();
+      expect(classesAt(100.5)).toContain('minimap-crumb-next');
+
+      await crumbs.setSkippedLinks(['far']);
+      expect(markerAt(100.5)).toBeUndefined();
+      expect(classesAt(20)).toContain('minimap-crumb-next');
+
+      await crumbs.setSkippedLinks([]);
+      expect(classesAt(100.5)).toContain('minimap-crumb-next');
+    });
+
     it('tints nothing when the compass cannot say which way the route goes', async () => {
       compass.getTargetAngle = () => { throw new Error('no task geometry yet'); };
 

@@ -409,6 +409,23 @@ export class Task {
   }
 
   /**
+   * Whether a step from one pano to another hops further down the street than recordVisit credits as walked, so the
+   * ground between would go unseen. Never for a pano off the street, which is another street's.
+   * @param {{lat: number, lng: number}} from - Where the labeler stands.
+   * @param {{lat: number, lng: number}} to - Where the step would land.
+   * @returns {boolean}
+   */
+  hopLeavesGap(from, to) {
+    const meters = { units: /** @type {const} */ ('meters') };
+    const offStreet = ({ lat, lng }) => (
+      turf.pointToLineDistance(turf.point([lng, lat]), this.#geojson, meters) > Task.ON_STREET_MAX_DISTANCE_M
+    );
+    if (offStreet(from) || offStreet(to)) return false;
+    const hopM = this.getDistanceFromStart(to, meters) - this.getDistanceFromStart(from, meters);
+    return hopM > this.#streetCoverage.max_hop_m;
+  }
+
+  /**
    * @param {{units: import('@turf/turf').Units}} [units={units: 'kilometers'}] - The distance unit
    * @returns {number}
    */

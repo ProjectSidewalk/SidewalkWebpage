@@ -160,6 +160,63 @@ describe('NavArrows', () => {
       expect(forwardArrows().map((image) => image.getAttribute('pano-id'))).toEqual(['pano-west']);
     });
 
+    test('at a dead end the nearest link is not blue: an arrow of its own points on down the street (#6096)', () => {
+      viewer.links = [{ panoId: 'pano-east', heading: 90 }, { panoId: 'pano-west', heading: 270 }];
+      arrows.setWalkLanding('pano-here', null);
+      expect(forwardArrows().map((image) => image.getAttribute('pano-id'))).toEqual(['pano-east']);
+
+      arrows.setDeadEnd(true);
+
+      expect(forwardArrows()).toEqual([synthesized()]);
+      expect(synthesized().getAttribute('transform')).toBe('translate(15, 0) rotate(90, 15, 30)');
+      expect(images()).toHaveLength(3);
+    });
+
+    test('once the dead end is left the nearest link is blue again', () => {
+      viewer.links = [{ panoId: 'pano-east', heading: 90 }, { panoId: 'pano-west', heading: 270 }];
+      arrows.setWalkLanding('pano-here', null);
+      arrows.setDeadEnd(true);
+
+      arrows.setDeadEnd(false);
+
+      expect(forwardArrows().map((image) => image.getAttribute('pano-id'))).toEqual(['pano-east']);
+      expect(synthesized()).toBeNull();
+    });
+
+    test('a link the walk skips gets no arrow: the blue one points at the nearer pano the walk lands on (#6096)', () => {
+      viewer.links = [{ panoId: 'pano-far-east', heading: 90 }, { panoId: 'pano-west', heading: 270 }];
+      arrows.setWalkLanding('pano-here', { panoId: 'pano-next-east', heading: 88 });
+      expect(forwardArrows().map((image) => image.getAttribute('pano-id'))).toEqual(['pano-far-east']);
+
+      arrows.setSkippedLinks(['pano-far-east']);
+
+      expect(images().map((image) => image.getAttribute('pano-id'))).toEqual(['pano-west', null]);
+      expect(forwardArrows()).toEqual([synthesized()]);
+      expect(synthesized().getAttribute('transform')).toBe('translate(15, 0) rotate(88, 15, 30)');
+    });
+
+    test('where the walk lands on another link, that link is the blue arrow in the skipped one\'s place', () => {
+      viewer.links = [{ panoId: 'pano-far-east', heading: 90 }, { panoId: 'pano-next-east', heading: 80 }];
+      arrows.setWalkLanding('pano-here', { panoId: 'pano-next-east', heading: 80 });
+
+      arrows.setSkippedLinks(['pano-far-east']);
+
+      expect(images().map((image) => image.getAttribute('pano-id'))).toEqual(['pano-next-east']);
+      expect(forwardArrows().map((image) => image.getAttribute('pano-id'))).toEqual(['pano-next-east']);
+      expect(synthesized()).toBeNull();
+    });
+
+    test('once the skipped link is left behind every link has its arrow again', () => {
+      viewer.links = [{ panoId: 'pano-far-east', heading: 90 }, { panoId: 'pano-west', heading: 270 }];
+      arrows.setWalkLanding('pano-here', { panoId: 'pano-next-east', heading: 88 });
+      arrows.setSkippedLinks(['pano-far-east']);
+
+      arrows.setSkippedLinks([]);
+
+      expect(forwardArrows().map((image) => image.getAttribute('pano-id'))).toEqual(['pano-far-east']);
+      expect(images()).toHaveLength(2);
+    });
+
     test('off the route the blue arrow is the link that leads back toward it', () => {
       task.isNearRoute.mockReturnValue(false);
       task.headingAlongRoute.mockReturnValue(270);

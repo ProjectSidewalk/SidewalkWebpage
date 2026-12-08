@@ -194,6 +194,19 @@ describe('NavigationService', () => {
       expect(panoManager.setPanorama).toHaveBeenCalledTimes(1);
     });
 
+    test('takes no link the walk skips, whichever way the labeler faces (#6096)', async () => {
+      viewer.links = [{ panoId: 'pano-far-east', heading: 90 }, { panoId: 'pano-north', heading: 0 }];
+      viewer.heading = 90;
+      nav.setSkippedLinks(['pano-far-east']);
+
+      await expect(nav.moveToLinkedPano(0)).resolves.toBe(false);
+      expect(panoManager.setPanorama).not.toHaveBeenCalled();
+
+      nav.setSkippedLinks([]);
+      await expect(nav.moveToLinkedPano(0)).resolves.toBe(true);
+      expect(panoManager.setPanorama).toHaveBeenCalledWith('pano-far-east');
+    });
+
     test('is refused while walking is held, without looking at the links', async () => {
       viewer.links = [{ panoId: 'pano-north', heading: 0 }];
       nav.walking.hold('popup');

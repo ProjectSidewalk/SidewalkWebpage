@@ -442,6 +442,12 @@ export class StreetSweep {
   async #reportStreet(task) {
     const mayFlag = NoImageryFlagGuard.canFlag();
     NoImageryFlagGuard.recordStreetGivenUp();
+    // The report can't tell an empty street from one with a stretch nobody can reach; how much was seen can (#6096).
+    this.#tracker.push('NoImageryStreetGivenUp', {
+      streetEdgeId: task.getStreetEdgeId(),
+      coveredM: Math.round(task.getCoveredDistanceM()),
+      lengthM: Math.round(task.lineDistance({ units: 'meters' })),
+    });
     if (mayFlag) {
       await util.misc.reportNoImagery(task, this.#missionContainer.getCurrentMission().getProperty('missionId'));
     } else {

@@ -95,7 +95,7 @@ export class KeyboardManager {
    * @param {ZoomControl} zoomControl
    * @param {PanoManager} panoManager
    * @param {Compass} compass - Says which way the route goes, for the spacebar.
-   * @param {StreetProgress} streetProgress - Says when the street has ended, where the spacebar stops taking links.
+   * @param {StreetProgress} streetProgress - Says when the street has ended or dead-ended: no link for the spacebar.
    * @param {ImmersiveMode} immersiveMode - Toggled by F.
    * @param {Tracker} tracker
    */
@@ -226,6 +226,8 @@ export class KeyboardManager {
    * the spacebar shortcut for the "routed where there's no forward arrow" case from #619/#1041.
    */
   async #advanceForwardAlongRoute() {
+    // A link ahead may yet be ruled out (#6096). Its lookup is one the step itself would make, so this costs no time.
+    await this.#streetProgress.linksJudged();
     // No-op while walking is disabled (e.g. mid-load), matching the arrow keys — otherwise moveToLinkedPano()
     // resolves false and we'd both fall through to a no-op moveForward() and log a move that never happened.
     if (!this.#navigationService.canWalk()) return;
@@ -239,8 +241,12 @@ export class KeyboardManager {
       // moveForward() fallback below — which reports its own outcome. Alerting here would tell the labeler imagery
       // couldn't be loaded on the same keypress that walked them down the street (#4918).
       // With the street ended, the nearest link can pace between its last panos, so only the walk steps (#5918).
+      // At a dead end too, where the walk's step gives the street up and moves on, and where a link ahead hops
+      // past panos the walk can reach (#6096).
       const streetEnded = this.#streetProgress.isLabelBeforeJumpArmed();
-      const moved = !streetEnded && await this.#navigationService.moveToLinkedPano(routeHeading - currHeading,
+      const walkOnly = streetEnded || this.#streetProgress.isAtDeadEnd()
+        || this.#streetProgress.skippedLinks().length > 0;
+      const moved = !walkOnly && await this.#navigationService.moveToLinkedPano(routeHeading - currHeading,
         { alertOnFailure: false });
       if (!moved) {
         const landedOn = await this.#navigationService.moveForward();
