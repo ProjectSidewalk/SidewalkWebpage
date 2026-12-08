@@ -53,9 +53,10 @@ one predicate drives every indexing signal:
 | `X-Robots-Tag` header | `filters/SeoRobotsFilter` | `noindex, nofollow` on responses a `<meta>` tag can't reach — static assets, API bodies, redirects, routed 4xx |
 | `sitemap.xml` | `SeoController.hasSitemap` | 404, and no `Sitemap:` line in robots.txt |
 
-`robots.txt` is the deliberate exception: a **private prod** city still serves the permissive body (admin/auth/alias
-`Disallow` lines only), because a URL blocked by robots.txt is never fetched, so the crawler never sees the
-`noindex` and can still list the bare URL from an inbound link. Only non-prod stages get `Disallow: /`.
+`robots.txt` is the deliberate exception: a **private prod** city still serves the permissive body
+(admin/auth/API/alias `Disallow` lines only), because a URL blocked by robots.txt is never fetched, so the crawler
+never sees the `noindex` and can still list the bare URL from an inbound link. Only non-prod stages get
+`Disallow: /`.
 
 `SearchIndexingCheck` (a `StartupChecksModule` check) logs each instance's verdict at boot, so the rollout below is
 verifiable from the deploy log rather than by curling every host:

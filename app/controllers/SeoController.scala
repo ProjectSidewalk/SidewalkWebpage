@@ -66,6 +66,13 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
   private val aliasDisallowLines: String = SeoUtils.robotsDisallowedAliases.map(p => s"Disallow: $p").mkString("\n")
 
   /**
+   * The only API calls a crawler may make: the ones whose answer becomes searchable text on a public page. A rule is
+   * a prefix match, so the `$` stops the first from also letting aggregateStatsByDay through.
+   */
+  private val apiAllowLines: String =
+    Seq("aggregateStats$", "accessScoreSpotlight").map(endpoint => s"Allow: /v3/api/$endpoint").mkString("\n")
+
+  /**
    * A sitemap is served only where there is something crawlable to promote; robots.txt advertises it only then.
    *
    * `sitemapPaths.nonEmpty` is redundant against `indexable` today, and kept as the independent statement of the
@@ -80,6 +87,12 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
    * write) per hit, and the sitemap surface reaches every indexable page without it (#4643). SecuredAction pages
    * (/explore, /validate) 303 into it, which is why they stay out of the sitemap above.
    *
+   * /v3/api/ is disallowed because the docs pages link to example calls, and crawlers following those pulled whole
+   * cities of data and drowned out real use in the API numbers (#5533). The trailing slash matters: without it the
+   * rule would also block the /v3/api-docs pages. A crawler that renders our pages obeys this for their background
+   * fetches too, hence the Allow lines: the totals on /cities and /about, and the Spotlight lists on / and /cities.
+   * They come first for the crawlers that stop at the first rule that matches.
+   *
    * A **private** prod city keeps this permissive body rather than getting `Disallow: /` (#5120). Its pages are kept
    * out of the index by the noindex meta tag and the `X-Robots-Tag` header instead, and a crawler only ever sees
    * those if it is allowed to fetch the page: a URL blocked by robots.txt is never fetched, so Google can still
@@ -92,6 +105,8 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
          |Disallow: /admin
          |Disallow: /adminapi/
          |Disallow: /userapi/
+         |$apiAllowLines
+         |Disallow: /v3/api/
          |Disallow: /anonSignUp
          |Disallow: /signIn
          |Disallow: /signUp
@@ -119,8 +134,8 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
   }
 
   /**
-   * Serves robots.txt: on prod, allow crawling minus the admin/auth/duplicate-alias surface, pointing at the sitemap
-   * where there is one; on test/local, disallow everything (pages also carry a noindex meta via seoHead).
+   * Serves robots.txt: on prod, allow crawling minus the admin/auth/API/duplicate-alias surface, pointing at the
+   * sitemap where there is one; on test/local, disallow everything (pages also carry a noindex meta via seoHead).
    */
   def robots: Action[AnyContent] = Action {
     Ok(robotsBody).as("text/plain; charset=utf-8").withHeaders(CACHE_CONTROL -> "public, max-age=86400")
