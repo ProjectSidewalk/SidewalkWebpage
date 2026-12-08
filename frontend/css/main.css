@@ -2466,6 +2466,62 @@ kbd {
   outline-offset: 2px;
 }
 
+/* One sidebar block holding every control only admins see (#6105), so an admin can tell at a glance which part of a
+   page other users don't get. Mark the zone, not each control: render it through views/common/adminOnly, one block
+   per sidebar. Asphalt because no label type uses it, so the pill can't be read as a legend color; the pill carries
+   an icon and a word, so the marking never rests on color alone (WCAG 1.4.1). Its dimensions scale like the sibling
+   primitives (.ps-select, .ps-input) do, since the block may later sit in tool UI. */
+.ps-admin-only {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: calc(1px * var(--ui-scale, 1)) dashed var(--color-asphalt-300);
+  border-radius: var(--border-radius-lg);
+  background-color: var(--color-neutral-100);
+}
+
+.ps-admin-only__heading {
+  margin: 0;
+  font: var(--text-small-bold);
+}
+
+.ps-admin-only__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xxs);
+  padding: calc(2px * var(--ui-scale, 1)) var(--space-xs);
+  border-radius: calc(999px * var(--ui-scale, 1));
+  font: var(--text-caption-semibold);
+  color: var(--color-neutral-white);
+  background-color: var(--color-asphalt-500);
+  cursor: help;
+}
+
+.ps-admin-only__pill:focus-visible {
+  outline: 2px solid var(--color-link-200);
+  outline-offset: 2px;
+}
+
+/* A control's caption, and a checkbox row, inside the block. */
+.ps-admin-only__label {
+  font: var(--text-caption-semibold);
+}
+
+.ps-admin-only__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font: var(--text-small-regular);
+}
+
+.ps-admin-only__icon {
+  width: calc(12px * var(--ui-scale, 1));
+  height: calc(12px * var(--ui-scale, 1));
+  -webkit-mask-image: url("/images/icons/shield-feather.svg");
+  mask-image: url("/images/icons/shield-feather.svg");
+}
+
 /* The single fixed-position card psTooltip.js shows for the active [data-ps-tooltip(-html)] trigger. Parked off-screen
    until positioned; pointer-events stays off so the card never steals the hover that opened it. Sits above the navbar
    and modals since a tooltip is always the most transient thing on screen.

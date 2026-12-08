@@ -9,7 +9,7 @@
   margin-inline: 5px;
 }
 
-/* The column's blocks, "Sort By" and "Filter By": one inset for both, so their edges line up. */
+/* The column's blocks, the admin block and "Filter By": one inset for both, so their edges line up. */
 .gallery-sidebar-block {
   padding-inline: 5px;
 }
@@ -20,14 +20,15 @@
   margin: 0;
 }
 
-/* The same gap under the sort block as between "Filter By" and its first section. */
-.gallery-sort,
-.gallery-filter-header {
-  margin-bottom: 12px;
+/* The admin block comes last in the column, at the same 12px gap as "Filter By" sits above its first section. */
+.gallery-admin {
+  margin-block: 12px;
 }
 
-/* The admin-only "Sort by" (#2705), above the filters. */
-.gallery-sort {
+/* The admin-only "Sort by" (#2705) and "Placed by" (#6105), inside the .ps-admin-only block below the filters. The
+   block's own gap spaces them, so they carry no margins of their own. */
+.gallery-sort,
+.gallery-admin__source {
   display: flex;
   flex-direction: column;
 }
@@ -45,7 +46,7 @@
 /* Own chevron rather than the platform's: the browser pins its arrow to the border edge, which reads as cramped on a
    full-width control, and only an `appearance: none` select lets the arrow be placed. The right padding leaves room
    for the 16px icon plus the same 12px inset it sits at. */
-.gallery-sort .ps-select {
+.gallery-admin .ps-select {
   width: 100%;
   margin-top: 6px;
   appearance: none;
@@ -59,7 +60,7 @@
 /* Forced colors (Windows High Contrast) strip background images, which would leave the select with no affordance
    at all; the platform arrow survives there. */
 @media (forced-colors: active) {
-  .gallery-sort .ps-select {
+  .gallery-admin .ps-select {
     appearance: auto;
     padding-right: calc(10px * var(--ui-scale, 1));
     background-image: none;
@@ -78,6 +79,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin-bottom: 12px;
 }
 
 #clear-filters {
@@ -115,9 +117,9 @@
     margin-bottom: 0;
   }
 
-  /* Stacked, the sort sits as one row above the "Filter By" disclosure, outside it, so it stays reachable. */
-  .gallery-sort {
-    margin-bottom: 8px;
+  /* Stacked, the admin block sits below the "Filter By" disclosure, outside it, so it stays reachable. */
+  .gallery-admin {
+    margin-block: 8px 0;
   }
 
   /* The heading fills the row so its toggle button keeps the whole row as its tap target. */

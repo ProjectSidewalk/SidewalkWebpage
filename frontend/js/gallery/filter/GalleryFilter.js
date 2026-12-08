@@ -31,8 +31,12 @@ export class GalleryFilter {
    * then Gallery is in its random order.
    */
   #sortSelect;
-  /** Whether the select had focus when the filters were last disabled, so enable() can hand it back. */
-  #sortHadFocus = false;
+  /** @type {?HTMLSelectElement} The admin's "Placed by" (#6105); absent for everyone else and in list mode. */
+  #sourceSelect;
+  /** @type {?HTMLInputElement} The admin's "Include low-quality users" (#6105); absent likewise. */
+  #lowQualityBox;
+  /** @type {?HTMLElement} The admin control that had focus when the filters were last disabled, for enable(). */
+  #adminFocus = null;
   /** @type {{currentLabelTypes: string[]}} */
   #status;
   /** @type {Record<string, any>} Filters with no UI of their own, carried through so the URL keeps reporting them. */
@@ -41,8 +45,8 @@ export class GalleryFilter {
   #tracker;
   /** @type {?(() => void)} Registered after construction (onUpdate): the cards are built after the sidebar. */
   #onUpdate = null;
-  /** @type {?(() => void)} Likewise, for a change of the admin's sort (onSortChange). */
-  #onSortChange = null;
+  /** @type {?(() => void)} Likewise, for a change that starts the cards over (onRestart): sort, source, quality. */
+  #onRestart = null;
 
   /**
    * Review-list mode renders no sidebar and no reset, so both elements arrive null — but this class is still
@@ -54,13 +58,21 @@ export class GalleryFilter {
    * @param {?HTMLButtonElement} clearButton - The button that resets every filter, or null when none is rendered.
    * @param {?HTMLSelectElement} sortSelect - The admin's "Sort by" select, or null when none is rendered.
    * @param {Record<string, any>} initialFilters - Filters parsed from the URL by the server, passed through the page,
-   *   plus `defaultValidationOptions`, the validation statuses the server shows when the URL names none.
+   *   plus `defaultValidationOptions`, the validation statuses the server shows when the URL names none, and
+   *   `defaultSource`, the label source it shows when the URL names none (#6105).
    * @param {Tracker} tracker - Logs the filter interactions.
+   * @param {object} [adminControls] - The admin block's other controls (#6105), each null or absent when not rendered.
+   * @param {?HTMLSelectElement} [adminControls.sourceSelect] - "Placed by": whose labels to show.
+   * @param {?HTMLInputElement} [adminControls.lowQualityBox] - "Include low-quality users".
    */
-  constructor(root, clearButton, sortSelect, initialFilters, tracker) {
+  constructor(
+    root, clearButton, sortSelect, initialFilters, tracker, { sourceSelect = null, lowQualityBox = null } = {},
+  ) {
     this.#root = root;
     this.#clearButton = clearButton;
     this.#sortSelect = sortSelect;
+    this.#sourceSelect = sourceSelect;
+    this.#lowQualityBox = lowQualityBox;
     this.#initialFilters = initialFilters;
     this.#tracker = tracker;
     this.#status = { currentLabelTypes: [] };
@@ -79,7 +91,23 @@ export class GalleryFilter {
       this.#sortSelect.addEventListener('change', () => {
         this.#tracker.push('SortApply', null, { Sort: this.getSort() });
         this.renderSortStatus();
-        this.#onSortChange?.();
+        this.#onRestart?.();
+        this.#updateURL();
+      });
+    }
+    // Whose labels, and whether low-quality authors' count (#6105): the server answers both, and the cards already
+    // loaded were picked under the old answer, so the browser can't re-filter them; the cards start over instead.
+    if (this.#sourceSelect) {
+      this.#sourceSelect.addEventListener('change', () => {
+        this.#tracker.push('SourceApply', null, { Source: this.getSource() });
+        this.#onRestart?.();
+        this.#updateURL();
+      });
+    }
+    if (this.#lowQualityBox) {
+      this.#lowQualityBox.addEventListener('change', () => {
+        this.#tracker.push(this.#lowQualityBox.checked ? 'IncludeLowQualityApply' : 'IncludeLowQualityUnapply');
+        this.#onRestart?.();
         this.#updateURL();
       });
     }
@@ -97,6 +125,24 @@ export class GalleryFilter {
    */
   getSort() {
     return this.#sortSelect?.value || RANDOM_SORT;
+  }
+
+  /**
+   * Whose labels the cards are (#6105): the admin's select, or for everyone else the `?source=` the page opened with,
+   * which the server has already parsed (an unknown value arrives as the default).
+   * @returns {string} A `LabelSource` wire name.
+   */
+  getSource() {
+    return this.#sourceSelect?.value || this.#initialFilters.source || this.#initialFilters.defaultSource;
+  }
+
+  /**
+   * Whether the cards include low-quality contributors' labels (#6105). Without the checkbox, what the page opened
+   * with, which the server only sets for an admin who asked.
+   * @returns {boolean} True to include them.
+   */
+  getIncludeLowQuality() {
+    return this.#lowQualityBox?.checked ?? Boolean(this.#initialFilters.includeLowQuality);
   }
 
   /**
@@ -156,11 +202,12 @@ export class GalleryFilter {
   }
 
   /**
-   * Registers what starts the cards over in a new order when the admin's sort changes (#2705).
+   * Registers what starts the cards over from an empty cache: a change of the admin's sort (#2705), source or
+   * low-quality toggle (#6105), none of which the cards already loaded can be re-filtered for.
    * @param {() => void} listener
    */
-  onSortChange(listener) {
-    this.#onSortChange = listener;
+  onRestart(listener) {
+    this.#onRestart = listener;
   }
 
   /** Pulls the cards and the URL back in line with the sidebar. */
@@ -236,6 +283,14 @@ export class GalleryFilter {
     // above and the reset leaves it alone. Random is the default and is left out, as a default filter is.
     const sort = this.getSort();
     if (isSorted(sort)) params.set('sort', sort);
+    // Whose labels, and the low-quality override (#6105): not filters either, for the same reason, and each written
+    // only when it isn't the default. Never in list mode, where the server ignores both. The override is only ever
+    // true for an admin, so a non-admin's copy of an admin's link has it rewritten out here.
+    if (this.#listLabelIds().length === 0) {
+      const source = this.getSource();
+      if (source !== this.#initialFilters.defaultSource) params.set('source', source);
+      if (this.getIncludeLowQuality()) params.set('includeLowQuality', 'true');
+    }
 
     // The open label is not a filter, but this is the page's only writer of the address bar, so it has to carry the
     // deep link through: rebuilding the URL from the filters alone scrubbed `?labelId=` during the constructor's
@@ -371,32 +426,38 @@ export class GalleryFilter {
     return this.#sidebar?.getState().sections['label-validations'] ?? [];
   }
 
+  /** @returns {Array<HTMLSelectElement|HTMLInputElement>} The admin block's controls that the page rendered. */
+  #adminControls() {
+    return [this.#sortSelect, this.#sourceSelect, this.#lowQualityBox].filter((control) => control !== null);
+  }
+
   /** Blocks interaction with the filters while a page of cards loads. */
   disable() {
     this.#sidebar?.disable();
-    // The reset and the sort sit outside the sidebar (see gallery.scala.html), so they need disabling on their own.
+    // The reset and the admin block sit outside the sidebar (see gallery.scala.html), so they need disabling on
+    // their own.
     if (this.#clearButton) this.#clearButton.disabled = true;
-    if (this.#sortSelect) {
-      // Disabling the focused element drops focus to the body, and a keyboard user stepping a closed select with the
-      // arrow keys fires a change (and so this) on every step, so without remembering it they would lose the select
-      // after one step and have no way to reach the next option.
-      this.#sortHadFocus = document.activeElement === this.#sortSelect;
-      this.#sortSelect.disabled = true;
-    }
+    // Disabling the focused element drops focus to the body, and a keyboard user stepping a closed select with the
+    // arrow keys fires a change (and so this) on every step, so without remembering it they would lose the select
+    // after one step and have no way to reach the next option. The same goes for Space on the checkbox.
+    this.#adminFocus = this.#adminControls().find((control) => document.activeElement === control) ?? null;
+    this.#adminControls().forEach((control) => {
+      control.disabled = true;
+    });
   }
 
   /** Restores interaction with the filters. */
   enable() {
     this.#sidebar?.enable();
     if (this.#clearButton) this.#clearButton.disabled = false;
-    if (this.#sortSelect) {
-      this.#sortSelect.disabled = false;
-      // Only when focus is still lost: a sorted load can take a while, and an admin who has meanwhile tabbed into
-      // the navbar or the search box must not be pulled back.
-      const focusLost = !document.activeElement || document.activeElement === document.body;
-      if (this.#sortHadFocus && focusLost) this.#sortSelect.focus();
-      this.#sortHadFocus = false;
-    }
+    this.#adminControls().forEach((control) => {
+      control.disabled = false;
+    });
+    // Only when focus is still lost: a sorted load can take a while, and an admin who has meanwhile tabbed into the
+    // navbar or the search box must not be pulled back.
+    const focusLost = !document.activeElement || document.activeElement === document.body;
+    if (this.#adminFocus && focusLost) this.#adminFocus.focus();
+    this.#adminFocus = null;
   }
 
   /** Resets every filter to its default state. Callers follow with update() to apply it. */

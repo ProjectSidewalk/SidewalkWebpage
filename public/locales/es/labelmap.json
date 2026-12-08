@@ -93,7 +93,6 @@
   "edit-failed-previous": "No se pudo guardar tu cambio en la etiqueta anterior.",
   "no-imagery-disabled": "No puedes validar ni comentar cuando no hay imágenes disponibles para esta etiqueta",
   "no-imagery-edit-disabled": "No puedes calificar, editar ni eliminar esta etiqueta cuando no hay imágenes disponibles",
-  "admin-only": "Solo administradores",
   "not-admin-validated": "No validado por un administrador",
   "download": {
     "button": "Descargar",

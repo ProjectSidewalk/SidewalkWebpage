@@ -58,6 +58,18 @@ describe('MapDownloadControl.buildDownloadUrl', () => {
     MapDownloadControl = await loadControl();
   });
 
+  // The admin's "Include low-quality users" (#6105) shows those labels on the map, so the file has to carry them.
+  test('drops highQualityUserOnly while the admin\'s low-quality toggle is on', () => {
+    const state = makeState();
+    state.sections['admin-quality'] = ['include-low-quality'];
+    expect(queryOf(MapDownloadControl.buildDownloadUrl(state, { format: 'csv' })).has('highQualityUserOnly'))
+      .toBe(false);
+
+    state.sections['admin-quality'] = [];
+    expect(queryOf(MapDownloadControl.buildDownloadUrl(state, { format: 'csv' })).get('highQualityUserOnly'))
+      .toBe('true');
+  });
+
   test('always sets filetype and highQualityUserOnly, omitting all-selected sections', () => {
     const url = MapDownloadControl.buildDownloadUrl(makeState(), { format: 'geojson' });
     const params = queryOf(url);
@@ -417,6 +429,27 @@ describe('MapDownloadControl panel', () => {
     expect(container.querySelector('.map-download-control__caveat').hidden).toBe(true);
     expect(panel().getAttribute('aria-describedby').split(' '))
       .not.toContain(container.querySelector('.map-download-control__caveat').id);
+  });
+
+  // The label source (#6105) can change after load and can't narrow the file, so the caveat is asked on every open.
+  test('asks a caveat function each time the panel opens, keeping the description in step', () => {
+    let partial = false;
+    mount({ showsPartialFilterCaveat: () => partial });
+    const caveat = container.querySelector('.map-download-control__caveat');
+    button().click();
+    expect(caveat.hidden).toBe(true);
+    expect(panel().getAttribute('aria-describedby').split(' ')).not.toContain(caveat.id);
+    button().click();
+
+    partial = true;
+    button().click();
+    expect(caveat.hidden).toBe(false);
+    expect(panel().getAttribute('aria-describedby').split(' ')).toContain(caveat.id);
+    button().click();
+
+    partial = false;
+    button().click();
+    expect(caveat.hidden).toBe(true);
   });
 
   test('downloads anyway when the server cannot be asked whether the file is already being built', async () => {

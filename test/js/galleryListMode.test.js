@@ -258,8 +258,10 @@ describe('Gallery in review-list mode', () => {
         getAppliedSeverities: () => [],
         getAppliedTagsByType: () => ({}),
         getSort: () => 'random',
+        getSource: () => 'all',
+        getIncludeLowQuality: () => false,
         onUpdate: (listener) => { cardFilter.listener = listener; },
-        onSortChange: () => {},
+        onRestart: () => {},
         disable: vi.fn(),
         enable: vi.fn(),
       };

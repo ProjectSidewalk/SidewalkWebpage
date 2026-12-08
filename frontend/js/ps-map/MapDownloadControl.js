@@ -34,7 +34,7 @@ export class MapDownloadControl {
   #getBbox;
   /** @type {?number} */
   #regionId;
-  /** @type {boolean} */
+  /** @type {() => boolean} */
   #showsPartialFilterCaveat;
   /** @type {boolean} */
   #open = false;
@@ -85,8 +85,9 @@ export class MapDownloadControl {
    *      scope downloads to the visible map area (GIS "export what you see", #5002). When provided, regionId is
    *      not sent — the endpoint gives bbox precedence anyway, so it could never narrow the file further.
    * @param {?number} [options.regionId] - Single deep-linked region id to scope downloads to, or null.
-   * @param {boolean} [options.showsPartialFilterCaveat=false] - Whether to warn that some page-level filters
-   *      (multi-region, routes, AI validation) are not reflected in downloads.
+   * @param {boolean|(() => boolean)} [options.showsPartialFilterCaveat=false] - Whether to warn that some filters
+   *      (multi-region, routes, AI validation, label source) are not reflected in downloads. A function is asked
+   *      each time the panel opens, for a filter that can change after the page loads.
    */
   constructor({ getFilterState, getVisibleLabelCount, getBbox = null, regionId = null,
     showsPartialFilterCaveat = false }) {
@@ -94,7 +95,9 @@ export class MapDownloadControl {
     this.#getVisibleLabelCount = getVisibleLabelCount;
     this.#getBbox = getBbox;
     this.#regionId = regionId;
-    this.#showsPartialFilterCaveat = showsPartialFilterCaveat;
+    this.#showsPartialFilterCaveat = typeof showsPartialFilterCaveat === 'function'
+      ? showsPartialFilterCaveat
+      : () => showsPartialFilterCaveat;
     this.#idPrefix = `map-download-${MapDownloadControl.#instanceCount++}`;
   }
 
@@ -117,8 +120,9 @@ export class MapDownloadControl {
     const params = new URLSearchParams();
     params.set('filetype', format);
     // The public LabelMap only renders high-quality users' labels (labelMap.scala.html passes
-    // highQualityFilter: true), so downloads must match.
-    params.set('highQualityUserOnly', 'true');
+    // highQualityFilter: true), so downloads must match, unless an admin has turned on low-quality users (#6105).
+    const lowQualityUsers = (state.sections['admin-quality'] ?? []).includes('include-low-quality');
+    if (!lowQualityUsers) params.set('highQualityUserOnly', 'true');
 
     const checkedTypes = state.sections['label-type'] ?? [];
     if (checkedTypes.length > 0 && checkedTypes.length < state.allLabelTypes.length) {
@@ -161,9 +165,6 @@ export class MapDownloadControl {
     const titleId = `${this.#idPrefix}-title`;
     const countId = `${this.#idPrefix}-count`;
     const caveatId = `${this.#idPrefix}-caveat`;
-    // The caveat only describes the panel when it's actually shown, or screen readers announce a warning that isn't
-    // on screen.
-    const describedBy = this.#showsPartialFilterCaveat ? `${countId} ${caveatId}` : countId;
 
     this.#container = document.createElement('div');
     this.#container.className = 'mapboxgl-ctrl map-download-control';
@@ -187,7 +188,7 @@ export class MapDownloadControl {
           request. Please try again shortly.</span>
       </button>
       <div id="${panelId}" class="map-download-control__panel" role="group" aria-labelledby="${titleId}"
-           aria-describedby="${describedBy}" hidden>
+           aria-describedby="${countId}" hidden>
         <p id="${titleId}" class="map-download-control__title"
            data-i18n="labelmap:download.title">Select a file format to download</p>
         <p id="${countId}" class="map-download-control__count"></p>
@@ -206,7 +207,7 @@ export class MapDownloadControl {
     this.#button = this.#container.querySelector('.map-download-control__button');
     this.#panel = this.#container.querySelector(`#${panelId}`);
     this.#status = this.#container.querySelector('[role="status"]');
-    if (this.#showsPartialFilterCaveat) this.#container.querySelector('.map-download-control__caveat').hidden = false;
+    this.#renderCaveat(); // Again on every open, for a filter that changes after load.
 
     this.#button.addEventListener('click', () => (this.#open ? this.#closePanel() : this.#openPanel()));
     this.#container.addEventListener('keydown', (e) => this.#onKeydown(e));
@@ -236,6 +237,7 @@ export class MapDownloadControl {
   #openPanel(focusLast = false) {
     const count = this.#getVisibleLabelCount();
     this.#renderCount(count);
+    this.#renderCaveat();
     for (const item of this.#panel.querySelectorAll('.map-download-control__item')) {
       /** @type {HTMLButtonElement} */ (item).disabled = count === 0;
     }
@@ -337,6 +339,18 @@ export class MapDownloadControl {
     pill.textContent = i18next.t('labelmap:download.count', { count });
     const suffix = i18next.t('labelmap:download.count-match', { count });
     this.#panel.querySelector('.map-download-control__count').replaceChildren(pill, suffix);
+  }
+
+  /**
+   * Shows or hides the partial-filter caveat for the filters as they are now, and points the panel's description at
+   * it only while it shows, so a screen reader never announces a warning that isn't on screen.
+   */
+  #renderCaveat() {
+    const shown = this.#showsPartialFilterCaveat();
+    const caveat = /** @type {HTMLElement} */ (this.#panel.querySelector('.map-download-control__caveat'));
+    const countId = this.#panel.querySelector('.map-download-control__count').id;
+    caveat.hidden = !shown;
+    this.#panel.setAttribute('aria-describedby', shown ? `${countId} ${caveat.id}` : countId);
   }
 
   /**

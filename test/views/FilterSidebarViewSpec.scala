@@ -9,7 +9,8 @@ class FilterSidebarViewSpec extends SidewalkSpec with ViewSpecFixtures {
   private def headingTags(level: Int): Seq[String] = {
     val body =
       views.html.common.filterSidebar(headingLevel = level, sections = Seq("severity", "admin", "streets")).body
-    """<(h\d)[^>]*class="filter-sidebar__heading"""".r.findAllMatchIn(body).map(_.group(1)).toSeq
+    // The admin section's heading is the shared admin-only block's (#6105), which follows the same level.
+    """<(h\d)[^>]*class="(?:filter-sidebar|ps-admin-only)__heading"""".r.findAllMatchIn(body).map(_.group(1)).toSeq
   }
 
   "The filter sidebar" should {

@@ -2100,6 +2100,9 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    * @param aiValOptions      Set of AI validations to filter for: correct, incorrect, unsure, and/or unvalidated.
    * @param userId            User ID of the user requesting the labels.
    * @param order             Random, the landing grid's newest-first pool, or a strict [[GallerySort]].
+   * @param source            Whose labels (#6105): the AI's, people's, or all, by the labeler's role. A label the AI
+   *                          placed and someone re-typed is still the AI's here, though it no longer shows the badge.
+   * @param includeLowQuality Drop the contributor-quality gate (#6105), for an admin who asked; the caller checks that.
    * @return                  Query object to get the labels.
    */
   def getGalleryLabelsQuery(
@@ -2112,7 +2115,9 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       tagsByLabelType: Map[LabelType, Set[String]],
       aiValOptions: Set[String],
       userId: String,
-      order: GalleryOrder = GalleryOrder.Random
+      order: GalleryOrder = GalleryOrder.Random,
+      source: LabelSource = LabelSource.All,
+      includeLowQuality: Boolean = false
   ): Query[LabelValidationMetadataRep, LabelValidationMetadata, Seq] = {
     require(labelTypes.nonEmpty, "getGalleryLabelsQuery needs at least one label type")
     val severityRatings: Set[Int]   = severity.flatten
@@ -2120,7 +2125,8 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     val anyTags: Boolean            = labelTypes.exists(lt => tagsByLabelType.getOrElse(lt, Set.empty).nonEmpty)
     // The disagree-ratio gate below keeps the public Gallery from showing labels the crowd has already rejected. A
     // sorted order is admin tooling, and "most disputed" exists to find exactly those labels, so the gate is waived
-    // there (#2705). The contributor-quality gate is not: a low-quality contributor's label is noise, not a dispute.
+    // there (#2705). A sort does not waive the contributor-quality gate, since a low-quality contributor's label is
+    // noise, not a dispute; only an admin's explicit `includeLowQuality` does (#6105), to look at that noise on purpose.
     val waiveDisagreeGate: Boolean = order match {
       case GalleryOrder.Sorted(_)                        => true
       case GalleryOrder.Random | GalleryOrder.RecentPool => false
@@ -2161,8 +2167,14 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       if (_ser.regionId inSetBind regionIds) || regionIds.isEmpty
       // When the severity filter is non-empty, require a match against the requested ratings or (if allowed) null.
       if (_lb.severity inSetBind severityRatings) || (_lb.severity.isEmpty && severityAllowsNull) || severity.isEmpty
-      if _us.highQuality || (_lb.correct.isDefined && _lb.correct === true)
+      if _us.highQuality || (_lb.correct.isDefined && _lb.correct === true) || includeLowQuality
       if (_lb.disagreeCount < 3 || _lb.disagreeCount < _lb.agreeCount * 2) || waiveDisagreeGate
+      // Authorship (#6105), off the role already joined for the badge, so no new join.
+      if source.aiPlaced match {
+        case None        => LiteralColumn(true)
+        case Some(true)  => _ur.role === Role.Ai
+        case Some(false) => _ur.role =!= Role.Ai
+      }
     } yield (_lb, _lp, _pd, _lb.labelTypeName, _ser.regionId, _ur.role === Role.Ai && hasPlacedType(_lb))
 
     val _galleryLabels = galleryProjection(_labelInfo, aiValOptions, userId)

@@ -93,7 +93,6 @@
   "edit-failed-previous": "Ihre Änderung an der vorherigen Beschriftung konnte nicht gespeichert werden.",
   "no-imagery-disabled": "Sie können nicht validieren oder kommentieren, wenn für diese Beschriftung keine Bilddaten verfügbar sind",
   "no-imagery-edit-disabled": "Sie können diese Beschriftung nicht bewerten, bearbeiten oder löschen, wenn keine Bilddaten verfügbar sind",
-  "admin-only": "Nur Admin",
   "not-admin-validated": "Nicht von einem Administrator validiert",
   "download": {
     "button": "Herunterladen",
