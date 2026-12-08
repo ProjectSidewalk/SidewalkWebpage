@@ -238,6 +238,27 @@ class SeoProdSpec extends SidewalkSpec with GuiceOneAppPerSuite with SeoSpecHelp
       body must include("AboutPage")
     }
   }
+
+  "The data license (#5059)" should {
+    "be linked from every page where people look for it" in {
+      Seq("/api", "/about", "/terms").foreach { path =>
+        val (sc, body) = getPage(path)
+        sc mustBe OK
+        withClue(s"$path: ") { body must include("href=\"https://creativecommons.org/publicdomain/zero/1.0/\"") }
+      }
+    }
+  }
+
+  "The Dataset markup on /api (#5059)" should {
+    "say which period the city's data covers and how to identify it" in {
+      val (sc, body)  = getPage("/api")
+      val launchDate  = app.configuration.get[String](s"city-params.launch-date.$cityId")
+      val datasetPage = app.configuration.get[String](s"city-params.landing-page-url.prod.$cityId").stripSuffix("/")
+      sc mustBe OK
+      body must include(s"\"temporalCoverage\":\"$launchDate/..\"")
+      body must include(s"\"identifier\":\"$datasetPage/api\"")
+    }
+  }
 }
 
 /**

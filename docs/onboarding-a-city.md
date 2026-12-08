@@ -140,7 +140,8 @@ its default either way.
 
 0. **Review** — prints the report's headline numbers and the preflight table, asks to continue.
 1. **Configs** — asks for the display name, country/state, provider, status (default `private`), launch date (the
-   Friday of next week) and URLs, then registers the city in every per-city map of `conf/cityparams.conf` (GA ids
+   Friday of next week; asked again until it is a real `YYYY-MM-DD` date) and URLs, then registers the city in
+   every per-city map of `conf/cityparams.conf` (GA ids
    empty — the layout skips the tag for an empty id), adds `city.name.<id>` (and a new state's or country's name) to
    `conf/messages/messages`, the state abbreviation to `messages.en`, the City IDs row to `docs/dev-environment.md`,
    and prints the translation keys you still owe. The false-by-default flags (`private-profiles-by-default`,
