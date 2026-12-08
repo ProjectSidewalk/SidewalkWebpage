@@ -19,23 +19,45 @@ const COVERAGE = { pano_window_m: 10, max_hop_m: 50, max_uncovered_m: 50, min_co
 const ORIGIN = [-121.4756, 38.6914];
 const STREET_M = 300;
 
-/** The point `eastM` east and `northM` north of ORIGIN, as [lng, lat]. */
+/**
+ * @param {number} eastM - Meters east of ORIGIN.
+ * @param {number} [northM=0] - Meters north of it.
+ * @returns {number[]} The point there, as [lng, lat].
+ */
 function place(eastM, northM = 0) {
   const east = turf.destination(turf.point(ORIGIN), eastM / 1000, 90);
   return turf.destination(east, northM / 1000, 0).geometry.coordinates;
 }
 
-/** A straight street heading east, as /tasks serves one. */
+/**
+ * A straight street heading east, as /tasks serves one.
+ * @param {number} streetEdgeId - Its id.
+ * @param {number} fromEastM - Where it starts, in meters east of ORIGIN.
+ * @param {number} toEastM - Where it ends.
+ * @param {number} [northM=0] - How far north of ORIGIN it runs.
+ * @returns {object} The street's GeoJSON feature.
+ */
 function streetFeature(streetEdgeId, fromEastM, toEastM, northM = 0) {
   const [lng, lat] = place(fromEastM, northM);
   return {
     type: 'Feature',
     geometry: { type: 'LineString', coordinates: [[lng, lat], place(toEastM, northM)] },
-    properties: { street_edge_id: streetEdgeId, task_start: '2026-12-06T15:33:00Z', current_lng: lng, current_lat: lat },
+    properties: {
+      street_edge_id: streetEdgeId,
+      task_start: '2026-12-06T15:33:00Z',
+      current_lng: lng,
+      current_lat: lat,
+    },
   };
 }
 
-/** Panos `eastsM` meters east of ORIGIN on a line `northM` north of it, each linked to its neighbors within 15 m. */
+/**
+ * Panos along an east-west line, each linked to its neighbors within 15 m.
+ * @param {string} prefix - What their ids start with; the rest is how far east each stands.
+ * @param {number[]} eastsM - Where they stand, in meters east of ORIGIN.
+ * @param {number} [northM=0] - How far north of ORIGIN the line runs.
+ * @returns {object[]} The panos, in that order.
+ */
 function panoLine(prefix, eastsM, northM = 0) {
   const panos = eastsM.map((eastM) => {
     const [lng, lat] = place(eastM, northM);
@@ -248,7 +270,8 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
   });
 
   describe('with another drive\'s panos in between', () => {
-    const inOrder = [...HOLED.map((eastM) => [eastM, `drive-${eastM}`]), ...BETWEEN.map((eastM) => [eastM, `other-${eastM}`])]
+    const named = (prefix, eastsM) => eastsM.map((eastM) => [eastM, `${prefix}${eastM}`]);
+    const inOrder = [...named('drive-', HOLED), ...named('other-', BETWEEN)]
       .sort(([a], [b]) => a - b).map(([, panoId]) => panoId);
 
     beforeEach(() => {
@@ -272,7 +295,7 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
       expect(streetProgress.skippedLinks()).toEqual([]);
     });
 
-    it('walks every pano down the street in order, and the street ends seen in full with nothing reported', async () => {
+    it('walks every pano down the street in order, and it ends seen in full with nothing reported', async () => {
       let presses = 0;
       while (!streetProgress.isLabelBeforeJumpArmed() && presses < 60) {
         await pressSpace();

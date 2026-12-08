@@ -19,7 +19,10 @@ const MIN_STREET_M = 120;
 // Short enough to walk pano by pano within a test's time limit.
 const MAX_STREET_M = 200;
 
-/** @returns {number} The length in meters of a line of [lng, lat] vertices. */
+/**
+ * @param {number[][]} coords - A line's [lng, lat] vertices.
+ * @returns {number} Its length in meters.
+ */
 function lengthOf(coords) {
   return coords.slice(1).reduce((sum, point, i) => sum + metersBetween(coords[i], point), 0);
 }
@@ -80,10 +83,14 @@ function endsDrive(coords) {
   return driveAlong(coords, 'ends-drive', [...FROM_END_M, ...FROM_END_M.map((m) => length - m).reverse()]);
 }
 
-/** @returns {number[]} Every SPACING_M down the middle of a street `length` meters long, clear of the ends' panos. */
+/**
+ * @param {number} length - A street's length in meters.
+ * @returns {number[]} Every SPACING_M down the middle of it, clear of the ends' panos.
+ */
 function alongTheMiddle(length) {
+  const first = FROM_END_M.at(-1) + SPACING_M;
   const along = [];
-  for (let m = FROM_END_M.at(-1) + SPACING_M; m <= length - FROM_END_M.at(-1) - SPACING_M; m += SPACING_M) along.push(m);
+  for (let m = first; m <= length - first; m += SPACING_M) along.push(m);
   return along;
 }
 
@@ -164,7 +171,8 @@ async function startMissionOn(page, context, layOut) {
  * The ends drive's panos a walk passes on the street, in walk order: it goes whichever way the task was handed out.
  * @param {object[]} ends - endsDrive()'s panos.
  * @param {string} startPano - The pano the walk opened on.
- * @returns {{near: string[], far: string[]}} Pano ids on the street before the middle, and after it.
+ * @returns {{near: string[], far: string[], beyond: string}} Pano ids on the street before the middle and after it,
+ *   and the first one past its far end.
  */
 function endsInWalkOrder(ends, startPano) {
   const ids = ends.map((pano) => pano.pano);
@@ -174,6 +182,7 @@ function endsInWalkOrder(ends, startPano) {
   return {
     near: inWalkOrder.slice(firstOnStreet, FROM_END_M.length),
     far: inWalkOrder.slice(FROM_END_M.length, ids.length - firstOnStreet),
+    beyond: inWalkOrder[ids.length - firstOnStreet],
   };
 }
 
@@ -188,11 +197,12 @@ test('the spacebar walks a street with an unreachable gap to its end, then gives
         .map(([lng, lat]) => ({lat, lng, radius: SPACING_M * 1.5}));
       return {panos: ends, emptyAreas};
     });
-  const {near, far} = endsInWalkOrder(ends, startPano);
+  const {near, far, beyond} = endsInWalkOrder(ends, startPano);
 
-  await walkTo([...near.slice(1), ...far]);
+  // The link off the street's last pano still gets a little further down it, so the walk takes that step too.
+  await walkTo([...near.slice(1), ...far, beyond]);
 
-  // On the street's last pano: it can't end with the gap unseen, and the pano the link leads on to is past its end.
+  // Just past the street's end: it can't end with the gap unseen, and no step from here gets any further.
   await expect.poll(() => page.evaluate(() => window.svl.streetProgress.isAtDeadEnd())).toBe(true);
   await expect(page.locator('#nav-arrows-container image.route-forward-arrow')).toHaveCount(1);
   expect(await currentStreet()).toBe(street.streetEdgeId);

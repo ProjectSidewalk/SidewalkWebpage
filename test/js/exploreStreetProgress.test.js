@@ -40,6 +40,7 @@ function makeTask(id, { atEnd = false, coveredEnough = true, givenUp = false, co
     headingAlongRoute: () => 45,
     walkPosition: (position) => position,
     hopLeavesGap: () => false,
+    advancesWalk: () => false,
   };
 }
 
@@ -100,6 +101,7 @@ describe('StreetProgress', () => {
       moving: false,
       isMoving: () => nav.moving,
       onLanded: (listener) => { listeners.landed = listener; },
+      holdWalkUntil: vi.fn(),
       moveToNextStreet: vi.fn(async (switchStreet) => {
         switchStreet();
         return landed;
@@ -116,6 +118,9 @@ describe('StreetProgress', () => {
     progress = new StreetProgress(config, regionModel, missionModel, { getCurrentMission: () => mission },
       taskContainer, panoManager, nav, sweep, jumpAlert, tracker);
   });
+
+  /** @returns {Promise<unknown>|undefined} What walking was last told to wait on: the standing pano's checks. */
+  const checksAnswered = () => nav.holdWalkUntil.mock.lastCall?.[0];
 
   /** Lands at the end of the current street, with the next street a jump away. */
   const landAtEndBeforeJump = () => {
@@ -325,13 +330,14 @@ describe('StreetProgress', () => {
     let deadEnd;
 
     /** Lands at the street's end with a link pointing on, and `landing` as the walk's next stop. */
-    const landAtUnseenEnd = async (landing) => {
+    const landAtUnseenEnd = async (landing, { advancesWalk = () => false, links, arrive = listeners.landed } = {}) => {
       current = makeTask(1, { atEnd: true, coveredEnough: false, connected: false });
+      current.advancesWalk = advancesWalk;
       viewer.getPanoId = () => 'pano-here';
-      viewer.getLinkedPanos = () => [{ panoId: 'pano-past-the-end', heading: 45 }];
+      viewer.getLinkedPanos = () => links ?? [{ panoId: 'pano-past-the-end', heading: 45 }];
       sweep.findLanding = typeof landing === 'function' ? landing : async () => landing;
-      listeners.landed();
-      await new Promise((resolve) => setTimeout(resolve));
+      arrive();
+      await checksAnswered();
     };
 
     beforeEach(() => {
@@ -353,6 +359,41 @@ describe('StreetProgress', () => {
       await landAtUnseenEnd({ panoId: 'pano-ahead' });
       expect(progress.isAtDeadEnd()).toBe(false);
       expect(deadEnd).not.toHaveBeenCalled();
+    });
+
+    it('is not one while the link a step would take gets further down the street: the search can miss a pano',
+      async () => {
+        const reached = vi.fn(() => true);
+        await landAtUnseenEnd(null, { advancesWalk: reached });
+
+        expect(progress.isAtDeadEnd()).toBe(false);
+        expect(reached).toHaveBeenCalledWith(expect.objectContaining({ panoId: 'pano-past-the-end' }));
+      });
+
+    it('is one when only a link off the route\'s way gets further: no step forward would take it', async () => {
+      await landAtUnseenEnd(null, { advancesWalk: () => true, links: [{ panoId: 'pano-aside', heading: 135 }] });
+      expect(progress.isAtDeadEnd()).toBe(true);
+    });
+
+    it('is found on the pano the page opened on too, which no landing led to', async () => {
+      await landAtUnseenEnd(null, { arrive: () => progress.checkStartingPano() });
+      expect(progress.isAtDeadEnd()).toBe(true);
+    });
+
+    it('bars walking until the pano is settled and its links are checked', async () => {
+      let answer;
+      const landing = new Promise((resolve) => { answer = resolve; });
+      const arrived = landAtUnseenEnd(() => landing);
+      const answered = vi.fn();
+      checksAnswered().then(answered);
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(nav.holdWalkUntil).toHaveBeenCalledOnce();
+      expect(answered).not.toHaveBeenCalled();
+
+      answer(null);
+      await arrived;
+      expect(answered).toHaveBeenCalled();
+      expect(progress.isAtDeadEnd()).toBe(true);
     });
 
     it('is not one on a lookup that can miss panos (infra3d)', async () => {
@@ -419,7 +460,7 @@ describe('StreetProgress', () => {
       viewer.getLinkedPanoPositions = positions ?? (async () => [{ ...FAR, ...at(180), alongM: 180 }]);
       sweep.findLanding = vi.fn(typeof landing === 'function' ? landing : async () => landing);
       arrive();
-      await progress.linksJudged();
+      await checksAnswered();
     };
 
     beforeEach(() => {
@@ -442,9 +483,12 @@ describe('StreetProgress', () => {
       const side = { panoId: 'pano-side', heading: 135 };
       current = makeTask(1, { coveredEnough: false });
       const positions = async () => [
-        { ...FAR, ...at(180), alongM: 180 }, { ...further, ...at(220), alongM: 220 }, { ...side, ...at(45), alongM: 45 },
+        { ...FAR, ...at(180), alongM: 180 },
+        { ...further, ...at(220), alongM: 220 },
+        { ...side, ...at(45), alongM: 45 },
       ];
-      await landBeforeFarLink({ panoId: 'pano-next', alongM: 50 }, { positions, leavesGap: ({ alongM }) => alongM > 90 });
+      const leavesGap = ({ alongM }) => alongM > 90;
+      await landBeforeFarLink({ panoId: 'pano-next', alongM: 50 }, { positions, leavesGap });
 
       expect(progress.skippedLinks()).toEqual(['pano-far', 'pano-further']);
       expect(tracker.push).toHaveBeenCalledWith('FarLinkSkipped',
@@ -480,16 +524,23 @@ describe('StreetProgress', () => {
         expect.any(Error));
     });
 
-    it('skips nothing once the labeler has moved on', async () => {
+    it('skips nothing once the labeler has moved on, or is mid-move', async () => {
       await landBeforeFarLink(async () => {
         viewer.getPanoId = () => 'pano-elsewhere';
         return { panoId: 'pano-next', alongM: 50 };
       });
       expect(progress.skippedLinks()).toEqual([]);
+
+      await landBeforeFarLink(async () => {
+        nav.moving = true;
+        return { panoId: 'pano-next', alongM: 50 };
+      });
+      expect(progress.skippedLinks()).toEqual([]);
+      expect(tracker.push).not.toHaveBeenCalledWith('FarLinkSkipped', expect.anything());
     });
 
     it('checks the pano the page opened on, which no landing does', async () => {
-      await landBeforeFarLink({ panoId: 'pano-next', alongM: 50 }, { arrive: () => progress.judgeStartingPano() });
+      await landBeforeFarLink({ panoId: 'pano-next', alongM: 50 }, { arrive: () => progress.checkStartingPano() });
       expect(progress.skippedLinks()).toEqual(['pano-far']);
     });
 
@@ -498,7 +549,7 @@ describe('StreetProgress', () => {
       ['free exploration', 'isExploreAddressMode'],
     ])('leaves the pano the page opened on alone in %s', async (_mode, flag) => {
       config[flag] = true;
-      await landBeforeFarLink({ panoId: 'pano-next', alongM: 50 }, { arrive: () => progress.judgeStartingPano() });
+      await landBeforeFarLink({ panoId: 'pano-next', alongM: 50 }, { arrive: () => progress.checkStartingPano() });
 
       expect(sweep.findLanding).not.toHaveBeenCalled();
       expect(progress.skippedLinks()).toEqual([]);
@@ -508,7 +559,7 @@ describe('StreetProgress', () => {
       await landBeforeFarLink({ panoId: 'pano-next', alongM: 50 });
       viewer.getLinkedPanoPositions = async () => [];
       listeners.landed();
-      await progress.linksJudged();
+      await checksAnswered();
 
       expect(progress.skippedLinks()).toEqual([]);
       expect(skipped).toHaveBeenLastCalledWith([]);

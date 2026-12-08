@@ -226,8 +226,6 @@ export class KeyboardManager {
    * the spacebar shortcut for the "routed where there's no forward arrow" case from #619/#1041.
    */
   async #advanceForwardAlongRoute() {
-    // A link ahead may yet be ruled out (#6096). Its lookup is one the step itself would make, so this costs no time.
-    await this.#streetProgress.linksJudged();
     // No-op while walking is disabled (e.g. mid-load), matching the arrow keys — otherwise moveToLinkedPano()
     // resolves false and we'd both fall through to a no-op moveForward() and log a move that never happened.
     if (!this.#navigationService.canWalk()) return;

@@ -23,7 +23,7 @@ describe('Explore spacebar shortcut and focused form controls', () => {
     // One instance for the file: the constructor adds window listeners that are never removed.
     new KeyboardManager(fakeGate(), {},
       { isOpen: () => false, onTextFieldFocusChanged: vi.fn() }, navigationService, {}, {}, {}, {},
-      { isLabelBeforeJumpArmed: () => false, linksJudged: () => Promise.resolve() }, {}, {});
+      { isLabelBeforeJumpArmed: () => false }, {}, {});
   });
 
   beforeEach(() => {
@@ -44,9 +44,9 @@ describe('Explore spacebar shortcut and focused form controls', () => {
     expect(navigationService.canWalk).not.toHaveBeenCalled();
   });
 
-  it('still takes Space from a focused button and advances along the route', async () => {
+  it('still takes Space from a focused button and advances along the route', () => {
     const e = pressSpaceOn(document.getElementById('btn'));
     expect(e.defaultPrevented).toBe(true);
-    await vi.waitFor(() => expect(navigationService.canWalk).toHaveBeenCalled());
+    expect(navigationService.canWalk).toHaveBeenCalled();
   });
 });

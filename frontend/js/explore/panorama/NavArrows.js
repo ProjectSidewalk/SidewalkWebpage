@@ -157,7 +157,8 @@ export class NavArrows {
    * The blue arrow points at the pano its click lands on (#4671, #5918): the link the spacebar would take, else the
    * link to the walk's landing, else a synthesized arrow aimed at the landing (down the street when none is known).
    * On an ended street only a landing further down it is blue: the nearest link can pace between its last panos.
-   * At a dead end no link is blue either: the synthesized arrow is, and its click gives the street up (#6096).
+   * At a dead end no link is blue either: the synthesized arrow is, and its click gives the street up (#6096). It
+   * points the way the street was running, since from a pano past the street's end the route heading points back.
    * A link the walk skips gets no arrow at all: the blue one stands in for it, aimed at the nearer pano.
    *
    * Free exploration has no route, so nothing is blue there. A pano with no links gets a plain arrow each way down
@@ -184,7 +185,8 @@ export class NavArrows {
       const landing = walk.landing;
       blueIndex = landing ? links.findIndex((link) => link.panoId === landing.panoId) : -1;
       const leadsOn = landing || !this.#walkEnded;
-      if (blueIndex === -1 && leadsOn) synthesizedHeading = landing ? landing.heading : routeHeading;
+      const onward = this.#deadEnd ? this.#taskContainer.getCurrentTask().headingAtEnd() : routeHeading;
+      if (blueIndex === -1 && leadsOn) synthesizedHeading = landing ? landing.heading : onward;
     }
 
     links.forEach((link, i) => {

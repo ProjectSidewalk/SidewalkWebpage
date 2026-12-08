@@ -145,6 +145,14 @@ describe('Task geometry', () => {
       expect(turf.length(task.unwalkedRemainder(), { units: 'meters' })).toBeCloseTo(5, 0);
     });
 
+    it('knows which way the street runs as it ends, whichever end the walk started from', () => {
+      const task = makeTask(feature(street));
+      expect(task.headingAtEnd()).toBeCloseTo(90, 0);
+
+      task.reverseStreetDirection();
+      expect(task.headingAtEnd()).toBeCloseTo(270, 0);
+    });
+
     it('counts a position within 50 m of the line as near the route', () => {
       const task = makeTask(feature(street));
 

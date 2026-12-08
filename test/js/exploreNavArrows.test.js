@@ -27,7 +27,7 @@ describe('NavArrows', () => {
     group = document.getElementById('arrow-group');
     config = { isOnboarding: false, isExploreAddressMode: false };
     // The route heads east from here, and the labeler stands on it.
-    task = { headingAlongRoute: vi.fn(() => 90), isNearRoute: vi.fn(() => true) };
+    task = { headingAlongRoute: vi.fn(() => 90), headingAtEnd: vi.fn(() => 90), isNearRoute: vi.fn(() => true) };
     tasksLoaded = true;
     viewer = {
       heading: 0,
@@ -172,6 +172,18 @@ describe('NavArrows', () => {
       expect(images()).toHaveLength(3);
     });
 
+    test('from a pano past the street\'s end, the dead end\'s arrow still points the way the street ran', () => {
+      viewer.links = [{ panoId: 'pano-west', heading: 270 }];
+      // The route heading points back at the street's end from here.
+      task.headingAlongRoute.mockReturnValue(270);
+      arrows.setWalkLanding('pano-here', null);
+
+      arrows.setDeadEnd(true);
+
+      expect(forwardArrows()).toEqual([synthesized()]);
+      expect(synthesized().getAttribute('transform')).toBe('translate(15, 0) rotate(90, 15, 30)');
+    });
+
     test('once the dead end is left the nearest link is blue again', () => {
       viewer.links = [{ panoId: 'pano-east', heading: 90 }, { panoId: 'pano-west', heading: 270 }];
       arrows.setWalkLanding('pano-here', null);
@@ -183,7 +195,7 @@ describe('NavArrows', () => {
       expect(synthesized()).toBeNull();
     });
 
-    test('a link the walk skips gets no arrow: the blue one points at the nearer pano the walk lands on (#6096)', () => {
+    test('a link the walk skips gets no arrow: the blue one points at the nearer pano the walk lands on', () => {
       viewer.links = [{ panoId: 'pano-far-east', heading: 90 }, { panoId: 'pano-west', heading: 270 }];
       arrows.setWalkLanding('pano-here', { panoId: 'pano-next-east', heading: 88 });
       expect(forwardArrows().map((image) => image.getAttribute('pano-id'))).toEqual(['pano-far-east']);

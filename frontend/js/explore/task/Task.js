@@ -794,6 +794,13 @@ export class Task {
     return (turf.bearing([latLng.lng, latLng.lat], goalLoc) + 360) % 360;
   }
 
+  /** @returns {number} The way the street runs as it ends: degrees clockwise from true north, in [0, 360). */
+  headingAtEnd() {
+    const coords = this.#geojson.geometry.coordinates;
+    const shortOfEnd = turf.along(this.#geojson, Math.max(turf.length(this.#geojson) - 0.015, 0)).geometry.coordinates;
+    return (turf.bearing(shortOfEnd, coords[coords.length - 1]) + 360) % 360;
+  }
+
   /**
    * The street from where a position falls on it to one of its ends, whatever has been walked: free exploration
    * steps along a street either way (#5968), where unwalkedRemainder() only leads on from the furthest point.

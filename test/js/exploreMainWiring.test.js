@@ -120,7 +120,8 @@ describe('Explore Main tells the arrows and the minimap crumbs of a dead end (#6
 describe('Explore Main tells the arrows, the mover and the minimap crumbs of a link the walk skips (#6096)', () => {
   it('all three hear which link it is, and when the labeler has left it behind', () => {
     const { streetProgress, navArrows, navigationService, forwardCrumbs } = exploreMain.built;
-    const tell = (panoIds) => streetProgress.onSkippedLinksChanged.mock.calls.forEach(([listener]) => listener(panoIds));
+    const tell = (panoIds) => streetProgress.onSkippedLinksChanged.mock.calls
+      .forEach(([listener]) => listener(panoIds));
 
     tell(['pano-far']);
     expect(navArrows.setSkippedLinks).toHaveBeenLastCalledWith(['pano-far']);
@@ -133,12 +134,14 @@ describe('Explore Main tells the arrows, the mover and the minimap crumbs of a l
     expect(forwardCrumbs.setSkippedLinks).toHaveBeenLastCalledWith([]);
   });
 
-  it('has the pano the page opened on checked once all three are listening', () => {
-    const { streetProgress } = exploreMain.built;
+  it('has the pano the page opened on checked once the streets have loaded, with all three listening', () => {
+    const { streetProgress, taskContainer } = exploreMain.built;
     const lastListener = streetProgress.onSkippedLinksChanged.mock.invocationCallOrder.at(-1);
+    const [checked] = streetProgress.checkStartingPano.mock.invocationCallOrder;
 
-    expect(streetProgress.judgeStartingPano).toHaveBeenCalledOnce();
-    expect(streetProgress.judgeStartingPano.mock.invocationCallOrder[0]).toBeGreaterThan(lastListener);
+    expect(streetProgress.checkStartingPano).toHaveBeenCalledOnce();
+    expect(checked).toBeGreaterThan(lastListener);
+    expect(checked).toBeGreaterThan(taskContainer.fetchTasks.mock.invocationCallOrder[0]);
   });
 });
 

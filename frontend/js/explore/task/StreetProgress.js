@@ -44,9 +44,6 @@ export class StreetProgress {
   /** @type {string[]} Panos whose links the walk skips; see onSkippedLinksChanged. */
   #skippedLinks = [];
 
-  /** @type {Promise<void>} Settles once the pano stood on has been checked for links to skip. */
-  #linksJudged = Promise.resolve();
-
   /** @type {Mission | undefined} The mission the street being left is filed under when the jump finishes it. */
   #missionJump = undefined;
 
@@ -161,15 +158,16 @@ export class StreetProgress {
     return this.#skippedLinks;
   }
 
-  /** @returns {Promise<void>} Settles once the pano stood on has been checked for links to skip. Never rejects. */
-  linksJudged() {
-    return this.#linksJudged;
+  /** Checks the pano the page opened on as a landing is checked: no move led there. Needs the streets loaded. */
+  checkStartingPano() {
+    if (this.#config.isExploreAddressMode || this.#config.isOnboarding) return;
+    this.#checkStanding();
   }
 
-  /** Checks the links of the pano the page opened on: no move led there, so no landing checks them. */
-  judgeStartingPano() {
-    if (this.#config.isExploreAddressMode || this.#config.isOnboarding) return;
-    this.#linksJudged = this.#judgeLinks(this.#taskContainer.getCurrentTask());
+  /** Works out which steps the pano stood on offers, and bars walking until that is known. */
+  #checkStanding() {
+    const task = this.#taskContainer.getCurrentTask();
+    this.#navigationService.holdWalkUntil(Promise.all([this.#settleLastPano(task), this.#judgeLinks(task)]));
   }
 
   /** @param {string[]} panoIds - Panos whose links to skip; empty for none. */
@@ -227,7 +225,6 @@ export class StreetProgress {
       // A dead end and a skipped link belong to the pano they were found at.
       this.#setDeadEnd(false);
       this.#setSkippedLinks([]);
-      this.#linksJudged = Promise.resolve();
       if (this.#config.isExploreAddressMode) {
         // Free exploration has no end-of-street: each pano is credited to the street it is on (#5733).
         this.#taskContainer.recordExploreMove(position);
@@ -249,8 +246,7 @@ export class StreetProgress {
           }
         }
         this.#taskContainer.updateCurrentTask();
-        this.#settleLastPano(this.#taskContainer.getCurrentTask());
-        this.#linksJudged = this.#judgeLinks(this.#taskContainer.getCurrentTask());
+        this.#checkStanding();
       }
       this.#missionModel.updateMissionProgress(currentMission, region);
     } finally {
@@ -261,7 +257,7 @@ export class StreetProgress {
   /**
    * Settles a street on arrival at its last pano, where no step gets further down it (#5918, #6096): one seen enough
    * ends here, and the end of one seen too little becomes a dead end. Left alone while a pano lies ahead, the lookup
-   * fails, or a link still leads on from a street seen enough.
+   * fails, a link still leads on from a street seen enough, or the link a step would take gets further down it.
    * @param {?Task} task - The street being walked.
    * @returns {Promise<void>}
    */
@@ -276,11 +272,16 @@ export class StreetProgress {
       // "No pano ahead" has to be an answer the provider can be held to.
       if (this.#panoManager.panoViewer.findPanoNearCanMiss()) return;
       panoId = this.#panoManager.getPanoId();
-      if (seenEnough) {
-        const links = this.#panoManager.panoViewer.getLinkedPanos();
-        if (ForwardCrumbs.stepLinkIndex(links, task.headingAlongRoute(position)) !== -1) return;
-      }
+      const viewer = this.#panoManager.panoViewer;
+      const links = viewer.getLinkedPanos();
+      const forward = links[ForwardCrumbs.stepLinkIndex(links, task.headingAlongRoute(position))];
+      if (seenEnough && forward) return;
       if (await this.#streetSweep.findLanding(task)) return;
+      // The search can miss a pano a link reaches. A step that gets further down the street can't pace, so it stays.
+      if (forward) {
+        const placed = (await viewer.getLinkedPanoPositions()).find((link) => link.panoId === forward.panoId);
+        if (placed && task.advancesWalk(task.walkPosition(placed))) return;
+      }
     } catch {
       return;
     }
@@ -322,7 +323,8 @@ export class StreetProgress {
       if (!landing) return;
       const alongM = (latLng) => task.getDistanceFromStart(latLng, { units: 'meters' });
       const skipped = far.filter((link) => link.panoId !== landing.panoId && alongM(landing) < alongM(link.target));
-      // The lookups take a moment: the labeler may have moved on.
+      // The lookups take a moment: the labeler may have moved on, or be mid-move.
+      if (this.#navigationService.isMoving()) return;
       if (this.#panoManager.getPanoId() !== panoId || this.#taskContainer.getCurrentTask() !== task) return;
       this.#setSkippedLinks(skipped.map((link) => link.panoId));
       for (const link of skipped) {

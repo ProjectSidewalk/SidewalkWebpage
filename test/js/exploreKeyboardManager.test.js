@@ -57,12 +57,10 @@ describe('Explore KeyboardManager', () => {
   let streetEnded;
   let atDeadEnd;
   let skippedLinks;
-  let linksJudged;
   const streetProgress = {
     isLabelBeforeJumpArmed: () => streetEnded,
     isAtDeadEnd: () => atDeadEnd,
     skippedLinks: () => skippedLinks,
-    linksJudged: () => linksJudged,
   };
   const immersiveMode = { toggle: vi.fn() };
 
@@ -102,7 +100,6 @@ describe('Explore KeyboardManager', () => {
     streetEnded = false;
     atDeadEnd = false;
     skippedLinks = [];
-    linksJudged = Promise.resolve();
     document.body.innerHTML = '<button data-tag-id="1"></button><button data-tag-id="2"></button>';
     const own = lock;
     const gate = fakeGate({ isHeld: () => own.held });
@@ -225,23 +222,6 @@ describe('Explore KeyboardManager', () => {
       expect(navigationService.moveToLinkedPano).not.toHaveBeenCalled();
       expect(navigationService.moveForward).toHaveBeenCalledTimes(1);
       expect(tracker.push).toHaveBeenCalledWith('KeyboardShortcut_MoveForwardAlongRoute', { usedRoute: true });
-    });
-
-    it('waits for the link ahead to be checked before it steps, so a quick press can\'t take a link about to be '
-      + 'skipped', async () => {
-      let judged;
-      linksJudged = new Promise((resolve) => { judged = resolve; });
-      navigationService.moveForward.mockResolvedValueOnce('pano-next-along');
-      press(' ');
-      await flush();
-      expect(navigationService.moveToLinkedPano).not.toHaveBeenCalled();
-      expect(navigationService.moveForward).not.toHaveBeenCalled();
-
-      skippedLinks = ['pano-far-down-the-street'];
-      judged();
-      await flush();
-      expect(navigationService.moveToLinkedPano).not.toHaveBeenCalled();
-      expect(navigationService.moveForward).toHaveBeenCalledTimes(1);
     });
 
     it('leaves Space to a focused radio button, which has no other key', () => {
