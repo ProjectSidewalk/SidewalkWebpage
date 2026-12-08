@@ -30,7 +30,8 @@
     "creator" -> Json.obj("@type" -> "Organization", "name" -> "Project Sidewalk",
       "url" -> "https://makeabilitylab.cs.washington.edu/"),
     "spatialCoverage" -> city,
-    // From the city's launch onward; the two dots mark a range that is still open.
+    // From the city's launch, when collection opened to the public; a few cities hold a trickle of earlier labels.
+    // The two dots mark a range that is still open.
     "temporalCoverage" -> s"$launchDate/..",
     "distribution" -> Json.arr(
       Json.obj("@type" -> "DataDownload", "encodingFormat" -> "application/geo+json",
