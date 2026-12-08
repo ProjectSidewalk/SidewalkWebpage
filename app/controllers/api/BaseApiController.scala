@@ -472,8 +472,8 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
 object BaseApiController {
 
   /**
-   * What a file download is held under while it builds: its URL without the `utm_*` tags. Those say who asked and
-   * not what for, so the docs button's tagged download and a plain link to the same file count as one.
+   * What a file download is held under while it builds: its URL without the `utm_*` tags, which say who asked and
+   * not what for. The docs button's tagged download and a plain link to the same file then count as one.
    */
   def downloadKey(request: RequestHeader): String = {
     val query = request.rawQueryString.split('&').filterNot(param => param.isEmpty || param.startsWith("utm_"))

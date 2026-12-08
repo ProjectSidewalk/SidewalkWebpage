@@ -237,8 +237,7 @@ function setupDownloadButtons() {
       const apiBaseUrl = document.documentElement.getAttribute('data-api-base-url') || '/v3/api';
       const currentPage = document.documentElement.getAttribute('data-api-endpoint')
         || 'NEEDS_TO_BE_SET_BY_API_DOC_PAGE';
-      // The tag tells the usage numbers that a person asked for this file, since a fetch otherwise looks like a
-      // page loading its own data (#5533).
+      // Without the tag, the usage numbers would take this fetch for a page loading its own data (#5533).
       const downloadUrl = `${apiBaseUrl}/${currentPage}?filetype=${format}&utm_source=docsDownload`;
 
       setButtonsBusy(true);

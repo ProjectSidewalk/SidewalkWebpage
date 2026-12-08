@@ -1,9 +1,7 @@
 # --- !Ups
 -- #5533: what a public API call says about who made it, so use from outside can be told apart from our own pages
--- and from crawlers. Only API request rows fill these. Every other row, and every API row from before this, is NULL.
---
--- fetch_site and fetch_mode are the Sec-Fetch-Site and Sec-Fetch-Mode request headers. A browser sets them itself on
--- every request and a page's script cannot change them. A script, curl, and most crawlers normally send neither.
+-- and from crawlers (docs/logged-events.md). Only API request rows fill these: every other and every older row is
+-- NULL. fetch_site and fetch_mode hold the browser's Sec-Fetch-Site and Sec-Fetch-Mode request headers.
 CREATE TYPE fetch_site AS ENUM ('same-origin', 'same-site', 'cross-site', 'none');
 CREATE TYPE fetch_mode AS ENUM ('cors', 'navigate', 'no-cors', 'same-origin', 'websocket');
 

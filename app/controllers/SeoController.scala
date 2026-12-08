@@ -66,9 +66,9 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
   private val aliasDisallowLines: String = SeoUtils.robotsDisallowedAliases.map(p => s"Disallow: $p").mkString("\n")
 
   /**
-   * The only API calls a crawler may make: the ones whose answer becomes searchable text on a public page. A rule is
-   * a prefix match, so the `$` stops the first from also letting aggregateStatsByDay through. The last is the docs
-   * pages' previews, which carry that tag and otherwise leave a "Failed to load" box in the crawler's copy.
+   * The only API calls a crawler may make, each because its answer becomes text on a public page: the totals on
+   * /cities and /about, the Spotlight lists on / and /cities, and the docs pages' previews, which show a "Failed to
+   * load" box without it. A rule is a prefix match, so the `$` keeps aggregateStatsByDay out.
    */
   private val apiAllowLines: String =
     Seq("aggregateStats$", "accessScoreSpotlight", "*utm_source=apiDocs").map(p => s"Allow: /v3/api/$p").mkString("\n")
@@ -91,9 +91,7 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
    * /v3/api/ is disallowed because the docs pages link to example calls, and crawlers following those pulled whole
    * cities of data and drowned out real use in the API numbers (#5533). The trailing slash matters: without it the
    * rule would also block the /v3/api-docs pages. A crawler that renders our pages obeys this for their background
-   * fetches too, hence the Allow lines: the totals on /cities and /about, the Spotlight lists on / and /cities, and
-   * the docs pages' previews.
-   * They come first for the crawlers that stop at the first rule that matches.
+   * fetches too, hence `apiAllowLines`, which come first for the crawlers that stop at the first rule that matches.
    *
    * A **private** prod city keeps this permissive body rather than getting `Disallow: /` (#5120). Its pages are kept
    * out of the index by the noindex meta tag and the `X-Robots-Tag` header instead, and a crawler only ever sees

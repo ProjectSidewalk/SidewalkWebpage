@@ -50,8 +50,7 @@ class WebpageActivityTableDef(tag: Tag) extends Table[WebpageActivity](tag, "web
   def ipAddress: Rep[IpAddress]   = column[IpAddress]("ip_address")
   def activity: Rep[String]       = column[String]("activity")
   // DEFAULT now() in the DB (O.Default holds a value, not an expression).
-  def timestamp: Rep[OffsetDateTime] = column[OffsetDateTime]("timestamp")
-  // CHECKs in the DB: user_agent is at most 512 characters and origin_host at most 253.
+  def timestamp: Rep[OffsetDateTime]    = column[OffsetDateTime]("timestamp")
   def userAgent: Rep[Option[String]]    = column[Option[String]]("user_agent")
   def fetchSite: Rep[Option[FetchSite]] = column[Option[FetchSite]]("fetch_site")
   def fetchMode: Rep[Option[FetchMode]] = column[Option[FetchMode]]("fetch_mode")
@@ -183,9 +182,7 @@ class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseCo
     if (days > 0) s"activity LIKE 'GET /v3/api/%' AND timestamp >= NOW() - INTERVAL '$days days'"
     else "activity LIKE 'GET /v3/api/%'"
 
-  /**
-   * Our cities' hosts on this stage, as a SQL list. They come from config, and only host characters are let through.
-   */
+  /** Our cities' hosts on this stage as a SQL list, from config, with only host characters let through. */
   private val cityHostsSql: String = {
     val stage = config.get[String]("environment-type")
     val hosts = config
@@ -197,17 +194,10 @@ class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseCo
   }
 
   /**
-   * SQL CASE sorting each v3 API call by who made it (#5533), into one of [[ApiSource.all]].
+   * SQL CASE sorting each v3 API call by who made it (#5533), into one of [[ApiSource.all]]. The rules, the URL tags
+   * and the known leaks are in docs/logged-events.md → "Public API requests".
    *
-   * A browser reports a page's own background fetch as same-origin, or same-site when the page is on another host
-   * under our domain, and never as `navigate`. That domain is the whole university's, so a same-site call is ours
-   * only when it came from one of our cities. A person opening or downloading a URL is a `navigate`, and the docs
-   * pages' download buttons, which fetch the file themselves, carry `utm_source=docsDownload` to say so. A script of
-   * our own looks like anyone else's, so it tags its calls `utm_source=team`. Rows logged before these columns
-   * existed have nothing but the tags to go on and otherwise count as external.
-   *
-   * Two small leaks remain. Safari before 16.4 sends no fetch headers, so our pages on it count as external. And a
-   * script that replays a browser's copied headers counts as our page.
+   * Same-site means any host under our domain, which is the whole university's, hence the check for a city's host.
    */
   private val sourceCase: String =
     s"""CASE
@@ -315,9 +305,8 @@ class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseCo
   }
 
   /**
-   * Distinct IP counts for v3 API requests split by source. Note: per-source distinct counts cannot be summed to a
-   * grand total (an IP may appear in several), so the dashboard's overall unique-IP figure comes from
-   * getApiUniqueIpCount.
+   * Distinct IP counts for v3 API requests split by source. An IP may appear under several sources, so these can't be
+   * summed: the dashboard's overall unique-IP figure comes from getApiUniqueIpCount.
    * @param days Number of past days to include (0 = all time).
    */
   def getApiUniqueIpCountsBySource(days: Int): DBIO[Seq[ApiSourceIpCount]] = {

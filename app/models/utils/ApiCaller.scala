@@ -9,10 +9,10 @@ import scala.util.Try
 /** A browser's `Sec-Fetch-Site` header: where the page behind a request sits relative to this server. */
 enum FetchSite(val name: String) extends NamedEnum {
   // NOTE: if adding values here, also update the fetch_site PostgreSQL enum (add via ALTER TYPE).
-  case SameOrigin extends FetchSite("same-origin") // A page on this same host.
-  case SameSite   extends FetchSite("same-site")   // A page on a sibling host, such as another city's.
-  case CrossSite  extends FetchSite("cross-site")  // A page on someone else's website.
-  case Direct     extends FetchSite("none")        // No page at all: a typed address or a bookmark.
+  case SameOrigin extends FetchSite("same-origin")
+  case SameSite   extends FetchSite("same-site") // Any host under our domain, not only another city's.
+  case CrossSite  extends FetchSite("cross-site")
+  case Direct     extends FetchSite("none")      // No page at all: a typed address or a bookmark.
 }
 
 object FetchSite extends PgEnumCompanion[FetchSite]("fetch_site")
@@ -32,9 +32,8 @@ object FetchMode extends PgEnumCompanion[FetchMode]("fetch_mode")
 /**
  * What a public API request says about who made it (#5533), stored on its `webpage_activity` row.
  *
- * @param userAgent  The `User-Agent` header, trimmed to fit. Empty when the caller sent none, so that a missing
- *                   value in the table always means "not an API row" or "logged before this was recorded".
- * @param fetchSite  The browser's `Sec-Fetch-Site`, or None from a caller that sent none (most scripts, old Safari).
+ * @param userAgent  The `User-Agent` header, trimmed to fit. Empty if none was sent, so NULL means it wasn't recorded.
+ * @param fetchSite  The browser's `Sec-Fetch-Site`, or None if it sent none.
  * @param fetchMode  The browser's `Sec-Fetch-Mode`, or None likewise.
  * @param originHost The host of the page that made a cross-origin call, from the `Origin` header.
  */

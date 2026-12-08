@@ -49,8 +49,7 @@ it, so each Down and Up also runs where `sidewalk_login` has already moved, as i
 A Down that deliberately doesn't undo everything — keeps an enum value Postgres can't drop (413), leaves `NOT NULL`
 off rather than lock a big table (411), is empty on purpose (410) — says so with a comment in its Downs,
 `-- partial-downs: <why>`. That evolution is then checked on schema only, after Downs then Ups. A Down that drops a
-column the suite's own requests fill (438) needs the marker too: the check runs after the suite, and the dropped
-values can't come back.
+column the suite's own requests fill (438) needs the marker too, since the check runs after the suite.
 
 The check has blind spots. It sees only the seed's data and what the suite wrote, which rarely fills a column an
 unreleased evolution just added. And it starts the Ups-then-Downs check from what the Down left, so a Down that undoes
