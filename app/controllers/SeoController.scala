@@ -67,10 +67,11 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
 
   /**
    * The only API calls a crawler may make: the ones whose answer becomes searchable text on a public page. A rule is
-   * a prefix match, so the `$` stops the first from also letting aggregateStatsByDay through.
+   * a prefix match, so the `$` stops the first from also letting aggregateStatsByDay through. The last is the docs
+   * pages' previews, which carry that tag and otherwise leave a "Failed to load" box in the crawler's copy.
    */
   private val apiAllowLines: String =
-    Seq("aggregateStats$", "accessScoreSpotlight").map(endpoint => s"Allow: /v3/api/$endpoint").mkString("\n")
+    Seq("aggregateStats$", "accessScoreSpotlight", "*utm_source=apiDocs").map(p => s"Allow: /v3/api/$p").mkString("\n")
 
   /**
    * A sitemap is served only where there is something crawlable to promote; robots.txt advertises it only then.
@@ -90,7 +91,8 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
    * /v3/api/ is disallowed because the docs pages link to example calls, and crawlers following those pulled whole
    * cities of data and drowned out real use in the API numbers (#5533). The trailing slash matters: without it the
    * rule would also block the /v3/api-docs pages. A crawler that renders our pages obeys this for their background
-   * fetches too, hence the Allow lines: the totals on /cities and /about, and the Spotlight lists on / and /cities.
+   * fetches too, hence the Allow lines: the totals on /cities and /about, the Spotlight lists on / and /cities, and
+   * the docs pages' previews.
    * They come first for the crawlers that stop at the first rule that matches.
    *
    * A **private** prod city keeps this permissive body rather than getting `Disallow: /` (#5120). Its pages are kept

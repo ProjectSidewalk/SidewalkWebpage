@@ -47,11 +47,13 @@ export class ApiAnalyticsPage {
   }
 
   /**
-   * @param {{own_pages?: number, api_docs?: number, crawlers?: number}} row - A row of per-source counts.
-   * @returns {number} Its calls that did not come from outside: our own pages, the docs previews, and crawlers.
+   * Adds up every count on a row but `external`. The server decides which sources there are, so none is named here.
+   *
+   * @param {Record<string, any>} row - A row's label (a string) and its count per source.
+   * @returns {number} Its calls that did not come from outside.
    */
   static #other(row) {
-    return (row.own_pages || 0) + (row.api_docs || 0) + (row.crawlers || 0);
+    return Object.entries(row).reduce((sum, [f, n]) => (f !== 'external' && typeof n === 'number' ? sum + n : sum), 0);
   }
 
   #renderKpis(d) {
@@ -63,8 +65,11 @@ export class ApiAnalyticsPage {
     const busiest = (d.endpoints || []).find((e) => (e.external || 0) > 0);
 
     AdminShell.setText('kpi-external-calls', extCalls.toLocaleString());
-    AdminShell.setText('kpi-external-calls-note',
-      `+ ${callsFrom('own_pages')} our pages · ${callsFrom('api_docs')} docs · ${callsFrom('crawlers')} crawlers`);
+    // Display names only: a source the server adds later still shows, under its own field name.
+    const names = { own_pages: 'our pages', api_docs: 'docs', crawlers: 'crawlers' };
+    const others = Object.keys(sources).filter((source) => source !== 'external');
+    const otherCalls = others.map((source) => `${callsFrom(source)} ${names[source] ?? source}`);
+    AdminShell.setText('kpi-external-calls-note', otherCalls.length ? `+ ${otherCalls.join(' · ')}` : '');
     AdminShell.setText('kpi-external-clients', (ext.unique_ips || 0).toLocaleString());
     AdminShell.setText('kpi-busiest', busiest ? ApiAnalyticsPage.#short(busiest.endpoint) : '—');
     AdminShell.setText('kpi-busiest-note', busiest ? `${busiest.external.toLocaleString()} external calls` : '');

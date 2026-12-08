@@ -8,6 +8,7 @@ import scala.util.Try
 
 /** A browser's `Sec-Fetch-Site` header: where the page behind a request sits relative to this server. */
 enum FetchSite(val name: String) extends NamedEnum {
+  // NOTE: if adding values here, also update the fetch_site PostgreSQL enum (add via ALTER TYPE).
   case SameOrigin extends FetchSite("same-origin") // A page on this same host.
   case SameSite   extends FetchSite("same-site")   // A page on a sibling host, such as another city's.
   case CrossSite  extends FetchSite("cross-site")  // A page on someone else's website.
@@ -18,6 +19,7 @@ object FetchSite extends PgEnumCompanion[FetchSite]("fetch_site")
 
 /** A browser's `Sec-Fetch-Mode` header. `navigate` is a person opening the address, the rest are a page's script. */
 enum FetchMode(val name: String) extends NamedEnum {
+  // NOTE: if adding values here, also update the fetch_mode PostgreSQL enum (add via ALTER TYPE).
   case Cors       extends FetchMode("cors")
   case Navigate   extends FetchMode("navigate")
   case NoCors     extends FetchMode("no-cors")
@@ -32,7 +34,7 @@ object FetchMode extends PgEnumCompanion[FetchMode]("fetch_mode")
  *
  * @param userAgent  The `User-Agent` header, trimmed to fit. Empty when the caller sent none, so that a missing
  *                   value in the table always means "not an API row" or "logged before this was recorded".
- * @param fetchSite  The browser's `Sec-Fetch-Site`, or None from anything that isn't a current browser.
+ * @param fetchSite  The browser's `Sec-Fetch-Site`, or None from a caller that sent none (most scripts, old Safari).
  * @param fetchMode  The browser's `Sec-Fetch-Mode`, or None likewise.
  * @param originHost The host of the page that made a cross-origin call, from the `Origin` header.
  */
@@ -59,7 +61,7 @@ object ApiCaller {
     )
   }
 
-  /** The host of an `Origin` value such as `https://example.org:8443`, or None for `null` and anything unreadable. */
-  private def hostOf(origin: String): Option[String] =
+  /** The host of a URL or `Origin` value like `https://example.org:8443`, or None for `null` or an unreadable one. */
+  def hostOf(origin: String): Option[String] =
     Try(Option(URI(origin).getHost)).toOption.flatten.map(_.toLowerCase).filter(_.length <= MaxHostLength)
 }

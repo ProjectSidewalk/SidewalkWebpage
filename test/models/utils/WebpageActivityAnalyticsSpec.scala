@@ -124,18 +124,27 @@ class WebpageActivityAnalyticsSpec extends SidewalkSpec with RolledBackDb with G
       originHost
     )
     val sameOrigin = Some(FetchSite.SameOrigin)
+    val sameSite   = Some(FetchSite.SameSite)
     val cors       = Some(FetchMode.Cors)
 
-    val calls = Seq(
-      // From outside: a script, a person opening the URL, a docs download button, another website, an old row.
+    // Another city's host on this stage, read from the same config the query reads.
+    lazy val cityHost = {
+      val stage = app.configuration.get[String]("environment-type")
+      ApiCaller.hostOf(app.configuration.get[String](s"city-params.landing-page-url.$stage.seattle-wa"))
+    }
+
+    lazy val calls = Seq(
+      // From outside: a script, a person opening the URL, a docs download button, another website, an old row, and
+      // another university site, which a browser calls same-site because it shares our domain.
       call(userAgent = Some("python-requests/2.31")),
       call(site = sameOrigin, mode = Some(FetchMode.Navigate)),
       call("?filetype=csv&utm_source=docsDownload", site = sameOrigin, mode = cors),
       call(site = Some(FetchSite.CrossSite), mode = cors, originHost = Some("maps.example.org")),
       call(userAgent = None),
+      call(site = sameSite, mode = cors, originHost = Some("courses.cs.washington.edu")),
       // Ours: this city's page, another city's page, and a script of our own that tags itself.
       call(site = sameOrigin, mode = cors),
-      call(site = Some(FetchSite.SameSite), mode = cors, originHost = Some("sidewalk-sea.cs.washington.edu")),
+      call(site = sameSite, mode = cors, originHost = cityHost),
       call("?utm_source=team", userAgent = Some("python-requests/2.31")),
       // A docs preview, and a crawler that says it is one.
       call("?utm_source=apiDocs", site = sameOrigin, mode = cors),
@@ -154,13 +163,13 @@ class WebpageActivityAnalyticsSpec extends SidewalkSpec with RolledBackDb with G
       } yield (split, external, all, rows))
 
       bySource.filter(_.endpoint == endpoint).map(row => row.source -> row.count).toMap mustBe Map(
-        ApiSource.External -> 5L,
+        ApiSource.External -> 6L,
         ApiSource.OwnPages -> 3L,
         ApiSource.ApiDocs  -> 1L,
         ApiSource.Crawler  -> 1L
       )
-      externalOnly.find(_.endpoint == endpoint).map(_.count) mustBe Some(5L)
-      everySource.find(_.endpoint == endpoint).map(_.count) mustBe Some(10L)
+      externalOnly.find(_.endpoint == endpoint).map(_.count) mustBe Some(6L)
+      everySource.find(_.endpoint == endpoint).map(_.count) mustBe Some(11L)
       stored.map(row => (row.userAgent, row.fetchSite, row.fetchMode)) mustBe Seq(
         (Some(browser), Some(FetchSite.CrossSite), cors)
       )

@@ -3,6 +3,7 @@ package models.utils
 import com.google.inject.ImplementedBy
 import models.user.{Role, SidewalkUserTableDef, UserRoleTableDef}
 import models.utils.MyPostgresProfile.api.{given, *}
+import play.api.Configuration
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import slick.jdbc.GetResult
 
@@ -15,7 +16,7 @@ case class WebpageActivity(
     ipAddress: IpAddress,
     description: String,
     timestamp: OffsetDateTime,
-    // The four below are only filled on public API request rows (#5533); see ApiCaller.
+    // The four below are only filled on rows the API controllers log (#5533); see ApiCaller.
     userAgent: Option[String] = None,
     fetchSite: Option[FetchSite] = None,
     fetchMode: Option[FetchMode] = None,
@@ -66,7 +67,7 @@ class WebpageActivityTableDef(tag: Tag) extends Table[WebpageActivity](tag, "web
 trait WebpageActivityTableRepository {}
 
 @Singleton
-class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvider)
+class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvider, config: Configuration)
     extends WebpageActivityTableRepository
     with HasDatabaseConfigProvider[MyPostgresProfile] {
 
@@ -183,20 +184,38 @@ class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseCo
     else "activity LIKE 'GET /v3/api/%'"
 
   /**
+   * Our cities' hosts on this stage, as a SQL list. They come from config, and only host characters are let through.
+   */
+  private val cityHostsSql: String = {
+    val stage = config.get[String]("environment-type")
+    val hosts = config
+      .get[Seq[String]]("city-params.city-ids")
+      .flatMap(cityId => config.getOptional[String](s"city-params.landing-page-url.$stage.$cityId"))
+      .flatMap(ApiCaller.hostOf)
+      .map(_.filter(char => char.isLetterOrDigit || char == '.' || char == '-'))
+    (hosts :+ "").distinct.map(host => s"'$host'").mkString(", ") // The empty entry keeps `IN ()` valid SQL.
+  }
+
+  /**
    * SQL CASE sorting each v3 API call by who made it (#5533), into one of [[ApiSource.all]].
    *
-   * A browser reports a page's own background fetch as same-origin, or same-site when the page is another city's
-   * (every city is a host under one domain), and never as `navigate`. A person opening or downloading a URL is a
-   * `navigate`, and the docs pages' download buttons, which fetch the file themselves, carry `utm_source=docsDownload`
-   * to say so. A script of our own looks like anyone else's, so it tags its calls `utm_source=team`. Rows logged
-   * before these columns existed have nothing but the tags to go on and otherwise count as external.
+   * A browser reports a page's own background fetch as same-origin, or same-site when the page is on another host
+   * under our domain, and never as `navigate`. That domain is the whole university's, so a same-site call is ours
+   * only when it came from one of our cities. A person opening or downloading a URL is a `navigate`, and the docs
+   * pages' download buttons, which fetch the file themselves, carry `utm_source=docsDownload` to say so. A script of
+   * our own looks like anyone else's, so it tags its calls `utm_source=team`. Rows logged before these columns
+   * existed have nothing but the tags to go on and otherwise count as external.
+   *
+   * Two small leaks remain. Safari before 16.4 sends no fetch headers, so our pages on it count as external. And a
+   * script that replays a browser's copied headers counts as our page.
    */
   private val sourceCase: String =
     s"""CASE
        |  WHEN activity LIKE '%utm_source=apiDocs%' THEN '${ApiSource.ApiDocs}'
        |  WHEN activity LIKE '%utm_source=team%' THEN '${ApiSource.OwnPages}'
        |  WHEN user_agent ~* '(bot|crawl|spider|slurp)' THEN '${ApiSource.Crawler}'
-       |  WHEN fetch_site IN ('same-origin', 'same-site') AND fetch_mode IS DISTINCT FROM 'navigate'
+       |  WHEN (fetch_site = 'same-origin' OR (fetch_site = 'same-site' AND origin_host IN ($cityHostsSql)))
+       |    AND fetch_mode IS DISTINCT FROM 'navigate'
        |    AND activity NOT LIKE '%utm_source=docsDownload%' THEN '${ApiSource.OwnPages}'
        |  ELSE '${ApiSource.External}'
        |END""".stripMargin

@@ -128,12 +128,22 @@ describe('the KPIs', () => {
     await load({ days: 30, total_calls: 0, last_api_call: null, sources: null, endpoints: null, daily: null,
       formats: null });
     expect(text('kpi-external-calls')).toBe('0');
-    expect(text('kpi-external-calls-note')).toBe('+ 0 our pages · 0 docs · 0 crawlers');
+    expect(text('kpi-external-calls-note')).toBe('');
     expect(text('kpi-external-clients')).toBe('0');
     expect(text('kpi-busiest')).toBe('—');
     expect(text('kpi-busiest-note')).toBe('');
     expect(text('kpi-pct-external')).toBe('—');
     expect(text('kpi-pct-external-note')).toBe('0 total calls');
+  });
+
+  test('count a source the server adds that the page has no name for', async () => {
+    await load(payload({
+      sources: { external: { calls: 5 }, own_pages: { calls: 2 }, partners: { calls: 7 } },
+      endpoints: [{ endpoint: '/v3/api/regions', external: 5, own_pages: 2, partners: 7 }],
+    }));
+    expect(text('kpi-external-calls-note')).toBe('+ 2 our pages · 7 partners');
+    document.getElementById('api-toggle-endpoints').click();
+    expect(barRows('endpoints')[0]).toEqual(['regions', '5 · 9 other']);
   });
 
   test('name no busiest endpoint when every call came from the docs', async () => {

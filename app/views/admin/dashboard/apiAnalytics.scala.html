@@ -7,7 +7,11 @@
 @content = {
   <div class="page-section" id="api-analytics-intro-section">
     <h1 class="page-heading" id="api-analytics">API Analytics <a href="#api-analytics" class="permalink">#</a></h1>
-    <p>Public v3 API use in this city, with <strong>external</strong> calls kept apart from our own pages and scripts, our docs' "Try it" widgets, and crawlers. Older calls, logged before this was recorded, all count as external.</p>
+    <p>
+      Public v3 API use in this city, with <strong>external</strong> calls kept apart from our own pages and scripts,
+      our docs' "Try it" widgets, and crawlers. Calls logged before the caller was recorded count as external unless
+      their URL carries one of our tags.
+    </p>
     <div class="coverage-toggle" role="group" aria-label="Time range">
       <span class="coverage-sort-label">Range</span>
       <button type="button" class="coverage-toggle-btn api-range-btn is-active" data-days="30" aria-pressed="true">30 days</button>

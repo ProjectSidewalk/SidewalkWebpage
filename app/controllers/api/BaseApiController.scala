@@ -178,7 +178,7 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
   private def oneAtATime(serve: BaseApiController.InFlight => Future[Result])(using
       request: RequestHeader
   ): Future[Result] = {
-    val key   = request.uri
+    val key   = BaseApiController.downloadKey(request)
     val now   = Instant.now()
     val fresh = BaseApiController.InFlight(now)
     val busy  = ApiError
@@ -218,7 +218,9 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
     body
       .mapMaterializedValue { mat => entry.bodyStarted = true; mat }
       .map { chunk => entry.lastSeen = Instant.now(); chunk }
-      .watchTermination() { (mat, done) => done.onComplete(_ => entry.release(request.uri)); mat }
+      .watchTermination() { (mat, done) =>
+        done.onComplete(_ => entry.release(BaseApiController.downloadKey(request))); mat
+      }
 
   /**
    * Deletes folders whose client gave up before the file was ready, since those are never streamed and so never
@@ -468,6 +470,15 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
  * The controller instance methods in [[BaseApiController]] delegate here.
  */
 object BaseApiController {
+
+  /**
+   * What a file download is held under while it builds: its URL without the `utm_*` tags. Those say who asked and
+   * not what for, so the docs button's tagged download and a plain link to the same file count as one.
+   */
+  def downloadKey(request: RequestHeader): String = {
+    val query = request.rawQueryString.split('&').filterNot(param => param.isEmpty || param.startsWith("utm_"))
+    if (query.isEmpty) request.path else s"${request.path}?${query.mkString("&")}"
+  }
 
   /**
    * Returns an ApiError if `bbox` was supplied but could not be parsed.

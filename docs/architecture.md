@@ -460,7 +460,8 @@ The `/v3` API is the canonical public surface (handlers in `app/controllers/api/
   `X-File-Size`, for clients showing download progress, since gzip strips `Content-Length`.
 - **Crawlers are kept out by default.** `robots.txt` disallows `/v3/api/`, and a crawler that renders one of our
   pages obeys that for the page's own fetches too. An endpoint gets an `Allow` line (`SeoController.apiAllowLines`)
-  only if a public page turns its answer into text worth finding in a search (#5533).
+  only if a public page turns its answer into text worth finding in a search (#5533). The docs pages' previews are
+  allowed as a group, by their `utm_source=apiDocs` tag, so a crawler's copy of a docs page holds no error box.
 - v3 is a **preview** surface: breaking changes are made in place rather than minting a new version (precedent: #4223).
 
 **Data structures (DTOs).** The response/filter types live in **`app/models/api/`** (`package models.api`), in
