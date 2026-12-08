@@ -11,13 +11,13 @@ const { ApiAnalyticsPage } = await loadModules('frontend/js/admin-dashboard/ApiA
 
 const DATA_URL = '/adminapi/apiAnalyticsBySource';
 
-const docsToggle = (chart) => `
-  <div class="api-docs-control">
+const otherToggle = (chart) => `
+  <div class="api-other-control">
     <span class="api-range-caption" id="api-${chart}-range"></span>
     <label class="api-toggle" for="api-toggle-${chart}">
-      <input type="checkbox" role="switch" id="api-toggle-${chart}" class="api-docs-toggle" data-chart="${chart}">
+      <input type="checkbox" role="switch" id="api-toggle-${chart}" class="api-other-toggle" data-chart="${chart}">
     </label>
-    <span class="api-docs-legend ps-hidden" aria-hidden="true"></span>
+    <span class="api-other-legend ps-hidden" aria-hidden="true"></span>
   </div>
   <div class="dq-rows" id="api-${chart}"></div>`;
 
@@ -34,8 +34,8 @@ const MARKUP = `
   <div class="coverage-status" id="api-status" role="status" aria-live="polite">Loading API analytics…</div>
   <div id="api-trend-range"></div>
   <div id="api-trend" class="dq-trend"></div>
-  ${docsToggle('endpoints')}
-  ${docsToggle('formats')}`;
+  ${otherToggle('endpoints')}
+  ${otherToggle('formats')}`;
 
 /** A payload shaped like getApiAnalyticsBySource's, busy unless overridden. */
 function payload(overrides = {}) {
@@ -44,19 +44,24 @@ function payload(overrides = {}) {
     total_calls: 1500,
     total_unique_ips: 12,
     last_api_call: '2026-06-25',
-    sources: { external: { calls: 1200, unique_ips: 10 }, api_docs: { calls: 300, unique_ips: 2 } },
+    sources: {
+      external: { calls: 1200, unique_ips: 10 },
+      own_pages: { calls: 210, unique_ips: 5 },
+      api_docs: { calls: 80, unique_ips: 2 },
+      crawlers: { calls: 10, unique_ips: 1 },
+    },
     endpoints: [
-      { endpoint: '/v3/api/labelClusters', external: 1000, api_docs: 100 },
+      { endpoint: '/v3/api/labelClusters', external: 1000, own_pages: 60, api_docs: 30, crawlers: 10 },
       { endpoint: '/v3/api/streets', external: 200, api_docs: 150 },
       { endpoint: '/v3/api/regions', external: 0, api_docs: 50 },
       { endpoint: '/v3/api/neverUsed', external: 0, api_docs: 0 },
     ],
     daily: [
       { date: '2026-06-01', external: 700, api_docs: 100 },
-      { date: '2026-06-20', external: 500, api_docs: 200 },
+      { date: '2026-06-20', external: 500, own_pages: 150, api_docs: 50 },
     ],
     formats: [
-      { format: 'geojson', external: 900, api_docs: 300 },
+      { format: 'geojson', external: 900, own_pages: 200, api_docs: 60, crawlers: 40 },
       { format: '<csv>', external: 300, api_docs: 0 },
     ],
     ...overrides,
@@ -110,7 +115,7 @@ describe('the KPIs', () => {
   test('lead with external calls and clients, the busiest external endpoint, and the external share', async () => {
     await load(payload());
     expect(text('kpi-external-calls')).toBe('1,200');
-    expect(text('kpi-external-calls-note')).toBe('+ 300 from docs');
+    expect(text('kpi-external-calls-note')).toBe('+ 210 our pages · 80 docs · 10 crawlers');
     expect(text('kpi-external-clients')).toBe('10');
     expect(text('kpi-busiest')).toBe('labelClusters');
     expect(text('kpi-busiest-note')).toBe('1,000 external calls');
@@ -123,12 +128,22 @@ describe('the KPIs', () => {
     await load({ days: 30, total_calls: 0, last_api_call: null, sources: null, endpoints: null, daily: null,
       formats: null });
     expect(text('kpi-external-calls')).toBe('0');
-    expect(text('kpi-external-calls-note')).toBe('+ 0 from docs');
+    expect(text('kpi-external-calls-note')).toBe('');
     expect(text('kpi-external-clients')).toBe('0');
     expect(text('kpi-busiest')).toBe('—');
     expect(text('kpi-busiest-note')).toBe('');
     expect(text('kpi-pct-external')).toBe('—');
     expect(text('kpi-pct-external-note')).toBe('0 total calls');
+  });
+
+  test('count a source the server adds that the page has no name for', async () => {
+    await load(payload({
+      sources: { external: { calls: 5 }, own_pages: { calls: 2 }, partners: { calls: 7 } },
+      endpoints: [{ endpoint: '/v3/api/regions', external: 5, own_pages: 2, partners: 7 }],
+    }));
+    expect(text('kpi-external-calls-note')).toBe('+ 2 our pages · 7 partners');
+    document.getElementById('api-toggle-endpoints').click();
+    expect(barRows('endpoints')[0]).toEqual(['regions', '5 · 9 other']);
   });
 
   test('name no busiest endpoint when every call came from the docs', async () => {
@@ -200,23 +215,23 @@ describe('the usage trend', () => {
     expect(labels[0]).toBe(new Date(2026, 4, 28).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
     expect(labels.at(-1)).toBe(new Date(2026, 5, 26).toLocaleDateString(undefined,
       { month: 'short', day: 'numeric' }));
-    const [external, docs] = series;
+    const [external, other] = series;
     expect(external.name).toBe('External');
-    expect(docs.name).toBe('Docs');
+    expect(other.name).toBe('Our pages, docs, crawlers');
     // Jun 1 is the fifth day of the window, Jun 20 the 24th.
     expect(external.values[4]).toBe(700);
     expect(external.values[23]).toBe(500);
-    expect(docs.values[23]).toBe(200);
+    expect(other.values[23]).toBe(200);
     expect(external.values.reduce((a, b) => a + b)).toBe(1200);
     expect(opts.valueFormat(1234.4)).toBe('1,234 calls');
   });
 
   test('reaches back past the window for a day that predates it', async () => {
     await load(payload({ daily: [{ date: '2026-05-20', external: 5 }, { date: '2026-06-01', api_docs: 3 }] }));
-    const [, labels, [external, docs]] = MiniLineChart.renderInto.mock.calls[0];
+    const [, labels, [external, other]] = MiniLineChart.renderInto.mock.calls[0];
     expect(labels).toHaveLength(38);
     expect(external.values[0]).toBe(5);
-    expect(docs.values[12]).toBe(3);
+    expect(other.values[12]).toBe(3);
   });
 
   test('buckets All time by month, through the current month', async () => {
@@ -227,12 +242,12 @@ describe('the usage trend', () => {
     ] }) });
     range(0).click();
     await flush();
-    const [, labels, [external, docs]] = MiniLineChart.renderInto.mock.calls.at(-1);
+    const [, labels, [external, other]] = MiniLineChart.renderInto.mock.calls.at(-1);
     const month = (y, m) => new Date(y, m, 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
     expect(labels).toEqual([month(2025, 10), month(2025, 11), month(2026, 0), month(2026, 1), month(2026, 2),
       month(2026, 3), month(2026, 4), month(2026, 5)]);
     expect(external.values).toEqual([10, 0, 0, 0, 0, 0, 0, 0]);
-    expect(docs.values).toEqual([1, 0, 0, 9, 0, 0, 0, 0]);
+    expect(other.values).toEqual([1, 0, 0, 9, 0, 0, 0, 0]);
   });
 
   test('says there is no trend yet when all of All time falls in this month', async () => {
@@ -281,15 +296,15 @@ describe('the endpoint and format bars', () => {
     expect(document.querySelector('#api-formats .api-ep-label').innerHTML).toBe('geojson');
   });
 
-  test('stack docs calls on and rescale when the switch is on, without a refetch', async () => {
+  test('stack the other calls on and rescale when the switch is on, without a refetch', async () => {
     const fetchStub = await load(payload());
     flip('endpoints', true);
     expect(barRows('endpoints')).toEqual([
-      ['labelClusters', '1,000 · 100 docs'], ['streets', '200 · 150 docs'], ['regions', '0 · 50 docs'],
+      ['labelClusters', '1,000 · 100 other'], ['streets', '200 · 150 other'], ['regions', '0 · 50 other'],
     ]);
     expect(barWidths('endpoints')[0]).toEqual(['90.9091%', '9.09091%']);
-    const legend = (chart) => document.getElementById(`api-toggle-${chart}`).closest('.api-docs-control')
-      .querySelector('.api-docs-legend');
+    const legend = (chart) => document.getElementById(`api-toggle-${chart}`).closest('.api-other-control')
+      .querySelector('.api-other-legend');
     expect(legend('endpoints').classList.contains('ps-hidden')).toBe(false);
     expect(legend('formats').classList.contains('ps-hidden')).toBe(true);
     // The other chart keeps its own setting.
@@ -297,7 +312,7 @@ describe('the endpoint and format bars', () => {
     expect(fetchStub).toHaveBeenCalledTimes(1);
 
     flip('formats', true);
-    expect(barRows('formats')[1]).toEqual(['<csv>', '300 · 0 docs']);
+    expect(barRows('formats')[1]).toEqual(['<csv>', '300 · 0 other']);
     flip('endpoints', false);
     expect(barRows('endpoints')[0]).toEqual(['labelClusters', '1,000']);
   });
@@ -333,7 +348,7 @@ describe('the endpoint and format bars', () => {
     expect(document.getElementById('api-formats').innerHTML).toBe('');
     release();
     await flush();
-    expect(barRows('formats')[0]).toEqual(['geojson', '900 · 300 docs']);
+    expect(barRows('formats')[0]).toEqual(['geojson', '900 · 300 other']);
   });
 });
 

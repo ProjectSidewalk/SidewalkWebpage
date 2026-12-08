@@ -33,11 +33,11 @@ class EnumTypeParitySpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
 
   // A new enum has to be added here by hand: nothing lists the companions for us.
   private val enums: Seq[PgEnumCompanion[? <: NamedEnum]] = Seq(
-    AiImageSource, ComputationMethod, CropSource, JobRunStatus, JobRunTrigger, LabelType, MeasurementSystem,
-    MissionType, PanoImageryChangeSource, PanoSource, Role, SidewalkPresenceBasis, SidewalkPresenceStatus,
-    StreetEdgeIssueType, StreetEdgeStatus, StreetEdgeStatusChangeSource, StreetGradientConfidence,
-    StreetGradientQuality, StreetImagerySource, StreetSide, UiSource, ValidationCommentChangeType, ValidationOption,
-    ValidationReason, ViewerType, WayType
+    AiImageSource, ComputationMethod, CropSource, FetchMode, FetchSite, JobRunStatus, JobRunTrigger, LabelType,
+    MeasurementSystem, MissionType, PanoImageryChangeSource, PanoSource, Role, SidewalkPresenceBasis,
+    SidewalkPresenceStatus, StreetEdgeIssueType, StreetEdgeStatus, StreetEdgeStatusChangeSource,
+    StreetGradientConfidence, StreetGradientQuality, StreetImagerySource, StreetSide, UiSource,
+    ValidationCommentChangeType, ValidationOption, ValidationReason, ViewerType, WayType
   )
 
   /** The labels Postgres holds for an enum type, in the city's schema or the shared login one. */

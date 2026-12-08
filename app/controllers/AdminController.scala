@@ -10,7 +10,7 @@ import models.api.{ApiError, ApiModelUtils}
 import models.label.{LabelDeletion, LabelPanoMetadata, LabelType}
 import models.street.StreetPriorityRecalc
 import models.user.Role
-import models.utils.JobRunTrigger
+import models.utils.{ApiSource, JobRunTrigger}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.dispatch.Dispatcher
 import play.api.cache.AsyncCacheApi
@@ -1446,59 +1446,46 @@ class AdminController @Inject() (
   }
 
   /**
-   * v3 API usage per endpoint, day, and format, split into external calls and the API docs' "Try it" widgets, so the
-   * admin page can tell real adoption from docs traffic.
+   * v3 API usage per endpoint, day, and format, with a count per kind of caller (see `ApiSource`).
    *
    * @param days Number of past days to include (0 = all time).
    */
   def getApiAnalyticsBySource(days: Int) = cc.securityService.SecuredAction(WithAdmin()) { _ =>
     adminService.getApiAnalyticsBySource(days).map { data =>
-      def split(rows: Seq[(String, Long)]): (Long, Long) = (
-        rows.collect { case (s, c) if s == "external" => c }.sum,
-        rows.collect { case (s, c) if s == "apiDocs" => c }.sum
+      val fieldOf = Map(
+        ApiSource.External -> "external",
+        ApiSource.OwnPages -> "own_pages",
+        ApiSource.ApiDocs  -> "api_docs",
+        ApiSource.Crawler  -> "crawlers"
       )
-      // Pivot the per-source rows for each dimension into (key, external, apiDocs); sort endpoints/formats by external
-      // usage (the signal we care about) and days chronologically.
-      val endpoints = data.endpointCounts
-        .groupBy(_.endpoint)
-        .map { case (ep, rows) => val (e, d) = split(rows.map(r => (r.source, r.count))); (ep, e, d) }
-        .toSeq
-        .sortBy { case (_, external, _) => -external }
-      val daily = data.dailyCounts
-        .groupBy(_.date)
-        .map { case (date, rows) => val (e, d) = split(rows.map(r => (r.source, r.count))); (date, e, d) }
-        .toSeq
-        .sortBy { case (date, _, _) => date }
-      val formats = data.formatCounts
-        .groupBy(_.format)
-        .map { case (fmt, rows) => val (e, d) = split(rows.map(r => (r.source, r.count))); (fmt, e, d) }
-        .toSeq
-        .sortBy { case (_, external, _) => -external }
+      val fields = ApiSource.all.map(fieldOf)
 
-      val extCalls  = endpoints.map { case (_, external, _) => external }.sum
-      val docsCalls = endpoints.map { case (_, _, apiDocs) => apiDocs }.sum
-      val extIps    = data.ipCounts.find(_.source == "external").map(_.uniqueIps).getOrElse(0L)
-      val docsIps   = data.ipCounts.find(_.source == "apiDocs").map(_.uniqueIps).getOrElse(0L)
+      /** Sums (source, count) rows into a count per source field, zero for a source that made no calls. */
+      def bySource(rows: Seq[(String, Long)]): Map[String, Long] =
+        fields.map(_ -> 0L).toMap ++ rows.groupMapReduce { case (source, _) => fieldOf(source) }(_._2)(_ + _)
 
+      /** One JSON object per key (an endpoint, a day, a format), with a count field per source. */
+      def rowsJson(rows: Seq[(String, String, Long)], keyField: String, byExternal: Boolean): JsArray = {
+        val perKey = rows.groupBy(_._1).toSeq.map { case (key, group) => key -> bySource(group.map(r => (r._2, r._3))) }
+        val sorted = if (byExternal) perKey.sortBy { case (_, counts) => -counts("external") } else perKey.sortBy(_._1)
+        JsArray(sorted.map { case (key, counts) =>
+          Json.obj(keyField -> key) ++ JsObject(fields.map(field => field -> JsNumber(counts(field))))
+        })
+      }
+
+      val calls = bySource(data.endpointCounts.map(r => (r.source, r.count)))
+      val ips   = bySource(data.ipCounts.map(r => (r.source, r.uniqueIps)))
       Ok(
         Json.obj(
           "days"             -> days,
-          "total_calls"      -> (extCalls + docsCalls),
+          "total_calls"      -> calls.values.sum,
           "total_unique_ips" -> data.totalUniqueIps,
           "last_api_call"    -> data.lastApiCall,
-          "sources"          -> Json.obj(
-            "external" -> Json.obj("calls" -> extCalls, "unique_ips" -> extIps),
-            "api_docs" -> Json.obj("calls" -> docsCalls, "unique_ips" -> docsIps)
-          ),
-          "endpoints" -> JsArray(endpoints.map { case (ep, e, d) =>
-            Json.obj("endpoint" -> ep, "external" -> e, "api_docs" -> d)
-          }),
-          "daily" -> JsArray(daily.map { case (date, e, d) =>
-            Json.obj("date" -> date, "external" -> e, "api_docs" -> d)
-          }),
-          "formats" -> JsArray(formats.map { case (fmt, e, d) =>
-            Json.obj("format" -> fmt, "external" -> e, "api_docs" -> d)
-          })
+          "sources"          -> JsObject(fields.map(f => f -> Json.obj("calls" -> calls(f), "unique_ips" -> ips(f)))),
+          // Endpoints and formats are sorted by external use (the signal we care about), days chronologically.
+          "endpoints" -> rowsJson(data.endpointCounts.map(r => (r.endpoint, r.source, r.count)), "endpoint", true),
+          "daily"     -> rowsJson(data.dailyCounts.map(r => (r.date, r.source, r.count)), "date", false),
+          "formats"   -> rowsJson(data.formatCounts.map(r => (r.format, r.source, r.count)), "format", true)
         )
       )
     }

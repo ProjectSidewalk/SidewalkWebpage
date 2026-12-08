@@ -116,6 +116,15 @@ class SeoProdSpec extends SidewalkSpec with GuiceOneAppPerSuite with SeoSpecHelp
       // Public pages render sessionlessly since #4643, so /anonSignUp is blocked: a crawler hitting it directly
       // would mint a throwaway anonymous account per hit.
       body must include("Disallow: /anonSignUp")
+      // The API is off limits to crawlers (#5533). The trailing slash keeps the docs pages crawlable.
+      body must include("Disallow: /v3/api/\n")
+      // Only the calls that put searchable text on a public page are let through, so a new endpoint starts blocked.
+      body.linesIterator.filter(_.startsWith("Allow:")).toSeq mustBe
+        Seq(
+          "Allow: /v3/api/aggregateStats$",
+          "Allow: /v3/api/accessScoreSpotlight",
+          "Allow: /v3/api/*utm_source=apiDocs"
+        )
       // Aliases are prefix matches, so /v3/api-docs must not appear: it would block the /v3/api-docs/* doc pages.
       body must not include "Disallow: /v3/api-docs"
       // The retired mobile auth routes 301 to the already-disallowed /signIn·/signUp (#4884).

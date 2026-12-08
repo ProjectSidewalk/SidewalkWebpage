@@ -7,7 +7,11 @@
 @content = {
   <div class="page-section" id="api-analytics-intro-section">
     <h1 class="page-heading" id="api-analytics">API Analytics <a href="#api-analytics" class="permalink">#</a></h1>
-    <p>Public v3 API use in this city, with <strong>external</strong> calls kept apart from our docs' "Try it" widgets (<code>utm_source=apiDocs</code>).</p>
+    <p>
+      Public v3 API use in this city, with <strong>external</strong> calls kept apart from our own pages and scripts,
+      our docs' "Try it" widgets, and crawlers. Calls logged before the caller was recorded count as external unless
+      their URL carries one of our tags.
+    </p>
     <div class="coverage-toggle" role="group" aria-label="Time range">
       <span class="coverage-sort-label">Range</span>
       <button type="button" class="coverage-toggle-btn api-range-btn is-active" data-days="30" aria-pressed="true">30 days</button>
@@ -25,7 +29,7 @@
 
   <div class="page-section" id="api-usage-over-time-section">
     <h2 class="page-heading" id="usage-over-time">Usage over time <a href="#usage-over-time" class="permalink">#</a></h2>
-    <p>API calls over time, external vs. docs.</p>
+    <p>API calls over time, external vs. everything else.</p>
     <div class="api-range-caption api-range-caption--block" id="api-trend-range"></div>
     <div id="api-trend" class="dq-trend"></div>
   </div>
@@ -33,17 +37,17 @@
   <div class="page-section" id="api-top-endpoints-section">
     <h2 class="page-heading" id="top-endpoints">Top endpoints <a href="#top-endpoints" class="permalink">#</a></h2>
     <p>Endpoints by external calls.</p>
-    <div class="api-docs-control">
+    <div class="api-other-control">
       <span class="api-range-caption" id="api-endpoints-range"></span>
       <span class="api-control-sep" aria-hidden="true"></span>
       <label class="api-toggle" for="api-toggle-endpoints">
-        <input type="checkbox" role="switch" id="api-toggle-endpoints" class="api-docs-toggle" data-chart="endpoints">
+        <input type="checkbox" role="switch" id="api-toggle-endpoints" class="api-other-toggle" data-chart="endpoints">
         <span class="api-toggle-slider"></span>
-        <span class="api-toggle-text">Show docs traffic</span>
+        <span class="api-toggle-text">Show other traffic</span>
       </label>
-      <span class="api-docs-legend ps-hidden" aria-hidden="true">
+      <span class="api-other-legend ps-hidden" aria-hidden="true">
         <span class="mini-legend-item"><span class="mini-swatch mini-swatch--block mini-swatch--external"></span>External</span>
-        <span class="mini-legend-item"><span class="mini-swatch mini-swatch--block mini-swatch--apidocs"></span>Docs</span>
+        <span class="mini-legend-item"><span class="mini-swatch mini-swatch--block mini-swatch--other"></span>Our pages, docs, crawlers</span>
       </span>
     </div>
     <div class="dq-rows" id="api-endpoints"></div>
@@ -52,17 +56,17 @@
   <div class="page-section" id="api-formats-section">
     <h2 class="page-heading" id="formats">Formats requested <a href="#formats" class="permalink">#</a></h2>
     <p>Output formats external callers request.</p>
-    <div class="api-docs-control">
+    <div class="api-other-control">
       <span class="api-range-caption" id="api-formats-range"></span>
       <span class="api-control-sep" aria-hidden="true"></span>
       <label class="api-toggle" for="api-toggle-formats">
-        <input type="checkbox" role="switch" id="api-toggle-formats" class="api-docs-toggle" data-chart="formats">
+        <input type="checkbox" role="switch" id="api-toggle-formats" class="api-other-toggle" data-chart="formats">
         <span class="api-toggle-slider"></span>
-        <span class="api-toggle-text">Show docs traffic</span>
+        <span class="api-toggle-text">Show other traffic</span>
       </label>
-      <span class="api-docs-legend ps-hidden" aria-hidden="true">
+      <span class="api-other-legend ps-hidden" aria-hidden="true">
         <span class="mini-legend-item"><span class="mini-swatch mini-swatch--block mini-swatch--external"></span>External</span>
-        <span class="mini-legend-item"><span class="mini-swatch mini-swatch--block mini-swatch--apidocs"></span>Docs</span>
+        <span class="mini-legend-item"><span class="mini-swatch mini-swatch--block mini-swatch--other"></span>Our pages, docs, crawlers</span>
       </span>
     </div>
     <div class="dq-rows" id="api-formats"></div>
