@@ -48,11 +48,13 @@ it, so each Down and Up also runs where `sidewalk_login` has already moved, as i
 
 A Down that deliberately doesn't undo everything — keeps an enum value Postgres can't drop (413), leaves `NOT NULL`
 off rather than lock a big table (411), is empty on purpose (410) — says so with a comment in its Downs,
-`-- partial-downs: <why>`. That evolution is then checked on schema only, after Downs then Ups.
+`-- partial-downs: <why>`. That evolution is then checked on schema only, after Downs then Ups. A Down that drops a
+column the suite's own requests fill (438) needs the marker too: the check runs after the suite, and the dropped
+values can't come back.
 
-The check has blind spots. It sees only the seed's data, which never fills a column an unreleased evolution just
-added. And it starts the Ups-then-Downs check from what the Down left, so a Down that undoes only part of its Ups
-can still pass.
+The check has blind spots. It sees only the seed's data and what the suite wrote, which rarely fills a column an
+unreleased evolution just added. And it starts the Ups-then-Downs check from what the Down left, so a Down that undoes
+only part of its Ups can still pass.
 
 **Never edit a released evolution.** Play hashes each one's text, so even a comment edit makes every city run the
 Downs back to it and re-apply everything after it on the next deploy. The `evolutions-lint` job fails on an edit to

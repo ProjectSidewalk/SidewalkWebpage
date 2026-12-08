@@ -15,6 +15,7 @@ ALTER TABLE webpage_activity
   ADD COLUMN origin_host TEXT CHECK (char_length(origin_host) <= 253);
 
 # --- !Downs
+-- partial-downs: dropping the columns loses the caller details logged since the Ups ran, and nothing can rebuild them.
 ALTER TABLE webpage_activity
   DROP COLUMN origin_host,
   DROP COLUMN fetch_mode,
