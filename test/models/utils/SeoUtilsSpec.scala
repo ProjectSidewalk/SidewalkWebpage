@@ -46,10 +46,11 @@ class SeoUtilsSpec extends AnyFunSuite with Matchers {
     ) shouldBe true
   }
 
-  test("every city's launch date is a full ISO date, since the API and the Dataset markup publish it as written") {
-    ConfigFactory.load().getConfig("city-params.launch-date").entrySet.asScala.foreach { entry =>
-      withClue(s"${entry.getKey}: ") {
-        noException should be thrownBy LocalDate.parse(entry.getValue.unwrapped.toString)
+  test("every city has a launch date in full ISO form, since /api needs one and publishes it as written") {
+    val config = ConfigFactory.load()
+    config.getStringList("city-params.city-ids").asScala.foreach { cityId =>
+      withClue(s"$cityId: ") {
+        noException should be thrownBy LocalDate.parse(config.getString(s"city-params.launch-date.$cityId"))
       }
     }
   }

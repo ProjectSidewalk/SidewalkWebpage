@@ -282,6 +282,17 @@ def default_launch_date(today):
     return (today + timedelta(days=11 - today.weekday())).isoformat()
 
 
+def is_iso_date(text):
+    """Whether ``text`` is a real date written YYYY-MM-DD, the only form the app and its tests accept (#5059)."""
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', text):
+        return False
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
 def highest_evolution(evolutions_dir=None):
     """The repo's highest evolution number — what a donor schema must not exceed."""
     evolutions_dir = evolutions_dir or EVOLUTIONS_DIR
@@ -1415,8 +1426,10 @@ def main(argv=None):
     while pano_type not in PROVIDERS:
         pano_type = prompt(f'Unknown viewer type; one of {", ".join(PROVIDERS)}', 'gsv')
     status = prompt('Visibility status (public, private)', 'private')
-    launch_date = prompt('Launch date (convention: the Friday of the following week)',
+    launch_date = prompt('Launch date (YYYY-MM-DD; convention: the Friday of the following week)',
                          default_launch_date(date.today()))
+    while not is_iso_date(launch_date):
+        launch_date = prompt('Not a date in YYYY-MM-DD form; launch date', default_launch_date(date.today()))
     prod_url = prompt('Prod landing-page URL', default_prod_url(city_id, us_state))
     test_url = test_url_for(prod_url)
     new_country = None
