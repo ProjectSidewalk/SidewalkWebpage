@@ -1,4 +1,5 @@
-@import models.label.Tag
+@import models.label.{LabelSource, Tag}
+@import play.api.libs.json.{JsBoolean, JsNull, JsObject, Json}
 @*
  * The shared filter sidebar (#4585): the same controls on the map pages and in Gallery, driven by the
  * FilterSidebar controller in `frontend/js/common/filter-sidebar/`.
@@ -6,7 +7,7 @@
  * @param headingLevel        The section headings' level in the host page's outline, e.g. 2 for `<h2>`.
  * @param tags                All tags for the city, rendered as per-label-type drawers.
  * @param sections            Which sections to render, in order: "search", "severity", "label-type",
- *                            "validations", "admin", "streets". Anything else is ignored.
+ *                            "validations", "streets", "admin". Anything else is ignored.
  * @param streetsShownByDefault Whether the street rows start checked.
  * @param showOutdatedStreetFilter Whether the streets section carries the needs-re-audit row (#4384). Only the maps
  *                            fed by /contribution/streets/all carry the `outdated` property, so elsewhere the control
@@ -22,6 +23,11 @@
  * @param toolHeader          The tool whose `common.toolHeader` opens the map panel; None on a dashboard's embedded
  *                            map. Never the page's `<h1>`, since the panel can be collapsed: the host page states
  *                            that itself. Ignored without map chrome, where the host places its own header.
+ * @param labelSource         Whose labels the map opens on (#6105). With map chrome, the sidebar carries it, the
+ *                            default, and each value's `aiPlaced` as one JSON attribute, so the browser filters on it
+ *                            without declaring the enum itself; the "admin" section's select starts on it.
+ * @param showNotAdminValidated Whether the "admin" section carries "Not validated by an admin" (#4243): the admin
+ *                            map tab's feed says whether an admin validated a label, the public one's doesn't.
  *@
 @(headingLevel: Int,
   tags: Seq[Tag] = Seq.empty,
@@ -34,10 +40,22 @@
   checkedValidations: Seq[String] = Seq("correct", "unsure", "unvalidated"),
   checkedSeverities: Seq[String] = Seq("0", "1", "2", "3"),
   activeTags: Seq[String] = Seq.empty,
-  toolHeader: Option[String] = None
+  toolHeader: Option[String] = None,
+  labelSource: LabelSource = LabelSource.Default,
+  showNotAdminValidated: Boolean = false
 )(using messages: Messages, assets: AssetsFinder)
 
 @tagsByLabelType = @{tags.groupBy(_.labelType.name)}
+
+@* The label source (#6105) as the browser reads it: what the map opens on, the default, and which labels each value
+   keeps (null for all, true for the AI's, false for people's). *@
+@labelSourceJson = @{
+  Json.stringify(Json.obj(
+    "value" -> labelSource.name,
+    "default" -> LabelSource.Default.name,
+    "aiPlaced" -> JsObject(LabelSource.values.toSeq.map(s => s.name -> s.aiPlaced.map(JsBoolean(_)).getOrElse(JsNull)))
+  ))
+}
 
 @* Right-aligned slot at the end of a filter row: an optional live label count, and an "Only" button that swaps in
    on hover/focus to exclusive-select that row within its section. *@
@@ -202,18 +220,22 @@
         </section>
       }
       case "admin" => {
-        @* Admin-only filter (#4243). Only rendered inside the admin dashboard's Map tab. *@
-        <section class="filter-sidebar__section" data-filter-section="admin">
-          <div class="filter-sidebar__heading-row">
-            @common.heading(headingLevel, "filter-sidebar__heading", i18nKey = "labelmap:admin-only"){Admin only}
+        @* Admin-only controls (#4243, #6105), in the marked block every admin-only control goes in. The host
+           renders this section for admins only. Disabled like their neighbours until the labels load;
+           MapSidebarFilter enables them. English-only, as admin UI is, apart from the older checkbox's label. *@
+        @common.adminOnly(headingLevel, "filter-sidebar__section") {
+          @common.labelSourceSelect("labelmap-source", labelSource, disabled = true)
+          <div class="ps-admin-only__check">
+            <input type="checkbox" id="include-low-quality" data-filter-type="admin-quality" disabled>
+            <label for="include-low-quality">Include low-quality users</label>
           </div>
-          <ul class="filter-sidebar__list">
-            <li class="filter-sidebar__item">
+          @if(showNotAdminValidated) {
+            <div class="ps-admin-only__check">
               <input type="checkbox" id="not-admin-validated" data-filter-type="admin-validation" disabled>
               <label for="not-admin-validated" data-i18n="labelmap:not-admin-validated">Not validated by an admin</label>
-            </li>
-          </ul>
-        </section>
+            </div>
+          }
+        }
       }
       case "streets" => {
         <section class="filter-sidebar__section" data-filter-section="streets">
@@ -241,7 +263,7 @@
 }
 
 @if(withMapChrome) {
-  <div id="filter-sidebar" class="filter-sidebar ps-invisible" role="complementary" aria-label="Legend" data-i18n-aria-label="labelmap:legend">
+  <div id="filter-sidebar" class="filter-sidebar ps-invisible" role="complementary" aria-label="Legend" data-i18n-aria-label="labelmap:legend" data-label-source="@labelSourceJson">
     <button type="button" id="filter-sidebar-close" class="filter-sidebar__close" aria-label="Close" data-i18n-aria-label="common:close">
       <img src="@assets.path("images/icons/chevrons-left-feather.svg")" alt="">
     </button>

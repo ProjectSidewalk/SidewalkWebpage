@@ -117,7 +117,7 @@ export class CardContainer {
     // The sidebar is built first and owns the filter state, so the initial selection comes from it, not the page.
     this.#currentLabelTypes = cardFilter.getStatus().currentLabelTypes;
     cardFilter.onUpdate(() => this.updateCardsByFilter());
-    cardFilter.onSortChange(() => this.updateCardsBySort());
+    cardFilter.onRestart(() => this.restartCards());
   }
 
   /**
@@ -196,6 +196,8 @@ export class CardContainer {
         initialFilters.aiValidationOptions,
         undefined,
         filters.sort,
+        filters.source,
+        filters.includeLowQuality,
       ).then(() => {
         this.#currentCards = this.#collectCurrentCards(filters);
         this.#lastPage = this.#currentCards.getCards().length <= this.#currentPage * this.getCardsPerPage();
@@ -312,12 +314,16 @@ export class CardContainer {
    *      above and returns exactly these labels in this order.
    * @param {string|undefined} sort - The admin's order (#2705), a `GallerySort` name. Random, or nothing, asks for
    *      the usual random sample; anything else asks for the next `n` labels in that order, the loaded ones excluded.
+   * @param {string|undefined} [source] - Whose labels (#6105), a `LabelSource` name; sent only when it isn't the
+   *      page's default, so the request for the default view is unchanged.
+   * @param {boolean|undefined} [includeLowQuality] - Include low-quality contributors' labels (#6105); sent only when
+   *      true. The server honors it for an admin only.
    * @returns {Promise<?{newCards: Card[], unavailableLabelIds: (number[]|undefined)}>} The new cards in server
    *     order and, for a review list, the ids it couldn't serve. Null (not an empty list) when the request failed.
    */
   async fetchLabels(
     labelTypes, n, validationOptions, loadedLabels, regionIds, severities, tagsByLabelType, aiValidationOptions,
-    labelIds, sort,
+    labelIds, sort, source, includeLowQuality,
   ) {
     const url = '/label/labels';
     const data = {
@@ -330,6 +336,8 @@ export class CardContainer {
       ...(aiValidationOptions !== undefined && { ai_validation_options: aiValidationOptions }),
       ...(labelIds !== undefined && labelIds.length > 0 && { label_ids: labelIds }),
       ...(isSorted(sort) && { sort }),
+      ...(source !== undefined && source !== this.#params.initialFilters.defaultSource && { source }),
+      ...(includeLowQuality === true && { include_low_quality: true }),
       loaded_labels: loadedLabels,
     };
     let response;
@@ -387,7 +395,8 @@ export class CardContainer {
   /**
    * The filters the sidebar is currently reporting, in the shape the label query takes, plus the order.
    * @returns {{types: string[], valOptions: string[], severities: (string[]|undefined),
-   *      tagsByType: Record<string, string[]>, sort: string}} The current filter state.
+   *      tagsByType: Record<string, string[]>, sort: string, source: string, includeLowQuality: boolean}} The
+   *      current filter state.
    */
   #currentFilters() {
     const cardFilter = this.#cardFilter;
@@ -401,6 +410,8 @@ export class CardContainer {
       severities: anyHasSeverity ? cardFilter.getAppliedSeverities() : undefined,
       tagsByType: cardFilter.getAppliedTagsByType(),
       sort: cardFilter.getSort(),
+      source: cardFilter.getSource(),
+      includeLowQuality: cardFilter.getIncludeLowQuality(),
     };
   }
 
@@ -485,6 +496,8 @@ export class CardContainer {
         this.#params.initialFilters.aiValidationOptions,
         undefined,
         filters.sort,
+        filters.source,
+        filters.includeLowQuality,
       ).then(() => {
         this.#currentCards = this.#collectCurrentCards(filters);
         this.#lastPage = this.#currentCards.getCards().length <= this.#currentPage * this.getCardsPerPage();
@@ -514,12 +527,14 @@ export class CardContainer {
   }
 
   /**
-   * When the admin's "Sort by" changes (#2705): start over from page 1 in the new order.
+   * When the admin's "Sort by" (#2705), "Placed by" or low-quality toggle (#6105) changes: start over from page 1.
    *
    * Always from an empty cache, even going back to Random: cards fetched in an order are the top of a ranking, not a
-   * sample, and a random Gallery seeded with them would open on, say, the thirty most severe labels.
+   * sample, and a random Gallery seeded with them would open on, say, the thirty most severe labels. The random
+   * Gallery re-filters its cache in the browser on an ordinary filter change, but it can't for who placed a label
+   * or how its author rates: a card doesn't carry either.
    */
-  updateCardsBySort() {
+  restartCards() {
     this.#resetLoadedCards();
     this.#setPage(1);
     this.updateCardsNewPage();

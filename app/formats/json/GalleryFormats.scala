@@ -44,7 +44,12 @@ object GalleryFormats {
       // A review list (#5444). When present and non-empty it replaces every filter above: Gallery is showing
       // exactly these labels, in this order, so intersecting with a type or validation filter would silently drop
       // items the reviewer asked to see.
-      labelIds: Option[Seq[Int]]
+      labelIds: Option[Seq[Int]],
+      // Whose labels, a LabelSource name (#6105). Read leniently by LabelSource.fromParam, so not typed as the enum:
+      // an unknown name shows every label rather than failing the request.
+      source: Option[String] = None,
+      // Admin-only: include low-quality contributors' labels (#6105). The controller ignores it for anyone else.
+      includeLowQuality: Option[Boolean] = None
   )
 
   given galleryEnvironmentSubmissionReads: Reads[GalleryEnvironmentSubmission] =

@@ -87,7 +87,6 @@
   "edit-failed-previous": "無法儲存您對上一個標記的變更。",
   "no-imagery-disabled": "當此標記沒有可用的影像時，您無法驗證或評論",
   "no-imagery-edit-disabled": "當此標記沒有可用的影像時，您無法評分、編輯或刪除它",
-  "admin-only": "僅限管理員",
   "not-admin-validated": "未經管理員驗證",
   "download": {
     "button": "下載",

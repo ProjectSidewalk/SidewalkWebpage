@@ -295,7 +295,11 @@ body.filter-sidebar-resizing {
   background: var(--color-neutral-100);
 }
 
-.filter-sidebar__item input:is([type="checkbox"], [type="radio"]) {
+/* The drawn 16px box, shared by the sidebar's visible checkboxes and radios (the Reports options) and the admin-only
+   block's checkboxes (#6105), which sit beside a filter sidebar wherever the block is used. One selector list for
+   every state, so the forced-colors fallback below is one more @media block over the same list. */
+.filter-sidebar__item input:is([type="checkbox"], [type="radio"]),
+.ps-admin-only__check input[type="checkbox"] {
   -webkit-appearance: none;
   -moz-appearance: none;
   appearance: none;
@@ -309,7 +313,8 @@ body.filter-sidebar-resizing {
   background: var(--color-neutral-white);
 }
 
-.filter-sidebar__item input:is([type="checkbox"], [type="radio"]):checked {
+.filter-sidebar__item input:is([type="checkbox"], [type="radio"]):checked,
+.ps-admin-only__check input[type="checkbox"]:checked {
   background-color: var(--color-asphalt-500);
   border-color: var(--color-asphalt-500);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23FFFFFF' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
@@ -318,9 +323,33 @@ body.filter-sidebar-resizing {
   background-repeat: no-repeat;
 }
 
+/* Greyed while its page loads, like a disabled .ps-select: Gallery's admin checkbox sits outside the sidebar whose
+   loading class dims everything else. */
+.filter-sidebar__item input:is([type="checkbox"], [type="radio"]):disabled,
+.ps-admin-only__check input[type="checkbox"]:disabled {
+  cursor: default;
+  border-color: var(--color-neutral-400);
+  background-color: var(--color-neutral-100);
+}
+
+.filter-sidebar__item input:is([type="checkbox"], [type="radio"]):checked:disabled,
+.ps-admin-only__check input[type="checkbox"]:checked:disabled {
+  border-color: var(--color-neutral-400);
+  background-color: var(--color-neutral-400);
+}
+
+/* Forced colors (Windows High Contrast) repaint the drawn box's fill with the system background, which would make
+   checked and unchecked look the same in a light theme. The platform control draws its own state in system colors. */
+@media (forced-colors: active) {
+  .filter-sidebar__item input:is([type="checkbox"], [type="radio"]),
+  .ps-admin-only__check input[type="checkbox"] {
+    appearance: auto;
+  }
+}
+
 /* Rows whose icon doubles as the checkbox (#4585) hide the native input: it stays in the DOM so assistive tech
-   announces the checked state and Space still toggles, but the filled/hollow icon carries the visual. Rows with no
-   icon of their own (the admin-only filter) keep the rendered checkbox styled above. */
+   announces the checked state and Space still toggles, but the filled/hollow icon carries the visual. The admin-only
+   block's checkboxes (#6105) sit outside these rows and share the drawn box above. */
 .filter-sidebar__item input.filter-sidebar__checkbox {
   position: absolute;
   width: 1px;
@@ -342,6 +371,7 @@ body.filter-sidebar-resizing {
 
 /* Keyboard focus ring (WCAG 2.4.7) for every interactive sidebar control. */
 .filter-sidebar__item input:is([type="checkbox"], [type="radio"]):focus-visible,
+.ps-admin-only__check input[type="checkbox"]:focus-visible,
 .filter-sidebar__severity-cell .severity-button:focus-visible,
 .filter-sidebar__tag-pills .tag-pill:focus-visible,
 .filter-sidebar__only:focus-visible,
