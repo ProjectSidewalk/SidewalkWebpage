@@ -4,6 +4,7 @@ import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
+import play.api.mvc.RequestHeader
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import models.api.StreetAccessScoreForApi
@@ -248,6 +249,8 @@ class ReportControllerStillComputingSpec extends SidewalkSpec with GuiceOneAppPe
           def insert(userId: Option[String], ipAddress: IpAddress, activity: String): Future[Int] = record(activity)
           def insert(userId: Option[String], ipAddress: IpAddress, activity: String, timestamp: OffsetDateTime)
               : Future[Int] = record(activity)
+          def insertApiRequest(userId: Option[String], ipAddress: IpAddress, request: RequestHeader): Future[Int] =
+            record(request.toString)
         })
       )
       .build()

@@ -1,8 +1,9 @@
 package service
 
 import com.google.inject.ImplementedBy
-import models.utils.{IpAddress, MyPostgresProfile, WebpageActivity, WebpageActivityTable}
+import models.utils.{ApiCaller, IpAddress, MyPostgresProfile, WebpageActivity, WebpageActivityTable}
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
+import play.api.mvc.RequestHeader
 
 import java.time.OffsetDateTime
 import javax.inject.*
@@ -14,6 +15,7 @@ trait LoggingService {
   def insert(userId: String, ipAddress: IpAddress, activity: String): Future[Int]
   def insert(userId: Option[String], ipAddress: IpAddress, activity: String): Future[Int]
   def insert(userId: Option[String], ipAddress: IpAddress, activity: String, timestamp: OffsetDateTime): Future[Int]
+  def insertApiRequest(userId: Option[String], ipAddress: IpAddress, request: RequestHeader): Future[Int]
 }
 
 @Singleton
@@ -34,6 +36,19 @@ class LoggingServiceImpl @Inject() (
 
   def insert(userId: Option[String], ipAddress: IpAddress, activity: String, timestamp: OffsetDateTime): Future[Int] =
     _insert(userId, ipAddress, activity, Some(timestamp))
+
+  /** Logs a public API request (its method and URL), along with what it says about its caller (#5533). */
+  def insertApiRequest(userId: Option[String], ipAddress: IpAddress, request: RequestHeader): Future[Int] = {
+    val caller = ApiCaller.from(request)
+    db.run(
+      webpageActivityTable.insert(
+        WebpageActivity(
+          0, userId, ipAddress, request.toString, OffsetDateTime.now, Some(caller.userAgent), caller.fetchSite,
+          caller.fetchMode, caller.originHost
+        )
+      )
+    )
+  }
 
   /**
    * Inserts a new webpage activity record into the database, dealing with all optional inputs.

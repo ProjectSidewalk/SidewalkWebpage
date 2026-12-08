@@ -14,7 +14,12 @@ case class WebpageActivity(
     userId: Option[String], // None for a visitor with no session.
     ipAddress: IpAddress,
     description: String,
-    timestamp: OffsetDateTime
+    timestamp: OffsetDateTime,
+    // The four below are only filled on public API request rows (#5533); see ApiCaller.
+    userAgent: Option[String] = None,
+    fetchSite: Option[FetchSite] = None,
+    fetchMode: Option[FetchMode] = None,
+    originHost: Option[String] = None
 )
 
 /** One day's count of sign-ins or active users, for either anonymous or registered users. */
@@ -23,14 +28,20 @@ case class DailyCountByAnon(day: OffsetDateTime, isAnonymous: Boolean, count: In
 /** Analytics data types for the v3 API usage dashboard. */
 case class ApiEndpointCount(endpoint: String, count: Long)
 
-/**
- * Source-split analytics rows: each count is tagged with `source` = "apiDocs" (the docs "Try it" widgets) or
- * "external" (everything else), so the dashboard can distinguish real external API adoption from our own docs traffic.
- */
+/** Source-split analytics rows: each count is tagged with who made the calls, one of [[ApiSource.all]]. */
 case class ApiEndpointSourceCount(endpoint: String, source: String, count: Long)
 case class ApiDailySourceCount(date: String, source: String, count: Long)
 case class ApiFormatSourceCount(format: String, source: String, count: Long)
 case class ApiSourceIpCount(source: String, uniqueIps: Long)
+
+/** The `source` values the API analytics queries sort calls into (#5533). */
+object ApiSource {
+  val External         = "external" // A script, a person opening or downloading a URL, or another website.
+  val OwnPages         = "ownPages" // One of our own pages fetching data to draw itself, or one of our own scripts.
+  val ApiDocs          = "apiDocs"  // The docs pages' "Try it" previews.
+  val Crawler          = "crawler"  // Anything whose user agent says it is a bot.
+  val all: Seq[String] = Seq(External, OwnPages, ApiDocs, Crawler)
+}
 
 class WebpageActivityTableDef(tag: Tag) extends Table[WebpageActivity](tag, "webpage_activity") {
   def webpageActivityId: Rep[Int] = column[Int]("webpage_activity_id", O.PrimaryKey, O.AutoInc)
@@ -39,8 +50,14 @@ class WebpageActivityTableDef(tag: Tag) extends Table[WebpageActivity](tag, "web
   def activity: Rep[String]       = column[String]("activity")
   // DEFAULT now() in the DB (O.Default holds a value, not an expression).
   def timestamp: Rep[OffsetDateTime] = column[OffsetDateTime]("timestamp")
+  // CHECKs in the DB: user_agent is at most 512 characters and origin_host at most 253.
+  def userAgent: Rep[Option[String]]    = column[Option[String]]("user_agent")
+  def fetchSite: Rep[Option[FetchSite]] = column[Option[FetchSite]]("fetch_site")
+  def fetchMode: Rep[Option[FetchMode]] = column[Option[FetchMode]]("fetch_mode")
+  def originHost: Rep[Option[String]]   = column[Option[String]]("origin_host")
 
-  def * = (webpageActivityId, userId, ipAddress, activity, timestamp).mapTo[WebpageActivity]
+  def * = (webpageActivityId, userId, ipAddress, activity, timestamp, userAgent, fetchSite, fetchMode, originHost)
+    .mapTo[WebpageActivity]
 
   def user = foreignKey("webpage_activity_user_id_fkey", userId, TableQuery[SidewalkUserTableDef])(_.userId.?)
 }
@@ -166,24 +183,45 @@ class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseCo
     else "activity LIKE 'GET /v3/api/%'"
 
   /**
+   * SQL CASE sorting each v3 API call by who made it (#5533), into one of [[ApiSource.all]].
+   *
+   * A browser reports a page's own background fetch as same-origin, or same-site when the page is another city's
+   * (every city is a host under one domain), and never as `navigate`. A person opening or downloading a URL is a
+   * `navigate`, and the docs pages' download buttons, which fetch the file themselves, carry `utm_source=docsDownload`
+   * to say so. A script of our own looks like anyone else's, so it tags its calls `utm_source=team`. Rows logged
+   * before these columns existed have nothing but the tags to go on and otherwise count as external.
+   */
+  private val sourceCase: String =
+    s"""CASE
+       |  WHEN activity LIKE '%utm_source=apiDocs%' THEN '${ApiSource.ApiDocs}'
+       |  WHEN activity LIKE '%utm_source=team%' THEN '${ApiSource.OwnPages}'
+       |  WHEN user_agent ~* '(bot|crawl|spider|slurp)' THEN '${ApiSource.Crawler}'
+       |  WHEN fetch_site IN ('same-origin', 'same-site') AND fetch_mode IS DISTINCT FROM 'navigate'
+       |    AND activity NOT LIKE '%utm_source=docsDownload%' THEN '${ApiSource.OwnPages}'
+       |  ELSE '${ApiSource.External}'
+       |END""".stripMargin
+
+  private def sourceFilter(externalOnly: Boolean): String =
+    if (externalOnly) s"AND $sourceCase = '${ApiSource.External}'" else ""
+
+  /**
    * Returns per-endpoint call counts for v3 API requests.
    *
    * The `activity` column stores Play's `request.toString`, which is "METHOD /path?query", so filtering on
    * `'GET /v3/api/%'` catches all v3 API GETs. The endpoint is extracted by stripping the HTTP method and
    * any query string using `SPLIT_PART`.
    *
-   * @param excludeApiDocs If true, excludes requests with `utm_source=apiDocs` in the query string.
-   * @param days           Number of past days to include (0 = no date filter / all time).
+   * @param externalOnly If true, counts only the calls from outside (see `sourceCase`).
+   * @param days         Number of past days to include (0 = no date filter / all time).
    * @return DBIO with a sequence of (endpoint, count) tuples, ordered by count descending.
    */
-  def getApiEndpointCounts(excludeApiDocs: Boolean, days: Int): DBIO[Seq[ApiEndpointCount]] = {
+  def getApiEndpointCounts(externalOnly: Boolean, days: Int): DBIO[Seq[ApiEndpointCount]] = {
     given gr: GetResult[ApiEndpointCount] = r => ApiEndpointCount(r.nextString(), r.nextLong())
-    val apiDocsFilter                     = if (excludeApiDocs) "AND activity NOT LIKE '%utm_source=apiDocs%'" else ""
     sql"""
       SELECT SPLIT_PART(SPLIT_PART(activity, ' ', 2), '?', 1) AS endpoint, COUNT(*) AS call_count
       FROM webpage_activity
       WHERE #${v3ApiCallsSince(days)}
-        #$apiDocsFilter
+        #${sourceFilter(externalOnly)}
       GROUP BY endpoint
       ORDER BY call_count DESC
     """.as[ApiEndpointCount]
@@ -192,25 +230,21 @@ class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseCo
   /**
    * Returns the count of distinct IP addresses that have made v3 API requests.
    *
-   * @param excludeApiDocs If true, excludes requests with `utm_source=apiDocs` in the query string.
-   * @param days           Number of past days to include (0 = all time).
+   * @param externalOnly If true, counts only the callers from outside (see `sourceCase`).
+   * @param days         Number of past days to include (0 = all time).
    * @return DBIO with the unique IP count.
    */
-  def getApiUniqueIpCount(excludeApiDocs: Boolean, days: Int): DBIO[Long] = {
-    val apiDocsFilter = if (excludeApiDocs) "AND activity NOT LIKE '%utm_source=apiDocs%'" else ""
+  def getApiUniqueIpCount(externalOnly: Boolean, days: Int): DBIO[Long] = {
     sql"""
       SELECT COUNT(DISTINCT ip_address)
       FROM webpage_activity
       WHERE #${v3ApiCallsSince(days)}
-        #$apiDocsFilter
+        #${sourceFilter(externalOnly)}
     """.as[Long].head
   }
 
-  /** SQL CASE that tags each v3 API request as docs-driven ("apiDocs") vs "external". */
-  private val sourceCase = "CASE WHEN activity LIKE '%utm_source=apiDocs%' THEN 'apiDocs' ELSE 'external' END"
-
   /**
-   * Per-endpoint v3 API call counts split by source (external vs apiDocs).
+   * Per-endpoint v3 API call counts split by source.
    * @param days Number of past days to include (0 = all time).
    */
   def getApiEndpointCountsBySource(days: Int): DBIO[Seq[ApiEndpointSourceCount]] = {
@@ -228,7 +262,7 @@ class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseCo
   }
 
   /**
-   * Daily v3 API call counts split by source (external vs apiDocs), ordered by date ascending.
+   * Daily v3 API call counts split by source, ordered by date ascending.
    * @param days Number of past days to include (0 = all time).
    */
   def getApiDailyCountsBySource(days: Int): DBIO[Seq[ApiDailySourceCount]] = {
@@ -245,7 +279,7 @@ class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseCo
   }
 
   /**
-   * v3 API call counts by requested format (filetype, defaulting to json) split by source (external vs apiDocs).
+   * v3 API call counts by requested format (filetype, defaulting to json) split by source.
    * @param days Number of past days to include (0 = all time).
    */
   def getApiFormatCountsBySource(days: Int): DBIO[Seq[ApiFormatSourceCount]] = {
@@ -262,9 +296,9 @@ class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseCo
   }
 
   /**
-   * Distinct IP counts for v3 API requests split by source (external vs apiDocs). Note: per-source distinct counts
-   * cannot be summed to a grand total (an IP may appear in both), so the dashboard's overall unique-IP figure comes
-   * from getApiUniqueIpCount.
+   * Distinct IP counts for v3 API requests split by source. Note: per-source distinct counts cannot be summed to a
+   * grand total (an IP may appear in several), so the dashboard's overall unique-IP figure comes from
+   * getApiUniqueIpCount.
    * @param days Number of past days to include (0 = all time).
    */
   def getApiUniqueIpCountsBySource(days: Int): DBIO[Seq[ApiSourceIpCount]] = {

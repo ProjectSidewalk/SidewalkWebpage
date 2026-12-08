@@ -56,6 +56,33 @@ table (`app/models/utils/WebpageActivityTable.scala`) rather than the interactio
 
 A visitor with no session (a crawler, say) is logged with no `user_id` (#4643).
 
+**Public API requests.** Every `/v3/api/*` call is logged from the server as its method and URL (`GET
+/v3/api/rawLabels?filetype=csv`), through `BaseApiController.logApiRequest`. These rows also record who made the call
+(#5533), in four columns that every other row leaves empty:
+
+| Column | Holds |
+|---|---|
+| `user_agent` | The `User-Agent` header, trimmed to 512 characters. Empty when none was sent. |
+| `fetch_site` | The browser's `Sec-Fetch-Site`: `same-origin` (a page on this host), `same-site` (another city's page), `cross-site` (someone else's website), `none` (a typed or bookmarked address). |
+| `fetch_mode` | The browser's `Sec-Fetch-Mode`: `navigate` when a person opened or downloaded the URL, otherwise a page's script (`cors`, …). |
+| `origin_host` | The host of the calling page, on a call from another host. |
+
+A browser sets the two `Sec-Fetch-*` headers itself and a page's script cannot change them, so they tell our own
+pages' background fetches from everything else. A script, curl, and most crawlers send neither. The admin API
+Analytics page sorts each call into one source from these (`WebpageActivityTable.sourceCase`):
+
+- `apiDocs`: a docs page's "Try it" preview, which tags its calls `utm_source=apiDocs`.
+- `crawler`: the user agent says it is a bot.
+- `ownPages`: one of our pages fetching data to draw itself (`same-origin` or `same-site`, and not a `navigate`),
+  or one of our own scripts. A script looks like anyone else's, so **a script of ours that calls the public API
+  adds `utm_source=team`** to every call.
+- `external`: everything else, which is a script, a person opening or downloading a URL, or another website. A docs
+  page's download button fetches the file itself, so it tags the call `utm_source=docsDownload` to stay here.
+
+Rows from before these columns existed have them empty and count as `external` unless they carry a tag. A new page that
+lets a person download API data with `fetch` needs the same `docsDownload`-style tag, or its downloads count as our own
+traffic.
+
 The endpoint is open to everyone, so it bounds what it stores. An activity string is at most **1000 characters**; a
 longer one is refused with a 400, not truncated. It is also rate-limited (`rate-limit.webpage-activity`: 600 a
 minute per user, or per IP with no session), so a client-side event must never fire per frame or per mousemove.
