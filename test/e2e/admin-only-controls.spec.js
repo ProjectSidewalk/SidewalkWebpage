@@ -164,6 +164,16 @@ test.describe('as an admin', () => {
     expect(results.violations).toEqual([]);
   });
 
+  // In forced colors the drawn box's fill is repainted, which hid the checked state, so the platform control returns.
+  test('/gallery\'s low-quality checkbox is the platform control under forced colors', async ({page}) => {
+    await page.emulateMedia({forcedColors: 'active'});
+    await openGallery(page);
+    const box = page.locator('.ps-admin-only').getByLabel('Include low-quality users');
+    await expect(box).toHaveCSS('appearance', 'auto');
+    await page.emulateMedia({forcedColors: 'none'});
+    await expect(box).toHaveCSS('appearance', 'none');
+  });
+
   // The #5967 contract, which gallery-sidebar.spec.js checks without the block, now that the block is taller.
   test.describe('on a short laptop window', () => {
     test.use({viewport: {width: 1366, height: 768}});
