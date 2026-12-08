@@ -243,13 +243,15 @@ describe('MapSidebarFilter', () => {
     }
 
     test('a non-default source from the sidebar narrows the map as the page opens', () => {
+      // The layers, not only the counts: the server-rendered defaults that let the constructor skip a first filter
+      // pass don't include a source, so a ?source=ai link has to filter the map itself. Read when the layer filter
+      // runs: mapData is one shared object, so reading it afterwards can't tell a pass made with the source from one
+      // made before it was set.
+      const seen = [];
+      filterLabelLayers.mockImplementation((_map, data) => seen.push(data.sourceAiPlaced));
       const human = humanLabel();
       build({ CurbRamp: [aiLabel(), human] }, { source: { ...SOURCE, value: 'ai' } });
-
-      // The layers, not only the counts: the server-rendered defaults that let the constructor skip a first filter
-      // pass don't include a source, so a ?source=ai link has to filter the map itself.
-      expect(filterLabelLayers).toHaveBeenCalledWith(expect.anything(), mapData, expect.anything());
-      expect(filterLabelLayers.mock.calls.at(-1)[1].sourceAiPlaced).toBe(true);
+      expect(seen).toEqual([true]);
 
       expect(mapData).toMatchObject({ source: 'ai', sourceAiPlaced: true });
       expect(sidebar.getSource()).toBe('ai');
@@ -283,8 +285,11 @@ describe('MapSidebarFilter', () => {
     });
 
     // The layer filter's `==` matches no feature that lacks ai_generated, so the counts mustn't count one either.
-    test('a label with no ai_generated counts under neither the AI nor people, as on the map', () => {
-      build({ CurbRamp: [label({ ai_generated: undefined }), humanLabel()] }, { source: { ...SOURCE, value: 'human' } });
+    test.each([
+      ['human', humanLabel],
+      ['ai', aiLabel],
+    ])('a label with no ai_generated is not counted under %s, as on the map', (value, placed) => {
+      build({ CurbRamp: [label({ ai_generated: undefined }), placed()] }, { source: { ...SOURCE, value } });
       expect(sidebar.getVisibleLabelCount()).toBe(1);
     });
 
@@ -299,6 +304,9 @@ describe('MapSidebarFilter', () => {
       ['not JSON', '{'],
       ['JSON with no aiPlaced map', '{"value":"ai","default":"all"}'],
       ['a default the map does not name', '{"value":"ai","default":"x","aiPlaced":{"ai":true}}'],
+      ['null', 'null'],
+      ['a list for the aiPlaced map', '{"value":"length","default":"length","aiPlaced":[]}'],
+      ['a non-boolean aiPlaced value', '{"value":"ai","default":"all","aiPlaced":{"all":null,"ai":"true"}}'],
     ])('a data-label-source that is %s is ignored', (_name, raw) => {
       build({ CurbRamp: [aiLabel(), humanLabel()] }, { admin: false });
       document.getElementById('filter-sidebar').dataset.labelSource = raw;

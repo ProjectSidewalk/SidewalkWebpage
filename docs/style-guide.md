@@ -62,7 +62,9 @@ These apply across every language in the repo.
   a faint neutral ground, and an "Admin" pill with a shield icon and a pinnable tooltip saying other users get the
   default). Mark the zone, not each control: one block per sidebar, holding every admin-only control there, so an
   admin can tell at a glance what other users don't get. Render it through the partial rather than by hand;
-  `views/common/labelSourceSelect` is the "Placed by" select that Gallery and the Label Map put in it (#6105).
+  `views/common/labelSourceSelect` is the "Placed by" select that Gallery and the Label Map put in it (#6105). A
+  checkbox row inside it (`.ps-admin-only__check`) shares the filter sidebar's drawn 16px box, which
+  `components/filter-sidebar.css` styles for both in one rule, so the block is meant to sit beside a filter sidebar.
 - **Base element styles live at the top of `main.css`** (`box-sizing`, the body type, heading and paragraph
   rhythm, links, form controls inheriting their font). There is no CSS framework underneath: an unstyled element
   looks the way that block says, so add to it rather than re-declaring a default in a page stylesheet.

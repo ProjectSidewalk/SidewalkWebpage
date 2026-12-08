@@ -121,9 +121,11 @@ export class MapSidebarFilter {
     } catch {
       return null;
     }
-    const valid = config !== null && typeof config === 'object' && typeof config.value === 'string'
-      && typeof config.aiPlaced === 'object' && config.aiPlaced !== null
-      && typeof config.default === 'string' && Object.hasOwn(config.aiPlaced, config.default);
+    const { value, default: fallback, aiPlaced } = config ?? {};
+    const valid = typeof value === 'string' && typeof fallback === 'string'
+      && aiPlaced !== null && typeof aiPlaced === 'object' && !Array.isArray(aiPlaced)
+      && Object.hasOwn(aiPlaced, fallback)
+      && Object.values(aiPlaced).every((v) => v === null || typeof v === 'boolean');
     return valid ? config : null;
   }
 
