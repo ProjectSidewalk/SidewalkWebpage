@@ -616,8 +616,8 @@ describe('GalleryFilter', () => {
       buildFixture();
       document.body.insertAdjacentHTML('afterbegin', `
               <select id="gallery-source" class="ps-select">
-                <option value="all" selected>Anyone</option>
-                <option value="ai">The AI</option>
+                <option value="all" selected>All</option>
+                <option value="ai">AI</option>
                 <option value="human">People</option>
               </select>
               <input type="checkbox" id="gallery-include-low-quality">`);

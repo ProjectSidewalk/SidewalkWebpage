@@ -761,7 +761,7 @@ loaded by the corresponding Twirl view:
   `pekko.http.server.parsing.max-uri-length` to 8k (Pekko's 2k default 414'd at about 290 ids). The imagery check
   runs in chunks of `LabelServiceImpl.ImageryCheckChunkSize` so a 500-id list can't open 500 provider lookups at
   once. The page's "labels are sorted randomly" footer is not rendered in list mode: the order is the caller's.
-  Admins also get a **"Sort by"** select above the filters (#2705; Random, Newest, Oldest, Most/Least severe, Most
+  Admins also get a **"Sort by"** select below the filters (#2705; Random, Newest, Oldest, Most/Least severe, Most
   disputed), carried as `?sort=` and honoured within whatever filters are selected. `GallerySort`
   (`app/models/gallery/`) is the one definition of the options: the view renders the `<select>` from the enum, and
   each value carries both its SQL `ORDER BY` and the same ordering in memory, every one ending on `time_created DESC,

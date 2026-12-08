@@ -93,7 +93,7 @@ function buildFixture({ source = null, admin = false } = {}) {
         <button type="button" id="filter-sidebar-close">close</button>
         ${admin ? `<section class="ps-admin-only">
           <select id="labelmap-source" disabled>
-            <option value="all">Anyone</option><option value="ai">The AI</option><option value="human">People</option>
+            <option value="all">All</option><option value="ai">AI</option><option value="human">People</option>
           </select>
           <input type="checkbox" id="include-low-quality" data-filter-type="admin-quality" disabled>
         </section>` : ''}

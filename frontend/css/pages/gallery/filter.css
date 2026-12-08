@@ -20,13 +20,12 @@
   margin: 0;
 }
 
-/* The same gap under the admin block as between "Filter By" and its first section. */
-.gallery-admin,
-.gallery-filter-header {
-  margin-bottom: 12px;
+/* The admin block comes last in the column, at the same 12px gap as "Filter By" sits above its first section. */
+.gallery-admin {
+  margin-top: 12px;
 }
 
-/* The admin-only "Sort by" (#2705) and "Placed by" (#6105), inside the .ps-admin-only block above the filters. The
+/* The admin-only "Sort by" (#2705) and "Placed by" (#6105), inside the .ps-admin-only block below the filters. The
    block's own gap spaces them, so they carry no margins of their own. */
 .gallery-sort,
 .gallery-admin__source {
@@ -80,6 +79,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin-bottom: 12px;
 }
 
 #clear-filters {
@@ -117,9 +117,9 @@
     margin-bottom: 0;
   }
 
-  /* Stacked, the admin block sits above the "Filter By" disclosure, outside it, so it stays reachable. */
+  /* Stacked, the admin block sits below the "Filter By" disclosure, outside it, so it stays reachable. */
   .gallery-admin {
-    margin-bottom: 8px;
+    margin-top: 8px;
   }
 
   /* The heading fills the row so its toggle button keeps the whole row as its tap target. */

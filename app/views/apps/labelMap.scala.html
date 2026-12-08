@@ -24,7 +24,7 @@
          the page's only <h1> would go with it. Ahead of the map, so it is read before the map's own controls. *@
       <h1 class="sr-only">@views.ToolLockup.name("labelmap")</h1>
       <div id="labelmap-choropleth" class="choropleth"></div>
-      @common.filterSidebar(headingLevel = 2, tags = tags, sections = Seq("search", "severity", "label-type", "validations") ++ (if(isAdmin) Seq("admin") else Seq.empty) ++ Seq("streets"), showOutdatedStreetFilter = true, showCounts = true, toolHeader = Some("labelmap"), labelSource = source)
+      @common.filterSidebar(headingLevel = 2, tags = tags, sections = Seq("search", "severity", "label-type", "validations", "streets") ++ (if(isAdmin) Seq("admin") else Seq.empty), showOutdatedStreetFilter = true, showCounts = true, toolHeader = Some("labelmap"), labelSource = source)
       @common.mapLoadingOverlay()
     </div>
   </div>
