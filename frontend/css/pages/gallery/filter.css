@@ -22,7 +22,7 @@
 
 /* The admin block comes last in the column, at the same 12px gap as "Filter By" sits above its first section. */
 .gallery-admin {
-  margin-top: 12px;
+  margin-block: 12px;
 }
 
 /* The admin-only "Sort by" (#2705) and "Placed by" (#6105), inside the .ps-admin-only block below the filters. The
@@ -119,7 +119,7 @@
 
   /* Stacked, the admin block sits below the "Filter By" disclosure, outside it, so it stays reachable. */
   .gallery-admin {
-    margin-top: 8px;
+    margin-block: 8px 0;
   }
 
   /* The heading fills the row so its toggle button keeps the whole row as its tap target. */

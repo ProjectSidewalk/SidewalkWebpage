@@ -164,7 +164,7 @@ test.describe('as an admin', () => {
     expect(results.violations).toEqual([]);
   });
 
-  // In forced colors the drawn box's fill is repainted, which hid the checked state, so the platform control returns.
+  // Forced colors repaint the drawn box's fill, which would hide the checked state, so the platform control is used.
   test('/gallery\'s low-quality checkbox is the platform control under forced colors', async ({page}) => {
     await page.emulateMedia({forcedColors: 'active'});
     await openGallery(page);

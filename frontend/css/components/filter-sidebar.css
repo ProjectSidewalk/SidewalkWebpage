@@ -338,8 +338,8 @@ body.filter-sidebar-resizing {
   background-color: var(--color-neutral-400);
 }
 
-/* Forced colors (Windows High Contrast) repaint the drawn box's fill with the system background, so checked and
-   unchecked looked the same in a light theme. The platform control draws its own state in system colors. */
+/* Forced colors (Windows High Contrast) repaint the drawn box's fill with the system background, which would make
+   checked and unchecked look the same in a light theme. The platform control draws its own state in system colors. */
 @media (forced-colors: active) {
   .filter-sidebar__item input:is([type="checkbox"], [type="radio"]),
   .ps-admin-only__check input[type="checkbox"] {

@@ -234,7 +234,7 @@ under its own names, one `<Section>Apply` / `<Section>Unapply` pair per section 
 stems — `LabelTypeOnly` / `SeverityOnly` / `ValidationOptionOnly` (same notes) and `<Section>SelectAll` /
 `<Section>DeselectAll`. Two events appear only in older data: `Filter_LabelType=<type>`, from when Gallery showed
 one label type at a time, and `Filter_City=<url>`, from before the navbar's city picker.
-The admin-only "Sort by" select above the filters (#2705) logs `SortApply` with a `Sort:<random|newest|oldest|most_severe|least_severe|most_disputed>`
+The admin-only "Sort by" select below the filters (#2705) logs `SortApply` with a `Sort:<random|newest|oldest|most_severe|least_severe|most_disputed>`
 note on every change; it is rendered for admin roles only, so the event never comes from anyone else. The same
 admin block's "Placed by" select (#6105) logs `SourceApply` with a `Source:<all|ai|human>` note, and its "Include
 low-quality users" checkbox logs `IncludeLowQualityApply` / `IncludeLowQualityUnapply`.
