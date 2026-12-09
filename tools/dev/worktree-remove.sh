@@ -107,7 +107,7 @@ clean_up_branch() {
   local branch="$1"
   if [ -z "$branch" ]; then
     echo "==> HEAD was detached; no branch to clean up"
-  elif printf '%s\n' develop main | grep -qxF "$branch"; then
+  elif printf '%s\n' develop main staging | grep -qxF "$branch"; then
     echo "==> kept branch $branch (long-lived branch)"
   elif branch_is_merged "$branch"; then
     # -D, not -d: merged-ness is settled above against develop, while -d judges it against this checkout's HEAD.

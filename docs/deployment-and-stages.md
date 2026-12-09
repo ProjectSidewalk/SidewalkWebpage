@@ -7,7 +7,7 @@ each one, and the runtime shape of the servers. This is the production counterpa
 > **Source & scope.** This document was written from an analysis (2026-07-01) of the **internal server-deployment
 > tooling maintained by UW CSE IT** — the private ops repo
 > [`lab/sidewalk-tools`](https://gitlab.cs.washington.edu/lab/sidewalk-tools) (UW CSE credentials), not part of this
-> codebase. **Last verified against that repo: 2026-11-10.** It drifted within two months of the first snapshot, so
+> codebase. **Last verified against that repo: 2026-12-09.** It drifted within two months of the first snapshot, so
 > re-check and re-date this line whenever you read it against the ops repo. That repo remains the source of truth for
 > how the servers are actually run; this is a contributor-facing summary of the parts that affect how you develop and
 > ship. **Operational specifics that could aid an attacker are deliberately
@@ -89,35 +89,29 @@ the Taiwan deployments all read `${city-params.status.taipei}`, so editing one e
 outermost-first, so appending it would leave CSRF and AllowedHosts rejections uncovered. `SameOriginFilter` comes
 right after it (see `docs/architecture.md`, "Requests that change state must be same-origin").
 
-Every vhost `lab/sidewalk-tools` provisions hardcodes `Header set X-Robots-Tag "noindex, nofollow"`. Apache applies
-that *after* the backend, so it masks whatever the app says — suppressing all of production, while being the only
-thing keeping the private cities out of the index (#5120). Removing it is
-[sidewalk-tools !65](https://gitlab.cs.washington.edu/lab/sidewalk-tools/-/merge_requests/65) plus a sweep of the
-existing `/etc/httpd/conf.d/*.cs.conf` files by IT. **Ordering matters:** the app-side predicate must be deployed
-before the header is stripped from a *private* city's vhost, or that city is exposed in the gap. Public cities' vhosts
-can be swept at any time.
-
-The vhost header currently covers non-2xx responses too — measured 2026-09-09, a 404 from a private city comes back
-with `X-Robots-Tag: noindex, nofollow` — so do not plan the sweep on the assumption that the app-side header is
-strictly broader. It is broader in one direction (it follows the city's own config instead of the vhost template) and
-narrower in one: a 500 raised by an exception escaping the filter chain is recovered outside the filters and carries
-no header. Google does not index 5xx, so this costs nothing in practice, but the claim "strictly broader" is wrong.
+The app is the only source of these signals: the vhosts `lab/sidewalk-tools` provisions add no `X-Robots-Tag` of
+their own (#5120). A vhost that set one would apply it *after* the app and mask it, which is why the boot log line above
+warns about it. One gap: a 500 raised by an exception escaping the filter chain is recovered outside the filters and
+carries no header. Google does not index 5xx, so this costs nothing in practice.
 
 ## How code reaches each stage
 
 Deployment is driven by what you push to the [`SidewalkWebpage`](https://github.com/ProjectSidewalk/SidewalkWebpage)
-git history. The mapping observed in the ops tooling is:
+git history. [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs on a self-hosted runner on the
+deploy server and passes only the stage and commit to the ops tooling's deploy script, which checks again that the
+commit belongs to that stage before building:
 
 | You push… | …and it deploys to |
 |-----------|--------------------|
-| the **`develop`** branch | **test** |
+| the **`develop`** branch, once CI passes on it | **test** |
 | the **`staging`** branch | **staging** / proto |
 | a **semver release tag** (`vX.Y.Z`) | **prod** |
 
 Practical implications for contributors:
 
-- Merging a PR into `develop` is not just a merge — it triggers a **build and redeploy of the test sites**. If your
-  change breaks the build, it breaks test for everyone until fixed.
+- Merging a PR into `develop` is not just a merge — once CI passes, it triggers a **build and redeploy of the test
+  sites**. A change that fails CI never reaches test, but one that passes CI and still fails there (say, an evolution
+  that breaks on real data) breaks test for everyone until fixed.
 - Production releases are cut by **tagging**, not by pushing a branch. Only properly formatted version tags go to
   prod.
 - A redeploy re-runs the full build (below) and restarts the affected city instances, so it is not instantaneous and
