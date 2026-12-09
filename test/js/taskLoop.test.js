@@ -182,6 +182,75 @@ describe('A loop street (#6112)', () => {
     });
   });
 
+  describe('a pano the walk\'s search finds', () => {
+    it('stands where the search was looking, however far round that is from the labeler', () => {
+      const task = loopTask();
+      standAt(task, BESIDE_THE_START);
+
+      // Each further than half the way round from where the labeler stands.
+      for (const alongM of [100, 130, 160]) {
+        expect(task.placeNear(onLoop(alongM), alongM - 5)).toBeCloseTo(alongM, 1);
+        expect(task.advancesWalk(onLoop(alongM), alongM - 5)).toBe(true);
+      }
+    });
+
+    it('is the start when found from the loop\'s first points, and the end when found from its last', () => {
+      const task = loopTask();
+      standAt(task, BESIDE_THE_START);
+
+      expect(task.placeNear(BESIDE_THE_END, 10)).toBe(0);
+      expect(task.advancesWalk(BESIDE_THE_END, 10)).toBe(false);
+      expect(task.placeNear(BESIDE_THE_END, LOOP_M - 10)).toBeGreaterThan(LOOP_M - 4);
+      expect(task.placeNear(BESIDE_THE_START, LOOP_M - 10)).toBeCloseTo(LOOP_M, 1);
+    });
+
+    it('waits for the search to reach its stretch: from a point over a search radius short of it, it is no step', () => {
+      const task = loopTask();
+      standAt(task, BESIDE_THE_START);
+
+      expect(task.placeNear(onLoop(100), 60)).toBeNull();
+      expect(task.advancesWalk(onLoop(100), 60)).toBe(false);
+      expect(task.advancesWalk(onLoop(100), 80)).toBe(true);
+    });
+
+    it('moves the walk up to where the search read it, on landing there', () => {
+      const task = loopTask();
+      standAt(task, BESIDE_THE_START);
+      task.standWhereSearched(onLoop(130), 125);
+      standAt(task, onLoop(130));
+
+      expect(task.getAuditedDistance(METERS)).toBeCloseTo(130, 1);
+    });
+  });
+
+  describe('drawn on the mission-complete map', () => {
+    const lengthOf = (coordinates) => turf.length(turf.lineString(coordinates), METERS);
+
+    it('is the whole loop for a mission that began on its first pano and walked it round', () => {
+      const task = loopTask();
+      standAt(task, BESIDE_THE_END);
+      task.setMissionStart(5, BESIDE_THE_END);
+      walkTo(task, 160);
+      standAt(task, BESIDE_THE_END);
+      task.complete();
+
+      expect(lengthOf(task.coordinatesWalkedIn(5))).toBeCloseTo(LOOP_M, 1);
+      expect(lengthOf(task.coordinatesWalkedBefore(5))).toBe(0);
+    });
+
+    it('splits at where a mission began part of the way round', () => {
+      const task = loopTask();
+      standAt(task, BESIDE_THE_START);
+      walkTo(task, 60);
+      task.setMissionStart(6, onLoop(60));
+      for (let alongM = 70; alongM <= 110; alongM += 10) standAt(task, onLoop(alongM));
+
+      expect(lengthOf(task.coordinatesWalkedBefore(6))).toBeCloseTo(60, 1);
+      expect(lengthOf(task.coordinatesWalkedIn(6))).toBeCloseTo(50, 1);
+      expect(task.coordinatesWalkedBefore(7)).toBeNull();
+    });
+  });
+
   describe('picked up again part-walked', () => {
     const resumed = (coveredRanges) => loopTask({ audit_task_id: 7, completed: false, covered_ranges: coveredRanges });
 
@@ -200,6 +269,11 @@ describe('A loop street (#6112)', () => {
     it('counts a walk whose first step landed a little way in', () => {
       // Seen live on a Chicago circle: the first pano down the loop stood 11 m in, so what it saw began at 1 m.
       expect(resumed([[1, 33], [160, 173]]).getAuditedDistance(METERS)).toBeCloseTo(23, 1);
+      expect(resumed([[12, 32], [160, 173]]).getAuditedDistance(METERS)).toBeCloseTo(22, 1);
+    });
+
+    it('counts what was walked past a gap in the imagery', () => {
+      expect(resumed([[0, 40], [90, 130]]).getAuditedDistance(METERS)).toBeCloseTo(120, 1);
     });
 
     it('saves a walk that reads back the same: the starting pano\'s place, then two steps on', () => {
@@ -256,6 +330,28 @@ describe('A street whose ends nearly meet (#6112)', () => {
 
     expect(task.advancesWalk(PATH_PANO_BY_THE_END)).toBe(false);
     expect(task.advancesWalk(onStreet(PATH, 12))).toBe(true);
+  });
+
+  it('takes a pano most of the way round as a step on, once the search looks near it', () => {
+    // 38 m along the circle is nearer its start going back across the gap than going on round.
+    const task = streetTask(CIRCLE);
+    standAt(task, CIRCLE_START_PANO);
+    const mostOfTheWayRound = onStreet(CIRCLE, 38);
+
+    expect(task.advancesWalk(mostOfTheWayRound, 20)).toBe(true);
+    task.standWhereSearched(mostOfTheWayRound, 20);
+    standAt(task, mostOfTheWayRound);
+    expect(task.getAuditedDistance(METERS)).toBeCloseTo(38, 1);
+    expect(task.isCoveredEnough()).toBe(true);
+  });
+
+  it('leaves the pano by the path\'s end to the search points near the end', () => {
+    const task = streetTask(PATH);
+    standAt(task, PATH_START_PANO);
+
+    const fromTheFirstPoints = [12, 22, 32].map((searchedAtM) => task.advancesWalk(PATH_PANO_BY_THE_END, searchedAtM));
+    expect(fromTheFirstPoints).toEqual([false, false, false]);
+    expect(task.advancesWalk(PATH_PANO_BY_THE_END, 60)).toBe(true);
   });
 
   it('reads a pano by the start as the end once the walk has come round', () => {

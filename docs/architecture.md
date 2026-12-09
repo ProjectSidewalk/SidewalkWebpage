@@ -212,12 +212,16 @@ arbitrary line, fewer tiny disconnected pieces, and enough of a plan that the to
   their start. Either way a pano by the gap is beside both ends, and its nearest point on the line can be on the last
   stretch: for about half of all loops that is true of the very pano a walk starts on. Explore's walk therefore keeps
   how far it has got as a distance along the street, never as a point to measure again (`Task.getAuditedDistance`,
-  `unwalkedRemainder`), and wherever the ends are within a pano search of each other (and the street is over 2.5 times
-  that long) it reads a pano the short way round from where the labeler last stood: the start for a walk setting out,
-  the end for one that has come round (`Task.getDistanceFromStart`). The end of such a street likewise only counts
-  once the walk has come round (`Task.isAtEnd`). Coverage needs none of this: it credits the stretch a pano is
-  nearest, whichever way the walk came. So a pano near the start can credit the street's last few meters, and a
-  part-walked one picked up again counts only what runs on from its start as walked.
+  `unwalkedRemainder`; the mission-complete map cuts by distance too). Wherever the ends are within a pano search of
+  each other (and the street is over 2.5 times that long), a pano has two readings, a whole way round apart, and
+  which one counts depends on who asks. The pano the labeler lands on is read the short way round from where they
+  last stood: the start for a walk setting out, the end for one that has come round (`Task.getDistanceFromStart`). A
+  pano the walk's search or the minimap's route stops find is read from the point searched, and counts only within
+  the search radius of it along the street (`Task.placeNear`), so panos are taken in the street's order however far
+  apart they stand. The end of such a street likewise only counts once the walk has come round (`Task.isAtEnd`).
+  Coverage needs none of this: it credits the stretch a pano is nearest, whichever way the walk came. So a pano near
+  the start can credit the street's last few meters, and a part-walked one picked up again leaves out what begins
+  within a search and a window of its end.
 - **A neighborhood mission plans its walk on the client (#5526).** Once `/tasks` loads, `TaskContainer` hands the
   region's unwalked streets to `WalkPlanner` (`frontend/js/common/`), stamps each task with its planned position and
   direction, and `nextTask` follows that order the way it follows a route's saved one. It replans when a street is

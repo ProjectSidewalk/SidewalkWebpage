@@ -51,6 +51,7 @@ function makeTask(streetEdgeId, { lengthM = 200, furthestM = 0, complete = false
     walkPosition: (position) => position,
     getAuditedDistance: () => furthestM / 1000,
     getDistanceFromStart: ({ lng }) => Math.min(Math.max(metersAt(lng), 0), lengthM) / 1000,
+    placeNear: ({ lng }) => Math.min(Math.max(metersAt(lng), 0), lengthM),
   };
 }
 
@@ -176,6 +177,41 @@ describe('ForwardCrumbs wiring', () => {
 
       expect(markerAt(30).latLng.lat).toBe(LAT);
     });
+  });
+
+  describe('on a street that closes on itself (#6112)', () => {
+    it('reads each stop from the point that found it, and leaves out one the street says is another stretch\'s',
+      async () => {
+        // The street's rule, cut down: p40 belongs to another stretch than any point that finds it.
+        task.placeNear = vi.fn(({ panoId, lng }) => (panoId === 'p40' ? null : metersAt(lng)));
+
+        await crumbs.refresh();
+
+        expect(markerAt(40)).toBeUndefined();
+        expect(markerAt(60)).toBeDefined();
+        const searchedFrom = task.placeNear.mock.calls
+          .filter(([stop]) => stop.panoId === 'p60').map(([, searchedAtM]) => searchedAtM);
+        expect(searchedFrom.length).toBeGreaterThan(0);
+        expect(searchedFrom.every((searchedAtM) => Math.abs(searchedAtM - 60) <= 25)).toBe(true);
+      });
+
+    it('draws a pano by the gap as the street\'s last stop: found from both ends, it is read as the one ahead',
+      async () => {
+        // p20 also answers the street's last points, as a pano beside a loop's closing point does.
+        viewer.findPanoNear = vi.fn(async (latLng) => (
+          metersAt(latLng.lng) > 170 ? { panoId: 'p20', lat: LAT, lng: lngAt(20) } : nearestPano(latLng)
+        ));
+        // The street's rule, cut down: from its first points p20 is behind the start, from its last it is the end.
+        task.placeNear = ({ panoId, lng }, searchedAtM) => {
+          if (panoId !== 'p20') return metersAt(lng);
+          return searchedAtM > 170 ? 200 : 0;
+        };
+
+        await crumbs.refresh();
+
+        const stops = onMap().map((marker) => Math.round(metersAt(marker.latLng.lng)));
+        expect(stops).toEqual([40, 60, 80, 100, 20]);
+      });
   });
 
   describe('redraws', () => {

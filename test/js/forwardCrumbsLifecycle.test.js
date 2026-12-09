@@ -55,6 +55,7 @@ function makeTask(streetEdgeId, { lengthM = 500, lat = LAT, furthestM = 0 } = {}
     walkPosition: (position) => position,
     getAuditedDistance: () => furthestM / 1000,
     getDistanceFromStart: ({ lng }) => Math.min(Math.max(metersAt(lng), 0), lengthM) / 1000,
+    placeNear: ({ lng }) => Math.min(Math.max(metersAt(lng), 0), lengthM),
   };
 }
 

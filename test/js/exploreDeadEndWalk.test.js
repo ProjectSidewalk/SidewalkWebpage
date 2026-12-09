@@ -92,18 +92,24 @@ function cornersFeature(streetEdgeId, corners) {
   return {
     type: 'Feature',
     geometry: { type: 'LineString', coordinates: corners.map((corner) => [...corner]) },
-    properties: { street_edge_id: streetEdgeId, task_start: '2026-12-08T18:00:00Z', current_lng: lng, current_lat: lat },
+    properties: {
+      street_edge_id: streetEdgeId,
+      task_start: '2026-12-08T18:00:00Z',
+      current_lng: lng,
+      current_lat: lat,
+    },
   };
 }
 
 /**
- * Panos on the loop's line, named `loop-<meters round it>`.
+ * Panos on a loop's line, named `loop-<meters round it>`.
  * @param {number[]} alongsM - Where they stand, in meters round the loop from its start.
  * @param {boolean} linked - Whether each links to those within 15 m of it round the loop, as Street View's do.
+ * @param {number[][]} [corners=LOOP_CORNERS] - The loop's [lng, lat] vertices.
  * @returns {object[]} The panos, in that order.
  */
-function panoLoop(alongsM, linked) {
-  const line = turf.lineString(LOOP_CORNERS);
+function panoLoop(alongsM, linked, corners = LOOP_CORNERS) {
+  const line = turf.lineString(corners);
   const lengthM = turf.length(line, { units: 'meters' });
   const panos = alongsM.map((alongM) => {
     const [lng, lat] = turf.along(line, alongM, { units: 'meters' }).geometry.coordinates;
@@ -433,10 +439,29 @@ describe('Walking a street by spacebar', () => {
     });
   });
 
+  describe('round a small loop with one pano ahead, over half the way round (#6112)', () => {
+    // 70 m round. Its second pano is nearer the first going back past the closing point than going on round.
+    const SMALL_LOOP = [[0, 0], [20, 0], [20, 15], [0, 15], [0, 0]].map(([eastM, northM]) => place(eastM, northM));
+
+    beforeEach(() => setUp(panoLoop([3, 47], false, SMALL_LOOP), cornersFeature(1, SMALL_LOOP)));
+
+    it('steps on to it, and the loop ends seen enough with nothing reported', async () => {
+      await pressSpace();
+
+      expect(standing.panoId).toBe('loop-47');
+      expect(walkedStreet.getAuditedDistance({ units: 'meters' })).toBeCloseTo(47, 0);
+      expect(walkedStreet.isCoveredEnough()).toBe(true);
+      expect(streetProgress.isLabelBeforeJumpArmed()).toBe(true);
+      expect(reportNoImagery).not.toHaveBeenCalled();
+    });
+  });
+
   describe('round a street that curls back to end beside its start (#6112)', () => {
     // Where its panos stand, as [east, north] in meters, in walking order. None stands in its first 30 m, so the pano
     // nearest the walk's first search point is the last one, across the gap by the street's end.
-    const SPOTS = [[0, 0], [30, 0], [40, 0], [50, 0], [60, 5], [55, 15], [45, 15], [35, 15], [25, 15], [15, 15], [5, 15]];
+    const SPOTS = [
+      [0, 0], [30, 0], [40, 0], [50, 0], [60, 5], [55, 15], [45, 15], [35, 15], [25, 15], [15, 15], [5, 15],
+    ];
 
     beforeEach(() => {
       const panos = SPOTS.map(([eastM, northM], i) => {
