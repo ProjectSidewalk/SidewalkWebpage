@@ -187,7 +187,7 @@ helpers. Formatting and coverage come from the **sbt-scalafmt** and **sbt-scover
 
 On PRs, `backend-tests` and `e2e-smoke` restore cached compiled classes, so they only recompile what changed. `backend`
 always compiles from scratch, so the compile gate stays a full build, and saves the cache (#5972). `backend-tests`
-keeps a second cache, compiled with coverage on, and saves it only on a push to `develop` or `master`: a PR run starts
+keeps a second cache, compiled with coverage on, and saves it only on a push to `develop` or `main`: a PR run starts
 from the base branch's and recompiles the PR's whole diff (#6047).
 
 Parallel jobs:

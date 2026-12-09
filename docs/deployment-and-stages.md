@@ -125,9 +125,9 @@ Practical implications for contributors:
 
 ## Cutting a release (runbook)
 
-Production is deployed by **creating a GitHub Release with a `vX.Y.Z` tag on `master`** — per the table above, only a
+Production is deployed by **creating a GitHub Release with a `vX.Y.Z` tag on `main`** — per the table above, only a
 semver tag deploys to prod. A release is more than the tag, though: the version the site *displays* comes from the
-database, and code reaches `master` only by way of `develop`.
+database, and code reaches `main` only by way of `develop`.
 
 Releases are cut by a maintainer (**@jonfroehlich**, **@misaugstad**). Start from a `develop` that is green in CI, and
 remember that everything already merged there ships with this release — `develop` *is* the release contents. Do the
@@ -152,10 +152,10 @@ before choosing: the number is public and permanent.
 ```bash
 git fetch origin
 git switch -c prep-v<X.Y.Z>-release origin/develop
-git merge origin/master
+git merge origin/main
 ```
 
-Merging `master` in here keeps the release PR a fast-forward-able diff: hotfixes tagged straight off `master`, and
+Merging `main` in here keeps the release PR a fast-forward-able diff: hotfixes tagged straight off `main`, and
 the merge commits GitHub writes when closing a release PR, otherwise show up as phantom conflicts in step 6.
 
 ### 3. Bump the app version
@@ -195,17 +195,17 @@ Commit message: `<old-version> - <new-version>` (e.g. `11.7.0 - 11.8.0`). PR tit
 Merging it redeploys the **test** stage automatically, within roughly 15 minutes. **Verify the new version number
 appears in the site footer on test** before going further — that confirms both the build and the evolution applied.
 
-### 6. Open the release PR: `develop` → `master`
+### 6. Open the release PR: `develop` → `main`
 
 Title it exactly **`v<X.Y.Z>`** (e.g. `v11.7.0`). The body is the release notes — see
-[Writing the release notes](#writing-the-release-notes) below. Then merge it into `master`.
+[Writing the release notes](#writing-the-release-notes) below. Then merge it into `main`.
 
 ### 7. Create the GitHub Release
 
 Create a [new release](https://github.com/ProjectSidewalk/SidewalkWebpage/releases/new):
 
 - **Tag:** `v<X.Y.Z>` — match the existing format exactly (`v11.6.0`, `v11.5.1`, …).
-- **Target branch:** `master`.
+- **Target branch:** `main`.
 - **Title:** `v<X.Y.Z>`.
 - **Description:** the same release notes you put in the PR body.
 
@@ -238,7 +238,7 @@ from the `version` table, so it reflects step 4's evolution, not the deployed co
 were done.
 
 **Two independent gotchas, both learned from #4545:**
-- Merging to `master` alone does **not** deploy to prod — the **tag** (step 7) does.
+- Merging to `main` alone does **not** deploy to prod — the **tag** (step 7) does.
 - Bumping `build.sbt` alone does **not** change the version the site shows — the **evolution** (step 4) does.
 A hotfix that changes no schema *still* needs step 4 for the displayed version to update.
 
@@ -295,7 +295,7 @@ the lookup table's **absence** as the signal and `LabelTypeSql` carries a fragme
 ### Writing the release notes
 
 The notes are written **for non-technical users** — contributors, city partners, and researchers read them. Same text
-serves the `develop` → `master` PR body and the GitHub Release description.
+serves the `develop` → `main` PR body and the GitHub Release description.
 
 Conventions, from past releases (a good model: [PR #4188](https://github.com/ProjectSidewalk/SidewalkWebpage/pull/4188),
 [PR #4614](https://github.com/ProjectSidewalk/SidewalkWebpage/pull/4614)):
@@ -335,7 +335,7 @@ work, and rewrite every title into user-facing language.
 ### Hotfixes
 
 A production bug that can't wait for the next scheduled release follows the same path — there is no way to reach prod
-that skips `develop` and `master`. Branch the fix off `develop`, merge it, then run the full runbook with a **patch**
+that skips `develop` and `main`. Branch the fix off `develop`, merge it, then run the full runbook with a **patch**
 bump. The release notes can be a single bullet.
 
 ## Runtime shape

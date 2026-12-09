@@ -5,7 +5,7 @@ name: Deploy
 #   - test:  after CI passes on develop.
 #   - proto: when staging changes. CI doesn't run on staging.
 #   - prod:  when a vX.Y.Z release tag is pushed. CI doesn't run on tags, and the tagged commit was already tested
-#            on its way through develop and master.
+#            on its way through develop and main.
 #
 # The jobs never check out or run code from this repo. Each one only passes a stage and a commit hash to deploy-site.sh
 # in the sidewalk-tools repo, which checks again on the server that the commit belongs to that stage before building.
