@@ -1,10 +1,9 @@
 /**
- * A street that ends at the point it starts from, or beside it (#6112). A pano by that gap is beside both ends, and
- * where it falls along the street depends on which way the labeler came. Read wrong, a pano a few meters from the
- * start counts as the street's last and the street is given up as missing imagery with nothing seen.
+ * A street that ends at the point it starts from, or beside it (#6112). A pano by that gap is beside both ends, so
+ * where it falls along the street depends on which way the labeler came. Read wrong, a pano by the start counts as
+ * the street's last and the street is given up as missing imagery with nothing seen.
  *
- * The loop is Chicago's 239264 as the client receives it, 172 m round a block. Real turf: the question is what a
- * projection onto real geometry says.
+ * The loop is Chicago's 239264 as the client receives it, 172 m round a block, measured with real turf.
  */
 
 import * as turf from '@turf/turf';
@@ -21,8 +20,7 @@ const LOOP = [
   [-87.6470665, 41.8665874],
 ];
 const LOOP_M = turf.length(turf.lineString(LOOP), METERS);
-// 3 m off the closing point, to either side of it. The nearest point on the line is on the loop's last stretch for
-// one and on its first stretch for the other.
+// 3 m off the closing point to either side: one is nearest the loop's last stretch, the other its first.
 const BESIDE_THE_END = { lat: LOOP[0][1] + 0.00003, lng: LOOP[0][0] };
 const BESIDE_THE_START = { lat: LOOP[0][1] - 0.00003, lng: LOOP[0][0] };
 
@@ -204,7 +202,7 @@ describe('A loop street (#6112)', () => {
       expect(task.placeNear(BESIDE_THE_START, LOOP_M - 10)).toBeCloseTo(LOOP_M, 1);
     });
 
-    it('waits for the search to reach its stretch: from a point over a search radius short of it, it is no step', () => {
+    it('waits for the search to reach its stretch: from over a search radius short of it, it is no step', () => {
       const task = loopTask();
       standAt(task, BESIDE_THE_START);
 
@@ -287,8 +285,7 @@ describe('A loop street (#6112)', () => {
 });
 
 describe('A street whose ends nearly meet (#6112)', () => {
-  // Two St. Louis streets as the client receives them, and where panos stood on the walks of each that were given
-  // up as missing imagery within 13 seconds (2026-11-18 and 2026-11-26).
+  // Two St. Louis streets as the client receives them, and where panos stood on prod walks that gave each up.
   // 14316: 53 m round a cul-de-sac's circle, its ends 13 m apart.
   const CIRCLE = [
     [-90.2808045, 38.5543395], [-90.2808834, 38.5543727], [-90.2809505, 38.5544073], [-90.2809907, 38.5544545],

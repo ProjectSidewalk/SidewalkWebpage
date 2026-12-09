@@ -22,8 +22,7 @@ import '../../common/utilitiesSidewalk.js';
 /**
  * One searched point: the pano to land on there, or why there is none (`failure`: a NoImageryError when the point
  * is empty, the provider's error when it went unanswered). `nothingFound` says the lookup found no pano at all;
- * `excluded` is the panos it left out. `searchedAtM` is how far along the street the point is, set on a hit of a
- * search that looks ahead.
+ * `excluded` is the panos it left out. `searchedAtM`: meters along the street, on a hit found looking ahead.
  * @typedef {{currLoc: {lat: number, lng: number}, hit: ?PanoHit, nothingFound: boolean, failure: ?Error,
  *   excluded: Set<import('../../common/pano-viewer/PanoData.js').PanoData>, searchedAtM?: number}} SearchedPoint
  */

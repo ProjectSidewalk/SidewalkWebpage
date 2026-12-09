@@ -187,8 +187,8 @@ export class Task {
       ? this.#coveredRanges.map(([startM, endM]) => [lengthM - endM, lengthM - startM]).reverse()
       : this.#coveredRanges;
     const windowM = this.#streetCoverage.pano_window_m;
-    // Where a street closes on itself, a pano by its start can have seen its last stretch (#6112): one a pano search
-    // from the start reaches, plus its window. What begins that near the end is no sign the walk got there.
+    // Where a street closes on itself, a pano by its start also sees its last stretch (#6112). A range that begins
+    // within a pano search and a window of the end is therefore no sign the walk got there.
     const fromStartM = lengthM - Task.ON_STREET_MAX_DISTANCE_M - windowM;
     const walked = this.#roundM === null ? seen : seen.filter(([startM]) => startM < fromStartM);
     return walked.length > 0 ? Math.max(walked.at(-1)[1] - windowM, 0) : 0;
@@ -272,8 +272,7 @@ export class Task {
 
   /**
    * @param {number} missionId
-   * @returns {?GeoJSON.Position[]} The part of the street walked before the mission began on it; null when the
-   *   mission did not begin on this street.
+   * @returns {?GeoJSON.Position[]} The street up to where the mission began on it; null when it began elsewhere.
    */
   coordinatesWalkedBefore(missionId) {
     const beganAtM = this.#missionStartsM[missionId];
@@ -306,10 +305,9 @@ export class Task {
   }
 
   /**
-   * Where a pano stands along the street when the walk's search found it near a point of the street. Where a street
-   * closes on itself the pano's nearest point on the line can be on another stretch than the one searched, so it is
-   * read from the point searched, and counts only within the search radius of that point along the street: the search
-   * then takes panos in the street's order, however far apart they stand.
+   * Where along the street a pano stands that a search from one of its points found. On a street that closes on
+   * itself it is read from that point and counts only within the search radius of it, so the search takes panos in
+   * the street's order however far apart they stand.
    * @param {{lat: number, lng: number}} latLng - Where the pano is.
    * @param {number} searchedAtM - How far along the street (m) the point searched is.
    * @returns {?number} Meters from the street's start; null when the pano belongs to another stretch.
@@ -466,8 +464,7 @@ export class Task {
 
   /**
    * @param {{lat: number, lng: number}} latLng - Where a pano sits.
-   * @param {number} [searchedAtM] - For a pano the walk's search found: how far along the street (m) it searched,
-   *   which is where the pano is read from (placeNear). Left out, it is read from where the labeler stands.
+   * @param {number} [searchedAtM] - Meters along the street the walk's search found it from (see placeNear).
    * @returns {boolean} Whether a step there advances the walk: on-street, MIN_STEP_ADVANCE_M past the furthest point.
    */
   advancesWalk(latLng, searchedAtM) {
@@ -977,8 +974,7 @@ export class Task {
    */
   setMissionStart(missionId, missionStart) {
     this.#missionStarts[missionId] = missionStart;
-    // Read now, while the labeler stands there: later, a start by the gap of a street that closes on itself could
-    // read as its end (#6112).
+    // Read now, while the labeler stands there: by a closed street's gap it could later read as the end (#6112).
     this.#missionStartsM[missionId] = this.getDistanceFromStart(missionStart, { units: 'meters' });
   }
 

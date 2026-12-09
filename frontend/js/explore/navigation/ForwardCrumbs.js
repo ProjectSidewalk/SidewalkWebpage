@@ -629,8 +629,7 @@ export class ForwardCrumbs {
       const alongM = task.placeNear(stop, offsetKm * 1000);
       return alongM === null ? [] : [{ ...stop, alongKm: alongM / 1000 }];
     });
-    // Sorted before duplicates go: where a street's ends meet, a pano by the gap is found from both, and the reading
-    // to keep is the one ahead.
+    // Sorted before duplicates go: a pano by a closed street's gap is found from both ends, and the one ahead is kept.
     return ForwardCrumbs.dedupByPanoId(ForwardCrumbs.aheadOnStreet(measured, {
       fromKm: originKm, minAheadM: ForwardCrumbs.MIN_AHEAD_M, maxOffsetM: ForwardCrumbs.MAX_OFFSET_M,
     }));

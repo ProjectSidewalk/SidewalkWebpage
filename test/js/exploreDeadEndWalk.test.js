@@ -74,8 +74,7 @@ function panoLine(prefix, eastsM, northM = 0) {
   return panos;
 }
 
-// A 200 m loop round a block, closing at its south-west corner: it runs east along the south side first and comes
-// back down the west side last.
+// A 200 m loop round a block, starting and ending at its south-west corner.
 const LOOP_CORNERS = [[0, 0], [60, 0], [60, 40], [0, 40], [0, 0]].map(([eastM, northM]) => place(eastM, northM));
 
 // A 135 m street that curls back to end 15 m north of its start: 60 m east, 15 m north, and 60 m back west.
@@ -457,8 +456,8 @@ describe('Walking a street by spacebar', () => {
   });
 
   describe('round a street that curls back to end beside its start (#6112)', () => {
-    // Where its panos stand, as [east, north] in meters, in walking order. None stands in its first 30 m, so the pano
-    // nearest the walk's first search point is the last one, across the gap by the street's end.
+    // Its panos as [east, north] in meters, in walking order. None stands in its first 30 m, so the one nearest the
+    // walk's first search point is the last, across the gap by the street's end.
     const SPOTS = [
       [0, 0], [30, 0], [40, 0], [50, 0], [60, 5], [55, 15], [45, 15], [35, 15], [25, 15], [15, 15], [5, 15],
     ];
