@@ -75,7 +75,9 @@ class NoImageryReportsSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
 
   "reportsByWeek" should {
     "count reports and distinct streets separately, bucketed by week" in {
+      // Run against an emptied report log, so the counts are this spec's own on any database.
       val weeks = runRolledBack(for {
+        _       <- sqlu"DELETE FROM street_edge_issue"
         user    <- insertUser("a")
         other   <- insertUser("b")
         region  <- insertRegion("Live region", deleted = false)
@@ -90,10 +92,8 @@ class NoImageryReportsSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
         result <- issueTable.reportsByWeek(since)
       } yield result)
 
-      // Other rows may exist in the connected DB, so assert on the totals this spec seeded rather than on the
-      // whole result: 4 reports over 2 buckets, and the busy week separates its two counts.
-      weeks.map(_.reportCount).sum must be >= 4
-      weeks.exists(week => week.reportCount >= 3 && week.streetCount == 2) mustBe true
+      // Oldest week first; the busy week keeps its report and street counts apart.
+      weeks.map(week => (week.reportCount, week.streetCount)) mustBe Seq((1, 1), (3, 2))
     }
 
     "leave out reports older than the window" in {
