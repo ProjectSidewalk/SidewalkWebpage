@@ -58,6 +58,13 @@ describe('MapDownloadControl.buildDownloadUrl', () => {
     MapDownloadControl = await loadControl();
   });
 
+  test('sends labelSource only when one is given, since the endpoint returns everyone\'s by default', () => {
+    const withSource = MapDownloadControl.buildDownloadUrl(makeState(), { format: 'csv', labelSource: 'human' });
+    expect(queryOf(withSource).get('labelSource')).toBe('human');
+    expect(queryOf(MapDownloadControl.buildDownloadUrl(makeState(), { format: 'csv' })).has('labelSource'))
+      .toBe(false);
+  });
+
   // The admin's "Include low-quality users" (#6105) shows those labels on the map, so the file has to carry them.
   test('drops highQualityUserOnly while the admin\'s low-quality toggle is on', () => {
     const state = makeState();
@@ -178,11 +185,12 @@ describe('MapDownloadControl panel', () => {
   let anchorClicks;
 
   /** Builds the control with stubbed accessors and mounts it, mirroring map.addControl(). */
-  function mount({ count = 1234, regionId = null, showsPartialFilterCaveat = false } = {}) {
+  function mount({ count = 1234, regionId = null, getLabelSource = null, showsPartialFilterCaveat = false } = {}) {
     control = new MapDownloadControl({
       getFilterState: () => makeState({ labelTypes: ['CurbRamp'] }),
       getVisibleLabelCount: () => count,
       regionId,
+      getLabelSource,
       showsPartialFilterCaveat,
     });
     container = control.onAdd();
@@ -431,25 +439,20 @@ describe('MapDownloadControl panel', () => {
       .not.toContain(container.querySelector('.map-download-control__caveat').id);
   });
 
-  // The label source (#6105) can change after load and can't narrow the file, so the caveat is asked on every open.
-  test('asks a caveat function each time the panel opens, keeping the description in step', () => {
-    let partial = false;
-    mount({ showsPartialFilterCaveat: () => partial });
-    const caveat = container.querySelector('.map-download-control__caveat');
+  // The label source (#6105) can change after the page loads, so it is asked for at each download.
+  test('downloads only the label source the map shows, as it is at the click', async () => {
+    let source = null;
+    mount({ getLabelSource: () => source });
     button().click();
-    expect(caveat.hidden).toBe(true);
-    expect(panel().getAttribute('aria-describedby').split(' ')).not.toContain(caveat.id);
-    button().click();
+    items()[1].click();
+    await settle();
+    expect(queryOf(anchorClicks[0]).has('labelSource')).toBe(false);
 
-    partial = true;
+    source = 'ai';
     button().click();
-    expect(caveat.hidden).toBe(false);
-    expect(panel().getAttribute('aria-describedby').split(' ')).toContain(caveat.id);
-    button().click();
-
-    partial = false;
-    button().click();
-    expect(caveat.hidden).toBe(true);
+    items()[1].click();
+    await settle();
+    expect(queryOf(anchorClicks[1]).get('labelSource')).toBe('ai');
   });
 
   test('downloads anyway when the server cannot be asked whether the file is already being built', async () => {

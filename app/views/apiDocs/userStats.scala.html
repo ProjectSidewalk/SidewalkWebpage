@@ -138,6 +138,7 @@
     <pre><code class="language-json">[
   {
     "user_id": "bfab6670-0955-440c-abe8-01c2d20696ba",
+    "is_ai": false,
     "labels": 27,
     "meters_explored": 154.8437957763672,
     "labels_per_meter": 0.17436927556991577,
@@ -191,6 +192,7 @@
         </thead>
         <tbody>
           <tr><td><code>user_id</code></td><td><code>string</code></td><td>Anonymized unique identifier for the user.</td></tr>
+          <tr><td><code>is_ai</code></td><td><code>boolean</code></td><td><code>true</code> for the account that Project Sidewalk's AI models label and validate under.</td></tr>
           <tr><td><code>labels</code></td><td><code>integer</code></td><td>Total number of labels placed by the user.</td></tr>
           <tr><td><code>meters_explored</code></td><td><code>number</code></td><td>Total distance explored by the user in meters.</td></tr>
           <tr><td><code>labels_per_meter</code></td><td><code>number | null</code></td><td>Average number of labels placed per meter explored, or null if no distance explored.</td></tr>
@@ -250,9 +252,9 @@
 
     <h4 id="response-csv">CSV Format <a href="#response-csv" class="permalink">#</a></h4>
     <p>If <code>filetype=csv</code> is specified, the response body will be CSV data. The first row contains the header fields, with the <code>stats_by_label_type</code> object flattened into individual columns for each label type and statistic.</p>
-    <pre tabindex="0"><code class="language-csv">user_id,labels,meters_explored,labels_per_meter,high_quality,high_quality_manual,label_accuracy,validated_labels,...
-bfab6670-0955-440c-abe8-01c2d20696ba,27,154.8437957763672,0.17436927556991577,true,,0.9545454382896423,22,...
-814f4169-98a1-4afa-80da-3b46be1da405,687,9898.09765625,0.06940727680921555,true,,0.8013029098510742,614,...
+    <pre tabindex="0"><code class="language-csv">user_id,is_ai,labels,meters_explored,labels_per_meter,high_quality,high_quality_manual,label_accuracy,validated_labels,...
+bfab6670-0955-440c-abe8-01c2d20696ba,false,27,154.8437957763672,0.17436927556991577,true,,0.9545454382896423,22,...
+814f4169-98a1-4afa-80da-3b46be1da405,false,687,9898.09765625,0.06940727680921555,true,,0.8013029098510742,614,...
 ...</code></pre>
 
     <h5 id="csv-fields">CSV Column Descriptions <a href="#csv-fields" class="permalink">#</a></h5>

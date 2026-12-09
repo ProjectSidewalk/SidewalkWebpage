@@ -5,11 +5,13 @@ import models.utils.{NamedEnum, NamedEnumCompanion}
 import java.util.Locale
 
 /**
- * Who placed a label: the AI account or a person (#6105). Gallery and the Label Map filter on it.
+ * Who placed a label: the AI account or a person (#6105). Gallery and the Label Map filter on it, and the public API
+ * reports it as `label_source` (#5056).
  *
- * This is authorship, read from the labeler's role, and not [[models.utils.CommonUtils.UiSource]] (which page a label
- * or vote came from) or the AI badge, which also requires the label to still have the type the AI placed it with. A
- * label the AI placed and someone later re-typed is still AI-placed, so it shows under [[Ai]] without a badge.
+ * This is authorship, and not [[models.utils.CommonUtils.UiSource]] (which page a label or vote came from) or the AI
+ * badge, which also requires the label to still have the type the AI placed it with. A label the AI placed and
+ * someone later re-typed is still AI-placed, so it shows under [[Ai]] without a badge. The pages read it from the
+ * labeler's role, the API from the label's `label_ai_info` row.
  *
  * The enum is the one definition of the option list: both pages render their `<select>` from `values` and hand the
  * browser the value-to-`aiPlaced` map, so the frontend never re-declares it.
@@ -30,8 +32,8 @@ object LabelSource extends NamedEnumCompanion[LabelSource] {
   val Default: LabelSource = All
 
   /**
-   * The only parser for a source from a URL or request body. Lenient like Gallery's `sort`: a link a person typed or
-   * edited never 400s, it just shows every label.
+   * The pages' parser for a source from a URL or request body. Lenient like Gallery's `sort`: a link a person typed or
+   * edited never 400s, it just shows every label. The API's is strict (`LabelApiController.parseLabelSource`).
    *
    * Usage: `LabelSource.fromParam(" AI ")` is [[Ai]]; `LabelSource.fromParam("garbage")` is [[All]].
    *

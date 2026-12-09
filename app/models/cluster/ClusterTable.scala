@@ -3,7 +3,7 @@ package models.cluster
 import com.google.inject.ImplementedBy
 import models.api.{LabelClusterFiltersForApi, LabelClusterForApi, RawLabelInClusterDataForApi}
 import models.intersection.IntersectionTableDef
-import models.label.LabelType
+import models.label.{LabelSource, LabelType}
 import models.pano.PanoDataTable
 import models.street.StreetEdgeTableDef
 import models.utils.MyPostgresProfile.api.{given, *}
@@ -140,11 +140,13 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
     val avgImageCaptureDate = r.nextTimestampOption().map(ts => OffsetDateTime.ofInstant(ts.toInstant, ZoneOffset.UTC))
     val avgLabelDate        = r.nextTimestampOption().map(ts => OffsetDateTime.ofInstant(ts.toInstant, ZoneOffset.UTC))
 
-    val medianSeverity = r.nextIntOption()
-    val agreeCount     = r.nextInt()
-    val disagreeCount  = r.nextInt()
-    val unsureCount    = r.nextInt()
-    val clusterSize    = r.nextInt()
+    val medianSeverity  = r.nextIntOption()
+    val agreeCount      = r.nextInt()
+    val disagreeCount   = r.nextInt()
+    val unsureCount     = r.nextInt()
+    val clusterSize     = r.nextInt()
+    val aiLabelCount    = r.nextInt()
+    val humanLabelCount = r.nextInt()
 
     val labelIds = r.nextIntArray()
     val userIds  = r.nextStringArray()
@@ -168,8 +170,8 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
       intersectionId = intersectionId, osmWayId = osmWayId, regionId = regionId, regionName = regionName,
       avgImageCaptureDate = avgImageCaptureDate, avgLabelDate = avgLabelDate, medianSeverity = medianSeverity,
       agreeCount = agreeCount, disagreeCount = disagreeCount, unsureCount = unsureCount, clusterSize = clusterSize,
-      labelIds = labelIds, userIds = userIds, tagCounts = tagCounts, labels = labels, avgLatitude = avgLatitude,
-      avgLongitude = avgLongitude
+      aiLabelCount = aiLabelCount, humanLabelCount = humanLabelCount, labelIds = labelIds, userIds = userIds,
+      tagCounts = tagCounts, labels = labels, avgLatitude = avgLatitude, avgLongitude = avgLongitude
     )
   }
 
@@ -291,7 +293,8 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
       whereConditions :+= sql"cluster.severity <= ${filters.maxSeverity.get}"
     }
 
-    // Aggregate per-label data for each cluster: validation counts, dates, label IDs, and user IDs.
+    // Aggregate per-label data for each cluster: validation counts, dates, label IDs, and user IDs. Only a label the
+    // AI placed has a label_ai_info row, so counting those rows counts the AI's labels.
     val labelAggregates =
       """SELECT cluster.cluster_id AS cluster_id,
         |       SUM(label.agree_count) AS agree_count,
@@ -299,11 +302,13 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
         |       SUM(label.unsure_count) AS unsure_count,
         |       TO_TIMESTAMP(AVG(extract(epoch from label.time_created))) AS avg_label_date,
         |       COUNT(label.label_id) AS label_count,
+        |       COUNT(label_ai_info.label_id) AS ai_label_count,
         |       array_agg(label.label_id ORDER BY label.label_id) AS label_ids,
         |       array_agg(DISTINCT label.user_id ORDER BY label.user_id) AS users_list
         |FROM cluster
         |INNER JOIN cluster_label ON cluster.cluster_id = cluster_label.cluster_id
         |INNER JOIN label ON cluster_label.label_id = label.label_id
+        |LEFT JOIN label_ai_info ON label.label_id = label_ai_info.label_id
         |GROUP BY cluster.cluster_id""".stripMargin
 
     // Aggregate tag counts for each cluster as a JSON object (e.g., {"missing tactile warning": 2, "narrow": 1}).
@@ -354,6 +359,8 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
           label_aggregates.disagree_count,
           label_aggregates.unsure_count,
           label_aggregates.label_count AS cluster_size,
+          label_aggregates.ai_label_count,
+          label_aggregates.label_count - label_aggregates.ai_label_count AS human_label_count,
           label_aggregates.label_ids,
           label_aggregates.users_list,
           ST_Y(cluster.geom) AS lat,
@@ -389,6 +396,8 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
                    jsonb_build_object(
                        'labelId', l.label_id,
                        'userId', l.user_id,
+                       'labelSource', CASE WHEN lai.label_id IS NULL THEN '#${LabelSource.Human.name}'
+                                           ELSE '#${LabelSource.Ai.name}' END,
                        'panoId', l.pano_id,
                        'panoSource', gd.source::text,
                        'severity', l.severity,
@@ -402,6 +411,7 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
         FROM base_query
         LEFT JOIN cluster_label cl ON base_query.label_cluster_id = cl.cluster_id
         LEFT JOIN label l ON cl.label_id = l.label_id
+        LEFT JOIN label_ai_info lai ON l.label_id = lai.label_id
         LEFT JOIN label_point lp ON l.label_id = lp.label_id
         LEFT JOIN pano_data gd ON l.pano_id = gd.pano_id
         GROUP BY
@@ -419,6 +429,8 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
             base_query.disagree_count,
             base_query.unsure_count,
             base_query.cluster_size,
+            base_query.ai_label_count,
+            base_query.human_label_count,
             base_query.label_ids,
             base_query.users_list,
             base_query.lat,

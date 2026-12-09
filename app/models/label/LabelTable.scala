@@ -2,7 +2,9 @@ package models.label
 
 import com.google.inject.ImplementedBy
 import models.api.{
+  AiAssessmentForApi,
   AiConcurrence,
+  AiLabelForApi,
   DailyLabelStat,
   LabelAccuracy,
   LabelCVMetadata,
@@ -29,6 +31,7 @@ import models.user.*
 import models.utils.MyPostgresProfile.api.{given, *}
 import models.utils.CommonUtils.UiSource
 import models.utils.{
+  AiTagConfidence,
   ConfigTableDef,
   Contributors,
   FilteredTables,
@@ -54,7 +57,7 @@ import org.geotools.geometry.jts.JTSFactoryFinder
 import org.locationtech.jts.geom.GeometryFactory
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import service.TimeInterval
-import slick.jdbc.{GetResult, SQLActionBuilder}
+import slick.jdbc.{GetResult, PositionedResult, SQLActionBuilder}
 import slick.lifted.{FlatShapeLevel, Shape}
 import slick.sql.SqlStreamingAction
 
@@ -830,6 +833,57 @@ object LabelTable {
     }
   }
 
+  private def nextUtcTimeOption(r: PositionedResult): Option[OffsetDateTime] =
+    r.nextTimestampOption().map(timestamp => OffsetDateTime.ofInstant(timestamp.toInstant, ZoneOffset.UTC))
+
+  /**
+   * Reads all four `label_ai_info` columns even when the label has no row, so the columns after them stay in step.
+   *
+   * @return The model that placed the label, or None for a label a person placed.
+   */
+  private def readAiLabel(r: PositionedResult): Option[AiLabelForApi] = {
+    val modelId      = r.nextStringOption()
+    val trainingDate = nextUtcTimeOption(r)
+    val confidence   = r.nextDoubleOption()
+    val apiVersion   = r.nextStringOption()
+    for {
+      id      <- modelId
+      date    <- trainingDate
+      score   <- confidence
+      version <- apiVersion
+    } yield AiLabelForApi(id, date, score, version)
+  }
+
+  /**
+   * Reads all twelve `label_ai_assessment` columns, as [[readAiLabel]] does its four.
+   *
+   * @return The AI validator's assessment, or None for a label it has not assessed as its current type.
+   */
+  private def readAiAssessment(r: PositionedResult): Option[AiAssessmentForApi] = {
+    val result                = r.nextStringOption()
+    val confidence            = r.nextDoubleOption()
+    val accuracy              = r.nextDoubleOption()
+    val validatorModelId      = r.nextStringOption()
+    val validatorTrainingDate = nextUtcTimeOption(r)
+    val validatorRevision     = r.nextStringOption()
+    val taggerModelId         = r.nextStringOption()
+    val taggerTrainingDate    = nextUtcTimeOption(r)
+    val taggerRevision        = r.nextStringOption()
+    val tagsConfidence        = r.nextStringOption().map(play.api.libs.json.Json.parse(_).as[Seq[AiTagConfidence]])
+    val apiVersion            = r.nextStringOption()
+    val assessedAt            = nextUtcTimeOption(r)
+    for {
+      validationResult <- result
+      score            <- confidence
+      estimate         <- accuracy
+      modelId          <- validatorModelId
+      trainingDate     <- validatorTrainingDate
+      version          <- apiVersion
+      time             <- assessedAt
+    } yield AiAssessmentForApi(validationResult, score, estimate, modelId, trainingDate, validatorRevision,
+      taggerModelId, taggerTrainingDate, taggerRevision, tagsConfidence, version, time)
+  }
+
   /**
    * Implicit converter from SQL results to LabelDataForApi objects.
    */
@@ -865,6 +919,8 @@ object LabelTable {
       unsureCount = r.nextInt(),
       validations = r.nextStringOption().map(parseValidationsJson).getOrElse(Seq.empty),
       comments = r.nextStringOption().map(parseCommentsForApiJson).getOrElse(Seq.empty),
+      aiLabel = readAiLabel(r),
+      aiAssessment = readAiAssessment(r),
       auditTaskId = r.nextIntOption(),
       missionId = r.nextIntOption(),
       imageCaptureDate = r.nextStringOption(),
@@ -2813,9 +2869,42 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       whereConditions :+= sql"label.time_created <= ${filters.endDate.get}"
     }
 
+    filters.labelSource.aiPlaced.foreach { aiPlaced =>
+      whereConditions :+= sql"label_ai_info.label_id IS #${if (aiPlaced) "NOT NULL" else "NULL"}"
+    }
+
     val contributors = Contributors(filters.highQualityUserOnly)
 
-    // Create a plain SQL query and execute it.
+    // About 700 characters a label, so they are read only when asked for.
+    val tagsConfidence = if (filters.includeTagsConfidence) "ai_assessment.tags_confidence::text" else "NULL"
+
+    // In the order readAiLabel and readAiAssessment read them.
+    val aiColumns: Seq[String] = Seq(
+      "label_ai_info.model_id", "label_ai_info.model_training_date", "label_ai_info.confidence",
+      "label_ai_info.api_version", "ai_assessment.validation_result::text", "ai_assessment.validation_confidence",
+      "ai_assessment.validation_accuracy", "ai_assessment.validator_model_id", "ai_assessment.validator_training_date",
+      "ai_assessment.validator_revision", "ai_assessment.tagger_model_id", "ai_assessment.tagger_training_date",
+      "ai_assessment.tagger_revision", tagsConfidence, "ai_assessment.api_version", "ai_assessment.timestamp"
+    )
+
+    // Without the AI fields: a NULL for each and no joins, which add about a third to a whole-city read.
+    val aiSelect: String = (if (filters.aiProvenance) aiColumns else aiColumns.map(_ => "NULL")).mkString(", ")
+    val aiJoins: String  =
+      if (!filters.aiProvenance) ""
+      else
+        """-- Only the labels the AI placed have a row, written with the label (ExploreService.submitAiLabelData).
+          |LEFT JOIN label_ai_info ON label.label_id = label_ai_info.label_id
+          |-- Only an assessment of the label's current type speaks to it (#3671), the newest if there are two.
+          |-- LATERAL so a small request reads only its own labels' assessments.
+          |LEFT JOIN LATERAL (
+          |    SELECT label_ai_assessment.*
+          |    FROM label_ai_assessment
+          |    WHERE label_ai_assessment.label_id = label.label_id
+          |      AND label_ai_assessment.label_type = label.label_type
+          |    ORDER BY label_ai_assessment.timestamp DESC, label_ai_assessment.label_ai_assessment_id DESC
+          |    LIMIT 1
+          |) AS "ai_assessment" ON TRUE""".stripMargin
+
     sql"""
       SELECT label.label_id,
              label.user_id,
@@ -2839,6 +2928,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              label.unsure_count,
              vals.validations,
              comms.comments,
+             #$aiSelect,
              label.audit_task_id,
              label.mission_id,
              pano_data.capture_date,
@@ -2878,7 +2968,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
                      FROM sidewalk_login.user_role
                      WHERE user_role.user_id = label_validation.user_id AND user_role.role = 'AI'
                    )
-                 ))::text AS validations
+                 ) ORDER BY label_validation.label_validation_id)::text AS validations
           FROM #${FilteredTables.verdictVotes()}
           GROUP BY label_validation.label_id
       ) AS "vals" ON label.label_id = vals.label_id
@@ -2904,6 +2994,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
             AND #${FilteredTables.userCounts(None, "validation_task_comment.user_id", Contributors.NotExcluded)}
           GROUP BY validation_task_comment.label_id
       ) AS "comms" ON label.label_id = comms.label_id
+      #$aiJoins
       WHERE """
       .concat(SqlFragments.allOf(whereConditions))
       .concat(sql"""

@@ -1,8 +1,9 @@
 package models.api
 
+import models.label.LabelSource
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
-import play.api.libs.json.{JsNumber, JsObject}
+import play.api.libs.json.{JsNull, JsNumber, JsObject}
 
 import java.time.{LocalDate, OffsetDateTime}
 
@@ -20,8 +21,8 @@ class ApiFieldsSpec extends AnyFunSuite with Matchers {
   private val sampleDailyStat = DailyStatRecord(LocalDate.parse("2025-01-15"), "CurbRamp", 1, 2, 3, 4, 5, 6, 7, 8)
 
   private val sampleRawLabel = RawLabelInClusterDataForApi(
-    labelId = 8, userId = "u1", panoId = "abc123", panoSource = None, severity = Some(2),
-    timeCreated = OffsetDateTime.parse("2023-08-16T23:47:25Z"), latitude = 47.6, longitude = -122.3,
+    labelId = 8, userId = "u1", labelSource = LabelSource.Human, panoId = "abc123", panoSource = None,
+    severity = Some(2), timeCreated = OffsetDateTime.parse("2023-08-16T23:47:25Z"), latitude = 47.6, longitude = -122.3,
     correct = Some(true), imageCaptureDate = None
   )
 
@@ -49,6 +50,34 @@ class ApiFieldsSpec extends AnyFunSuite with Matchers {
     Nested.toJson(Sample(1, 2)) shouldBe JsObject(
       Seq("a" -> JsNumber(1), "group" -> JsObject(Seq("x" -> JsNumber(1), "y" -> JsNumber(2))))
     )
+  }
+
+  private case class Optional(a: Int, x: Option[Int], y: Option[Int])
+
+  test("a nested object named in nullWhenEmpty is null only when all its values are, and the CSV is unchanged") {
+    object Collapsing extends ApiFields[Optional] {
+      override val fields: Seq[ApiField[Optional]] =
+        Seq(field("a")(_.a), field("part.x")(_.x), field("part.y")(_.y), field("kept.x")(_.x))
+      override val nullWhenEmpty: Set[String] = Set("part")
+    }
+
+    val empty = Collapsing.toJson(Optional(1, None, None))
+    (empty \ "part").get shouldBe JsNull
+    (empty \ "kept").get shouldBe JsObject(Seq("x" -> JsNull)) // Not named, so it stays an object of nulls.
+
+    (Collapsing.toJson(Optional(1, Some(2), None)) \ "part").get shouldBe
+      JsObject(Seq("x" -> JsNumber(2), "y" -> JsNull))
+    Collapsing.csvHeader shouldBe "a,part.x,part.y,kept.x"
+    Collapsing.toCsvRow(Optional(1, None, None)) shouldBe "1,,,"
+  }
+
+  test("nullWhenEmpty naming something that is not a nested object is rejected") {
+    object Misnamed extends ApiFields[Sample] {
+      override val fields: Seq[ApiField[Sample]] = Seq(field("a")(_.a), field("group.x")(_.b))
+      override val nullWhenEmpty: Set[String]    = Set("a")
+    }
+
+    an[IllegalArgumentException] should be thrownBy Misnamed.toJson(Sample(1, 2))
   }
 
   test("a name used as both a value and an object is rejected rather than silently dropping the object") {
