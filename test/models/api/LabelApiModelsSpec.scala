@@ -28,6 +28,7 @@ class LabelApiModelsSpec extends AnyFunSuite with Matchers with OptionValues {
       streetSide: Option[StreetSide] = Some(StreetSide.Left),
       centerlineOffsetM: Option[Double] = Some(4.25),
       comments: Seq[LabelCommentForApi] = Seq.empty,
+      aiPlaced: Boolean = false,
       aiLabel: Option[AiLabelForApi] = None,
       aiAssessment: Option[AiAssessmentForApi] = None
   ): LabelDataForApi = LabelDataForApi(
@@ -55,6 +56,7 @@ class LabelApiModelsSpec extends AnyFunSuite with Matchers with OptionValues {
     unsureCount = 0,
     validations = Seq.empty,
     comments = comments,
+    aiPlaced = aiPlaced,
     aiLabel = aiLabel,
     aiAssessment = aiAssessment,
     auditTaskId = Some(6),
@@ -221,11 +223,14 @@ class LabelApiModelsSpec extends AnyFunSuite with Matchers with OptionValues {
     assessedAt = OffsetDateTime.of(2026, 9, 25, 17, 42, 15, 0, ZoneOffset.UTC)
   )
 
-  test("label_source is ai exactly when the label has an AI model behind it (#5056)") {
+  test("label_source says who placed the label, whether or not a model is on record for it (#5056, #6092)") {
     val byPerson = (sampleLabel(PanoSource.Gsv).toJson \ "properties").as[JsObject]
-    val byAi     = (sampleLabel(PanoSource.Gsv, aiLabel = Some(sampleAiLabel)).toJson \ "properties").as[JsObject]
+    val byAi     = sampleLabel(PanoSource.Gsv, aiPlaced = true, aiLabel = Some(sampleAiLabel)).toJson \ "properties"
     (byPerson \ "label_source").as[String] shouldBe "human"
     (byAi \ "label_source").as[String] shouldBe "ai"
+    val noModel = sampleLabel(PanoSource.Gsv, aiPlaced = true).toJson \ "properties"
+    (noModel \ "label_source").as[String] shouldBe "ai"
+    (noModel \ "ai_label").get shouldBe JsNull
     // Being assessed by the AI validator doesn't make a person's label the AI's.
     val assessed = sampleLabel(PanoSource.Gsv, aiAssessment = Some(sampleAiAssessment))
     (assessed.toJson \ "properties" \ "label_source").as[String] shouldBe "human"
@@ -254,12 +259,6 @@ class LabelApiModelsSpec extends AnyFunSuite with Matchers with OptionValues {
     (assessment \ "assessed_at").as[String] shouldBe "2026-09-25T17:42:15Z"
   }
 
-  test("a reader that skips the AI joins cannot also filter by label source, which reads one of them") {
-    an[IllegalArgumentException] should be thrownBy
-      RawLabelFiltersForApi(labelSource = models.label.LabelSource.Ai, aiProvenance = false)
-    noException should be thrownBy RawLabelFiltersForApi(aiProvenance = false)
-  }
-
   test("ai_label and ai_assessment are each null on a label that has none, not an object of nulls (#5056)") {
     val props = (sampleLabel(PanoSource.Gsv).toJson \ "properties").as[JsObject]
     (props \ "ai_label").get shouldBe JsNull
@@ -275,7 +274,12 @@ class LabelApiModelsSpec extends AnyFunSuite with Matchers with OptionValues {
     header should contain allOf ("label_source", "ai_label.model_id", "ai_label.confidence",
       "ai_assessment.validation_result", "ai_assessment.validation_confidence", "ai_assessment.tags_confidence")
 
-    val label = sampleLabel(PanoSource.Gsv, aiLabel = Some(sampleAiLabel), aiAssessment = Some(sampleAiAssessment))
+    val label = sampleLabel(
+      PanoSource.Gsv,
+      aiPlaced = true,
+      aiLabel = Some(sampleAiLabel),
+      aiAssessment = Some(sampleAiAssessment)
+    )
     val cells = parseCsvRow(label.toCsvRow)
     cells.size shouldBe header.size
     cells(header.indexOf("label_source")) shouldBe "ai"

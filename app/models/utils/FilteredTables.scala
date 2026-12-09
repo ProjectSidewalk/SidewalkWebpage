@@ -314,6 +314,16 @@ object FilteredTables {
         ) AS per_user
         LEFT JOIN sidewalk_login.user_role ON per_user.user_id = user_role.user_id"""
 
+  /**
+   * Whether a user is an AI account: the one rule for who placed a label (#6105, #6092). The accounts are looked up
+   * once for the query, not once per row, since the login table holds millions of users.
+   *
+   * @param userIdColumn The column holding the user's id, e.g. `label.user_id`.
+   * @return             A boolean SQL expression.
+   */
+  def isAiUser(userIdColumn: String): String =
+    s"$userIdColumn = ANY (ARRAY(SELECT user_role.user_id FROM sidewalk_login.user_role WHERE user_role.role = 'AI'))"
+
   /** Whether the user in `work.user_id` isn't an AI account. */
   private val workIsNotAi: String =
     "NOT EXISTS (SELECT 1 FROM sidewalk_login.user_role WHERE user_role.user_id = work.user_id " +

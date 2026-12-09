@@ -123,12 +123,12 @@ Every record the API serves says whether a person or the AI is behind it (#5056)
 - **`/v3/api/validations`:** `validator_type`, plus the model from the assessment saved with an AI vote.
 - **`/v3/api/userStats`:** `is_ai` on the AI's account.
 
-A label is the AI's when it has a `label_ai_info` row, which `submitAiLabelData` writes with the label, so it matches
-the AI role that Gallery and the Label Map filter on (`LabelSource`, #6105). A person's type change doesn't alter it.
+A label is the AI's when an account with the AI role placed it, the rule Gallery and the Label Map filter on
+(`LabelSource`, #6105; `FilteredTables.isAiUser` in raw SQL). A person's type change doesn't alter it. `ai_label` is
+the label's `label_ai_info` row, which `submitAiLabelData` writes with the label; an AI label without one has `null`.
 
 The totals split the same way (#6092): `/v3/api/aggregateStats` has `ai_labels` and `ai_validations` beside its
-totals, and `/v3/api/overallStats` has `labels.count_from_ai` and `validations.ai`. One query feeds those and the
-site's own pages, so they count by the AI role.
+totals, and `/v3/api/overallStats` has `labels.count_from_ai` and `validations.ai`, all by the same rule.
 
 `ai_assessment.validation_result` is the model's own answer, not its vote: below `ai-validation-min-accuracy` the
 vote is saved as Unsure.

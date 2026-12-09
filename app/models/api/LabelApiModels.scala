@@ -140,7 +140,7 @@ object TagFilterForApi {
  * @param validationStatuses Optional set of validation statuses to include (OR semantics)
  * @param labelSource Whose labels to keep: the AI's, people's, or everyone's
  * @param includeTagsConfidence Whether to read each assessment's per-tag scores
- * @param aiProvenance False to skip the AI joins, for a reader that ignores the AI fields
+ * @param aiProvenance False to skip the AI joins, for a reader that ignores `ai_label` and `ai_assessment`
  * @param startDate Optional start date for filtering labels by creation time
  * @param endDate Optional end date for filtering labels by creation time
  * @param regionId Optional region ID to filter labels by geographic region
@@ -162,9 +162,7 @@ case class RawLabelFiltersForApi(
     endDate: Option[OffsetDateTime] = None,
     regionId: Option[Int] = None,
     regionName: Option[String] = None
-) {
-  require(aiProvenance || labelSource == LabelSource.All, "filtering by label source needs the AI provenance joins")
-}
+)
 
 /**
  * One vote in a Raw Labels entry's `validations` array.
@@ -281,7 +279,8 @@ case class AiAssessmentForApi(
  * @param unsureCount Number of users who were unsure about this label
  * @param validations List of individual validations for this label
  * @param comments Validator comments on this label, oldest first
- * @param aiLabel The model that placed the label; `None` for a label a person placed
+ * @param aiPlaced Whether an AI account placed the label
+ * @param aiLabel The model that placed the label; `None` for a person's label, or the AI's with no model on record
  * @param aiAssessment The AI validator's newest assessment of the label as its current type, if it has one
  * @param auditTaskId Optional audit task identifier
  * @param missionId Optional mission identifier
@@ -326,6 +325,7 @@ case class LabelDataForApi(
     unsureCount: Int,
     validations: Seq[LabelValidationSummaryForApi],
     comments: Seq[LabelCommentForApi],
+    aiPlaced: Boolean,
     aiLabel: Option[AiLabelForApi],
     aiAssessment: Option[AiAssessmentForApi],
     auditTaskId: Option[Int],
@@ -348,7 +348,7 @@ case class LabelDataForApi(
 ) extends StreamingApiType {
 
   /** Who placed the label; a type change by a person doesn't alter it (#6105). */
-  def labelSource: LabelSource = if (aiLabel.isDefined) LabelSource.Ai else LabelSource.Human
+  def labelSource: LabelSource = if (aiPlaced) LabelSource.Ai else LabelSource.Human
 
   /**
    * Builds a browser-openable link to view this label's panorama in the provider's own viewer, positioned at the

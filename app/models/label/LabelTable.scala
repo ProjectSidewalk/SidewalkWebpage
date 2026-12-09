@@ -839,7 +839,7 @@ object LabelTable {
   /**
    * Reads all four `label_ai_info` columns even when the label has no row, so the columns after them stay in step.
    *
-   * @return The model that placed the label, or None for a label a person placed.
+   * @return The model that placed the label, or None for a label with none on record.
    */
   private def readAiLabel(r: PositionedResult): Option[AiLabelForApi] = {
     val modelId      = r.nextStringOption()
@@ -919,6 +919,7 @@ object LabelTable {
       unsureCount = r.nextInt(),
       validations = r.nextStringOption().map(parseValidationsJson).getOrElse(Seq.empty),
       comments = r.nextStringOption().map(parseCommentsForApiJson).getOrElse(Seq.empty),
+      aiPlaced = r.nextBoolean(),
       aiLabel = readAiLabel(r),
       aiAssessment = readAiAssessment(r),
       auditTaskId = r.nextIntOption(),
@@ -2870,7 +2871,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     }
 
     filters.labelSource.aiPlaced.foreach { aiPlaced =>
-      whereConditions :+= sql"label_ai_info.label_id IS #${if (aiPlaced) "NOT NULL" else "NULL"}"
+      whereConditions :+= sql"#${if (aiPlaced) "" else "NOT "}#${FilteredTables.isAiUser("label.user_id")}"
     }
 
     val contributors = Contributors(filters.highQualityUserOnly)
@@ -2892,7 +2893,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     val aiJoins: String  =
       if (!filters.aiProvenance) ""
       else
-        """-- Only the labels the AI placed have a row, written with the label (ExploreService.submitAiLabelData).
+        """-- The model behind a label the AI placed, written with the label (ExploreService.submitAiLabelData).
           |LEFT JOIN label_ai_info ON label.label_id = label_ai_info.label_id
           |-- Only an assessment of the label's current type speaks to it (#3671), the newest if there are two.
           |-- LATERAL so a small request reads only its own labels' assessments.
@@ -2928,6 +2929,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              label.unsure_count,
              vals.validations,
              comms.comments,
+             #${FilteredTables.isAiUser("label.user_id")},
              #$aiSelect,
              label.audit_task_id,
              label.mission_id,

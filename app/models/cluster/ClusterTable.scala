@@ -7,7 +7,7 @@ import models.label.{LabelSource, LabelType}
 import models.pano.PanoDataTable
 import models.street.StreetEdgeTableDef
 import models.utils.MyPostgresProfile.api.{given, *}
-import models.utils.{LatLngBBox, MyPostgresProfile, SpatialQueryType, SqlFragments}
+import models.utils.{FilteredTables, LatLngBBox, MyPostgresProfile, SpatialQueryType, SqlFragments}
 import org.locationtech.jts.geom.Point
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import play.api.libs.json.*
@@ -293,23 +293,21 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
       whereConditions :+= sql"cluster.severity <= ${filters.maxSeverity.get}"
     }
 
-    // Aggregate per-label data for each cluster: validation counts, dates, label IDs, and user IDs. Only a label the
-    // AI placed has a label_ai_info row, so counting those rows counts the AI's labels.
+    // Aggregate per-label data for each cluster: validation counts, dates, label IDs, and user IDs.
     val labelAggregates =
-      """SELECT cluster.cluster_id AS cluster_id,
-        |       SUM(label.agree_count) AS agree_count,
-        |       SUM(label.disagree_count) AS disagree_count,
-        |       SUM(label.unsure_count) AS unsure_count,
-        |       TO_TIMESTAMP(AVG(extract(epoch from label.time_created))) AS avg_label_date,
-        |       COUNT(label.label_id) AS label_count,
-        |       COUNT(label_ai_info.label_id) AS ai_label_count,
-        |       array_agg(label.label_id ORDER BY label.label_id) AS label_ids,
-        |       array_agg(DISTINCT label.user_id ORDER BY label.user_id) AS users_list
-        |FROM cluster
-        |INNER JOIN cluster_label ON cluster.cluster_id = cluster_label.cluster_id
-        |INNER JOIN label ON cluster_label.label_id = label.label_id
-        |LEFT JOIN label_ai_info ON label.label_id = label_ai_info.label_id
-        |GROUP BY cluster.cluster_id""".stripMargin
+      s"""SELECT cluster.cluster_id AS cluster_id,
+         |       SUM(label.agree_count) AS agree_count,
+         |       SUM(label.disagree_count) AS disagree_count,
+         |       SUM(label.unsure_count) AS unsure_count,
+         |       TO_TIMESTAMP(AVG(extract(epoch from label.time_created))) AS avg_label_date,
+         |       COUNT(label.label_id) AS label_count,
+         |       COUNT(*) FILTER (WHERE ${FilteredTables.isAiUser("label.user_id")}) AS ai_label_count,
+         |       array_agg(label.label_id ORDER BY label.label_id) AS label_ids,
+         |       array_agg(DISTINCT label.user_id ORDER BY label.user_id) AS users_list
+         |FROM cluster
+         |INNER JOIN cluster_label ON cluster.cluster_id = cluster_label.cluster_id
+         |INNER JOIN label ON cluster_label.label_id = label.label_id
+         |GROUP BY cluster.cluster_id""".stripMargin
 
     // Aggregate tag counts for each cluster as a JSON object (e.g., {"missing tactile warning": 2, "narrow": 1}).
     // Tags are stored as a TEXT[] array on the label table; unnest to count occurrences across labels in each cluster.
@@ -396,8 +394,8 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
                    jsonb_build_object(
                        'labelId', l.label_id,
                        'userId', l.user_id,
-                       'labelSource', CASE WHEN lai.label_id IS NULL THEN '#${LabelSource.Human.name}'
-                                           ELSE '#${LabelSource.Ai.name}' END,
+                       'labelSource', CASE WHEN #${FilteredTables.isAiUser("l.user_id")} THEN '#${LabelSource.Ai.name}'
+                                           ELSE '#${LabelSource.Human.name}' END,
                        'panoId', l.pano_id,
                        'panoSource', gd.source::text,
                        'severity', l.severity,
@@ -411,7 +409,6 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
         FROM base_query
         LEFT JOIN cluster_label cl ON base_query.label_cluster_id = cl.cluster_id
         LEFT JOIN label l ON cl.label_id = l.label_id
-        LEFT JOIN label_ai_info lai ON l.label_id = lai.label_id
         LEFT JOIN label_point lp ON l.label_id = lp.label_id
         LEFT JOIN pano_data gd ON l.pano_id = gd.pano_id
         GROUP BY

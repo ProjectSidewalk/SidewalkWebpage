@@ -105,6 +105,7 @@ class RawLabelExportSpec extends SidewalkSpec with GuiceOneAppPerSuite with Opti
     unsureCount = 0,
     validations = Seq.empty,
     comments = Seq.empty,
+    aiPlaced = false,
     aiLabel = None,
     aiAssessment = None,
     auditTaskId = Some(6),
@@ -134,7 +135,7 @@ class RawLabelExportSpec extends SidewalkSpec with GuiceOneAppPerSuite with Opti
 
   // A label the AI placed and then assessed, beside a person's label that the AI never looked at.
   private val aiAndHumanLabels = Seq(
-    sampleLabel(8, None, None).copy(aiLabel = Some(aiLabel), aiAssessment = Some(aiAssessment)),
+    sampleLabel(8, None, None).copy(aiPlaced = true, aiLabel = Some(aiLabel), aiAssessment = Some(aiAssessment)),
     sampleLabel(9, None, None)
   )
 
