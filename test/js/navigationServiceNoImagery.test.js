@@ -254,6 +254,7 @@ describe('Explore, when the imagery search runs out along a street', () => {
         tasksLoaded: () => false,
         getCurrentTask: vi.fn(),
         setCurrentTask: vi.fn(),
+        onCurrentTaskChanged: vi.fn(),
         nextTask: vi.fn(() => null),
         endTask: vi.fn(),
         updateCurrentTask: stub(),

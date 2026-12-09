@@ -90,13 +90,19 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
   const BETWEEN = [90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200];
   const NEXT = [0, 10, 20, 30, 40, 50];
 
-  /** Presses the spacebar, then lets the move, the beat after it and every lookup it starts run their course. */
-  const pressSpace = async () => {
-    const init = { key: ' ', code: 'Space', bubbles: true, cancelable: true };
+  /**
+   * Presses a key, then lets the move, the beat after it and every lookup it starts run their course.
+   * @param {string} key - The key's `KeyboardEvent.key`.
+   * @param {string} code - Its `KeyboardEvent.code`.
+   * @returns {Promise<void>}
+   */
+  const press = async (key, code) => {
+    const init = { key, code, bubbles: true, cancelable: true };
     document.body.dispatchEvent(new KeyboardEvent('keydown', init));
     document.body.dispatchEvent(new KeyboardEvent('keyup', init));
     await vi.advanceTimersByTimeAsync(3000);
   };
+  const pressSpace = () => press(' ', 'Space');
 
   /**
    * Builds the page's walking parts around a street with the given panos, and stands the labeler on its first one.
@@ -168,10 +174,15 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
     // As Main starts a street: the pano the labeler is dropped on counts.
     holedStreet.recordVisit(viewer.getPosition());
     let armedJump = null;
+    const streetChangeListeners = [];
     taskContainer = {
       tasksLoaded: () => true,
       getCurrentTask: () => currentTask,
-      setCurrentTask: (task) => { currentTask = task; },
+      setCurrentTask: (task) => {
+        currentTask = task;
+        streetChangeListeners.forEach((listener) => listener(task));
+      },
+      onCurrentTaskChanged: (listener) => streetChangeListeners.push(listener),
       nextTask: (task) => (task === holedStreet ? nextStreet : null),
       endTask: vi.fn(),
       updateCurrentTask: () => currentTask.updateTheFurthestPointReached(panoManager.getPosition()),
@@ -214,6 +225,11 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
     keyboardLock.hold('test-over');
   });
 
+  /**
+   * Presses the spacebar until the walk leaves the holed street.
+   * @param {number} limit - The most presses to try, so a walk that paces ends the test.
+   * @returns {Promise<number>} How many presses it took.
+   */
   const walkUntilOffTheStreet = async (limit) => {
     let presses = 0;
     while (currentTask === holedStreet && presses < limit) {
@@ -294,6 +310,16 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
       expect(tracker.push).toHaveBeenLastCalledWith('KeyboardShortcut_MoveForwardAlongRoute', { usedRoute: true });
       expect(streetProgress.skippedLinks()).toEqual([]);
     });
+
+    it('keeps the link once the stretch it crosses is walked: after walking back, it is the way to catch up',
+      async () => {
+        while (standing.panoId !== 'drive-250') await pressSpace();
+        // Back along the drive's own links, the last of them the one across the stretch.
+        for (let presses = 0; presses < 5; presses += 1) await press('ArrowDown', 'ArrowDown');
+
+        expect(standing.panoId).toBe('drive-80');
+        expect(streetProgress.skippedLinks()).toEqual([]);
+      });
 
     it('walks every pano down the street in order, and it ends seen in full with nothing reported', async () => {
       let presses = 0;

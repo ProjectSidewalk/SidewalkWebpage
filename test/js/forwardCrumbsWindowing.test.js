@@ -136,6 +136,14 @@ describe('ForwardCrumbs.mergeSources', () => {
     expect(crumbs.map((c) => [c.panoId, c.kind])).toEqual([['A', 'route'], ['side', 'link']]);
   });
 
+  test('a stop at or past a pano the walk skips a link to is shown, but no click hops there (#6096)', () => {
+    const crumbs = ForwardCrumbs.mergeSources(
+      [stop('A', 30), stop('B', 60), stop('C', 70)], [link('side', 90)], { ...opts, skippedPanoIds: ['B'] },
+    );
+    expect(crumbs.map((c) => [c.panoId, c.clickable]))
+      .toEqual([['A', true], ['B', false], ['C', false], ['side', true]]);
+  });
+
   test('a visited pano stays a crumb, flagged, so the way forward can still be marked after a backtrack', () => {
     const crumbs = ForwardCrumbs.mergeSources([stop('seen', 30), stop('B', 60)], [link('seen', 45)], opts);
     expect(crumbs.map((c) => [c.panoId, c.kind, c.visited])).toEqual([['seen', 'route', true], ['B', 'route', false]]);

@@ -143,7 +143,7 @@ async function stubGoogleMaps(context, leaks) {
  */
 async function serveAnyPano(context) {
   await context.addInitScript(() => {
-    window.googleMapsStubOptions = {serveAnyPano: true};
+    window.googleMapsStubOptions = {...window.googleMapsStubOptions, serveAnyPano: true};
   });
 }
 
@@ -157,7 +157,7 @@ async function serveAnyPano(context) {
  */
 async function scriptStreetImagery(context, imagery) {
   await context.addInitScript((options) => {
-    window.googleMapsStubOptions = options;
+    window.googleMapsStubOptions = {...window.googleMapsStubOptions, ...options};
   }, imagery);
 }
 

@@ -149,6 +149,9 @@ async function startMissionOn(page, context, layOut) {
   /**
    * Presses the spacebar until `arrived` holds. A press is sent only when the app would take the step, since one
    * during a move or behind a pop-up is ignored.
+   * @param {() => Promise<boolean>} arrived - Whether the walk has got where it was going.
+   * @param {string} message - What to report if it never does.
+   * @returns {Promise<void>}
    */
   const pressSpaceUntil = async (arrived, message) => {
     await expect(async () => {
@@ -158,6 +161,10 @@ async function startMissionOn(page, context, layOut) {
       await expect.poll(arrived, {timeout: 2000}).toBe(true);
     }, message).toPass({timeout: 20000});
   };
+  /**
+   * @param {string[]} panoIds - The panos to step to by spacebar, in order.
+   * @returns {Promise<void>}
+   */
   const walkTo = async (panoIds) => {
     for (const nextPano of panoIds) {
       await pressSpaceUntil(async () => await currentPano() === nextPano, `the spacebar did not step to ${nextPano}`);

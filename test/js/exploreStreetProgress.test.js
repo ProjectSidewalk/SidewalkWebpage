@@ -85,6 +85,7 @@ describe('StreetProgress', () => {
       updateCurrentTask: vi.fn(),
       recordExploreMove: vi.fn(),
       hasWalkPlan: () => false,
+      onCurrentTaskChanged: (listener) => { listeners.streetChanged = listener; },
     };
     viewer = {
       getPosition: () => at(100),
@@ -370,6 +371,12 @@ describe('StreetProgress', () => {
         expect(reached).toHaveBeenCalledWith(expect.objectContaining({ panoId: 'pano-past-the-end' }));
       });
 
+    it('is not one while the link a step would take could not be placed: it may lead on', async () => {
+      viewer.getLinkedPanoPositions = async () => [];
+      await landAtUnseenEnd(null);
+      expect(progress.isAtDeadEnd()).toBe(false);
+    });
+
     it('is one when only a link off the route\'s way gets further: no step forward would take it', async () => {
       await landAtUnseenEnd(null, { advancesWalk: () => true, links: [{ panoId: 'pano-aside', heading: 135 }] });
       expect(progress.isAtDeadEnd()).toBe(true);
@@ -427,6 +434,22 @@ describe('StreetProgress', () => {
 
       expect(progress.isAtDeadEnd()).toBe(false);
       expect(deadEnd.mock.calls).toEqual([[true], [false]]);
+    });
+
+    it('is left behind when the street changes with no landing, as when the move off a given-up street finds nothing',
+      async () => {
+        await landAtUnseenEnd(null);
+        listeners.streetChanged();
+
+        expect(progress.isAtDeadEnd()).toBe(false);
+        expect(deadEnd.mock.calls).toEqual([[true], [false]]);
+      });
+
+    it('logs a failure after the lookups, which nothing else would report', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      progress.onDeadEndChanged(() => { throw new Error('arrows gone'); });
+      await landAtUnseenEnd(null);
+      expect(console.error).toHaveBeenCalledWith('Could not check which steps this pano offers:', expect.any(Error));
     });
 
     it('is left behind at once, before the new pano\'s lookup answers', async () => {
@@ -553,6 +576,14 @@ describe('StreetProgress', () => {
 
       expect(sweep.findLanding).not.toHaveBeenCalled();
       expect(progress.skippedLinks()).toEqual([]);
+    });
+
+    it('forgets the skipped link when the street changes with no landing', async () => {
+      await landBeforeFarLink({ panoId: 'pano-next', alongM: 50 });
+      listeners.streetChanged();
+
+      expect(progress.skippedLinks()).toEqual([]);
+      expect(skipped).toHaveBeenLastCalledWith([]);
     });
 
     it('forgets the skipped link on the next landing', async () => {

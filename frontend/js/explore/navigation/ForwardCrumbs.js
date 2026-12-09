@@ -209,6 +209,7 @@ export class ForwardCrumbs {
       landing,
       isVisited: (panoId) => this.#observedArea.hasVisited(panoId),
       reachableCount: ForwardCrumbs.REACHABLE_COUNT,
+      skippedPanoIds: this.#skippedLinks,
     });
     this.#render(crumbs);
     this.#markSpacebarStep();
@@ -407,7 +408,8 @@ export class ForwardCrumbs {
    * Combines the crumb sources into one list keyed by pano. A route stop wins over a link to the same pano (the
    * link's arrow is the route's forward arrow). A walk landing neither source found (too far off the street to be
    * a stop) goes in as the first route stop, so the blue arrow always has a crumb. The current pano is left out
-   * (the peg marks it); a visited pano stays in, flagged, so the way forward still shows after a backtrack.
+   * (the peg marks it); a visited pano stays in, flagged, so the way forward still shows after a backtrack. A stop at
+   * or past a pano the walk skips a link to is shown but not clickable: the click would be the hop the skip rules out.
    * @param {PanoHit[]} stops - Route stops ahead, nearest first.
    * @param {Array<{panoId: string, heading: number, lat: number, lng: number}>} links - Positioned arrow destinations.
    * @param {object} options
@@ -415,13 +417,16 @@ export class ForwardCrumbs {
    * @param {?PanoHit} options.landing - Where the route walk would land.
    * @param {(panoId: string) => boolean} options.isVisited - Whether the breadcrumb trail already marks a pano.
    * @param {number} options.reachableCount - How many of the nearest route stops are clickable.
+   * @param {string[]} [options.skippedPanoIds=[]] - Panos whose links the walk skips.
    * @returns {Crumb[]}
    */
-  static mergeSources(stops, links, { currentPanoId, landing, isVisited, reachableCount }) {
+  static mergeSources(stops, links, { currentPanoId, landing, isVisited, reachableCount, skippedPanoIds = [] }) {
     const known = landing && [...stops, ...links].some((source) => source.panoId === landing.panoId);
-    const allStops = landing && !known ? [landing, ...stops] : stops;
-    const crumbs = /** @type {Crumb[]} */ (allStops.filter((stop) => stop.panoId !== currentPanoId).map((stop, i) => ({
-      panoId: stop.panoId, lat: stop.lat, lng: stop.lng, kind: 'route', clickable: i < reachableCount, rank: i + 1,
+    const allStops = (landing && !known ? [landing, ...stops] : stops).filter((stop) => stop.panoId !== currentPanoId);
+    const firstSkipped = allStops.findIndex((stop) => skippedPanoIds.includes(stop.panoId));
+    const withinReach = firstSkipped === -1 ? reachableCount : Math.min(reachableCount, firstSkipped);
+    const crumbs = /** @type {Crumb[]} */ (allStops.map((stop, i) => ({
+      panoId: stop.panoId, lat: stop.lat, lng: stop.lng, kind: 'route', clickable: i < withinReach, rank: i + 1,
       visited: isVisited(stop.panoId),
     })));
     const taken = new Set(crumbs.map((crumb) => crumb.panoId));

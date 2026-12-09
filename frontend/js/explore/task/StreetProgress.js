@@ -89,6 +89,8 @@ export class StreetProgress {
     this.#tracker = tracker;
 
     navigationService.onLanded(() => this.#afterLanding());
+    // A move to the next street can land nowhere, which would leave the old street's dead end standing.
+    taskContainer.onCurrentTaskChanged(() => this.#forgetStanding());
     streetSweep.onStreetWalkedOut((task) => this.#endStreet(task, missionContainer.getCurrentMission()));
     streetSweep.onStreetsRanOut(() => this.#streetsRanOut());
   }
@@ -167,7 +169,15 @@ export class StreetProgress {
   /** Works out which steps the pano stood on offers, and bars walking until that is known. */
   #checkStanding() {
     const task = this.#taskContainer.getCurrentTask();
-    this.#navigationService.holdWalkUntil(Promise.all([this.#settleLastPano(task), this.#judgeLinks(task)]));
+    const checks = Promise.all([this.#settleLastPano(task), this.#judgeLinks(task)])
+      .catch((err) => console.error('Could not check which steps this pano offers:', err));
+    this.#navigationService.holdWalkUntil(checks);
+  }
+
+  /** Drops the dead end and the skipped links: both belong to one pano on one street. */
+  #forgetStanding() {
+    this.#setDeadEnd(false);
+    this.#setSkippedLinks([]);
   }
 
   /** @param {string[]} panoIds - Panos whose links to skip; empty for none. */
@@ -222,9 +232,7 @@ export class StreetProgress {
     const currentMission = this.#missionContainer.getCurrentMission();
 
     try {
-      // A dead end and a skipped link belong to the pano they were found at.
-      this.#setDeadEnd(false);
-      this.#setSkippedLinks([]);
+      this.#forgetStanding();
       if (this.#config.isExploreAddressMode) {
         // Free exploration has no end-of-street: each pano is credited to the street it is on (#5733).
         this.#taskContainer.recordExploreMove(position);
@@ -257,7 +265,7 @@ export class StreetProgress {
   /**
    * Settles a street on arrival at its last pano, where no step gets further down it (#5918, #6096): one seen enough
    * ends here, and the end of one seen too little becomes a dead end. Left alone while a pano lies ahead, the lookup
-   * fails, a link still leads on from a street seen enough, or the link a step would take gets further down it.
+   * fails, a link leads on from a street seen enough, or the step's link gets further down it or can't be placed.
    * @param {?Task} task - The street being walked.
    * @returns {Promise<void>}
    */
@@ -277,10 +285,11 @@ export class StreetProgress {
       const forward = links[ForwardCrumbs.stepLinkIndex(links, task.headingAlongRoute(position))];
       if (seenEnough && forward) return;
       if (await this.#streetSweep.findLanding(task)) return;
-      // The search can miss a pano a link reaches. A step that gets further down the street can't pace, so it stays.
+      // The search can miss a pano a link reaches. A step that gets further down the street can't pace, so it stays,
+      // as does one nobody could place: it may lead on.
       if (forward) {
         const placed = (await viewer.getLinkedPanoPositions()).find((link) => link.panoId === forward.panoId);
-        if (placed && task.advancesWalk(task.walkPosition(placed))) return;
+        if (!placed || task.advancesWalk(task.walkPosition(placed))) return;
       }
     } catch {
       return;

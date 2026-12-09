@@ -343,6 +343,18 @@ describe('ForwardCrumbs wiring', () => {
       expect(classesAt(100.5)).toContain('minimap-crumb-next');
     });
 
+    it('shows a route stop at or past a pano the walk skips a link to, with no click to hop there (#6096)',
+      async () => {
+        links = [link('p40', 90, 40)];
+        await crumbs.refresh();
+        expect(markerAt(40).onClick).toEqual(expect.any(Function));
+
+        await crumbs.setSkippedLinks(['p40']);
+        expect(markerAt(20).onClick).toEqual(expect.any(Function));
+        expect(markerAt(40).onClick).toBeNull();
+        expect(markerAt(60).onClick).toBeNull();
+      });
+
     it('tints nothing when the compass cannot say which way the route goes', async () => {
       compass.getTargetAngle = () => { throw new Error('no task geometry yet'); };
 
