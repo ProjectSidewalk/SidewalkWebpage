@@ -334,7 +334,8 @@ class IntersectionTableSpec extends SidewalkSpec with GuiceOneAppPerSuite with R
         _       <- sqlu"DELETE FROM street_edge WHERE street_edge_id IN (${arms(1)}, ${arms(2)}, ${arms(3)})"
         _       <- table.rebuild
         after   <- clusterIntersection(ramp)
-        changed <- table.attributeClusters(intersectionTypes, radius, None)
+        // Its own session only: a city-wide pass also moves the database's real clusters, unless they are up to date.
+        changed <- table.attributeClusters(intersectionTypes, radius, Some(session))
         end     <- clusterIntersection(ramp)
       } yield {
         before mustBe defined
