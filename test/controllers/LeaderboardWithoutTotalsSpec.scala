@@ -39,8 +39,8 @@ class SchemaListFailingConfigService @Inject() (
 }
 
 /**
- * The Leaderboard when no complete cross-city total exists (#5977): it renders, without the bands that would show one,
- * rather than returning a 500 or partial numbers.
+ * The Leaderboard when no complete cross-city total exists (#5977): it renders, without the band and the line that
+ * would show one, rather than returning a 500 or partial numbers. This city's own band needs no other city (#6092).
  */
 class LeaderboardWithoutTotalsSpec extends SidewalkSpec with GuiceOneAppPerSuite {
 
@@ -51,11 +51,11 @@ class LeaderboardWithoutTotalsSpec extends SidewalkSpec with GuiceOneAppPerSuite
       .build()
 
   "/leaderboard" should {
-    "render without the cross-city bands when the totals can't be computed" in {
+    "render this city's band, without the cross-city ones, when the totals can't be computed" in {
       val result = route(app, FakeRequest(GET, "/leaderboard")).get
       status(result) mustBe OK
       val body = contentAsString(result)
-      body must include("ud-") // The Leaderboard itself rendered.
+      body must include("ud-impact-band")
       body must not include "lb-global-section"
       body must not include "ud-impact-bridge"
     }

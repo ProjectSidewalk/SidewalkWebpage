@@ -200,18 +200,14 @@ class RegionTable @Inject() (
         WHERE street_edge_region.region_id IN (SELECT region_id FROM filtered_regions)
         GROUP BY street_edge_region.region_id
       ),
-      -- Get the distance of streets needing re-audit in each region: streets audited before, but whose completed
-      -- audits all predate newer imagery (audit_task.outdated_imagery, #4384).
-      --
-      -- Counts any audit by a non-excluded user, while audited_distance only counts high-quality ones, so a street
-      -- audited only by a low-quality user shows here but not there. The API docs say so.
+      -- Mapped streets needing re-audit: every good audit predates newer imagery (#4384). A subset of audited_distance.
       region_outdated AS (
         SELECT street_edge_region.region_id,
                SUM(ST_Length(street_edge.geom::geography)) AS outdated_distance
         FROM street_edge_region
-        JOIN #${FilteredTables.streets()} ON street_edge_region.street_edge_id = street_edge.street_edge_id
+        JOIN #${FilteredTables.streetsNeedingReaudit()}
+            ON street_edge_region.street_edge_id = street_edge.street_edge_id
         WHERE street_edge_region.region_id IN (SELECT region_id FROM filtered_regions)
-            AND #$needsReauditSql
         GROUP BY street_edge_region.region_id
       ),
       -- Get label counts, distinct user counts, and label timestamps for each region.
@@ -222,7 +218,6 @@ class RegionTable @Inject() (
                MIN(label.time_created) AS first_label_date,
                MAX(label.time_created) AS last_label_date
         FROM street_edge_region
-        JOIN #${FilteredTables.streets()} ON street_edge_region.street_edge_id = street_edge.street_edge_id
         JOIN #${FilteredTables.labels()} ON street_edge_region.street_edge_id = label.street_edge_id
         WHERE street_edge_region.region_id IN (SELECT region_id FROM filtered_regions)
         GROUP BY street_edge_region.region_id
@@ -279,10 +274,8 @@ class RegionTable @Inject() (
   }
 
   /**
-   * Distance (meters) of streets needing re-audit in each region: streets audited before, but whose completed audits
-   * all predate newer imagery (audit_task.outdated_imagery, #4384).
-   *
-   * Same test as region_outdated in getRegionsForApi. Regions with no such streets are absent from the result.
+   * Distance (meters) of mapped streets needing re-audit in each region (#4384). Same test as region_outdated in
+   * getRegionsForApi. Regions with no such streets are absent from the result.
    *
    * @return (region_id, outdated distance in meters) pairs.
    */
@@ -290,24 +283,9 @@ class RegionTable @Inject() (
     sql"""
       SELECT street_edge_region.region_id, SUM(ST_Length(street_edge.geom::geography)) AS outdated_distance_m
       FROM street_edge_region
-      JOIN #${FilteredTables.streets()} ON street_edge_region.street_edge_id = street_edge.street_edge_id
-      WHERE #$needsReauditSql
+      JOIN #${FilteredTables.streetsNeedingReaudit()}
+          ON street_edge_region.street_edge_id = street_edge.street_edge_id
       GROUP BY street_edge_region.region_id
     """.as[(Int, Double)]
   }
-
-  /**
-   * Whether a street needs a re-audit: it was audited, but every audit predates newer imagery (#4384).
-   */
-  private val needsReauditSql: String =
-    s"""EXISTS (
-              SELECT FROM ${FilteredTables.completedAudits()}
-              WHERE audit_task.street_edge_id = street_edge_region.street_edge_id
-          )
-          AND NOT EXISTS (
-              SELECT FROM ${FilteredTables.completedAudits()}
-              WHERE audit_task.street_edge_id = street_edge_region.street_edge_id
-                  AND audit_task.outdated_imagery = FALSE
-          )"""
-
 }

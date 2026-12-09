@@ -29,8 +29,11 @@ const STUB_AGGREGATE_STATS = {
   status: 'OK',
   km_explored: 30822,
   km_explored_no_overlap: 28000,
+  km_mapped: 13407,
   total_labels: 1662874,
+  ai_labels: 84283,
   total_validations: 2330941,
+  ai_validations: 1094761,
   num_cities: 57,
   num_countries: 11,
   num_languages: 8,
@@ -52,9 +55,9 @@ const BANDS = [
       {
         name: 'server-rendered no-JS fallbacks',
         stats: [
-          ['30,000+', 'Kilometers explored'],
+          ['13,000+', 'Kilometers explored'],
           ['1,500,000+', 'Labels'],
-          ['2,000,000+', 'Validations'],
+          ['1,400,000+', 'Validations'],
           ['57', 'Cities'],
           ['11', 'Countries'],
         ],
@@ -70,6 +73,18 @@ const BANDS = [
           ['2.330.941', 'Validierungen'],
           ['57', 'Ciudades'],
           ['11', 'Countries'],
+        ],
+      },
+      {
+        // German's captions with AI's share, the longest of any locale: it keeps thousands whole where others write
+        // "84K". The non-breaking spaces are the caption's own.
+        name: 'AI shares in the captions',
+        stats: [
+          ['13.407', 'Erkundete Kilometer'],
+          ['1.578.591', 'Beschriftungen, +84.283\u00a0durch\u00a0KI'],
+          ['1.236.180', 'Validierungen, +1,1\u00a0Mio.\u00a0durch\u00a0KI'],
+          ['57', 'Städte'],
+          ['11', 'Länder'],
         ],
       },
       {
@@ -149,6 +164,17 @@ const BANDS = [
           ['1.662.874', 'Beschriftungen', '1,7M'],
           ['2.330.941', 'Validierungen', '2,3M'],
           ['30.822 km', 'Erkundete Straßen', '31k km'],
+          ['57', 'Städte'],
+        ],
+      },
+      {
+        // The same captions with AI's share added, as the band renders them when any city has AI work.
+        name: 'AI shares in the German captions',
+        stats: [
+          ['19.343', 'Mitwirkende', '19k'],
+          ['1.578.591', 'Gesetzte Beschriftungen, +84.283\u00a0durch\u00a0KI', '1,6M'],
+          ['1.236.180', 'Validierungen, +1,1\u00a0Mio.\u00a0durch\u00a0KI', '1,2M'],
+          ['13.407 km', 'Erkundete Straßen', '13k km'],
           ['57', 'Städte'],
         ],
       },

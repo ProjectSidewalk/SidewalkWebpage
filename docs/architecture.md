@@ -101,14 +101,35 @@ The backend follows a consistent layering: **routes → Controller → Service �
   has a size cap and a timeout and is cached ten minutes.
 - **Which rows count** — never re-type the "deleted / tutorial / excluded user / tutorial street" filters. Slick queries
   start from the named sets (`LabelTable.labels` and its variants, `StreetEdgeTable.streets`, `countedAuditTasks`,
-  `completedAuditTasks`); raw SQL starts from the matching fragments in `app/models/utils/FilteredTables.scala`
-  (#5287), e.g. `FilteredTables.streets()`, or `notTutorialStreet` for a query that keeps streets of every status.
+  `completedAuditTasks`, `goodAuditTasks`, `StreetEdgePriorityTable.mappedStreets` and `currentStreets`); raw SQL
+  starts from the matching fragments in `app/models/utils/FilteredTables.scala` (#5287), e.g.
+  `FilteredTables.streets()`, or `notTutorialStreet` for a query that keeps streets of every status.
+- **Headline totals (#6092)** — every page reports the same distance, labels and validations, built from the sets
+  above:
+  - *Distance* is over open streets minus the tutorial's, always. A street is **mapped** once it has a good audit (a
+    high-quality user's, not flagged low-quality, incomplete or stale), which is what `street_edge_priority.priority`
+    under 1 records; it is **current** while one of those audits is on today's imagery, so mapped − current is the
+    re-audit backlog. Mapped is the distance every page shows, and what "% mapped" and neighborhood completion are
+    built on. "Explored" distances (`km_explored`, per-user distance, labeling speed) count effort: any counted
+    user's completed audit, once per audit.
+  - *Labels* are `labels`: not deleted, not tutorial, not by an excluded user (a user's own pages keep excluded
+    users' work).
+  - *Validations* are `votesCast` plus `voidedVotesCast`: every vote by a user who counts, including the ones the
+    #4842 repair voided, since that work still happened.
+  - *AI* — a public label or validation total shows people's work as the number and AI's share beside or under it
+    ("+123K by AI"), only when there is one. `common/statAiShare.scala.html` owns that rule, and `statCaption` puts
+    it after a caption; `statCaption.js` fills it in on pages whose numbers arrive from the API. The share is
+    written short, by `CompactCount` on the server and `compactCount` in JS, which two specs hold to one table. The
+    APIs report everything (`total_labels`) plus AI's part (`ai_labels`).
+  - One query, `ConfigTable.getCityHeadlineStatsBySchema`, produces a city's totals. The landing page and the
+    Leaderboard's city band read one cached copy of it (`ConfigService.getCityHeadlineStats`), and the cross-city
+    totals sum it over every city. `HeadlineStatsConsistencySpec` holds the pages and APIs to each other.
 - **Cross-city totals** — a number summed over every city (`/v3/api/aggregateStats` and `aggregateStatsByDay`, the
   Leaderboard's community bands, the Admin cross-city contributor count) is complete or it is a failure, never a
   smaller number (#5977). `ConfigService.queryEveryCity` queries two cities at a time; on prod, one city failing fails
   the whole compute (elsewhere, where schemas lag on evolutions, it is skipped with a warning). `SwrCache` then keeps
   serving the last complete value and starts no new compute for five minutes. With nothing cached (a failure, or a
-  first compute still running) the API answers `503` with `Retry-After` and the Leaderboard drops its bands. The
+  first compute still running) the API answers `503` with `Retry-After` and the Leaderboard drops its all-cities band. The
   totals refresh hourly, plus a random extra per app so the city apps don't all refresh at once (#5238). A new
   cross-city total goes through `queryEveryCity`; a read that can do without a city (the Admin cross-city pages,
   `/v3/api/cities`) uses `queryEachCity` and recovers per city. The Spotlight's `/cities` scope does the same over its

@@ -122,17 +122,17 @@ class AggregateStatsResilienceSpec extends SidewalkSpec with GuiceOneAppPerSuite
     }
   }
 
-  "getAggregateStatsWithCurrentCity" should {
+  "getAggregateStatsIfReady" should {
     "answer None after the cold wait when the compute is still running, instead of holding the page" in {
       val service = serviceWith(schemas = Some(Promise[Set[String]]().future)) // Never completes.
       val started = System.nanoTime()
-      await(service.getAggregateStatsWithCurrentCity()) mustBe None
+      await(service.getAggregateStatsIfReady()) mustBe None
       (System.nanoTime() - started).nanos must be >= ConfigService.AggregateStatsColdWait
     }
 
     "answer None, not fail, when nothing complete is cached and the compute fails" in {
       val service = serviceWith(schemas = Some(Future.failed(transient)))
-      await(service.getAggregateStatsWithCurrentCity()) mustBe None
+      await(service.getAggregateStatsIfReady()) mustBe None
     }
   }
 }

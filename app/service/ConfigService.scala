@@ -136,31 +136,10 @@ object CommonPageData {
 }
 
 /**
- * One deployment's headline totals, for the Leaderboard's city-scoped hero band (#4687).
- *
- * A slice of the per-city data [[AggregateStats]] already fans out for, so the two bands on the Leaderboard use
- * identical definitions and every hero number is a strict subset of its cross-city counterpart.
- *
- * `kmExploredNoOverlap` is the distance metric here rather than `kmExplored`: the latter sums every completed
- * `audit_task`, so a street audited by three people counts three times, which on a band that names the city can print
- * more miles than the city has streets. Only cities where both the stats and the contributor query succeeded get a
- * `CityImpact`, so a partial failure can't render a tile reading zero next to tiles reading six figures.
- *
- * @param contributors        Distinct non-excluded people (AI accounts left out) who added a non-tutorial label or
- *                            validated one in this city.
- * @param totalLabels         Non-tutorial, non-deleted labels from non-excluded users.
- * @param totalValidations    Validations from non-excluded users.
- * @param kmExploredNoOverlap Kilometers of distinct streets with a completed audit task.
+ * One cross-schema fan-out's output: the summed cross-city totals plus each city's own part of them, keyed by city
+ * id. A city's `totalUsers` is 0, since contributors are only counted across cities.
  */
-case class CityImpact(contributors: Int, totalLabels: Int, totalValidations: Int, kmExploredNoOverlap: Double)
-
-/**
- * One cross-schema fan-out's output: the summed cross-city totals plus each city's own slice, keyed by city id.
- *
- * Cached as a unit so the Leaderboard's city hero and its community band come from the same computation, which is
- * what guarantees every hero number is a strict subset of its cross-city counterpart (#4687).
- */
-private[service] case class AggregateStatsBundle(overall: AggregateStats, byCity: Map[String, CityImpact])
+private[service] case class AggregateStatsBundle(overall: AggregateStats, byCity: Map[String, AggregateStats])
 
 /**
  * One week's contribution volume for a city, for the Across Cities activity trends (#4329).
@@ -492,14 +471,14 @@ case class CrossCityActivityWindows(byCity: Map[String, CityActivityWindow], tot
  *
  * @param cityId                  The city id (e.g. "seattle-wa").
  * @param totalStreets            Open streets in the city, minus the tutorial street.
- * @param auditedStreets          Distinct counted streets with a current-imagery audit by a non-excluded user.
+ * @param auditedStreets          Current streets: mapped, with a good audit on today's imagery.
  * @param coverage                auditedStreets / totalStreets in [0, 1]; 0.0 when the city has no streets.
  * @param totalKm                 Total length of the counted streets, in km.
- * @param auditedKm               Distinct audited length (no double-counting overlapping audits), in km.
+ * @param auditedKm               Length of the current streets, in km.
  * @param walkedKm                Length of every completed audit on a counted street, repeats and outdated imagery
  *                                included, in km: effort rather than coverage.
- * @param mappedKm                Distinct audited length on any imagery, in km. `mappedKm - auditedKm` is the length
- *                                whose every audit predates newer imagery (the re-audit backlog, #4384).
+ * @param mappedKm                Length of the mapped streets, in km: the figure the public pages show.
+ *                                `mappedKm - auditedKm` is the re-audit backlog (#4384).
  * @param totalLabels             Non-tutorial, non-excluded labels (reconciles with the city's single-city total).
  * @param aiLabels                Subset of totalLabels authored by the AI role.
  * @param labelsWithSeverity      Subset of totalLabels that have a severity rating (a data-completeness signal).
@@ -710,7 +689,7 @@ object ConfigService {
   }
 
   /** Cache key of the cross-city totals. It names the value's shape, which the cache itself can't check. */
-  val AggregateStatsCacheKey: String = "getAggregateStats:v2-bundle"
+  val AggregateStatsCacheKey: String = "getAggregateStats:v3-bundle"
 
   /**
    * Cached cross-city totals older than this are refreshed in the background when served (#4600).
@@ -727,6 +706,9 @@ object ConfigService {
 
   /** How long a Leaderboard load waits for the totals when none are cached, before rendering without them (#5977). */
   val AggregateStatsColdWait: FiniteDuration = Duration(5, "seconds")
+
+  /** How long this city's headline totals are cached. Short, since they are cheap and volunteers watch them move. */
+  val CityHeadlineStatsFreshFor: FiniteDuration = Duration(30, "minutes")
 
   /**
    * How many cities a cross-city read queries at once.
@@ -1436,16 +1418,20 @@ trait ConfigService {
   def getAggregateStats(): Future[Option[AggregateStats]]
 
   /**
-   * The cross-city totals plus this deployment's own slice of them, for the Leaderboard's two bands (#4687).
+   * [[getAggregateStats]] for a page that renders without the totals rather than wait or fail (the Leaderboard).
    *
-   * Both come out of one cache read of the same fan-out, so the city numbers are a slice of exactly the computation
-   * the totals summarize — not of a neighbouring one a background refresh landed in between. Costs no queries beyond
-   * what [[getAggregateStats]] already runs, and carries the same staleness.
-   *
-   * @return The cross-city aggregate and this city's totals (None if this city isn't in them), or None when no
-   *         complete aggregate is available yet.
+   * @return The statistics across all cities, or None when no complete totals are available within
+   *         [[ConfigService.AggregateStatsColdWait]].
    */
-  def getAggregateStatsWithCurrentCity(): Future[Option[(AggregateStats, Option[CityImpact])]]
+  def getAggregateStatsIfReady(): Future[Option[AggregateStats]]
+
+  /**
+   * This city's headline totals. The landing page and the Leaderboard both read this one cached copy, so the two
+   * always show the same numbers (#6092).
+   *
+   * @return The totals, up to [[ConfigService.CityHeadlineStatsFreshFor]] old.
+   */
+  def getCityHeadlineStats: Future[CityHeadlineStats]
 
   /**
    * Returns daily label and validation counts aggregated across all configured cities.
@@ -2100,23 +2086,19 @@ class ConfigServiceImpl @Inject() (
   def getAggregateStats(): Future[Option[AggregateStats]] =
     aggregateStatsBundle(ConfigService.CrossCityColdWait).map(_.map(_.overall))
 
-  def getAggregateStatsWithCurrentCity(): Future[Option[(AggregateStats, Option[CityImpact])]] =
-    aggregateStatsBundle(ConfigService.AggregateStatsColdWait)
-      .map(_.map { bundle =>
-        // Looked up by schema: the staging deployment's own city id is never a key, but its schema's city is.
-        val ownSchema = getCitySchema(getCityId)
-        val ownSlice  = bundle.byCity.collectFirst {
-          case (cityId, impact) if getCitySchema(cityId) == ownSchema => impact
-        }
-        (bundle.overall, ownSlice)
-      })
-      .recover { case NonFatal(e) =>
-        logger.debug(s"No cross-city totals for the Leaderboard; leaving its bands out: ${e.getMessage}")
-        None
-      }
+  def getAggregateStatsIfReady(): Future[Option[AggregateStats]] =
+    aggregateStatsBundle(ConfigService.AggregateStatsColdWait).map(_.map(_.overall)).recover { case NonFatal(e) =>
+      logger.debug(s"No cross-city totals for the Leaderboard; leaving its band out: ${e.getMessage}")
+      None
+    }
+
+  def getCityHeadlineStats: Future[CityHeadlineStats] =
+    cacheApi.getOrElseUpdate[CityHeadlineStats]("getCityHeadlineStats", ConfigService.CityHeadlineStatsFreshFor) {
+      db.run(configTable.getCityHeadlineStats)
+    }
 
   /**
-   * The cached cross-city totals behind [[getAggregateStats]] and [[getAggregateStatsWithCurrentCity]].
+   * The cached cross-city totals behind [[getAggregateStats]] and [[getAggregateStatsIfReady]].
    *
    * Only a request that finds nothing cached waits; any other is served the cached totals at once (#4600).
    *
@@ -2146,10 +2128,7 @@ class ConfigServiceImpl @Inject() (
       // contributor-id sets rather than a sum of per-city counts, so a user active in multiple cities counts once.
       val totalUsers: Int = perCity.iterator.flatMap { case (_, (_, ids)) => ids }.toSet.size
 
-      // Each city's own slice of the totals, so the Leaderboard's hero band survives the roll-up (#4687).
-      val byCity: Map[String, CityImpact] = perCity.map { case (cityId, (stats, ids)) =>
-        cityId -> CityImpact(ids.distinct.size, stats.totalLabels, stats.totalValidations, stats.kmExploredNoOverlap)
-      }.toMap
+      val byCity: Map[String, AggregateStats] = perCity.map { case (cityId, (stats, _)) => cityId -> stats }.toMap
 
       val overall = aggregateCityData(
         perCity.map { case (_, (stats, _)) => stats },
@@ -2288,9 +2267,12 @@ class ConfigServiceImpl @Inject() (
     // Aggregate basic metrics.
     val totalKmExplored          = cityData.map(_.kmExplored).sum
     val totalKmExploredNoOverlap = cityData.map(_.kmExploredNoOverlap).sum
+    val totalKmMapped            = cityData.map(_.kmMapped).sum
     val totalLabelsCount         = cityData.map(_.totalLabels).sum
+    val aiLabelsCount            = cityData.map(_.aiLabels).sum
     val tutorialLabelsCount      = cityData.map(_.tutorialLabels).sum
     val totalValidationsCount    = cityData.map(_.totalValidations).sum
+    val aiValidationsCount       = cityData.map(_.aiValidations).sum
 
     // Aggregate label type statistics.
     val labelTypeStatsMap = mutable.Map[String, LabelTypeStats]()
@@ -2310,8 +2292,9 @@ class ConfigServiceImpl @Inject() (
     }
 
     AggregateStats(
-      kmExplored = totalKmExplored, kmExploredNoOverlap = totalKmExploredNoOverlap, totalLabels = totalLabelsCount,
-      tutorialLabels = tutorialLabelsCount, totalValidations = totalValidationsCount, totalUsers = totalUsers,
+      kmExplored = totalKmExplored, kmExploredNoOverlap = totalKmExploredNoOverlap, kmMapped = totalKmMapped,
+      totalLabels = totalLabelsCount, aiLabels = aiLabelsCount, tutorialLabels = tutorialLabelsCount,
+      totalValidations = totalValidationsCount, aiValidations = aiValidationsCount, totalUsers = totalUsers,
       numCities = numCities, numCountries = numCountries, numLanguages = numLanguages,
       byLabelType = labelTypeStatsMap.toMap
     )

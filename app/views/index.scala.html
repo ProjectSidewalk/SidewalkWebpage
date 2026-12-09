@@ -5,7 +5,8 @@
 @import views.ViewHelpers.jsonForScript
 @import service.CommonPageData
 @(title: String, commonData: CommonPageData, user: Option[SidewalkUserWithRole], openStatus: String,
-  mapathonLink: Option[String], streetDistance: Double, auditedDistance: Double, labelCount: Int, valCount: Int,
+  mapathonLink: Option[String], streetDistance: Double, auditedDistance: Double,
+  cityStats: models.utils.CityHeadlineStats,
   partners: Seq[models.partner.PartnerMetadata], officialContact: Option[models.utils.OfficialContact]
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 
@@ -196,16 +197,16 @@
           <span data-count-to="@streetCompletionRate" data-count-decimals="1">@("%.1f".formatLocal(locale, streetCompletionRate))</span>%
         </span>
         <span class="ps-skyline-stats-holder-stat-number" data-count-to="@auditedDistance" data-count-decimals="1">@("%,.1f".formatLocal(locale, auditedDistance))</span>
-        <span class="ps-skyline-stats-holder-stat-number" data-count-to="@labelCount">@("%,d".formatLocal(locale, labelCount))</span>
-        <span class="ps-skyline-stats-holder-stat-number" data-count-to="@valCount">@("%,d".formatLocal(locale, valCount))</span>
+        <span class="ps-skyline-stats-holder-stat-number" data-count-to="@cityStats.peopleLabels">@("%,d".formatLocal(locale, cityStats.peopleLabels))</span>
+        <span class="ps-skyline-stats-holder-stat-number" data-count-to="@cityStats.peopleValidations">@("%,d".formatLocal(locale, cityStats.peopleValidations))</span>
         @if(openStatus == "partially") {
           <span class="ps-skyline-stats-holder-stat-label">@Messages("landing.stats.percent.partial")</span>
         } else {
           <span class="ps-skyline-stats-holder-stat-label">@Messages("landing.stats.percent.full", currentCity.cityNameShort)</span>
         }
         <span class="ps-skyline-stats-holder-stat-label">@Messages("landing.stats.distance", distanceUnitWords.name)</span>
-        <span class="ps-skyline-stats-holder-stat-label">@Messages("landing.stats.labels")</span>
-        <span class="ps-skyline-stats-holder-stat-label">@Messages("landing.stats.validations")</span>
+        <span class="ps-skyline-stats-holder-stat-label">@common.statCaption(Messages("landing.stats.labels"), cityStats.aiLabels)</span>
+        <span class="ps-skyline-stats-holder-stat-label">@common.statCaption(Messages("landing.stats.validations"), cityStats.aiValidations)</span>
       </div>
       <div class="ps-skyline-overlay section-title-and-subtitle">
         <h2 class="section-title" id="skyline-title">@Messages("landing.stats.title")</h2>

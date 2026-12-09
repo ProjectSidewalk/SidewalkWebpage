@@ -140,15 +140,16 @@ const SHELL = `
   <span class="spotlight-legend__swatch" data-label-type="Mystery"></span>
   <div id="spotlight-stats" hidden>
     <span data-stat="labels">—</span><span data-stat="validations">—</span><span data-stat="miles">—</span>
+    <span id="labels-caption">labels<span data-ai-stat="labels" hidden>, +<span data-ai-count>0</span> by AI</span></span>
   </div>
   <a id="spotlight-explore-cta" role="link">Explore</a>
   <a id="spotlight-validate-cta" role="link">Validate</a>`;
 
 /** Overall stats in the /v3/api/overallStats shape, trimmed to the fields the band reads. */
 const STATS = {
-  labels: { count: 12345 },
-  validations: { combined: { total_validations: 6789 } },
-  km_explored_no_overlap: 100,
+  labels: { count: 12845, count_from_ai: 500 },
+  validations: { combined: { total_validations: 9999 }, human: { total_validations: 6789 } },
+  km_mapped: 100,
 };
 
 let logged;
@@ -296,10 +297,16 @@ describe('the city stats band', () => {
     expect(stat('miles')).toBe('62');
   });
 
+  test('shows people\'s work as the numbers, with AI\'s share added to the caption (#6092)', async () => {
+    await buildPage();
+    expect(document.querySelector('[data-ai-stat="labels"]').hidden).toBe(false);
+    expect(document.getElementById('labels-caption').textContent).toBe('labels, +500 by AI');
+  });
+
   test('a stat the server leaves out keeps its placeholder, and a stat with no slot is skipped', async () => {
     document.querySelector('[data-stat="validations"]').remove();
     routeFetch({
-      '/v3/api/overallStats': { labels: { count: 5 }, km_explored_no_overlap: null },
+      '/v3/api/overallStats': { labels: { count: 5 }, km_mapped: null },
       '/v3/api/rawLabels': {},
     });
     await buildPage();

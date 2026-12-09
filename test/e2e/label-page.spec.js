@@ -14,9 +14,9 @@ const {test, expect, stubMapbox, serveAnyPano, firstGalleryLabelId, withoutMissi
 
 // Larger than any deployment's counts, so the stats band is measured at its widest rather than at the seed's.
 const WORST_CASE_STATS = {
-  labels: {count: 9_876_543},
-  validations: {combined: {total_validations: 98_765_432}},
-  km_explored_no_overlap: 98_765,
+  labels: {count: 10_864_197, count_from_ai: 987_654},
+  validations: {human: {total_validations: 98_765_432}, ai: {total_validations: 9_876_543}},
+  km_mapped: 98_765,
 };
 
 // The longest label-type name in English, written into the card's title so its wrap is measured at a known length.

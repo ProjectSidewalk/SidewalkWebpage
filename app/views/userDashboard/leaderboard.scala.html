@@ -1,20 +1,23 @@
 @import controllers.helper.ControllerUtils.distanceUnitWords
 @import play.twirl.api.HtmlFormat
-@import service.{CityImpact, CommonPageData, GlobalLeaderboardEntry, TeamBoard}
+@import service.{CommonPageData, GlobalLeaderboardEntry, TeamBoard}
 @import models.api.AggregateStats
 @import models.user.{LeaderboardStat, SidewalkUserWithRole, UserStanding}
+@import models.utils.CityHeadlineStats
 @import play.api.Configuration
 @(commonData: CommonPageData, user: Option[SidewalkUserWithRole], isSignedIn: Boolean, isMetric: Boolean, cityName: String,
-    aggregate: Option[AggregateStats], impact: Option[CityImpact], overall: Seq[LeaderboardStat],
+    aggregate: Option[AggregateStats], cityContributors: Int, cityStats: CityHeadlineStats,
+    overall: Seq[LeaderboardStat],
     weekly: Seq[LeaderboardStat], teams: Seq[LeaderboardStat], myTeam: Option[TeamBoard],
     standing: Option[UserStanding],
     global: Option[Seq[GlobalLeaderboardEntry]]
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 
 @*
-* Leaderboard: this city's sections first, then the ones spanning every city. The top band and the closing community
-* band read the same cached numbers, so the city's figures never exceed the all-cities ones (#4687).
-* Public: the "you" pieces render only when signed in. `aggregate`, `impact` and `global` are None when their data is
+* Leaderboard: this city's sections first, then the ones spanning every city. The top band shows the landing page's
+* own numbers for this city, read from the same cache so the two pages match (#6092); the closing community band
+* counts the same things across every city.
+* Public: the "you" pieces render only when signed in. `aggregate` and `global` are None when their data is
 * unavailable, which drops those sections rather than showing partial numbers (#5977); `myTeam` is None when signed
 * out or not on a team (#5762).
 *@
@@ -199,43 +202,34 @@
     *
     * Marked up as a description list so a screen reader announces the label with its number rather than two loose
     * spans; the value is painted above its label by the CSS, which is why the dt comes first in the markup.
-    *
-    * The streets tile carries a tooltip because the closing band prints the same words over a different measure:
-    * this one counts a re-audited street once, that one counts every completed audit of it.
     *@
-    @impact.map { cityImpact =>
-      <h2 class="ud-impact-caption">@Messages("leaderboard.hero.caption", cityName)</h2>
-      <dl class="ud-impact-band">
-        <div class="ud-impact-stat">
-          <dt class="ud-impact-label">@Messages("leaderboard.community.contributors")</dt>
-          <dd class="ud-impact-value">@bigCount(cityImpact.contributors)</dd>
-        </div>
-        <div class="ud-impact-stat">
-          <dt class="ud-impact-label">@Messages("leaderboard.community.labels")</dt>
-          <dd class="ud-impact-value">@bigCount(cityImpact.totalLabels)</dd>
-        </div>
-        <div class="ud-impact-stat">
-          <dt class="ud-impact-label">@Messages("validations")</dt>
-          <dd class="ud-impact-value">@bigCount(cityImpact.totalValidations)</dd>
-        </div>
-        <div class="ud-impact-stat">
-          <dt class="ud-impact-label">
-            <span class="ud-th-tip" tabindex="0" role="note"
-                aria-label="@Messages("leaderboard.community.streets") @Messages("leaderboard.hero.streets.detail")"
-                data-tooltip="@Messages("leaderboard.hero.streets.detail")">@Messages("leaderboard.community.streets")<span class="ud-th-info" aria-hidden="true">&#9432;</span></span>
-          </dt>
-          <dd class="ud-impact-value">@fmtBigDist(cityImpact.kmExploredNoOverlap)</dd>
-        </div>
-      </dl>
-    }
+    <h2 class="ud-impact-caption">@Messages("leaderboard.hero.caption", cityName)</h2>
+    <dl class="ud-impact-band">
+      <div class="ud-impact-stat">
+        <dt class="ud-impact-label">@Messages("leaderboard.community.contributors")</dt>
+        <dd class="ud-impact-value">@bigCount(cityContributors)</dd>
+      </div>
+      <div class="ud-impact-stat">
+        <dt class="ud-impact-label">@common.statCaption(Messages("leaderboard.community.labels"), cityStats.aiLabels)</dt>
+        <dd class="ud-impact-value">@bigCount(cityStats.peopleLabels)</dd>
+      </div>
+      <div class="ud-impact-stat">
+        <dt class="ud-impact-label">@common.statCaption(Messages("validations"), cityStats.aiValidations)</dt>
+        <dd class="ud-impact-value">@bigCount(cityStats.peopleValidations)</dd>
+      </div>
+      <div class="ud-impact-stat">
+        <dt class="ud-impact-label">@Messages("leaderboard.community.streets")</dt>
+        <dd class="ud-impact-value">@fmtBigDist(cityStats.kmMapped)</dd>
+      </div>
+    </dl>
 
     @*
-    * One line of the cross-city story up top; the full band at #global carries contributors and distance too. Outside
-    * the block above because it reads `aggregate`, which is still good when this city's own slice is missing.
+    * One line of the cross-city story up top; the full band at #global carries contributors, distance and AI's
+    * share too.
     *@
     @aggregate.map { allCities =>
       <p class="ud-impact-bridge">@Html(Messages("leaderboard.hero.bridge", allCities.numCities,
-        bigCountMarkup(allCities.totalLabels), bigCountMarkup(allCities.totalValidations)))
+        bigCountMarkup(allCities.peopleLabels), bigCountMarkup(allCities.peopleValidations)))
         <a href="#global">@Messages("leaderboard.hero.bridge.link")</a></p>
     }
 
@@ -432,15 +426,15 @@
         </div>
         <div class="ud-community-stat">
           <img class="ud-community-icon" src="@assets.path("images/icons/noun_pin_location_2342268_cropped.png")" alt="">
-          <span class="ud-community-value">@communityCount(allCities.totalLabels)</span><span class="ud-community-label">@Messages("leaderboard.community.labels")</span>
+          <span class="ud-community-value">@communityCount(allCities.peopleLabels)</span><span class="ud-community-label">@common.statCaption(Messages("leaderboard.community.labels"), allCities.aiLabels)</span>
         </div>
         <div class="ud-community-stat">
           <img class="ud-community-icon" src="@assets.path("images/icons/noun_validation_1876484_cropped.png")" alt="">
-          <span class="ud-community-value">@communityCount(allCities.totalValidations)</span><span class="ud-community-label">@Messages("validations")</span>
+          <span class="ud-community-value">@communityCount(allCities.peopleValidations)</span><span class="ud-community-label">@common.statCaption(Messages("validations"), allCities.aiValidations)</span>
         </div>
         <div class="ud-community-stat">
           <img class="ud-community-icon" src="@assets.path("images/icons/noun_distance_2587675_cropped.png")" alt="">
-          <span class="ud-community-value">@communityDist(allCities.kmExplored)</span><span class="ud-community-label">@Messages("leaderboard.community.streets")</span>
+          <span class="ud-community-value">@communityDist(allCities.kmMapped)</span><span class="ud-community-label">@Messages("leaderboard.community.streets")</span>
         </div>
         <div class="ud-community-stat">
           @* Placeholder globe until a matching line-art cities icon is added (Jon to source). *@

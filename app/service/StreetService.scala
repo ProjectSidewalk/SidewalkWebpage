@@ -14,13 +14,11 @@ import models.street.{
 import models.utils.MyPostgresProfile
 import models.utils.MyPostgresProfile.api.*
 import play.api.Logger
-import play.api.cache.AsyncCacheApi
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import play.api.libs.json.{JsObject, Json}
 
 import java.time.{LocalDate, OffsetDateTime}
 import javax.inject.*
-import scala.concurrent.duration.DurationInt
 import scala.concurrent.{ExecutionContext, Future}
 
 /**
@@ -59,7 +57,6 @@ trait StreetService {
   def getStreetCountDBIO: DBIO[Int]
   def getTotalStreetDistanceDBIO: DBIO[Double]
   def getTotalStreetDistance(metric: Boolean): Future[Double]
-  def getAuditedStreetDistance(metric: Boolean): Future[Double]
   def recalculateStreetPriority: Future[StreetPriorityRecalc]
 
   /** Counts the served streets with no gradient row or a row from an older geometry (#5223); see `stalenessCounts`. */
@@ -77,7 +74,6 @@ trait StreetService {
 @Singleton
 class StreetServiceImpl @Inject() (
     protected val dbConfigProvider: DatabaseConfigProvider,
-    cacheApi: AsyncCacheApi,
     configService: ConfigService,
     streetEdgeTable: StreetEdgeTable,
     streetEdgePriorityTable: StreetEdgePriorityTable,
@@ -107,21 +103,6 @@ class StreetServiceImpl @Inject() (
         dist * 0.001d // Meters to kilometers.
       } else {
         dist * 0.000621371d // Meters to miles.
-      }
-    }
-  }
-
-  def getAuditedStreetDistance(metric: Boolean): Future[Double] = {
-    val auditedDist: Future[Double] =
-      cacheApi.getOrElseUpdate[Double]("auditedStreetDistanceUsingPriority", 30.minutes) {
-        db.run(streetEdgePriorityTable.auditedStreetDistanceUsingPriority)
-      }
-
-    auditedDist.map { dist =>
-      if (metric) {
-        dist * 0.001f // Meters to kilometers.
-      } else {
-        dist * 0.000621371f // Meters to miles.
       }
     }
   }

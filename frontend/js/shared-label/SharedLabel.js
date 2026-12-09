@@ -15,6 +15,7 @@ import mapboxgl from '../common/mapboxgl.js';
 import { LabelDetail } from '../common/label-detail/LabelDetail.js';
 import { GoldExamplePin } from './GoldExamplePin.js';
 import { viewerClassFor } from '../common/pano-viewer/viewerClassFor.js';
+import { peopleCount, showAiCaptions } from '../common/statCaption.js';
 import { util } from '../common/utilities.js';
 import { addLabelsToMap } from '../ps-map/addLabelsToMap.js';
 import { createPSMap } from '../ps-map/createPSMap.js';
@@ -108,12 +109,15 @@ export class SharedLabelPage {
       if (!res.ok) return;
       const s = await res.json();
       const KM_TO_MI = 0.621371;
-      const km = s.km_explored_no_overlap;
+      const km = s.km_mapped;
+      // People's work is the big number; AI's share goes in the caption (statCaption.js).
+      const aiLabels = s.labels?.count_from_ai ?? 0;
       const values = {
-        labels: s.labels?.count,
-        validations: s.validations?.combined?.total_validations,
+        labels: s.labels ? peopleCount(s.labels.count, aiLabels) : null,
+        validations: s.validations?.human?.total_validations,
         miles: km === null || km === undefined ? null : Math.round(km * KM_TO_MI),
       };
+      showAiCaptions(band, { labels: aiLabels, validations: s.validations?.ai?.total_validations });
       let any = false;
       for (const [key, val] of Object.entries(values)) {
         const el = band.querySelector(`[data-stat="${key}"]`);

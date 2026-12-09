@@ -14,7 +14,7 @@ import models.label.{
 }
 import models.mission.MissionTable
 import models.region.Region
-import models.street.StreetEdgeTable
+import models.street.StreetEdgePriorityTable
 import models.user.*
 import models.utils.{
   ApiDailySourceCount,
@@ -28,7 +28,7 @@ import models.utils.{
   NamedEnumCompanion,
   WebpageActivityTable
 }
-import models.validation.{LabelValidationTable, ValidationCount, ValidationOption, ValidationTaskCommentTable}
+import models.validation.{LabelValidationTable, ValidationOption, ValidationTaskCommentTable}
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import slick.dbio.DBIO
 
@@ -269,12 +269,14 @@ case class HumanVsAiStats(
  * denominator the card needs (e.g. audited *and* total distance, AI *and* human counts) so percentages can show their N.
  *
  * @param totalDistanceM     Total street distance (meters).
- * @param auditedDistanceM   Distance ever quality-audited (meters), regardless of imagery age; the card's coverage %
+ * @param auditedStreets     Mapped streets: those with a good audit, the same figure the public pages show (#6092).
+ * @param auditedDistanceM   Distance of the mapped streets (meters), regardless of imagery age; the card's coverage %
  *                           is this over the total, and it never dips when newer imagery lands (#4384).
- * @param reauditStreets     Streets audited before whose audits all predate newer imagery (need re-audit, #4384).
+ * @param reauditStreets     Mapped streets whose good audits all predate newer imagery (need re-audit, #4384).
  *                           A subset of the audited count, surfaced as an annotation rather than subtracted from it.
  * @param reauditDistanceM   Distance of those needs-re-audit streets (meters).
- * @param totalLabels        All labels placed (includes tutorial labels, matching the by-type admin count).
+ * @param totalLabels        Labels that count (no tutorial ones), matching the by-type admin count.
+ * @param totalValidations   Validations as the public pages count them (#6092), AI's included.
  * @param labelsPastWeek     Labels placed in the last 7 days — the Activity pulse.
  * @param contributors       People with a non-tutorial label or a vote.
  * @param aiLabels           Labels placed by the AI labeler (human + ai sum to the labeler total).
@@ -377,7 +379,7 @@ class AdminServiceImpl @Inject() (
     auditTaskCommentTable: AuditTaskCommentTable,
     validationTaskCommentTable: ValidationTaskCommentTable,
     streetService: StreetService,
-    streetEdgeTable: StreetEdgeTable,
+    streetEdgePriorityTable: StreetEdgePriorityTable,
     labelTable: LabelTable,
     labelValidationTable: LabelValidationTable,
     labelAiAssessmentTable: LabelAiAssessmentTable,
@@ -778,17 +780,17 @@ class AdminServiceImpl @Inject() (
     val recentFut = getRecentActivity(1)
     val coreFut   = db.run(for {
       totalStreets <- streetService.getStreetCountDBIO
-      // Primary coverage is ever-audited (#4384): it stays monotonic when newer imagery lands. The up-to-date totals
-      // are fetched too so the page can annotate how much of it needs re-auditing (ever − up-to-date).
-      auditedStreets  <- streetEdgeTable.countDistinctAuditedStreets()
-      upToDateStreets <- streetEdgeTable.countDistinctAuditedStreets(upToDateOnly = true)
+      // Primary coverage is mapped streets (#4384): it stays monotonic when newer imagery lands. The current totals
+      // are fetched too so the page can annotate how much of it needs re-auditing (mapped − current).
+      auditedStreets  <- streetEdgePriorityTable.countMappedStreets
+      upToDateStreets <- streetEdgePriorityTable.countCurrentStreets
       totalDist       <- streetService.getTotalStreetDistanceDBIO
-      auditedDist     <- streetEdgeTable.auditedStreetDistance()
-      upToDateDist    <- streetEdgeTable.auditedStreetDistance(upToDateOnly = true)
+      auditedDist     <- streetEdgePriorityTable.mappedStreetDistance
+      upToDateDist    <- streetEdgePriorityTable.currentStreetDistance
       labelsAll       <- labelTable.countLabelsByType()
       labelsWeek      <- labelTable.countLabelsByType(TimeInterval.Week)
-      valsAll         <- labelValidationTable.countValidationsByResultAndLabelType()
-      valsWeek        <- labelValidationTable.countValidationsByResultAndLabelType(TimeInterval.Week)
+      valsAll         <- labelValidationTable.countVotesCast()
+      valsWeek        <- labelValidationTable.countVotesCast(TimeInterval.Week)
       contributors    <- userStatTable.countAllUsersContributed()
       auditsWeek      <- auditTaskTable.countCompletedAudits(TimeInterval.Week)
       apiExternal     <- webpageActivityTable.getApiEndpointCounts(externalOnly = true, OverviewApiWindowDays)
@@ -796,13 +798,8 @@ class AdminServiceImpl @Inject() (
       awaitingVal     <- labelTable.countLabelsAwaitingValidation
       lowQualityUsrs  <- userStatTable.countLowQualityUsers
     } yield {
-      // The by-type counts carry an "All" subtotal row; the validation counts carry a grand-total row keyed by the
-      // "All"/None/"Both" subgroup. Pull those rather than re-summing so the totals match the detailed pages exactly.
-      def labelTotal(counts: Seq[LabelCount]): Int    = counts.find(_.labelType == "All").map(_.count).getOrElse(0)
-      def valTotal(counts: Seq[ValidationCount]): Int = counts
-        .find(c => c.labelType == "All" && c.validationResult.isEmpty && c.validatorType == "Both")
-        .map(_.count)
-        .getOrElse(0)
+      // The by-type counts' own "All" row, not a re-sum, so the total matches the detailed pages exactly.
+      def labelTotal(counts: Seq[LabelCount]): Int = counts.find(_.labelType == "All").map(_.count).getOrElse(0)
       OverviewCore(
         totalStreets,
         auditedStreets,
@@ -811,9 +808,9 @@ class AdminServiceImpl @Inject() (
         auditedDist,
         auditedDist - upToDateDist,
         labelTotal(labelsAll),
-        valTotal(valsAll),
+        valsAll,
         labelTotal(labelsWeek),
-        valTotal(valsWeek),
+        valsWeek,
         auditsWeek,
         contributors,
         apiExternal.map(_.count).sum,

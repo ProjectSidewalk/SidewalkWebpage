@@ -9,6 +9,7 @@
  */
 
 import i18next from 'i18next';
+import { peopleCount } from '../../common/statCaption.js';
 
 /** @typedef {import('../data/Tracker.js').Tracker} Tracker */
 
@@ -93,7 +94,11 @@ export class TutorialIntro {
     fetch('/v3/api/aggregateStats', { headers: { Accept: 'application/json' } })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))))
       .then((data) => {
-        this.#impactStats = { totalLabels: data.total_labels, numCities: data.num_cities };
+        // The line says "added by volunteers", so AI's labels are left out.
+        this.#impactStats = {
+          totalLabels: peopleCount(data.total_labels, data.ai_labels),
+          numCities: data.num_cities,
+        };
         this.#renderImpactDescription();
       })
       .catch(() => {

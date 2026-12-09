@@ -279,6 +279,7 @@ landing.stats.percent.full = van {0} in kaart gebracht
 landing.stats.distance = {0} afgelegd
 landing.stats.labels = labels
 landing.stats.validations = validaties
+stats.caption.ai = <span class="ps-stat-ai__sep">, </span>+{0}&nbsp;door&nbsp;AI
 landing.ml.title = Wat we doen met je labels
 landing.ml.content = Je labels worden gebruikt om stedelijke planning te verbeteren, toegankelijkheidsbewuste kaart-tools te bouwen, en machine learning algorithmes te trainen om automatisch toegankelijkheidsproblemen te vinden.
 landing.ml.gif.machine.labels = machine-etiketten
@@ -871,7 +872,6 @@ leaderboard.cta.signup = Account aanmaken
 leaderboard.hero.caption = {0} tot nu toe
 leaderboard.hero.bridge = In alle {0} Project Sidewalk-steden samen heeft de gemeenschap {1} labels en {2} validaties bijgedragen.
 leaderboard.hero.bridge.link = Bekijk de impact van de gemeenschap
-leaderboard.hero.streets.detail = Elke straat telt één keer mee, hoeveel mensen die ook hebben verkend. Het cijfer voor alle steden hieronder telt elke verkenning apart.
 leaderboard.podium.title = Bovenaan het bord
 leaderboard.podium.intro = De koplopers aller tijden van {0}. 🏆
 leaderboard.podium.labels = {0} labels

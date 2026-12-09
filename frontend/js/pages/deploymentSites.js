@@ -2,6 +2,7 @@
 import i18next from 'i18next';
 import { AccessScoreSpotlight } from '../AccessScoreSpotlight.js';
 import { createPSMap } from '../ps-map/createPSMap.js';
+import { peopleCount, showAiCaptions } from '../common/statCaption.js';
 import { util } from '../common/utilities.js';
 import '../../css/components/deployment-map.css';
 
@@ -45,9 +46,11 @@ window.appManager.ready(() => {
 function displayAggregateStats(stats) {
   const formatNumber = (num) => i18next.t('common:format-number', { val: num });
   document.getElementById('stat-cities').textContent = stats.num_cities || 0;
-  document.getElementById('stat-distance').textContent = util.longDistanceToString(stats.km_explored || 0);
-  document.getElementById('stat-labels').textContent = formatNumber(stats.total_labels || 0);
-  document.getElementById('stat-validations').textContent = formatNumber(stats.total_validations || 0);
+  document.getElementById('stat-distance').textContent = util.longDistanceToString(stats.km_mapped || 0);
+  document.getElementById('stat-labels').textContent = formatNumber(peopleCount(stats.total_labels, stats.ai_labels));
+  document.getElementById('stat-validations').textContent
+    = formatNumber(peopleCount(stats.total_validations, stats.ai_validations));
+  showAiCaptions(document, { labels: stats.ai_labels, validations: stats.ai_validations });
   // Social-proof lead on the map CTA: "Join <n> other communities." Uses the same backend count as the cities stat;
   // hidden entirely if the count is unavailable so we never show "Join 0 other communities."
   const numCities = stats.num_cities || 0;

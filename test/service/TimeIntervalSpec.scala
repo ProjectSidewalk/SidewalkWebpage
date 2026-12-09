@@ -45,8 +45,7 @@ class TimeIntervalSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
 
     "never count more in a narrower window" in {
       val labels = narrowestFirst.map(i => run(labelTable.countLabelsByType(i)).map(_.count).sum)
-      val votes  =
-        narrowestFirst.map(i => run(labelValidationTable.countValidationsByResultAndLabelType(i)).map(_.count).sum)
+      val votes  = narrowestFirst.map(i => run(labelValidationTable.countVotesCast(i)))
       val audits = narrowestFirst.map(i => run(auditTaskTable.countCompletedAudits(i)))
       val hours  = narrowestFirst.map(i => run(auditTaskInteractionTable.calculateTimeValidating(i)).time.getOrElse(0d))
       Seq(labels, votes, audits).foreach(counts => counts mustBe counts.sorted)
