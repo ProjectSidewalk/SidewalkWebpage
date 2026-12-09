@@ -488,8 +488,9 @@ export class ForwardCrumbs {
   /**
    * Collapses the hits of adjacent sample points that resolved to the same pano (a 25 m search radius over a 10 m
    * grid returns each pano several times), keeping the first.
-   * @param {PanoHit[]} hits
-   * @returns {PanoHit[]}
+   * @template {PanoHit} T
+   * @param {T[]} hits
+   * @returns {T[]}
    */
   static dedupByPanoId(hits) {
     const seen = new Set();
@@ -593,10 +594,7 @@ export class ForwardCrumbs {
       this.#providerFailed = false;
     }
 
-    const furthestKm = turf.nearestPointOnLine(street, task.getFurthestPointReached()).properties.location;
-    const here = this.#panoManager.getPosition();
-    const hereKm = turf.nearestPointOnLine(street, turf.point([here.lng, here.lat])).properties.location;
-    const originKm = Math.min(furthestKm, hereKm);
+    const originKm = Math.min(task.getAuditedDistance(), task.getDistanceFromStart(this.#panoManager.getPosition()));
     const offsets = ForwardCrumbs.sampleOffsetsKm(
       turf.length(street), StreetSweep.DIST_INCREMENT, ForwardCrumbs.MAX_SAMPLES,
       ForwardCrumbs.maxSampleStepKm(PanoViewer.SEARCH_RADIUS_M),
@@ -620,16 +618,21 @@ export class ForwardCrumbs {
           return null;
         })));
       }
-      pending.push(this.#memo.get(i));
+      pending.push(this.#memo.get(i).then((hit) => ({ hit, offsetKm })));
     });
 
-    const hits = await Promise.all(pending);
+    const found = (await Promise.all(pending)).filter(({ hit }) => hit);
     // Each stop sits where the walk would stand on it (#6055), so a pano the walk can reach is drawn on the street.
-    const measured = ForwardCrumbs.dedupByPanoId(hits.filter(Boolean))
-      .map((hit) => ForwardCrumbs.measureAgainstStreet(street, task.walkPosition(hit)));
-    return ForwardCrumbs.aheadOnStreet(measured, {
-      fromKm: originKm, minAheadM: ForwardCrumbs.MIN_AHEAD_M, maxOffsetM: ForwardCrumbs.MAX_OFFSET_M,
+    // It is read from the point that found it, as the walk's search reads it (Task.placeNear, #6112).
+    const measured = found.flatMap(({ hit, offsetKm }) => {
+      const stop = ForwardCrumbs.measureAgainstStreet(street, task.walkPosition(hit));
+      const alongM = task.placeNear(stop, offsetKm * 1000);
+      return alongM === null ? [] : [{ ...stop, alongKm: alongM / 1000 }];
     });
+    // Sorted before duplicates go: a pano by a closed street's gap is found from both ends, and the one ahead is kept.
+    return ForwardCrumbs.dedupByPanoId(ForwardCrumbs.aheadOnStreet(measured, {
+      fromKm: originKm, minAheadM: ForwardCrumbs.MIN_AHEAD_M, maxOffsetM: ForwardCrumbs.MAX_OFFSET_M,
+    }));
   }
 
   /**

@@ -4,6 +4,9 @@
  * there only lead back and forth between its last panos. With another drive's panos in between, the walk has to step
  * through them instead of taking the link.
  *
+ * Also walks a street that ends at its start or beside it (#6112): a pano by that gap is beside both ends, and the
+ * walk has to go all the way round before the street ends.
+ *
  * Everything that decides a step is real: KeyboardManager's spacebar, NavigationService's moves, StreetProgress after
  * each landing, StreetSweep's search and Task's coverage. The imagery is a scripted viewer: panos along the street's
  * line, each linked to its neighbors.
@@ -71,9 +74,62 @@ function panoLine(prefix, eastsM, northM = 0) {
   return panos;
 }
 
-describe('Walking a street by spacebar where a link leads 130 m down it (#6096)', () => {
+// A 200 m loop round a block, starting and ending at its south-west corner.
+const LOOP_CORNERS = [[0, 0], [60, 0], [60, 40], [0, 40], [0, 0]].map(([eastM, northM]) => place(eastM, northM));
+
+// A 135 m street that curls back to end 15 m north of its start: 60 m east, 15 m north, and 60 m back west.
+const CURL_CORNERS = [[0, 0], [60, 0], [60, 15], [0, 15]].map(([eastM, northM]) => place(eastM, northM));
+
+/**
+ * A street through the given corners, as /tasks serves one.
+ * @param {number} streetEdgeId - Its id.
+ * @param {number[][]} corners - Its [lng, lat] vertices.
+ * @returns {object} The street's GeoJSON feature.
+ */
+function cornersFeature(streetEdgeId, corners) {
+  const [lng, lat] = corners[0];
+  return {
+    type: 'Feature',
+    geometry: { type: 'LineString', coordinates: corners.map((corner) => [...corner]) },
+    properties: {
+      street_edge_id: streetEdgeId,
+      task_start: '2026-12-08T18:00:00Z',
+      current_lng: lng,
+      current_lat: lat,
+    },
+  };
+}
+
+/**
+ * Panos on a loop's line, named `loop-<meters round it>`.
+ * @param {number[]} alongsM - Where they stand, in meters round the loop from its start.
+ * @param {boolean} linked - Whether each links to those within 15 m of it round the loop, as Street View's do.
+ * @param {number[][]} [corners=LOOP_CORNERS] - The loop's [lng, lat] vertices.
+ * @returns {object[]} The panos, in that order.
+ */
+function panoLoop(alongsM, linked, corners = LOOP_CORNERS) {
+  const line = turf.lineString(corners);
+  const lengthM = turf.length(line, { units: 'meters' });
+  const panos = alongsM.map((alongM) => {
+    const [lng, lat] = turf.along(line, alongM, { units: 'meters' }).geometry.coordinates;
+    return { panoId: `loop-${alongM}`, alongM, lat, lng, links: [] };
+  });
+  if (!linked) return panos;
+  panos.forEach((pano) => {
+    const apartM = (other) => Math.abs(other.alongM - pano.alongM);
+    pano.links = panos
+      .filter((other) => other !== pano && Math.min(apartM(other), lengthM - apartM(other)) <= 15)
+      .map((other) => ({
+        panoId: other.panoId,
+        heading: (turf.bearing([pano.lng, pano.lat], [other.lng, other.lat]) + 360) % 360,
+      }));
+  });
+  return panos;
+}
+
+describe('Walking a street by spacebar', () => {
   let Task;
-  let holedStreet;
+  let walkedStreet;
   let nextStreet;
   let currentTask;
   let standing;
@@ -106,9 +162,10 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
 
   /**
    * Builds the page's walking parts around a street with the given panos, and stands the labeler on its first one.
-   * @param {object[]} streetPanos - panoLine() panos, the first being where the walk starts.
+   * @param {object[]} streetPanos - The street's panos, the first being where the walk starts.
+   * @param {object} [street] - The street's GeoJSON feature; a straight one, STREET_M long, when left out.
    */
-  const setUp = async (streetPanos) => {
+  const setUp = async (streetPanos, street = streetFeature(1, 0, STREET_M)) => {
     vi.useFakeTimers();
     window.sessionStorage.clear();
     reportNoImagery = vi.fn(() => Promise.resolve());
@@ -168,11 +225,12 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
       },
     });
 
-    holedStreet = new Task(streetFeature(1, 0, STREET_M), COVERAGE, false);
+    walkedStreet = new Task(street, COVERAGE, false);
     nextStreet = new Task(streetFeature(2, 0, 100, 500), COVERAGE, false);
-    currentTask = holedStreet;
+    currentTask = walkedStreet;
     // As Main starts a street: the pano the labeler is dropped on counts.
-    holedStreet.recordVisit(viewer.getPosition());
+    walkedStreet.updateTheFurthestPointReached(viewer.getPosition());
+    walkedStreet.recordVisit(viewer.getPosition());
     let armedJump = null;
     const streetChangeListeners = [];
     taskContainer = {
@@ -183,7 +241,7 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
         streetChangeListeners.forEach((listener) => listener(task));
       },
       onCurrentTaskChanged: (listener) => streetChangeListeners.push(listener),
-      nextTask: (task) => (task === holedStreet ? nextStreet : null),
+      nextTask: (task) => (task === walkedStreet ? nextStreet : null),
       endTask: vi.fn(),
       updateCurrentTask: () => currentTask.updateTheFurthestPointReached(panoManager.getPosition()),
       getNextTaskAfterJump: () => armedJump,
@@ -226,20 +284,20 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
   });
 
   /**
-   * Presses the spacebar until the walk leaves the holed street.
+   * Presses the spacebar until the walk leaves the street.
    * @param {number} limit - The most presses to try, so a walk that paces ends the test.
    * @returns {Promise<number>} How many presses it took.
    */
   const walkUntilOffTheStreet = async (limit) => {
     let presses = 0;
-    while (currentTask === holedStreet && presses < limit) {
+    while (currentTask === walkedStreet && presses < limit) {
       await pressSpace();
       presses += 1;
     }
     return presses;
   };
 
-  describe('with no imagery in between', () => {
+  describe('where a link leads 130 m down it, with no imagery in between (#6096)', () => {
     beforeEach(() => setUp(panoLine('holed-', HOLED)));
 
     it('hops the hole, walks on to the end, and is moved to the next street instead of pacing there', async () => {
@@ -260,11 +318,11 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
     it('gives the street up as it leaves: reported once, left unfinished, with what was seen kept', async () => {
       await walkUntilOffTheStreet(60);
 
-      expect(reportNoImagery).toHaveBeenCalledExactlyOnceWith(holedStreet, 32);
-      expect(holedStreet.wasGivenUpOnImagery()).toBe(true);
+      expect(reportNoImagery).toHaveBeenCalledExactlyOnceWith(walkedStreet, 32);
+      expect(walkedStreet.wasGivenUpOnImagery()).toBe(true);
       expect(taskContainer.endTask).not.toHaveBeenCalled();
-      expect(holedStreet.isCoveredEnough()).toBe(false);
-      expect(holedStreet.getCoveredRanges().map((range) => range.map(Math.round))).toEqual([[0, 90], [200, STREET_M]]);
+      expect(walkedStreet.isCoveredEnough()).toBe(false);
+      expect(walkedStreet.getCoveredRanges().map((range) => range.map(Math.round))).toEqual([[0, 90], [200, STREET_M]]);
       expect(tracker.push)
         .toHaveBeenCalledWith('NoImageryStreetGivenUp', { streetEdgeId: 1, coveredM: 190, lengthM: STREET_M });
     });
@@ -285,7 +343,7 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
     });
   });
 
-  describe('with another drive\'s panos in between', () => {
+  describe('where a link leads 130 m down it, with another drive\'s panos in between (#6096)', () => {
     const named = (prefix, eastsM) => eastsM.map((eastM) => [eastM, `${prefix}${eastM}`]);
     const inOrder = [...named('drive-', HOLED), ...named('other-', BETWEEN)]
       .sort(([a], [b]) => a - b).map(([, panoId]) => panoId);
@@ -331,11 +389,102 @@ describe('Walking a street by spacebar where a link leads 130 m down it (#6096)'
       expect(streetProgress.isLabelBeforeJumpArmed()).toBe(true);
       expect(landings).toEqual(inOrder.slice(0, landings.length));
       expect(landings).toContain('drive-210');
-      expect(holedStreet.isCoveredEnough()).toBe(true);
-      expect(holedStreet.getCoveredRanges().map((range) => range.map(Math.round))[0][0]).toBe(0);
-      expect(holedStreet.getCoveredRanges()).toHaveLength(1);
+      expect(walkedStreet.isCoveredEnough()).toBe(true);
+      expect(walkedStreet.getCoveredRanges().map((range) => range.map(Math.round))[0][0]).toBe(0);
+      expect(walkedStreet.getCoveredRanges()).toHaveLength(1);
       expect(reportNoImagery).not.toHaveBeenCalled();
-      expect(holedStreet.wasGivenUpOnImagery()).toBe(false);
+      expect(walkedStreet.wasGivenUpOnImagery()).toBe(false);
+    });
+  });
+
+  describe('round a loop, which ends at the point it starts from (#6112)', () => {
+    const LOOP_M = 200;
+    // A pano every 10 m round the loop from the one the walk starts on, which is 3 m from the closing point.
+    const panosFrom = (startM) => Array.from({ length: 20 }, (_, i) => (startM + 10 * i) % LOOP_M);
+    // The street ends once a landing is within 25 m of its end with enough of it seen.
+    const walkedFrom = (startM) => panosFrom(startM).filter((alongM, i) => i === 0 || alongM < LOOP_M - 15);
+
+    describe.each([
+      ['its last stretch, by Street View\'s links', 197, true],
+      ['its first stretch, by Street View\'s links', 3, true],
+      ['its last stretch, by the walk\'s own search', 197, false],
+      ['its first stretch, by the walk\'s own search', 3, false],
+    ])('from a pano beside the closing point, nearest %s', (_, startM, linked) => {
+      beforeEach(() => setUp(panoLoop(panosFrom(startM), linked), cornersFeature(1, LOOP_CORNERS)));
+
+      it('starts with the whole loop to walk and no dead end', async () => {
+        streetProgress.checkStartingPano();
+        await vi.advanceTimersByTimeAsync(3000);
+
+        expect(walkedStreet.getAuditedDistance({ units: 'meters' })).toBeLessThan(4);
+        expect(turf.length(walkedStreet.unwalkedRemainder(), { units: 'meters' })).toBeGreaterThan(LOOP_M - 4);
+        expect(streetProgress.isAtDeadEnd()).toBe(false);
+      });
+
+      it('walks every pano round it in order, and it ends seen in full with nothing reported', async () => {
+        let presses = 0;
+        while (!streetProgress.isLabelBeforeJumpArmed() && presses < 60) {
+          await pressSpace();
+          presses += 1;
+        }
+
+        expect(streetProgress.isLabelBeforeJumpArmed()).toBe(true);
+        expect(landings).toEqual(walkedFrom(startM).map((alongM) => `loop-${alongM}`));
+        expect(walkedStreet.isCoveredEnough()).toBe(true);
+        expect(walkedStreet.getCoveredDistanceM()).toBeGreaterThan(LOOP_M - 10);
+        expect(reportNoImagery).not.toHaveBeenCalled();
+        expect(walkedStreet.wasGivenUpOnImagery()).toBe(false);
+      });
+    });
+  });
+
+  describe('round a small loop with one pano ahead, over half the way round (#6112)', () => {
+    // 70 m round. Its second pano is nearer the first going back past the closing point than going on round.
+    const SMALL_LOOP = [[0, 0], [20, 0], [20, 15], [0, 15], [0, 0]].map(([eastM, northM]) => place(eastM, northM));
+
+    beforeEach(() => setUp(panoLoop([3, 47], false, SMALL_LOOP), cornersFeature(1, SMALL_LOOP)));
+
+    it('steps on to it, and the loop ends seen enough with nothing reported', async () => {
+      await pressSpace();
+
+      expect(standing.panoId).toBe('loop-47');
+      expect(walkedStreet.getAuditedDistance({ units: 'meters' })).toBeCloseTo(47, 0);
+      expect(walkedStreet.isCoveredEnough()).toBe(true);
+      expect(streetProgress.isLabelBeforeJumpArmed()).toBe(true);
+      expect(reportNoImagery).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('round a street that curls back to end beside its start (#6112)', () => {
+    // Its panos as [east, north] in meters, in walking order. None stands in its first 30 m, so the one nearest the
+    // walk's first search point is the last, across the gap by the street's end.
+    const SPOTS = [
+      [0, 0], [30, 0], [40, 0], [50, 0], [60, 5], [55, 15], [45, 15], [35, 15], [25, 15], [15, 15], [5, 15],
+    ];
+
+    beforeEach(() => {
+      const panos = SPOTS.map(([eastM, northM], i) => {
+        const [lng, lat] = place(eastM, northM);
+        return { panoId: `curl-${i}`, lat, lng, links: [] };
+      });
+      return setUp(panos, cornersFeature(1, CURL_CORNERS));
+    });
+
+    it('steps down the street, not across the gap to its end, and walks it round with nothing reported', async () => {
+      await pressSpace();
+      expect(standing.panoId).toBe('curl-1');
+
+      let presses = 1;
+      while (!streetProgress.isLabelBeforeJumpArmed() && presses < 30) {
+        await pressSpace();
+        presses += 1;
+      }
+
+      expect(streetProgress.isLabelBeforeJumpArmed()).toBe(true);
+      expect(landings).toEqual(SPOTS.slice(0, landings.length).map((_, i) => `curl-${i}`));
+      expect(walkedStreet.isCoveredEnough()).toBe(true);
+      expect(reportNoImagery).not.toHaveBeenCalled();
+      expect(walkedStreet.wasGivenUpOnImagery()).toBe(false);
     });
   });
 });

@@ -247,24 +247,9 @@ export class ModalMissionComplete {
     const missionStreetIds = missionTasks.map((task) => task.getStreetEdgeId());
 
     // This-mission tier: the portion of each mission street that was covered during this mission.
+    // A street reached by a jump and never walked has its furthest point at its start: a zero-length line (#4204).
     const thisMissionFeatures = missionTasks.map((task) => {
-      const missionStart = task.getMissionStart(missionId);
-      let coordinates;
-      if (missionStart || !task.isComplete()) {
-        const start = missionStart ? missionStart : task.getStartCoordinate();
-        let end;
-        if (task.isComplete()) {
-          end = task.getEndCoordinate();
-        } else {
-          // A street reached via a jump the user never moved along has its furthest point at its start, so the
-          // slice is a zero-length line, or, should turf collapse it to a point, one #isDrawableLine drops. (#4204)
-          const furthest = task.getFurthestPointReached();
-          end = { lat: furthest.geometry.coordinates[1], lng: furthest.geometry.coordinates[0] };
-        }
-        coordinates = task.getSubsetOfCoordinates(start, end);
-      } else {
-        coordinates = task.getGeoJSON().geometry.coordinates;
-      }
+      const coordinates = task.coordinatesWalkedIn(missionId);
       return /** @type {GeoJSON.Feature<GeoJSON.LineString>} */ ({
         type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates },
       });
@@ -284,17 +269,10 @@ export class ModalMissionComplete {
         previousFeatures.push(task.getGeoJSON());
         continue;
       }
-      const missionStreet = missionTasks[missionIndex];
-      const missionStart = missionStreet.getMissionStart(missionId);
-      const streetStart = missionStreet.getStartCoordinate();
-      if (missionStart && streetStart) {
-        const distFromStart = turf.distance(turf.point([streetStart.lng, streetStart.lat]),
-          turf.point([missionStart.lng, missionStart.lat]));
-        // Only draw the earlier portion if it's more than a few meters (otherwise it's just the mission start).
-        if (distFromStart > 0.003) {
-          const coordinates = missionStreet.getSubsetOfCoordinates(streetStart, missionStart);
-          previousFeatures.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
-        }
+      const coordinates = missionTasks[missionIndex].coordinatesWalkedBefore(missionId);
+      // Only draw the earlier portion if it's more than a few meters (otherwise it's just the mission start).
+      if (coordinates && turf.length(turf.lineString(coordinates)) > 0.003) {
+        previousFeatures.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
       }
     }
 

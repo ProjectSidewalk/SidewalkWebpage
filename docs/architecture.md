@@ -207,6 +207,14 @@ arbitrary line, fewer tiny disconnected pieces, and enough of a plan that the to
   regular mission. Everything downstream reads `audit_task.completed` as usual. `start_offset_m` marks drop-in rows
   and keeps them out of the regular-mission resume paths, though the region task list still returns their coverage
   so a reload redraws a part-walked street. Sessions from before #5733 are credited by a one-off backfill.
+- **A street can close on itself (#6112).** A loop ends at the point it starts from, and other streets curl back to
+  end beside their start. A pano by that gap is beside both ends, so Explore's walk keeps how far it has got as a
+  distance along the street, never as a point to measure again (`Task.getAuditedDistance`). Where the ends are within
+  a pano search of each other, a pano has two readings, a whole way round apart. The one the labeler stands on is
+  read the short way round from where they last stood (`Task.getDistanceFromStart`). One the walk's search or the
+  minimap's route stops find is read from the point searched, and counts only within the search radius of it
+  (`Task.placeNear`). The street's end counts only once the walk has come round (`Task.isAtEnd`). Coverage still
+  credits the stretch a pano is nearest, so a walk picked up again ignores what the start's pano saw of the end.
 - **A neighborhood mission plans its walk on the client (#5526).** Once `/tasks` loads, `TaskContainer` hands the
   region's unwalked streets to `WalkPlanner` (`frontend/js/common/`), stamps each task with its planned position and
   direction, and `nextTask` follows that order the way it follows a route's saved one. It replans when a street is
