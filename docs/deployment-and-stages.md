@@ -231,6 +231,14 @@ the instance is up but its database doesn't answer or can't load PostGIS. `versi
 from the `version` table, so it reflects step 4's evolution, not the deployed code; the two agree only when both steps
 were done.
 
+Last, check that no city missed a launch step that is easy to forget. Each check lists the cities it finds, and the
+fix is the same script given the city id. Run them from the main checkout, which holds their git-ignored key files:
+
+```bash
+python3 tools/city/uptime_monitors.py --check                  # every prod city that is up has a running monitor
+python3 tools/city/create_search_console_property.py --check   # every public city has a property a person verified
+```
+
 **Two independent gotchas, both learned from #4545:**
 - Merging to `main` alone does **not** deploy to prod — the **tag** (step 7) does.
 - Bumping `build.sbt` alone does **not** change the version the site shows — the **evolution** (step 4) does.
