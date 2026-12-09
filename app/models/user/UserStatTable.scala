@@ -270,6 +270,7 @@ class UserStatTable @Inject() (
   given userStatApiConverter: GetResult[UserStatForApi] = r =>
     UserStatForApi(
       r.nextString(),
+      r.nextBoolean(),
       r.nextInt(),
       r.nextDouble(),
       r.nextDoubleOption(),
@@ -1324,6 +1325,7 @@ class UserStatTable @Inject() (
 
     sql"""
       SELECT user_stat.user_id,
+             user_role.role = '#${Role.Ai.name}' AS is_ai,
              COALESCE(label_counts.labels, 0) AS labels,
              user_stat.meters_audited AS meters_explored,
              user_stat.labels_per_meter,

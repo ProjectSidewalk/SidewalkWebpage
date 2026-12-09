@@ -183,6 +183,8 @@
         "disagree_count": 2,
         "unsure_count": 0,
         "cluster_size": 5,
+        "ai_label_count": 1,
+        "human_label_count": 4,
         "label_ids": [8, 12, 14, 19, 27],
         "users": [
           "18b26a38-24ab-402d-a64e-158fc0bb8a8a",
@@ -196,6 +198,7 @@
           {
             "label_id": 8,
             "user_id": "18b26a38-24ab-402d-a64e-158fc0bb8a8a",
+            "label_source": "human",
             "pano_id": "DsCvWstZYz9JL81V9NloOQ",
             "pano_source": "gsv",
             "severity": 1,
@@ -208,6 +211,7 @@
           {
             "label_id": 12,
             "user_id": "53ad4d79-9a7b-4d3c-a753-63bbfca34c9b",
+            "label_source": "human",
             "pano_id": "DsCvWstZYz9JL81V9NloOQ",
             "pano_source": "gsv",
             "severity": 1,
@@ -241,6 +245,8 @@
         "disagree_count": 0,
         "unsure_count": 1,
         "cluster_size": 3,
+        "ai_label_count": 0,
+        "human_label_count": 3,
         "label_ids": [31, 35, 42],
         "users": [
           "8af92eb8-fb84-4aa6-9539-abc95216dcd7",
@@ -295,6 +301,16 @@
             <td><code>properties.cluster_size</code></td>
             <td><code>integer</code></td>
             <td>Number of individual labels that make up this cluster. Higher numbers generally indicate higher confidence in the existence of the feature.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_label_count</code></td>
+            <td><code>integer</code></td>
+            <td>Number of the cluster's labels placed by an AI model.</td>
+          </tr>
+          <tr>
+            <td><code>properties.human_label_count</code></td>
+            <td><code>integer</code></td>
+            <td>Number of the cluster's labels placed by people.</td>
           </tr>
           <tr>
             <td><code>properties.label_ids</code></td>
@@ -371,7 +387,7 @@
           <tr>
             <td><code>properties.labels</code></td>
             <td><code>array</code></td>
-            <td>Array of raw label objects that make up this cluster. Only included if <code>includeRawLabels=true</code> is specified in the request. Each object contains core information about the individual label including its ID, user ID, imagery provider (<code>pano_source</code>; omitted when no imagery metadata is on record for the pano), severity, coordinates, and validation status. To request all possible fields related to the raw labels, use the <a href="/v3/api-docs/rawLabels">Raw Labels API</a></td>
+            <td>Array of raw label objects that make up this cluster. Only included if <code>includeRawLabels=true</code> is specified in the request. Each object contains core information about the individual label including its ID, user ID, who placed it (<code>label_source</code>: <code>human</code> or <code>ai</code>), imagery provider (<code>pano_source</code>; omitted when no imagery metadata is on record for the pano), severity, coordinates, and validation status. To request all possible fields related to the raw labels, use the <a href="/v3/api-docs/rawLabels">Raw Labels API</a></td>
           </tr>
         </tbody>
       </table>
@@ -379,15 +395,15 @@
 
     <h4 id="response-csv">CSV Format <a href="#response-csv" class="permalink">#</a></h4>
     <p>If <code>filetype=csv</code> is specified, the response body will be CSV data. The first row contains the headers, corresponding to the fields in the GeoJSON properties object, plus <code>avg_latitude</code> and <code>avg_longitude</code> columns derived from the geometry. CRS is WGS84 (EPSG:4326).</p>
-    <pre tabindex="0"><code class="language-csv">label_cluster_id,label_type,street_edge_id,intersection_id,osm_way_id,region_id,region_name,avg_image_capture_date,avg_label_date,median_severity,agree_count,disagree_count,unsure_count,cluster_size,label_ids,users,tag_counts,avg_latitude,avg_longitude
-124,CurbRamp,951,412,11584845,8,Teaneck Community Charter School,2012-08-15T00:00:00Z,2023-06-20T14:32:45Z,1,18,2,0,5,"[8,12,14,19,27]","[""18b26a38-24ab-402d-a64e-158fc0bb8a8a"",""53ad4d79-9a7b-4d3c-a753-63bbfca34c9b""]","{""points into street"":2,""missing tactile warning"":1}",40.8839912414551,-74.0243606567383
-125,NoCurbRamp,952,,11566031,8,Teaneck Community Charter School,2012-08-15T00:00:00Z,2023-06-22T11:12:24Z,3,9,0,1,3,"[31,35,42]","[""8af92eb8-fb84-4aa6-9539-abc95216dcd7"",""be481045-4448-42ae-bbac-3455ce914202"",""549187e0-82c9-4014-a48d-31f18083d575""]","{}",40.8839416503906,-74.0243835449219
+    <pre tabindex="0"><code class="language-csv">label_cluster_id,label_type,street_edge_id,intersection_id,osm_way_id,region_id,region_name,avg_image_capture_date,avg_label_date,median_severity,agree_count,disagree_count,unsure_count,cluster_size,ai_label_count,human_label_count,label_ids,users,tag_counts,avg_latitude,avg_longitude
+124,CurbRamp,951,412,11584845,8,Teaneck Community Charter School,2012-08-15T00:00:00Z,2023-06-20T14:32:45Z,1,18,2,0,5,1,4,"[8,12,14,19,27]","[""18b26a38-24ab-402d-a64e-158fc0bb8a8a"",""53ad4d79-9a7b-4d3c-a753-63bbfca34c9b""]","{""points into street"":2,""missing tactile warning"":1}",40.8839912414551,-74.0243606567383
+125,NoCurbRamp,952,,11566031,8,Teaneck Community Charter School,2012-08-15T00:00:00Z,2023-06-22T11:12:24Z,3,9,0,1,3,0,3,"[31,35,42]","[""8af92eb8-fb84-4aa6-9539-abc95216dcd7"",""be481045-4448-42ae-bbac-3455ce914202"",""549187e0-82c9-4014-a48d-31f18083d575""]","{}",40.8839416503906,-74.0243835449219
 ...</code></pre>
 
     <p>When <code>includeRawLabels=true</code> is specified with <code>filetype=csv</code>, the response will be a ZIP archive containing two CSV files:</p>
     <ul>
       <li><code>*_clusters.csv</code> — The label clusters data (same format as above).</li>
-      <li><code>*_labels.csv</code> — The individual raw labels, with a <code>label_cluster_id</code> column to link each label back to its parent cluster. Columns: <code>label_cluster_id</code>, <code>label_id</code>, <code>user_id</code>, <code>pano_id</code>, <code>pano_source</code>, <code>severity</code>, <code>time_created</code>, <code>latitude</code>, <code>longitude</code>, <code>correct</code>, <code>image_capture_date</code>.</li>
+      <li><code>*_labels.csv</code> — The individual raw labels, with a <code>label_cluster_id</code> column to link each label back to its parent cluster. Columns: <code>label_cluster_id</code>, <code>label_id</code>, <code>user_id</code>, <code>label_source</code>, <code>pano_id</code>, <code>pano_source</code>, <code>severity</code>, <code>time_created</code>, <code>latitude</code>, <code>longitude</code>, <code>correct</code>, <code>image_capture_date</code>.</li>
     </ul>
 
     <h4 id="response-shapefile">Shapefile Format <a href="#response-shapefile" class="permalink">#</a></h4>

@@ -7,6 +7,7 @@
 package models.api
 
 import models.api.ApiModelUtils.createGeoJsonPoint
+import models.label.LabelSource
 import models.pano.PanoSource
 import models.utils.LatLngBBox
 import play.api.libs.json.{JsObject, Json, Writes}
@@ -45,6 +46,7 @@ case class LabelClusterFiltersForApi(
  *
  * @param labelId Unique identifier for the label
  * @param userId Anonymized identifier of the user who created the label
+ * @param labelSource Whether the AI or a person placed the label
  * @param panoId Panorama identifier where the label was placed
  * @param panoSource Imagery provider the panorama came from (gsv, mapillary, panoramax, or infra3d); None when the pano has no
  *                   pano_data row (the cluster query LEFT JOINs pano_data, and no FK guarantees a row exists)
@@ -58,6 +60,7 @@ case class LabelClusterFiltersForApi(
 case class RawLabelInClusterDataForApi(
     labelId: Int,
     userId: String,
+    labelSource: LabelSource,
     panoId: String,
     panoSource: Option[PanoSource],
     severity: Option[Int],
@@ -75,6 +78,7 @@ private[api] object RawLabelFields extends ApiFields[RawLabelInClusterDataForApi
   override val fields: Seq[ApiField[RawLabelInClusterDataForApi]] = Seq(
     field("label_id")(_.labelId),
     field("user_id")(_.userId),
+    field("label_source")(_.labelSource),
     field("pano_id")(_.panoId),
     field("pano_source")(_.panoSource),
     field("severity")(_.severity),
@@ -118,6 +122,8 @@ object RawLabelInClusterDataForApi {
  * @param disagreeCount Total number of users who disagreed with labels in this cluster
  * @param unsureCount Total number of users who were unsure about labels in this cluster
  * @param clusterSize Number of labels in this cluster
+ * @param aiLabelCount How many of those labels the AI placed
+ * @param humanLabelCount How many of those labels people placed
  * @param labelIds List of label IDs that make up this cluster
  * @param userIds List of user IDs who contributed labels to this cluster
  * @param tagCounts Map of tag names to the number of labels in the cluster with that tag
@@ -140,6 +146,8 @@ case class LabelClusterForApi(
     disagreeCount: Int,
     unsureCount: Int,
     clusterSize: Int,
+    aiLabelCount: Int,
+    humanLabelCount: Int,
     labelIds: Seq[Int],
     userIds: Seq[String],
     tagCounts: Map[String, Int],
@@ -180,6 +188,8 @@ object LabelClusterForApi extends ApiFields[LabelClusterForApi] {
     field("disagree_count")(_.disagreeCount),
     field("unsure_count")(_.unsureCount),
     field("cluster_size")(_.clusterSize),
+    field("ai_label_count")(_.aiLabelCount),
+    field("human_label_count")(_.humanLabelCount),
     field("label_ids")(_.labelIds),
     field("users")(_.userIds),
     field("tag_counts")(_.tagCounts)
