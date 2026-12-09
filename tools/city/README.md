@@ -3,7 +3,7 @@
 Scripts that build, check or update one city's data. `onboard_city.py`, `check_streets_for_imagery.py`,
 `street_gradient.py`, `osm_lineage.py` and `backfill_osm_lineage.py` run in the web container as `python3` with
 [`requirements-offline-tools.txt`](../../requirements-offline-tools.txt) (Python >= 3.12), which is what their
-`make` targets do; the other three are stdlib-only and run on the host as `python3`. All resolve paths from the repo
+`make` targets do; the other five are stdlib-only and run on the host as `python3`. All resolve paths from the repo
 root, so they run from any directory; unit tests live in [`test/python/`](../../test/python).
 
 | Script | Run with | What it does |
@@ -13,6 +13,8 @@ root, so they run from any directory; unit tests live in [`test/python/`](../../
 | `setup_new_city.py` | `make onboard-city` | Chains the rest of a new city's setup: configs, GA, schema, fill, scan, dump |
 | `create_ga_properties.py` | `make onboard-city`, or by hand | Creates a city's Google Analytics properties |
 | `maps_key_referrers.py` | `make onboard-city`, or by hand | Adds a city's hostnames to the Maps key's referrer list |
+| `create_search_console_property.py` | By hand, once the city is public | Registers a city in Google Search Console and submits its sitemap |
+| `uptime_monitors.py` | By hand, once the prod server is up | Adds a city's UptimeRobot monitor, or checks every prod city has one |
 | `street_gradient.py` | `make street-gradient` | Samples an elevation model along every street |
 | `osm_lineage.py` | (imported) | Matches streets to the OSM ways they lie on, by geometry (#5741); the build and the backfill both use it |
 | `backfill_osm_lineage.py` | `make osm-lineage` | Positions a live city's streets on today's OSM ways, between `make export-osm-lineage-input` and `make import-osm-lineage`; `--dry-run` prints the request count first |
@@ -22,7 +24,8 @@ The OSM fetches share one cache, `db/onboarding/osmnx-cache/<date>/`, which `ove
 the same day re-reads what it fetched, a later one sees what OSM holds then.
 
 The whole new-city sequence is [`docs/onboarding-a-city.md`](../../docs/onboarding-a-city.md); `setup_new_city.py`,
-`create_ga_properties.py` and `maps_key_referrers.py` are documented in their headers.
+`create_ga_properties.py`, `create_search_console_property.py`, `uptime_monitors.py` and `maps_key_referrers.py` are
+documented in their headers.
 
 ## `check_streets_for_imagery.py`
 

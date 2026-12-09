@@ -148,6 +148,30 @@ def test_api_call_sends_json_with_the_bearer_token_and_exits_on_http_errors(monk
     assert ga.api_call('POST', 'https://api/x', 'tok', {'a': 1}) == {'ok': True}
     assert seen == {'method': 'POST', 'data': b'{"a": 1}', 'auth': 'Bearer tok'}
 
+    def empty(request):
+        seen['data'] = request.data
+        return _Response(b'')
+
+    monkeypatch.setattr(ga.urllib.request, 'urlopen', empty)
+    assert ga.api_call('PUT', 'https://api/x', 'tok') == {}
+    assert seen['data'] == b''
+    assert ga.api_call('GET', 'https://api/x', 'tok') == {}
+    assert seen['data'] is None
+
+    replies = [urllib.error.HTTPError('https://api/x', 429, 'slow', {}, io.BytesIO(b'')), _Response(b'{"n": 2}')]
+    slept = []
+
+    def limited(request):
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(ga.urllib.request, 'urlopen', limited)
+    monkeypatch.setattr(ga.time, 'sleep', slept.append)
+    assert ga.api_call('GET', 'https://api/x', 'tok') == {'n': 2}
+    assert slept == [60]
+
     def fail(request):
         raise urllib.error.HTTPError('https://api/x', 400, 'bad', {}, io.BytesIO(b'nope'))
 

@@ -81,8 +81,12 @@ def property_display_name(lines, city_id):
     return f'{city_name}, {country.replace("-", " ").title()}'
 
 
-def access_token():
-    """A bearer token for the service account, via the signed-JWT grant (no browser, no cached state)."""
+def access_token(scope=SCOPE):
+    """
+    A bearer token for the service account, via the signed-JWT grant (no browser, no cached state).
+
+    ``scope`` is space-separated, so a caller that needs several APIs asks for them in one token.
+    """
     if not KEY_FILE.is_file():
         sys.exit(f'error: no {KEY_FILE.name} in the repo root — save the service-account key there '
                  '(see the module docstring).')
@@ -94,7 +98,7 @@ def access_token():
     key = json.loads(KEY_FILE.read_text())
     now = int(time.time())
     assertion = jwt.encode(crypt.RSASigner.from_service_account_info(key), {
-        'iss': key['client_email'], 'scope': SCOPE, 'aud': 'https://oauth2.googleapis.com/token',
+        'iss': key['client_email'], 'scope': scope, 'aud': 'https://oauth2.googleapis.com/token',
         'iat': now, 'exp': now + 3600,
     })
     data = urllib.parse.urlencode({'grant_type': 'urn:ietf:params:oauth:grant-type:jwt-bearer',
@@ -107,14 +111,28 @@ def access_token():
 
 
 def api_call(method, url, token, payload=None):
-    request = urllib.request.Request(url, data=json.dumps(payload).encode() if payload else None, method=method,
+    """
+    Sends a JSON request with the bearer token and returns the decoded reply, ``{}`` for an empty one; exits on an
+    HTTP error with Google's message.
+
+    A PUT or POST with no payload still sends an empty body: Search Console's add-site and submit-sitemap calls take
+    none, and Google refuses a body-less one without a Content-Length, which urllib only sends when given data.
+    Search Console also allows only 10 calls a minute, so a "too many requests" answer waits a minute and tries again.
+    """
+    data = json.dumps(payload).encode() if payload is not None else b'' if method in ('PUT', 'POST') else None
+    request = urllib.request.Request(url, data=data, method=method,
                                      headers={'Authorization': f'Bearer {token}',
                                               'Content-Type': 'application/json'})
-    try:
-        with urllib.request.urlopen(request) as resp:
-            return json.load(resp)
-    except urllib.error.HTTPError as err:
-        sys.exit(f'error: {method} {url} failed with {err.code}:\n{err.read().decode()}')
+    while True:
+        try:
+            with urllib.request.urlopen(request) as resp:
+                body = resp.read()
+                return json.loads(body) if body else {}
+        except urllib.error.HTTPError as err:
+            if err.code != 429:
+                sys.exit(f'error: {method} {url} failed with {err.code}:\n{err.read().decode()}')
+            print('  Google\'s per-minute limit; waiting a minute.')
+            time.sleep(60)
 
 
 def find_property(token, account, display_name):

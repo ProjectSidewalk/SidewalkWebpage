@@ -207,3 +207,6 @@ open the landing page as the new city (map centered, neighborhood names right), 
 chosen imagery, check the Explore tag lists against `excluded_tags`. That walk leaves an `audit_task`, thousands of
 interaction rows and a moved `audited_distance` in the schema, so **after local QA, dump again**: `make onboard-city
 id=<city-id> args="--dump-only"` lists what the walk left, leaves it out, and writes the dump the server should get.
+
+Two steps come after launch, and the checklist names both: the UptimeRobot monitor once the prod server answers, and
+the Search Console registration once the city is public on prod, never before (`docs/onboarding-a-city.md`, step 5).

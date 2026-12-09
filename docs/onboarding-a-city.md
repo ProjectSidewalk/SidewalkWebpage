@@ -273,11 +273,33 @@ its default either way.
   skipped them (`python3 tools/city/maps_key_referrers.py <city-id>`), and the PR with the config, message, and docs
   changes. Where the tooling can't be used, the fallback is an email to CS support asking for the test and prod
   servers, with both URLs, any redirect from an older name, `SIDEWALK_CITY_ID`, and `DATABASE_USER`.
+- **Uptime monitoring.** Once the prod server answers, private or not, add the city's UptimeRobot monitor:
+  `python3 tools/city/uptime_monitors.py <city-id>` (prod only; its header has the one-time setup).
 
-## Optional follow-ups
+## 5. When the city goes public
 
-- **Uptime monitoring.** In [Uptime Robot](https://uptimerobot.com/), add an HTTP(s) monitor at a 5-minute interval
-  on the `/signIn` endpoint of each stage (e.g. `https://sidewalk-<city>-test.cs.washington.edu/signIn`).
+A city is public once a release with its `status` set to `"public"` in `conf/cityparams.conf` is live on prod,
+whether that is the launch release or a later one. Then, and not before, register it in Google Search Console:
+
+```
+python3 tools/city/create_search_console_property.py <city-id>
+```
+
+As its service account, it verifies the site through the city's GA tag, adds the property, and submits the sitemap.
+Waiting matters: a private city serves noindex and no sitemap, and a page Google crawls while it says noindex can
+stay out of its index for months (#5059). So the script checks the live site first and refuses a city that isn't
+public yet. Its header has the one-time setup.
+
+Then, signed in as the project's Google account (the one that owns the other cities' properties), open the link it
+prints and:
+
+1. Click "Verify your ownership"; it verifies through Google Analytics by itself. Until then the account can't see
+   the property at all.
+2. Inspect the city's `/api` page and click "Request indexing". Google allows about 11 of these a day per account,
+   and no API can make the request.
+
+Both this step and the uptime monitor are easy to forget, so every release checks for them
+(`docs/deployment-and-stages.md`, "Verify prod").
 
 ## Re-running, and doing it by hand
 

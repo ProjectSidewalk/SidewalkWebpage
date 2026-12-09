@@ -16,6 +16,7 @@ bower.json
 component.json
 docker-compose.override*.yml
 ga-service-account.json
+uptimerobot-api-keys.json
 db/*-dump
 db/*-dump.first-pass
 
