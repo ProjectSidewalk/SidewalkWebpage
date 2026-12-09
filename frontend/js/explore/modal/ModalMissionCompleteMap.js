@@ -2,7 +2,8 @@
  * The Mapbox map inside the mission-complete modal. It shows the streets the user worked on, split into three tiers
  * (the just-finished mission, the user's earlier missions, and everyone's community progress), plus the labels the user
  * placed during the mission and, on a user-defined route, start/finish flags at the route's ends. The view is framed to
- * the streets from the mission that just finished.
+ * the streets from the mission that just finished, or, when that mission finished the neighborhood for everyone
+ * (#6039), to the whole neighborhood with the finishing street highlighted and called out.
  */
 
 import MapboxLanguage from '@mapbox/mapbox-gl-language';
@@ -20,6 +21,7 @@ export class ModalMissionCompleteMap {
   #mapPromise;
   #labelLayerNames = [];
   #flagMarkers = [];
+  #finishingCallout = null;
   #explorerRaf = null;
   #explorerLingerTimeout = null;
   /** The one registration of the route images, so overlapping redraws share it rather than add them twice. */
@@ -45,6 +47,9 @@ export class ModalMissionCompleteMap {
   static #EXPLORER_WALK_MS = 2500;
   static #EXPLORER_LINGER_MS = 700; // Pause at the finish before the explorer is removed.
   static #EMPTY_FC = { type: 'FeatureCollection', features: [] };
+
+  // The street that finished the neighborhood: wider than any tier so it reads as a highlight around the line.
+  static #FINISHING_STREET = { id: 'mc-street-finishing', colorVar: '--mc-line-finishing', width: 8 };
 
   /**
    * @param {string} mapContainerId - HTML id of the element that holds the map.
@@ -94,8 +99,11 @@ export class ModalMissionCompleteMap {
    * Draws the street tiers and mission labels, then frames the just-finished mission's streets.
    * @param {{thisMission: object, previous: object, community: object}} streetTiers - GeoJSON FeatureCollections.
    * @param {GeoJSON.FeatureCollection<GeoJSON.Point>} labelData - The labels placed during the mission.
+   * @param {object} [options]
+   * @param {GeoJSON.Feature<GeoJSON.LineString>} [options.finishingStreet] - The street whose finish completed the
+   *     neighborhood for everyone. Given one, the map frames the whole neighborhood and calls that street out.
    */
-  async update(streetTiers, labelData) {
+  async update(streetTiers, labelData, { finishingStreet } = {}) {
     const map = await this.#mapPromise;
     this.#clearLayers(map);
 
@@ -116,14 +124,43 @@ export class ModalMissionCompleteMap {
       });
     }
 
+    if (finishingStreet) this.#drawFinishingStreet(map, finishingStreet);
+
     // Reuse PSMap's label rendering so the dots match the label map. Mark labels as unvalidated so the default
     // filter shows them, and skip the high-quality filter (no param) since these are the user's own fresh labels.
     const mapData = await addLabelsToMap(map, labelData, {});
     this.#labelLayerNames = Object.values(mapData.layerNames);
 
     this.#drawRouteFlags(map);
-    this.#frameMission(map, streetTiers);
+    this.#frameMission(map, streetTiers, Boolean(finishingStreet));
     await this.#drawRouteDirection(map);
+  }
+
+  /**
+   * Highlights the street that finished the neighborhood and pins a text callout to its midpoint. The callout is a
+   * DOM marker rather than a symbol layer so it takes the page's font and tokens, and is read by screen readers.
+   * @param {mapboxgl.Map} map - The modal's Mapbox map.
+   * @param {GeoJSON.Feature<GeoJSON.LineString>} street - The finishing street.
+   */
+  #drawFinishingStreet(map, street) {
+    const { id, colorVar, width } = ModalMissionCompleteMap.#FINISHING_STREET;
+    const color = getComputedStyle(document.documentElement).getPropertyValue(colorVar).trim();
+    map.addSource(id, { type: 'geojson', data: street });
+    map.addLayer({
+      id,
+      type: 'line',
+      source: id,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': color, 'line-width': width, 'line-opacity': 1 },
+    });
+
+    const el = document.createElement('div');
+    el.className = 'mission-complete__finishing-callout';
+    el.textContent = i18next.t('audit:mission-complete.finishing-street-callout');
+    const midpoint = /** @type {[number, number]} */ (turf.along(street, turf.length(street) / 2).geometry.coordinates);
+    this.#finishingCallout = new mapboxgl.Marker({ element: el, anchor: 'bottom', offset: [0, -8 * util.uiScale()] })
+      .setLngLat(midpoint)
+      .addTo(map);
   }
 
   /**
@@ -329,7 +366,8 @@ export class ModalMissionCompleteMap {
 
   /** Removes the street and label layers/sources from a previous mission so they can be re-added. */
   #clearLayers(map) {
-    const layerIds = ModalMissionCompleteMap.#STREET_TIERS.map((tier) => tier.id).concat(this.#labelLayerNames);
+    const layerIds = ModalMissionCompleteMap.#STREET_TIERS.map((tier) => tier.id)
+      .concat(ModalMissionCompleteMap.#FINISHING_STREET.id, this.#labelLayerNames);
     for (const layerId of layerIds) {
       if (map.getLayer(layerId)) map.removeLayer(layerId);
       if (map.getSource(layerId)) map.removeSource(layerId);
@@ -337,6 +375,8 @@ export class ModalMissionCompleteMap {
     this.#labelLayerNames = [];
     for (const marker of this.#flagMarkers) marker.remove();
     this.#flagMarkers = [];
+    this.#finishingCallout?.remove();
+    this.#finishingCallout = null;
 
     // Stop any in-flight explorer walk and drop the route-direction layers/sources so update() can re-add them.
     if (this.#explorerRaf !== null) {
@@ -357,17 +397,26 @@ export class ModalMissionCompleteMap {
 
   /**
    * Fits the map to the streets from the just-finished mission, leaving room for the overlay cards. Falls back to all
-   * worked streets if the mission tier is somehow empty.
+   * worked streets if the mission tier is somehow empty, or when the whole neighborhood is what is being shown.
+   * @param {mapboxgl.Map} map - The modal's Mapbox map.
+   * @param {{thisMission: any, previous: any, community: any}} streetTiers - GeoJSON FeatureCollections.
+   * @param {boolean} wholeNeighborhood - Frame every explored street rather than just this mission's.
    */
-  #frameMission(map, streetTiers) {
-    const target = streetTiers.thisMission.features.length
+  #frameMission(map, streetTiers, wholeNeighborhood) {
+    const everyStreet = [
+      ...streetTiers.thisMission.features, ...streetTiers.previous.features, ...streetTiers.community.features,
+    ];
+    const target = streetTiers.thisMission.features.length && !wholeNeighborhood
       ? streetTiers.thisMission
-      : { type: 'FeatureCollection', features: [...streetTiers.previous.features, ...streetTiers.community.features] };
+      : { type: 'FeatureCollection', features: everyStreet };
     if (!target.features.length) return;
 
     const scale = util.uiScale();
+    // The finishing street's callout is centered on it, so a street at the edge needs half a callout more room to
+    // keep the text clear of the cards.
+    const side = (wholeNeighborhood ? 270 : 210) * scale;
     map.fitBounds(turf.bbox(target), {
-      padding: { top: 60 * scale, bottom: 30 * scale, left: 210 * scale, right: 210 * scale },
+      padding: { top: 60 * scale, bottom: 30 * scale, left: side, right: side },
       animate: false,
     });
   }

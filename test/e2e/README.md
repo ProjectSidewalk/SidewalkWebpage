@@ -160,7 +160,9 @@ here. What a spec there can't reach still gets a checklist:
 - **Street View itself never renders** (the stub stands in), so Street View-only behavior isn't covered.
 - **Explore lands a new user in the tutorial.** A spec reaches a mission by clicking the intro's skip link, and
   free exploration by a `?lat=&lng=` drop-in. `scriptStreetImagery(context, …)` gives a street imagery of the spec's
-  own shape, links and gaps included (`explore-dead-end-walk.spec.js`).
+  own shape, links and gaps included (`explore-dead-end-walk.spec.js`). To set up a neighborhood, rewrite the
+  `/tasks` street list and finish streets through `window.svl` rather than walking them
+  (`explore-neighborhood-complete.spec.js`).
 
 ## Where it runs in CI
 

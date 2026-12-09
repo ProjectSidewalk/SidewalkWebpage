@@ -86,12 +86,18 @@
     "legend-this-mission": "Cette mission",
     "legend-previous-missions": "Missions précédentes",
     "legend-community": "Progression de la communauté",
+    "title-neighborhood-explored": "Toutes les rues de {{regionName}} sont maintenant explorées !",
+    "subtitle-neighborhood-explored": "Mission terminée ! Vous avez exploré la dernière rue que personne n’avait encore parcourue.",
+    "legend-finishing-street": "La dernière rue, par vous",
+    "finishing-street-callout": "La dernière rue",
+    "seal-label": "100 % exploré",
     "stat-distance-all": "{{distance}} explorés",
     "stat-distance-you": "Vous avez exploré {{distance}}",
     "stat-labels-all": "{{count}} étiquettes créées",
     "stat-labels-you": "Vous avez ajouté {{count}} étiquettes",
     "button-next-mission": "Prochaine mission d'exploration",
     "button-keep-exploring-here": "Continuer à explorer ici",
+    "button-new-neighborhood": "Explorer un nouveau quartier",
     "button-try-validation": "Essayer la validation"
   },
   "tutorial-intro": {

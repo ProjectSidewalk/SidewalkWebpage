@@ -1729,11 +1729,20 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    *
    * Unsided labels (within 1 m of the centerline, about 3% of NoSidewalk labels) produce no row, so a left join on
    * this gives them NULL evidence.
+   * @param filter Validate's filters. With any set, only streets with a NoSidewalk label passing them are counted
+   *               (every label on them, whoever placed it), which covers every face a filtered query can serve.
+   *               Postgres expects such a query to serve one label and rebuilds this per label it serves (#6109).
    * @return A query with one row per sided NoSidewalk block face.
    */
-  def noSidewalkFaceEvidence: Query[NoSidewalkFaceEvidenceRep, NoSidewalkFaceEvidence, Seq] = {
+  def noSidewalkFaceEvidence(
+      filter: ValidationLabelFilter = ValidationLabelFilter()
+  ): Query[NoSidewalkFaceEvidenceRep, NoSidewalkFaceEvidence, Seq] = {
+    val filteredStreets = labels
+      .filter(l => l.labelType === LabelType.NoSidewalk && matchesFilter(l, filter))
+      .map(_.streetEdgeId)
     val sidedNoSidewalk = for {
       _lb <- labels if _lb.labelType === LabelType.NoSidewalk
+      if (if (filter.isEmpty) true: Rep[Boolean] else _lb.streetEdgeId in filteredStreets)
       _lp <- labelPoints if _lb.labelId === _lp.labelId && _lp.streetSide.isDefined
     } yield (_lb, _lp.streetSide, isAiLabeler(_lb))
 
@@ -1763,7 +1772,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
   }
 
   /** `noSidewalkFaceEvidence` as rows, for specs and tooling. */
-  def getNoSidewalkFaceEvidence: DBIO[Seq[NoSidewalkFaceEvidence]] = noSidewalkFaceEvidence.result
+  def getNoSidewalkFaceEvidence: DBIO[Seq[NoSidewalkFaceEvidence]] = noSidewalkFaceEvidence().result
 
   /**
    * How many sided NoSidewalk block faces this user could still be served a label from that lack
@@ -1793,7 +1802,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     } yield (_lb.streetEdgeId, _lp.streetSide)
 
     sidedServable
-      .joinLeft(noSidewalkFaceEvidence)
+      .joinLeft(noSidewalkFaceEvidence(filter))
       .on { case ((edge, side), face) => edge === face.streetEdgeId && side === face.streetSide }
       .filter { case (_, face) => ValidationQueuePolicy.faceNeedsVotes(face.map(_.support)) }
       .map { case ((edge, side), _) => (edge, side) }
@@ -1866,7 +1875,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     }
 
     // Weighted random sample, each label's odds proportional to score²; see the method comment.
-    scoredForQueue(labelType, inQueue)
+    scoredForQueue(labelType, inQueue, filter)
       .sortBy { case (_, score) => ValidationQueuePolicy.pickKey(score).desc }
       .map { case (row, _) => asValidationMetadata(row, includeAiTags) }
   }
@@ -2005,15 +2014,17 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    * Pairs each candidate with its priority score. Only NoSidewalk needs the block-face evidence, so only its query
    * joins the face subquery.
    *
+   * @param filter The filters the candidates were drawn under, which narrow the face subquery to match.
    * @return The candidates with their `ValidationQueuePolicy` score.
    */
   private def scoredForQueue(
       labelType: LabelType,
-      candidates: Query[ValidationCandidateRep, ValidationCandidate, Seq]
+      candidates: Query[ValidationCandidateRep, ValidationCandidate, Seq],
+      filter: ValidationLabelFilter
   ): Query[(ValidationCandidateRep, Rep[Double]), (ValidationCandidate, Double), Seq] = {
     if (labelType == LabelType.NoSidewalk)
       candidates
-        .joinLeft(noSidewalkFaceEvidence)
+        .joinLeft(noSidewalkFaceEvidence(filter))
         .on { case ((l, lp, _, _, _, _, _, _, _, _), face) =>
           l.streetEdgeId === face.streetEdgeId && lp.streetSide === face.streetSide
         }
@@ -2048,7 +2059,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
   ): Query[(Rep[Int], Rep[Double]), (Int, Double), Seq] = {
     val candidates =
       validationCandidates(userId, viewer, labelType, filter, unvalidatedOnly = false, Set.empty, Set.empty)
-    scoredForQueue(labelType, candidates).map { case (row, score) => (row._1.labelId, score) }
+    scoredForQueue(labelType, candidates, filter).map { case (row, score) => (row._1.labelId, score) }
   }
 
   /**
