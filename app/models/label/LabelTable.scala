@@ -1735,9 +1735,9 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    *
    * Unsided labels (within 1 m of the centerline, about 3% of NoSidewalk labels) produce no row, so a left join on
    * this gives them NULL evidence.
-   * @param filter Expert Validate's filters. With any set, only streets with a NoSidewalk label passing them are
-   *               counted, which covers every face a filtered query can serve. Postgres expects such a query to serve
-   *               one label and rebuilds this once per label it serves, so a whole city's worth is too slow (#6109).
+   * @param filter Validate's filters. With any set, only streets with a NoSidewalk label passing them are counted
+   *               (every label on them, whoever placed it), which covers every face a filtered query can serve.
+   *               Postgres expects such a query to serve one label and rebuilds this per label it serves (#6109).
    * @return A query with one row per sided NoSidewalk block face.
    */
   def noSidewalkFaceEvidence(

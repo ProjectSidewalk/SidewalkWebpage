@@ -266,11 +266,11 @@ expect the `NoSidewalk` mission query there in the high hundreds of milliseconds
 over their own pools. If that filter is ever rewritten, re-check the plan: the symptom is `loops=<thousands>` on the
 aggregate.
 
-Expert Validate's filters (`?users=`, `?regions=`, `?teams=`) also make Postgres expect a row or two, so a filtered
-query gets the nested loop whatever its real size. With any filter set, the aggregate
-covers only the streets holding a `NoSidewalk` label that passes it, which includes every face the query can serve, so
-each re-run reads those streets rather than the city. On Seattle's dev DB a 22-label draw filtered to six labelers
-went from 3.0 s to 0.37 s, and an unfiltered draw stayed at 0.95 s (#6109).
+Validate's filters (`?users=`, `?regions=`, `?teams=`) also make Postgres expect a row or two, so a filtered query
+gets the nested loop whatever its real size. With any filter set, the aggregate covers only the streets holding a
+`NoSidewalk` label that passes it, which includes every face the query can serve, so each re-run reads those streets
+rather than the city. Every label on those streets still counts, whoever placed it. On Seattle's dev DB a 22-label
+draw filtered to six labelers went from 3.0 s to 0.37 s, and an unfiltered draw stayed at 0.95 s (#6109).
 
 ### Evidence (Teaneck, 2026-09-13)
 

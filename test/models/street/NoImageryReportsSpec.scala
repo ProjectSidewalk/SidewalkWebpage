@@ -236,6 +236,8 @@ class NoImageryReportsSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
 
     "order by corroboration strength and honor the limit" in {
       val streets = runRolledBack(for {
+        // Emptied first: a real street with more recent reporters would take the one slot.
+        _      <- sqlu"DELETE FROM street_edge_issue"
         user   <- insertUser("a")
         other  <- insertUser("b")
         third  <- insertUser("c")

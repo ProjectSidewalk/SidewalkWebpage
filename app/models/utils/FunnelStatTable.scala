@@ -216,8 +216,8 @@ class FunnelStatTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
           s" AND webpage_activity.timestamp >= NOW() - ($d * INTERVAL '1 day')"
       )
       .getOrElse("")
-    // Each user's deepest step is found before the cohort is joined: Postgres's counts of recent accounts can be months
-    // stale, and taking the cohort for one account it would reread every event table per account (#6109).
+    // Each user's deepest step is found before the cohort is joined. Postgres's row counts for new accounts can be
+    // months old, so it guesses one new account and then scans every event table again for each real one (#6109).
     val query =
       s"""
         WITH cohort AS (
