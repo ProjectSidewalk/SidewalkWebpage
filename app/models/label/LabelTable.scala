@@ -2894,17 +2894,15 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       "ai_assessment.tagger_revision", tagsConfidence, "ai_assessment.api_version", "ai_assessment.timestamp"
     )
 
-    // A reader that ignores the AI fields gets a NULL for each and no joins, which add about a third to the time a
-    // whole city takes.
+    // Without the AI fields: a NULL for each and no joins, which add about a third to a whole-city read.
     val aiSelect: String = (if (filters.aiProvenance) aiColumns else aiColumns.map(_ => "NULL")).mkString(", ")
     val aiJoins: String  =
       if (!filters.aiProvenance) ""
       else
         """-- Only the labels the AI placed have a row, written with the label (ExploreService.submitAiLabelData).
           |LEFT JOIN label_ai_info ON label.label_id = label_ai_info.label_id
-          |-- The AI is asked about one type, so only an assessment of the label's current type speaks to it (#3671).
-          |-- A type changed away and back can leave two of those, and the newest wins. LATERAL so a small request
-          |-- reads only its own labels' assessments.
+          |-- Only an assessment of the label's current type speaks to it (#3671), the newest if there are two.
+          |-- LATERAL so a small request reads only its own labels' assessments.
           |LEFT JOIN LATERAL (
           |    SELECT label_ai_assessment.*
           |    FROM label_ai_assessment
@@ -2977,7 +2975,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
                      FROM sidewalk_login.user_role
                      WHERE user_role.user_id = label_validation.user_id AND user_role.role = 'AI'
                    )
-                 ))::text AS validations
+                 ) ORDER BY label_validation.label_validation_id)::text AS validations
           FROM #${FilteredTables.verdictVotes()}
           GROUP BY label_validation.label_id
       ) AS "vals" ON label.label_id = vals.label_id

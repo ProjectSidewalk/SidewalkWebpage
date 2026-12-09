@@ -144,12 +144,12 @@
           <tr>
             <td><code>labelSource</code></td>
             <td><code>string</code></td>
-            <td><strong>Added December 2026:</strong> filter by who placed the label: <code>ai</code> for labels placed by an AI model, <code>human</code> for labels placed by people, or <code>all</code> (default). Filters on the <code>label_source</code> field. Any other value returns a 400 error.</td>
+            <td>Filter by who placed the label: <code>ai</code>, <code>human</code>, or <code>all</code> (default).</td>
           </tr>
           <tr>
             <td><code>includeTagsConfidence</code></td>
             <td><code>boolean</code></td>
-            <td><strong>Added December 2026:</strong> when set to <code>true</code>, fill in <code>ai_assessment.tags_confidence</code>, the AI tagger's score for every tag of each label's type. Default: <code>false</code>, since the scores add about 700 characters to every label the AI has assessed.</td>
+            <td>Set to <code>true</code> to fill in <code>ai_assessment.tags_confidence</code>. Default: <code>false</code>, as the scores add about 700 characters to each assessed label.</td>
           </tr>
           <tr>
             <td><code>startDate</code></td>
@@ -375,7 +375,7 @@
           <tr>
             <td><code>properties.label_source</code></td>
             <td><code>string</code></td>
-            <td><strong>Added December 2026:</strong> who placed the label: <code>human</code> or <code>ai</code>. A label an AI model placed stays <code>ai</code> if a person later changes its type; the change itself is in the <a href="@routes.ApiDocsController.labelEdits">Label Edits API</a>. Labels can always be told apart this way, and votes by <code>validator_type</code> in <code>properties.validations</code>.</td>
+            <td>Who placed the label: <code>human</code> or <code>ai</code>. Stays <code>ai</code> if a person later changes the label's type.</td>
           </tr>
           <tr>
             <td><code>properties.label_type</code></td>
@@ -476,7 +476,7 @@
           <tr>
             <td><code>properties.ai_label</code></td>
             <td><code>object | null</code></td>
-            <td><strong>Added December 2026:</strong> the model that placed the label, when <code>label_source</code> is <code>ai</code>; <code>null</code> on a label a person placed. In the CSV and GeoPackage its fields are columns of their own, empty on those labels. The Shapefile carries only <code>confidence</code>.</td>
+            <td>The model that placed the label; <code>null</code> when a person placed it.</td>
           </tr>
           <tr>
             <td><code>properties.ai_label.model_id</code></td>
@@ -491,7 +491,7 @@
           <tr>
             <td><code>properties.ai_label.confidence</code></td>
             <td><code>number</code></td>
-            <td>The model's score for this detection. Roughly 0 to 1; it is the height of a peak in the model's heatmap, so it can run slightly above 1.</td>
+            <td>The model's score for the detection, roughly 0 to 1 (it can run slightly above 1).</td>
           </tr>
           <tr>
             <td><code>properties.ai_label.api_version</code></td>
@@ -501,12 +501,12 @@
           <tr>
             <td><code>properties.ai_assessment</code></td>
             <td><code>object | null</code></td>
-            <td><strong>Added December 2026:</strong> what the AI validator made of the label, as the model answered; <code>null</code> on a label the AI has not assessed as its current type (an assessment made before the label's type was changed is left out, like the votes cast then). This is not the AI's vote. The vote is in <code>properties.validations</code>, and where the model's estimated accuracy falls below the bar for the city (@aiAccuracyBar here) the vote is recorded as <code>Unsure</code> while <code>validation_result</code> here keeps the model's own answer. The Shapefile carries only <code>validation_result</code> and <code>validation_confidence</code>.</td>
+            <td>The AI validator's own answer about the label; <code>null</code> if it has not assessed the label as its current type. This is not the AI's vote, which is in <code>properties.validations</code>: when <code>validation_accuracy</code> is below @aiAccuracyBar the vote is recorded as <code>Unsure</code>, while <code>validation_result</code> keeps the model's answer.</td>
           </tr>
           <tr>
             <td><code>properties.ai_assessment.validation_result</code></td>
             <td><code>string</code></td>
-            <td>The model's answer to "is this label correct?": <code>Agree</code> or <code>Disagree</code>.</td>
+            <td>The model's answer: <code>Agree</code> or <code>Disagree</code>.</td>
           </tr>
           <tr>
             <td><code>properties.ai_assessment.validation_confidence</code></td>
@@ -516,7 +516,7 @@
           <tr>
             <td><code>properties.ai_assessment.validation_accuracy</code></td>
             <td><code>number</code></td>
-            <td>How often the model has been right at that score, from 0 to 1, measured on labels people validated. The accuracy bar is checked against this number.</td>
+            <td>How often the model has been right at that score, from 0 to 1, measured against people's validations.</td>
           </tr>
           <tr>
             <td><code>properties.ai_assessment.validator_model_id</code></td>
@@ -531,7 +531,7 @@
           <tr>
             <td><code>properties.ai_assessment.validator_revision</code></td>
             <td><code>string | null</code></td>
-            <td>The validator model's exact version, a commit of its Hugging Face repository. <code>null</code> on assessments made before revisions were recorded (October 2026).</td>
+            <td>The validator model's exact version (a Hugging Face commit). <code>null</code> on assessments from before October 2026.</td>
           </tr>
           <tr>
             <td><code>properties.ai_assessment.tagger_model_id</code></td>
@@ -546,12 +546,12 @@
           <tr>
             <td><code>properties.ai_assessment.tagger_revision</code></td>
             <td><code>string | null</code></td>
-            <td>The tagger model's exact version, a commit of its Hugging Face repository. <code>null</code> on older assessments.</td>
+            <td>The tagger model's exact version (a Hugging Face commit). <code>null</code> on older assessments.</td>
           </tr>
           <tr>
             <td><code>properties.ai_assessment.tags_confidence</code></td>
             <td><code>array | null</code></td>
-            <td>The tagger's score for every tag of the label's type, whether or not the label carries the tag, e.g. <code>[{"tag": "paint fading", "confidence": 0.84}, ...]</code> with each <code>confidence</code> from 0 to 1. <code>null</code> unless the request sets <code>includeTagsConfidence=true</code>. One cell of JSON text in the CSV and GeoPackage.</td>
+            <td>The tagger's score (0 to 1) for every tag the label's type can have, e.g. <code>[{"tag": "paint fading", "confidence": 0.84}, ...]</code>. <code>null</code> unless the request sets <code>includeTagsConfidence=true</code>.</td>
           </tr>
           <tr>
             <td><code>properties.ai_assessment.api_version</code></td>
@@ -705,10 +705,10 @@
 116,...,human,...,gsv,Obstacle,4,"[""construction""]","Temporary fence",...,Teaneck,right,-3.1,true,...,40.7151,-74.0051
 ...</code></pre>
     <h4 id="response-shapefile">Shapefile Format <a href="#response-shapefile" class="permalink">#</a></h4>
-    <p>If <code>filetype=shapefile</code> is specified, the response body will be a ZIP archive containing the Shapefile components (.shp, .shx, .dbf, .prj, .cpg). Text longer than 254 bytes is truncated, including the <code>validations</code> JSON on a label with many votes. Validator <code>comments</code> are free text that would routinely be cut, so they are left out of the Shapefile entirely; use GeoJSON, CSV or GeoPackage for them. Of the AI fields it carries four: <code>labelSrc</code> (<code>label_source</code>), <code>aiConf</code> (<code>ai_label.confidence</code>), <code>aiValRslt</code> and <code>aiValConf</code> (<code>ai_assessment.validation_result</code> and <code>validation_confidence</code>). The model names, dates and tag scores are in the other formats only, since a Shapefile reserves each text column's full width on every row. The attribute table (.dbf) contains fields corresponding to the GeoJSON properties object (field names may be truncated due to Shapefile limitations). The included <code>.prj</code> file defines the Coordinate Reference System (CRS), typically WGS84 (EPSG:4326). </p>
+    <p>If <code>filetype=shapefile</code> is specified, the response body will be a ZIP archive containing the Shapefile components (.shp, .shx, .dbf, .prj, .cpg). Text longer than 254 bytes is truncated, including the <code>validations</code> JSON on a label with many votes. Validator <code>comments</code> are free text that would routinely be cut, so they are left out of the Shapefile entirely; use GeoJSON, CSV or GeoPackage for them. Of the AI fields it carries only <code>labelSrc</code> (<code>label_source</code>), <code>aiConf</code> (<code>ai_label.confidence</code>), <code>aiValRslt</code> and <code>aiValConf</code> (<code>ai_assessment.validation_result</code> and <code>validation_confidence</code>). The attribute table (.dbf) contains fields corresponding to the GeoJSON properties object (field names may be truncated due to Shapefile limitations). The included <code>.prj</code> file defines the Coordinate Reference System (CRS), typically WGS84 (EPSG:4326). </p>
 
     <h4 id="response-geopackage">GeoPackage Format <a href="#response-geopackage" class="permalink">#</a></h4>
-    <p>If <code>filetype=geopackage</code> is specified, the response body will be a GeoPackage file (<code>.gpkg</code>). This is an open standard format based on SQLite that contains both geometry and attributes in a single file, with the same field names as the GeoJSON properties. A field nested in an object is a column whose name joins its path with underscores, such as <code>ai_assessment_validation_confidence</code>. Array fields (<code>tags</code>, <code>validations</code>, <code>comments</code>, <code>ai_assessment_tags_confidence</code>) are written out as JSON text. CRS is typically WGS84 (EPSG:4326).</p>
+    <p>If <code>filetype=geopackage</code> is specified, the response body will be a GeoPackage file (<code>.gpkg</code>). This is an open standard format based on SQLite that contains both geometry and attributes in a single file, with the same field names as the GeoJSON properties. A nested field's column joins its path with underscores, such as <code>ai_assessment_validation_confidence</code>. Array fields (<code>tags</code>, <code>validations</code>, <code>comments</code>, <code>ai_assessment_tags_confidence</code>) are written out as JSON text. CRS is typically WGS84 (EPSG:4326).</p>
 
     <h3 class="page-heading" id="error-responses">Error Responses<a href="#error-responses" class="permalink">#</a></h3>
     <p>If an error occurs, the API will return an appropriate HTTP status code and a JSON response body containing details about the error.</p>

@@ -174,8 +174,7 @@ window.appManager.ready(async () => {
     // "Download" control (#4095). Downloads follow the current view (GIS "export what you see", #5002): the
     // same bbox narrows the file that the view narrows the on-screen count by, so the two agree. Filters the
     // download can't carry (regions, routes, AI validation) leave the file wider than the count, caveat included —
-    // bbox supersedes regionId at the endpoint, so a region link can't narrow the file. The label source it can
-    // carry (#5056); the default is left out, since the endpoint's default is the same LabelSource.
+    // bbox supersedes regionId at the endpoint, so a region link can't narrow the file.
     self.map.addControl(new MapDownloadControl({
       getFilterState: () => sidebarFilter.getState(),
       getVisibleLabelCount: () => sidebarFilter.getVisibleLabelCount(),

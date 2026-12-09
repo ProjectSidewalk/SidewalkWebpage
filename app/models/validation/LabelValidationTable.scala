@@ -126,8 +126,7 @@ class LabelValidationTableDef(tag: slick.lifted.Tag) extends Table[LabelValidati
 }
 
 /**
- * One row of the Validations API query: the vote, its label, the voter's role, then the model behind an AI vote (its
- * id, training date and revision), which a person's vote doesn't have.
+ * A Validations API row: the vote, its label, the voter's role, then an AI vote's model id, training date and revision.
  */
 type ValidationRowForApi = (LabelValidation, Label, Role, Option[String], Option[OffsetDateTime], Option[String])
 
@@ -522,8 +521,7 @@ class LabelValidationTable @Inject() (
         filters.source.map(validation.source === _).getOrElse(true: Rep[Boolean])
     } yield (validation, label, userRole.role)
 
-    // An AI vote is saved with the assessment behind it (AiService). Only its model columns are read, since the rest
-    // of the row is about 1 KB of tag scores.
+    // An AI vote is saved with its assessment (AiService); only the model columns are read, not its 1 KB of tag scores.
     votes
       .joinLeft(labelAiAssessments)
       .on { case ((validation, _, _), assessment) => assessment.labelValidationId === validation.labelValidationId }

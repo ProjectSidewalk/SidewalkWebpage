@@ -138,10 +138,9 @@ object TagFilterForApi {
  * @param minSeverity Optional minimum severity score (1-3 scale)
  * @param maxSeverity Optional maximum severity score (1-3 scale)
  * @param validationStatuses Optional set of validation statuses to include (OR semantics)
- * @param labelSource Whether to keep only the labels the AI placed, only people's, or all of them
- * @param includeTagsConfidence Whether to read each assessment's per-tag scores, about 700 characters a label
- * @param aiProvenance False for a reader inside the site that ignores the AI fields: the query then skips the two
- *                     joins behind them, and every label reads as a person's with no assessment
+ * @param labelSource Whose labels to keep: the AI's, people's, or everyone's
+ * @param includeTagsConfidence Whether to read each assessment's per-tag scores
+ * @param aiProvenance False to skip the AI joins, for a reader that ignores the AI fields
  * @param startDate Optional start date for filtering labels by creation time
  * @param endDate Optional end date for filtering labels by creation time
  * @param regionId Optional region ID to filter labels by geographic region
@@ -212,14 +211,13 @@ case class LabelCommentForApi(
  *
  * @param modelId The detection model and its revision, e.g. "rampnet-model@606a11956743"
  * @param modelTrainingDate When that model was trained
- * @param confidence The model's score for this detection: about 0 to 1, though it can run slightly above 1
+ * @param confidence The model's score for this detection, about 0 to 1 (it can run slightly above)
  * @param apiVersion Version of the AI labeler that submitted the label
  */
 case class AiLabelForApi(modelId: String, modelTrainingDate: OffsetDateTime, confidence: Double, apiVersion: String)
 
 /**
- * What the AI validator made of a label, as the model answered. The AI's vote in `validations` is a separate fact:
- * below the city's accuracy bar the vote is saved as Unsure, while this keeps the model's own answer.
+ * The AI validator's own answer about a label; below the city's accuracy bar its vote is saved as Unsure instead.
  *
  * @param validationResult The model's answer: "Agree" or "Disagree"
  * @param validationConfidence The model's score for that answer, 0.5 to 1
@@ -230,7 +228,7 @@ case class AiLabelForApi(modelId: String, modelTrainingDate: OffsetDateTime, con
  * @param taggerModelId The tagger model; `None` for a label type that has no tagger
  * @param taggerTrainingDate When the tagger model was trained
  * @param taggerRevision The tagger model's exact version (a HuggingFace commit); `None` on older assessments
- * @param tagsConfidence The tagger's score for each tag of the label type; `None` without a tagger or when not asked for
+ * @param tagsConfidence The tagger's score for each tag of the label type; `None` with no tagger or when not asked for
  * @param apiVersion Version of the AI server that answered
  * @param assessedAt When the assessment was made
  */
@@ -349,10 +347,7 @@ case class LabelDataForApi(
     cameraRoll: Option[Double]
 ) extends StreamingApiType {
 
-  /**
-   * Who placed the label. A label the AI placed stays the AI's after someone changes its type, as on Gallery and the
-   * Label Map (#6105).
-   */
+  /** Who placed the label; a type change by a person doesn't alter it (#6105). */
   def labelSource: LabelSource = if (aiLabel.isDefined) LabelSource.Ai else LabelSource.Human
 
   /**

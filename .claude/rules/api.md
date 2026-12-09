@@ -18,8 +18,7 @@ Full convention: `docs/architecture.md` → "The public API (`/v3`)". The parts 
   keys, CSV header, CSV cells, and GeoPackage columns all come from it, so renaming a field there renames it
   everywhere. Dotted names (`labels.CurbRamp.count`) nest in the JSON, are flat columns in the CSV, and become
   underscored columns in the GeoPackage (`labels_CurbRamp_count`; ArcGIS rejects dots). A nested object most
-  records lack goes in the companion's `nullWhenEmpty`, and is then `null` in the JSON rather than an object of
-  nulls (rawLabels' `ai_label`, `ai_assessment`). The two single-object
+  records lack goes in `nullWhenEmpty`, which writes it as `null` in the JSON. The two single-object
   endpoints (`overallStats`, `aggregateStats`) flatten their own JSON instead, via `ApiModelUtils.toCsvKeyValueRows`.
 - **DTOs live in `app/models/api/*ApiModels.scala`** (`package models.api`), never in a `*Table.scala`. Response
   types are `*ForApi`, parsed filters `*FiltersForApi`. Response DTOs extend `StreamingApiType` and delegate

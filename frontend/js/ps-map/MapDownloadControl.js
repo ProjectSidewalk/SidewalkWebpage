@@ -169,8 +169,7 @@ export class MapDownloadControl {
     const titleId = `${this.#idPrefix}-title`;
     const countId = `${this.#idPrefix}-count`;
     const caveatId = `${this.#idPrefix}-caveat`;
-    // The caveat only describes the panel when it's actually shown, or screen readers announce a warning that isn't
-    // on screen.
+    // The caveat describes the panel only when shown, or screen readers announce a warning that isn't on screen.
     const describedBy = this.#showsPartialFilterCaveat ? `${countId} ${caveatId}` : countId;
 
     this.#container = document.createElement('div');

@@ -251,8 +251,7 @@ class RawLabelsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
       assume(anchor.isDefined, "no API-visible label without an AI assessment in this schema; needs a seeded DB")
       val (labelId, lng, lat) = anchor.get
 
-      // A small database (CI's) holds no assessment, so the test adds one. The request runs on a connection of its
-      // own, so the row has to be committed, and is deleted by id whatever happens.
+      // CI's database has no assessment and the request has its own connection, so the test commits one and deletes it.
       val assessmentId = run(
         sql"""INSERT INTO label_ai_assessment
                   (label_id, label_type, validation_result, validation_accuracy, validation_confidence,

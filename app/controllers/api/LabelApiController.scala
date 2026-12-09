@@ -130,8 +130,8 @@ class LabelApiController @Inject() (
    *                         "validated_incorrect", "unsure" (validated without consensus), "unvalidated" (no
    *                         validations)
    * @param highQualityUserOnly Optional filter to include only labels from high quality users if true
-   * @param labelSource "ai" for only the labels the AI placed, "human" for only people's, "all" (default) for both
-   * @param includeTagsConfidence Whether to fill `ai_assessment.tags_confidence`; off by default, for the size of it
+   * @param labelSource Whose labels to keep: "ai", "human" or "all" (default)
+   * @param includeTagsConfidence Whether to fill `ai_assessment.tags_confidence` (off by default)
    * @param startDate Start date for filtering (ISO 8601 format)
    * @param endDate End date for filtering (ISO 8601 format)
    * @param regionId Optional region ID to filter by geographic region
@@ -238,8 +238,7 @@ class LabelApiController @Inject() (
       .map(_.map(_.map(RawLabelValidationStatus.withName).toSet))
 
   /**
-   * Strict, unlike the lenient `LabelSource.fromParam` that Gallery and the Label Map use for a link someone typed: an
-   * API caller who misspells a filter should be told, not handed every label.
+   * Strict, unlike the pages' lenient `LabelSource.fromParam`: an API caller who misspells a filter should be told.
    *
    * @return `Right(source)`, every label when absent, or `Left(ApiError)` for a value that names no source.
    */

@@ -17,9 +17,8 @@ import java.time.{OffsetDateTime, ZoneOffset}
  * Who or what is behind each record the public API serves (#5056): the model that placed a label, the AI validator's
  * read of it, the model that cast a vote, and which account is the AI's.
  *
- * Most cities have no label the AI placed, so each test adds the AI rows it needs to real records, inside a
- * transaction that is rolled back. The API's row readers are positional, so reading a seeded row back is what proves
- * each AI column lands in its own field. A database without a record to build on cancels the test.
+ * Most cities have no AI-placed label, so each test adds the AI rows it needs to real records in a rolled-back
+ * transaction. The row readers are positional, so reading a seeded row back proves each column lands in its field.
  */
 class RecordProvenanceSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBackDb {
 
@@ -109,10 +108,8 @@ class RecordProvenanceSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
       humanOnly.foreach(_.labelSource mustBe LabelSource.Human)
       (aiOnly ++ humanOnly).map(_.labelId).sorted mustBe after.map(_.labelId)
 
-      // A reader that skips the AI joins gets the same labels, each without its AI fields. The votes within a label
-      // come in no set order, and the two queries plan differently, so they are compared sorted.
-      def votesSorted(label: LabelDataForApi) = label.copy(validations = label.validations.sortBy(_.userId))
-      withoutAi.map(votesSorted) mustBe after.map(l => votesSorted(l.copy(aiLabel = None, aiAssessment = None)))
+      // A reader that skips the AI joins gets the same labels, each without its AI fields.
+      withoutAi mustBe after.map(_.copy(aiLabel = None, aiAssessment = None))
     }
 
     "report the newest assessment of the label's current type, and never one of a type it has lost" in {

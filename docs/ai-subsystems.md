@@ -115,27 +115,22 @@ pano comes from the free metadata call and is dropped, not sent, if it's over 25
 
 ## What the public API says about AI
 
-Every record the API serves can be told apart as a person's or the AI's (#5056):
+Every record the API serves says whether a person or the AI is behind it (#5056):
 
-- **`/v3/api/rawLabels`:** `label_source` (`human` or `ai`, with a `labelSource` filter), `ai_label.*` from
-  `label_ai_info`, and `ai_assessment.*` from the newest `label_ai_assessment` of the label's current type. Each of
-  the two is `null` in the JSON on a label without one. The per-tag scores (`ai_assessment.tags_confidence`, about
-  700 characters a label) come only with `includeTagsConfidence=true`.
-- **`/v3/api/labelClusters`:** `ai_label_count` and `human_label_count`, and `label_source` on each member label.
-- **`/v3/api/validations`:** `validator_type`, plus the model (`validator_model_id`, `validator_training_date`,
-  `validator_revision`) from the assessment saved with an AI vote.
+- **`/v3/api/rawLabels`:** `label_source` (with a `labelSource` filter), `ai_label.*` from `label_ai_info`, and
+  `ai_assessment.*` from `label_ai_assessment` (per-tag scores only with `includeTagsConfidence=true`).
+- **`/v3/api/labelClusters`:** `ai_label_count`, `human_label_count`, and `label_source` on each member label.
+- **`/v3/api/validations`:** `validator_type`, plus the model from the assessment saved with an AI vote.
 - **`/v3/api/userStats`:** `is_ai` on the AI's account.
 
-A label is the AI's when it has a `label_ai_info` row. `submitAiLabelData` writes that row in the same transaction as
-the label, so this matches the AI role that Gallery and the Label Map filter on (`LabelSource`, #6105) without a lookup
-in `sidewalk_login`. A type change by a person doesn't alter it. The Label Map's download passes its source filter on
-as `labelSource`.
+A label is the AI's when it has a `label_ai_info` row, which `submitAiLabelData` writes with the label, so it matches
+the AI role that Gallery and the Label Map filter on (`LabelSource`, #6105). A person's type change doesn't alter it.
+
+`ai_assessment.validation_result` is the model's own answer, not its vote: below `ai-validation-min-accuracy` the
+vote is saved as Unsure.
 
 The two AI joins add about a third to a whole-city `rawLabels` read, so a reader inside the site that ignores the AI
-fields (the neighborhood reports) sets `RawLabelFiltersForApi.aiProvenance = false` to skip them.
-
-`ai_assessment.validation_result` is the model's own answer, which is not always its vote: below
-`ai-validation-min-accuracy` the vote is saved as Unsure (37% of AI votes on prod, December 2026).
+fields (the neighborhood reports) sets `RawLabelFiltersForApi.aiProvenance = false`.
 
 ## AI project timeline — every AI/CV repo in the org
 

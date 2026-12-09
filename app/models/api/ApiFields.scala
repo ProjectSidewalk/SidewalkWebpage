@@ -48,10 +48,7 @@ trait ApiFields[T] {
   /** Override only where the CSV needs an order the JSON doesn't have. */
   def csvFields: Seq[ApiField[T]] = fields ++ csvOnlyFields
 
-  /**
-   * Top-level nested objects the JSON writes as `null` when all their values are null, for an optional part most
-   * records lack. The CSV and GeoPackage columns are unaffected.
-   */
+  /** Top-level nested objects the JSON writes as `null` when all their values are null. */
   def nullWhenEmpty: Set[String] = Set.empty
 
   /** The CSV header line, without a trailing newline. */

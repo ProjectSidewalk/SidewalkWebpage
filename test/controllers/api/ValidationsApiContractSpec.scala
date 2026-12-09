@@ -112,8 +112,7 @@ class ValidationsApiContractSpec extends SidewalkSpec with GuiceOneAppPerSuite w
       assume(anchor.isDefined, "no validation without an AI assessment in this schema; needs a seeded DB")
       val (validationId, labelId) = anchor.get
 
-      // The request runs on a connection of its own, so the assessment has to be committed, and is deleted by id
-      // whatever happens.
+      // The request has its own connection, so the assessment is committed, then deleted by id.
       val assessmentId = run(
         sql"""INSERT INTO label_ai_assessment
                   (label_id, label_type, validation_result, validation_accuracy, validation_confidence, api_version,
