@@ -65,20 +65,21 @@ For Panoramax the first three apply as written (its sequence term keys on the ST
 does not: ``PanoramaxViewer.#searchNear`` never shrinks its radius, and it asks for the same newest-first page of 100
 that ``PANORAMAX_SEARCH_URL`` does.
 
-Search area: every sampled point is queried at ``SEARCH_RADIUS_KM``, the same 25 m the viewer searches, so the scan
-and the tool agree on what counts as imagery at a location. A circle is not quite the right shape for the job — it has
-to be generous *along* the street to clear the provider's capture interval, but everything it also reaches *across*
-the street can accept a pano belonging to an adjacent carriageway or alley. So a GSV pano is held to two tests. Along
-the street, ``within_search_radius`` keeps it only within the radius of the query point or of the street (GSV's
-``radius`` is only a hint -- it has answered a 25 m query with a photosphere in another state, #5114). Across it,
-``pano_counts`` counts it only within ``--max-cross-track-m`` of the street (``cross_track_m``), except that the answer
-to either endpoint query may instead lie within ``INTERSECTION_ZONE_M`` of an endpoint, since the nearest pano to an
-intersection is often on the crossing street. Both numbers
-were measured on Teaneck and Seattle (see ``DEFAULT_CROSS_TRACK_LIMIT_M``). Every distance is measured from the street's
-stored centerline; the resampled copy the walk samples its points from cuts the corners of a bend. Each street records
-``max_cross_track_m``, the farthest pano it saw whether or not it counted, and ``--point-log`` writes every visited
-point's pano and distances to ``street_points_<provider>.csv``, which is how the numbers were chosen and how another
-provider or city would get its own.
+Search area: every sampled point is queried at ``SEARCH_RADIUS_KM``, the same 25 m the viewer searches, so the scan and
+the tool agree on what counts as imagery at a location. A circle is not quite the right shape for the job — it has to be
+generous *along* the street to clear the provider's capture interval, but everything it also reaches *across* the street
+can accept a pano belonging to an adjacent carriageway or alley. So a GSV pano is held to two tests. Along the street,
+``within_search_radius`` keeps it only within the radius of the query point or of the street (GSV's ``radius`` is only a
+hint -- it has answered a 25 m query with a photosphere in another state, #5114). Across it, ``pano_counts`` counts it
+only within ``--max-cross-track-m`` of the street (``cross_track_m``), except that the answer to either endpoint query
+may instead lie within ``INTERSECTION_ZONE_M`` of an endpoint, since the nearest pano to an intersection is often on the
+crossing street. Both numbers were measured on Teaneck and Seattle (see ``DEFAULT_CROSS_TRACK_LIMIT_M``). Every other
+provider's pano is held to ``ON_STREET_MAX_DISTANCE_M`` of the street instead: Explore's own bound, past which a walk
+neither steps to a pano nor credits it, so a street seen only from further off is one a labeler could never finish
+(#6096). Every distance is measured from the street's stored centerline; the resampled copy the walk samples its points
+from cuts the corners of a bend. Each street records ``max_cross_track_m``, the farthest pano it saw whether or not it
+counted, and ``--point-log`` writes every visited point's pano and distances to ``street_points_<provider>.csv``, which
+is how the numbers were chosen and how another provider or city would get its own.
 
 Infra3d has no metadata endpoint of its own; the check uses the same nearest-frame query (``framegate``'s
 ``knn/query``) that the Infra3d viewer SDK issues on every ``setLocation``, authenticated with the same
@@ -276,8 +277,9 @@ COVERAGE_RULE_ID = 'unseen<=%gm,seen>=%g%%,window%gm,hop%gm' % (
 # interval, or the box can straddle a gap and report no imagery where there is some: Mapillary's smart spacing targets
 # 20 m on highways, and 12.6% of Budapest's consecutive captures exceed 20 m (#5091 collects the measurements).
 SEARCH_RADIUS_KM = 0.025
-# How far off a street's centerline (m) a Mapillary position counts as on the street when choosing between its SfM and
-# raw positions (walk_position); Explore's Task.ON_STREET_MAX_DISTANCE_M, which is the search radius.
+# How far off a street's centerline (m) a pano may sit and still be on the street, as Explore's
+# Task.ON_STREET_MAX_DISTANCE_M: past it a walk neither steps to a pano nor credits it. Picks between a Mapillary
+# pano's two positions (walk_position) and is the cross-track limit of every provider but GSV.
 ON_STREET_MAX_DISTANCE_M = SEARCH_RADIUS_KM * 1000
 # How far off a street's centerline (cross_track_m), in metres, a GSV pano may sit and still count as imagery of it;
 # --max-cross-track-m overrides it. Measured with --point-log on every pano a street's walk visited (#5091). The
@@ -1839,8 +1841,9 @@ def main(argv: list[str] | None = None) -> int:
                              'having imagery, so give a run at a different radius its own output directory.')
     parser.add_argument('--max-cross-track-m', type=float, metavar='METERS',
                         help='GSV only: how far off the street centerline a pano may sit and still count as imagery '
-                             'of the street (default: %g, measured in #5091; 0 turns the limit off).'
-                             % DEFAULT_CROSS_TRACK_LIMIT_M)
+                             'of the street (default: %g, measured in #5091; 0 turns the limit off). Other providers '
+                             "are held to Explore's own %g m."
+                             % (DEFAULT_CROSS_TRACK_LIMIT_M, ON_STREET_MAX_DISTANCE_M))
     parser.add_argument('--point-log', action='store_true',
                         help="Also write every visited point's pano position and street offset to "
                              'street_points_<provider>.csv, to measure where the panos that decide a verdict sit.')
@@ -1857,15 +1860,11 @@ def main(argv: list[str] | None = None) -> int:
             parser.error('--max-cross-track-m applies to --gsv only (see tools/city/README.md for why).')
         if not math.isfinite(args.max_cross_track_m) or args.max_cross_track_m < 0:
             parser.error('--max-cross-track-m needs a distance of 0 (off) or more.')
-    # The limit is GSV's alone. It was measured on Google's car-mounted captures, and GSV answers with the one pano the
-    # viewer would open there. Mapillary's and Panoramax's answers are reduced to the viewer's pick: holding that pick
-    # to the limit would hide points where an on-street runner-up exists, and filtering candidates before scoring would
-    # record a date the viewer never shows (#4411, #5284). Mapillary and Panoramax are also captured on foot and by
-    # bike, off the roadway, so a limit measured on cars would reject their sidewalk captures. Infra3d answers with its
-    # nearest frame as GSV does, but no Infra3d city has been measured. --point-log records every provider's offsets,
-    # so each can be given a limit of its own from its own distribution (#5091).
+    # GSV's limit was measured on car-mounted captures, so the other providers get Explore's own bound instead: its
+    # walk passes a point by when the viewer's pick there sits further off the street (#6096). --point-log records
+    # every provider's offsets, so each can be given a limit of its own (#5091).
     if api != 'GSV':
-        cross_track_limit_m = None
+        cross_track_limit_m = ON_STREET_MAX_DISTANCE_M
     else:
         cross_track_limit_m = DEFAULT_CROSS_TRACK_LIMIT_M if args.max_cross_track_m is None else args.max_cross_track_m
         cross_track_limit_m = cross_track_limit_m or None

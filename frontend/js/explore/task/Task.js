@@ -409,6 +409,23 @@ export class Task {
   }
 
   /**
+   * Whether a step from one pano to another hops further down the street than recordVisit credits as walked, so the
+   * ground between would go unseen. Never for a pano off the street, which is another street's.
+   * @param {{lat: number, lng: number}} from - Where the labeler stands.
+   * @param {{lat: number, lng: number}} to - Where the step would land.
+   * @returns {boolean}
+   */
+  hopLeavesGap(from, to) {
+    const meters = { units: /** @type {const} */ ('meters') };
+    const offStreet = ({ lat, lng }) => (
+      turf.pointToLineDistance(turf.point([lng, lat]), this.#geojson, meters) > Task.ON_STREET_MAX_DISTANCE_M
+    );
+    if (offStreet(from) || offStreet(to)) return false;
+    const hopM = this.getDistanceFromStart(to, meters) - this.getDistanceFromStart(from, meters);
+    return hopM > this.#streetCoverage.max_hop_m;
+  }
+
+  /**
    * @param {{units: import('@turf/turf').Units}} [units={units: 'kilometers'}] - The distance unit
    * @returns {number}
    */
@@ -775,6 +792,13 @@ export class Task {
     const distIncrement = Math.min(0.015, turf.length(remainder));
     const goalLoc = turf.along(remainder, distIncrement).geometry.coordinates;
     return (turf.bearing([latLng.lng, latLng.lat], goalLoc) + 360) % 360;
+  }
+
+  /** @returns {number} The way the street runs as it ends: degrees clockwise from true north, in [0, 360). */
+  headingAtEnd() {
+    const coords = this.#geojson.geometry.coordinates;
+    const shortOfEnd = turf.along(this.#geojson, Math.max(turf.length(this.#geojson) - 0.015, 0)).geometry.coordinates;
+    return (turf.bearing(shortOfEnd, coords[coords.length - 1]) + 360) % 360;
   }
 
   /**

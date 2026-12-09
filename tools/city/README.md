@@ -133,7 +133,7 @@ counts toward a street's verdict:
   one exception is the answer to either of the street's two endpoint queries: it also counts if the pano lies within
   **25 m** of an endpoint. An endpoint is an intersection, and the nearest pano to one is often up the crossing street.
   The allowance is a disc around each endpoint, and only the endpoint queries get it: every point between them is held
-  to the limit, however near an end its pano is. Explore does not apply this test; it is the scan's alone.
+  to the limit, however near an end its pano is. Explore does not apply this 15 m test; it is the scan's alone.
 
 Every distance is measured from the street's stored centerline. The walk samples points from a resampled copy, whose
 straight chords cut the corners of a bend.
@@ -175,17 +175,21 @@ with `--point-log` (below):
   in Seattle, mostly under about 15 m) is judged by its endpoint answers alone, so for it the limit is in effect the
   25 m disc.
 
-The limit applies to GSV only. It was measured on Google's car-mounted captures, and a GSV response is the one pano
-the viewer would open. Mapillary and Panoramax are also captured on foot and by bike, off the roadway, so a car's
-limit would reject their sidewalk captures. For Mapillary and Panoramax, holding the viewer's pick to the limit would
-hide points that have an on-street runner-up, and filtering the candidates before scoring would record a date the
-viewer never shows (#4411, #5284). Infra3d answers with its nearest frame as GSV does, but no Infra3d city has been
-measured. `--point-log` works for every provider, so each one's limit can come from its own distribution. Passing
-`--max-cross-track-m` with another provider is an error.
+The 15 m limit applies to GSV only. It was measured on Google's car-mounted captures. Mapillary and Panoramax are
+also captured on foot and by bike, off the roadway, so a car's limit would reject their sidewalk captures, and no
+Infra3d city has been measured. Those three are held to **25 m** instead, Explore's own bound
+(`Task.ON_STREET_MAX_DISTANCE_M`): past it a walk neither steps to a pano nor credits it, so a street seen only from
+further off is one a labeler could never finish, and the scan must not keep it open (#6096). A Mapillary or Panoramax
+answer is the viewer's pick at the point (filtering the candidates before scoring would record a date the viewer
+never shows, #4411, #5284), measured where Explore's walk would stand on it (#6055). Explore passes a point by when
+its pick is off the street, without trying a runner-up, so the scan does too. `--point-log` works for every provider,
+so each one's limit can come from its own distribution. Passing `--max-cross-track-m` with another provider is an
+error.
 
 Each street's `max_cross_track_m` in the summary is the distance from its centerline to the farthest pano it saw,
 counted or not, so a street hidden by the limit still shows why. Past either end of a street, that distance is to the
-endpoint. The summary also records the `cross_track_limit_m` its verdict was reached under (0 for none).
+endpoint. The summary also records the `cross_track_limit_m` its verdict was reached under (0 for none, which
+only `--gsv --max-cross-track-m 0` gives).
 
 `--search-radius-m` (whole metres) and `--max-cross-track-m` (`0` turns the limit off) are the knobs these
 comparisons turn. Changing either one changes which streets count as having imagery. So every checkpoint row records

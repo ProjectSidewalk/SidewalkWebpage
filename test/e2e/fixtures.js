@@ -143,8 +143,22 @@ async function stubGoogleMaps(context, leaks) {
  */
 async function serveAnyPano(context) {
   await context.addInitScript(() => {
-    window.googleMapsStubOptions = {serveAnyPano: true};
+    window.googleMapsStubOptions = {...window.googleMapsStubOptions, serveAnyPano: true};
   });
+}
+
+/**
+ * Gives this context's pages a street whose imagery the spec lays out itself, links and gaps included (the stub's
+ * header has the contract). Must run before navigation: it is an init script the stub reads at install.
+ *
+ * @param {import('@playwright/test').BrowserContext} context - The context whose pages should see the street.
+ * @param {{panos: Array<{pano: string, lat: number, lng: number, links: Array<{pano: string, heading: number}>}>,
+ *   emptyAreas?: Array<{lat: number, lng: number, radius: number}>}} imagery - The panos, and the ground with none.
+ */
+async function scriptStreetImagery(context, imagery) {
+  await context.addInitScript((options) => {
+    window.googleMapsStubOptions = {...window.googleMapsStubOptions, ...options};
+  }, imagery);
 }
 
 /**
@@ -319,6 +333,24 @@ async function openStreetSegment(request, minMeters = 0) {
     .find(([a, b]) => metersBetween(a, b) >= minMeters);
   requireData(!!segment, `open street with a first segment of ${minMeters} m or more`);
   return segment;
+}
+
+/**
+ * Finds a street to walk as a mission in Explore (`/explore?streetEdgeId=`), or skips the test if none qualifies.
+ * @param {import('@playwright/test').APIRequestContext} request - A request client.
+ * @param {number} minMeters - How long the whole street must be.
+ * @param {number} [maxMeters] - How long it may be, for a spec that walks all of it.
+ * @returns {Promise<{streetEdgeId: number, coords: number[][]}>} Its id and its [lng, lat] vertices.
+ */
+async function openStreet(request, minMeters, maxMeters = Infinity) {
+  const streets = await (await request.get('/v3/api/streets?status=open')).json();
+  const lengthOf = (coords) => coords.slice(1).reduce((sum, point, i) => sum + metersBetween(coords[i], point), 0);
+  const street = streets.features.find((f) => {
+    const meters = lengthOf(f.geometry.coordinates);
+    return meters >= minMeters && meters <= maxMeters;
+  });
+  requireData(!!street, `open street between ${minMeters} m and ${maxMeters} m long`);
+  return {streetEdgeId: street.properties.street_edge_id, coords: street.geometry.coordinates};
 }
 
 /**
@@ -545,6 +577,7 @@ module.exports = {
   stubMapbox,
   stubGoogleMaps,
   serveAnyPano,
+  scriptStreetImagery,
   csrfTokenFrom,
   signInAsAdmin,
   stubMakeabilityLab,
@@ -555,6 +588,7 @@ module.exports = {
   firstGalleryLabelId,
   metersBetween,
   openStreetSegment,
+  openStreet,
   loadValidate,
   pastDoubleTapGuard,
   nextLabel,

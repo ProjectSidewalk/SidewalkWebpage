@@ -202,6 +202,7 @@ describe('Explore, when the imagery search runs out along a street', () => {
       prefetchLocation: stub(),
       preloadPanoNear: stub(),
       getLinkedPanos: () => [],
+      getLinkedPanoPositions: async () => [],
       supportsLocationSearch: () => true,
       findPanoNearCanMiss: () => false,
       // What the sweep asks at each sampled point. "No imagery" is an answer (null); anything else went unanswered.
@@ -253,6 +254,7 @@ describe('Explore, when the imagery search runs out along a street', () => {
         tasksLoaded: () => false,
         getCurrentTask: vi.fn(),
         setCurrentTask: vi.fn(),
+        onCurrentTaskChanged: vi.fn(),
         nextTask: vi.fn(() => null),
         endTask: vi.fn(),
         updateCurrentTask: stub(),
@@ -651,6 +653,8 @@ describe('Explore, when the imagery search runs out along a street', () => {
       // which is a fresh decision rather than more of the automatic run this bounds.
       expect(NoImageryFlagGuard.count()).toBe(0);
       expect(svl.tracker.push).toHaveBeenCalledWith('NoImageryAdvanceLimitReached');
+      // Only the streets the labeler was moved off count as given up, not the one the run stopped on.
+      expect(svl.tracker.push.mock.calls.filter(([action]) => action === 'NoImageryStreetGivenUp')).toHaveLength(5);
       expect(nav.canWalk()).toBe(true);
     });
 

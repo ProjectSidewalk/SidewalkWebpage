@@ -414,6 +414,12 @@ export class StreetSweep {
 
     // Only once they're really leaving: the flag reads as "done with this street" everywhere on the page (#4922).
     this.#markGivenUp(task);
+    // The report can't tell an empty street from one with a stretch nobody can reach; how much was seen can (#6096).
+    this.#tracker.push('NoImageryStreetGivenUp', {
+      streetEdgeId: task.getStreetEdgeId(),
+      coveredM: Math.round(task.getCoveredDistanceM()),
+      lengthM: Math.round(task.lineDistance({ units: 'meters' })),
+    });
     // A planned walk is rebuilt around the dead street first (#5526): the plan's next street assumed the labeler
     // would walk out of this one's far end, which they now never reach.
     if (this.#taskContainer.hasWalkPlan()) this.#taskContainer.planWalk('giveUp');

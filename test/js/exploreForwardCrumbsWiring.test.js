@@ -318,6 +318,43 @@ describe('ForwardCrumbs wiring', () => {
       expect(classesAt(12)).toContain('minimap-crumb-next');
     });
 
+    it('at a dead end leaves the nearest link untinted: the spacebar no longer steps to it (#6096)', async () => {
+      links = [link('side', 80, 12)];
+      await crumbs.refresh();
+      expect(classesAt(12)).toContain('minimap-crumb-next');
+
+      crumbs.setDeadEnd(true);
+      expect(classesAt(12)).not.toContain('minimap-crumb-next');
+
+      crumbs.setDeadEnd(false);
+      expect(classesAt(12)).toContain('minimap-crumb-next');
+    });
+
+    it('drops the crumb of a link the walk skips, and tints the walk\'s next stop instead (#6096)', async () => {
+      links = [link('far', 90, 100.5)];
+      await crumbs.refresh();
+      expect(classesAt(100.5)).toContain('minimap-crumb-next');
+
+      await crumbs.setSkippedLinks(['far']);
+      expect(markerAt(100.5)).toBeUndefined();
+      expect(classesAt(20)).toContain('minimap-crumb-next');
+
+      await crumbs.setSkippedLinks([]);
+      expect(classesAt(100.5)).toContain('minimap-crumb-next');
+    });
+
+    it('shows a route stop at or past a pano the walk skips a link to, with no click to hop there (#6096)',
+      async () => {
+        links = [link('p40', 90, 40)];
+        await crumbs.refresh();
+        expect(markerAt(40).onClick).toEqual(expect.any(Function));
+
+        await crumbs.setSkippedLinks(['p40']);
+        expect(markerAt(20).onClick).toEqual(expect.any(Function));
+        expect(markerAt(40).onClick).toBeNull();
+        expect(markerAt(60).onClick).toBeNull();
+      });
+
     it('tints nothing when the compass cannot say which way the route goes', async () => {
       compass.getTargetAngle = () => { throw new Error('no task geometry yet'); };
 

@@ -101,6 +101,50 @@ describe('Explore Main tells the pano manager which street the walk is on (#6055
   });
 });
 
+describe('Explore Main tells the arrows and the minimap crumbs of a dead end (#6096)', () => {
+  it('both hear when the labeler reaches one, and when they leave it', () => {
+    const { streetProgress, navArrows, forwardCrumbs } = exploreMain.built;
+    const tell = (atDeadEnd) => streetProgress.onDeadEndChanged.mock.calls
+      .forEach(([listener]) => listener(atDeadEnd));
+
+    tell(true);
+    expect(navArrows.setDeadEnd).toHaveBeenLastCalledWith(true);
+    expect(forwardCrumbs.setDeadEnd).toHaveBeenLastCalledWith(true);
+
+    tell(false);
+    expect(navArrows.setDeadEnd).toHaveBeenLastCalledWith(false);
+    expect(forwardCrumbs.setDeadEnd).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe('Explore Main tells the arrows, the mover and the minimap crumbs of a link the walk skips (#6096)', () => {
+  it('all three hear which link it is, and when the labeler has left it behind', () => {
+    const { streetProgress, navArrows, navigationService, forwardCrumbs } = exploreMain.built;
+    const tell = (panoIds) => streetProgress.onSkippedLinksChanged.mock.calls
+      .forEach(([listener]) => listener(panoIds));
+
+    tell(['pano-far']);
+    expect(navArrows.setSkippedLinks).toHaveBeenLastCalledWith(['pano-far']);
+    expect(navigationService.setSkippedLinks).toHaveBeenLastCalledWith(['pano-far']);
+    expect(forwardCrumbs.setSkippedLinks).toHaveBeenLastCalledWith(['pano-far']);
+
+    tell([]);
+    expect(navArrows.setSkippedLinks).toHaveBeenLastCalledWith([]);
+    expect(navigationService.setSkippedLinks).toHaveBeenLastCalledWith([]);
+    expect(forwardCrumbs.setSkippedLinks).toHaveBeenLastCalledWith([]);
+  });
+
+  it('has the pano the page opened on checked once the streets have loaded, with all three listening', () => {
+    const { streetProgress, taskContainer } = exploreMain.built;
+    const lastListener = streetProgress.onSkippedLinksChanged.mock.invocationCallOrder.at(-1);
+    const [checked] = streetProgress.checkStartingPano.mock.invocationCallOrder;
+
+    expect(streetProgress.checkStartingPano).toHaveBeenCalledOnce();
+    expect(checked).toBeGreaterThan(lastListener);
+    expect(checked).toBeGreaterThan(taskContainer.fetchTasks.mock.invocationCallOrder[0]);
+  });
+});
+
 describe('Explore Main wires what a pop-up stops', () => {
   it('a pop-up holds walking, panning, labeling, mode switching and the shortcuts, and lets all of them go', () => {
     const { navigationService, panoManager, canvas, labelModes, missionStartTutorial } = exploreMain.built;

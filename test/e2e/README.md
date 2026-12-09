@@ -158,8 +158,9 @@ here. What a spec there can't reach still gets a checklist:
 - **Call `serveAnyPano(context)`** in a Validate or label-card spec. Without it, a dev database's live panos don't
   load, the page lands on the no-mission modal, and the spec skips, which looks like a pass.
 - **Street View itself never renders** (the stub stands in), so Street View-only behavior isn't covered.
-- **Explore specs reach only the tutorial**, where a new user lands. A change outside it needs new setup to reach
-  a mission, or a PR note that it's untested.
+- **Explore lands a new user in the tutorial.** A spec reaches a mission by clicking the intro's skip link, and
+  free exploration by a `?lat=&lng=` drop-in. `scriptStreetImagery(context, …)` gives a street imagery of the spec's
+  own shape, links and gaps included (`explore-dead-end-walk.spec.js`).
 
 ## Where it runs in CI
 
@@ -213,7 +214,8 @@ things about it shape this suite:
   file says how) and fires the events the app awaits. Its pano contract is Google's: a location search always
   finds a pano, a lookup by id succeeds only for an id the stub has seen or a registered provider vouches for
   (Explore's tutorial), and any other id is `ZERO_RESULTS` — which is what an expired pano answers in production,
-  and what sends the seeded labels down the Pannellum + backup path. `serveAnyPano(context)`, called before
+  and what sends the seeded labels down the Pannellum + backup path. A spec can also lay out a street's panos,
+  links and imagery-free ground itself (`scriptStreetImagery`). `serveAnyPano(context)`, called before
   navigating, makes every id resolve the way Google keeps serving a panorama our metadata check has retired;
   `explore-validate.spec.js` runs Validate both ways and expects Pannellum both times, because a label the payload
   flags `expired` never asks the provider (#5561). The `googleMapsLeaks`
@@ -285,6 +287,7 @@ things about it shape this suite:
 | `explore-validate.spec.js` | Phase-2 Explore/Validate/mobile-Validate specs, against the Google Maps stub |
 | `explore-tutorial-labeling.spec.js` | Labels a curb ramp in Explore's tutorial and reads it back (#4777) |
 | `explore-minimap.spec.js` | Explore's minimap draws its streets (MapLibre), fits them on request, and returns to street level on a step |
+| `explore-dead-end-walk.spec.js` | The spacebar on a mission street whose link hops across its middle (#6096): over a gap in the imagery it walks to the end, gives the street up and moves on; over another drive's panos it skips the link and walks them |
 | `validate-interactions.spec.js` | Votes and undoes on a Validate mission by mouse and keyboard, and reads the votes back (#4948). Also Expert Validate as the admin (#5946), in the same file so its votes can't land between another test's count and its check |
 | `label-card-paging.spec.js` | Pages Gallery's open card to the first label; Prev switches off but keeps focus (#5135); axe over the open card and the faded grid (#5917) |
 | `validate-marker-click.spec.js` | Hovers, clicks, drags and keys Validate's label marker to open, pin and close its card (#4843) |
