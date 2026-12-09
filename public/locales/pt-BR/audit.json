@@ -119,7 +119,7 @@
     "title-neighborhood-explored": "Todas as ruas de {{regionName}} já foram exploradas!",
     "subtitle-neighborhood-explored": "Missão concluída! Você explorou a última rua que ninguém havia percorrido.",
     "legend-finishing-street": "A última rua, por você",
-    "finishing-street-callout": "Sua última rua",
+    "finishing-street-callout": "A última rua",
     "seal-label": "100% explorado",
     "stat-distance-all": "{{distance}} explorados",
     "stat-distance-you": "Você explorou {{distance}}",
@@ -127,6 +127,7 @@
     "stat-labels-you": "Você adicionou {{count}} etiquetas",
     "button-next-mission": "Próxima missão de exploração",
     "button-keep-exploring-here": "Continue explorando aqui",
+    "button-new-neighborhood": "Explore um novo bairro",
     "button-try-validation": "Experimentar validação"
   },
   "top-ui": {

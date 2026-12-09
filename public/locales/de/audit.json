@@ -119,7 +119,7 @@
     "title-neighborhood-explored": "Alle Straßen in {{regionName}} sind jetzt erkundet!",
     "subtitle-neighborhood-explored": "Mission abgeschlossen! Sie haben die letzte Straße erkundet, die noch niemand erfasst hatte.",
     "legend-finishing-street": "Die letzte Straße, von Ihnen",
-    "finishing-street-callout": "Ihre letzte Straße",
+    "finishing-street-callout": "Die letzte Straße",
     "seal-label": "100 % erkundet",
     "stat-distance-all": "{{distance}} erkundet",
     "stat-distance-you": "Sie haben {{distance}} erkundet",
@@ -127,6 +127,7 @@
     "stat-labels-you": "Sie haben {{count}} Markierungen hinzugefügt",
     "button-next-mission": "Nächste Erkundungsmission",
     "button-keep-exploring-here": "Hier weiter erkunden",
+    "button-new-neighborhood": "Ein neues Viertel erkunden",
     "button-try-validation": "Validierung starten"
   },
   "top-ui": {

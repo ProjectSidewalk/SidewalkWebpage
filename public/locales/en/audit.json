@@ -89,7 +89,7 @@
     "title-neighborhood-explored": "Every street in {{regionName}} is now explored!",
     "subtitle-neighborhood-explored": "Mission complete! You explored the last street no one had covered yet.",
     "legend-finishing-street": "The last street, by you",
-    "finishing-street-callout": "Your finishing street",
+    "finishing-street-callout": "The last street",
     "seal-label": "100% explored",
     "stat-distance-all": "{{distance}} explored",
     "stat-distance-you": "You've explored {{distance}}",
@@ -97,6 +97,7 @@
     "stat-labels-you": "You've added {{count}} labels",
     "button-next-mission": "Next Explore Mission",
     "button-keep-exploring-here": "Keep exploring here",
+    "button-new-neighborhood": "Explore a new neighborhood",
     "button-try-validation": "Try Validation"
   },
   "tutorial-intro": {

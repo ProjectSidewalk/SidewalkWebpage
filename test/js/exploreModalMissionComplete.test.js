@@ -421,6 +421,19 @@ describe('ModalMissionComplete', () => {
       expect(map.update.mock.calls.at(-1)[2]).toEqual({});
     });
 
+    it('sends the labeler on to a new neighborhood rather than another mission here', () => {
+      // jsdom can't report where a navigation went, so the e2e spec checks the URL; this checks that one is made.
+      const navigations = navigationAttempts();
+      modal.update(mission, region);
+      modal.show();
+      const primary = el('modal-mission-complete-close-button-primary');
+      expect(primary.textContent).toBe('mission-complete.button-new-neighborhood');
+      expect(primary.disabled).toBe(false);
+      primary.click();
+      expect(navigations).toHaveBeenCalledTimes(1);
+      expect(lock.release).not.toHaveBeenCalled();
+    });
+
     it('keeps the stronger title when the labeler walked every street themselves', () => {
       regionModel.isRegionComplete = true;
       modal.update(mission, region);

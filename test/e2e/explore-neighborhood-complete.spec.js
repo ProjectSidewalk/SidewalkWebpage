@@ -82,9 +82,12 @@ test('finishing a neighborhood\'s last unexplored street is celebrated when the 
   await expect(page.locator('#modal-mission-complete-title')).not.toHaveText('');
   await expect(page.locator('#modal-region-progress-rate')).toHaveText('100%');
 
-  // Once only: the next mission in the same neighborhood ends on the ordinary screen.
-  await page.locator('#modal-mission-complete-close-button-primary').click();
-  await expect(modal).toBeHidden();
+  await expect(page.locator('.mission-complete__finishing-callout')).toHaveText('The last street');
+
+  // Nothing is left to explore here, so the primary button moves on to the neighborhood that most needs it.
+  const primary = page.locator('#modal-mission-complete-close-button-primary');
+  await expect(primary).toHaveText('Explore a new neighborhood');
+  await Promise.all([page.waitForURL(/\/explore\?newRegion=true/), primary.click()]);
 
   expect(consoleErrors).toEqual([]);
 });

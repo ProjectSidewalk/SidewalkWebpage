@@ -399,6 +399,12 @@ export class ModalMissionComplete {
       this.#els.primaryButton.textContent = i18next.t('mission-complete.button-keep-exploring-here');
       this.#primaryAction = 'exploreHere';
       this.#canContinue = true;
+    } else if (this.#celebrating) {
+      // Every street here is now explored by someone, so another mission here would only re-walk them: send the
+      // labeler on to the neighborhood that most needs it, as the old full-screen overlay offered to (#6039).
+      this.#els.primaryButton.textContent = i18next.t('mission-complete.button-new-neighborhood');
+      this.#primaryAction = 'newRegion';
+      this.#canContinue = true;
     } else if (this.#regionModel.isRouteOrRegionComplete()) {
       this.#els.primaryButton.textContent = i18next.t('mission-complete.button-next-mission');
       this.#primaryAction = 'reloadExplore';
@@ -449,6 +455,8 @@ export class ModalMissionComplete {
       window.location.replace('/validate');
     } else if (action === 'reloadExplore') {
       window.location.replace('/explore');
+    } else if (action === 'newRegion') {
+      window.location.replace('/explore?newRegion=true');
     } else if (action === 'exploreHere') {
       // Seed a free-exploration session (#4451) at the exact pano/heading where the route ended.
       const pos = this.#panoManager.getPosition();
