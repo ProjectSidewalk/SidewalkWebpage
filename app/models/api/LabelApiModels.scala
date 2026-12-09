@@ -140,6 +140,8 @@ object TagFilterForApi {
  * @param validationStatuses Optional set of validation statuses to include (OR semantics)
  * @param labelSource Whether to keep only the labels the AI placed, only people's, or all of them
  * @param includeTagsConfidence Whether to read each assessment's per-tag scores, about 700 characters a label
+ * @param aiProvenance False for a reader inside the site that ignores the AI fields: the query then skips the two
+ *                     joins behind them, and every label reads as a person's with no assessment
  * @param startDate Optional start date for filtering labels by creation time
  * @param endDate Optional end date for filtering labels by creation time
  * @param regionId Optional region ID to filter labels by geographic region
@@ -156,11 +158,14 @@ case class RawLabelFiltersForApi(
     highQualityUserOnly: Boolean = false,
     labelSource: LabelSource = LabelSource.All,
     includeTagsConfidence: Boolean = false,
+    aiProvenance: Boolean = true,
     startDate: Option[OffsetDateTime] = None,
     endDate: Option[OffsetDateTime] = None,
     regionId: Option[Int] = None,
     regionName: Option[String] = None
-)
+) {
+  require(aiProvenance || labelSource == LabelSource.All, "filtering by label source needs the AI provenance joins")
+}
 
 /**
  * One vote in a Raw Labels entry's `validations` array.

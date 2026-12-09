@@ -2883,7 +2883,36 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     val contributors = Contributors(filters.highQualityUserOnly)
 
     // About 700 characters a label, so they are read only when asked for.
-    val tagsConfidence = if (filters.includeTagsConfidence) "ai_assessment.tags_confidence::text" else "NULL::text"
+    val tagsConfidence = if (filters.includeTagsConfidence) "ai_assessment.tags_confidence::text" else "NULL"
+
+    // In the order readAiLabel and readAiAssessment read them.
+    val aiColumns: Seq[String] = Seq(
+      "label_ai_info.model_id", "label_ai_info.model_training_date", "label_ai_info.confidence",
+      "label_ai_info.api_version", "ai_assessment.validation_result::text", "ai_assessment.validation_confidence",
+      "ai_assessment.validation_accuracy", "ai_assessment.validator_model_id", "ai_assessment.validator_training_date",
+      "ai_assessment.validator_revision", "ai_assessment.tagger_model_id", "ai_assessment.tagger_training_date",
+      "ai_assessment.tagger_revision", tagsConfidence, "ai_assessment.api_version", "ai_assessment.timestamp"
+    )
+
+    // A reader that ignores the AI fields gets a NULL for each and no joins, which add about a third to the time a
+    // whole city takes.
+    val aiSelect: String = (if (filters.aiProvenance) aiColumns else aiColumns.map(_ => "NULL")).mkString(", ")
+    val aiJoins: String  =
+      if (!filters.aiProvenance) ""
+      else
+        """-- Only the labels the AI placed have a row, written with the label (ExploreService.submitAiLabelData).
+          |LEFT JOIN label_ai_info ON label.label_id = label_ai_info.label_id
+          |-- The AI is asked about one type, so only an assessment of the label's current type speaks to it (#3671).
+          |-- A type changed away and back can leave two of those, and the newest wins. LATERAL so a small request
+          |-- reads only its own labels' assessments.
+          |LEFT JOIN LATERAL (
+          |    SELECT label_ai_assessment.*
+          |    FROM label_ai_assessment
+          |    WHERE label_ai_assessment.label_id = label.label_id
+          |      AND label_ai_assessment.label_type = label.label_type
+          |    ORDER BY label_ai_assessment.timestamp DESC, label_ai_assessment.label_ai_assessment_id DESC
+          |    LIMIT 1
+          |) AS "ai_assessment" ON TRUE""".stripMargin
 
     sql"""
       SELECT label.label_id,
@@ -2908,22 +2937,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              label.unsure_count,
              vals.validations,
              comms.comments,
-             label_ai_info.model_id,
-             label_ai_info.model_training_date,
-             label_ai_info.confidence,
-             label_ai_info.api_version,
-             ai_assessment.validation_result::text,
-             ai_assessment.validation_confidence,
-             ai_assessment.validation_accuracy,
-             ai_assessment.validator_model_id,
-             ai_assessment.validator_training_date,
-             ai_assessment.validator_revision,
-             ai_assessment.tagger_model_id,
-             ai_assessment.tagger_training_date,
-             ai_assessment.tagger_revision,
-             #$tagsConfidence,
-             ai_assessment.api_version,
-             ai_assessment.timestamp,
+             #$aiSelect,
              label.audit_task_id,
              label.mission_id,
              pano_data.capture_date,
@@ -2989,19 +3003,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
             AND #${FilteredTables.userCounts(None, "validation_task_comment.user_id", Contributors.NotExcluded)}
           GROUP BY validation_task_comment.label_id
       ) AS "comms" ON label.label_id = comms.label_id
-      -- Only the labels the AI placed have a row, written with the label (ExploreService.submitAiLabelData).
-      LEFT JOIN label_ai_info ON label.label_id = label_ai_info.label_id
-      -- The AI is asked about one type, so only an assessment of the label's current type speaks to it (#3671). A
-      -- type changed away and back can leave two of those, and the newest wins. LATERAL so a small request reads
-      -- only its own labels' assessments.
-      LEFT JOIN LATERAL (
-          SELECT label_ai_assessment.*
-          FROM label_ai_assessment
-          WHERE label_ai_assessment.label_id = label.label_id
-            AND label_ai_assessment.label_type = label.label_type
-          ORDER BY label_ai_assessment.timestamp DESC, label_ai_assessment.label_ai_assessment_id DESC
-          LIMIT 1
-      ) AS "ai_assessment" ON TRUE
+      #$aiJoins
       WHERE """
       .concat(SqlFragments.allOf(whereConditions))
       .concat(sql"""

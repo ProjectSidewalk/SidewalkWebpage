@@ -83,13 +83,14 @@ class RecordProvenanceSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
       val (labelId, lng, lat) = untouchedLabel.get
       val nearby              = RawLabelFiltersForApi(bbox = Some(boxAround(lng, lat)))
 
-      val (before, after, aiOnly, humanOnly) = runRolledBack(for {
+      val (before, after, aiOnly, humanOnly, withoutAi) = runRolledBack(for {
         before    <- labelTable.getLabelDataWithFilters(nearby)
         _         <- insertAiInfo(labelId)
         after     <- labelTable.getLabelDataWithFilters(nearby)
         aiOnly    <- labelTable.getLabelDataWithFilters(nearby.copy(labelSource = LabelSource.Ai))
         humanOnly <- labelTable.getLabelDataWithFilters(nearby.copy(labelSource = LabelSource.Human))
-      } yield (before, after, aiOnly, humanOnly))
+        withoutAi <- labelTable.getLabelDataWithFilters(nearby.copy(aiProvenance = false))
+      } yield (before, after, aiOnly, humanOnly, withoutAi))
 
       val labelBefore = before.find(_.labelId == labelId).value
       labelBefore.labelSource mustBe LabelSource.Human
@@ -107,6 +108,11 @@ class RecordProvenanceSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
       aiOnly.foreach(_.labelSource mustBe LabelSource.Ai)
       humanOnly.foreach(_.labelSource mustBe LabelSource.Human)
       (aiOnly ++ humanOnly).map(_.labelId).sorted mustBe after.map(_.labelId)
+
+      // A reader that skips the AI joins gets the same labels, each without its AI fields. The votes within a label
+      // come in no set order, and the two queries plan differently, so they are compared sorted.
+      def votesSorted(label: LabelDataForApi) = label.copy(validations = label.validations.sortBy(_.userId))
+      withoutAi.map(votesSorted) mustBe after.map(l => votesSorted(l.copy(aiLabel = None, aiAssessment = None)))
     }
 
     "report the newest assessment of the label's current type, and never one of a type it has lost" in {

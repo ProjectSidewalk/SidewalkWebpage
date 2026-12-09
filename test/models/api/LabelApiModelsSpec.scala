@@ -254,6 +254,12 @@ class LabelApiModelsSpec extends AnyFunSuite with Matchers with OptionValues {
     (assessment \ "assessed_at").as[String] shouldBe "2026-09-25T17:42:15Z"
   }
 
+  test("a reader that skips the AI joins cannot also filter by label source, which reads one of them") {
+    an[IllegalArgumentException] should be thrownBy
+      RawLabelFiltersForApi(labelSource = models.label.LabelSource.Ai, aiProvenance = false)
+    noException should be thrownBy RawLabelFiltersForApi(aiProvenance = false)
+  }
+
   test("ai_label and ai_assessment are each null on a label that has none, not an object of nulls (#5056)") {
     val props = (sampleLabel(PanoSource.Gsv).toJson \ "properties").as[JsObject]
     (props \ "ai_label").get shouldBe JsNull

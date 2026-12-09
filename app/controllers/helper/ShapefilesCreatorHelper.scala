@@ -747,20 +747,23 @@ class ShapefilesCreatorHelper @Inject() ()(using ec: ExecutionContext, mat: Mate
       outputFile: String,
       batchSize: Int
   ): Future[Option[Seq[Path]]] = {
-    val labelFeatureType: SimpleFeatureType = DataUtilities.createType(
-      "Location",
-      "the_geom:Point:srid=4326," // the geometry attribute: Point type
-        + "labelId:Integer,"      // Label ID
-        + "clusterId:Integer,"    // Parent cluster ID
-        + "userId:String,"        // User ID
-        + "labelSrc:String,"      // Who placed the label: human or ai
-        + "panoId:String,"        // Panorama ID
-        + "panoSource:String,"    // Imagery provider (gsv, mapillary, infra3d)
-        + "severity:Integer,"     // Severity
-        + "timeCreate:String,"    // Creation timestamp
-        + "correct:String,"       // Validation correctness
-        + "imageDate:String"      // Image capture date
-    )
+    val labelFeatureType: SimpleFeatureType = {
+      val builder = SimpleFeatureTypeBuilder()
+      builder.init(DataUtilities.createType("Location", "the_geom:Point:srid=4326"))
+      builder.add("labelId", classOf[Integer])
+      builder.add("clusterId", classOf[Integer]) // Parent cluster ID
+      builder.add("userId", classOf[String])
+      // "human" or "ai". A text column left at the 254-byte default takes that much on every row (#4133).
+      builder.length(8)
+      builder.add("labelSrc", classOf[String])
+      builder.add("panoId", classOf[String])
+      builder.add("panoSource", classOf[String]) // Imagery provider (gsv, mapillary, infra3d)
+      builder.add("severity", classOf[Integer])
+      builder.add("timeCreate", classOf[String]) // Creation timestamp
+      builder.add("correct", classOf[String])    // Validation correctness
+      builder.add("imageDate", classOf[String])  // Image capture date
+      builder.buildFeatureType()
+    }
 
     val clusterShapefilePath: Path = File(outputFile + ".shp").toPath
     val labelShapefilePath: Path   = File(outputFile + "_labels.shp").toPath

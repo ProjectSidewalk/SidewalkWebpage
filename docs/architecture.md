@@ -493,7 +493,10 @@ home: a `*Table.scala` DAO *produces* its DTOs but never *defines* them (issue #
 - **Companion object extends `ApiFields[T]`** and declares `fields`: one ordered list of `field("name")(_.accessor)`
   entries, from which `csvHeader`, `toCsvRow`, and `toJson` are all derived. `csvOnlyFields` adds columns the CSV
   carries but the JSON expresses another way — a geometry the CSV can only summarize as `start_point`/`end_point`,
-  say — and `csvFields` can be overridden where the CSV needs an order the JSON doesn't have. A GeoJSON DTO puts
+  say — and `csvFields` can be overridden where the CSV needs an order the JSON doesn't have. `nullWhenEmpty` names
+  nested objects the JSON writes as `null` when every value in them is null (rawLabels' `ai_label` and
+  `ai_assessment`, which most labels lack), so a client must expect `null` there; their CSV and GeoPackage columns
+  are unaffected. A GeoJSON DTO puts
   `toJson(this)` in the Feature's `properties` and passes the geometry separately. A GeoPackage layer
   (`ShapefilesCreatorHelper.GeoPackageLayer`) takes `fields` as its columns, each typed from the field's Scala type
   (`GeoColumnFor`) and holding the field's JSON value.

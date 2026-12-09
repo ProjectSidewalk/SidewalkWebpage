@@ -240,22 +240,31 @@ class RawLabelsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
       sourcesFor("&labelSource=human") mustBe everyone.filter(_ == "human")
     }
 
-    "leave the per-tag scores out unless includeTagsConfidence asks for them (#5056)" in {
+    "report an AI assessment, leaving its per-tag scores out unless includeTagsConfidence asks (#5056)" in {
       val anchor = run(
         sql"""SELECT label.label_id, label_point.lng, label_point.lat
               #$apiVisiblePositionedLabels
-                AND EXISTS (
-                  SELECT 1
-                  FROM label_ai_assessment
-                  WHERE label_ai_assessment.label_id = label.label_id
-                    AND label_ai_assessment.label_type = label.label_type
-                    AND label_ai_assessment.tags_confidence IS NOT NULL
-                )
+                AND NOT EXISTS (SELECT 1 FROM label_ai_assessment WHERE label_ai_assessment.label_id = label.label_id)
               ORDER BY label.label_id DESC
               LIMIT 1""".as[(Int, Double, Double)].headOption
       )
-      assume(anchor.isDefined, "no API-visible label with AI tag scores in this schema; needs a seeded DB")
+      assume(anchor.isDefined, "no API-visible label without an AI assessment in this schema; needs a seeded DB")
       val (labelId, lng, lat) = anchor.get
+
+      // A small database (CI's) holds no assessment, so the test adds one. The request runs on a connection of its
+      // own, so the row has to be committed, and is deleted by id whatever happens.
+      val assessmentId = run(
+        sql"""INSERT INTO label_ai_assessment
+                  (label_id, label_type, validation_result, validation_accuracy, validation_confidence,
+                   tags_confidence, api_version, validator_model_id, validator_training_date, timestamp,
+                   ai_image_source)
+              SELECT label.label_id, label.label_type, 'Agree', 0.95, 0.88,
+                     '[{"tag": "narrow", "confidence": 0.12}]'::jsonb, 'spec-5056', 'spec-validator',
+                     '2025-01-26T00:00:00Z', now(), 'download'
+              FROM label
+              WHERE label.label_id = $labelId
+              RETURNING label_ai_assessment_id""".as[Int].head
+      )
 
       def assessmentWith(param: String): play.api.libs.json.JsValue = {
         val resp = route(app, FakeRequest(GET, s"/v3/api/rawLabels?${bboxAround(lng, lat)}$param")).get
@@ -265,15 +274,19 @@ class RawLabelsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
         (feature \ "properties" \ "ai_assessment").get
       }
 
-      (assessmentWith("") \ "validator_model_id").asOpt[String] mustBe defined
-      (assessmentWith("") \ "tags_confidence").get mustBe play.api.libs.json.JsNull
+      try {
+        val byDefault = assessmentWith("")
+        (byDefault \ "validation_result").as[String] mustBe "Agree"
+        (byDefault \ "validation_confidence").as[Double] mustBe 0.88
+        (byDefault \ "validation_accuracy").as[Double] mustBe 0.95
+        (byDefault \ "validator_model_id").as[String] mustBe "spec-validator"
+        (byDefault \ "validator_training_date").as[String] mustBe "2025-01-26T00:00:00Z"
+        (byDefault \ "tags_confidence").get mustBe play.api.libs.json.JsNull
 
-      val scores =
-        (assessmentWith("&includeTagsConfidence=true") \ "tags_confidence").as[Seq[play.api.libs.json.JsObject]]
-      scores must not be empty
-      scores.foreach { score =>
-        (score \ "tag").asOpt[String] mustBe defined
-        (score \ "confidence").asOpt[Double] mustBe defined
+        (assessmentWith("&includeTagsConfidence=true") \ "tags_confidence").get mustBe
+          play.api.libs.json.Json.arr(play.api.libs.json.Json.obj("tag" -> "narrow", "confidence" -> 0.12))
+      } finally {
+        val _ = run(sqlu"DELETE FROM label_ai_assessment WHERE label_ai_assessment_id = $assessmentId")
       }
     }
 

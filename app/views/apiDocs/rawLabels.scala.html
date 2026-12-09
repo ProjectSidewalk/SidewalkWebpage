@@ -4,6 +4,7 @@
 @import play.api.Configuration
 @(commonData: CommonPageData, user: Option[SidewalkUserWithRole])(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 @cityName = @{commonData.allCityInfo.filter(c => c.cityId == commonData.cityId).head.cityNameFormatted}
+@aiAccuracyBar = @{config.get[Double](s"city-params.ai-validation-min-accuracy.${commonData.cityId}")}
 
 @content = {
 
@@ -500,7 +501,7 @@
           <tr>
             <td><code>properties.ai_assessment</code></td>
             <td><code>object | null</code></td>
-            <td><strong>Added December 2026:</strong> what the AI validator made of the label, as the model answered; <code>null</code> on a label the AI has not assessed as its current type (an assessment made before the label's type was changed is left out, like the votes cast then). This is not the AI's vote. The vote is in <code>properties.validations</code>, and where the model's estimated accuracy falls below the bar for the city (0.92 today) the vote is recorded as <code>Unsure</code> while <code>validation_result</code> here keeps the model's own answer. The Shapefile carries only <code>validation_result</code> and <code>validation_confidence</code>.</td>
+            <td><strong>Added December 2026:</strong> what the AI validator made of the label, as the model answered; <code>null</code> on a label the AI has not assessed as its current type (an assessment made before the label's type was changed is left out, like the votes cast then). This is not the AI's vote. The vote is in <code>properties.validations</code>, and where the model's estimated accuracy falls below the bar for the city (@aiAccuracyBar here) the vote is recorded as <code>Unsure</code> while <code>validation_result</code> here keeps the model's own answer. The Shapefile carries only <code>validation_result</code> and <code>validation_confidence</code>.</td>
           </tr>
           <tr>
             <td><code>properties.ai_assessment.validation_result</code></td>

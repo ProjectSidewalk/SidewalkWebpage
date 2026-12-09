@@ -171,7 +171,7 @@ describe('what the map is asked for', () => {
     expect(String(h.params.completionRatesURL)).toBe('http://localhost/regions/completionRates');
     expect(String(h.params.streetsURL)).toBe('http://localhost/contribution/streets/all?filterLowQuality=true');
     expect(String(h.params.labelsURL)).toBe('http://localhost/labels/all');
-    expect(h.download.showsPartialFilterCaveat()).toBe(false);
+    expect(h.download.showsPartialFilterCaveat).toBe(false);
   });
 
   test('regions, routes and AI options from the page narrow the requests and caveat the download', async () => {
@@ -182,7 +182,7 @@ describe('what the map is asked for', () => {
       .toBe('http://localhost/contribution/streets/all?filterLowQuality=true&regions=3%2C4&routes=9');
     expect(String(h.params.labelsURL))
       .toBe('http://localhost/labels/all?regions=3%2C4&routes=9&aiValidationOptions=agree');
-    expect(h.download.showsPartialFilterCaveat()).toBe(true);
+    expect(h.download.showsPartialFilterCaveat).toBe(true);
   });
 
   test.each([
@@ -190,15 +190,17 @@ describe('what the map is asked for', () => {
     [{ aiValidationOptions: 'agree' }],
   ])('any one page-level scope (%o) caveats the download', async (dataset) => {
     await boot(dataset);
-    expect(h.download.showsPartialFilterCaveat()).toBe(true);
+    expect(h.download.showsPartialFilterCaveat).toBe(true);
   });
 
-  // The label source (#6105) narrows the map but not the file, and an admin can change it after load.
-  test('a non-default label source caveats the download, asked as the panel opens', async () => {
+  // The label source (#6105) narrows the file as it narrows the map, so it needs no caveat. An admin can change it
+  // after load, so the download asks for it each time.
+  test('a non-default label source goes to the download rather than caveating it', async () => {
     await boot();
-    expect(h.download.showsPartialFilterCaveat()).toBe(false);
+    expect(h.download.getLabelSource()).toBeNull();
     h.source = 'ai';
-    expect(h.download.showsPartialFilterCaveat()).toBe(true);
+    expect(h.download.getLabelSource()).toBe('ai');
+    expect(h.download.showsPartialFilterCaveat).toBe(false);
   });
 
   test('the popup gets the viewer for the city\'s imagery, its token, and a real account\'s username', async () => {

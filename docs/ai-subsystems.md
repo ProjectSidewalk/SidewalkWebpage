@@ -128,7 +128,11 @@ Every record the API serves can be told apart as a person's or the AI's (#5056):
 
 A label is the AI's when it has a `label_ai_info` row. `submitAiLabelData` writes that row in the same transaction as
 the label, so this matches the AI role that Gallery and the Label Map filter on (`LabelSource`, #6105) without a lookup
-in `sidewalk_login`. A type change by a person doesn't alter it.
+in `sidewalk_login`. A type change by a person doesn't alter it. The Label Map's download passes its source filter on
+as `labelSource`.
+
+The two AI joins add about a third to a whole-city `rawLabels` read, so a reader inside the site that ignores the AI
+fields (the neighborhood reports) sets `RawLabelFiltersForApi.aiProvenance = false` to skip them.
 
 `ai_assessment.validation_result` is the model's own answer, which is not always its vote: below
 `ai-validation-min-accuracy` the vote is saved as Unsure (37% of AI votes on prod, December 2026).

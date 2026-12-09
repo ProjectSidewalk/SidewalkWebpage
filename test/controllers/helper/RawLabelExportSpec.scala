@@ -402,6 +402,11 @@ class RawLabelExportSpec extends SidewalkSpec with GuiceOneAppPerSuite with Opti
         memberLabels(1).getAttribute("labelSrc") mustBe "ai"
         memberLabels(2).getAttribute("labelSrc") mustBe "human"
         memberLabels(1).getAttribute("panoId") mustBe "DsCvWstZYz9JL81V9NloOQ"
+
+        // Sized to its two values, not GeoTools' 254 bytes on every row (#4133).
+        val labelStore  = openShapefile(shps(1))
+        val labelSchema = labelStore.getSchema(labelStore.getTypeNames()(0))
+        FeatureTypes.getFieldLength(labelSchema.getDescriptor("labelSrc")) mustBe 8
       }
     }
   }
