@@ -24,10 +24,10 @@ By participating, you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md
 
 ## Development workflow
 
-We use a branch-and-pull-request model. **Always branch off `develop`**, never `master`.
+We use a branch-and-pull-request model. **Always branch off `develop`**, never `main`.
 
 - **`develop`** — the active development branch and the target for every pull request.
-- **`master`** — the release branch, deployed to production ([projectsidewalk.io](https://projectsidewalk.io)).
+- **`main`** — the release branch, deployed to production ([projectsidewalk.io](https://projectsidewalk.io)).
   Don't branch from it or target it.
 
 ### 1. Create a branch
@@ -160,7 +160,7 @@ visiting `<your-computer-ip>:9000` (phone and computer on the same Wi-Fi; this o
 4. **Keep PRs small** and scoped to one issue.
 5. A maintainer (usually Mikey) reviews external contributions; core maintainers may self-merge their own work.
    Address feedback in follow-up commits, then leave a comment letting us know it's ready for another look. Once the
-   required checks are green, merge to `develop` (and eventually `master`).
+   required checks are green, merge to `develop` (and eventually `main`).
 
 ### Merge requirements (branch protection)
 

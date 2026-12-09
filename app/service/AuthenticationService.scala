@@ -19,6 +19,10 @@ import scala.concurrent.duration.DurationInt
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Random
 
+/** A sign-up tried to convert an account that is not a guest account. */
+class AccountNotAnonymousException(val userId: String)
+    extends RuntimeException(s"User $userId is not anonymous, so sign-up cannot convert it.")
+
 /**
  * Handles user authentication actions.
  */
@@ -135,7 +139,7 @@ class AuthenticationServiceImpl @Inject() (
    * @param user The user to create or transfer
    * @param providerId The provider ID for the user; always "credentials" as of Jul 2025 bc we have no auth w/ socials
    * @param pwInfo The password information for the user, including hasher, password, and salt
-   * @param oldUserId User ID of existing user to transfer; if provided, the user will be updated instead of inserted
+   * @param oldUserId User ID of the anonymous user to transfer; if provided, the user is updated instead of inserted
    * @return The inserted or updated user
    */
   def createUser(
@@ -193,17 +197,18 @@ class AuthenticationServiceImpl @Inject() (
   }
 
   /**
-   * Transfers an existing user to a new set of credentials, updating their username, email, password, and role.
+   * Transfers an anonymous user to a new set of credentials, updating their username, email, password, and role.
    * @param user What the user should look like after the transfer; userId is used to update all other fields
    * @param pwInfo The password information for the user, including hasher, password, and salt
-   * @return The user post-transfer
+   * @return The user post-transfer; fails with [[AccountNotAnonymousException]] if the user is not anonymous
    */
   private def transferUser(user: SidewalkUserWithRole, pwInfo: PasswordInfo): Future[SidewalkUserWithRole] = {
     val dbActions = for {
-      _ <- sidewalkUserTable.updateUsername(user.userId, user.username)
-      _ <- updateEmailDBIO(user.userId, user.email)
-      _ <- updatePasswordDBIO(user.userId, pwInfo)
-      _ <- userRoleTable.updateRole(user.userId, user.role)
+      converted <- userRoleTable.updateRoleIf(user.userId, Role.Anonymous, user.role)
+      _         <- if (converted == 0) DBIO.failed(AccountNotAnonymousException(user.userId)) else DBIO.successful(())
+      _         <- sidewalkUserTable.updateUsername(user.userId, user.username)
+      _         <- updateEmailDBIO(user.userId, user.email)
+      _         <- updatePasswordDBIO(user.userId, pwInfo)
     } yield user
     db.run(dbActions.transactionally)
   }

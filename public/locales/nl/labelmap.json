@@ -93,7 +93,6 @@
   "edit-failed-previous": "Je wijziging aan het vorige etiket kon niet worden opgeslagen.",
   "no-imagery-disabled": "Je kunt niet valideren of becommentariëren wanneer er geen beeldmateriaal beschikbaar is voor dit etiket",
   "no-imagery-edit-disabled": "Je kunt dit etiket niet beoordelen, bewerken of verwijderen wanneer er geen beeldmateriaal beschikbaar is",
-  "admin-only": "Alleen beheerders",
   "not-admin-validated": "Niet gevalideerd door een beheerder",
   "download": {
     "button": "Downloaden",

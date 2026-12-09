@@ -1,7 +1,6 @@
 package controllers
 
 import controllers.base.{CustomBaseController, CustomControllerComponents}
-import controllers.helper.ControllerUtils.internalKeyValid
 import formats.json.ExploreFormats.AiLabelsSubmission
 import play.api.libs.json.*
 import play.api.libs.ws.*
@@ -30,6 +29,11 @@ class AiController @Inject() (
 
   // Retrieve API key from configuration.
   private val geminiApiKey: Option[String] = config.getOptional[String]("gemini-api-key")
+  private def internalApiKey: String       = config.getOptional[String]("internal-api-key").getOrElse("")
+
+  /** Largest `POST /ai/submitLabelsOnPano` body the server reads: 2 MB. One request carries one pano's labels. */
+  private val AiSubmissionMaxBytes: Long = 2L << 20
+
   private val geminiApiUrl: Option[String] = geminiApiKey.map { key =>
     s"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=$key"
   }
@@ -42,43 +46,36 @@ class AiController @Inject() (
    * @return 200 on success, 400 on an invalid payload or a city without AI submission, 401 without the internal key,
    *         409 on a refused duplicate, 500 on a failed write (nothing from it is kept).
    */
-  def submitAiLabel = Action.async(parse.json) { implicit request =>
-    // Server-to-server write: authenticate the trusted caller (the auto-labeler) with the internal API key before
-    // persisting anything. Without this, anyone could POST labels into the dataset (the city check below is not auth).
-    if (!internalKeyValid(request, config.getOptional[String]("internal-api-key").getOrElse(""))) {
-      Future.successful(
-        Unauthorized(Json.obj("status" -> "Error", "message" -> "Invalid or missing internal API key."))
-      )
-    } else {
-      val submission = request.body.validate[AiLabelsSubmission]
-      submission.fold(
-        errors => { Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors)))) },
-        submission => {
-          if (configService.getAiLabelSubmissionEnabled) {
-            exploreService
-              .submitAiLabelData(submission)
-              .map(_ => Ok("success!"))
-              .recover {
-                case conflict @ AiLabelsConflict(panoId, labelType, existingCount) =>
-                  Conflict(
-                    Json.obj(
-                      "status"               -> "Error",
-                      "message"              -> s"${conflict.getMessage}; resend with overwrite=true to replace them.",
-                      "pano_id"              -> panoId,
-                      "label_type"           -> labelType.name,
-                      "existing_label_count" -> existingCount
-                    )
+  def submitAiLabel = Action.async(internalKeyJson(internalApiKey, AiSubmissionMaxBytes)) { implicit request =>
+    // The body parser has already checked the internal API key; the city check below is not auth.
+    val submission = request.body.validate[AiLabelsSubmission]
+    submission.fold(
+      errors => { Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors)))) },
+      submission => {
+        if (configService.getAiLabelSubmissionEnabled) {
+          exploreService
+            .submitAiLabelData(submission)
+            .map(_ => Ok("success!"))
+            .recover {
+              case conflict @ AiLabelsConflict(panoId, labelType, existingCount) =>
+                Conflict(
+                  Json.obj(
+                    "status"               -> "Error",
+                    "message"              -> s"${conflict.getMessage}; resend with overwrite=true to replace them.",
+                    "pano_id"              -> panoId,
+                    "label_type"           -> labelType.name,
+                    "existing_label_count" -> existingCount
                   )
-                case e =>
-                  logger.error("AI label submission failed; nothing from it was saved.", e)
-                  InternalServerError(Json.obj("status" -> "Error", "message" -> "Failed to save AI label data."))
-              }
-          } else {
-            Future.successful(BadRequest("AI label submission is not enabled for this city."))
-          }
+                )
+              case e =>
+                logger.error("AI label submission failed; nothing from it was saved.", e)
+                InternalServerError(Json.obj("status" -> "Error", "message" -> "Failed to save AI label data."))
+            }
+        } else {
+          Future.successful(BadRequest("AI label submission is not enabled for this city."))
         }
-      )
-    }
+      }
+    )
   }
 
   private def generatePrompt(wayType: String, cityName: String): String = {

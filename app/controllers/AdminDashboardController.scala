@@ -144,10 +144,8 @@ class AdminDashboardController @Inject() (
   }
 
   /**
-   * Renders the API Analytics page: v3 public-API usage, framed around real external adoption vs our own docs traffic.
-   *
-   * Answers "is our public API being used, by whom, for what?" — external vs apiDocs call volume over time, top
-   * endpoints, formats requested, and unique clients. Driven client-side from the source-split analytics endpoint.
+   * Renders the API Analytics page: v3 public-API usage, framed around real external adoption vs our own pages,
+   * docs and crawlers. Driven client-side from the source-split analytics endpoint.
    */
   def apiAnalytics = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>
     configService.getCommonPageData(request2Messages.lang).map { commonData =>

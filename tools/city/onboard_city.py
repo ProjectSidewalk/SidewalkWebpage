@@ -121,8 +121,8 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 from shapely.ops import linemerge, substring
 
 from osm_lineage import compute_lineage, lineage_rows, lineage_summary, ways_from_features
-from overpass import (CLIENT_SLACK_S, OVERPASS_URL, Refused, RetryPolicy, call_with_retry, configure, declare_limits,
-                      fetch_each, remark_watch, with_deadline)
+from overpass import (CLIENT_SLACK_S, OVERPASS_URL, OverpassUnavailable, Refused, RetryPolicy, call_with_retry,
+                      configure, declare_limits, fetch_each, remark_watch, with_deadline)
 from setup_new_city import staging_fingerprint
 
 logger = logging.getLogger(__name__)
@@ -1154,15 +1154,19 @@ def read_boundary_file(path):
     return gpd.GeoDataFrame(geometry=[boundary.union_all()], crs='EPSG:4326')
 
 
-def fetch_osm_neighborhoods(boundary_poly):
+def fetch_osm_neighborhoods(boundary_poly, policy=RetryPolicy(), **retry_kwargs):
     """
     Fetches neighborhood polygons from OSM within the city boundary.
 
     Args:
         boundary_poly: Shapely (Multi)Polygon of the city, in lon/lat.
+        policy, retry_kwargs: The Overpass retry schedule and its clock fakes, for tests.
 
     Returns:
         A GeoDataFrame with a ``name`` column (polygonal features only; may be empty).
+
+    Raises:
+        overpass.OverpassUnavailable: when a query is refused for the whole retry window.
     """
     ox = _osmnx()
     frames = []
@@ -1171,7 +1175,10 @@ def fetch_osm_neighborhoods(boundary_poly):
     for tags, admin_only in (({'place': ['neighbourhood', 'quarter']}, False),
                              ({'boundary': 'administrative'}, True)):
         try:
-            features = ox.features_from_polygon(boundary_poly, tags)
+            features = call_with_retry(lambda tags=tags: ox.features_from_polygon(boundary_poly, tags),
+                                       'neighborhoods', policy, **retry_kwargs)
+        except OverpassUnavailable:  # A refusal is not a city without neighborhoods.
+            raise
         except Exception:  # osmnx raises when a query matches nothing.
             continue
         if admin_only:

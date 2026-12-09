@@ -7,7 +7,7 @@ import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.test.Helpers.*
 import models.utils.MyPostgresProfile.api.given
 import play.api.test.FakeRequest
-import util.{RolledBackDb, SidewalkSpec}
+import util.{ApiVisibleLabels, RolledBackDb, SidewalkSpec}
 
 /**
  * Locks the response contract of GET /v3/api/rawLabels: GeoJSON FeatureCollection by default, a snake_case CSV header
@@ -35,22 +35,7 @@ class RawLabelsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
   // A tiny near-empty bbox keeps the streamed body cheap regardless of how much data the connected DB holds.
   private val tinyBbox = "bbox=0,0,0.001,0.001"
 
-  // For picking a real label to test against. Uses the same filters as the API, or we could pick a label it hides
-  // (like a fresh tutorial label).
-  private val apiVisiblePositionedLabels =
-    """FROM label
-       INNER JOIN label_point ON label.label_id = label_point.label_id
-       INNER JOIN osm_way_street_edge_primary ON label.street_edge_id = osm_way_street_edge_primary.street_edge_id
-       INNER JOIN street_edge_region ON label.street_edge_id = street_edge_region.street_edge_id
-       INNER JOIN audit_task ON label.audit_task_id = audit_task.audit_task_id
-       INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
-       INNER JOIN user_stat ON label.user_id = user_stat.user_id
-       WHERE label_point.geom IS NOT NULL
-         AND label.deleted = FALSE
-         AND label.tutorial = FALSE
-         AND user_stat.excluded = FALSE
-         AND label.street_edge_id <> (SELECT tutorial_street_edge_id FROM config)
-         AND audit_task.street_edge_id <> (SELECT tutorial_street_edge_id FROM config)"""
+  private val apiVisiblePositionedLabels = ApiVisibleLabels.positionedFromWhere
 
   // Roughly 100 m across.
   private def bboxAround(lng: Double, lat: Double): String =
@@ -75,10 +60,15 @@ class RawLabelsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
       val body = contentAsString(resp)
       // Header from LabelDataForApi.csvHeader; assert snake_case field names are present and camelCase absent.
       body must include(
-        "label_id,user_id,pano_id,pano_source,label_type,severity,tags,description,time_created,high_quality_user," +
-          "street_edge_id,osm_way_id,region_id,region_name,street_side,centerline_offset_m,correct,agree_count," +
-          "disagree_count,unsure_count," +
-          "validations,comments,audit_task_id,mission_id,image_capture_date,heading,pitch,zoom,canvas_x,canvas_y," +
+        "label_id,user_id,label_source,pano_id,pano_source,label_type,severity,tags,description,time_created," +
+          "high_quality_user,street_edge_id,osm_way_id,region_id,region_name,street_side,centerline_offset_m,correct," +
+          "agree_count,disagree_count,unsure_count,validations,comments," +
+          "ai_label.model_id,ai_label.model_training_date,ai_label.confidence,ai_label.api_version," +
+          "ai_assessment.validation_result,ai_assessment.validation_confidence,ai_assessment.validation_accuracy," +
+          "ai_assessment.validator_model_id,ai_assessment.validator_training_date,ai_assessment.validator_revision," +
+          "ai_assessment.tagger_model_id,ai_assessment.tagger_training_date,ai_assessment.tagger_revision," +
+          "ai_assessment.tags_confidence,ai_assessment.api_version,ai_assessment.assessed_at," +
+          "audit_task_id,mission_id,image_capture_date,heading,pitch,zoom,canvas_x,canvas_y," +
           "canvas_width,canvas_height,pano_x,pano_y,pano_width,pano_height,camera_heading,camera_pitch," +
           "camera_roll,pano_url,latitude,longitude"
       )
@@ -219,6 +209,90 @@ class RawLabelsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
       comments
         .flatMap(c => (c \ "validation").asOpt[String].map(vote => ((c \ "user_id").as[String], vote)))
         .foreach(votes must contain(_))
+    }
+
+    "say who placed every label, and keep only that source when labelSource asks (#5056)" in {
+      val anchor = run(
+        sql"""SELECT label.label_id, label_point.lng, label_point.lat
+              #$apiVisiblePositionedLabels
+              ORDER BY label.label_id DESC
+              LIMIT 1""".as[(Int, Double, Double)].headOption
+      )
+      assume(anchor.isDefined, "no API-visible positioned labels in this schema; needs a seeded DB")
+      val (_, lng, lat) = anchor.get
+
+      def sourcesFor(labelSource: String): Seq[String] = {
+        val resp = route(app, FakeRequest(GET, s"/v3/api/rawLabels?${bboxAround(lng, lat)}$labelSource")).get
+        status(resp) mustBe OK
+        (contentAsJson(resp) \ "features").as[Seq[play.api.libs.json.JsObject]].map { feature =>
+          // Both keys are there on every label, null where the label has none.
+          (feature \ "properties" \ "ai_label").toOption mustBe defined
+          (feature \ "properties" \ "ai_assessment").toOption mustBe defined
+          (feature \ "properties" \ "label_source").as[String]
+        }
+      }
+
+      val everyone = sourcesFor("")
+      everyone must not be empty
+      everyone.toSet.subsetOf(Set("human", "ai")) mustBe true
+      sourcesFor("&labelSource=all") mustBe everyone
+      sourcesFor("&labelSource=ai") mustBe everyone.filter(_ == "ai")
+      sourcesFor("&labelSource=human") mustBe everyone.filter(_ == "human")
+    }
+
+    "report an AI assessment, leaving its per-tag scores out unless includeTagsConfidence asks (#5056)" in {
+      val anchor = run(
+        sql"""SELECT label.label_id, label_point.lng, label_point.lat
+              #$apiVisiblePositionedLabels
+                AND NOT EXISTS (SELECT 1 FROM label_ai_assessment WHERE label_ai_assessment.label_id = label.label_id)
+              ORDER BY label.label_id DESC
+              LIMIT 1""".as[(Int, Double, Double)].headOption
+      )
+      assume(anchor.isDefined, "no API-visible label without an AI assessment in this schema; needs a seeded DB")
+      val (labelId, lng, lat) = anchor.get
+
+      // CI's database has no assessment and the request has its own connection, so the test commits one and deletes it.
+      val assessmentId = run(
+        sql"""INSERT INTO label_ai_assessment
+                  (label_id, label_type, validation_result, validation_accuracy, validation_confidence,
+                   tags_confidence, api_version, validator_model_id, validator_training_date, timestamp,
+                   ai_image_source)
+              SELECT label.label_id, label.label_type, 'Agree', 0.95, 0.88,
+                     '[{"tag": "narrow", "confidence": 0.12}]'::jsonb, 'spec-5056', 'spec-validator',
+                     '2025-01-26T00:00:00Z', now(), 'download'
+              FROM label
+              WHERE label.label_id = $labelId
+              RETURNING label_ai_assessment_id""".as[Int].head
+      )
+
+      def assessmentWith(param: String): play.api.libs.json.JsValue = {
+        val resp = route(app, FakeRequest(GET, s"/v3/api/rawLabels?${bboxAround(lng, lat)}$param")).get
+        status(resp) mustBe OK
+        val features = (contentAsJson(resp) \ "features").as[Seq[play.api.libs.json.JsObject]]
+        val feature  = features.find(f => (f \ "properties" \ "label_id").as[Int] == labelId).value
+        (feature \ "properties" \ "ai_assessment").get
+      }
+
+      try {
+        val byDefault = assessmentWith("")
+        (byDefault \ "validation_result").as[String] mustBe "Agree"
+        (byDefault \ "validation_confidence").as[Double] mustBe 0.88
+        (byDefault \ "validation_accuracy").as[Double] mustBe 0.95
+        (byDefault \ "validator_model_id").as[String] mustBe "spec-validator"
+        (byDefault \ "validator_training_date").as[String] mustBe "2025-01-26T00:00:00Z"
+        (byDefault \ "tags_confidence").get mustBe play.api.libs.json.JsNull
+
+        (assessmentWith("&includeTagsConfidence=true") \ "tags_confidence").get mustBe
+          play.api.libs.json.Json.arr(play.api.libs.json.Json.obj("tag" -> "narrow", "confidence" -> 0.12))
+      } finally {
+        val _ = run(sqlu"DELETE FROM label_ai_assessment WHERE label_ai_assessment_id = $assessmentId")
+      }
+    }
+
+    "reject a labelSource that names no source with 400 (parameter=labelSource)" in {
+      val resp = route(app, FakeRequest(GET, s"/v3/api/rawLabels?$tinyBbox&labelSource=robot")).get
+      status(resp) mustBe BAD_REQUEST
+      (contentAsJson(resp) \ "parameter").as[String] mustBe "labelSource"
     }
 
     "return 400 INVALID_PARAMETER for a malformed bbox" in {

@@ -4,7 +4,7 @@ import com.typesafe.sbt.web.pipeline.Pipeline
 
 name := """sidewalk-webpage"""
 
-version := "11.21.2"
+version := "11.22.0"
 
 scalaVersion := "3.9.0"
 
@@ -40,7 +40,7 @@ libraryDependencies ++= Seq(
   "net.codingwell" %% "scala-guice" % "6.0.0", // This on top of play-guice, I think to simplify SilhouetteModule.scala.
 
   // Slick and Postgres stuff.
-  "org.postgresql"     % "postgresql"            % "42.7.14",
+  "org.postgresql"     % "postgresql"            % "42.7.15",
   "org.playframework" %% "play-slick"            % "6.2.0",
   "org.playframework" %% "play-slick-evolutions" % "6.2.0",
 

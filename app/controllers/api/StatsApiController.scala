@@ -49,7 +49,7 @@ class StatsApiController @Inject() (
       )
       .map { (filteredStats: Seq[UserStatForApi]) =>
         val baseFileName: String = timestampedFilename("userStats")
-        cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+        logApiRequest()
 
         // Output data in the appropriate file format: CSV or JSON (default).
         filetype match {
@@ -73,7 +73,7 @@ class StatsApiController @Inject() (
     implicit request =>
       apiService.getOverallStats(filterLowQuality).map { (stats: ProjectSidewalkStats) =>
         val baseFileName: String = timestampedFilename("projectSidewalkStats")
-        cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+        logApiRequest()
 
         // Output data in the appropriate file format: CSV or JSON (default).
         filetype match {
@@ -106,7 +106,7 @@ class StatsApiController @Inject() (
    */
   def getAggregateStats(filetype: Option[String]) = silhouette.UserAwareAction.async { implicit request =>
     withCrossCityStats("aggregate statistics")(configService.getAggregateStats()) { aggregateStats =>
-      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+      logApiRequest()
 
       // Generate response in the requested format.
       filetype match {
@@ -227,7 +227,7 @@ class StatsApiController @Inject() (
       case Left(err)           => Future.successful(ApiError.toResult(err))
       case Right((start, end)) =>
         apiService.getOverallStatsByDay(start, end, filterLowQuality).map { stats =>
-          cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+          logApiRequest()
           renderDailyStats(stats, filetype, "overallStatsByDay")
         }
     }
@@ -255,7 +255,7 @@ class StatsApiController @Inject() (
         withCrossCityStats("aggregate daily statistics")(
           configService.getAggregateStatsByDay(start, end, filterLowQuality)
         ) { stats =>
-          cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+          logApiRequest()
           renderDailyStats(stats, filetype, "aggregateStatsByDay")
         }
     }

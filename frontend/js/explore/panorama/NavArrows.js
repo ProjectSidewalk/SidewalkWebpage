@@ -39,6 +39,12 @@ export class NavArrows {
   /** Whether the street has ended where the labeler stands. */
   #walkEnded = false;
 
+  /** Whether the labeler stands at a dead end (StreetProgress.onDeadEndChanged). */
+  #deadEnd = false;
+
+  /** @type {string[]} Panos whose links the walk skips (StreetProgress.onSkippedLinksChanged). */
+  #skippedLinks = [];
+
   /** @type {Array<(panoId: string) => void>} */
   #linkClickListeners = [];
 
@@ -151,6 +157,9 @@ export class NavArrows {
    * The blue arrow points at the pano its click lands on (#4671, #5918): the link the spacebar would take, else the
    * link to the walk's landing, else a synthesized arrow aimed at the landing (down the street when none is known).
    * On an ended street only a landing further down it is blue: the nearest link can pace between its last panos.
+   * At a dead end no link is blue either: the synthesized arrow is, and its click gives the street up (#6096). It
+   * points the way the street was running, since from a pano past the street's end the route heading points back.
+   * A link the walk skips gets no arrow at all: the blue one stands in for it, aimed at the nearer pano.
    *
    * Free exploration has no route, so nothing is blue there. A pano with no links gets a plain arrow each way down
    * the street instead: providers return some reachable panos that way, with no other visible way out (#5968).
@@ -161,9 +170,11 @@ export class NavArrows {
     }
 
     // Off route the heading points back to the route, so the blue link arrows lead back one pano at a time.
-    const links = this.#panoManager.panoViewer.getLinkedPanos();
+    const allLinks = this.#panoManager.panoViewer.getLinkedPanos();
+    const links = allLinks.filter((link) => !this.#skippedLinks.includes(link.panoId));
     const routeHeading = this.#routeForwardHeading();
-    let blueIndex = routeHeading === null || this.#walkEnded ? -1 : ForwardCrumbs.stepLinkIndex(links, routeHeading);
+    const walkOnly = this.#walkEnded || this.#deadEnd || links.length < allLinks.length;
+    let blueIndex = routeHeading === null || walkOnly ? -1 : ForwardCrumbs.stepLinkIndex(links, routeHeading);
     let synthesizedHeading = null;
 
     // On route only: off route the walk would teleport back rather than step. Until the landing is known nothing
@@ -174,7 +185,8 @@ export class NavArrows {
       const landing = walk.landing;
       blueIndex = landing ? links.findIndex((link) => link.panoId === landing.panoId) : -1;
       const leadsOn = landing || !this.#walkEnded;
-      if (blueIndex === -1 && leadsOn) synthesizedHeading = landing ? landing.heading : routeHeading;
+      const onward = this.#deadEnd ? this.#taskContainer.getCurrentTask().headingAtEnd() : routeHeading;
+      if (blueIndex === -1 && leadsOn) synthesizedHeading = landing ? landing.heading : onward;
     }
 
     links.forEach((link, i) => {
@@ -191,7 +203,7 @@ export class NavArrows {
       this.#group.appendChild(arrow);
     }
 
-    if (links.length === 0) {
+    if (allLinks.length === 0) {
       this.#streetWalkHeadings().forEach(({ towardEnd, heading }) => {
         const arrow = NavArrows.#createArrow();
         arrow.classList.add('street-walk-arrow');
@@ -222,6 +234,19 @@ export class NavArrows {
     this.#walkEnded = ended;
     // Taking the prompt is a move, which redraws the arrows itself.
     if (ended) this.reset();
+  }
+
+  /** @param {boolean} atDeadEnd - Whether the labeler stands at a dead end (StreetProgress.onDeadEndChanged). */
+  setDeadEnd(atDeadEnd) {
+    if (this.#deadEnd === atDeadEnd) return;
+    this.#deadEnd = atDeadEnd;
+    this.reset();
+  }
+
+  /** @param {string[]} panoIds - Panos whose links the walk skips (StreetProgress.onSkippedLinksChanged). */
+  setSkippedLinks(panoIds) {
+    this.#skippedLinks = panoIds;
+    this.reset();
   }
 
   /**

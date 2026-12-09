@@ -3,12 +3,14 @@ package controllers.api
 import controllers.base.{CustomBaseController, CustomControllerComponents}
 import controllers.helper.ShapefilesCreatorHelper
 import models.api.{ApiError, StreamingApiType}
+import models.auth.DefaultEnv
 import models.label.LabelType
 import models.utils.{LatLngBBox, MapParams}
 import org.apache.pekko.stream.scaladsl.{Source, StreamConverters}
 import play.api.Logger
 import play.api.http.{ContentTypes, HttpEntity, HttpVerbs}
 import play.api.mvc.{RequestHeader, Result}
+import play.silhouette.api.actions.UserAwareRequest
 
 import java.io.{BufferedInputStream, File}
 import java.nio.file.{Files, Path, Paths}
@@ -121,6 +123,10 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
   /** Renders an `ApiError` as an RFC 7807 `application/problem+json` response with the error's HTTP status. */
   protected def badRequest(error: ApiError): Result = ApiError.toResult(error)
 
+  /** Logs this API request and who made it, the rows the usage numbers are counted from (#5533). */
+  protected def logApiRequest()(using request: UserAwareRequest[DefaultEnv, ?]): Future[Int] =
+    cc.loggingService.insertApiRequest(request.identity.map(_.userId), request.ipAddress, request)
+
   // Instance method wrappers — delegate to the companion object so the pure logic is unit-testable without DI.
   protected def validateBBoxParam(bbox: Option[String], parsed: Option[LatLngBBox]): Option[ApiError] =
     BaseApiController.validateBBoxParam(bbox, parsed)
@@ -172,7 +178,7 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
   private def oneAtATime(serve: BaseApiController.InFlight => Future[Result])(using
       request: RequestHeader
   ): Future[Result] = {
-    val key   = request.uri
+    val key   = BaseApiController.downloadKey(request)
     val now   = Instant.now()
     val fresh = BaseApiController.InFlight(now)
     val busy  = ApiError
@@ -212,7 +218,9 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
     body
       .mapMaterializedValue { mat => entry.bodyStarted = true; mat }
       .map { chunk => entry.lastSeen = Instant.now(); chunk }
-      .watchTermination() { (mat, done) => done.onComplete(_ => entry.release(request.uri)); mat }
+      .watchTermination() { (mat, done) =>
+        done.onComplete(_ => entry.release(BaseApiController.downloadKey(request))); mat
+      }
 
   /**
    * Deletes folders whose client gave up before the file was ready, since those are never streamed and so never
@@ -462,6 +470,15 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
  * The controller instance methods in [[BaseApiController]] delegate here.
  */
 object BaseApiController {
+
+  /**
+   * What a file download is held under while it builds: its URL without the `utm_*` tags, which say who asked and
+   * not what for. The docs button's tagged download and a plain link to the same file then count as one.
+   */
+  def downloadKey(request: RequestHeader): String = {
+    val query = request.rawQueryString.split('&').filterNot(param => param.isEmpty || param.startsWith("utm_"))
+    if (query.isEmpty) request.path else s"${request.path}?${query.mkString("&")}"
+  }
 
   /**
    * Returns an ApiError if `bbox` was supplied but could not be parsed.

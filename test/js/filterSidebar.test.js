@@ -408,15 +408,15 @@ describe('FilterSidebar', () => {
 
   describe('the admin-only filter', () => {
     it('reports its change, though it has no section action to relabel', () => {
-      // As the admin dashboard's map renders it: a heading with no "Select all", and no "Only".
+      // As the admin dashboard's map renders it (#6105): the shared admin-only block, whose heading has no "Select
+      // all", and whose checkboxes sit in rows with no "Only".
       root.insertAdjacentHTML('beforeend', `
-        <section class="filter-sidebar__section" data-filter-section="admin">
-          <ul class="filter-sidebar__list">
-            <li class="filter-sidebar__item">
-              <input type="checkbox" id="not-admin-validated" data-filter-type="admin-validation" disabled>
-              <label for="not-admin-validated">Not validated by an admin</label>
-            </li>
-          </ul>
+        <section class="ps-admin-only filter-sidebar__section" aria-labelledby="ps-admin-only-heading">
+          <h2 class="ps-admin-only__heading" id="ps-admin-only-heading">Admin</h2>
+          <div class="ps-admin-only__check">
+            <input type="checkbox" id="not-admin-validated" data-filter-type="admin-validation" disabled>
+            <label for="not-admin-validated">Not validated by an admin</label>
+          </div>
         </section>`);
       const sidebar = build();
       root.querySelector('#not-admin-validated').click();

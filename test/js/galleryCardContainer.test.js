@@ -101,7 +101,7 @@ describe('the filtered Gallery grid', () => {
    */
   async function open(labels) {
     const created = CardContainer.create(ui, {
-      initialFilters: { regionIds: [3], aiValidationOptions: ['correct'], labelIds: [] },
+      initialFilters: { regionIds: [3], aiValidationOptions: ['correct'], labelIds: [], defaultSource: 'all' },
       regionNames: {},
       panoViewerType: null,
       viewerAccessToken: null,
@@ -141,7 +141,7 @@ describe('the filtered Gallery grid', () => {
     };
     filterState = {
       types: ['CurbRamp'], valOptions: ['correct', 'unvalidated'], severities: ['1', '2', '3'], tagsByType: {},
-      sort: 'random',
+      sort: 'random', source: 'all', includeLowQuality: false,
     };
     cardFilter = {
       getStatus: () => ({ currentLabelTypes: filterState.types }),
@@ -150,8 +150,10 @@ describe('the filtered Gallery grid', () => {
       getAppliedTagsByType: () => filterState.tagsByType,
       getAppliedTagNames: () => [],
       getSort: () => filterState.sort,
+      getSource: () => filterState.source,
+      getIncludeLowQuality: () => filterState.includeLowQuality,
       onUpdate: (listener) => { cardFilter.update = listener; },
-      onSortChange: (listener) => { cardFilter.sortChange = listener; },
+      onRestart: (listener) => { cardFilter.restart = listener; },
       disable: vi.fn(),
       enable: vi.fn(),
     };
@@ -460,7 +462,7 @@ describe('the filtered Gallery grid', () => {
       await flush();
 
       filterState.sort = 'newest';
-      cardFilter.sortChange();
+      cardFilter.restart();
       expect(container.getCurrentPage()).toBe(1);
       expect(requests.at(-1)).toMatchObject({ sort: 'newest', loaded_labels: [] });
       await answer([entry(40, { label_type: 'Obstacle' }), entry(41), entry(42, { label_type: 'Obstacle' })]);
@@ -474,10 +476,51 @@ describe('the filtered Gallery grid', () => {
       await open(entries(1, 3));
 
       filterState.sort = 'random';
-      cardFilter.sortChange();
+      cardFilter.restart();
 
       expect(requests.at(-1).loaded_labels).toEqual([]);
       expect(requests.at(-1)).not.toHaveProperty('sort');
+    });
+  });
+
+  // Whose labels, and the admin's low-quality override (#6105): the server decides both, so the request carries them,
+  // but only when they aren't the default, so the default view's request is unchanged.
+  describe('the label source and the low-quality override (#6105)', () => {
+    it('sends neither for the default view', async () => {
+      await open([]);
+      expect(requests[0]).not.toHaveProperty('source');
+      expect(requests[0]).not.toHaveProperty('include_low_quality');
+    });
+
+    it('sends a non-default source and the override when on, on the opening query and on a page that runs short',
+      async () => {
+        filterState.source = 'ai';
+        filterState.includeLowQuality = true;
+        await open(entries(1, 10));
+        expect(requests[0]).toMatchObject({ source: 'ai', include_low_quality: true });
+
+        ui.nextPage.click();
+        await flush();
+        expect(requests.at(-1)).toMatchObject({ source: 'ai', include_low_quality: true });
+      });
+
+    // The random Gallery re-filters its cache on an ordinary filter change, but a card doesn't say who placed it or
+    // how its author rates, so cards loaded under the old source would leak into the new one.
+    it('starts over from an empty cache when the source or the override changes', async () => {
+      const container = await open(entries(1, 30));
+      ui.nextPage.click();
+      await flush();
+
+      filterState.source = 'ai';
+      cardFilter.restart();
+      expect(container.getCurrentPage()).toBe(1);
+      expect(requests.at(-1)).toMatchObject({ source: 'ai', loaded_labels: [] });
+      await answer(entries(50, 3));
+      expect(shownIds()).toEqual([50, 51, 52]);
+
+      filterState.includeLowQuality = true;
+      cardFilter.restart();
+      expect(requests.at(-1)).toMatchObject({ source: 'ai', include_low_quality: true, loaded_labels: [] });
     });
   });
 });

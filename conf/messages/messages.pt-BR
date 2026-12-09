@@ -163,6 +163,7 @@ seo.title.forgot.password = Recuperar senha — Project Sidewalk
 seo.title.reset.password = Redefinir senha — Project Sidewalk
 seo.title.service.hours = Informação voluntária — Project Sidewalk
 seo.title.unsubscribe = Cancelar inscrição — Project Sidewalk
+seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = Verificação de tempo — Project Sidewalk
 seo.title.about = Sobre nós — Project Sidewalk
 seo.description.default = Ajude a mapear e avaliar as calçadas de {0} por meio de exploração virtual. Dados abertos sobre rampas de calçada, obstáculos e problemas de superfície para um mundo mais acessível.
@@ -175,6 +176,7 @@ seo.description.access.score = Explore as pontuações de acessibilidade das cal
 seo.description.cities = O Project Sidewalk está presente em cidades do mundo todo. Veja todas as cidades ou leve o Project Sidewalk para a sua.
 seo.description.api = Dados abertos e gratuitos de acessibilidade de calçadas de {0}: rótulos, grupos de rótulos, ruas e pontuações de acesso em JSON, CSV, GeoJSON, GeoPackage e Shapefile.
 seo.description.about = Conheça o Project Sidewalk: nossa missão de mapear as calçadas do mundo, a equipe de pesquisa por trás dele e os dados abertos que ele produz.
+seo.description.newsletter = Leia as edições anteriores do boletim do Project Sidewalk: novidades do projeto, novas cidades e histórias da comunidade.
 seo.og.image.alt = Captura de tela da exploração virtual do Project Sidewalk com rótulos de acessibilidade ao longo de uma calçada.
 
 # Página "Sobre" (#4237, redesenhada em #4631). O texto estático é renderizado no servidor; os números em
@@ -248,7 +250,7 @@ about.pubs.cite.title = Como citar o Project Sidewalk
 about.pubs.cite.plain = Citação
 about.pubs.cite.copy = Copiar
 about.data.title = Dados abertos e código aberto
-about.data.body = Tudo o que coletamos é aberto. Baixe rótulos, grupos de rótulos, ruas e pontuações de acessibilidade pelas nossas <a href="/api">APIs públicas</a>, em formatos de CSV a GeoJSON — tudo publicado sob CC0; consulte a <a href="/api">documentação da API</a> para detalhes e orientações de citação. Nosso <a href="https://github.com/ProjectSidewalk/SidewalkWebpage" target="_blank" rel="noopener">código também é aberto</a>.
+about.data.body = Tudo o que coletamos é aberto. Baixe rótulos, grupos de rótulos, ruas e pontuações de acessibilidade pelas nossas <a href="/api">APIs públicas</a>, em formatos de CSV a GeoJSON — tudo publicado sob <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a>; consulte a <a href="/api">documentação da API</a> para detalhes e orientações de citação. Nosso <a href="https://github.com/ProjectSidewalk/SidewalkWebpage" target="_blank" rel="noopener">código também é aberto</a>.
 about.partners.title = Parceiros comunitários
 about.partners.body = Trabalhamos com organizações de defesa das pessoas com deficiência e da caminhabilidade, governos, escolas e grupos comunitários no mundo todo para planejar implantações, organizar mutirões de mapeamento e transformar dados em ação local.
 about.partners.schools = Educadores levam o Project Sidewalk para aulas de cidadania e ciência de dados, e nossa equipe e parceiros pilotaram currículos de aprendizagem-serviço e desenvolvimento profissional para jovens com deficiência. <a href="https://accessiblecommunities.org/use-project-sidewalk/" target="_blank" rel="noopener">Saiba como usar o Project Sidewalk na sua comunidade</a>.
@@ -529,6 +531,9 @@ unsubscribe.done.title = Inscrição cancelada
 unsubscribe.done.intro = Não enviaremos mais novidades do projeto para você. Mudou de ideia? Ative novamente em <a href="{0}">Configurações</a>.
 unsubscribe.invalid.title = Este link não é válido
 unsubscribe.invalid.intro = O link para cancelar a inscrição pode ter sido cortado ao ser copiado. Você também pode gerenciar e-mails em <a href="{0}">Configurações</a> ou escrever para <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+newsletter.title = Boletim informativo
+newsletter.none = Ainda não há boletins. Volte em breve.
+newsletter.unavailable = Não foi possível carregar os boletins agora. Tente novamente em alguns minutos.
 reset.pw.email.send.failed = Não foi possível enviar o e-mail agora. Por favor, tente novamente mais tarde.
 reset.pw.email.reset.request.message = Você solicitou recentemente a redefinição da senha da sua conta Project Sidewalk. Clique no link abaixo para redefinir sua senha:
 reset.pw.email.reset.not.requested = Se você não solicitou a redefinição da senha, por favor ignore esta mensagem ou nos envie um e-mail para nos informar.
@@ -848,6 +853,7 @@ dashboard.settings.service.hours.link = Como funcionam as horas de serviço
 dashboard.settings.news.email = Novidades por e-mail
 dashboard.settings.news.email.toggle = Enviar-me novidades sobre o Project Sidewalk
 dashboard.settings.news.email.help = Novidades ocasionais sobre o projeto, cada uma com um link para cancelar a inscrição. E-mails sobre sua conta, como redefinição de senha, sempre chegam.
+dashboard.settings.news.email.blocked = Você marcou um dos nossos e-mails como spam, por isso não podemos mais enviar novidades do projeto. Para voltar a recebê-las, escreva para <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
 dashboard.settings.team = Equipe
 dashboard.settings.team.label = Sua equipe
 dashboard.settings.team.help = Entre em uma equipe ou turma para mapear em conjunto e aparecer na classificação de equipes.

@@ -88,6 +88,8 @@ export class ForwardCrumbs {
   #facedPanoId = null;
   #nextStepPanoId = null; // The crumb the spacebar would step to; tinted until the next refresh moves it.
   #walkEnded = false; // The prompt to move on from a finished street is up.
+  #deadEnd = false; // The labeler stands at a dead end (StreetProgress.onDeadEndChanged).
+  #skippedLinks = []; // Panos whose links the walk skips (StreetProgress.onSkippedLinksChanged).
   #landingToldFor = null; // The pano whose walk landing the arrows last heard.
   #highlightedPanoId = null;
   #memo = new Map(); // sampleIndex -> Promise<?PanoHit> for the street #memoKey names.
@@ -191,19 +193,23 @@ export class ForwardCrumbs {
       return { landing, next };
     });
     const [links, ahead, { landing, next }] = await Promise.all([
-      this.#positionedLinks(),
+      // Placed where the walk would stand on each, as the route stops are (#6055).
+      this.#positionedLinks()
+        .then((positioned) => (task ? positioned.map((link) => task.walkPosition(link)) : positioned)),
       task ? this.#routeStopsAhead(task) : Promise.resolve([]),
       walkNext,
     ]);
     if (!isCurrent()) return;
 
-    this.#links = links;
+    // A link the walk skips has no arrow, so no crumb either.
+    this.#links = links.filter((link) => !this.#skippedLinks.includes(link.panoId));
     this.#walkNext = next;
-    const crumbs = ForwardCrumbs.mergeSources(ahead, links, {
+    const crumbs = ForwardCrumbs.mergeSources(ahead, this.#links, {
       currentPanoId,
       landing,
       isVisited: (panoId) => this.#observedArea.hasVisited(panoId),
       reachableCount: ForwardCrumbs.REACHABLE_COUNT,
+      skippedPanoIds: this.#skippedLinks,
     });
     this.#render(crumbs);
     this.#markSpacebarStep();
@@ -219,11 +225,30 @@ export class ForwardCrumbs {
     this.#markSpacebarStep();
   }
 
-  /** Tints the crumb the spacebar would step to: on an ended street, only the walk's next stop. */
+  /** @param {boolean} atDeadEnd - Whether the labeler stands at a dead end (StreetProgress.onDeadEndChanged). */
+  setDeadEnd(atDeadEnd) {
+    this.#deadEnd = atDeadEnd;
+    this.#markSpacebarStep();
+  }
+
+  /**
+   * @param {string[]} panoIds - Panos whose links the walk skips (StreetProgress.onSkippedLinksChanged).
+   * @returns {Promise<void>} Settles once the crumbs are redrawn without them.
+   */
+  setSkippedLinks(panoIds) {
+    this.#skippedLinks = panoIds;
+    return this.refresh();
+  }
+
+  /**
+   * Tints the crumb the spacebar would step to. On an ended street, at a dead end or where a link is skipped, that
+   * is only ever the walk's next stop.
+   */
   #markSpacebarStep() {
     const walkNextId = this.#walkNext?.panoId ?? null;
     const linkOrWalk = () => ForwardCrumbs.nextStepPanoId(this.#links, this.#targetAngle(), walkNextId);
-    this.#markNextStep(this.#walkEnded ? walkNextId : linkOrWalk());
+    const walkOnly = this.#walkEnded || this.#deadEnd || this.#skippedLinks.length > 0;
+    this.#markNextStep(walkOnly ? walkNextId : linkOrWalk());
   }
 
   /**
@@ -383,7 +408,8 @@ export class ForwardCrumbs {
    * Combines the crumb sources into one list keyed by pano. A route stop wins over a link to the same pano (the
    * link's arrow is the route's forward arrow). A walk landing neither source found (too far off the street to be
    * a stop) goes in as the first route stop, so the blue arrow always has a crumb. The current pano is left out
-   * (the peg marks it); a visited pano stays in, flagged, so the way forward still shows after a backtrack.
+   * (the peg marks it); a visited pano stays in, flagged, so the way forward still shows after a backtrack. A stop at
+   * or past a pano the walk skips a link to is shown but not clickable: the click would be the hop the skip rules out.
    * @param {PanoHit[]} stops - Route stops ahead, nearest first.
    * @param {Array<{panoId: string, heading: number, lat: number, lng: number}>} links - Positioned arrow destinations.
    * @param {object} options
@@ -391,13 +417,16 @@ export class ForwardCrumbs {
    * @param {?PanoHit} options.landing - Where the route walk would land.
    * @param {(panoId: string) => boolean} options.isVisited - Whether the breadcrumb trail already marks a pano.
    * @param {number} options.reachableCount - How many of the nearest route stops are clickable.
+   * @param {string[]} [options.skippedPanoIds=[]] - Panos whose links the walk skips.
    * @returns {Crumb[]}
    */
-  static mergeSources(stops, links, { currentPanoId, landing, isVisited, reachableCount }) {
+  static mergeSources(stops, links, { currentPanoId, landing, isVisited, reachableCount, skippedPanoIds = [] }) {
     const known = landing && [...stops, ...links].some((source) => source.panoId === landing.panoId);
-    const allStops = landing && !known ? [landing, ...stops] : stops;
-    const crumbs = /** @type {Crumb[]} */ (allStops.filter((stop) => stop.panoId !== currentPanoId).map((stop, i) => ({
-      panoId: stop.panoId, lat: stop.lat, lng: stop.lng, kind: 'route', clickable: i < reachableCount, rank: i + 1,
+    const allStops = (landing && !known ? [landing, ...stops] : stops).filter((stop) => stop.panoId !== currentPanoId);
+    const firstSkipped = allStops.findIndex((stop) => skippedPanoIds.includes(stop.panoId));
+    const withinReach = firstSkipped === -1 ? reachableCount : Math.min(reachableCount, firstSkipped);
+    const crumbs = /** @type {Crumb[]} */ (allStops.map((stop, i) => ({
+      panoId: stop.panoId, lat: stop.lat, lng: stop.lng, kind: 'route', clickable: i < withinReach, rank: i + 1,
       visited: isVisited(stop.panoId),
     })));
     const taken = new Set(crumbs.map((crumb) => crumb.panoId));
@@ -459,8 +488,9 @@ export class ForwardCrumbs {
   /**
    * Collapses the hits of adjacent sample points that resolved to the same pano (a 25 m search radius over a 10 m
    * grid returns each pano several times), keeping the first.
-   * @param {PanoHit[]} hits
-   * @returns {PanoHit[]}
+   * @template {PanoHit} T
+   * @param {T[]} hits
+   * @returns {T[]}
    */
   static dedupByPanoId(hits) {
     const seen = new Set();
@@ -564,10 +594,7 @@ export class ForwardCrumbs {
       this.#providerFailed = false;
     }
 
-    const furthestKm = turf.nearestPointOnLine(street, task.getFurthestPointReached()).properties.location;
-    const here = this.#panoManager.getPosition();
-    const hereKm = turf.nearestPointOnLine(street, turf.point([here.lng, here.lat])).properties.location;
-    const originKm = Math.min(furthestKm, hereKm);
+    const originKm = Math.min(task.getAuditedDistance(), task.getDistanceFromStart(this.#panoManager.getPosition()));
     const offsets = ForwardCrumbs.sampleOffsetsKm(
       turf.length(street), StreetSweep.DIST_INCREMENT, ForwardCrumbs.MAX_SAMPLES,
       ForwardCrumbs.maxSampleStepKm(PanoViewer.SEARCH_RADIUS_M),
@@ -591,15 +618,21 @@ export class ForwardCrumbs {
           return null;
         })));
       }
-      pending.push(this.#memo.get(i));
+      pending.push(this.#memo.get(i).then((hit) => ({ hit, offsetKm })));
     });
 
-    const hits = await Promise.all(pending);
-    const measured = ForwardCrumbs.dedupByPanoId(hits.filter(Boolean))
-      .map((hit) => ForwardCrumbs.measureAgainstStreet(street, hit));
-    return ForwardCrumbs.aheadOnStreet(measured, {
-      fromKm: originKm, minAheadM: ForwardCrumbs.MIN_AHEAD_M, maxOffsetM: ForwardCrumbs.MAX_OFFSET_M,
+    const found = (await Promise.all(pending)).filter(({ hit }) => hit);
+    // Each stop sits where the walk would stand on it (#6055), so a pano the walk can reach is drawn on the street.
+    // It is read from the point that found it, as the walk's search reads it (Task.placeNear, #6112).
+    const measured = found.flatMap(({ hit, offsetKm }) => {
+      const stop = ForwardCrumbs.measureAgainstStreet(street, task.walkPosition(hit));
+      const alongM = task.placeNear(stop, offsetKm * 1000);
+      return alongM === null ? [] : [{ ...stop, alongKm: alongM / 1000 }];
     });
+    // Sorted before duplicates go: a pano by a closed street's gap is found from both ends, and the one ahead is kept.
+    return ForwardCrumbs.dedupByPanoId(ForwardCrumbs.aheadOnStreet(measured, {
+      fromKm: originKm, minAheadM: ForwardCrumbs.MIN_AHEAD_M, maxOffsetM: ForwardCrumbs.MAX_OFFSET_M,
+    }));
   }
 
   /**

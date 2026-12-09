@@ -9,11 +9,11 @@ GET     /health/memory                                  controllers.HealthContro
 GET     /api                                            controllers.ApiDocsController.index
 GET     /developer                                      controllers.ApiDocsController.index
 GET     /terms                                          controllers.ApplicationController.terms
-GET     /labelMap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None)
-GET     /labelmap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None)
+GET     /labelMap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None, source: Option[String] ?= None)
+GET     /labelmap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None, source: Option[String] ?= None)
 GET     /accessScore                                    controllers.ApplicationController.accessScore
 GET     /accessscore                                    controllers.ApplicationController.accessScore
-GET     /gallery                                        controllers.GalleryController.gallery(labelType: String ?= "Assorted", regions: String ?= "", severities: String ?= "", tags: List[String] ?= List(), validationOptions: String ?= controllers.GalleryController.DefaultValidationOptions.mkString(","), aiValidationOptions: String ?= "", neighborhoods: String ?= "", labelIds: String ?= "", labelIdsTotal: Int ?= 0, sort: String ?= "")
+GET     /gallery                                        controllers.GalleryController.gallery(labelType: String ?= "Assorted", regions: String ?= "", severities: String ?= "", tags: List[String] ?= List(), validationOptions: String ?= controllers.GalleryController.DefaultValidationOptions.mkString(","), aiValidationOptions: String ?= "", neighborhoods: String ?= "", labelIds: String ?= "", labelIdsTotal: Int ?= 0, sort: String ?= "", source: String ?= "", includeLowQuality: String ?= "")
 GET     /labelingGuide                                  controllers.ApplicationController.labelingGuide
 GET     /labelingguide                                  controllers.ApplicationController.labelingGuide
 GET     /labelingGuide/curbRamps                        controllers.ApplicationController.labelingGuideCurbRamps
@@ -54,6 +54,13 @@ POST    /serviceHours/set                               controllers.UserControll
 GET     /unsubscribe                                    controllers.NewsEmailController.unsubscribePage(token: Option[String] ?= None)
 + nocsrf
 POST    /unsubscribe                                    controllers.NewsEmailController.unsubscribe(token: Option[String] ?= None)
+
+# Newsletter archive (#6083). /content is an issue's own HTML for the page's frame, with a strict policy of its own;
+# nocsp keeps the app-wide report-only policy off it.
+GET     /newsletter                                     controllers.NewsletterController.index
+GET     /newsletter/:id                                 controllers.NewsletterController.issue(id: String)
++ nocsp
+GET     /newsletter/:id/content                         controllers.NewsletterController.issueContent(id: String)
 
 # Security policy endpoints.
 + nocsrf
@@ -100,6 +107,7 @@ GET     /adminapi/team/:teamId                          controllers.AdminDashboa
 GET     /adminapi/userSearch                            controllers.AdminDashboardController.searchUsers(query: String ?= "", limit: Int ?= controllers.AdminDashboardController.MaxUserSearchResults)
 GET     /adminapi/auditedStreetTimes                    controllers.AdminController.getAuditedStreetsWithTimestamps
 GET     /adminapi/newsEmailRecipients.csv               controllers.NewsEmailController.newsEmailRecipientsCsv
+POST    /adminapi/newsEmailSuppressions                 controllers.NewsEmailController.importNewsEmailSuppressions
 GET     /adminapi/labels/all                            controllers.AdminController.getAllLabels
 GET     /adminapi/labelTags                             controllers.AdminController.getTagCounts
 GET     /adminapi/tagSeverity                           controllers.AdminController.getTagSeverityCounts
@@ -108,8 +116,8 @@ GET     /adminapi/label/id/:labelId                     controllers.AdminControl
 GET     /adminapi/panos                                 controllers.api.LabelApiController.getAllPanoIdsWithLabels
 GET     /adminapi/labels/cvMetadata                     controllers.api.LabelApiController.getAllLabelMetadataForCV(filetype: Option[String], inline: Option[Boolean])
 PUT     /adminapi/clearPlayCache                        controllers.AdminController.clearPlayCache()
-GET     /adminapi/updateUserStats                       controllers.AdminController.updateUserStats(hoursCutoff: Option[Int])
-GET     /adminapi/updateFunnelStats                     controllers.AdminController.updateFunnelStats
+POST    /adminapi/updateUserStats                       controllers.AdminController.updateUserStats(hoursCutoff: Option[Int])
+POST    /adminapi/updateFunnelStats                     controllers.AdminController.updateFunnelStats
 GET     /adminapi/getContributionTimeStats              controllers.AdminController.getContributionTimeStats
 GET     /adminapi/recentActivity                        controllers.AdminController.getRecentActivity(n: Int ?= 25)
 GET     /adminapi/getUserStats                          controllers.AdminController.getUserStats
@@ -130,7 +138,7 @@ PUT     /adminapi/setTaskFlagsBeforeDate                controllers.AdminControl
 PUT     /adminapi/setTaskFlag                           controllers.AdminController.setTaskFlag()
 PUT     /adminapi/updateTeamStatus/:teamId              controllers.AdminController.updateTeamStatus(teamId: Int)
 PUT     /adminapi/updateTeamVisibility/:teamId          controllers.AdminController.updateTeamVisibility(teamId: Int)
-GET     /adminapi/checkImagery                          controllers.AdminController.checkImagery()
+POST    /adminapi/checkImagery                          controllers.AdminController.checkImagery()
 POST    /adminapi/generateCrops                         controllers.AdminController.generateCrops
 POST    /adminapi/rebuildSidewalkPresence               controllers.AdminController.rebuildSidewalkPresence
 POST    /adminapi/refreshPlaces                         controllers.AdminController.refreshPlaces
@@ -153,8 +161,8 @@ DELETE  /adminapi/goldExamples/:labelId                 controllers.GoldExampleC
 # The "contact <city> directly" notice in the landing page's partners section (#5462), edited on the same admin page.
 GET     /adminapi/officialContact                       controllers.PartnerController.getOfficialContact
 PUT     /adminapi/officialContact                       controllers.PartnerController.updateOfficialContact
-GET     /adminapi/refreshOsmWayData                     controllers.AdminController.refreshOsmWayData()
-GET     /adminapi/recalculateStreetPriority             controllers.AdminController.recalculateStreetPriority
+POST    /adminapi/refreshOsmWayData                     controllers.AdminController.refreshOsmWayData()
+POST    /adminapi/recalculateStreetPriority             controllers.AdminController.recalculateStreetPriority
 POST    /adminapi/recalculateValidationCounts           controllers.AdminController.recalculateValidationCounts
 GET     /adminapi/threadPoolStats                       controllers.AdminController.getThreadPoolStats
 
@@ -256,7 +264,7 @@ GET     /basemap/:name                                  controllers.BasemapContr
 
 # Clustering
 GET     /clustering                                     controllers.ClusterController.index
-GET     /runClustering                                  controllers.ClusterController.runClustering(allRegions: Boolean ?= false)
+POST    /runClustering                                  controllers.ClusterController.runClustering(allRegions: Boolean ?= false)
 GET     /labelsToClusterInRegion                        controllers.ClusterController.getLabelsToClusterInRegion(regionId: Int)
 # Authenticated by the internal key (ControllerUtils.internalKeyValid), not a browser session.
 + nocsrf
@@ -313,7 +321,7 @@ POST    /ai/analyzeScene                                controllers.AiController
 POST    /ai/submitLabelsOnPano                          controllers.AiController.submitAiLabel
 
 # Public API (v3) for Project Sidewalk data and metadata.
-GET     /v3/api/rawLabels                               controllers.api.LabelApiController.getRawLabelsV3(bbox: Option[String], labelType: Option[String], tags: List[String] ?= List(), severity: Option[String], minSeverity: Option[Int], maxSeverity: Option[Int], validationStatus: Option[String], highQualityUserOnly: Option[Boolean], startDate: Option[String], endDate: Option[String], regionId: Option[Int], regionName: Option[String], filetype: Option[String], inline: Option[Boolean])
+GET     /v3/api/rawLabels                               controllers.api.LabelApiController.getRawLabelsV3(bbox: Option[String], labelType: Option[String], tags: List[String] ?= List(), severity: Option[String], minSeverity: Option[Int], maxSeverity: Option[Int], validationStatus: Option[String], highQualityUserOnly: Option[Boolean], labelSource: Option[String], includeTagsConfidence: Option[Boolean], startDate: Option[String], endDate: Option[String], regionId: Option[Int], regionName: Option[String], filetype: Option[String], inline: Option[Boolean])
 GET     /v3/api/labelTypes                              controllers.api.LabelApiController.getLabelTypes
 GET     /v3/api/labelTags                               controllers.api.LabelApiController.getLabelTags
 GET     /v3/api/regionWithMostLabels                    controllers.api.RegionApiController.getRegionWithMostLabels

@@ -791,8 +791,8 @@ class AdminServiceImpl @Inject() (
       valsWeek        <- labelValidationTable.countValidationsByResultAndLabelType(TimeInterval.Week)
       contributors    <- userStatTable.countAllUsersContributed()
       auditsWeek      <- auditTaskTable.countCompletedAudits(TimeInterval.Week)
-      apiExternal     <- webpageActivityTable.getApiEndpointCounts(excludeApiDocs = true, OverviewApiWindowDays)
-      apiClients      <- webpageActivityTable.getApiUniqueIpCount(excludeApiDocs = true, OverviewApiWindowDays)
+      apiExternal     <- webpageActivityTable.getApiEndpointCounts(externalOnly = true, OverviewApiWindowDays)
+      apiClients      <- webpageActivityTable.getApiUniqueIpCount(externalOnly = true, OverviewApiWindowDays)
       awaitingVal     <- labelTable.countLabelsAwaitingValidation
       lowQualityUsrs  <- userStatTable.countLowQualityUsers
     } yield {
@@ -961,7 +961,7 @@ class AdminServiceImpl @Inject() (
       dailyCounts    <- webpageActivityTable.getApiDailyCountsBySource(days)
       formatCounts   <- webpageActivityTable.getApiFormatCountsBySource(days)
       ipCounts       <- webpageActivityTable.getApiUniqueIpCountsBySource(days)
-      totalUniqueIps <- webpageActivityTable.getApiUniqueIpCount(excludeApiDocs = false, days)
+      totalUniqueIps <- webpageActivityTable.getApiUniqueIpCount(externalOnly = false, days)
       lastApiCall    <- webpageActivityTable.getLastApiCallDate
     } yield ApiAnalyticsBySourceData(endpointCounts, dailyCounts, formatCounts, ipCounts, totalUniqueIps, lastApiCall))
   }

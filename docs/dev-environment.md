@@ -390,6 +390,9 @@ reaps the watcher. To tear a session down out-of-band, run `make qa-worktree-sto
 also drop the `node_modules` symlink). It behaves the same on macOS, Linux, and WSL because the work runs inside the
 web container.
 
+Emailed links (password reset, unsubscribe) use `public-base-url`, set to `http://localhost:9000` in
+`conf/application.local.conf`; for an app on another port, edit the port in the link.
+
 Both targets run the **worktree's own** copy of `tools/dev/qa-worktree.sh` when it has one (falling back to the main
 checkout's), so the branch being QA'd supplies its own tooling. `make` itself still reads the **main checkout's**
 Makefile, so when that checkout sits on a branch without the target, make reports `No rule to make target`; either
@@ -404,9 +407,14 @@ container can't see (one outside the main checkout). This takes the worktree's o
 #5291 needs `develop` merged in first. The exceptions:
 
 - `make test-e2e` runs the worktree's specs against whatever app is on `:9000`, and stops if another checkout holds
-  it. Start the worktree's app with `make qa-worktree wt=<name>` first.
+  it. Start the worktree's app with `make qa-worktree wt=<name>` first. The runner's Playwright and axe-core versions
+  are the ones in that worktree's `package-lock.json`.
 - `make build-city-data` and `make check-imagery` always run in the main checkout, whose `db/` the db container reads.
 - A hand-typed `docker exec … "cd /home && …"` always runs in the main checkout.
+
+The linters and Vitest run from the main checkout's `node_modules` unless the worktree has an install of its own,
+which a branch that changes `package.json` needs. In the container, from the worktree's folder: `rm` the
+`node_modules` link `make qa-worktree` left there (`npm ci` would empty the main install through it), then `npm ci`.
 
 ### Sharing the app and the test database
 

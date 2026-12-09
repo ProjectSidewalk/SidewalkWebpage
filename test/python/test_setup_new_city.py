@@ -60,6 +60,14 @@ def test_default_launch_date_is_the_friday_of_next_week():
     assert snc.default_launch_date(date(2026, 9, 11)) == '2026-09-18'   # a Friday -> next Friday
 
 
+def test_is_iso_date_takes_only_a_real_zero_padded_date():
+    assert snc.is_iso_date('2026-09-05')
+    assert not snc.is_iso_date('2026-9-5')       # not zero-padded
+    assert not snc.is_iso_date('2026-02-30')     # right shape, no such day
+    assert not snc.is_iso_date('09/05/2026')
+    assert not snc.is_iso_date('')
+
+
 def test_highest_evolution_reads_the_numbered_files(tmp_path):
     for name in ('374.sql', '375.sql', '9.sql', 'README.md'):
         (tmp_path / name).write_text('')
@@ -1312,9 +1320,10 @@ def test_main_first_run_walks_every_step(repo_copy, monkeypatch, capsys):
     _city_artifacts(repo_copy)
     record = _stub_steps(monkeypatch, repo_copy)
     calls = _fake_run(monkeypatch, dict(_FRESH_DB))
-    # Prompts: continue; display name, country, state (defaults); a bad then a good viewer type; status, launch date,
-    # URL (defaults); tutorial region; a bad then a good regions spec.
-    _answers(monkeypatch, 'y', '', '', '', 'hologram', 'mapillary', '', '', '', '2', 'include:2 x', 'include:1 2')
+    # Prompts: continue; display name, country, state (defaults); a bad then a good viewer type; status (default); a
+    # bad launch date, then the default; URL (default); tutorial region; a bad then a good regions spec.
+    _answers(monkeypatch, 'y', '', '', '', 'hologram', 'mapillary', '', '2026-9-5', '', '', '2', 'include:2 x',
+             'include:1 2')
     snc.main(['testville-wa'])
     out = capsys.readouterr().out
     text = snc.CITYPARAMS.read_text()

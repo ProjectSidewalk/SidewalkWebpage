@@ -105,13 +105,6 @@ class MissionTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
   }
 
   /**
-   * Count number of missions of the given type completed by the given user.
-   */
-  def countCompletedMissions(userId: String, missionType: MissionType): DBIO[Int] = {
-    missions.filter(m => m.missionType === missionType && m.userId === userId && m.completed).length.result
-  }
-
-  /**
    * Checks if the specified mission is an onboarding mission.
    */
   def isOnboardingMission(missionId: Int): DBIO[Boolean] = {

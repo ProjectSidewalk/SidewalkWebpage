@@ -1,6 +1,8 @@
 package controllers.helper
 
 import models.api.{
+  AiAssessmentForApi,
+  AiLabelForApi,
   IntersectionAccessScoreForApi,
   LabelClusterForApi,
   LabelDataForApi,
@@ -9,9 +11,10 @@ import models.api.{
   StreetAccessScoreForApi,
   StreetDataForApi
 }
-import models.label.StreetSide
+import models.label.{LabelSource, StreetSide}
 import models.pano.PanoSource
 import models.street.{StreetGradientConfidence, StreetGradientQuality, StreetGradientStats}
+import models.utils.AiTagConfidence
 import org.apache.pekko.stream.scaladsl.Source
 import org.geotools.api.data.{DataStore, DataStoreFinder}
 import org.geotools.api.feature.simple.SimpleFeature
@@ -54,6 +57,24 @@ class RawLabelExportSpec extends SidewalkSpec with GuiceOneAppPerSuite with Opti
 
   private val shapefileCreator = app.injector.instanceOf[ShapefilesCreatorHelper]
 
+  private val trainedOn = OffsetDateTime.of(2025, 8, 21, 0, 0, 0, 0, ZoneOffset.UTC)
+
+  private val aiLabel      = AiLabelForApi("rampnet-model@606a11956743", trainedOn, 0.93, "1.0.0")
+  private val aiAssessment = AiAssessmentForApi(
+    validationResult = "Agree",
+    validationConfidence = 0.88,
+    validationAccuracy = 0.95,
+    validatorModelId = "sidewalk-validator-ai-curbramp",
+    validatorTrainingDate = trainedOn,
+    validatorRevision = Some("0a1b2c3"),
+    taggerModelId = None,
+    taggerTrainingDate = None,
+    taggerRevision = None,
+    tagsConfidence = Some(Seq(AiTagConfidence("narrow", 0.12))),
+    apiVersion = "1.0.5",
+    assessedAt = trainedOn.plusDays(30)
+  )
+
   /** A label fixture; `streetSide`/`centerlineOffsetM` are the fields under test, the rest are arbitrary but valid. */
   private def sampleLabel(
       labelId: Int,
@@ -84,6 +105,8 @@ class RawLabelExportSpec extends SidewalkSpec with GuiceOneAppPerSuite with Opti
     unsureCount = 0,
     validations = Seq.empty,
     comments = Seq.empty,
+    aiLabel = None,
+    aiAssessment = None,
     auditTaskId = Some(6),
     missionId = Some(3),
     imageCaptureDate = Some("2012-08"),
@@ -109,10 +132,22 @@ class RawLabelExportSpec extends SidewalkSpec with GuiceOneAppPerSuite with Opti
     sampleLabel(9, None, None)
   )
 
+  // A label the AI placed and then assessed, beside a person's label that the AI never looked at.
+  private val aiAndHumanLabels = Seq(
+    sampleLabel(8, None, None).copy(aiLabel = Some(aiLabel), aiAssessment = Some(aiAssessment)),
+    sampleLabel(9, None, None)
+  )
+
   /** A label-cluster fixture and its raw labels; only their positions and region name vary between tests. */
-  private def rawLabel(labelId: Int, latitude: Double, longitude: Double) = RawLabelInClusterDataForApi(
+  private def rawLabel(
+      labelId: Int,
+      latitude: Double,
+      longitude: Double,
+      labelSource: LabelSource = LabelSource.Human
+  ) = RawLabelInClusterDataForApi(
     labelId = labelId,
     userId = "user-uuid",
+    labelSource = labelSource,
     panoId = "DsCvWstZYz9JL81V9NloOQ",
     panoSource = Some(PanoSource.Gsv),
     severity = Some(1),
@@ -125,10 +160,27 @@ class RawLabelExportSpec extends SidewalkSpec with GuiceOneAppPerSuite with Opti
 
   private def cluster(id: Int, latitude: Double, longitude: Double, labels: Seq[RawLabelInClusterDataForApi]) =
     LabelClusterForApi(
-      labelClusterId = id, labelType = "CurbRamp", streetEdgeId = 951, intersectionId = None, osmWayId = 11584845L,
-      regionId = 1, regionName = "Teaneck", avgImageCaptureDate = None, avgLabelDate = None, medianSeverity = Some(1),
-      agreeCount = 0, disagreeCount = 0, unsureCount = 0, clusterSize = labels.size, labelIds = labels.map(_.labelId),
-      userIds = Seq("user-uuid"), tagCounts = Map.empty, labels = Some(labels), avgLatitude = latitude,
+      labelClusterId = id,
+      labelType = "CurbRamp",
+      streetEdgeId = 951,
+      intersectionId = None,
+      osmWayId = 11584845L,
+      regionId = 1,
+      regionName = "Teaneck",
+      avgImageCaptureDate = None,
+      avgLabelDate = None,
+      medianSeverity = Some(1),
+      agreeCount = 0,
+      disagreeCount = 0,
+      unsureCount = 0,
+      clusterSize = labels.size,
+      aiLabelCount = labels.count(_.labelSource == LabelSource.Ai),
+      humanLabelCount = labels.count(_.labelSource == LabelSource.Human),
+      labelIds = labels.map(_.labelId),
+      userIds = Seq("user-uuid"),
+      tagCounts = Map.empty,
+      labels = Some(labels),
+      avgLatitude = latitude,
       avgLongitude = longitude
     )
 
@@ -234,6 +286,31 @@ class RawLabelExportSpec extends SidewalkSpec with GuiceOneAppPerSuite with Opti
       }
     }
 
+    "say who placed each label, and carry the AI's scores where it has them (#5056)" in {
+      inTempDir("labels") { base =>
+        val shp = Await
+          .result(shapefileCreator.createRawLabelShapefile(Source(aiAndHumanLabels), base, 2), 60.seconds)
+          .value
+        val (names, features) = readBack(openShapefile(shp), "labelId")
+
+        // The columns are written by hand in two places, so their order is checked around the AI ones.
+        names.slice(names.indexOf("userId"), names.indexOf("userId") + 3) mustBe Seq("userId", "labelSrc", "panoId")
+        names.slice(names.indexOf("validatns"), names.indexOf("validatns") + 5) mustBe
+          Seq("validatns", "aiConf", "aiValRslt", "aiValConf", "taskId")
+
+        features(8).getAttribute("labelSrc") mustBe "ai"
+        attr(features(8), "aiConf") mustBe 0.93
+        features(8).getAttribute("aiValRslt") mustBe "Agree"
+        attr(features(8), "aiValConf") mustBe 0.88
+        attr(features(8), "taskId") mustBe 6
+
+        features(9).getAttribute("labelSrc") mustBe "human"
+        features(9).getAttribute("aiConf") mustBe null
+        features(9).getAttribute("aiValRslt") mustBe null
+        features(9).getAttribute("aiValConf") mustBe null
+      }
+    }
+
     "save non-Latin text as UTF-8 and ship a .cpg saying so, rather than question marks (#5276)" in {
       val taipei = sampleLabel(8, None, None).copy(regionName = "中山區新庄里", description = Some("人行道破損 — ok"))
       inTempDir("labels") { base =>
@@ -299,6 +376,39 @@ class RawLabelExportSpec extends SidewalkSpec with GuiceOneAppPerSuite with Opti
         readBack(openShapefile(shps.head), "clusterId")._2(1).getAttribute("regionName") mustBe "中山區新庄里"
       }
     }
+
+    "count the AI's labels apart from people's, and say who placed each member label (#5056)" in {
+      val mixed = cluster(
+        1,
+        40.88,
+        -74.03,
+        Seq(rawLabel(1, 40.879, -74.031, LabelSource.Ai), rawLabel(2, 40.881, -74.029), rawLabel(3, 40.88, -74.03))
+      )
+      inTempDir("clusters") { base =>
+        val shps = Await
+          .result(shapefileCreator.createLabelClusterShapefileWithLabels(Source.single(mixed), base, 1), 60.seconds)
+          .value
+
+        val (clusterNames, clusters) = readBack(openShapefile(shps.head), "clusterId")
+        clusterNames.foreach(_.length must be <= 10)
+        attr(clusters(1), "clusterSze") mustBe 3
+        attr(clusters(1), "nAiLabels") mustBe 1
+        attr(clusters(1), "nHumanLbls") mustBe 2
+        // The column after the two counts still holds its own value.
+        clusters(1).getAttribute("labelIds") mustBe "[1,2,3]"
+
+        val (labelNames, memberLabels) = readBack(openShapefile(shps(1)), "labelId")
+        labelNames.foreach(_.length must be <= 10)
+        memberLabels(1).getAttribute("labelSrc") mustBe "ai"
+        memberLabels(2).getAttribute("labelSrc") mustBe "human"
+        memberLabels(1).getAttribute("panoId") mustBe "DsCvWstZYz9JL81V9NloOQ"
+
+        // Sized to its two values, not GeoTools' 254 bytes on every row (#4133).
+        val labelStore  = openShapefile(shps(1))
+        val labelSchema = labelStore.getSchema(labelStore.getTypeNames()(0))
+        FeatureTypes.getFieldLength(labelSchema.getDescriptor("labelSrc")) mustBe 8
+      }
+    }
   }
 
   "the rawLabels GeoPackage" should {
@@ -330,6 +440,32 @@ class RawLabelExportSpec extends SidewalkSpec with GuiceOneAppPerSuite with Opti
         attr(features(8), "zoom") mustBe 2.0
         features(8).getAttribute("osm_way_id") mustBe "11584845"
         features(8).getAttribute("tags") mustBe "[]" // An array is stored as its JSON text.
+      }
+    }
+
+    "give the AI label and AI assessment a column per field, empty on a label without one (#5056)" in {
+      inTempDir("labels") { base =>
+        val gpkg = Await
+          .result(shapefileCreator.createRawLabelDataGeopackage(Source(aiAndHumanLabels), base, 2), 60.seconds)
+          .value
+        val (names, features) = readBack(openGeoPackage(gpkg), "label_id")
+
+        names must contain allOf ("label_source", "ai_label_model_id", "ai_assessment_validation_confidence")
+        features(8).getAttribute("label_source") mustBe "ai"
+        features(8).getAttribute("ai_label_model_id") mustBe "rampnet-model@606a11956743"
+        features(8).getAttribute("ai_label_model_training_date") mustBe "2025-08-21T00:00:00Z"
+        attr(features(8), "ai_label_confidence") mustBe 0.93
+        features(8).getAttribute("ai_assessment_validation_result") mustBe "Agree"
+        attr(features(8), "ai_assessment_validation_accuracy") mustBe 0.95
+        features(8).getAttribute("ai_assessment_validator_revision") mustBe "0a1b2c3"
+        features(8).getAttribute("ai_assessment_tagger_model_id") mustBe null
+        features(8).getAttribute("ai_assessment_tags_confidence") mustBe """[{"tag":"narrow","confidence":0.12}]"""
+
+        features(9).getAttribute("label_source") mustBe "human"
+        features(9).getAttribute("ai_label_model_id") mustBe null
+        features(9).getAttribute("ai_label_confidence") mustBe null
+        features(9).getAttribute("ai_assessment_validation_result") mustBe null
+        features(9).getAttribute("ai_assessment_assessed_at") mustBe null
       }
     }
 

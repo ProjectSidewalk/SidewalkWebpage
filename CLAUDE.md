@@ -41,7 +41,7 @@ file, and this table says which doc to read first:
 
 ## Workflow
 
-- `develop` is the main branch and the PR target; `master` is the release branch. Branch names start with the
+- `develop` is the default branch and the PR target; `main` is the release branch. Branch names start with the
   issue number (`1234-fix-label-popup`).
 - Start a ticket by branching from an up-to-date `develop`, unless the maintainer says otherwise.
 - **Never open a pull request, merge, tag, or release without the maintainer's explicit OK.** Do the work, run the
@@ -49,7 +49,7 @@ file, and this table says which doc to read first:
   and @misaugstad.
 - End every issue, PR description, and comment you post on GitHub with `🤖 <model> · effort: <level>` (e.g.
   `🤖 Claude Opus 5.5 · effort: high`), reading the level from `$CLAUDE_EFFORT` at post time.
-- Prod deploys are tag-triggered (`vX.Y.Z` on `master`); pushing `develop` redeploys the test stage.
+- Prod deploys are tag-triggered (`vX.Y.Z` on `main`); pushing `develop` redeploys the test stage.
 - Never edit `public/build/` output or run the build by hand: the developer's `npm start` runs `npm run watch`, which
   rebuilds on save. A page's JS starts at its entry in `frontend/js/pages/`, which imports what it needs.
 - Keep docs in sync in the same change. `docs/architecture.md` is the human-facing architecture reference. Exact

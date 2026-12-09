@@ -154,6 +154,7 @@ seo.title.forgot.password = Wachtwoord herstellen — Project Sidewalk
 seo.title.reset.password = Wachtwoord opnieuw instellen — Project Sidewalk
 seo.title.service.hours = Vrijwilligersinformatie — Project Sidewalk
 seo.title.unsubscribe = Afmelden — Project Sidewalk
+seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = Tijdcontrole — Project Sidewalk
 seo.title.about = Over ons — Project Sidewalk
 seo.description.default = Help de trottoirs van {0} in kaart te brengen en te beoordelen via virtuele verkenning. Open data over opritten, obstakels en oppervlakteproblemen voor een toegankelijkere wereld.
@@ -166,6 +167,7 @@ seo.description.access.score = Verken de toegankelijkheidsscores van de stoepen 
 seo.description.cities = Project Sidewalk is actief in steden over de hele wereld. Bekijk alle steden of breng Project Sidewalk naar jouw stad.
 seo.description.api = Gratis en open data over trottoirtoegankelijkheid in {0}: labels, labelclusters, straten en toegankelijkheidsscores in JSON, CSV, GeoJSON, GeoPackage en Shapefile.
 seo.description.about = Maak kennis met Project Sidewalk: onze missie om de trottoirs van de wereld in kaart te brengen, het onderzoeksteam erachter en de open data die het oplevert.
+seo.description.newsletter = Lees eerdere edities van de nieuwsbrief van Project Sidewalk: projectnieuws, nieuwe steden en verhalen uit de community.
 seo.og.image.alt = Schermafbeelding van de virtuele straatverkenning van Project Sidewalk met toegankelijkheidslabels langs een trottoir.
 
 # Over-ons-pagina (#4237, herontwerp in #4631). Statische tekst wordt server-side gerenderd; getallen in
@@ -239,7 +241,7 @@ about.pubs.cite.title = Project Sidewalk citeren
 about.pubs.cite.plain = Citatie
 about.pubs.cite.copy = Kopiëren
 about.data.title = Open data en open source
-about.data.body = Alles wat we verzamelen is open. Download labels, labelclusters, straten en toegankelijkheidsscores via onze <a href="/api">publieke API''s</a>, in formaten van CSV tot GeoJSON — alles gepubliceerd onder CC0; zie de <a href="/api">API-documentatie</a> voor details en citatierichtlijnen. Ook onze <a href="https://github.com/ProjectSidewalk/SidewalkWebpage" target="_blank" rel="noopener">code is open source</a>.
+about.data.body = Alles wat we verzamelen is open. Download labels, labelclusters, straten en toegankelijkheidsscores via onze <a href="/api">publieke API''s</a>, in formaten van CSV tot GeoJSON — alles gepubliceerd onder <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a>; zie de <a href="/api">API-documentatie</a> voor details en citatierichtlijnen. Ook onze <a href="https://github.com/ProjectSidewalk/SidewalkWebpage" target="_blank" rel="noopener">code is open source</a>.
 about.partners.title = Maatschappelijke partners
 about.partners.body = We werken samen met belangenorganisaties voor mensen met een beperking en voor loopvriendelijkheid, overheden, scholen en gemeenschapsgroepen wereldwijd om inzet te plannen, karteerevenementen te organiseren en data om te zetten in lokale actie.
 about.partners.schools = Docenten gebruiken Project Sidewalk in lessen burgerschap en datawetenschap, en ons team en onze partners hebben lesprogramma''s ontwikkeld voor service learning en arbeidsontwikkeling voor jongeren met een beperking. <a href="https://accessiblecommunities.org/use-project-sidewalk/" target="_blank" rel="noopener">Lees hoe je Project Sidewalk in jouw gemeenschap inzet</a>.
@@ -520,6 +522,9 @@ unsubscribe.done.title = Je bent afgemeld
 unsubscribe.done.intro = We sturen je geen projectnieuws meer. Van gedachten veranderd? Zet het weer aan bij <a href="{0}">Instellingen</a>.
 unsubscribe.invalid.title = Deze link is niet geldig
 unsubscribe.invalid.intro = De afmeldlink is misschien afgebroken bij het kopiëren. Je kunt e-mail ook beheren bij <a href="{0}">Instellingen</a>, of schrijven naar <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+newsletter.title = Nieuwsbrief
+newsletter.none = Er zijn nog geen nieuwsbrieven. Kom snel nog eens terug.
+newsletter.unavailable = De nieuwsbrieven kunnen nu niet worden geladen. Probeer het over een paar minuten opnieuw.
 reset.pw.email.send.failed = We konden de e-mail nu niet verzenden. Probeer het later opnieuw.
 reset.pw.email.reset.request.message = Je hebt onlangs gevraagd om je wachtwoord voor je Project Sidewalk-account opnieuw in te stellen. Klik op de onderstaande link om je wachtwoord opnieuw in te stellen:
 reset.pw.email.reset.not.requested = Als je geen wachtwoordreset hebt aangevraagd, negeer dan dit bericht of stuur ons een e-mail om het ons te laten weten.
@@ -838,6 +843,7 @@ dashboard.settings.service.hours.link = Hoe serviceuren werken
 dashboard.settings.news.email = E-mailupdates
 dashboard.settings.news.email.toggle = Stuur mij nieuws over Project Sidewalk
 dashboard.settings.news.email.help = Af en toe nieuws over het project, elk met een afmeldlink. E-mails over je account, zoals het opnieuw instellen van je wachtwoord, komen altijd aan.
+dashboard.settings.news.email.blocked = Je hebt een van onze e-mails als spam gemeld, dus we kunnen je geen projectnieuws meer sturen. Mail naar <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a> om het weer te ontvangen.
 dashboard.settings.team = Team
 dashboard.settings.team.label = Je team
 dashboard.settings.team.help = Sluit je aan bij een team of klas om samen in kaart te brengen en op het teamscoreboard te verschijnen.

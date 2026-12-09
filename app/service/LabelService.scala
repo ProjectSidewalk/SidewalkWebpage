@@ -72,7 +72,9 @@ trait LabelService {
       userId: String,
       order: GalleryOrder = GalleryOrder.Random,
       staticImageryOnly: Boolean = false,
-      labelIds: Seq[Int] = Seq.empty
+      labelIds: Seq[Int] = Seq.empty,
+      source: LabelSource = LabelSource.All,
+      includeLowQuality: Boolean = false
   ): Future[Seq[LabelValidationMetadata]]
   def retrieveLabelListForValidation(
       userId: String,
@@ -334,7 +336,8 @@ class LabelServiceImpl @Inject() (
   /**
    * The mission's labels with one training example slipped in while the validator is owed one (#1445). It takes one
    * of the `n` slots, never the first so they have settled in, and its serve is recorded so the vote on it can be
-   * told from a real validation (`ValidateController`). A mission of only the example is no mission.
+   * told from a real validation (`ValidateController`). A reload keeps the example unless it became unservable
+   * (#6075). A mission of only the example is no mission.
    *
    * @param fetch The ordinary labels: how many, and the example's id. Pinned labels are already out of the queue; the
    *              id is passed so the example's block face counts as taken (#5285).
@@ -348,12 +351,13 @@ class LabelServiceImpl @Inject() (
       validateParams: ValidateParams
   )(fetch: (Int, Set[Int]) => Future[Seq[LabelValidationMetadata]]): Future[Seq[LabelValidationMetadata]] = {
     def pickExample: Future[Option[(LabelValidationMetadata, ValidationReason)]] = db
-      .run(
+      .run(goldExampleTable.pendingInMission(missionId).flatMap { pending =>
         labelTable
-          .goldExampleForValidationQuery(user.userId, viewer, labelType, configService.getAiTagSuggestionsEnabled)
+          .goldExampleForValidationQuery(user.userId, viewer, labelType, configService.getAiTagSuggestionsEnabled,
+            pending)
           .take(LabelServiceImpl.GoldExampleCandidates)
           .result
-      )
+      })
       .flatMap { candidates =>
         // A label whose type changed since it was pinned carries a reason the new type has no words for.
         val teachable = candidates.filter { case (_, reason) =>
@@ -507,6 +511,9 @@ class LabelServiceImpl @Inject() (
    * @param staticImageryOnly If true, only label types a static (non-pannable) image can carry are returned.
    * @param labelIds          A review list (#5444). Non-empty switches to list mode: exactly these labels, in this
    *                          order, with every other argument above ignored. See the branch below for why.
+   * @param source            Whose labels (#6105): the AI's, people's, or all. Ignored by a review list.
+   * @param includeLowQuality Include labels by low-quality contributors (#6105); the caller has already checked that
+   *                          an admin asked. Ignored by a review list, which waives every quality gate anyway.
    * @return Seq[LabelValidationMetadata]
    */
   def getGalleryLabels(
@@ -521,7 +528,9 @@ class LabelServiceImpl @Inject() (
       userId: String,
       order: GalleryOrder = GalleryOrder.Random,
       staticImageryOnly: Boolean = false,
-      labelIds: Seq[Int] = Seq.empty
+      labelIds: Seq[Int] = Seq.empty,
+      source: LabelSource = LabelSource.All,
+      includeLowQuality: Boolean = false
   ): Future[Seq[LabelValidationMetadata]] = {
     val viewer: PanoSource = configService.getPanoSource
 
@@ -570,7 +579,7 @@ class LabelServiceImpl @Inject() (
           findValidLabelsForType(
             (_: Seq[LabelValidationMetadata]) =>
               labelTable.getGalleryLabelsQuery(viewer, typesToSpread, loadedLabelIds, valOptions, regionIds, severity,
-                tagsByLabelType, aiValOptions, userId, order),
+                tagsByLabelType, aiValOptions, userId, order, source, includeLowQuality),
             randomize = false,
             useCrops = true,
             n,
@@ -593,7 +602,9 @@ class LabelServiceImpl @Inject() (
                     tagsByLabelType.view.filterKeys(_ == labelType).toMap,
                     aiValOptions,
                     userId,
-                    order
+                    order,
+                    source,
+                    includeLowQuality
                   ),
                 randomize = true,
                 useCrops = true,

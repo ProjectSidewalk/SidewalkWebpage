@@ -1,6 +1,7 @@
 package controllers.api
 
 import models.label.{LabelType, RatingScale}
+import models.utils.MyPostgresProfile.api.given
 import org.apache.pekko.stream.Materializer
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
@@ -8,7 +9,7 @@ import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.{JsObject, JsValue}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import util.SidewalkSpec
+import util.{RolledBackDb, SidewalkSpec}
 
 /**
  * In-JVM functional tests for the stats endpoints' output contract. Boots the real app (no auth needed — these are
@@ -17,7 +18,7 @@ import util.SidewalkSpec
  * Locks the v3 naming convention (#3871): all JSON output field names are snake_case. `aggregateStats` was the lone
  * endpoint emitting camelCase keys (built to match the frontend aggregator); this guards the normalization.
  */
-class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
+class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBackDb {
 
   override def fakeApplication(): Application =
     GuiceApplicationBuilder().disable[modules.ActorModule].build()
@@ -158,6 +159,15 @@ class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
         (row \ "validator_reliability").asOpt[Double].isDefined mustBe graded > 0
         (row \ "validation_agreement").asOpt[Double] mustBe Option.when(graded > 0)(matched.toDouble / graded)
       }
+    }
+
+    "mark the AI's account with is_ai, and no one else's (#5056)" in {
+      val aiUserIds = run(sql"SELECT user_id FROM sidewalk_login.user_role WHERE role = 'AI'".as[String]).toSet
+      val rows      = contentAsJson(route(app, FakeRequest(GET, "/v3/api/userStats")).get).as[Seq[JsObject]]
+      rows.foreach(row => (row \ "is_ai").as[Boolean] mustBe aiUserIds((row \ "user_id").as[String]))
+
+      val csv = contentAsString(route(app, FakeRequest(GET, "/v3/api/userStats?filetype=csv")).get)
+      csv.linesIterator.next() must startWith("user_id,is_ai,labels,")
     }
 
     "carry the reliability columns in the CSV" in {

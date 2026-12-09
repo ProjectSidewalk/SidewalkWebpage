@@ -1,9 +1,13 @@
-@import models.label.Tag
+@import models.label.{LabelSource, Tag}
 @import models.user.{Role, SidewalkUserWithRole}
 @import play.api.Configuration
 @import service.CommonPageData
+@*
+ * @param isAdmin Whether to render the admin-only block (#6105): the "Placed by" select and the low-quality toggle.
+ * @param source  Whose labels the map opens on, from `?source=` (#6105); applied in the browser for everyone.
+ *@
 @(commonData: CommonPageData, title: String, user: Option[SidewalkUserWithRole], tags: Seq[Tag] = Seq.empty, regionIds: Seq[Int],
-  routeIds: Seq[Int], aiValidationOptions: Seq[String]
+  routeIds: Seq[Int], aiValidationOptions: Seq[String], isAdmin: Boolean = false, source: LabelSource = LabelSource.Default
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 
 @currentCity = @{commonData.allCityInfo.filter(_.cityId == commonData.cityId).head}
@@ -20,7 +24,7 @@
          the page's only <h1> would go with it. Ahead of the map, so it is read before the map's own controls. *@
       <h1 class="sr-only">@views.ToolLockup.name("labelmap")</h1>
       <div id="labelmap-choropleth" class="choropleth"></div>
-      @common.filterSidebar(headingLevel = 2, tags = tags, sections = Seq("search", "severity", "label-type", "validations", "streets"), showOutdatedStreetFilter = true, showCounts = true, toolHeader = Some("labelmap"))
+      @common.filterSidebar(headingLevel = 2, tags = tags, sections = Seq("search", "severity", "label-type", "validations", "streets") ++ (if(isAdmin) Seq("admin") else Seq.empty), showOutdatedStreetFilter = true, showCounts = true, toolHeader = Some("labelmap"), labelSource = source)
       @common.mapLoadingOverlay()
     </div>
   </div>

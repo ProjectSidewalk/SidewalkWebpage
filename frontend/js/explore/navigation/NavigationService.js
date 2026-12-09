@@ -19,6 +19,7 @@ import { NoImageryFlagGuard } from '../panorama/NoImageryFlagGuard.js';
 
 export class NavigationService {
   static #MOVE_DELAY = 800; // Move delay prevents users from spamming through a mission.
+  static #CHECKS_MAX_WAIT_MS = 3000; // How long walking waits on a landing's checks; see holdWalkUntil.
 
   #ui;
   #panoStore;
@@ -43,6 +44,10 @@ export class NavigationService {
   #moveState = 'idle';
 
   #cooldownTimer = null; // Set for a beat after a move lands, so a mission can't be spam-walked without labeling.
+  /** @type {string[]} */
+  #skippedLinks = [];
+  /** @type {?object} The landing's checks that walking is waiting on; see holdWalkUntil. */
+  #pendingChecks = null;
 
   #povSettlePoll = null; // Interval id; see #refreshHeadingViewsAfterPovSettles.
 
@@ -146,9 +151,35 @@ export class NavigationService {
     return this.#moveState === 'moving';
   }
 
-  /** @returns {boolean} Whether a move may start: nothing holds walking, and no move is in flight or just landed. */
+  /**
+   * @returns {boolean} Whether a move may start: nothing holds walking, no move is in flight or just landed, and the
+   *   landing's checks have answered.
+   */
   canWalk() {
-    return !this.walking.isHeld() && !this.isMoving() && this.#cooldownTimer === null;
+    return !this.walking.isHeld() && !this.isMoving() && this.#cooldownTimer === null && this.#pendingChecks === null;
+  }
+
+  /**
+   * Bars walking until the checks a landing starts have answered: they decide which steps the pano offers, so a step
+   * taken sooner could be one about to be ruled out (#6096). A later call replaces an earlier one. Lifted after a few
+   * seconds regardless, so a provider that stops answering strands no one.
+   * @param {Promise<unknown>} answered - Settles once the checks have answered.
+   */
+  holdWalkUntil(answered) {
+    const checks = {};
+    this.#pendingChecks = checks;
+    const lift = () => {
+      if (this.#pendingChecks !== checks) return;
+      this.#pendingChecks = null;
+      this.#refreshWalkUi();
+    };
+    const timer = window.setTimeout(lift, NavigationService.#CHECKS_MAX_WAIT_MS);
+    const done = () => {
+      window.clearTimeout(timer);
+      lift();
+    };
+    answered.then(done, done);
+    this.#refreshWalkUi();
   }
 
   /**
@@ -342,8 +373,13 @@ export class NavigationService {
     return result;
   }
 
+  /** @param {string[]} panoIds - Panos whose links the walk skips (StreetProgress.onSkippedLinksChanged). */
+  setSkippedLinks(panoIds) {
+    this.#skippedLinks = panoIds;
+  }
+
   /**
-   * Move to the linked pano closest to the given heading angle.
+   * Move to the linked pano closest to the given heading angle. A link the walk skips is no link here.
    * @param {number} heading - The user's heading in degrees.
    * @param {{alertOnFailure?: boolean}} [options] - Passed through to moveToPano; see its `alertOnFailure`.
    * @returns {Promise<boolean>}
@@ -351,7 +387,8 @@ export class NavigationService {
   moveToLinkedPano(heading, options) {
     if (!this.canWalk()) return Promise.resolve(false);
 
-    const linkedPanos = this.#panoManager.panoViewer.getLinkedPanos();
+    const linkedPanos = this.#panoManager.panoViewer.getLinkedPanos()
+      .filter((link) => !this.#skippedLinks.includes(link.panoId));
     const index = ForwardCrumbs.stepLinkIndex(linkedPanos, this.#panoManager.getPov().heading + heading);
     return index === -1 ? Promise.resolve(false) : this.moveToPano(linkedPanos[index].panoId, false, options);
   }

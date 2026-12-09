@@ -20,6 +20,9 @@ const PAGES = [
   {path: '/signUp'},
   {path: '/forgotPassword'},
   {path: '/terms'},
+  // The list comes from the newsletter's bucket (the page still loads, with a notice, when that can't be reached);
+  // the issue it frames is a stand-in, so what the browser loads doesn't change with each issue.
+  {path: '/newsletter', newsletterIssue: true},
   {path: '/serviceHoursInstructions'},
   // /about hydrates from the Makeability Lab API (stubbed for determinism) and lazy-builds a Mapbox map.
   {path: '/about', makeabilityLab: true, mapbox: true},

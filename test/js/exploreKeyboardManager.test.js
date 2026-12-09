@@ -55,7 +55,13 @@ describe('Explore KeyboardManager', () => {
   };
   const compass = { getTargetAngle: () => 91 };
   let streetEnded;
-  const streetProgress = { isLabelBeforeJumpArmed: () => streetEnded };
+  let atDeadEnd;
+  let skippedLinks;
+  const streetProgress = {
+    isLabelBeforeJumpArmed: () => streetEnded,
+    isAtDeadEnd: () => atDeadEnd,
+    skippedLinks: () => skippedLinks,
+  };
   const immersiveMode = { toggle: vi.fn() };
 
   /** @returns {object} A label of the given type, as the shortcuts read it. */
@@ -92,6 +98,8 @@ describe('Explore KeyboardManager', () => {
     ratingDisabled = false;
     moved = true;
     streetEnded = false;
+    atDeadEnd = false;
+    skippedLinks = [];
     document.body.innerHTML = '<button data-tag-id="1"></button><button data-tag-id="2"></button>';
     const own = lock;
     const gate = fakeGate({ isHeld: () => own.held });
@@ -194,6 +202,26 @@ describe('Explore KeyboardManager', () => {
       press(' ');
       await flush();
       expect(tracker.push).not.toHaveBeenCalledWith('KeyboardShortcut_MoveForwardAlongRoute', expect.anything());
+    });
+
+    it('takes no link at a dead end, only the walk, which gives the street up and moves on (#6096)', async () => {
+      atDeadEnd = true;
+      navigationService.moveForward.mockResolvedValueOnce('pano-on-the-next-street');
+      press(' ');
+      await flush();
+      expect(navigationService.moveToLinkedPano).not.toHaveBeenCalled();
+      expect(navigationService.moveForward).toHaveBeenCalledTimes(1);
+      expect(tracker.push).toHaveBeenCalledWith('KeyboardShortcut_MoveForwardAlongRoute', { usedRoute: true });
+    });
+
+    it('takes no link where the one ahead hops past panos the walk can reach, only the walk (#6096)', async () => {
+      skippedLinks = ['pano-far-down-the-street'];
+      navigationService.moveForward.mockResolvedValueOnce('pano-next-along');
+      press(' ');
+      await flush();
+      expect(navigationService.moveToLinkedPano).not.toHaveBeenCalled();
+      expect(navigationService.moveForward).toHaveBeenCalledTimes(1);
+      expect(tracker.push).toHaveBeenCalledWith('KeyboardShortcut_MoveForwardAlongRoute', { usedRoute: true });
     });
 
     it('leaves Space to a focused radio button, which has no other key', () => {

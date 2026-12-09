@@ -321,12 +321,12 @@ class RouteAuthPostureSpec extends SidewalkSpec with GuiceOneAppPerSuite {
     }
 
     "answer an unauthenticated XHR on /adminapi/recalculateStreetPriority with 401" in {
-      val request = FakeRequest(GET, "/adminapi/recalculateStreetPriority").withHeaders("Sec-Fetch-Mode" -> "cors")
+      val request = FakeRequest(POST, "/adminapi/recalculateStreetPriority").withHeaders("Sec-Fetch-Mode" -> "cors")
       status(route(app, request).get) mustBe UNAUTHORIZED
     }
 
     "send an unauthenticated navigation to /adminapi/recalculateStreetPriority through anonymous signup (not 404)" in {
-      val request = FakeRequest(GET, "/adminapi/recalculateStreetPriority").withHeaders("Sec-Fetch-Mode" -> "navigate")
+      val request = FakeRequest(POST, "/adminapi/recalculateStreetPriority").withHeaders("Sec-Fetch-Mode" -> "navigate")
       val resp    = route(app, request).get
       status(resp) mustBe SEE_OTHER
       redirectLocation(resp).value must startWith("/anonSignUp")

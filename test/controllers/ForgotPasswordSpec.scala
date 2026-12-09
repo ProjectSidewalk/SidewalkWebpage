@@ -50,11 +50,19 @@ class ForgotPasswordSpec extends SidewalkSpec with SignedUpAccounts with GuiceOn
 
   private val mailer = new StubMailer
 
+  /** The address this deployment is configured to live at, which is not the Host any request here carries. */
+  private val PublicBaseUrl = "https://sidewalk-configured.example.test"
+
   override def fakeApplication(): Application =
     GuiceApplicationBuilder()
       .disable[modules.ActorModule]
       // Every request here comes from FakeRequest's 127.0.0.1; throttling has its own suite (UserAuthRateLimitSpec).
-      .configure("rate-limit.enabled" -> false)
+      .configure(
+        "rate-limit.enabled" -> false,
+        "public-base-url"    -> PublicBaseUrl,
+        // Any host, so the request below that arrives under another host name reaches the controller.
+        "play.filters.hosts.allowed" -> Seq(".")
+      )
       .overrides(bind[MailerClient].toInstance(mailer))
       .build()
 
@@ -67,12 +75,21 @@ class ForgotPasswordSpec extends SidewalkSpec with SignedUpAccounts with GuiceOn
   private var usedEmails: Set[String] = Set.empty
 
   /** @return The response to submitting `email` on the forgot-password form, without a session. */
-  private def forgot(email: String): Future[Result] = {
+  private def forgot(email: String, headers: (String, String)*): Future[Result] = {
     usedEmails += email
     route(
       app,
-      FakeRequest(POST, "/forgotPassword").withFormUrlEncodedBody("emailForgotPassword" -> email).withCSRFToken
+      FakeRequest(POST, "/forgotPassword")
+        .withHeaders(headers*)
+        .withFormUrlEncodedBody("emailForgotPassword" -> email)
+        .withCSRFToken
     ).get
+  }
+
+  /** @return Every link in the one email the stub mailer holds. */
+  private def linksInSentEmail(): Seq[String] = {
+    mailer.sent.size mustBe 1
+    """href="([^"]+)"""".r.findAllMatchIn(mailer.sent.head.bodyHtml.get).map(_.group(1)).toSeq
   }
 
   /** @return An address no account has; the UUID keeps the cleanup in `afterAll` to this suite's own rows. */
@@ -107,6 +124,25 @@ class ForgotPasswordSpec extends SidewalkSpec with SignedUpAccounts with GuiceOn
       mailer.sent.head.to mustBe Seq(email)
       mailer.sent.head.subject mustBe messagesApi("reset.pw.email.reset.title")
       mailer.sent.head.bodyHtml.get must include("/resetPassword?token=")
+    }
+
+    "link to the configured address, not the host the request named" in {
+      mailer.reset()
+      val (_, email, _) = signUpFreshUser()
+      status(forgot(email)) mustBe SEE_OTHER
+      val resetLinks = linksInSentEmail().filter(_.contains("/resetPassword?token="))
+      resetLinks must not be empty
+      resetLinks.foreach(_ must startWith(s"$PublicBaseUrl/resetPassword?token="))
+
+      // Built from config, so the link names this deployment's own address whatever host name the request arrived
+      // under.
+      mailer.reset()
+      val otherHost = "sidewalk-other.cs.washington.edu"
+      status(forgot(email, HOST -> otherHost)) mustBe SEE_OTHER
+      val links = linksInSentEmail()
+      links.filter(_.contains("/resetPassword?token=")) must not be empty
+      links.foreach(_ must startWith(PublicBaseUrl))
+      mailer.sent.head.bodyHtml.get must not include otherHost
     }
 
     "respond identically for an unknown address and a delivered one" in {

@@ -140,14 +140,16 @@ its default either way.
 
 0. **Review** — prints the report's headline numbers and the preflight table, asks to continue.
 1. **Configs** — asks for the display name, country/state, provider, status (default `private`), launch date (the
-   Friday of next week) and URLs, then registers the city in every per-city map of `conf/cityparams.conf` (GA ids
+   Friday of next week; asked again until it is a real `YYYY-MM-DD` date) and URLs, then registers the city in
+   every per-city map of `conf/cityparams.conf` (GA ids
    empty — the layout skips the tag for an empty id), adds `city.name.<id>` (and a new state's or country's name) to
    `conf/messages/messages`, the state abbreviation to `messages.en`, the City IDs row to `docs/dev-environment.md`,
    and prints the translation keys you still owe. The false-by-default flags (`private-profiles-by-default`,
    `global-leaderboard-excluded`, `ai-label-submission-enabled`) are left unset. A city in a new country also needs
    a decision on `news-email-opt-out-countries` in `conf/application.conf` (#5864): list the country only if its
    email law lets a newsletter go out without prior consent, since that is what pre-checks the sign-up form's
-   project-news box.
+   project-news box. The city's `landing-page-url` entries are also the address its emailed links carry (password
+   reset, unsubscribe), so they must be the hosts the city is really served from.
 2. **Google Analytics** — with `ga-service-account.json` in the repo root (one-time setup in
    `tools/city/create_ga_properties.py`), creates the prod and test properties inside the existing GA accounts and fills
    both the `G-…` measurement ids and the numeric property ids. Skipped with a pointer otherwise; run the script

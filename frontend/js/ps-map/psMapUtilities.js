@@ -105,6 +105,11 @@ export function filterLabelLayers(map, mapData, highQualityFilter) {
   if (mapData.notAdminValidated) {
     baseFilter.push(['==', ['get', 'has_admin_validation'], false]);
   }
+  // Who placed the label (#6105), from the feed's ai_generated, which is the labeler's role. Before the spotlight
+  // below, so a deep-linked label stays visible whoever placed it.
+  if (mapData.sourceAiPlaced !== null && mapData.sourceAiPlaced !== undefined) {
+    baseFilter.push(['==', ['get', 'ai_generated'], mapData.sourceAiPlaced]);
+  }
 
   // The label the popup is currently spotlighting bypasses every filter: a deep-linked or arrow-paged label must
   // stay visible even when the active filters (e.g. the default incorrect/low-quality exclusions) would hide it.
@@ -204,6 +209,8 @@ export function filterStreetLayer(map) {
  * @property {boolean} unvalidated
  * @property {boolean} lowQualityUsers
  * @property {boolean} notAdminValidated
+ * @property {?string} source - The label source shown (#6105), a `LabelSource` name; null on a map without one.
+ * @property {?boolean} sourceAiPlaced - Which labels that source keeps: true the AI's, false people's, null all.
  * @property {?number} spotlightLabelId
  * @property {Record<number, boolean>} severities
  * @property {Record<string, Set<string>>} selectedTags
@@ -234,6 +241,10 @@ export function CreateMapLayerTracker() {
   // Admin-only filter (#4243): when true, restrict to labels not yet validated by an Administrator/Owner. Defaults
   // to off so the shared filter logic is a no-op on the public LabelMap, where the control isn't rendered.
   mapData.notAdminValidated = false;
+  // Who placed the labels shown (#6105). No filter until MapSidebarFilter reads the sidebar's source, so a map whose
+  // sidebar carries none shows every label.
+  mapData.source = null;
+  mapData.sourceAiPlaced = null;
   // Label ID the label popup is spotlighting (or null). That one label bypasses all filters in filterLabelLayers so
   // the dot a user explicitly asked to see (deep link, arrow paging) can't be hidden by the current filter state.
   mapData.spotlightLabelId = null;

@@ -11,7 +11,6 @@
 }
 
 #bannertext {
-  min-width: 700px;
   text-align: center;
 }
 
@@ -38,7 +37,8 @@
 }
 
 .header-link:hover {
-  color: rgb(251 215 139 / 100%);
+  color: var(--color-neutral-white);
+  text-decoration-thickness: 2px;
 }
 
 /***** Sections and subsection text ******/

@@ -11,10 +11,11 @@ mockModule('i18next', () => ({ default: { t: (key) => key, language: 'en' } }));
 
 // The layer helpers drive a real Mapbox map; here we only check what they're asked to do.
 const toggleLabelLayer = vi.fn();
+const filterLabelLayers = vi.fn();
 mockModule('frontend/js/ps-map/psMapUtilities.js', async (importOriginal) => ({
   ...await importOriginal(),
   emphasizeStreetState: () => {},
-  filterLabelLayers: () => {},
+  filterLabelLayers,
   filterStreetLayer: () => {},
   toggleLabelLayer,
 }));
@@ -27,8 +28,9 @@ const LABEL_TYPES = ['CurbRamp', 'Obstacle'];
  * @param {boolean} [options.labelTypes=true] - Render the label type section.
  * @param {boolean} [options.validations=true] - Render the validations section.
  * @param {boolean} [options.admin=true] - Render the admin-only section.
+ * @param {?object} [options.source] - The sidebar's `data-label-source` config (#6105), or null to render none.
  */
-function buildFixture({ labelTypes = true, validations = true, admin = true } = {}) {
+function buildFixture({ labelTypes = true, validations = true, admin = true, source = null } = {}) {
   const severityButtons = [0, 1, 2, 3].map((severity) => `
         <button type="button" class="severity-button" data-severity="${severity}" aria-pressed="true">
           <img class="severity-button__icon" data-selected-src="on.svg" data-unselected-src="off.svg" alt="">
@@ -52,15 +54,20 @@ function buildFixture({ labelTypes = true, validations = true, admin = true } = 
         </li>`).join('');
 
   document.body.innerHTML = `
-      <div id="filter-sidebar">
+      <div id="filter-sidebar" ${source ? `data-label-source='${JSON.stringify(source)}'` : ''}>
         <section class="filter-sidebar__section">
           <button type="button" class="filter-sidebar__deselect-all" data-section="severity">Deselect all</button>
           ${severityButtons}
         </section>
         ${labelTypes ? `<section><ul>${typeRows}</ul></section>` : ''}
         ${validations ? `<section><ul>${validationRows}</ul></section>` : ''}
-        ${admin ? `<section><input type="checkbox" id="not-admin-validated" data-filter-type="admin-validation"
-                                     disabled></section>` : ''}
+        ${admin ? `<section>
+          <select id="labelmap-source" disabled>
+            <option value="all">All</option><option value="ai">AI</option><option value="human">People</option>
+          </select>
+          <input type="checkbox" id="include-low-quality" data-filter-type="admin-quality" disabled>
+          <input type="checkbox" id="not-admin-validated" data-filter-type="admin-validation" disabled>
+        </section>` : ''}
         <section data-filter-section="streets">
           <ul><li class="filter-sidebar__item">
             <input type="checkbox" id="audited-street" data-filter-type="streets">
@@ -79,7 +86,7 @@ function label(props) {
     geometry: { coordinates: [0, 0] },
     properties: {
       severity: 1, high_quality_user: true, correct: null, has_validations: false, has_admin_validation: false,
-      tags: [], ...props,
+      ai_generated: false, tags: [], ...props,
     },
   };
 }
@@ -93,7 +100,7 @@ function label(props) {
 function buildMapData(labelsByType = {}) {
   return {
     correct: true, incorrect: true, unsure: true, unvalidated: true, lowQualityUsers: false,
-    notAdminValidated: false, spotlightLabelId: null,
+    notAdminValidated: false, spotlightLabelId: null, source: null, sourceAiPlaced: null,
     severities: { 0: true, 1: true, 2: true, 3: true },
     selectedTags: { CurbRamp: new Set() },
     sortedLabels: { CurbRamp: labelsByType.CurbRamp ?? [], Obstacle: labelsByType.Obstacle ?? [] },
@@ -114,6 +121,7 @@ describe('MapSidebarFilter', () => {
   beforeEach(() => {
     window.logWebpageActivity = vi.fn();
     toggleLabelLayer.mockClear();
+    filterLabelLayers.mockClear();
   });
 
   afterEach(() => {
@@ -153,6 +161,8 @@ describe('MapSidebarFilter', () => {
       ['showing a street state', () => toggle('audited-street'), 'Click_module=MapSidebar_StreetApply_street=audited'],
       ['the admin-only filter', () => toggle('not-admin-validated'),
         'Click_module=MapSidebar_NotAdminValidated_checked=true'],
+      ['the low-quality toggle', () => toggle('include-low-quality'),
+        'Click_module=MapSidebar_IncludeLowQuality_checked=true'],
       ['picking a tag', () => click('.tag-pill[data-label-type="CurbRamp"]'),
         'Click_module=MapSidebar_TagApply_labelType=CurbRamp_tag=narrow'],
       ['deselecting all severities', () => click('.filter-sidebar__deselect-all'),
@@ -215,6 +225,114 @@ describe('MapSidebarFilter', () => {
       click('.tag-pill[data-label-type="Obstacle"]');
       expect(mapData.selectedTags.Obstacle).toBeUndefined();
       expect(sidebar.getVisibleLabelCount()).toBe(1);
+    });
+  });
+
+  // Who placed the label (#6105): the sidebar carries the source and the value-to-aiPlaced map from the backend
+  // enum, the admin's select changes it, and the counts, visible count and navigator agree with the layer filter.
+  describe('the label source and the low-quality toggle', () => {
+    const SOURCE = { value: 'all', default: 'all', aiPlaced: { all: null, ai: true, human: false } };
+    const aiLabel = () => label({ ai_generated: true });
+    const humanLabel = () => label({ ai_generated: false });
+
+    /** Picks a source the way an admin would, so the change event fires. */
+    function chooseSource(value) {
+      const select = /** @type {HTMLSelectElement} */ (document.getElementById('labelmap-source'));
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    }
+
+    test('a non-default source from the sidebar narrows the map as the page opens', () => {
+      // The layers, not only the counts: the server-rendered defaults that let the constructor skip a first filter
+      // pass don't include a source, so a ?source=ai link has to filter the map itself. Read when the layer filter
+      // runs: mapData is one shared object, so reading it afterwards can't tell a pass made with the source from one
+      // made before it was set.
+      const seen = [];
+      filterLabelLayers.mockImplementation((_map, data) => seen.push(data.sourceAiPlaced));
+      const human = humanLabel();
+      build({ CurbRamp: [aiLabel(), human] }, { source: { ...SOURCE, value: 'ai' } });
+      expect(seen).toEqual([true]);
+
+      expect(mapData).toMatchObject({ source: 'ai', sourceAiPlaced: true });
+      expect(sidebar.getSource()).toBe('ai');
+      expect(sidebar.getVisibleLabelCount()).toBe(1);
+      expect(sidebar.matchesFilters('CurbRamp', human)).toBe(false);
+      expect(document.querySelector('[data-count-for="CurbRamp"]').textContent).toBe('1');
+      expect(document.getElementById('labelmap-source').value).toBe('ai');
+    });
+
+    test('the select is enabled with its neighbours, and narrows, logs and notifies on a change', () => {
+      build({ CurbRamp: [aiLabel(), humanLabel(), humanLabel()] }, { source: SOURCE });
+      const changed = vi.fn();
+      sidebar.onChange(changed);
+      expect(document.getElementById('labelmap-source').disabled).toBe(false);
+      expect(sidebar.getVisibleLabelCount()).toBe(3);
+
+      chooseSource('human');
+
+      expect(sidebar.getSource()).toBe('human');
+      expect(mapData.sourceAiPlaced).toBe(false);
+      expect(sidebar.getVisibleLabelCount()).toBe(2);
+      expect(document.querySelector('[data-count-for="CurbRamp"]').textContent).toBe('2');
+      expect(window.logWebpageActivity).toHaveBeenCalledWith('Click_module=MapSidebar_Source_source=human');
+      expect(changed).toHaveBeenCalled();
+    });
+
+    // Guard: the default needs no first filter pass; the constructor's server-rendered defaults already match it.
+    test('the default source leaves the map to its first filter pass', () => {
+      build({ CurbRamp: [aiLabel(), humanLabel()] }, { source: SOURCE });
+      expect(filterLabelLayers).not.toHaveBeenCalled();
+    });
+
+    // The layer filter's `==` matches no feature that lacks ai_generated, so the counts mustn't count one either.
+    test.each([
+      ['human', humanLabel],
+      ['ai', aiLabel],
+    ])('a label with no ai_generated is not counted under %s, as on the map', (value, placed) => {
+      build({ CurbRamp: [label({ ai_generated: undefined }), placed()] }, { source: { ...SOURCE, value } });
+      expect(sidebar.getVisibleLabelCount()).toBe(1);
+    });
+
+    test('a source the config does not name shows the default', () => {
+      build({ CurbRamp: [aiLabel(), humanLabel()] }, { source: { ...SOURCE, value: 'garbage' } });
+      expect(sidebar.getSource()).toBe('all');
+      expect(sidebar.getVisibleLabelCount()).toBe(2);
+    });
+
+    // The attribute is server-rendered, so a bad one is a bug there; the map shows every label rather than breaking.
+    test.each([
+      ['not JSON', '{'],
+      ['JSON with no aiPlaced map', '{"value":"ai","default":"all"}'],
+      ['a default the map does not name', '{"value":"ai","default":"x","aiPlaced":{"ai":true}}'],
+      ['null', 'null'],
+      ['a list for the aiPlaced map', '{"value":"length","default":"length","aiPlaced":[]}'],
+      ['a non-boolean aiPlaced value', '{"value":"ai","default":"all","aiPlaced":{"all":null,"ai":"true"}}'],
+    ])('a data-label-source that is %s is ignored', (_name, raw) => {
+      build({ CurbRamp: [aiLabel(), humanLabel()] }, { admin: false });
+      document.getElementById('filter-sidebar').dataset.labelSource = raw;
+      expect(() => { sidebar = new MapSidebarFilter({ getLayer: () => true }, mapData); }).not.toThrow();
+      expect(sidebar.getSource()).toBeNull();
+      expect(sidebar.getVisibleLabelCount()).toBe(2);
+    });
+
+    test('the low-quality toggle sets lowQualityUsers, which lets low-quality authors\' labels back in', () => {
+      build({ CurbRamp: [label({}), label({ high_quality_user: false })] }, { source: SOURCE });
+      expect(sidebar.getVisibleLabelCount()).toBe(1);
+
+      toggle('include-low-quality');
+
+      expect(mapData.lowQualityUsers).toBe(true);
+      expect(sidebar.getVisibleLabelCount()).toBe(2);
+    });
+
+    // Guard: a sidebar with neither the attribute nor the block (the dashboards' maps) behaves as it did.
+    test('a sidebar without a source or an admin block shows every label, whoever placed it', () => {
+      build({ CurbRamp: [aiLabel(), humanLabel()] }, { admin: false });
+      click('[data-severity="3"]');
+      expect(sidebar.getSource()).toBeNull();
+      expect(mapData.sourceAiPlaced).toBeNull();
+      expect(mapData.lowQualityUsers).toBe(false);
+      expect(sidebar.getVisibleLabelCount()).toBe(2);
     });
   });
 

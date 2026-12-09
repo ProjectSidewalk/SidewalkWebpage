@@ -77,7 +77,7 @@ class AccessScoreApiController @Inject() (
       case Left(error)                           => Future.successful(badRequest(error))
       case Right((resolvedBbox, regionFilterId)) =>
         // Logged before the still-computing branch too: a `503` a user reports has to be findable in webpage_activity.
-        cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+        logApiRequest()
         streetScores(bbox, regionId, regionName, resolvedBbox).flatMap {
           case None             => Future.successful(scoresStillComputing)
           case Some(allStreets) =>
@@ -129,7 +129,7 @@ class AccessScoreApiController @Inject() (
     resolveAccessScoreArea(bbox, regionId, regionName).flatMap {
       case Left(error)                           => Future.successful(badRequest(error))
       case Right((resolvedBbox, regionFilterId)) =>
-        cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+        logApiRequest()
         accessScores(bbox, regionId, regionName, resolvedBbox).flatMap {
           case None         => Future.successful(scoresStillComputing)
           case Some(scores) =>
@@ -193,7 +193,7 @@ class AccessScoreApiController @Inject() (
     resolveAccessScoreArea(bbox, regionId, regionName).flatMap {
       case Left(error)                           => Future.successful(badRequest(error))
       case Right((resolvedBbox, regionFilterId)) =>
-        cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+        logApiRequest()
         val regionScores: Future[Option[Seq[RegionAccessScoreForApi]]] =
           if (isFullCity(bbox, regionId, regionName)) accessScoreService.getFullCityRegionScores(DEFAULT_BATCH_SIZE)
           else accessScoreService.computeRegionScoresV3(resolvedBbox, DEFAULT_BATCH_SIZE).map(Some(_))
@@ -232,7 +232,7 @@ class AccessScoreApiController @Inject() (
    * re-declaring any of the engine's constants.
    */
   def getAccessScoreConfig = silhouette.UserAwareAction.async { implicit request =>
-    cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+    logApiRequest()
     // The engine's constants plus the runtime facts a reader needs: how fresh the clusters are, and which elevation
     // models the city's grades came from (a per-city fact, so the credit cannot be a constant either).
     val updatedAtFuture = accessScoreService.clustersUpdatedAt
@@ -286,7 +286,7 @@ class AccessScoreApiController @Inject() (
         )
       } else {
         val listSize: Int = n.getOrElse(AccessScoreSpotlight.DefaultListSize)
-        cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+        logApiRequest()
         if (scope.contains(AccessScoreApiController.CitiesScope)) {
           accessScoreSpotlightService.getCrossCitySpotlight(resolvedUnit, listSize, request2Messages.lang).map {
             case Some(result) => Ok(result.toJson)

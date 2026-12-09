@@ -1,12 +1,11 @@
 /**
  * Tracks and renders the user's observed area on the minimap: the fog of war, the current field-of-view cone, and the
- * 360°-observed progress ring around the position marker. Also owns the first-run "turn 360°" coach mark and the
- * one-time celebration when a user first completes a full 360° (#4639).
+ * 360°-observed progress ring around the position marker. Also owns the one-time celebration when a user first
+ * completes a full 360° (#4639).
  */
 
 import i18next from 'i18next';
 import { MinimapStyle } from './MinimapStyle.js';
-/** @typedef {import('../Main.js').ExploreConfig} ExploreConfig */
 /** @typedef {import('../Main.js').MinimapUi} MinimapUi */
 /** @typedef {import('../canvas/CanvasFrame.js').CanvasFrame} CanvasFrame */
 /** @typedef {import('./Minimap.js').Minimap} Minimap */
@@ -28,7 +27,6 @@ export class ObservedArea {
   static #REFERENCE_ZOOM = 17;
 
   #uiMinimap;
-  #config;
   #storage;
   #frame;
   #panoManager;
@@ -46,7 +44,6 @@ export class ObservedArea {
   #currArea = {};             // Current observed area (panoId, latLng, minAngle, maxAngle).
   #breadcrumbMarkers = new Map(); // panoId -> MinimapMarker: a clickable breadcrumb per visited pano.
   #fractionObserved = 0; // User's current fraction of 360 degrees observed.
-  #coachVisible = false; // Whether the first-run "turn 360°" coach mark is currently showing.
 
   // Minimap size (px) at UI scale 1, read from the base dimension defined in svl-minimap.css.
   #baseSize;
@@ -66,8 +63,7 @@ export class ObservedArea {
 
   /**
    * @param {MinimapUi} uiMinimap - The minimap's DOM elements.
-   * @param {ExploreConfig} config
-   * @param {TemporaryStorage} storage - Remembers the coach mark's dismissal and the one-time celebration.
+   * @param {TemporaryStorage} storage - Remembers the one-time celebration.
    * @param {CanvasFrame} frame - Says how wide a view the viewer renders.
    * @param {PanoManager} panoManager - Whose view and position are observed.
    * @param {Minimap} minimap - Where the fog, cone and breadcrumbs are drawn.
@@ -78,10 +74,9 @@ export class ObservedArea {
    * @param {RegionModel} regionModel - Says whether the route inset takes the progress ring's usual corner.
    * @param {Tracker} tracker
    */
-  constructor(uiMinimap, config, storage, frame, panoManager, minimap, peg, routeOverview, navigationService,
-    regionModel, tracker) {
+  constructor(uiMinimap, storage, frame, panoManager, minimap, peg, routeOverview, navigationService, regionModel,
+    tracker) {
     this.#uiMinimap = uiMinimap;
-    this.#config = config;
     this.#storage = storage;
     this.#frame = frame;
     this.#panoManager = panoManager;
@@ -96,7 +91,6 @@ export class ObservedArea {
     this.#fovCtx = /** @type {HTMLCanvasElement} */ (uiMinimap.fov).getContext('2d');
     this.#progressCircleCtx = /** @type {HTMLCanvasElement} */ (uiMinimap.progressCircle).getContext('2d');
     this.#syncCanvasSize();
-    uiMinimap.coachDismiss.addEventListener('click', () => this.#dismissCoach('Click_MinimapCoach_GotIt'));
 
     minimap.onMove(() => this.update());
     // Skipped while the heading settles after a move: the settle poll redraws once it is final, so the cone never
@@ -385,34 +379,6 @@ export class ObservedArea {
   }
 
   /**
-   * Shows the first-run coach mark unless the user has already dismissed it (or plainly doesn't need it). Replaces
-   * the old always-on minimap banner (#4639).
-   */
-  #maybeShowCoach() {
-    if (this.#coachVisible || this.#config.isOnboarding || this.#storage.get('minimapCoachDismissed')) return;
-    // Users with a completed mission long ago learned the 360° habit; don't teach them again.
-    if (this.#config.userHasCompletedAMission) {
-      this.#storage.set('minimapCoachDismissed', true);
-      return;
-    }
-    this.#coachVisible = true;
-    this.#uiMinimap.coach.classList.remove('minimap-coach-hidden');
-    this.#tracker.push('MinimapCoach_Shown');
-  }
-
-  /**
-   * Hides the coach mark and remembers the dismissal so it never shows again.
-   * @param {string} logEvent - Tracker event name recording how it was dismissed.
-   */
-  #dismissCoach(logEvent) {
-    if (!this.#coachVisible) return;
-    this.#coachVisible = false;
-    this.#storage.set('minimapCoachDismissed', true);
-    this.#uiMinimap.coach.classList.add('minimap-coach-hidden');
-    this.#tracker.push(logEvent);
-  }
-
-  /**
    * One-time celebration the first time the user ever observes a full 360°: an expanding ring pulse around the
    * position marker (skipped under prefers-reduced-motion).
    */
@@ -463,11 +429,7 @@ export class ObservedArea {
       // "100%" is one glyph wider than "NN%", so shrink the font a touch only at full to keep it inside the chip.
       this.#uiMinimap.percentObserved.textContent = `${Math.floor(100 * this.#fractionObserved)}%`;
       this.#uiMinimap.percentObserved.classList.toggle('minimap-percent-full', this.#fractionObserved === 1);
-      this.#maybeShowCoach();
-      if (this.#fractionObserved === 1) {
-        this.#dismissCoach('MinimapCoach_AutoDismissed');
-        this.#maybeCelebrate();
-      }
+      if (this.#fractionObserved === 1) this.#maybeCelebrate();
     }
     // The inset's "you are here" wedge turns with the peg (#4639) and its viewport box follows Minimap's moves.
     this.#routeOverview.render();

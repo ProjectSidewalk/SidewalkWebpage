@@ -1,6 +1,7 @@
 package models.utils
 
 import models.user.SidewalkUserTable
+import models.utils.MyPostgresProfile.api.given
 import slick.dbio.DBIO
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
@@ -29,8 +30,8 @@ class WebpageActivityAnalyticsSpec extends SidewalkSpec with RolledBackDb with G
   private lazy val table: WebpageActivityTable = app.injector.instanceOf[WebpageActivityTable]
 
   "WebpageActivityTable.getApiEndpointCounts" should {
-    "execute without error and return a Seq[ApiEndpointCount] when excluding apiDocs (last 30 days)" in {
-      val results = run(table.getApiEndpointCounts(excludeApiDocs = true, days = 30))
+    "execute without error and return a Seq[ApiEndpointCount] for external calls only (last 30 days)" in {
+      val results = run(table.getApiEndpointCounts(externalOnly = true, days = 30))
       results mustBe a[Seq[?]]
       // All entries must have non-empty endpoint strings and non-negative counts.
       results.foreach { row =>
@@ -39,21 +40,21 @@ class WebpageActivityAnalyticsSpec extends SidewalkSpec with RolledBackDb with G
       }
     }
 
-    "execute without error when including apiDocs traffic (all time)" in {
-      val results = run(table.getApiEndpointCounts(excludeApiDocs = false, days = 0))
+    "execute without error when counting every source (all time)" in {
+      val results = run(table.getApiEndpointCounts(externalOnly = false, days = 0))
       results mustBe a[Seq[?]]
     }
   }
 
   "WebpageActivityTable.getApiUniqueIpCount" should {
     "return a non-negative Long" in {
-      val count = run(table.getApiUniqueIpCount(excludeApiDocs = true, days = 30))
+      val count = run(table.getApiUniqueIpCount(externalOnly = true, days = 30))
       count must be >= 0L
     }
   }
 
-  // The admin API Analytics page splits rows into external/apiDocs columns, so no other source tag may appear.
-  private val validSources = Set("external", "apiDocs")
+  // The admin API Analytics page has a column per source, so no other source tag may appear.
+  private val validSources = ApiSource.all.toSet
 
   "WebpageActivityTable.getApiEndpointCountsBySource" should {
     "execute and tag every row with a known source and non-negative count" in {
@@ -97,6 +98,81 @@ class WebpageActivityAnalyticsSpec extends SidewalkSpec with RolledBackDb with G
         row.uniqueIps must be >= 0L
       }
       results.map(_.source).distinct.size mustBe results.size // No duplicate source rows.
+    }
+  }
+
+  "The source of an API call" should {
+    // An endpoint no real row names, so the counts below only see the rows this test adds.
+    val endpoint = "/v3/api/zzSourceSpec"
+    val browser  = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
+
+    def call(
+        query: String = "",
+        userAgent: Option[String] = Some(browser),
+        site: Option[FetchSite] = None,
+        mode: Option[FetchMode] = None,
+        originHost: Option[String] = None
+    ) = WebpageActivity(
+      0,
+      None,
+      IpAddress("10.0.0.2"),
+      s"GET $endpoint$query",
+      OffsetDateTime.now,
+      userAgent,
+      site,
+      mode,
+      originHost
+    )
+    val sameOrigin = Some(FetchSite.SameOrigin)
+    val sameSite   = Some(FetchSite.SameSite)
+    val cors       = Some(FetchMode.Cors)
+
+    // Another city's host on this stage, read from the same config the query reads.
+    lazy val cityHost = {
+      val stage = app.configuration.get[String]("environment-type")
+      ApiCaller.hostOf(app.configuration.get[String](s"city-params.landing-page-url.$stage.seattle-wa"))
+    }
+
+    lazy val calls = Seq(
+      // From outside: a script, a person opening the URL, a docs download button, another website, an old row, and
+      // another university site, which a browser calls same-site because it shares our domain.
+      call(userAgent = Some("python-requests/2.31")),
+      call(site = sameOrigin, mode = Some(FetchMode.Navigate)),
+      call("?filetype=csv&utm_source=docsDownload", site = sameOrigin, mode = cors),
+      call(site = Some(FetchSite.CrossSite), mode = cors, originHost = Some("maps.example.org")),
+      call(userAgent = None),
+      call(site = sameSite, mode = cors, originHost = Some("courses.cs.washington.edu")),
+      // Ours: this city's page, another city's page, and a script of our own that tags itself.
+      call(site = sameOrigin, mode = cors),
+      call(site = sameSite, mode = cors, originHost = cityHost),
+      call("?utm_source=team", userAgent = Some("python-requests/2.31")),
+      // A docs preview, and a crawler that says it is one.
+      call("?utm_source=apiDocs", site = sameOrigin, mode = cors),
+      call(userAgent = Some("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"))
+    )
+
+    "follow what the request said about its caller" in {
+      val (bySource, externalOnly, everySource, stored) = runRolledBack(for {
+        _        <- DBIO.sequence(calls.map(table.insert))
+        split    <- table.getApiEndpointCountsBySource(days = 30)
+        external <- table.getApiEndpointCounts(externalOnly = true, days = 30)
+        all      <- table.getApiEndpointCounts(externalOnly = false, days = 30)
+        rows     <- table.activities
+          .filter(a => a.activity === s"GET $endpoint" && a.originHost === "maps.example.org")
+          .result
+      } yield (split, external, all, rows))
+
+      bySource.filter(_.endpoint == endpoint).map(row => row.source -> row.count).toMap mustBe Map(
+        ApiSource.External -> 6L,
+        ApiSource.OwnPages -> 3L,
+        ApiSource.ApiDocs  -> 1L,
+        ApiSource.Crawler  -> 1L
+      )
+      externalOnly.find(_.endpoint == endpoint).map(_.count) mustBe Some(6L)
+      everySource.find(_.endpoint == endpoint).map(_.count) mustBe Some(11L)
+      stored.map(row => (row.userAgent, row.fetchSite, row.fetchMode)) mustBe Seq(
+        (Some(browser), Some(FetchSite.CrossSite), cors)
+      )
     }
   }
 

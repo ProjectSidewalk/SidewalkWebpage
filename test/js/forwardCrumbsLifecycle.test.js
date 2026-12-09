@@ -52,7 +52,10 @@ function makeTask(streetEdgeId, { lengthM = 500, lat = LAT, furthestM = 0 } = {}
     getProperty: () => false,
     isComplete: () => false,
     getGeoJSON: () => feature,
-    getFurthestPointReached: () => turf.point([START_LNG + furthestM / M_PER_DEG_LNG, lat]),
+    walkPosition: (position) => position,
+    getAuditedDistance: () => furthestM / 1000,
+    getDistanceFromStart: ({ lng }) => Math.min(Math.max(metersAt(lng), 0), lengthM) / 1000,
+    placeNear: ({ lng }) => Math.min(Math.max(metersAt(lng), 0), lengthM),
   };
 }
 

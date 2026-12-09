@@ -550,6 +550,7 @@ class ShapefilesCreatorHelper @Inject() ()(using ec: ExecutionContext, mat: Mate
       }
       builder.add("labelId", classOf[Integer])
       text("userId", 36)     // UUID
+      text("labelSrc", 8)    // Who placed the label: human or ai
       text("panoId", 128)    // Google photosphere ids are 64 chars today; room for a longer provider id
       text("panoSource", 16) // Imagery provider (gsv, mapillary, infra3d)
       text("labelType", 16)
@@ -569,6 +570,10 @@ class ShapefilesCreatorHelper @Inject() ()(using ec: ExecutionContext, mat: Mate
       builder.add("nDisagree", classOf[Integer])
       builder.add("nUnsure", classOf[Integer])
       text("validatns", 254) // Validation details as JSON
+      // Only the AI's scores: model names and dates would add their full width to every row (#4133).
+      builder.add("aiConf", classOf[java.lang.Double])    // The labeling model's score, on a label the AI placed
+      text("aiValRslt", 8)                                // The AI validator's own answer: Agree or Disagree
+      builder.add("aiValConf", classOf[java.lang.Double]) // The AI validator's score for that answer
       builder.add("taskId", classOf[Integer])
       builder.add("missionId", classOf[Integer])
       text("imageDate", 32) // Image capture date
@@ -597,6 +602,7 @@ class ShapefilesCreatorHelper @Inject() ()(using ec: ExecutionContext, mat: Mate
       // Add all attributes
       featureBuilder.add(label.labelId)
       featureBuilder.add(label.userId)
+      featureBuilder.add(label.labelSource.name)
       featureBuilder.add(label.panoId)
       featureBuilder.add(label.panoSource.name)
       featureBuilder.add(label.labelType)
@@ -617,6 +623,9 @@ class ShapefilesCreatorHelper @Inject() ()(using ec: ExecutionContext, mat: Mate
       featureBuilder.add(label.unsureCount)
 
       featureBuilder.add(Json.stringify(label.validationsJson))
+      featureBuilder.add(label.aiLabel.map(ai => Double.box(ai.confidence)).orNull)
+      featureBuilder.add(label.aiAssessment.map(_.validationResult).orNull)
+      featureBuilder.add(label.aiAssessment.map(ai => Double.box(ai.validationConfidence)).orNull)
 
       featureBuilder.add(label.auditTaskId.orNull)
       featureBuilder.add(label.missionId.orNull)
@@ -665,6 +674,8 @@ class ShapefilesCreatorHelper @Inject() ()(using ec: ExecutionContext, mat: Mate
       + "nDisagree:Integer,"    // Disagree count
       + "nUnsure:Integer,"      // Unsure count
       + "clusterSze:Integer,"   // Cluster size
+      + "nAiLabels:Integer,"    // How many of the labels the AI placed
+      + "nHumanLbls:Integer,"   // How many of the labels people placed
       + "labelIds:String,"      // Label IDs as comma-separated list
       + "userIds:String,"       // User IDs
       + "tagCounts:String"      // Tag counts as JSON
@@ -691,6 +702,8 @@ class ShapefilesCreatorHelper @Inject() ()(using ec: ExecutionContext, mat: Mate
     featureBuilder.add(cluster.disagreeCount)
     featureBuilder.add(cluster.unsureCount)
     featureBuilder.add(cluster.clusterSize)
+    featureBuilder.add(cluster.aiLabelCount)
+    featureBuilder.add(cluster.humanLabelCount)
     featureBuilder.add(Json.stringify(Json.toJson(cluster.labelIds)))
     featureBuilder.add(Json.stringify(Json.toJson(cluster.userIds)))
     featureBuilder.add(Json.stringify(Json.toJson(cluster.tagCounts)))
@@ -734,19 +747,23 @@ class ShapefilesCreatorHelper @Inject() ()(using ec: ExecutionContext, mat: Mate
       outputFile: String,
       batchSize: Int
   ): Future[Option[Seq[Path]]] = {
-    val labelFeatureType: SimpleFeatureType = DataUtilities.createType(
-      "Location",
-      "the_geom:Point:srid=4326," // the geometry attribute: Point type
-        + "labelId:Integer,"      // Label ID
-        + "clusterId:Integer,"    // Parent cluster ID
-        + "userId:String,"        // User ID
-        + "panoId:String,"        // Panorama ID
-        + "panoSource:String,"    // Imagery provider (gsv, mapillary, infra3d)
-        + "severity:Integer,"     // Severity
-        + "timeCreate:String,"    // Creation timestamp
-        + "correct:String,"       // Validation correctness
-        + "imageDate:String"      // Image capture date
-    )
+    val labelFeatureType: SimpleFeatureType = {
+      val builder = SimpleFeatureTypeBuilder()
+      builder.init(DataUtilities.createType("Location", "the_geom:Point:srid=4326"))
+      builder.add("labelId", classOf[Integer])
+      builder.add("clusterId", classOf[Integer]) // Parent cluster ID
+      builder.add("userId", classOf[String])
+      // "human" or "ai". A text column left at the 254-byte default takes that much on every row (#4133).
+      builder.length(8)
+      builder.add("labelSrc", classOf[String])
+      builder.add("panoId", classOf[String])
+      builder.add("panoSource", classOf[String]) // Imagery provider (gsv, mapillary, infra3d)
+      builder.add("severity", classOf[Integer])
+      builder.add("timeCreate", classOf[String]) // Creation timestamp
+      builder.add("correct", classOf[String])    // Validation correctness
+      builder.add("imageDate", classOf[String])  // Image capture date
+      builder.buildFeatureType()
+    }
 
     val clusterShapefilePath: Path = File(outputFile + ".shp").toPath
     val labelShapefilePath: Path   = File(outputFile + "_labels.shp").toPath
@@ -808,6 +825,7 @@ class ShapefilesCreatorHelper @Inject() ()(using ec: ExecutionContext, mat: Mate
                   labelBuilder.add(label.labelId)
                   labelBuilder.add(clusterId)
                   labelBuilder.add(label.userId)
+                  labelBuilder.add(label.labelSource.name)
                   labelBuilder.add(label.panoId)
                   labelBuilder.add(label.panoSource.map(_.name).orNull)
                   labelBuilder.add(label.severity.map(Integer.valueOf).orNull)

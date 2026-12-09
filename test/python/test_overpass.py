@@ -1,13 +1,16 @@
 """
 Unit tests for tools/city/overpass.py (#5741): the retry schedule, the probe, osmnx's settings and the day cache, and
-the paced multi-request fetch. Stdlib + requests only, so they run in both interpreter halves; the clock, the sleep
-and the network are faked throughout.
+the paced multi-request fetch. The clock, the sleep and the network are faked throughout.
 """
+import io
+import json
 import logging
+import socket
 import sys
 import threading
 import time
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+from http import HTTPStatus
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -45,7 +48,7 @@ class FakeClock:
 
 
 class ResponseStatusCodeError(ValueError):
-    """osmnx's class, by name: is_retryable goes by the name so the module needs no osmnx."""
+    """osmnx's class for a status it does not accept, which no retry waits on."""
 
 
 def failing(exceptions, result='ok'):
@@ -88,23 +91,42 @@ def test_policy_refuses_a_wait_under_the_usage_policy_floor_or_an_inconsistent_s
     (requests.ReadTimeout('slow'), True),
     (requests.exceptions.ChunkedEncodingError('broke off'), True),
     (op.Refused('probe'), True),
-    (ResponseStatusCodeError("'overpass-api.de' responded: 502 Bad Gateway <html>at capacity</html>"), True),
-    (ResponseStatusCodeError("'overpass-api.de' responded: 429 Too Many Requests"), True),
-    (ResponseStatusCodeError("'overpass-api.de' responded: 406 Not Acceptable"), True),
+    (op.Refused('502 Bad Gateway <html>at capacity</html>'), True),
     (ResponseStatusCodeError("'overpass-api.de' responded: 400 Bad Request: line 1: parse error"), False),
     (ValueError('No matching features'), False),
     (KeyError('highway'), False),
 ])
-def test_is_retryable_waits_only_on_transport_faults_and_refusal_statuses(exc, retryable):
+def test_is_retryable_waits_only_on_transport_faults_and_refusals(exc, retryable):
     assert op.is_retryable(exc) is retryable
+
+
+@pytest.mark.parametrize('status, url, refused', [
+    (406, 'https://overpass-api.de/api/interpreter', True),
+    (429, 'https://overpass-api.de/api/interpreter', True),
+    (502, 'https://overpass-api.de/api/interpreter', True),
+    (503, 'https://overpass-api.de/api/interpreter', True),
+    (504, 'https://overpass-api.de/api/interpreter', True),
+    (429, 'https://z.overpass-api.de/api/interpreter', True),  # A redirect can answer from another host.
+    (200, 'https://overpass-api.de/api/interpreter', False),
+    (400, 'https://overpass-api.de/api/interpreter', False),  # A query Overpass cannot read is a bug, not a "not now".
+    (429, 'https://overpass-api.de/api/status', False),       # osmnx reads /status itself and paces on what it says.
+    (502, 'https://nominatim.openstreetmap.org/search', False),
+])
+def test_only_a_refusal_status_from_an_interpreter_is_raised_as_refused(status, url, refused):
+    response = SimpleNamespace(status_code=status, url=url, reason='Reason', text='<html>at capacity</html>')
+    if refused:
+        with pytest.raises(op.Refused, match=f'{status} Reason <html>at capacity</html>'):
+            op.raise_refusal(response, timeout=210)
+    else:
+        assert op.raise_refusal(response, timeout=210) is None
 
 
 # ------------------------------------------------------------------------------------------------- retry
 
 @pytest.mark.parametrize('exc', [
     requests.ConnectionError('Connection refused'),
-    ResponseStatusCodeError("'overpass-api.de' responded: 502 Bad Gateway"),
-    ResponseStatusCodeError("'overpass-api.de' responded: 429 Too Many Requests"),
+    op.Refused('502 Bad Gateway'),
+    op.Refused('429 Too Many Requests'),
 ])
 def test_retry_waits_at_least_30s_after_any_refusal_then_doubles(exc, caplog):
     clock = FakeClock()
@@ -136,8 +158,22 @@ def test_retry_counts_the_attempts_own_time_against_the_window():
         raise requests.ConnectTimeout('slow')
     with pytest.raises(op.OverpassUnavailable):
         op.call_with_retry(slow_refusal, 'request', sleep=clock.sleep, clock=clock, rng=no_jitter)
-    # 200 + 30 + 200 + 60 = 490 s in; a 120 s wait after the third attempt (690 s) would overrun the window.
+    # 30 + 200 + 60 + 200 = 490 s after the first refusal; a 120 s wait would overrun the window.
     assert clock.sleeps == [30, 60]
+
+
+def test_the_window_opens_at_the_first_refusal_so_a_fetch_served_for_minutes_first_keeps_all_of_it():
+    clock = FakeClock()
+    refusals = [op.Refused('429 Too Many Requests')] * 4
+
+    def served_then_refused():
+        if len(refusals) == 4:
+            clock.now += 590  # A street graph's earlier requests, all answered.
+        if refusals:
+            raise refusals.pop()
+        return 'ok'
+    assert op.call_with_retry(served_then_refused, 'graph', sleep=clock.sleep, clock=clock, rng=no_jitter) == 'ok'
+    assert clock.sleeps == [30, 60, 120, 240]
 
 
 def test_retry_raises_anything_that_is_not_a_refusal_at_once():
@@ -154,7 +190,7 @@ def test_a_deadline_cuts_off_an_attempt_that_outlives_it_and_the_retry_waits_bef
     def hangs_once():
         calls.append(1)
         if len(calls) == 1:
-            time.sleep(5)  # osmnx's unbounded 429 recursion, in miniature.
+            time.sleep(5)  # osmnx's wait for a free slot, in miniature.
         return 'ok'
     attempt = lambda: op.with_deadline(hangs_once, 0.05)  # noqa: E731
     assert op.call_with_retry(attempt, 'request', sleep=clock.sleep, clock=clock, rng=no_jitter) == 'ok'
@@ -262,6 +298,7 @@ def test_configure_identifies_us_declares_the_limits_and_caches_by_day(tmp_path)
     assert ox.settings.overpass_url == op.OVERPASS_URL and ox.settings.overpass_rate_limit is True
     op.configure(ox, tmp_path, 60, 256, today=lambda: date(2026, 10, 20), url='https://x/api')
     assert ox.settings.overpass_url == 'https://x/api' and ox.settings.overpass_rate_limit is False
+    assert ox.settings.requests_kwargs == {'hooks': {'response': op.raise_refusal}}
     # The server gets 60 s and says so in the query; the client waits longer, so a "timed out" remark can arrive.
     assert ox.settings.overpass_settings == '[out:json][timeout:60]{maxsize}'
     assert ox.settings.requests_timeout == 60 + op.CLIENT_SLACK_S and ox.settings.overpass_memory == 256 * 1024 * 1024
@@ -285,6 +322,84 @@ def test_osmnx_still_formats_the_query_and_logs_remarks_the_way_this_module_expe
     assert osmnx.settings.overpass_settings == '[out:json][timeout:{timeout}]{maxsize}'
 
 
+ONE_WAY = {'elements': [{'type': 'node', 'id': 1, 'lat': 47.0, 'lon': -122.0},
+                        {'type': 'node', 'id': 2, 'lat': 47.001, 'lon': -122.0},
+                        {'type': 'way', 'id': 10, 'nodes': [1, 2], 'tags': {'highway': 'residential'}}]}
+
+
+@pytest.fixture
+def real_osmnx(tmp_path, monkeypatch):
+    """The real osmnx, configured as the tools configure it and left as found; its instance is never connected to."""
+    import osmnx as ox
+    for name in ('http_user_agent', 'http_referer', 'overpass_url', 'requests_kwargs', 'overpass_rate_limit',
+                 'overpass_settings', 'requests_timeout', 'overpass_memory', 'use_cache', 'cache_folder', 'log_file'):
+        monkeypatch.setattr(ox.settings, name, getattr(ox.settings, name))
+    monkeypatch.setattr(socket, 'getaddrinfo', socket.getaddrinfo)  # osmnx swaps in one pinned to the instance's IP.
+    op.configure(ox, tmp_path, url='http://127.0.0.1:9/api')
+    return ox
+
+
+def answers(monkeypatch, statuses, slots=()):
+    """
+    Answers each interpreter request with the next status in turn, a 200 carrying ONE_WAY, and each /status request
+    with a page whose slot line is the next of ``slots``; returns the URLs asked.
+    """
+    queue, slot_lines, asked = list(statuses), list(slots), []
+
+    def send(self, request, **kwargs):
+        asked.append(request.url)
+        response = requests.Response()
+        response.url, response.request = request.url, request
+        if request.url.endswith('/status'):
+            response.status_code = 200
+            body = f'Connected as: 1\nCurrent time: now\nAnnounced endpoint: none\nRate limit: 2\n{slot_lines.pop(0)}\n'
+        else:
+            response.status_code = queue.pop(0)
+            body = json.dumps(ONE_WAY) if response.status_code == 200 else '<html>at capacity</html>'
+        response.reason = HTTPStatus(response.status_code).phrase
+        response.raw = io.BytesIO(body.encode())
+        return response
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, 'send', send)
+    return asked
+
+
+def test_the_real_osmnx_leaves_every_refusal_to_this_retry_and_never_sleeps_on_one_itself(real_osmnx, monkeypatch):
+    from shapely.geometry import box
+    own_sleeps = []
+    monkeypatch.setattr(time, 'sleep', own_sleeps.append)  # osmnx's own waits; the retry's go to the clock.
+
+    def street_graph():
+        return real_osmnx.graph_from_polygon(box(-122.01, 46.99, -121.99, 47.01), custom_filter='["highway"]',
+                                             retain_all=True, truncate_by_edge=True)
+    clock = FakeClock()
+    asked = answers(monkeypatch, [502] * 9)
+    with pytest.raises(op.OverpassUnavailable, match='502 Bad Gateway'):
+        op.call_with_retry(street_graph, 'street graph', sleep=clock.sleep, clock=clock, rng=no_jitter)
+    assert clock.sleeps == [30, 60, 120, 240] and asked == ['http://127.0.0.1:9/api/interpreter'] * 5
+
+    clock = FakeClock()
+    asked = answers(monkeypatch, [429, 504, 200])
+    graph = op.call_with_retry(street_graph, 'street graph', sleep=clock.sleep, clock=clock, rng=no_jitter)
+    assert sorted(graph.nodes) == [1, 2] and clock.sleeps == [30, 60] and len(asked) == 3
+    assert not any(own_sleeps)
+
+
+def test_the_real_osmnx_waits_for_a_slot_as_long_as_status_says_which_is_what_a_deadline_is_for(real_osmnx, tmp_path,
+                                                                                                monkeypatch):
+    from shapely.geometry import box
+    monkeypatch.setattr(socket, 'gethostbyname', lambda host: '127.0.0.1')  # The main instance's name is not looked up.
+    op.configure(real_osmnx, tmp_path)  # The main instance: the one whose /status osmnx asks before each query.
+    own_sleeps = []
+    monkeypatch.setattr(time, 'sleep', own_sleeps.append)
+    running = 'Currently running queries (pid, space limit, time limit, start time):'
+    in_an_hour = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    asked = answers(monkeypatch, [200], [running, running, f'Slot available after: {in_an_hour}, in 3600 seconds.'])
+    real_osmnx.features_from_polygon(box(-122.01, 46.99, -121.99, 47.01), tags={'highway': True})
+    assert [url.rsplit('/', 1)[-1] for url in asked] == ['status', 'status', 'status', 'interpreter']
+    # It asks again every 5 s while a query of ours is running, then sleeps out the whole hour it is told to.
+    assert own_sleeps[:2] == [5, 5] and 3590 <= own_sleeps[2] <= 3600
+
+
 def test_configure_prunes_day_folders_older_than_a_week_and_nothing_else(tmp_path):
     for name in ['2026-10-20', '2026-10-13', '2026-10-12', '2025-01-01']:
         (tmp_path / name).mkdir()
@@ -305,11 +420,11 @@ def test_remark_watch_reads_the_servers_remark_and_passes_osmnx_warnings_on(capl
     assert osmnx_logger.propagate is False and osmnx_logger.handlers[-1] is watch and len(osmnx_logger.handlers) == 2
     with caplog.at_level(logging.WARNING, logger='overpass'):
         osmnx_logger.info('Pausing 0 seconds')
-        osmnx_logger.warning("'overpass-api.de' responded 429 Too Many Requests: we'll retry in 55 secs")
+        osmnx_logger.warning("'overpass-api.de' returned HTTP status code 400")
         assert not watch.cut_short
         osmnx_logger.warning("'overpass-api.de' remarked: 'runtime error: Query timed out in \"query\" at line 1'")
     assert watch.cut_short and watch.remark.startswith('runtime error: Query timed out')
-    assert 'osmnx: \'overpass-api.de\' responded 429' in caplog.text and 'Pausing' not in caplog.text
+    assert 'osmnx: \'overpass-api.de\' returned HTTP status code 400' in caplog.text and 'Pausing' not in caplog.text
     watch.clear()
     assert watch.remark is None and not watch.cut_short
 

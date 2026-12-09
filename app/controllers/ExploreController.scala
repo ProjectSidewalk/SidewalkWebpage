@@ -209,7 +209,7 @@ class ExploreController @Inject() (
             Json.toJson(
               ExploreSession(
                 exploreData.task, exploreData.mission, exploreData.region.regionId, exploreData.region.name,
-                exploreData.nextTempLabelId, exploreData.hasCompletedAMission, exploreData.userRoute.map(_.routeId),
+                exploreData.nextTempLabelId, exploreData.userRoute.map(_.routeId),
                 exploreData.userRoute.map(_.userRouteId), exploreData.route.map(_.name), exploreData.routeResumed,
                 exploreData.routeUnavailable, exploreData.streetUnavailable, exploreData.regionFinished, startLat,
                 startLng, startPanoId, startPov, startPlaceName
@@ -337,10 +337,15 @@ class ExploreController @Inject() (
     }
   }
 
+  /** Largest `POST /task` body the server reads: 8 MB. A normal one is under 150 KB, but a stalled one piles up. */
+  private val TaskMaxBytes: Long = 8L << 20
+
   /**
    * Parse the submitted data and insert them into tables.
    */
-  def post = cc.securityService.SecuredAction(parse.json) { implicit request =>
+  def post = cc.securityService.SecuredAction(
+    signedInFirst(parse.json(maxLength = TaskMaxBytes))
+  ) { implicit request =>
     val submission = request.body.validate[AuditTaskSubmission]
     submission.fold(
       errors => { Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors)))) },

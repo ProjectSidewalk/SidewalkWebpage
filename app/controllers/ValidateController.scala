@@ -536,10 +536,15 @@ class ValidateController @Inject() (
       )
   }
 
+  /** Largest `POST /validationTask` body the server reads: 1 MB. A normal one is under 100 KB. */
+  private val ValidationTaskMaxBytes: Long = 1L << 20
+
   /**
    * Parse submitted validation data and submit to tables.
    */
-  def post = cc.securityService.SecuredAction(parse.json) { implicit request =>
+  def post = cc.securityService.SecuredAction(
+    signedInFirst(parse.json(maxLength = ValidationTaskMaxBytes))
+  ) { implicit request =>
     val submission = request.body.validate[ValidationTaskSubmission]
     submission.fold(
       errors => { Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors)))) },

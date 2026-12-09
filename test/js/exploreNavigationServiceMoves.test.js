@@ -181,6 +181,56 @@ describe('NavigationService', () => {
     });
   });
 
+  describe('waiting on a landing\'s checks (#6096)', () => {
+    test('bars every kind of step until they answer, then shows the arrows again', async () => {
+      viewer.links = [{ panoId: 'pano-north', heading: 0 }];
+      let answer;
+      nav.holdWalkUntil(new Promise((resolve) => { answer = resolve; }));
+
+      expect(nav.canWalk()).toBe(false);
+      expect(navArrows.hide).toHaveBeenCalled();
+      await expect(nav.moveToLinkedPano(0)).resolves.toBe(false);
+      await expect(nav.moveToPano('pano-north')).resolves.toBe(false);
+      await expect(nav.moveForward()).resolves.toBeUndefined();
+      expect(panoManager.setPanorama).not.toHaveBeenCalled();
+
+      answer();
+      await Promise.resolve();
+      expect(nav.canWalk()).toBe(true);
+      expect(navArrows.show).toHaveBeenCalled();
+    });
+
+    test('lets the labeler walk again when the checks fail', async () => {
+      nav.holdWalkUntil(Promise.reject(new Error('provider down')));
+      await Promise.resolve();
+      expect(nav.canWalk()).toBe(true);
+    });
+
+    test('stops waiting after a few seconds, so a provider that never answers strands no one', () => {
+      nav.holdWalkUntil(new Promise(() => {}));
+      vi.advanceTimersByTime(2999);
+      expect(nav.canWalk()).toBe(false);
+
+      vi.advanceTimersByTime(1);
+      expect(nav.canWalk()).toBe(true);
+    });
+
+    test('waits on the newest landing only: an older one\'s answer or time limit lifts nothing', async () => {
+      let answerOlder;
+      nav.holdWalkUntil(new Promise((resolve) => { answerOlder = resolve; }));
+      vi.advanceTimersByTime(2000);
+      nav.holdWalkUntil(new Promise(() => {}));
+
+      answerOlder();
+      await Promise.resolve();
+      vi.advanceTimersByTime(1500);
+      expect(nav.canWalk()).toBe(false);
+
+      vi.advanceTimersByTime(1500);
+      expect(nav.canWalk()).toBe(true);
+    });
+  });
+
   describe('a step to a linked pano', () => {
     test('goes to the link nearest the heading when one lies within 60°, and nowhere otherwise', async () => {
       viewer.links = [{ panoId: 'pano-north', heading: 0 }, { panoId: 'pano-east', heading: 90 }];
@@ -192,6 +242,19 @@ describe('NavigationService', () => {
       letCooldownPass();
       await expect(nav.moveToLinkedPano(160)).resolves.toBe(false);
       expect(panoManager.setPanorama).toHaveBeenCalledTimes(1);
+    });
+
+    test('takes no link the walk skips, whichever way the labeler faces (#6096)', async () => {
+      viewer.links = [{ panoId: 'pano-far-east', heading: 90 }, { panoId: 'pano-north', heading: 0 }];
+      viewer.heading = 90;
+      nav.setSkippedLinks(['pano-far-east']);
+
+      await expect(nav.moveToLinkedPano(0)).resolves.toBe(false);
+      expect(panoManager.setPanorama).not.toHaveBeenCalled();
+
+      nav.setSkippedLinks([]);
+      await expect(nav.moveToLinkedPano(0)).resolves.toBe(true);
+      expect(panoManager.setPanorama).toHaveBeenCalledWith('pano-far-east');
     });
 
     test('is refused while walking is held, without looking at the links', async () => {

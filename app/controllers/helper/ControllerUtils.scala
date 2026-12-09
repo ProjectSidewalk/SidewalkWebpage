@@ -130,6 +130,21 @@ object ControllerUtils {
   }
 
   /**
+   * This site's own address, for emailed links. From config, so a request's claimed host can't choose it.
+   *
+   * @return `public-base-url` if set (local dev), else this city's landing page for this stage; no trailing slash.
+   */
+  def publicBaseUrl(config: Configuration): String = {
+    config
+      .getOptional[String]("public-base-url")
+      .getOrElse {
+        val (envType, cityId) = (config.get[String]("environment-type"), config.get[String]("city-id"))
+        config.get[String](s"city-params.landing-page-url.$envType.$cityId")
+      }
+      .stripSuffix("/")
+  }
+
+  /**
    * Extracts a bearer token from the request's `Authorization` header, if present.
    *
    * @param request The incoming request.

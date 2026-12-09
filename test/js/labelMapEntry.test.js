@@ -51,6 +51,10 @@ mockModule('frontend/js/ps-map/MapSidebarFilter.js', () => ({
 
     onChange(fn) { h.sidebarOnChange = fn; }
 
+    getSource() { return h.source; }
+
+    getDefaultSource() { return 'all'; }
+
     refresh = vi.fn();
   },
 }));
@@ -137,6 +141,7 @@ beforeEach(() => {
     overlay: [],
     regionFocus: [],
     deepLinkLabelId: null,
+    source: 'all',
     hasUrlViewport: false,
     Viewer: function Viewer() {},
     map: fakeMap(),
@@ -186,6 +191,16 @@ describe('what the map is asked for', () => {
   ])('any one page-level scope (%o) caveats the download', async (dataset) => {
     await boot(dataset);
     expect(h.download.showsPartialFilterCaveat).toBe(true);
+  });
+
+  // The label source (#6105) narrows the file as it narrows the map, so it needs no caveat. An admin can change it
+  // after load, so the download asks for it each time.
+  test('a non-default label source goes to the download rather than caveating it', async () => {
+    await boot();
+    expect(h.download.getLabelSource()).toBeNull();
+    h.source = 'ai';
+    expect(h.download.getLabelSource()).toBe('ai');
+    expect(h.download.showsPartialFilterCaveat).toBe(false);
   });
 
   test('the popup gets the viewer for the city\'s imagery, its token, and a real account\'s username', async () => {

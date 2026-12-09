@@ -28,7 +28,8 @@ const DEV_APP_URL = process.env.DEV_APP_URL ?? 'http://localhost:9000';
 // Path prefix the page and public/ are routed under; nothing in the app uses it.
 const PREFIX = '/__compare/';
 // Any prod host serves /v3/api/cities for every city (each entry is read from that city's own schema).
-const CITIES_API = 'https://sidewalk-sea.cs.washington.edu/v3/api/cities';
+// utm_source=team keeps a script of ours out of the count of outside API use (docs/logged-events.md).
+const CITIES_API = 'https://sidewalk-sea.cs.washington.edu/v3/api/cities?utm_source=team';
 // develop's Minimap.js mapId: the Cloud Console style prod's minimap uses.
 const PROD_MAP_ID = '9c9a85114c815aa4d4dbd5d3';
 
@@ -149,7 +150,7 @@ async function resolveCities(cityIds, refresh) {
       const host = hosts[id] ?? city.url;
       if (host) {
         try {
-          const response = await fetch(`${host}/v3/api/regionWithMostLabels`);
+          const response = await fetch(`${host}/v3/api/regionWithMostLabels?utm_source=team`);
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const region = await response.json();
           const name = region.properties?.region_name ?? region.properties?.name ?? 'unnamed';
