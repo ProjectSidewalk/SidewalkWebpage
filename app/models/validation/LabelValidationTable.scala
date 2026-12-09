@@ -19,7 +19,7 @@ import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import service.TimeInterval
 import slick.jdbc.GetResult
 
-import java.time.{LocalDate, OffsetDateTime}
+import java.time.{LocalDate, OffsetDateTime, ZoneOffset}
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.ExecutionContext
 
@@ -125,6 +125,12 @@ class LabelValidationTableDef(tag: slick.lifted.Tag) extends Table[LabelValidati
   def labelUserIdx = index("label_validation_label_id_user_id_idx", (labelId, userId))
 }
 
+/**
+ * One row of the Validations API query: the vote, its label, the voter's role, then the model behind an AI vote (its
+ * id, training date and revision), which a person's vote doesn't have.
+ */
+type ValidationRowForApi = (LabelValidation, Label, Role, Option[String], Option[OffsetDateTime], Option[String])
+
 @ImplementedBy(classOf[LabelValidationTable])
 trait LabelValidationTableRepository {}
 
@@ -137,12 +143,13 @@ class LabelValidationTable @Inject() (
     extends LabelValidationTableRepository
     with HasDatabaseConfigProvider[MyPostgresProfile] {
 
-  val validations       = TableQuery[LabelValidationTableDef]
-  val voidedValidations = TableQuery[VoidedLabelValidationTableDef]
-  val users             = TableQuery[SidewalkUserTableDef]
-  val userRoles         = TableQuery[UserRoleTableDef]
-  val labelsUnfiltered  = TableQuery[LabelTableDef]
-  val humanValidations  =
+  val validations                = TableQuery[LabelValidationTableDef]
+  val voidedValidations          = TableQuery[VoidedLabelValidationTableDef]
+  val users                      = TableQuery[SidewalkUserTableDef]
+  val userRoles                  = TableQuery[UserRoleTableDef]
+  val labelsUnfiltered           = TableQuery[LabelTableDef]
+  private val labelAiAssessments = TableQuery[LabelAiAssessmentTableDef]
+  val humanValidations           =
     validations.join(sidewalkUserTable.humanUsers).on(_.userId === _.userId).map { case (validation, _) => validation }
 
   /**
@@ -500,8 +507,8 @@ class LabelValidationTable @Inject() (
    * @param filters The filters to apply to the validation data.
    * @return A query for retrieving filtered validation data as tuples.
    */
-  def getValidationsForApi(filters: ValidationFiltersForApi): Query[?, (LabelValidation, Label, Role), Seq] = {
-    for {
+  def getValidationsForApi(filters: ValidationFiltersForApi): Query[?, ValidationRowForApi, Seq] = {
+    val votes = for {
       validation       <- validations
       label            <- labelsUnfiltered if validation.labelId === label.labelId
       (user, userRole) <- sidewalkUserTable.sidewalkUserToRoleJoin if validation.userId === user.userId
@@ -514,13 +521,23 @@ class LabelValidationTable @Inject() (
         filters.validationTimestamp.map(validation.startTimestamp >= _).getOrElse(true: Rep[Boolean]) &&
         filters.source.map(validation.source === _).getOrElse(true: Rep[Boolean])
     } yield (validation, label, userRole.role)
+
+    // An AI vote is saved with the assessment behind it (AiService). Only its model columns are read, since the rest
+    // of the row is about 1 KB of tag scores.
+    votes
+      .joinLeft(labelAiAssessments)
+      .on { case ((validation, _, _), assessment) => assessment.labelValidationId === validation.labelValidationId }
+      .map { case ((validation, label, role), assessment) =>
+        (validation, label, role, assessment.map(_.validatorModelId), assessment.map(_.validatorTrainingDate),
+          assessment.flatMap(_.validatorRevision))
+      }
   }
 
   /**
    * Converts a row of [[getValidationsForApi]] to ValidationDataForApi. A helper method to be used in the service layer.
    */
-  def tupleToValidationDataForApi(tuple: (LabelValidation, Label, Role)): ValidationDataForApi = {
-    val (validation, label, role) = tuple
+  def tupleToValidationDataForApi(tuple: ValidationRowForApi): ValidationDataForApi = {
+    val (validation, label, role, validatorModelId, validatorTrainingDate, validatorRevision) = tuple
     ValidationDataForApi(
       labelValidationId = validation.labelValidationId,
       labelId = validation.labelId,
@@ -529,6 +546,9 @@ class LabelValidationTable @Inject() (
       validationResult = validation.validationResult,
       userId = validation.userId,
       validatorType = ValidatorType.fromIsAi(role == Role.Ai),
+      validatorModelId = validatorModelId,
+      validatorTrainingDate = validatorTrainingDate.map(_.withOffsetSameInstant(ZoneOffset.UTC)),
+      validatorRevision = validatorRevision,
       missionId = validation.missionId,
       canvasXY = validation.canvasX.flatMap(x => validation.canvasY.map(y => LocationXY(x, y))),
       heading = validation.heading,

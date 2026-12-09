@@ -48,14 +48,25 @@ trait ApiFields[T] {
   /** Override only where the CSV needs an order the JSON doesn't have. */
   def csvFields: Seq[ApiField[T]] = fields ++ csvOnlyFields
 
+  /**
+   * Top-level nested objects the JSON writes as `null` when all their values are null, for an optional part most
+   * records lack. The CSV and GeoPackage columns are unaffected.
+   */
+  def nullWhenEmpty: Set[String] = Set.empty
+
   /** The CSV header line, without a trailing newline. */
   final lazy val csvHeader: String = csvFields.map(_.name).mkString(",")
 
   // Resolved once: the nesting depends only on the names, so a streaming endpoint needn't redo it per record.
-  private lazy val jsonShape: Seq[(String, ApiFields.Node[T])] = ApiFields.shapeOf(fields)
+  private lazy val jsonShape: Seq[(String, ApiFields.Node[T])] = {
+    val shape     = ApiFields.shapeOf(fields)
+    val notNested = nullWhenEmpty.diff(shape.collect { case (key, ApiFields.Branch(_)) => key }.toSet)
+    require(notNested.isEmpty, s"nullWhenEmpty names no nested object: $notNested")
+    shape
+  }
 
   /** @return The record as JSON, with dotted field names expanded back into nested objects. */
-  final def toJson(record: T): JsObject = ApiFields.buildJson(jsonShape, record)
+  final def toJson(record: T): JsObject = ApiFields.buildJson(jsonShape, record, nullWhenEmpty)
 
   /** @return One CSV line whose cells line up with [[csvHeader]]. */
   final def toCsvRow(record: T): String = csvFields.map(f => csvCell(f.value(record))).mkString(",")
@@ -106,10 +117,19 @@ object ApiFields {
     }
   }
 
-  /** @return `record` as a JSON object of the given shape. */
-  private[api] def buildJson[T](shape: Seq[(String, Node[T])], record: T): JsObject = JsObject(shape.map {
+  /**
+   * @param nullWhenEmpty Keys of this level's nested objects to write as `null` when all their values are null.
+   * @return `record` as a JSON object of the given shape.
+   */
+  private[api] def buildJson[T](
+      shape: Seq[(String, Node[T])],
+      record: T,
+      nullWhenEmpty: Set[String] = Set.empty
+  ): JsObject = JsObject(shape.map {
     case (key, Leaf(read))     => key -> read(record)
-    case (key, Branch(nested)) => key -> buildJson(nested, record)
+    case (key, Branch(nested)) =>
+      val nestedJson = buildJson(nested, record)
+      key -> (if (nullWhenEmpty(key) && nestedJson.values.forall(_ == JsNull)) JsNull else nestedJson)
   })
 }
 

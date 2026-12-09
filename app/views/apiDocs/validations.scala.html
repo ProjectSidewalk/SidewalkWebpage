@@ -130,6 +130,9 @@
     "validation_result": "Agree",
     "user_id": "user_abc123",
     "validator_type": "Human",
+    "validator_model_id": null,
+    "validator_training_date": null,
+    "validator_revision": null,
     "mission_id": 1234,
     "canvas_x": 186,
     "canvas_y": 148,
@@ -150,6 +153,9 @@
     "validation_result": "Disagree",
     "user_id": "user_def456",
     "validator_type": "AI",
+    "validator_model_id": "sidewalk-validator-ai-curbramp",
+    "validator_training_date": "2025-01-26T00:00:00Z",
+    "validator_revision": null,
     "mission_id": 1235,
     "canvas_x": 186,
     "canvas_y": 148,
@@ -182,6 +188,9 @@
           <tr><td><code>validation_result</code></td><td><code>string</code></td><td>Validation judgment: Agree, Disagree, Unsure.</td></tr>
           <tr><td><code>user_id</code></td><td><code>string</code></td><td>ID of the user who performed the validation.</td></tr>
           <tr><td><code>validator_type</code></td><td><code>string</code></td><td>One of: Human, AI.</td></tr>
+          <tr><td><code>validator_model_id</code></td><td><code>string | null</code></td><td><strong>Added December 2026:</strong> the model that cast an AI validation, one per label type (e.g., "sidewalk-validator-ai-curbramp"); <code>null</code> on a person's. The model's own answer and scores are in <code>ai_assessment</code> on the <a href="@routes.ApiDocsController.rawLabels">Raw Labels API</a>.</td></tr>
+          <tr><td><code>validator_training_date</code></td><td><code>string | null</code></td><td><strong>Added December 2026:</strong> ISO 8601 date that model was trained; <code>null</code> on a person's validation.</td></tr>
+          <tr><td><code>validator_revision</code></td><td><code>string | null</code></td><td><strong>Added December 2026:</strong> that model's exact version, a commit of its Hugging Face repository; <code>null</code> on a person's validation and on AI validations made before revisions were recorded (October 2026).</td></tr>
           <tr><td><code>mission_id</code></td><td><code>integer</code></td><td>The mission ID associated with the validation.</td></tr>
           <tr><td><code>canvas_x</code></td><td><code>integer | null</code></td><td>The X-coordinate on the pano canvas of the label when it was validated, or null if label was offscreen.</td></tr>
           <tr><td><code>canvas_y</code></td><td><code>integer | null</code></td><td>The Y-coordinate on the pano canvas of the label when it was validated, or null if label was offscreen.</td></tr>

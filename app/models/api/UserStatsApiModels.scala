@@ -17,6 +17,7 @@ import play.api.libs.json.{JsObject, Writes}
  * is keyed by `LabelType` name and is expected to contain an entry for every label type.
  *
  * @param userId Anonymized user identifier
+ * @param isAi Whether this is the AI's account, not a person's
  * @param labels Total number of labels the user has placed
  * @param metersExplored Distance explored by the user, in meters
  * @param labelsPerMeter Labels placed per meter explored, if computable
@@ -40,6 +41,7 @@ import play.api.libs.json.{JsObject, Writes}
  */
 case class UserStatForApi(
     userId: String,
+    isAi: Boolean,
     labels: Int,
     metersExplored: Double,
     labelsPerMeter: Option[Double],
@@ -76,6 +78,7 @@ object UserStatForApi extends ApiFields[UserStatForApi] {
 
   override val fields: Seq[ApiField[UserStatForApi]] = Seq[ApiField[UserStatForApi]](
     field("user_id")(_.userId),
+    field("is_ai")(_.isAi),
     field("labels")(_.labels),
     field("meters_explored")(_.metersExplored),
     field("labels_per_meter")(_.labelsPerMeter),

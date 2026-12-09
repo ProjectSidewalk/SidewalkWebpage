@@ -3,7 +3,7 @@ package controllers.api
 import controllers.base.CustomControllerComponents
 import controllers.helper.ShapefilesCreatorHelper
 import models.api.*
-import models.label.LabelType
+import models.label.{LabelSource, LabelType}
 import org.apache.pekko.stream.scaladsl.Source
 import play.api.libs.json.Json
 import play.silhouette.api.Silhouette
@@ -130,6 +130,8 @@ class LabelApiController @Inject() (
    *                         "validated_incorrect", "unsure" (validated without consensus), "unvalidated" (no
    *                         validations)
    * @param highQualityUserOnly Optional filter to include only labels from high quality users if true
+   * @param labelSource "ai" for only the labels the AI placed, "human" for only people's, "all" (default) for both
+   * @param includeTagsConfidence Whether to fill `ai_assessment.tags_confidence`; off by default, for the size of it
    * @param startDate Start date for filtering (ISO 8601 format)
    * @param endDate End date for filtering (ISO 8601 format)
    * @param regionId Optional region ID to filter by geographic region
@@ -146,6 +148,8 @@ class LabelApiController @Inject() (
       maxSeverity: Option[Int],
       validationStatus: Option[String],
       highQualityUserOnly: Option[Boolean],
+      labelSource: Option[String],
+      includeTagsConfidence: Option[Boolean],
       startDate: Option[String],
       endDate: Option[String],
       regionId: Option[Int],
@@ -160,6 +164,7 @@ class LabelApiController @Inject() (
     val parsedStartDate          = parseDateTimeParam(startDate, "startDate")
     val parsedEndDate            = parseDateTimeParam(endDate, "endDate")
     val parsedValidationStatuses = parseValidationStatuses(validationStatus)
+    val parsedLabelSource        = parseLabelSource(labelSource)
     val parsedLabelTypes         = parseAllowlistedList(labelType, LabelType.labelTypeNames, "labelType")
     val parsedSeverity           = parseSeverityParam(severity, minSeverity, maxSeverity)
 
@@ -177,6 +182,7 @@ class LabelApiController @Inject() (
         parsedTags.left.toOption,
         parsedSeverity.left.toOption,
         parsedValidationStatuses.left.toOption,
+        parsedLabelSource.left.toOption,
         parsedStartDate.left.toOption,
         parsedEndDate.left.toOption,
         validateRegionId(regionId)
@@ -194,8 +200,11 @@ class LabelApiController @Inject() (
               bbox = finalBbox, labelTypes = parsedLabelTypes.toOption.flatten, tags = parsedTags.toOption.flatten,
               severity = parsedSeverity.toOption.flatten, minSeverity = minSeverity, maxSeverity = maxSeverity,
               validationStatuses = parsedValidationStatuses.toOption.flatten,
-              highQualityUserOnly = highQualityUserOnly.getOrElse(false), startDate = parsedStartDate.toOption.flatten,
-              endDate = parsedEndDate.toOption.flatten, regionId = finalRegionId, regionName = finalRegionName
+              highQualityUserOnly = highQualityUserOnly.getOrElse(false),
+              labelSource = parsedLabelSource.getOrElse(LabelSource.Default),
+              includeTagsConfidence = includeTagsConfidence.getOrElse(false),
+              startDate = parsedStartDate.toOption.flatten, endDate = parsedEndDate.toOption.flatten,
+              regionId = finalRegionId, regionName = finalRegionName
             )
 
             // Get the data stream.
@@ -227,6 +236,25 @@ class LabelApiController @Inject() (
   private def parseValidationStatuses(raw: Option[String]): Either[ApiError, Option[Set[RawLabelValidationStatus]]] =
     parseAllowlistedList(raw, RawLabelValidationStatus.names.toSet, "validationStatus")
       .map(_.map(_.map(RawLabelValidationStatus.withName).toSet))
+
+  /**
+   * Strict, unlike the lenient `LabelSource.fromParam` that Gallery and the Label Map use for a link someone typed: an
+   * API caller who misspells a filter should be told, not handed every label.
+   *
+   * @return `Right(source)`, every label when absent, or `Left(ApiError)` for a value that names no source.
+   */
+  private def parseLabelSource(raw: Option[String]): Either[ApiError, LabelSource] = raw match {
+    case None        => Right(LabelSource.Default)
+    case Some(value) =>
+      LabelSource
+        .withNameOption(value)
+        .toRight(
+          ApiError.invalidParameter(
+            s"Invalid labelSource value: '$value'. Must be one of: ${LabelSource.names.mkString(", ")}.",
+            "labelSource"
+          )
+        )
+  }
 
   /**
    * Parses and validates the severity set parameter (comma-separated over "1", "2", "3", "none").
