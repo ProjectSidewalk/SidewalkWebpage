@@ -1,0 +1,81 @@
+name: Deploy
+
+# Deploys to our own server (makelab1) through the self-hosted runner there.
+#
+#   - test:  after CI passes on develop.
+#   - proto: when staging changes. CI doesn't run on staging.
+#   - prod:  when a vX.Y.Z release tag is pushed. CI doesn't run on tags, and the tagged commit was already tested
+#            on its way through develop and master.
+#
+# The jobs never check out or run code from this repo. Each one only passes a stage and a commit hash to deploy-site.sh
+# in the sidewalk-tools repo, which checks again on the server that the commit belongs to that stage before building.
+# The runner's account is only allowed to run that one script, as apache.
+#
+# Each job names a GitHub environment, and the environment settings only let develop deploy to test, staging to
+# proto, and v* tags to prod.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [develop]
+  push:
+    branches: [staging]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+# The deploy jobs don't use the GitHub token, so it gets no permissions.
+permissions: {}
+
+jobs:
+  test:
+    name: Deploy to test
+    # Only a successful CI run for a push to develop in this repo. A pull request from a fork whose branch happens to
+    # be named develop also matches the branch filter above, so the event and repo are checked too.
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: [self-hosted, makelab1]
+    environment: test
+    # One deploy per stage at a time. A newer deploy waits for the running one instead of cancelling it halfway.
+    concurrency:
+      group: deploy-test
+      cancel-in-progress: false
+    timeout-minutes: 30
+    steps:
+      - name: Deploy
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: sudo -n -u apache /www/sidewalk/tools/bin/deploy-site.sh test "$SHA"
+
+  proto:
+    name: Deploy to proto
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+    runs-on: [self-hosted, makelab1]
+    environment: proto
+    concurrency:
+      group: deploy-proto
+      cancel-in-progress: false
+    timeout-minutes: 30
+    steps:
+      - name: Deploy
+        env:
+          SHA: ${{ github.sha }}
+        run: sudo -n -u apache /www/sidewalk/tools/bin/deploy-site.sh proto "$SHA"
+
+  prod:
+    name: Deploy to prod
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: [self-hosted, makelab1]
+    environment: prod
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    # Prod restarts about 60 cities one at a time, which takes longer than test.
+    timeout-minutes: 45
+    steps:
+      - name: Deploy
+        env:
+          SHA: ${{ github.sha }}
+        run: sudo -n -u apache /www/sidewalk/tools/bin/deploy-site.sh prod "$SHA"

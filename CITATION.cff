@@ -1,0 +1,54 @@
+# How to cite Project Sidewalk (#5059). GitHub reads this file for the repo's "Cite this repository" button.
+# The data is CC0 and has no DOI yet; the license below covers the code.
+cff-version: 1.2.0
+message: If you use or reference Project Sidewalk in your research, please cite the paper below.
+title: Project Sidewalk
+type: software
+abstract: >-
+  A web-based crowdsourcing tool for mapping and assessing sidewalk accessibility from streetscape imagery.
+authors:
+  - name: Makeability Lab
+    website: https://makeabilitylab.cs.washington.edu/
+repository-code: https://github.com/ProjectSidewalk/SidewalkWebpage
+url: https://projectsidewalk.org
+license: MIT
+preferred-citation:
+  type: conference-paper
+  title: "Project Sidewalk: A Web-based Crowdsourcing Tool for Collecting Sidewalk Accessibility Data At Scale"
+  authors:
+    - given-names: Manaswi
+      family-names: Saha
+    - given-names: Michael
+      family-names: Saugstad
+    - given-names: Hanuma Teja
+      family-names: Maddali
+    - given-names: Aileen
+      family-names: Zeng
+    - given-names: Ryan
+      family-names: Holland
+    - given-names: Steven
+      family-names: Bower
+    - given-names: Aditya
+      family-names: Dash
+    - given-names: Sage
+      family-names: Chen
+    - given-names: Anthony
+      family-names: Li
+    - given-names: Kotaro
+      family-names: Hara
+    - given-names: Jon
+      family-names: Froehlich
+  collection-title: Proceedings of the 2019 CHI Conference on Human Factors in Computing Systems
+  collection-type: proceedings
+  conference:
+    name: "CHI '19"
+  publisher:
+    name: Association for Computing Machinery
+    city: New York
+    region: NY
+    country: US
+  year: 2019
+  start: 1
+  end: 14
+  doi: 10.1145/3290605.3300292
+  url: https://doi.org/10.1145/3290605.3300292
