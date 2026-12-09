@@ -460,8 +460,9 @@
       "tooltip-surface-problem": "S'il n'y a pas de trottoir, ou si le problème n'est pas sur la partie du trottoir réservée aux piétons, aucune étiquette Problème de surface n'est nécessaire."
     },
     "ample-space": {
-      "text": "Il y a largement la place d'éviter cet objet",
-      "tooltip": "Sur les trottoirs très larges, les objets faciles à éviter ne doivent <b>pas</b> être étiquetés comme obstacles."
+      "text": "Il y a largement la place de le contourner",
+      "tooltip-obstacle": "Sur les trottoirs très larges, les objets faciles à éviter ne doivent <b>pas</b> être étiquetés comme obstacles.",
+      "tooltip-surface-problem": "Sur les trottoirs très larges, les problèmes faciles à contourner ne doivent <b>pas</b> être étiquetés comme Problème de surface."
     },
     "normal-tiles": {
       "text": "Ce sont des dalles de trottoir normales",
