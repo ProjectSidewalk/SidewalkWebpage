@@ -218,15 +218,28 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
         |) tag_counts ON cluster.cluster_id = tag_counts.cluster_id
         |GROUP BY cluster.cluster_id""".stripMargin
 
-    // The streets the filter selects; a cluster is in scope through its own street or its intersection's streets.
-    val inScopeStreets: SQLActionBuilder = sql"""
-      SELECT street_edge.street_edge_id
-      FROM street_edge
-      INNER JOIN street_edge_region ON street_edge.street_edge_id = street_edge_region.street_edge_id
-      INNER JOIN region ON street_edge_region.region_id = region.region_id
-      WHERE """.concat(locationFilter)
-
+    // One set of in-scope clusters, not `street IN (...) OR intersection IN (...)`: Postgres tests that OR by holding
+    // each list in memory, and a big city's overflows the default 4 MB, so it rereads the list per cluster (#6109).
     sql"""
+      WITH in_scope_streets AS (
+          SELECT street_edge.street_edge_id
+          FROM street_edge
+          INNER JOIN street_edge_region ON street_edge.street_edge_id = street_edge_region.street_edge_id
+          INNER JOIN region ON street_edge_region.region_id = region.region_id
+          WHERE """
+      .concat(locationFilter)
+      .concat(sql"""
+      ),
+      in_scope_clusters AS (
+          SELECT cluster.cluster_id
+          FROM cluster
+          INNER JOIN in_scope_streets ON cluster.street_edge_id = in_scope_streets.street_edge_id
+          UNION
+          SELECT cluster.cluster_id
+          FROM cluster
+          INNER JOIN intersection_street_edge ON cluster.intersection_id = intersection_street_edge.intersection_id
+          INNER JOIN in_scope_streets ON intersection_street_edge.street_edge_id = in_scope_streets.street_edge_id
+      )
       SELECT cluster.street_edge_id,
              cluster.intersection_id,
              cluster.label_type::text,
@@ -234,19 +247,10 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
              label_counts.label_count,
              cluster_tag_counts.tag_counts
       FROM cluster
+      INNER JOIN in_scope_clusters ON cluster.cluster_id = in_scope_clusters.cluster_id
       INNER JOIN (#$labelCounts) label_counts ON cluster.cluster_id = label_counts.cluster_id
       INNER JOIN (#$tagCounts) cluster_tag_counts ON cluster.cluster_id = cluster_tag_counts.cluster_id
-      WHERE cluster.label_type = ANY(${SqlFragments.enumList(labelTypes)}::label_type[])
-          AND (cluster.street_edge_id IN ("""
-      .concat(inScopeStreets)
-      .concat(sql""")
-               OR cluster.intersection_id IN (
-                   SELECT intersection_street_edge.intersection_id
-                   FROM intersection_street_edge
-                   WHERE intersection_street_edge.street_edge_id IN (""")
-      .concat(inScopeStreets)
-      .concat(sql""")
-               ));
+      WHERE cluster.label_type = ANY(${SqlFragments.enumList(labelTypes)}::label_type[]);
     """)
       .as[ClusterScoreRow]
   }
