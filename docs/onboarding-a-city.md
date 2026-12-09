@@ -273,33 +273,25 @@ its default either way.
   skipped them (`python3 tools/city/maps_key_referrers.py <city-id>`), and the PR with the config, message, and docs
   changes. Where the tooling can't be used, the fallback is an email to CS support asking for the test and prod
   servers, with both URLs, any redirect from an older name, `SIDEWALK_CITY_ID`, and `DATABASE_USER`.
-- **Uptime monitoring.** Once the prod server answers, private or not, add the city's UptimeRobot monitor:
-  `python3 tools/city/uptime_monitors.py <city-id>` (prod only; its header has the one-time setup).
+- **Uptime monitoring.** Once the prod server answers: `python3 tools/city/uptime_monitors.py <city-id>`.
 
 ## 5. When the city goes public
 
-A city is public once a release with its `status` set to `"public"` in `conf/cityparams.conf` is live on prod,
-whether that is the launch release or a later one. Then, and not before, register it in Google Search Console:
+A city is public once a release that sets its `status` to `"public"` is live on prod, at launch or later. Only then
+register it in Google Search Console, since a private city serves noindex, and a page Google crawls while it says
+noindex can stay out of its index for months (#5059). The script refuses a city that isn't public yet:
 
 ```
 python3 tools/city/create_search_console_property.py <city-id>
 ```
 
-As its service account, it verifies the site through the city's GA tag, adds the property, and submits the sitemap.
-Waiting matters: a private city serves noindex and no sitemap, and a page Google crawls while it says noindex can
-stay out of its index for months (#5059). So the script checks the live site first and refuses a city that isn't
-public yet. Its header has the one-time setup.
+Then, as the project's Google account (the one that owns the other cities' properties), open the link it prints and:
 
-Then, signed in as the project's Google account (the one that owns the other cities' properties), open the link it
-prints and:
+1. Click "Verify your ownership" (it verifies through Google Analytics); until then the account can't see the property.
+2. Inspect the city's `/api` page and click "Request indexing", which no API can do. Google allows about 11 a day.
 
-1. Click "Verify your ownership"; it verifies through Google Analytics by itself. Until then the account can't see
-   the property at all.
-2. Inspect the city's `/api` page and click "Request indexing". Google allows about 11 of these a day per account,
-   and no API can make the request.
-
-Both this step and the uptime monitor are easy to forget, so every release checks for them
-(`docs/deployment-and-stages.md`, "Verify prod").
+Every release checks for a missed property or monitor (`docs/deployment-and-stages.md`, "Verify prod"), though no
+check can see whether "Request indexing" was clicked.
 
 ## Re-running, and doing it by hand
 

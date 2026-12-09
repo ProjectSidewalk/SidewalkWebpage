@@ -43,6 +43,7 @@ import setup_new_city
 PROD_ACCOUNT = '405043145'
 TEST_ACCOUNT = '405079387'
 SCOPE = 'https://www.googleapis.com/auth/analytics.edit'
+RATE_LIMIT_TRIES = 3
 API = 'https://analyticsadmin.googleapis.com'
 
 REPO_ROOT = setup_new_city.REPO_ROOT
@@ -83,9 +84,8 @@ def property_display_name(lines, city_id):
 
 def access_token(scope=SCOPE):
     """
-    A bearer token for the service account, via the signed-JWT grant (no browser, no cached state).
-
-    ``scope`` is space-separated, so a caller that needs several APIs asks for them in one token.
+    A bearer token for the service account, via the signed-JWT grant (no browser, no cached state). ``scope`` may
+    hold several scopes, space-separated, for a caller that needs more than one API.
     """
     if not KEY_FILE.is_file():
         sys.exit(f'error: no {KEY_FILE.name} in the repo root — save the service-account key there '
@@ -112,27 +112,30 @@ def access_token(scope=SCOPE):
 
 def api_call(method, url, token, payload=None):
     """
-    Sends a JSON request with the bearer token and returns the decoded reply, ``{}`` for an empty one; exits on an
-    HTTP error with Google's message.
+    Sends a JSON request with the bearer token and returns the reply (``{}`` if empty), or exits with Google's error.
 
-    A PUT or POST with no payload still sends an empty body: Search Console's add-site and submit-sitemap calls take
-    none, and Google refuses a body-less one without a Content-Length, which urllib only sends when given data.
-    Search Console also allows only 10 calls a minute, so a "too many requests" answer waits a minute and tries again.
+    A PUT or POST with no payload sends an empty body, since Google wants a Content-Length and urllib only sends one
+    with data. A "too many requests" answer (Search Console allows 10 calls a minute) waits a minute and retries, but
+    only a few times, since a spent daily quota gives the same answer and waiting won't lift it.
     """
     data = json.dumps(payload).encode() if payload is not None else b'' if method in ('PUT', 'POST') else None
     request = urllib.request.Request(url, data=data, method=method,
                                      headers={'Authorization': f'Bearer {token}',
                                               'Content-Type': 'application/json'})
+    attempt = 1
     while True:
         try:
             with urllib.request.urlopen(request) as resp:
                 body = resp.read()
                 return json.loads(body) if body else {}
         except urllib.error.HTTPError as err:
-            if err.code != 429:
+            if err.code != 429 or attempt == RATE_LIMIT_TRIES:
                 sys.exit(f'error: {method} {url} failed with {err.code}:\n{err.read().decode()}')
             print('  Google\'s per-minute limit; waiting a minute.')
             time.sleep(60)
+            attempt += 1
+        except (OSError, ValueError) as err:
+            sys.exit(f'error: {method} {url} failed: {err}')
 
 
 def find_property(token, account, display_name):

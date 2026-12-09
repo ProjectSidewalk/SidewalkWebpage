@@ -448,9 +448,9 @@ Server handoff for {city_id}:{owed}
      clusters early from /clustering; the osm_way tags have their own nightly refresh (#5297).
 {gradient_line}
   8. Round-trip check any time: make import-dump db={schema} restores db/{schema}-dump into the dev DB.
-  9. Once the city is public on prod, and not before: `python3 tools/city/create_search_console_property.py
-     {city_id}`, then the two clicks it prints: verify ownership, and "Request indexing" on {prod_url}/api
-     (docs/onboarding-a-city.md, "When the city goes public").
+  9. Once the city is public on prod, and not before (docs/onboarding-a-city.md, "When the city goes public"):
+       python3 tools/city/create_search_console_property.py {city_id}
+     then make the two clicks it prints: verify ownership, and "Request indexing" on {prod_url}/api.
 '''
 
 

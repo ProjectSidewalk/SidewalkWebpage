@@ -32,12 +32,9 @@ functions — no network, no live Google/Mapillary/OSM or app calls.
   convention and cityparams lookups, the paged property search, idempotent reruns, the placeholder rewrite, and the
   dry run, with `urllib` faked. Stdlib-only.
 - `test_create_search_console_property.py` — the Search Console registration in [`tools/city/`](../../tools/city)
-  (#6115): the live public check and its refusal, GA-tag verification, the property and sitemap calls, the
-  steps it prints, the `--check` of every public city, and the CLI, with the site and Google's APIs faked.
-  Stdlib-only.
-- `test_uptime_monitors.py` — the UptimeRobot tool in [`tools/city/`](../../tools/city) (#6115): the key file, paging,
-  the rate-limit wait, keys kept out of errors, which prod cities need a monitor, the account a new one goes in, and
-  `--check`, with UptimeRobot faked. Stdlib-only.
+  (#6115), stdlib-only: the public check, Google calls, printed steps and `--check`, with the site and Google faked.
+- `test_uptime_monitors.py` — the UptimeRobot tool in [`tools/city/`](../../tools/city) (#6115), stdlib-only: the key
+  file, paging, rate limits, keys kept out of errors, which cities need a monitor and `--check`, with UptimeRobot faked.
 - `test_maps_key_referrers.py` — the Maps key referrer tool in [`tools/city/`](../../tools/city) (#5339): which referrer forms
   cover a site, the append-only update, `--check`'s dedup and exit codes, and gcloud errors, with `subprocess` faked.
   Stdlib-only.

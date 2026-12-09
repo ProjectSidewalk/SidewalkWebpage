@@ -1,9 +1,6 @@
 """
-Unit tests for tools/city/create_search_console_property.py, which registers a public prod city in Search Console.
-
-The cityparams lookups run against a copy of the real file with a test city registered through setup_new_city; the
-live site is faked at `fetch` (or at `urllib` for `fetch` itself) and Google's APIs at the GA script's `api_call`.
-Stdlib-only.
+Unit tests for tools/city/create_search_console_property.py. The live site is faked at `fetch` and Google at the GA
+script's `api_call`; cityparams lookups run against a copy of the real file. Stdlib-only.
 """
 
 import re
@@ -74,6 +71,12 @@ def test_fetch_returns_the_status_for_success_http_errors_and_unreachable_hosts(
 
     monkeypatch.setattr(scp.urllib.request, 'urlopen', unreachable)
     assert scp.fetch(SITE) == (None, {}, 'name not known')
+
+    def slow(url, timeout):
+        raise TimeoutError('timed out')
+
+    monkeypatch.setattr(scp.urllib.request, 'urlopen', slow)
+    assert scp.fetch(SITE) == (None, {}, 'timed out')
 
 
 def test_public_problems_passes_a_public_city(monkeypatch):
@@ -158,30 +161,53 @@ def test_register_verifies_adds_and_prints_the_step_left_by_hand(repo_copy, monk
             f'    2. inspect {SITE}api and click "Request indexing"') in out
 
 
-def test_public_prod_cities_follows_a_status_reference_and_skips_undeployed_cities(repo_copy):
+def test_resolved_value_follows_a_reference_to_the_entry_it_names(repo_copy):
+    lines = scp.CITYPARAMS.read_text().split('\n')
+    zurich_ga = scp.cityparams_value(lines, ['google-analytics-4-id', 'prod'], 'zurich')
+    assert zurich_ga.startswith('G-')
+    assert scp.resolved_value(lines, ['google-analytics-4-id', 'prod'], 'zurich-infra3d') == zurich_ga
+    assert scp.resolved_value(lines, ['status'], 'new-taipei-tw') == 'private'
+    assert scp.resolved_value(lines, ['status'], 'nowhere') == ''
+
+
+def test_public_prod_cities_follows_the_apps_indexing_rule(repo_copy):
     lines = scp.CITYPARAMS.read_text().split('\n')
     public = scp.public_prod_cities(lines)
     assert 'seattle-wa' in public and 'zurich' not in public and 'new-taipei-tw' not in public
     start, close = snc.find_block(lines, 'status')
     for i in range(start, close):
-        lines[i] = re.sub(r'^(\s*(taipei|staging) = )"private"$', r'\1"public"', lines[i])
+        lines[i] = re.sub(r'^(\s*(taipei|staging|zurich|zurich-infra3d) = )"private"$', r'\1"public"', lines[i])
     public = scp.public_prod_cities(lines)
-    assert 'new-taipei-tw' in public and 'staging' not in public
+    # Taiwan's cities follow Taipei; staging has no prod server; Infra3D pages all need a sign-in.
+    assert 'new-taipei-tw' in public and 'zurich' in public
+    assert 'staging' not in public and 'zurich-infra3d' not in public
 
 
-def test_check_all_lists_public_cities_the_service_account_does_not_own(repo_copy, monkeypatch, capsys):
+def test_check_all_lists_cities_with_no_property_or_no_person_verified(repo_copy, monkeypatch, capsys):
     lines = scp.CITYPARAMS.read_text().split('\n')
-    sites = [scp.site_url(lines, city_id) for city_id in scp.public_prod_cities(lines)]
+    city_ids = scp.public_prod_cities(lines)
+    sites = [scp.site_url(lines, city_id) for city_id in city_ids]
     monkeypatch.setattr(ga, 'access_token', lambda scope: 'tok')
-    entries = [{'siteUrl': site, 'permissionLevel': 'siteOwner'} for site in sites[1:]]
-    monkeypatch.setattr(ga, 'api_call', lambda method, url, token: {'siteEntry': entries + [
-        {'siteUrl': sites[0], 'permissionLevel': 'siteUnverifiedUser'}]})
-    assert scp.check_all() == 1
-    assert f'  {scp.public_prod_cities(lines)[0]}: {sites[0]}' in capsys.readouterr().out
-    monkeypatch.setattr(ga, 'api_call', lambda method, url, token: {
-        'siteEntry': entries + [{'siteUrl': sites[0], 'permissionLevel': 'siteOwner'}]})
+    robot = 'bot@project.iam.gserviceaccount.com'
+
+    def google(entries, records):
+        return lambda method, url, token: {'siteEntry': entries} if url.endswith('/sites') else {'items': records}
+
+    owned = [{'siteUrl': site, 'permissionLevel': 'siteOwner'} for site in sites[1:]]
+    verified = [{'site': {'identifier': site}, 'owners': [robot, 'person@x']} for site in sites[2:]]
+    monkeypatch.setattr(ga, 'api_call', google(
+        owned + [{'siteUrl': sites[0], 'permissionLevel': 'siteUnverifiedUser'}],
+        verified + [{'site': {'identifier': sites[1]}, 'owners': [robot]}, {'site': {'identifier': sites[0]}}]))
+    assert scp.check_all() == 2
+    out = capsys.readouterr().out
+    assert f'  {city_ids[0]}: {sites[0]} has no property' in out
+    assert f'  {city_ids[1]}: no person has verified {sites[1]}; "Verify your ownership" at ' \
+           f'{scp.ownership_link(sites[1])}' in out
+    monkeypatch.setattr(ga, 'api_call', google(
+        owned + [{'siteUrl': sites[0], 'permissionLevel': 'siteOwner'}],
+        [{'site': {'identifier': site}, 'owners': ['person@x']} for site in sites]))
     assert scp.check_all() == 0
-    assert 'Every public prod city has a Search Console property' in capsys.readouterr().out
+    assert 'Every public prod city has a Search Console property a person has verified' in capsys.readouterr().out
 
 
 def test_main_routes_city_ids_and_check(repo_copy, monkeypatch, capsys):
@@ -204,3 +230,12 @@ def test_main_routes_city_ids_and_check(repo_copy, monkeypatch, capsys):
         with pytest.raises(SystemExit) as exit_:
             scp.main()
         assert exit_.value.code == code
+
+    def refused(city_ids, dry_run):
+        sys.exit('error: nothing registered.')
+
+    monkeypatch.setattr(scp, 'register', refused)
+    monkeypatch.setattr(sys, 'argv', ['x', 'testville-wa'])
+    with pytest.raises(SystemExit) as exit_:
+        scp.main()
+    assert exit_.value.code == 2 and 'error: nothing registered.' in capsys.readouterr().err

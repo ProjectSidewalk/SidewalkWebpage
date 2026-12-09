@@ -172,6 +172,16 @@ def test_api_call_sends_json_with_the_bearer_token_and_exits_on_http_errors(monk
     assert ga.api_call('GET', 'https://api/x', 'tok') == {'n': 2}
     assert slept == [60]
 
+    # A daily quota answers 429 too, and waiting won't lift it.
+    replies[:] = [urllib.error.HTTPError('https://api/x', 429, 'slow', {}, io.BytesIO(b'daily quota'))
+                  for _ in range(ga.RATE_LIMIT_TRIES)]
+    with pytest.raises(SystemExit, match='failed with 429:\ndaily quota'):
+        ga.api_call('GET', 'https://api/x', 'tok')
+    for failure in (urllib.error.URLError('no route'), _Response(b'<html>')):
+        replies[:] = [failure]
+        with pytest.raises(SystemExit, match='GET https://api/x failed: '):
+            ga.api_call('GET', 'https://api/x', 'tok')
+
     def fail(request):
         raise urllib.error.HTTPError('https://api/x', 400, 'bad', {}, io.BytesIO(b'nope'))
 

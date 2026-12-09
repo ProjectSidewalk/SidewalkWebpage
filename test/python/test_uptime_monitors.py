@@ -1,13 +1,12 @@
 """
-Unit tests for tools/city/uptime_monitors.py, which adds a city's UptimeRobot monitor or checks every prod city has one.
-
-The cityparams/messages lookups run against copies of the real files with a test city registered through
-setup_new_city; UptimeRobot is faked at `call` (or at `urllib` for `call` itself). Stdlib-only.
+Unit tests for tools/city/uptime_monitors.py. UptimeRobot is faked at `call` (or at `urllib` for `call` itself);
+cityparams and messages lookups run against copies of the real files. Stdlib-only.
 """
 
 import io
 import json
 import shutil
+import sys
 import urllib.error
 
 import pytest
@@ -47,11 +46,16 @@ def _lines():
     return um.CITYPARAMS.read_text().split('\n')
 
 
-def test_load_accounts_needs_a_filled_key_file(repo_copy):
+def test_load_accounts_needs_a_filled_key_file_of_the_documented_shape(repo_copy):
     assert [account['label'] for account in um.load_accounts()] == ['full', 'roomy']
-    um.KEY_FILE.write_text(json.dumps({'accounts': [{'label': 'a', 'api_key': 'PASTE-MAIN-API-KEY-HERE'}]}))
-    with pytest.raises(um.UptimeError, match='still has a placeholder key'):
-        um.load_accounts()
+    for bad in ('not json', '{"keys": []}', '{"accounts": [{"api_key": "k"}]}', '{"accounts": 3}'):
+        um.KEY_FILE.write_text(bad)
+        with pytest.raises(um.UptimeError, match='must look like'):
+            um.load_accounts()
+    for unfilled in ([], [{'label': 'a', 'api_key': 'PASTE-MAIN-API-KEY-HERE'}], [{'label': 'a', 'api_key': 7}]):
+        um.KEY_FILE.write_text(json.dumps({'accounts': unfilled}))
+        with pytest.raises(um.UptimeError, match='no accounts, or still has a placeholder key'):
+            um.load_accounts()
     um.KEY_FILE.unlink()
     with pytest.raises(um.UptimeError, match='no uptimerobot-api-keys.json'):
         um.load_accounts()
@@ -69,59 +73,68 @@ def test_call_posts_the_key_form_encoded_and_returns_the_reply(monkeypatch):
     assert seen == {'url': f'{um.API}/getMonitors', 'data': b'api_key=u1-secret&format=json&offset=0'}
 
 
-def test_call_waits_out_the_rate_limit_and_tries_again(monkeypatch):
-    replies = [urllib.error.HTTPError('u', 429, 'slow down', {'Retry-After': '7'}, None),
-               urllib.error.HTTPError('u', 429, 'slow down', {}, None), _Response(b'{"stat": "ok"}')]
-    slept = []
-
-    def urlopen(url, data, timeout):
+def _serve(monkeypatch, replies):
+    """Fakes urlopen with ``replies`` in order: an exception is raised, anything else returned."""
+    def urlopen(url, data=None, timeout=None):
         reply = replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
         return reply
 
     monkeypatch.setattr(um.urllib.request, 'urlopen', urlopen)
+
+
+def _too_many(retry_after=None):
+    return urllib.error.HTTPError('u', 429, 'slow down', {'Retry-After': retry_after} if retry_after else {}, None)
+
+
+def test_call_waits_as_long_as_it_is_told_but_at_least_a_second(monkeypatch):
+    monkeypatch.setattr(um, 'RATE_LIMIT_TRIES', 5)
+    _serve(monkeypatch, [_too_many('7'), _too_many('0'), _too_many(), _too_many('Wed, 09 Dec 2026 23:00:00 GMT'),
+                         _Response(b'{"stat": "ok"}')])
+    slept = []
     monkeypatch.setattr(um.time, 'sleep', slept.append)
     assert um.call('getMonitors', KEY) == {'stat': 'ok'}
-    assert slept == [7, 60]
+    assert slept == [7, 1, 60, 60]
+
+
+def test_call_gives_up_after_a_few_rate_limited_tries(monkeypatch):
+    _serve(monkeypatch, [_too_many('1') for _ in range(um.RATE_LIMIT_TRIES)])
+    monkeypatch.setattr(um.time, 'sleep', lambda seconds: None)
+    with pytest.raises(um.UptimeError, match='getMonitors answered HTTP 429'):
+        um.call('getMonitors', KEY)
 
 
 def test_call_errors_never_show_the_key(monkeypatch):
-    def fail_reply(url, data, timeout):
-        return _Response(json.dumps({'stat': 'fail', 'error': {'type': 'invalid_parameter',
-                                                                'passed_value': KEY}}).encode())
-
-    monkeypatch.setattr(um.urllib.request, 'urlopen', fail_reply)
+    _serve(monkeypatch, [_Response(json.dumps({'stat': 'fail', 'error': {'type': 'invalid_parameter',
+                                                                         'passed_value': KEY}}).encode())])
     with pytest.raises(um.UptimeError) as err:
         um.call('getMonitors', KEY)
     assert 'invalid_parameter' in str(err.value) and KEY not in str(err.value) and '<key>' in str(err.value)
-
-    def server_error(url, data, timeout):
-        raise urllib.error.HTTPError(url, 500, 'oops', {}, io.BytesIO(KEY.encode()))
-
-    monkeypatch.setattr(um.urllib.request, 'urlopen', server_error)
-    with pytest.raises(um.UptimeError, match='getMonitors answered HTTP 500'):
-        um.call('getMonitors', KEY)
-
-    def unreachable(url, data, timeout):
-        raise urllib.error.URLError('no route')
-
-    monkeypatch.setattr(um.urllib.request, 'urlopen', unreachable)
-    with pytest.raises(um.UptimeError, match=r'could not reach UptimeRobot \(no route\)'):
-        um.call('getMonitors', KEY)
+    for failure, message in ((urllib.error.HTTPError('u', 500, 'oops', {}, io.BytesIO(KEY.encode())), 'HTTP 500'),
+                             (urllib.error.URLError('no route'), 'no route'), (TimeoutError('timed out'), 'timed out'),
+                             (_Response(b'<html>'), 'could not get an answer')):
+        _serve(monkeypatch, [failure])
+        with pytest.raises(um.UptimeError, match=message) as err:
+            um.call('getMonitors', KEY)
+        assert KEY not in str(err.value)
 
 
 def _fake_uptime(monkeypatch, accounts):
-    """Serves ``accounts`` (api key -> (monitor limit, monitor urls)) two a page, and records every call."""
+    """
+    Serves ``accounts`` (api key -> (monitor limit, monitors)) two a page and records every call; a monitor is a URL,
+    or a ``(url, status)`` pair for one that isn't running.
+    """
     calls = []
     monkeypatch.setattr(um, 'PAGE_SIZE', 2)
 
     def call(method, api_key, **params):
         calls.append((method, api_key, params))
-        limit, urls = accounts[api_key]
+        limit, entries = accounts[api_key]
         if method == 'getMonitors':
-            page = urls[params['offset']:params['offset'] + params['limit']]
-            return {'monitors': [{'url': url} for url in page], 'pagination': {'total': len(urls)}}
+            page = entries[params['offset']:params['offset'] + params['limit']]
+            return {'monitors': [{'url': e, 'status': 2} if isinstance(e, str) else {'url': e[0], 'status': e[1]}
+                                 for e in page], 'pagination': {'total': len(entries)}}
         if method == 'getAccountDetails':
             return {'account': {'monitor_limit': limit}}
         return {'monitor': {'id': 1}}
@@ -139,6 +152,11 @@ def test_monitors_pages_through_the_account_and_stops_on_an_empty_page(monkeypat
     assert um.monitors('k') == []
 
 
+def test_host_reads_a_full_url_or_a_bare_host_name():
+    assert um.host('https://sidewalk-a.x/signIn') == 'sidewalk-a.x'
+    assert um.host('sidewalk-a.x') == 'sidewalk-a.x'
+
+
 def test_prod_cities_leaves_out_the_cities_with_no_prod_server(repo_copy):
     cities = dict(um.prod_cities(_lines()))
     assert cities['testville-wa'] == 'https://sidewalk-testville.cs.washington.edu'
@@ -146,15 +164,29 @@ def test_prod_cities_leaves_out_the_cities_with_no_prod_server(repo_copy):
     assert 'crowdstudy' not in cities and 'staging' not in cities
 
 
-def test_unmonitored_matches_on_the_host_whatever_the_path():
-    cities = [('a', 'https://sidewalk-a.x'), ('b', 'https://sidewalk-b.x'), ('c', 'https://sidewalk-c.x')]
-    monitor_lists = [[{'url': 'https://sidewalk-a.x/signIn'}], [{'url': 'http://sidewalk-c.x'}]]
-    assert um.unmonitored(cities, monitor_lists) == [('b', 'https://sidewalk-b.x')]
+def test_server_answers_only_as_the_city_itself_even_when_its_database_is_down(monkeypatch):
+    def health(city_id):
+        return json.dumps({'city_id': city_id}).encode()
+
+    cases = [(_Response(health('a')), True), (_Response(health('b')), False),
+             (urllib.error.HTTPError('u', 503, 'down', {}, io.BytesIO(health('a'))), True),
+             (urllib.error.HTTPError('u', 502, 'proxy', {}, io.BytesIO(b'<html>')), False),
+             (urllib.error.URLError('name not known'), False), (_Response(b'[1]'), False)]
+    for reply, answers in cases:
+        _serve(monkeypatch, [reply])
+        assert um.server_answers('a', 'https://sidewalk-a.x') is answers
+
+
+def test_monitored_hosts_tells_running_monitors_from_paused_ones():
+    lists = [[{'url': 'https://a/signIn', 'status': 2}, {'url': 'https://b/signIn', 'status': um.PAUSED}],
+             [{'url': 'c', 'status': 9}, {'url': 'https://c/', 'status': um.PAUSED}]]
+    assert um.monitored_hosts(lists) == ({'a', 'c'}, {'b'})
 
 
 def test_add_for_city_uses_the_first_account_with_room(repo_copy, monkeypatch, capsys):
     calls = _fake_uptime(monkeypatch, {'k-full': (2, ['https://x/signIn', 'https://y/signIn']),
                                        'k-roomy': (50, ['https://z/signIn'])})
+    monkeypatch.setattr(um, 'server_answers', lambda city_id, url: True)
     um.add_for_city('testville-wa', dry_run=True)
     assert '[dry-run] would add "Testville, WA" -> https://sidewalk-testville.cs.washington.edu/signIn to the ' \
            'roomy account' in capsys.readouterr().out
@@ -166,27 +198,42 @@ def test_add_for_city_uses_the_first_account_with_room(repo_copy, monkeypatch, c
     assert 'Added "Testville, WA"' in capsys.readouterr().out
 
 
-def test_add_for_city_skips_a_monitored_city_and_stops_when_every_account_is_full(repo_copy, monkeypatch, capsys):
-    _fake_uptime(monkeypatch, {'k-full': (1, ['https://x/signIn']),
-                               'k-roomy': (1, ['https://sidewalk-testville.cs.washington.edu/signIn'])})
+def test_add_for_city_refuses_what_the_check_would_not_count(repo_copy, monkeypatch, capsys):
+    testville = 'https://sidewalk-testville.cs.washington.edu/signIn'
+    monkeypatch.setattr(um, 'server_answers', lambda city_id, url: True)
+    for city_id, message in (('nowhere', 'nowhere has no prod server'), ('crowdstudy', 'crowdstudy has no prod server'),
+                             ('la-piedad-old', 'left unwatched on purpose')):
+        with pytest.raises(um.UptimeError, match=message):
+            um.add_for_city(city_id)
+    _fake_uptime(monkeypatch, {'k-full': (1, ['https://x/signIn']), 'k-roomy': (1, [testville])})
     um.add_for_city('testville-wa')
     assert 'testville-wa already has a monitor' in capsys.readouterr().out
+    _fake_uptime(monkeypatch, {'k-full': (1, ['https://x/signIn']), 'k-roomy': (2, [(testville, um.PAUSED)])})
+    with pytest.raises(um.UptimeError, match='has a paused monitor; resume it'):
+        um.add_for_city('testville-wa')
     _fake_uptime(monkeypatch, {'k-full': (1, ['https://x/signIn']), 'k-roomy': (1, ['https://y/signIn'])})
     with pytest.raises(um.UptimeError, match='every account is at its monitor limit'):
         um.add_for_city('testville-wa')
+    monkeypatch.setattr(um, 'server_answers', lambda city_id, url: False)
+    with pytest.raises(um.UptimeError, match='does not answer as testville-wa yet'):
+        um.add_for_city('testville-wa')
 
 
-def test_check_all_lists_the_unmonitored_prod_cities(repo_copy, monkeypatch, capsys):
-    every_city = [f'{url}/signIn' for _, url in um.prod_cities(_lines())]
-    _fake_uptime(monkeypatch, {'k-full': (50, every_city[:3]), 'k-roomy': (50, every_city[4:])})
-    assert um.check_all() == 1
-    city_id, url = um.prod_cities(_lines())[3]
-    assert f'  {city_id}: {url}' in capsys.readouterr().out
-    skipped = [f'{url}/signIn' for city_id, url in um.prod_cities(_lines()) if city_id in um.NOT_MONITORED]
-    assert skipped
-    _fake_uptime(monkeypatch, {'k-full': (50, [url for url in every_city if url not in skipped]), 'k-roomy': (50, [])})
+def test_check_all_counts_missing_and_paused_monitors_but_not_servers_that_are_not_up(repo_copy, monkeypatch, capsys):
+    cities = [(city_id, url) for city_id, url in um.prod_cities(_lines()) if city_id not in um.NOT_MONITORED]
+    (no_monitor, _), (paused_id, paused_url), (not_up, _) = cities[:3]
+    monitored = [f'{url}/signIn' for _, url in cities[3:]] + [(f'{paused_url}/signIn', um.PAUSED)]
+    _fake_uptime(monkeypatch, {'k-full': (50, monitored), 'k-roomy': (50, [])})
+    monkeypatch.setattr(um, 'server_answers', lambda city_id, url: city_id != not_up)
+    assert um.check_all() == 2
+    out = capsys.readouterr().out
+    assert f'  {no_monitor}: ' in out and 'has no monitor' in out
+    assert f'  {paused_id}: {paused_url} has only a paused monitor' in out
+    assert f'  {not_up}: ' in out and 'does not answer yet' in out
+    assert 'la-piedad-old' not in out
+    _fake_uptime(monkeypatch, {'k-full': (50, [f'{url}/signIn' for _, url in cities]), 'k-roomy': (50, [])})
     assert um.check_all() == 0
-    assert 'Every prod city has a monitor' in capsys.readouterr().out
+    assert 'Every prod city that is up has a monitor' in capsys.readouterr().out
 
 
 def test_main_routes_and_exits_by_the_documented_codes(repo_copy, monkeypatch, capsys):
@@ -197,14 +244,11 @@ def test_main_routes_and_exits_by_the_documented_codes(repo_copy, monkeypatch, c
         um.main(['--check', '--dry-run'])
     assert exit_.value.code == 2 and 'drop --dry-run' in capsys.readouterr().err
 
-    monkeypatch.setattr(um, 'check_all', lambda: 3)
-    with pytest.raises(SystemExit) as exit_:
-        um.main(['--check'])
-    assert exit_.value.code == 1
-    monkeypatch.setattr(um, 'check_all', lambda: 0)
-    with pytest.raises(SystemExit) as exit_:
-        um.main(['--check'])
-    assert exit_.value.code == 0
+    for missing, code in ((3, 1), (0, 0)):
+        monkeypatch.setattr(um, 'check_all', lambda: missing)
+        with pytest.raises(SystemExit) as exit_:
+            um.main(['--check'])
+        assert exit_.value.code == code
 
     added = []
     monkeypatch.setattr(um, 'add_for_city', lambda city_id, dry_run: added.append((city_id, dry_run)))
@@ -214,7 +258,11 @@ def test_main_routes_and_exits_by_the_documented_codes(repo_copy, monkeypatch, c
     def broken(city_id, dry_run):
         raise um.UptimeError('getMonitors answered HTTP 500')
 
-    monkeypatch.setattr(um, 'add_for_city', broken)
-    with pytest.raises(SystemExit) as exit_:
-        um.main(['testville-wa'])
-    assert exit_.value.code == 2 and 'error: getMonitors answered HTTP 500.' in capsys.readouterr().err
+    def unnamed(city_id, dry_run):
+        sys.exit('error: "state.name.dc" not found in conf/messages/messages.en')
+
+    for failure, message in ((broken, 'error: getMonitors answered HTTP 500.'), (unnamed, 'state.name.dc')):
+        monkeypatch.setattr(um, 'add_for_city', failure)
+        with pytest.raises(SystemExit) as exit_:
+            um.main(['testville-wa'])
+        assert exit_.value.code == 2 and message in capsys.readouterr().err
