@@ -40,8 +40,14 @@ export class Task {
   #plannedPosition = null;
   #plannedAhead = false;
 
-  /** @type {GeoJSON.Feature<GeoJSON.Point>} */
+  /** @type {GeoJSON.Feature<GeoJSON.Point>} Where the walk has got furthest. */
   #furthestPoint;
+  // Meters along the street the walk has got. A distance, since a loop's start and end are one point (#6112).
+  #furthestM = 0;
+  /** @type {?number} Where the labeler last stood along the street (m); see #readAlong. */
+  #standingM = null;
+  /** @type {?number} Meters round a street that closes on itself; null on any other. See #distanceRoundM. */
+  #roundM = null;
 
   /** @type {Array<[number, number]>} Merged [start_m, end_m] pairs seen, in the server's frame (#5733). */
   #coveredRanges = [];
@@ -143,13 +149,14 @@ export class Task {
     }
     // Clipped to turf's length: the server's can run a few decimeters longer, which the minimap slicing can't take.
     const lengthM = this.lineDistance({ units: 'meters' });
+    this.#roundM = this.#distanceRoundM(lengthM);
     const { covered_ranges: served, current_lat: lat, current_lng: lng } = this.#geojson.properties;
-    // Set after the direction, never before it: reversing re-seeds the furthest point from the new first coordinate,
-    // so a walked stretch applied first would be thrown away and measured from the wrong end.
-    this.#furthestPoint = turf.point(this.#geojson.geometry.coordinates[0]);
+    // Set after the direction, never before it: reversing restarts the walk from the new first coordinate, so a
+    // walked stretch applied first would be thrown away and measured from the wrong end.
+    this.#setFurthestM(0);
     if (Array.isArray(served)) {
       this.#coveredRanges = Task.mergeRanges(served, lengthM);
-      if (this.#status.resumed) this.#furthestPoint = this.#furthestPointSeen(lengthM) ?? this.#furthestPoint;
+      if (this.#status.resumed) this.#setFurthestM(this.#furthestSeenM(lengthM));
     } else if (this.#status.resumed) {
       // An open row from before coverage was tracked (#5669): the walk from the start to where they stopped is
       // credited, or the rest alone would fail the rule and file the street as imagery-less. Only on such a row is
@@ -158,6 +165,7 @@ export class Task {
       /** @type {[number, number]} */
       const walked = this.#properties.startPointReversed ? [lengthM - walkedM, lengthM] : [0, walkedM];
       this.#coveredRanges = Task.mergeRanges([walked], lengthM);
+      this.#furthestM = walkedM;
       this.#furthestPoint = turf.point([lng, lat]);
     }
   }
@@ -168,22 +176,31 @@ export class Task {
    * (nearer than that when the window ran off the street's end, which the next pano makes up).
    *
    * @param {number} lengthM - The street's length in meters.
-   * @returns {?GeoJSON.Feature<GeoJSON.Point>} On the street's line; null when the row has seen none of the street.
+   * @returns {number} Meters from the street's start; 0 when the row has seen none of the street.
    */
-  #furthestPointSeen(lengthM) {
-    if (this.#coveredRanges.length === 0) return null;
+  #furthestSeenM(lengthM) {
     // The ranges sit in the server's frame; a reversed street is walked from its other end.
-    const farEndM = this.#properties.startPointReversed
-      ? lengthM - this.#coveredRanges[0][0]
-      : this.#coveredRanges.at(-1)[1];
-    const furthestM = Math.max(farEndM - this.#streetCoverage.pano_window_m, 0);
-    return turf.along(this.#geojson, furthestM, { units: 'meters' });
+    const seen = this.#properties.startPointReversed
+      ? this.#coveredRanges.map(([startM, endM]) => [lengthM - endM, lengthM - startM]).reverse()
+      : this.#coveredRanges;
+    const windowM = this.#streetCoverage.pano_window_m;
+    // Where a street closes on itself its last stretch lies beside its first, so a pano near the start can have seen
+    // it (#6112). Only what runs on from the start says how far the walk got; too little costs a few panos twice.
+    const [farthest] = this.#roundM !== null ? seen.filter(([startM]) => startM <= windowM) : seen.slice(-1);
+    return farthest ? Math.max(farthest[1] - windowM, 0) : 0;
+  }
+
+  /** @param {number} furthestM - How far along the street (m) the walk has got; the point is put on its line. */
+  #setFurthestM(furthestM) {
+    this.#furthestM = furthestM;
+    this.#furthestPoint = turf.along(this.#geojson, furthestM, { units: 'meters' });
   }
 
   reverseStreetDirection() {
     this.reverseCoordinates();
     this.#properties.startPointReversed = !this.#properties.startPointReversed;
-    this.#furthestPoint = turf.point(this.#geojson.geometry.coordinates[0]);
+    this.#setFurthestM(0);
+    this.#standingM = null;
   }
 
   /**
@@ -208,32 +225,31 @@ export class Task {
    */
   #currentStreetLines() {
     return [
-      { kind: 'audited', coordinates: this.#getPointsOnAuditedSegments() },
-      { kind: 'remaining', coordinates: this.#getPointsOnUnauditedSegments() },
+      { kind: 'audited', coordinates: this.#walkedCoordinates() },
+      { kind: 'remaining', coordinates: this.unwalkedRemainder().geometry.coordinates },
     ];
   }
 
-  #coordinatesToSegments(coordinates) {
-    const returnSegments = [];
-    for (let i = 1, len = coordinates.length; i < len; i++) {
-      returnSegments.push(turf.lineString([
-        [coordinates[i - 1][0], coordinates[i - 1][1]],
-        [coordinates[i][0], coordinates[i][1]],
-      ]));
+  #walkedCoordinates() {
+    return this.#stretch(0, this.#furthestM).geometry.coordinates;
+  }
+
+  /**
+   * The street's line between two distances along it, never between two points: a loop's start and end are one (#6112).
+   * @param {number} fromM - Meters from the street's start.
+   * @param {number} toM - Meters from the street's start.
+   * @returns {GeoJSON.Feature<GeoJSON.LineString>} With nothing between the two, one point twice.
+   */
+  #stretch(fromM, toM) {
+    const meters = { units: /** @type {const} */ ('meters') };
+    const lengthM = this.lineDistance(meters);
+    const from = Math.min(Math.max(fromM, 0), lengthM);
+    const to = Math.min(Math.max(toM, 0), lengthM);
+    if (to - from <= 0) {
+      const at = turf.along(this.#geojson, from, meters).geometry.coordinates;
+      return turf.lineString([at, at]);
     }
-    return returnSegments;
-  }
-
-  #getPointsOnAuditedSegments() {
-    const startCoord = this.getStartCoordinate();
-    const endCoord = this.getFurthestPointReached().geometry.coordinates;
-    return this.getSubsetOfCoordinates(startCoord, { lat: endCoord[1], lng: endCoord[0] });
-  }
-
-  #getPointsOnUnauditedSegments() {
-    const startCoord = this.getFurthestPointReached().geometry.coordinates;
-    const endCoord = this.getEndCoordinate();
-    return this.getSubsetOfCoordinates({ lat: startCoord[1], lng: startCoord[0] }, endCoord);
+    return turf.cleanCoords(turf.lineSliceAlong(this.#geojson, from, to, meters));
   }
 
   getSubsetOfCoordinates(fromLatLng, toLatLng) {
@@ -243,28 +259,29 @@ export class Task {
     return turf.cleanCoords(slicedLine).geometry.coordinates;
   }
 
-  #getSegmentsToAPoint(latLng) {
-    const startCoord = this.getStartCoordinate();
-    const coordinates = this.getSubsetOfCoordinates(startCoord, latLng);
-    return this.#coordinatesToSegments(coordinates);
+  /**
+   * Closing on itself: the street's end is within a pano search of its start, as on a loop or a street that curls
+   * back (#6112), so a pano by the gap is beside both ends. The length cap leaves out a short straight street.
+   * @param {number} lengthM - The street's length in meters.
+   * @returns {?number} Meters round the street and back across the gap to its start; null when it doesn't close.
+   */
+  #distanceRoundM(lengthM) {
+    const coords = this.#geojson.geometry.coordinates;
+    const gapM = turf.distance(coords[0], coords[coords.length - 1], { units: 'meters' });
+    const closes = gapM < Math.min(Task.ON_STREET_MAX_DISTANCE_M, lengthM * Task.END_PROXIMITY_MAX_FRACTION);
+    return closes ? lengthM + gapM : null;
   }
 
   /**
-   * @param {{lat: number, lng: number}} currentLatLng - Where the labeler stands.
-   * @returns {boolean} Whether that is further along the street than the furthest point so far.
+   * On a street that closes on itself, reads a distance the short way round from where the labeler last stood (else
+   * the furthest point reached): below 0 is behind the start, over the length past the end.
+   * @param {number} alongM - Meters from the street's start to the nearest point on its line.
+   * @returns {number} The same distance on any other street.
    */
-  #hasAdvanced(currentLatLng) {
-    const latFurthest = this.#furthestPoint.geometry.coordinates[1];
-    const lngFurthest = this.#furthestPoint.geometry.coordinates[0];
-    const distanceAtTheFurthestPoint = this.getDistanceFromStart({ lat: latFurthest, lng: lngFurthest });
-    const distanceAtCurrentPoint = this.getDistanceFromStart(currentLatLng);
-
-    const streetEdge = this.#geojson;
-    const currentPosition = turf.point([currentLatLng.lng, currentLatLng.lat]);
-    const snappedPosition = turf.nearestPointOnLine(streetEdge, currentPosition);
-
-    return (distanceAtTheFurthestPoint < distanceAtCurrentPoint)
-      && turf.distance(currentPosition, snappedPosition, { units: 'meters' }) < Task.ON_STREET_MAX_DISTANCE_M;
+  #readAlong(alongM) {
+    if (this.#roundM === null) return alongM;
+    const fromM = this.#standingM ?? this.#furthestM;
+    return alongM + Math.round((fromM - alongM) / this.#roundM) * this.#roundM;
   }
 
   /**
@@ -430,9 +447,7 @@ export class Task {
    * @returns {number}
    */
   getAuditedDistance(units = { units: 'kilometers' }) {
-    const latFurthest = this.#furthestPoint.geometry.coordinates[1];
-    const lngFurthest = this.#furthestPoint.geometry.coordinates[0];
-    return this.getDistanceFromStart({ lat: latFurthest, lng: lngFurthest }, units);
+    return turf.convertLength(this.#furthestM, 'meters', units.units);
   }
 
   /**
@@ -449,6 +464,7 @@ export class Task {
       this.#lastOnStreetM = null;
       return false;
     }
+    this.#standingM = this.#readAlong(snapped.properties.location);
     const lengthM = this.lineDistance({ units: 'meters' });
     // Measured from the server's first coordinate, so a revisit from the other end lands in the same frame.
     const alongM = this.#properties.startPointReversed
@@ -471,6 +487,7 @@ export class Task {
    */
   resetVisitChain() {
     this.#lastOnStreetM = null;
+    this.#standingM = null;
   }
 
   /**
@@ -541,21 +558,18 @@ export class Task {
   }
 
   /**
-   * Get the cumulative distance.
+   * How far along the street a position falls, from its start. Where a street closes on itself, a position by the
+   * gap counts as the start or the end, whichever the labeler is nearer (#readAlong).
    *
-   * @param {{lat: number, lng: number}} latLng - The point to measure the distance from the start
+   * @param {{lat: number, lng: number}} latLng - The position to measure to.
    * @param {{units: import('@turf/turf').Units}} [units] - The distance unit, default 'kilometers'
-   * @returns {number} Distance in meters
+   * @returns {number} From 0 to the street's length, in the unit asked for.
    */
-  getDistanceFromStart(latLng, units) {
-    if (!units) units = { units: 'kilometers' };
-    let distance = 0;
-    const walkedSegments = this.#getSegmentsToAPoint(latLng);
-
-    for (let i = 0, len = walkedSegments.length; i < len; i++) {
-      distance += turf.length(walkedSegments[i], units);
-    }
-    return distance;
+  getDistanceFromStart(latLng, units = { units: 'kilometers' }) {
+    const meters = { units: /** @type {const} */ ('meters') };
+    const snapped = turf.nearestPointOnLine(this.#geojson, turf.point([latLng.lng, latLng.lat]), meters);
+    const alongM = Math.min(Math.max(this.#readAlong(snapped.properties.location), 0), this.lineDistance(meters));
+    return turf.convertLength(alongM, 'meters', units.units);
   }
 
   /**
@@ -570,8 +584,10 @@ export class Task {
    * residential streets into stubs shorter than that — so on the capped test alone a short street can be
    * unfinishable from every pano that exists, and the labeler cycles the panos around its endpoint forever (#5350).
    * The uncapped bound is what keeps a pano well down the next street from counting as the end of this one, and the
-   * on-street bound is the same one #hasAdvanced applies, so a pano that could never have advanced along the street
-   * cannot finish it either.
+   * on-street bound is the same one updateTheFurthestPointReached applies, so a pano that could never have advanced
+   * along the street cannot finish it either.
+   *
+   * On a street that closes on itself the first way counts only once the walk has come round to its end (#6112).
    *
    * @param {{lat: number, lng: number}} latLng - The user's current location
    * @param {number} [threshold=10] - Distance threshold in meters
@@ -585,7 +601,7 @@ export class Task {
       : threshold;
     const point = turf.point([latLng.lng, latLng.lat]);
     const distToEnd = turf.distance(point, coords[coords.length - 1], { units: 'meters' });
-    if (distToEnd < effectiveThreshold) return true;
+    if (distToEnd < effectiveThreshold && this.#roundM === null) return true;
     if (distToEnd >= threshold) return false;
     return turf.pointToLineDistance(point, this.#geojson, { units: 'meters' }) < Task.ON_STREET_MAX_DISTANCE_M
       && this.getDistanceFromStart(latLng, { units: 'meters' }) >= streetLengthM - effectiveThreshold;
@@ -759,8 +775,11 @@ export class Task {
       // which of the streets they left behind still have something on them (#5370). Once it becomes the current
       // street the branch above draws the same split with the route styling.
       return [
-        { kind: 'completed', coordinates: this.#getPointsOnAuditedSegments() },
-        { kind: this.#plannedAhead ? 'remaining' : 'other', coordinates: this.#getPointsOnUnauditedSegments() },
+        { kind: 'completed', coordinates: this.#walkedCoordinates() },
+        {
+          kind: this.#plannedAhead ? 'remaining' : 'other',
+          coordinates: this.unwalkedRemainder().geometry.coordinates,
+        },
       ];
     }
     // On a route every street ahead is part of the planned path, so it is painted as route-to-walk (dashed, with
@@ -776,9 +795,7 @@ export class Task {
    * @returns {GeoJSON.Feature<GeoJSON.LineString>}
    */
   unwalkedRemainder() {
-    const from = turf.point(this.getFurthestPointReached().geometry.coordinates);
-    const end = turf.point([this.getEndCoordinate().lng, this.getEndCoordinate().lat]);
-    return turf.cleanCoords(turf.lineSlice(from, end, this.#geojson));
+    return this.#stretch(this.#furthestM, this.lineDistance({ units: 'meters' }));
   }
 
   /**
@@ -906,9 +923,17 @@ export class Task {
     return this.#furthestPoint;
   }
 
+  /**
+   * Moves the furthest point reached up to a position that is on the street and further along it.
+   * @param {{lat: number, lng: number}} currentLatLng - Where the labeler stands.
+   */
   updateTheFurthestPointReached(currentLatLng) {
-    if (this.isNearRoute(currentLatLng) && this.#hasAdvanced(currentLatLng)) {
-      this.#furthestPoint = turf.point([currentLatLng.lng, currentLatLng.lat]);
-    }
+    const meters = { units: /** @type {const} */ ('meters') };
+    const point = turf.point([currentLatLng.lng, currentLatLng.lat]);
+    if (turf.pointToLineDistance(point, this.#geojson, meters) >= Task.ON_STREET_MAX_DISTANCE_M) return;
+    const alongM = this.getDistanceFromStart(currentLatLng, meters);
+    if (alongM <= this.#furthestM) return;
+    this.#furthestM = alongM;
+    this.#furthestPoint = point;
   }
 }

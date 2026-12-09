@@ -593,10 +593,7 @@ export class ForwardCrumbs {
       this.#providerFailed = false;
     }
 
-    const furthestKm = turf.nearestPointOnLine(street, task.getFurthestPointReached()).properties.location;
-    const here = this.#panoManager.getPosition();
-    const hereKm = turf.nearestPointOnLine(street, turf.point([here.lng, here.lat])).properties.location;
-    const originKm = Math.min(furthestKm, hereKm);
+    const originKm = Math.min(task.getAuditedDistance(), task.getDistanceFromStart(this.#panoManager.getPosition()));
     const offsets = ForwardCrumbs.sampleOffsetsKm(
       turf.length(street), StreetSweep.DIST_INCREMENT, ForwardCrumbs.MAX_SAMPLES,
       ForwardCrumbs.maxSampleStepKm(PanoViewer.SEARCH_RADIUS_M),
@@ -625,8 +622,10 @@ export class ForwardCrumbs {
 
     const hits = await Promise.all(pending);
     // Each stop sits where the walk would stand on it (#6055), so a pano the walk can reach is drawn on the street.
+    // The task says how far along that is: where a street's ends meet, only it knows which end a pano is at (#6112).
     const measured = ForwardCrumbs.dedupByPanoId(hits.filter(Boolean))
-      .map((hit) => ForwardCrumbs.measureAgainstStreet(street, task.walkPosition(hit)));
+      .map((hit) => ForwardCrumbs.measureAgainstStreet(street, task.walkPosition(hit)))
+      .map((stop) => ({ ...stop, alongKm: task.getDistanceFromStart(stop) }));
     return ForwardCrumbs.aheadOnStreet(measured, {
       fromKm: originKm, minAheadM: ForwardCrumbs.MIN_AHEAD_M, maxOffsetM: ForwardCrumbs.MAX_OFFSET_M,
     });

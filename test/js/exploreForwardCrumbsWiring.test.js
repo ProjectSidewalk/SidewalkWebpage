@@ -49,7 +49,8 @@ function makeTask(streetEdgeId, { lengthM = 200, furthestM = 0, complete = false
     isComplete: () => complete,
     getGeoJSON: () => feature,
     walkPosition: (position) => position,
-    getFurthestPointReached: () => turf.point([START_LNG + furthestM / M_PER_DEG_LNG, LAT]),
+    getAuditedDistance: () => furthestM / 1000,
+    getDistanceFromStart: ({ lng }) => Math.min(Math.max(metersAt(lng), 0), lengthM) / 1000,
   };
 }
 
@@ -109,7 +110,7 @@ describe('ForwardCrumbs wiring', () => {
     // Stands in for the sweep's search: the first pano past the furthest point reached.
     streetSweep = {
       findLanding: vi.fn(async (walked) => {
-        const furthestM = metersAt(walked.getFurthestPointReached().geometry.coordinates[0]);
+        const furthestM = walked.getAuditedDistance() * 1000;
         const next = [...panosAlongStreet].find(([meters]) => meters > furthestM + 5);
         return next ? { panoId: next[1], lat: LAT, lng: lngAt(next[0]) } : null;
       }),
