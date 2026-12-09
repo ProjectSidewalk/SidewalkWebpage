@@ -126,6 +126,10 @@ Every record the API serves says whether a person or the AI is behind it (#5056)
 A label is the AI's when it has a `label_ai_info` row, which `submitAiLabelData` writes with the label, so it matches
 the AI role that Gallery and the Label Map filter on (`LabelSource`, #6105). A person's type change doesn't alter it.
 
+The totals split the same way (#6092): `/v3/api/aggregateStats` has `ai_labels` and `ai_validations` beside its
+totals, and `/v3/api/overallStats` has `labels.count_from_ai` and `validations.ai`. One query feeds those and the
+site's own pages, so they count by the AI role.
+
 `ai_assessment.validation_result` is the model's own answer, not its vote: below `ai-validation-min-accuracy` the
 vote is saved as Unsure.
 
