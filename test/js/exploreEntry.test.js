@@ -35,9 +35,6 @@ const MARKUP = `
   <div class="audit-selectable"><span id="sidebar-text">Street name</span></div>
   <label id="severity-word">Severe</label>
   <input id="search-box">
-  <div id="area-completion-overlay-wrapper">
-    <button id="continue-current"></button><button id="redirect-new"></button>
-  </div>
   <div id="already-completed-region-overlay" style="display: none"><button id="accept-redirect"></button></div>
   <dialog id="all-regions-finished">
     <a id="all-regions-finished-validate"></a><a id="all-regions-finished-cities"></a>
@@ -128,16 +125,12 @@ describe('starting a visit', () => {
   });
 });
 
-describe('the region overlays', () => {
-  test('"continue" hides the region-complete overlay; the redirects leave for a new region or Explore', async () => {
+describe('the already-completed region overlay', () => {
+  test('its OK button leaves for Explore, which picks a region that needs work', async () => {
     await boot();
-    el('continue-current').click();
-    expect(el('area-completion-overlay-wrapper').style.display).toBe('none');
-
     const navigations = navigationAttempts();
-    el('redirect-new').click();
     el('accept-redirect').click();
-    expect(navigations).toHaveBeenCalledTimes(2);
+    expect(navigations).toHaveBeenCalledTimes(1);
   });
 });
 
