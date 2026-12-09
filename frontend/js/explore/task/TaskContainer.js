@@ -145,7 +145,7 @@ export class TaskContainer {
     this.updateCurrentTask();
 
     // After task.complete(), so getIncompleteTasksAcrossAllUsersUsingPriority() leaves the just-finished task out.
-    this.#updateRegionCompleteAcrossAllUsersStatus();
+    this.#updateRegionCompleteAcrossAllUsersStatus(task);
 
     return task;
   }
@@ -595,19 +595,16 @@ export class TaskContainer {
   }
 
   /**
-   * Checks if the region is complete across all users; if so, displays the relevant overlay.
+   * Checks whether finishing this street completed the region across all users; if so, tells the region model, which
+   * holds the celebration for the mission-complete screen.
+   * @param {Task} task - The street that was just finished.
    */
-  #updateRegionCompleteAcrossAllUsersStatus() {
+  #updateRegionCompleteAcrossAllUsersStatus(task) {
     const regionModel = this.#regionModel;
-    // Only run this code if the region was set as incomplete and user is not on a designated route.
-    if (!regionModel.isRoute && !regionModel.getRegionCompleteAcrossAllUsers()) {
-      // Indicates region is complete.
-      if (this.getIncompleteTasksAcrossAllUsersUsingPriority().length === 0) {
-        regionModel.setRegionCompleteAcrossAllUsers();
-        document.getElementById('area-completion-overlay-wrapper').style.display = 'block';
-        const currentRegionId = regionModel.currentRegion().getRegionId();
-        this.#tracker.push('NeighborhoodComplete_AcrossAllUsers', { RegionId: currentRegionId });
-      }
+    // A route has no region to complete, and a region already complete has been announced.
+    if (regionModel.isRoute || regionModel.getRegionCompleteAcrossAllUsers()) return;
+    if (this.getIncompleteTasksAcrossAllUsersUsingPriority().length === 0) {
+      regionModel.completeRegionAcrossAllUsers(task.getStreetEdgeId());
     }
   }
 

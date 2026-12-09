@@ -122,6 +122,7 @@ describe('ModalMissionCompleteMap', () => {
     document.documentElement.style.setProperty('--mc-line-community', '#cccccc');
     document.documentElement.style.setProperty('--mc-line-previous', '#888888');
     document.documentElement.style.setProperty('--mc-line-this-mission', '#ff0000');
+    document.documentElement.style.setProperty('--mc-line-finishing', '#ffaa00');
     FakeMap.instances = [];
     FakeMap.loadedAtOnce = true;
     FakeMarker.instances = [];
@@ -210,6 +211,39 @@ describe('ModalMissionCompleteMap', () => {
       }, fc());
 
       expect(map.fitBounds.mock.calls[0][0]).toEqual([-122.33, 47.6, -122.30, 47.62]);
+    });
+
+    it('frames the whole neighborhood and calls out the street that finished it (#6039)', async () => {
+      const { component, map } = await build();
+      const finishingStreet = line([-122.31, 47.62], [-122.30, 47.62]);
+
+      await component.update({
+        thisMission: fc(MISSION_LINE), previous: fc(), community: fc(finishingStreet),
+      }, fc({
+        type: 'Feature', geometry: { type: 'Point', coordinates: [-122.33, 47.6] },
+        properties: { label_id: 1, label_type: 'CurbRamp', correct: null, has_validations: false },
+      }), { finishingStreet });
+
+      expect(map.fitBounds.mock.calls[0][0]).toEqual([-122.33, 47.6, -122.30, 47.62]);
+      const highlight = map.getLayer('mc-street-finishing');
+      expect(highlight.paint['line-color']).toBe('#ffaa00');
+      expect(map.getSource('mc-street-finishing').data).toBe(finishingStreet);
+      // Over the street tiers, under the label dots.
+      const ids = map.layers.map((layer) => layer.id);
+      expect(ids.indexOf('mc-street-finishing')).toBeGreaterThan(ids.indexOf('mc-street-this-mission'));
+      expect(ids.indexOf('mc-street-finishing')).toBeLessThan(ids.indexOf('labels-CurbRamp'));
+
+      const callout = FakeMarker.instances.at(-1);
+      expect(callout.options.element.textContent).toBe('audit:mission-complete.finishing-street-callout');
+      expect(callout.lngLat[0]).toBeCloseTo(-122.305, 5);
+      expect(callout.lngLat[1]).toBeCloseTo(47.62, 4);
+
+      // The next, ordinary mission drops the highlight and its callout.
+      await component.update({ ...EMPTY_TIERS, thisMission: fc(MISSION_LINE) }, fc());
+      expect(map.getLayer('mc-street-finishing')).toBeUndefined();
+      expect(map.getSource('mc-street-finishing')).toBeUndefined();
+      expect(callout.remove).toHaveBeenCalled();
+      expect(map.fitBounds.mock.calls.at(-1)[0]).toEqual([-122.33, 47.6, -122.32, 47.6]);
     });
 
     it('leaves the city view alone with nothing to frame', async () => {

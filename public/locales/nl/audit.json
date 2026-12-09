@@ -116,12 +116,18 @@
     "legend-this-mission": "Deze missie",
     "legend-previous-missions": "Vorige missies",
     "legend-community": "Voortgang van de gemeenschap",
+    "title-neighborhood-explored": "Alle straten in {{regionName}} zijn nu verkend!",
+    "subtitle-neighborhood-explored": "Missie voltooid! Je hebt de laatste straat verkend die nog niemand had gedaan.",
+    "legend-finishing-street": "De laatste straat, door jou",
+    "finishing-street-callout": "De laatste straat",
+    "seal-label": "100% verkend",
     "stat-distance-all": "{{distance}} verkend",
     "stat-distance-you": "Jij verkende {{distance}}",
     "stat-labels-all": "{{count}} labels gemaakt",
     "stat-labels-you": "Jij voegde {{count}} labels toe",
     "button-next-mission": "Volgende verkenningsmissie",
     "button-keep-exploring-here": "Blijf hier verkennen",
+    "button-new-neighborhood": "Verken een nieuwe buurt",
     "button-try-validation": "Validatie proberen"
   },
   "top-ui": {

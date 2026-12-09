@@ -23,6 +23,8 @@ mockModule('i18next', () => ({
   },
 }));
 const toastShow = vi.fn();
+const confettiBurst = vi.fn();
+mockModule('frontend/js/common/Confetti.js', () => ({ Confetti: { burst: confettiBurst } }));
 mockModule('frontend/js/common/Toast.js', () => ({ Toast: { show: toastShow } }));
 
 const el = (id) => document.getElementById(id);
@@ -68,6 +70,8 @@ describe('ModalMissionComplete', () => {
   let labels;
   let region;
   let mission;
+  let celebration;
+  let regionTasks;
 
   const MISSION_ID = 10;
 
@@ -93,6 +97,8 @@ describe('ModalMissionComplete', () => {
         <div id="modal-mission-complete-background"></div>
         <div id="modal-mission-complete-foreground">
           <img id="modal-mission-complete-badge" alt="">
+          <div id="modal-mission-complete-seal" hidden><span id="modal-mission-complete-seal-text"></span></div>
+          <li id="modal-mission-complete-legend-finishing" hidden></li>
           <h1 id="modal-mission-complete-title"></h1>
           <p id="modal-mission-complete-subtitle"></p>
           <ul id="modal-mission-complete-label-legend"></ul>
@@ -119,8 +125,17 @@ describe('ModalMissionComplete', () => {
     community = [];
     liveMissionCount = null;
     labels = [];
+    celebration = null;
+    regionTasks = [];
+    confettiBurst.mockClear();
     regionModel = {
       isRoute: false, isRouteComplete: null, isRegionComplete: false, isRouteOrRegionComplete: () => false,
+      // Handed over once, as the real model does.
+      claimNeighborhoodCelebration: () => {
+        const claimed = celebration;
+        celebration = null;
+        return claimed;
+      },
     };
     missionContainer = {
       ...emitter(), getMissionsCompletedThisSession: () => 2, getCurrentMission: () => currentMission,
@@ -130,6 +145,7 @@ describe('ModalMissionComplete', () => {
       getAllUsersCompletedTaskDistance: () => 12.345,
       getCompletedTaskDistance: () => 3.4,
       getWalkedTasks: () => walked,
+      getTasks: () => regionTasks,
       getUnwalkedTasks: () => unwalked,
       getCompletedTasksAllUsersUsingPriority: () => community,
     });
@@ -365,6 +381,88 @@ describe('ModalMissionComplete', () => {
           properties: { label_id: 1, label_type: 'CurbRamp', correct: null, has_validations: false },
         }],
       });
+    });
+  });
+
+  describe('the mission that finished the neighborhood for everyone (#6039)', () => {
+    beforeEach(() => {
+      routeFetch({ '/label/countInRegion': { label_count: 900 } });
+      regionTasks = [street(1), street(147, { complete: true })];
+      celebration = { streetEdgeId: 147 };
+    });
+
+    it('says so in place of the mission title, with a seal where the badge was', () => {
+      modal.update(mission, region);
+
+      expect(el('modal-mission-complete-title').textContent)
+        .toBe('mission-complete.title-neighborhood-explored Ballard');
+      expect(el('modal-mission-complete-subtitle').textContent).toBe('mission-complete.subtitle-neighborhood-explored');
+      expect(el('modal-mission-complete-badge').hidden).toBe(true);
+      const seal = el('modal-mission-complete-seal');
+      expect(seal.hidden).toBe(false);
+      expect(seal.getAttribute('role')).toBe('img');
+      expect(seal.getAttribute('aria-label')).toBe('mission-complete.seal-label');
+      expect(el('modal-mission-complete-seal-text').textContent).toBe('100%');
+      expect(el('modal-mission-complete-legend-finishing').hidden).toBe(false);
+      expect(el('modal-mission-complete-foreground').classList.contains('mission-complete--finishing-street'))
+        .toBe(true);
+    });
+
+    it('hands the map the finishing street to call out', () => {
+      modal.update(mission, region);
+      expect(map.update.mock.calls.at(-1)[2]).toEqual({ finishingStreet: regionTasks[1].getGeoJSON() });
+    });
+
+    it('still celebrates without a callout when the finishing street is not among the loaded streets', () => {
+      regionTasks = [];
+      modal.update(mission, region);
+      expect(el('modal-mission-complete-seal').hidden).toBe(false);
+      expect(el('modal-mission-complete-legend-finishing').hidden).toBe(true);
+      expect(map.update.mock.calls.at(-1)[2]).toEqual({});
+    });
+
+    it('sends the labeler on to a new neighborhood rather than another mission here', () => {
+      // jsdom can't report where a navigation went, so the e2e spec checks the URL; this checks that one is made.
+      const navigations = navigationAttempts();
+      modal.update(mission, region);
+      modal.show();
+      const primary = el('modal-mission-complete-close-button-primary');
+      expect(primary.textContent).toBe('mission-complete.button-new-neighborhood');
+      expect(primary.disabled).toBe(false);
+      primary.click();
+      expect(navigations).toHaveBeenCalledTimes(1);
+      expect(lock.release).not.toHaveBeenCalled();
+    });
+
+    it('keeps the stronger title when the labeler walked every street themselves', () => {
+      regionModel.isRegionComplete = true;
+      modal.update(mission, region);
+      expect(el('modal-mission-complete-title').textContent).toBe('mission-complete.title-region-complete Ballard');
+      expect(el('modal-mission-complete-subtitle').textContent).toBe('mission-complete.subtitle-neighborhood-explored');
+    });
+
+    it('throws confetti over the card when it opens', () => {
+      modal.update(mission, region);
+      modal.show();
+      expect(confettiBurst).toHaveBeenCalledWith({ zIndex: 1001 });
+    });
+
+    it('is a one-time thing: the next mission gets the ordinary screen', () => {
+      modal.update(mission, region);
+      modal.show();
+      confettiBurst.mockClear();
+
+      modal.update(mission, region);
+      modal.show();
+
+      expect(el('modal-mission-complete-title').textContent).toBe('mission-complete.title-generic');
+      expect(el('modal-mission-complete-badge').hidden).toBe(false);
+      expect(el('modal-mission-complete-seal').hidden).toBe(true);
+      expect(el('modal-mission-complete-legend-finishing').hidden).toBe(true);
+      expect(el('modal-mission-complete-foreground').classList.contains('mission-complete--finishing-street'))
+        .toBe(false);
+      expect(map.update.mock.calls.at(-1)[2]).toEqual({});
+      expect(confettiBurst).not.toHaveBeenCalled();
     });
   });
 

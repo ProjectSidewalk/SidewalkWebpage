@@ -110,16 +110,6 @@
   </dialog>
 
   <div class="tool-ui ps-invisible">
-    <div id="area-completion-overlay-wrapper">
-      <div class="overlay-text">
-        <div id="area-completion-overlay">
-          <p id="area-completion-title" class="overlay-header">Neighborhood Complete!</p>
-          <p id="area-completion-body">Hurray! You just helped complete this neighborhood! You can:</p>
-          <span class="overlay-option" id="continue-current">Continue in this neighborhood</span>
-          <span class="overlay-option" id="redirect-new">Go to a new neighborhood</span>
-        </div>
-      </div>
-    </div>
     <div id="already-completed-region-overlay">
       <div class="overlay-text">
         <div id="already-completed-region-text">
@@ -672,6 +662,11 @@
         <div id="modal-mission-complete-foreground" class="modal-foreground" role="dialog" aria-modal="true" aria-labelledby="modal-mission-complete-title">
           <header class="mission-complete__header">
             <img id="modal-mission-complete-badge" class="mission-complete__badge" alt="">
+            @* Takes the badge's place when this mission finished the neighborhood's last unexplored street (#6039). *@
+            <div id="modal-mission-complete-seal" class="mission-complete__seal" hidden>
+              <svg class="mission-complete__seal-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>
+              <span id="modal-mission-complete-seal-text"></span>
+            </div>
             <div class="mission-complete__heading">
               <h1 id="modal-mission-complete-title"></h1>
               <p id="modal-mission-complete-subtitle" class="mission-complete__subtitle"></p>
@@ -698,6 +693,10 @@
                 <li class="mission-complete__legend-item" id="modal-mission-complete-legend-community">
                   <span class="mission-complete__legend-line mission-complete__legend-line--community"></span>
                   <span data-i18n="audit:mission-complete.legend-community"></span>
+                </li>
+                <li class="mission-complete__legend-item" id="modal-mission-complete-legend-finishing" hidden>
+                  <span class="mission-complete__legend-line mission-complete__legend-line--finishing"></span>
+                  <span data-i18n="audit:mission-complete.legend-finishing-street"></span>
                 </li>
               </ul>
             </div>
