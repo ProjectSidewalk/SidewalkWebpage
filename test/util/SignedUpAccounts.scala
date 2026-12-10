@@ -61,10 +61,18 @@ trait SignedUpAccounts extends BeforeAndAfterAll { this: SidewalkSpec & GuiceOne
     (userId, email, cookies(signUp).toSeq)
   }
 
-  /** Everything a sign-up and signed-in visits write for a user, children first; city tables are the app's schema. */
+  /**
+   * Everything a sign-up and signed-in visits write for a user, children first; city tables are the app's schema.
+   *
+   * The app logs some activity without waiting, so a row can arrive after a suite's last request. Locking the user
+   * row first makes it land before the deletes or fail after them, never in between.
+   *
+   * @return One transaction, so a failed cleanup leaves the account whole rather than half-deleted.
+   */
   private def deleteAccount(userId: String): DBIO[Unit] =
     DBIO
       .seq(
+        sql"SELECT user_id FROM sidewalk_login.sidewalk_user WHERE user_id = $userId FOR UPDATE".as[String],
         sqlu"DELETE FROM webpage_activity WHERE user_id = $userId",
         sqlu"DELETE FROM user_current_region WHERE user_id = $userId",
         sqlu"DELETE FROM user_stat WHERE user_id = $userId",
