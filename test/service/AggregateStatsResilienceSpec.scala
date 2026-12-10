@@ -89,11 +89,6 @@ class AggregateStatsResilienceSpec extends SidewalkSpec with GuiceOneAppPerSuite
   private lazy val baseline = await(serviceWith().computeAggregateStats())
 
   "computeAggregateStats" should {
-    "count exactly the cities it summed, this city included" in {
-      baseline.overall.numCities mustBe baseline.byCity.size
-      baseline.byCity.keySet must contain(realConfig.getCityId)
-    }
-
     "fail, rather than report no cities, when the schema list can't be read" in {
       val service = serviceWith(schemas = Some(Future.failed(transient)))
       intercept[SQLTransientConnectionException](await(service.computeAggregateStats()))
@@ -109,9 +104,8 @@ class AggregateStatsResilienceSpec extends SidewalkSpec with GuiceOneAppPerSuite
     }
 
     "skip the failing city where totals don't need every city, as on a test server" in {
-      val bundle = await(serviceWith(Some("aggregate"), needEveryCity = false).computeAggregateStats())
-      bundle.byCity.keySet mustBe baseline.byCity.keySet - realConfig.getCityId
-      bundle.overall.numCities mustBe baseline.overall.numCities - 1
+      val totals = await(serviceWith(Some("aggregate"), needEveryCity = false).computeAggregateStats())
+      totals.numCities mustBe baseline.numCities - 1
     }
   }
 

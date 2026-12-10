@@ -1,12 +1,12 @@
 package models.utils
 
-import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
 
 /**
  * Short counts for tight captions: "123K" for 123,421 (#6092). Written the way a browser's compact number format
- * writes them, since `statCaption.js` fills in the same captions on pages whose numbers arrive by JS.
+ * writes them, since `statCaption.js` fills in the same captions on pages whose numbers arrive by JS. From about
+ * ten million up the two can differ by a thousands separator ("1000萬" here, "1,000萬" there).
  */
 object CompactCount {
 
@@ -15,20 +15,17 @@ object CompactCount {
    * @return The count shortened, with one decimal only after a single leading digit: "9.4K", "13K", "123K".
    */
   def format(count: Int, locale: Locale): String = {
-    def write(value: Long, decimals: Int): String = {
-      val format = NumberFormat.getCompactNumberInstance(locale, NumberFormat.Style.SHORT)
-      format.setRoundingMode(RoundingMode.HALF_UP)
-      format.setMaximumFractionDigits(decimals)
-      format.format(value)
-    }
-    def digits(text: String): String = text.filter(_.isDigit)
+    val format = NumberFormat.getCompactNumberInstance(locale, NumberFormat.Style.SHORT)
+    format.setMaximumFractionDigits(1)
+    def powerOfTen(exponent: Int): Long = math.pow(10, exponent).toLong
 
-    // Java picks the unit before it rounds, so 999,500 would read "1000K". Hand it the round number instead.
-    val nextPowerOfTen = math.pow(10, count.toString.length).toLong
-    val roundsUpToIt   = digits(write(count, decimals = 0)) == "1000" && count >= nextPowerOfTen * 0.9995
-    val value          = if (roundsUpToIt) nextPowerOfTen else count.toLong
-
-    val withDecimal = write(value, decimals = 1)
-    if (digits(withDecimal).length <= 2) withDecimal else write(value, decimals = 0)
+    // Rounded here, in whole numbers. Java would round 1,150 as 1.15, which a computer stores as a hair less, and
+    // write "1.1K" where a browser writes "1.2K".
+    val digits = count.toString.length
+    // How many digits this language puts before its unit for a number this long: 1 in "1K", 3 in "100K".
+    val leadingDigits = format.format(powerOfTen(digits - 1)).count(_.isDigit)
+    val unit          = powerOfTen(digits - leadingDigits)
+    val step          = if (leadingDigits == 1 && unit >= 10) unit / 10 else unit
+    format.format((count + step / 2) / step * step)
   }
 }

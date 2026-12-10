@@ -136,12 +136,6 @@ object CommonPageData {
 }
 
 /**
- * One cross-schema fan-out's output: the summed cross-city totals plus each city's own part of them, keyed by city
- * id. A city's `totalUsers` is 0, since contributors are only counted across cities.
- */
-private[service] case class AggregateStatsBundle(overall: AggregateStats, byCity: Map[String, AggregateStats])
-
-/**
  * One week's contribution volume for a city, for the Across Cities activity trends (#4329).
  *
  * @param weekStart    Monday (Pacific) of the week.
@@ -689,7 +683,7 @@ object ConfigService {
   }
 
   /** Cache key of the cross-city totals. It names the value's shape, which the cache itself can't check. */
-  val AggregateStatsCacheKey: String = "getAggregateStats:v3-bundle"
+  val AggregateStatsCacheKey: String = "getAggregateStats:v3-totals"
 
   /**
    * Cached cross-city totals older than this are refreshed in the background when served (#4600).
@@ -2084,10 +2078,10 @@ class ConfigServiceImpl @Inject() (
   }
 
   def getAggregateStats(): Future[Option[AggregateStats]] =
-    aggregateStatsBundle(ConfigService.CrossCityColdWait).map(_.map(_.overall))
+    cachedAggregateStats(ConfigService.CrossCityColdWait)
 
   def getAggregateStatsIfReady(): Future[Option[AggregateStats]] =
-    aggregateStatsBundle(ConfigService.AggregateStatsColdWait).map(_.map(_.overall)).recover { case NonFatal(e) =>
+    cachedAggregateStats(ConfigService.AggregateStatsColdWait).recover { case NonFatal(e) =>
       logger.debug(s"No cross-city totals for the Leaderboard; leaving its band out: ${e.getMessage}")
       None
     }
@@ -2103,9 +2097,9 @@ class ConfigServiceImpl @Inject() (
    * Only a request that finds nothing cached waits; any other is served the cached totals at once (#4600).
    *
    * @param coldWait How long a request that finds nothing cached waits for the compute.
-   * @return         The cross-city totals plus each city's own slice of them, or None if `coldWait` ran out first.
+   * @return         The cross-city totals, or None if `coldWait` ran out first.
    */
-  private def aggregateStatsBundle(coldWait: FiniteDuration): Future[Option[AggregateStatsBundle]] =
+  private def cachedAggregateStats(coldWait: FiniteDuration): Future[Option[AggregateStats]] =
     swrCache.staleWhileRevalidateWithin(
       ConfigService.AggregateStatsCacheKey, aggregateStatsFreshFor, ConfigService.AggregateStatsMaxAge, coldWait,
       ConfigService.CrossCityFailureBackoff
@@ -2114,9 +2108,9 @@ class ConfigServiceImpl @Inject() (
   /**
    * Computes the cross-city totals, all or nothing ([[queryEveryCity]]). `numCities` counts the cities summed.
    *
-   * @return A Future containing freshly computed aggregate statistics across all cities, plus the per-city slices
+   * @return The freshly computed totals.
    */
-  private[service] def computeAggregateStats(): Future[AggregateStatsBundle] = {
+  private[service] def computeAggregateStats(): Future[AggregateStats] = {
     // Both of a city's queries form one unit, so a city is either fully in the totals or fully out.
     queryEveryCity("aggregate stats") { (_, schema) =>
       db.run(configTable.getCityAggregateDataBySchema(schema))
@@ -2128,16 +2122,13 @@ class ConfigServiceImpl @Inject() (
       // contributor-id sets rather than a sum of per-city counts, so a user active in multiple cities counts once.
       val totalUsers: Int = perCity.iterator.flatMap { case (_, (_, ids)) => ids }.toSet.size
 
-      val byCity: Map[String, AggregateStats] = perCity.map { case (cityId, (stats, _)) => cityId -> stats }.toMap
-
-      val overall = aggregateCityData(
+      aggregateCityData(
         perCity.map { case (_, (stats, _)) => stats },
         numCities = cityIds.size,
         numCountries = calculateNumCountries(cityIds),
         numLanguages = calculateNumLanguages(),
         totalUsers = totalUsers
       )
-      AggregateStatsBundle(overall, byCity)
     }
   }
 

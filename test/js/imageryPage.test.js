@@ -204,8 +204,6 @@ beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(NOW); });
 describe('ImageryPage KPIs', () => {
   test('counts re-audits with the site-wide flag, so the number matches Overview and Coverage', async () => {
     await renderPage();
-    // Street 2 is the only one carrying `outdated`; the tier count would agree here, and the case below is the one
-    // where they diverge.
     expect(text('kpi-needs-reaudit')).toBe('1');
     expect(text('kpi-needs-reaudit-note')).toBe('1.6 km with newer imagery');
   });
@@ -382,23 +380,6 @@ describe('ImageryPage legend', () => {
     const many = Array.from({ length: 200000 }, (_, i) => street({ street_edge_id: i + 1, priority: 1 - i / 1e6 }));
     await renderPage({ streets: many, features: geojson([1, 2]) });
     expect(text('imagery-priority-note')).toContain('ranges from 0.800 to 1.000');
-  });
-
-  test('explains the two re-audit counts only when they actually differ', async () => {
-    await renderPage();
-    expect(text('imagery-priority-note')).not.toContain('carry the flag');
-
-    // A street whose only audits are low-quality carries the flag but sits in the unaudited tier: the tier counts
-    // only audits with weight in the priority formula, the flag counts every completed audit.
-    await renderPage({
-      streets: [
-        street({ street_edge_id: 1 }),
-        street({ street_edge_id: 2, bad_count: 2, outdated: true, last_audit_date: '2020-01-01' }),
-      ],
-      features: geojson([1, 2]),
-    });
-    const note = text('imagery-priority-note');
-    expect(note).toContain('0 streets are in the re-audit tier but 1 carry the flag');
   });
 });
 

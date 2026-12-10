@@ -1014,6 +1014,9 @@ export class AcrossCitiesPage {
       }
       // Never-active cities sort last under "most recent first" rather than reading as maximally fresh.
       if (key === 'days_since_activity') return c.days_since_activity ?? Number.MAX_SAFE_INTEGER;
+      // These two columns show people's counts, so they sort by them.
+      if (key === 'total_labels') return peopleCount(c.total_labels, c.ai_labels);
+      if (key === 'total_validations') return peopleCount(c.total_validations, c.ai_validations);
       if (key.includes('.')) {
         const [outer, inner] = key.split('.');
         return c[outer][inner] ?? 0;

@@ -422,7 +422,11 @@ class AdminController @Inject() (
           case Some(user) =>
             userService
               .updateTaskFlagsBeforeDate(userId, submission.date, submission.flag, submission.state)
-              .map { (tasksUpdated: Int) => Ok(Json.obj("tasks_updated" -> tasksUpdated)) }
+              .map { (tasksUpdated: Int) =>
+                // A flag decides whether an audit is a good one, which is what makes its street mapped.
+                if (tasksUpdated > 0) recalculateStreetPriorityInBackground()
+                Ok(Json.obj("tasks_updated" -> tasksUpdated))
+              }
           case _ => Future.failed(IdentityNotFoundException("Username not found."))
         }
       }

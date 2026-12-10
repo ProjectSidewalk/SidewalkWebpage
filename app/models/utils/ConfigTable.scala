@@ -332,11 +332,9 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
   } yield AggregateStats(
     kmExplored = kmExplored, kmExploredNoOverlap = kmExploredNoOverlap, kmMapped = headline.kmMapped,
     totalLabels = headline.totalLabels, aiLabels = headline.aiLabels, tutorialLabels = tutorialLabels,
-    totalValidations = headline.totalValidations, aiValidations = headline.aiValidations, totalUsers = 0, // Deduped across schemas in ConfigService (getContributorUserIdsBySchema); not a per-city sum
-    numCities = 0,    // Individual cities don't have deployment counts
-    numCountries = 0, // These are calculated at the service level
-    numLanguages = 0, // when aggregating across all cities
-    byLabelType = labelTypeStats
+    totalValidations = headline.totalValidations, aiValidations = headline.aiValidations, byLabelType = labelTypeStats,
+    // ConfigService fills these in across cities: people are counted once, not summed per city.
+    totalUsers = 0, numCities = 0, numCountries = 0, numLanguages = 0
   )
 
   /**

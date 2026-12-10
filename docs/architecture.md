@@ -109,8 +109,9 @@ The backend follows a consistent layering: **routes → Controller → Service �
   - *Distance* is over open streets minus the tutorial's, always. A street is **mapped** once it has a good audit (a
     high-quality user's, not flagged low-quality, incomplete or stale), which is what `street_edge_priority.priority`
     under 1 records; it is **current** while one of those audits is on today's imagery, so mapped − current is the
-    re-audit backlog. Mapped is the distance every page shows, and what "% mapped" and neighborhood completion are
-    built on. "Explored" distances (`km_explored`, per-user distance, labeling speed) count effort: any counted
+    re-audit backlog (`FilteredTables.streetsNeedingReaudit`), on the admin pages and in the regions, streets and
+    overallStats APIs alike. Mapped is the distance every page shows, and what "% mapped" and neighborhood completion
+    are built on. "Explored" distances (`km_explored`, per-user distance, labeling speed) count effort: any counted
     user's completed audit, once per audit.
   - *Labels* are `labels`: not deleted, not tutorial, not by an excluded user (a user's own pages keep excluded
     users' work).
@@ -129,8 +130,8 @@ The backend follows a consistent layering: **routes → Controller → Service �
   smaller number (#5977). `ConfigService.queryEveryCity` queries two cities at a time; on prod, one city failing fails
   the whole compute (elsewhere, where schemas lag on evolutions, it is skipped with a warning). `SwrCache` then keeps
   serving the last complete value and starts no new compute for five minutes. With nothing cached (a failure, or a
-  first compute still running) the API answers `503` with `Retry-After` and the Leaderboard drops its all-cities band. The
-  totals refresh hourly, plus a random extra per app so the city apps don't all refresh at once (#5238). A new
+  first compute still running) the API answers `503` with `Retry-After` and the Leaderboard drops its all-cities band.
+  The totals refresh hourly, plus a random extra per app so the city apps don't all refresh at once (#5238). A new
   cross-city total goes through `queryEveryCity`; a read that can do without a city (the Admin cross-city pages,
   `/v3/api/cities`) uses `queryEachCity` and recovers per city. The Spotlight's `/cities` scope does the same over its
   own city list, at `CrossCityParallelism` (#6021).

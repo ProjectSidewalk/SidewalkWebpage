@@ -297,8 +297,7 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
       ),
       -- Get audit counts.
       audit_counts AS (
-        SELECT s.street_edge_id, COUNT(audit_task.audit_task_id) as audit_count,
-               COUNT(audit_task.audit_task_id) FILTER (WHERE NOT audit_task.outdated_imagery) as up_to_date_audit_count
+        SELECT s.street_edge_id, COUNT(audit_task.audit_task_id) as audit_count
         FROM filtered_streets s
         LEFT JOIN #${FilteredTables.completedAudits()} ON s.street_edge_id = audit_task.street_edge_id
         GROUP BY s.street_edge_id
@@ -324,9 +323,12 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
              s.status, COALESCE(l.user_ids, ARRAY[]::text[]) as user_ids,
              COALESCE(l.label_count, 0) as label_count,
              COALESCE(a.audit_count, 0) as audit_count,
-             -- Audited before, but every audit predates newer imagery (needs re-audit, #4384); mirrors the
-             -- three-state semantics of /contribution/streets/all, over this API's audit population.
-             COALESCE(a.audit_count, 0) > 0 AND COALESCE(a.up_to_date_audit_count, 0) = 0 as outdated,
+             -- Needs a re-audit (#4384), by the same rule as the regions API's outdated_distance_m. Limited to the
+             -- streets asked for, so a small area doesn't pay for checking the whole city.
+             s.street_edge_id IN (
+                 SELECT street_edge.street_edge_id FROM #${FilteredTables.streetsNeedingReaudit()}
+                 WHERE street_edge.street_edge_id IN (SELECT street_edge_id FROM filtered_streets)
+             ) as outdated,
              l.first_label_date,
              l.last_label_date,
              -- The slope statistics (#5431), never the profile arrays; all null for a street not yet sampled.

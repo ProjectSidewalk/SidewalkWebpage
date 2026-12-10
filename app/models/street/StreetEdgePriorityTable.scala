@@ -34,8 +34,7 @@ case class StreetPriorityRecalc(streetsChanged: Int, streetsWithoutRow: Int)
  * @param freshGoodCount      Good-user audits on current imagery.
  * @param outdatedGoodCount   Good-user audits flagged `outdated_imagery`; contributes a flat capped 0.5.
  * @param badCount            Audits by low-quality or flagged users; contributes 0.25 each.
- * @param outdated            Audited, with no up-to-date audit left -- the same definition `/v3/api/streets` reports,
- *                            so the page's re-audit counts match the Coverage KPI rather than the priority counts.
+ * @param outdated            Needs a re-audit, by the site's one rule (`FilteredTables.streetsNeedingReaudit`).
  * @param lastAuditDate       UTC date of the most recent completed audit, if any.
  * @param medianNewestCapture The street's polled median newest capture, NULL when never polled conclusively.
  * @param imageryUpdatedAt    When any feeder last wrote this street's `street_imagery` row.
@@ -191,11 +190,7 @@ class StreetEdgePriorityTable @Inject() (
           FROM completions
           GROUP BY street_edge_id
       ), audit_activity AS (
-          -- All counted audits, not just high-quality ones, to match the audited/outdated status shown elsewhere.
-          SELECT street_edge_id,
-                 COUNT(*) AS audit_count,
-                 COUNT(*) FILTER (WHERE NOT outdated_imagery) AS up_to_date_audit_count,
-                 MAX((task_end AT TIME ZONE 'UTC')::date) AS last_audit_date
+          SELECT street_edge_id, MAX((task_end AT TIME ZONE 'UTC')::date) AS last_audit_date
           FROM #${FilteredTables.completedAudits()}
           GROUP BY street_edge_id
       )
@@ -206,8 +201,9 @@ class StreetEdgePriorityTable @Inject() (
              COALESCE(priority_inputs.fresh_good_count, 0),
              COALESCE(priority_inputs.outdated_good_count, 0),
              COALESCE(priority_inputs.bad_count, 0),
-             COALESCE(audit_activity.audit_count, 0) > 0
-                 AND COALESCE(audit_activity.up_to_date_audit_count, 0) = 0 AS outdated,
+             street_edge.street_edge_id IN (
+                 SELECT street_edge.street_edge_id FROM #${FilteredTables.streetsNeedingReaudit()}
+             ) AS outdated,
              audit_activity.last_audit_date,
              street_imagery.median_newest_capture,
              street_imagery.updated_at,

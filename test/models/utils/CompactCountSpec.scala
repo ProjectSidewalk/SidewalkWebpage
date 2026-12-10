@@ -23,6 +23,13 @@ class CompactCountSpec extends AnyFunSuite with Matchers {
     written("en", 999499, 999500) shouldBe Seq("999K", "1M")
   }
 
+  test("a count exactly halfway rounds up") {
+    written("en", 1150, 1450, 9949, 9950, 12500, 1150000) shouldBe Seq("1.2K", "1.5K", "9.9K", "10K", "13K", "1.2M")
+    written("zh-TW", 11500) shouldBe Seq("1.2萬")
+    written("de", 1150000) shouldBe Seq("1,2 Mio.")
+    written("es", 1150) shouldBe Seq("1,2 mil")
+  }
+
   test("each language uses its own units and separators") {
     written("de", 2907, 123421, 1234567) shouldBe Seq("2.907", "123.421", "1,2 Mio.")
     written("es", 123421) shouldBe Seq("123 mil")

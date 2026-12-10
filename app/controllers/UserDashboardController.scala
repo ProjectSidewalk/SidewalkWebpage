@@ -145,12 +145,14 @@ class UserDashboardController @Inject() (
     val myTeamF: Future[Option[TeamBoard]]                   =
       signedInUser.map(u => userService.getTeamBoard(u.userId)).getOrElse(Future.successful(None))
     // Started early so its cold-cache wait of up to 5 s overlaps the other queries.
-    val aggregateF = configService.getAggregateStatsIfReady()
+    val aggregateF        = configService.getAggregateStatsIfReady()
+    val cityStatsF        = configService.getCityHeadlineStats
+    val cityContributorsF = userService.countContributors
     for {
       commonData       <- configService.getCommonPageData(request2Messages.lang)
       aggregate        <- aggregateF
-      cityStats        <- configService.getCityHeadlineStats
-      cityContributors <- userService.countContributors
+      cityStats        <- cityStatsF
+      cityContributors <- cityContributorsF
       overall          <- userService.getLeaderboardStats(10)
       weekly           <- userService.getLeaderboardStats(10, "weekly")
       teams            <- userService.getLeaderboardStats(10, "overall", byTeam = true)

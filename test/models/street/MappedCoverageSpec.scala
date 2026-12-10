@@ -1,5 +1,6 @@
 package models.street
 
+import models.api.StreetFiltersForApi
 import models.utils.MyPostgresProfile.api.*
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
@@ -18,6 +19,7 @@ class MappedCoverageSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
     GuiceApplicationBuilder().disable[modules.ActorModule].build()
 
   private val streetEdgePriorityTable = app.injector.instanceOf[StreetEdgePriorityTable]
+  private val streetEdgeTable         = app.injector.instanceOf[StreetEdgeTable]
 
   private case class Totals(mappedStreets: Int, currentStreets: Int, mappedMeters: Double, currentMeters: Double)
 
@@ -67,6 +69,27 @@ class MappedCoverageSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
       after.currentStreets mustBe before.currentStreets
       (after.mappedMeters - before.mappedMeters) mustBe OneDegreeEquatorMeters +- 1.0
       after.currentMeters mustBe before.currentMeters +- SumNoiseMeters
+    }
+
+    "flag that street for re-audit on the admin Imagery page and in the streets API alike" in {
+      val (imageryFlag, apiFlag) = runRolledBack(for {
+        regionId     <- insertRegion()
+        streetEdgeId <- insertStreet(Some(regionId), withPriority = true, priority = 0.5)
+        // The streets API only lists a street it can tie to an OSM way.
+        _ <- sqlu"""INSERT INTO osm_way_street_edge (osm_way_street_edge_id, osm_way_id, street_edge_id)
+                    VALUES ((SELECT COALESCE(MAX(osm_way_street_edge_id), 0) + 1 FROM osm_way_street_edge), 1,
+                            $streetEdgeId)"""
+        good       <- insertUser()
+        lowQuality <- insertUser()
+        _          <- sqlu"UPDATE user_stat SET high_quality = FALSE WHERE user_id = $lowQuality"
+        _          <- audit(streetEdgeId, good, outdated = true)
+        _          <- audit(streetEdgeId, lowQuality)
+        imagery    <- streetEdgePriorityTable.getPriorityWithInputs
+        api        <- streetEdgeTable.getStreetsForApi(StreetFiltersForApi(regionId = Some(regionId)))
+      } yield (imagery.find(_.streetEdgeId == streetEdgeId).map(_.outdated), api.map(_.outdated)))
+
+      imageryFlag mustBe Some(true)
+      apiFlag mustBe Seq(true)
     }
 
     "count neither a street whose priority is still 1 nor one that isn't open" in {

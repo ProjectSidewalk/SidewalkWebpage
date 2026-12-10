@@ -128,7 +128,7 @@ case class ProjectSidewalkStats(
       // km_needs_reaudit is the part of km_mapped whose good audits all predate newer imagery (#4384).
       "km_mapped"        -> kmMapped,
       "km_needs_reaudit" -> kmNeedsReaudit,
-      // `km_explorable` is the auditable-now network (status = open), the ceiling for every km figure above.
+      // The open network. It caps km_explored_no_overlap and km_mapped, but not km_explored (once per audit).
       "km_explorable" -> kmOpen,
       "km_by_status"  -> Json.obj(
         "open"       -> kmOpen,

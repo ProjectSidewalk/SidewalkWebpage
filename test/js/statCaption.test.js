@@ -18,6 +18,14 @@ describe('compactCount', () => {
     expect(written('en', 999499, 999500)).toEqual(['999K', '1M']);
   });
 
+  test('a count exactly halfway rounds up', () => {
+    expect(written('en', 1150, 1450, 9949, 9950, 12500, 1150000))
+      .toEqual(['1.2K', '1.5K', '9.9K', '10K', '13K', '1.2M']);
+    expect(written('zh-TW', 11500)).toEqual(['1.2萬']);
+    expect(written('de', 1150000)).toEqual(['1,2 Mio.']);
+    expect(written('es', 1150)).toEqual(['1,2 mil']);
+  });
+
   test('each language uses its own units and separators', () => {
     expect(written('de', 2907, 123421, 1234567)).toEqual(['2.907', '123.421', '1,2 Mio.']);
     expect(written('es', 123421)).toEqual(['123 mil']);

@@ -117,6 +117,15 @@ describe('Across Cities — scorecard table', () => {
     expect(validations.title).toBe('900');
   });
 
+  it('sorts Labels by the people\'s count it shows, not the total with AI (#6092)', async () => {
+    await render([
+      makeCity('mostly-ai', { total_labels: 12000, ai_labels: 11000 }),
+      makeCity('all-people', { total_labels: 5000, ai_labels: 0 }),
+    ]);
+    sortBy('total_labels');
+    expect(cityOrder('ac-tbody')).toEqual(['all-people', 'mostly-ai']);
+  });
+
   it('starts a City sort A to Z', async () => {
     await render(FIXTURE);
     sortBy('city_name');

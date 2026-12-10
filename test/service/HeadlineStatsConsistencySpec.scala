@@ -12,9 +12,8 @@ import play.api.inject.guice.GuiceApplicationBuilder
 import util.{RolledBackDb, SidewalkSpec, StreetFixtures}
 
 /**
- * Every page reports the same distance, label and validation totals (#6092). The landing page and the Leaderboard
- * once disagreed because each counted its own way, so this seeds one of everything that should and shouldn't count
- * and requires every source to move by the same amount:
+ * Every page reports the same distance, label and validation totals (#6092). This seeds one of everything that
+ * should and shouldn't count, and requires every source to move by the same amount:
  *
  *  - the headline totals behind the landing page and the Leaderboard's city band,
  *  - the per-city totals behind `/v3/api/aggregateStats`, the Leaderboard's all-cities band, About and /cities,
