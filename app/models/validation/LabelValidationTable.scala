@@ -140,7 +140,7 @@ class LabelValidationTable @Inject() (
   private val userStats          = TableQuery[UserStatTableDef]
 
   /** Every vote by a user who counts, on any label. Twin of `FilteredTables.votesCast`. */
-  private val votesCast =
+  val votesCast: Query[LabelValidationTableDef, LabelValidation, Seq] =
     validations.filterNot(vote => userStats.filter(stat => stat.userId === vote.userId && stat.excluded).exists)
   val humanValidations =
     validations.join(sidewalkUserTable.humanUsers).on(_.userId === _.userId).map { case (validation, _) => validation }

@@ -261,7 +261,7 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
       filters: LabelClusterFiltersForApi
   ): SqlStreamingAction[Vector[LabelClusterForApi], LabelClusterForApi, Effect] = {
     // Build the query conditions.
-    var whereConditions = Seq(sql"#$apiClusterIsServed")
+    var whereConditions = Seq.empty[SQLActionBuilder]
 
     // Apply location filters based on precedence logic.
     if (filters.bbox.isDefined) {
@@ -442,7 +442,7 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
     clusters.length.result
   }
 
-  /** The FROM clause `/v3/api/labelClusters` shares with the count of clusters, as it does [[apiClusterIsServed]]. */
+  /** The FROM clause `/v3/api/labelClusters` shares with the count of clusters. */
   private val apiClusterRows: String =
     """cluster
       |INNER JOIN street_edge ON cluster.street_edge_id = street_edge.street_edge_id
@@ -452,7 +452,7 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
       |INNER JOIN osm_way_street_edge_primary
       |    ON cluster.street_edge_id = osm_way_street_edge_primary.street_edge_id""".stripMargin
 
-  /** Whether a cluster has a label on a panorama we know of; one without is left out of `/v3/api/labelClusters`. */
+  /** Whether a cluster has a label on a panorama we know of. The endpoint's join to capture dates drops one without. */
   private val apiClusterIsServed: String =
     """EXISTS (
       |    SELECT 1

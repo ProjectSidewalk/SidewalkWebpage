@@ -174,7 +174,9 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
    * Sends lines as a CSV download, deleted once sent.
    *
    * @param baseName The file's name before its timestamp and extension, e.g. "userStats".
+   * @param header   The first line: the column names.
    * @param rows     The rows under the header, already escaped.
+   * @return         The file as a 200 response.
    */
   protected def csvDownload(baseName: String, header: String, rows: Iterable[String]): Result = {
     val file   = newDownloadFile(s"${timestampedFilename(baseName)}.csv")

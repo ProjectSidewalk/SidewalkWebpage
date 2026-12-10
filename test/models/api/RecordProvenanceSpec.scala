@@ -214,7 +214,7 @@ class RecordProvenanceSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
     "name the model behind a vote saved with an assessment, and none behind any other vote" in {
       val candidate = run(
         sql"""SELECT label_validation.label_validation_id, label_validation.label_id
-              FROM label_validation
+              FROM #${FilteredTables.votesCast()}
               WHERE NOT EXISTS (
                 SELECT 1
                 FROM label_ai_assessment

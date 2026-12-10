@@ -191,6 +191,7 @@ case class DatasetMetadataForApi(
     "docs_url"   -> docsUrl
   )
 
+  /** @return One "key,value" line per value, each key the value's dotted path through the JSON. */
   def toCsvRows: Seq[String] = toCsvKeyValueRows(toJson)
 
   /** @return Kilometers as meters, exactly: multiplying the doubles can leave stray digits (12.299999…). */

@@ -141,6 +141,7 @@ class LabelEditTable @Inject() (protected val dbConfigProvider: DatabaseConfigPr
     } yield (edit, label)
   }
 
+  /** @return How many edits `/v3/api/labelEdits` serves with no filter set. */
   def countLabelEditsForApi: DBIO[Int] = getLabelEditsForApi(LabelEditFiltersForApi()).length.result
 
   /** Converts a row from `getLabelEditsForApi` to its API shape. */

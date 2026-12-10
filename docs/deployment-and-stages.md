@@ -161,7 +161,8 @@ Then check the two data versions that nothing bumps for you (`app/models/api/Dat
 
 ```bash
 git diff --stat v<last X.Y.Z>..HEAD -- scripts/label_clustering.py app/views/labelingGuide \
-  frontend/js/explore/onboarding public/locales/en/audit.json
+  frontend/js/explore/onboarding 'public/locales/en/audit*.json'
+git diff v<last X.Y.Z>..HEAD -- conf/messages/messages.en | grep '^[+-]labeling\.guide'
 ```
 
 - Labels are grouped into clusters differently: bump `clustering`. Once the release is on prod, re-cluster every

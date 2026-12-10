@@ -5,6 +5,7 @@ import models.audit.AuditTaskTable
 import models.label.LabelTable
 import models.street.{StreetEdgePriorityTable, StreetEdgeTable}
 import models.utils.MyPostgresProfile.api.*
+import models.validation.LabelValidationTable
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
@@ -24,6 +25,7 @@ class FilteredTablesSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
   private lazy val streetEdgeTable: StreetEdgeTable = app.injector.instanceOf[StreetEdgeTable]
   private lazy val auditTaskTable: AuditTaskTable   = app.injector.instanceOf[AuditTaskTable]
   private lazy val streetEdgePriorityTable          = app.injector.instanceOf[StreetEdgePriorityTable]
+  private lazy val labelValidationTable             = app.injector.instanceOf[LabelValidationTable]
 
   /** Up to 10 ids from each side that the other lacks, so a failure is readable. */
   private def differences(slick: Seq[Int], raw: Seq[Int]): (Seq[Int], Seq[Int]) = {
@@ -192,6 +194,18 @@ class FilteredTablesSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
 
       current mustBe Seq(fresh)
       needingReaudit mustBe Seq(outdated)
+    }
+  }
+
+  "FilteredTables.votesCast" should {
+    "keep exactly the votes LabelValidationTable.votesCast keeps" in {
+      val (slick, raw) = run(for {
+        slick <- labelValidationTable.votesCast.map(_.labelValidationId).result
+        raw   <- sql"SELECT label_validation.label_validation_id FROM #${FilteredTables.votesCast()}".as[Int]
+      } yield (slick, raw))
+
+      differences(slick, raw) mustBe ((Seq.empty, Seq.empty))
+      raw.size mustBe raw.distinct.size
     }
   }
 

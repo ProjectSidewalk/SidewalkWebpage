@@ -1,7 +1,16 @@
 package controllers.api
 
-import models.api.{DatasetCitation, DatasetLicense, DatasetVersions, ValidationFiltersForApi}
-import models.cluster.ClusterTable
+import models.api.{
+  DatasetCitation,
+  DatasetLabelSummary,
+  DatasetLicense,
+  DatasetMetadataForApi,
+  DatasetSummary,
+  DatasetValidationSummary,
+  DatasetVersions,
+  ValidationFiltersForApi
+}
+import models.cluster.{ClusterTable, ClusteringSessionTable}
 import models.label.LabelTable
 import models.region.RegionTable
 import models.street.StreetEdgeTable
@@ -46,6 +55,8 @@ class DatasetApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBa
   }
 
   private def served(endpoint: String): Int = records(endpoint).size
+
+  private val readAt = OffsetDateTime.parse("2026-01-01T00:00:00Z")
 
   private def envelope(box: LatLngBBox): String =
     s"ST_MakeEnvelope(${box.minLng}, ${box.minLat}, ${box.maxLng}, ${box.maxLat}, 4326)"
@@ -180,19 +191,27 @@ class DatasetApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBa
     }
 
     "show the thresholds of the newest clustering run, in meters" in {
-      val regionId  = run(sql"SELECT region_id FROM region WHERE NOT deleted ORDER BY region_id LIMIT 1".as[Int].head)
-      val sessionId = run(sql"""
-        INSERT INTO clustering_session (region_id, thresholds, timestamp)
-        VALUES ($regionId, '[{"label_type": "CurbRamp", "threshold": 0.0123},
-                             {"label_type": "Obstacle", "threshold": 0.01}]'::jsonb, now() + interval '1 hour')
-        RETURNING clustering_session_id""".as[Int].head)
-      try {
-        val clustering = (dataset \ "clustering").as[JsObject]
-        (clustering \ "thresholds_m").as[JsObject] mustBe Json.obj("CurbRamp" -> 12.3, "Obstacle" -> 10)
-        (clustering \ "latest_run").as[OffsetDateTime].isAfter(OffsetDateTime.now) mustBe true
-      } finally {
-        val _ = run(sqlu"DELETE FROM clustering_session WHERE clustering_session_id = $sessionId")
-      }
+      val sessions = app.injector.instanceOf[ClusteringSessionTable]
+      val regionId = run(sql"SELECT region_id FROM region WHERE NOT deleted ORDER BY region_id LIMIT 1".as[Int].head)
+      val newest   = runRolledBack(for {
+        _ <- sqlu"""
+          INSERT INTO clustering_session (region_id, thresholds, timestamp)
+          VALUES ($regionId, '[{"label_type": "CurbRamp", "threshold": 0.0123},
+                               {"label_type": "Obstacle", "threshold": 0.01}]'::jsonb, now() + interval '1 hour')"""
+        newest <- sessions.getClusteringSummary
+      } yield newest)
+      newest.latestRun.value.isAfter(OffsetDateTime.now) mustBe true
+
+      val noLabels   = DatasetLabelSummary(Seq.empty, 0, None, None, None, None, 0, 0, None)
+      val summary    = DatasetSummary(None, noLabels, DatasetValidationSummary(0, 0, 0, 0), 0, 0, 0, 0, newest, readAt)
+      val clustering = DatasetMetadataForApi("c", "C", None, None, "x", "X", "public", "2020-01-01", Seq("en"), None,
+        summary).toJson \ "clustering"
+      (clustering \ "thresholds_m").as[JsObject] mustBe Json.obj("CurbRamp" -> 12.3, "Obstacle" -> 10)
+      (clustering \ "latest_run").as[OffsetDateTime].toInstant mustBe newest.latestRun.value.toInstant
+
+      // The endpoint itself reads the newest run on record.
+      (dataset \ "clustering" \ "latest_run").asOpt[OffsetDateTime].map(_.toInstant) mustBe
+        run(sessions.getClusteringSummary).latestRun.map(_.toInstant)
     }
 
     "count the regions and label edits their endpoints serve" in {
