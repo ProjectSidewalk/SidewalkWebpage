@@ -114,7 +114,7 @@ class ClusterTableDef(tag: slick.lifted.Tag) extends Table[Cluster](tag, "cluste
 
   def countClusters: DBIO[Int]
 
-  def countClustersForApi: DBIO[Int]
+  def countClustersForApi(bbox: LatLngBBox): DBIO[Int]
 
   def saveMultiple(newClusters: Seq[Cluster]): DBIO[Seq[Int]]
 }
@@ -261,13 +261,11 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
       filters: LabelClusterFiltersForApi
   ): SqlStreamingAction[Vector[LabelClusterForApi], LabelClusterForApi, Effect] = {
     // Build the query conditions.
-    var whereConditions = Seq.empty[SQLActionBuilder]
+    var whereConditions = Seq(sql"#$apiClusterIsServed")
 
     // Apply location filters based on precedence logic.
     if (filters.bbox.isDefined) {
-      val bbox = filters.bbox.get
-      whereConditions :+=
-        SqlFragments.overlapsBBox("cluster.geom", bbox)
+      whereConditions :+= apiClustersInBBox(filters.bbox.get)
     } else if (filters.regionId.isDefined) {
       whereConditions :+= sql"street_edge_region.region_id = ${filters.regionId.get}"
     } else if (filters.regionName.isDefined) {
@@ -444,7 +442,7 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
     clusters.length.result
   }
 
-  /** The FROM clause of `/v3/api/labelClusters`, which also needs each cluster to have a label on a known panorama. */
+  /** The FROM clause `/v3/api/labelClusters` shares with the count of clusters, as it does [[apiClusterIsServed]]. */
   private val apiClusterRows: String =
     """cluster
       |INNER JOIN street_edge ON cluster.street_edge_id = street_edge.street_edge_id
@@ -454,18 +452,25 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
       |INNER JOIN osm_way_street_edge_primary
       |    ON cluster.street_edge_id = osm_way_street_edge_primary.street_edge_id""".stripMargin
 
-  /** @return How many clusters `/v3/api/labelClusters` serves with no filter set. */
-  def countClustersForApi: DBIO[Int] =
-    sql"""
-      SELECT COUNT(*)
-      FROM #$apiClusterRows
-      WHERE EXISTS (
-          SELECT 1
-          FROM cluster_label
-          INNER JOIN label ON cluster_label.label_id = label.label_id
-          INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
-          WHERE cluster_label.cluster_id = cluster.cluster_id
-      )""".as[Int].head
+  /** Whether a cluster has a label on a panorama we know of; one without is left out of `/v3/api/labelClusters`. */
+  private val apiClusterIsServed: String =
+    """EXISTS (
+      |    SELECT 1
+      |    FROM cluster_label
+      |    INNER JOIN label ON cluster_label.label_id = label.label_id
+      |    INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
+      |    WHERE cluster_label.cluster_id = cluster.cluster_id
+      |)""".stripMargin
+
+  /** How `/v3/api/labelClusters` limits clusters to a box, shared with their count. */
+  private def apiClustersInBBox(bbox: LatLngBBox): SQLActionBuilder = SqlFragments.overlapsBBox("cluster.geom", bbox)
+
+  /** @return How many clusters `/v3/api/labelClusters` serves in the box; the dataset summary passes the map bounds. */
+  def countClustersForApi(bbox: LatLngBBox): DBIO[Int] =
+    sql"SELECT COUNT(*) FROM #$apiClusterRows WHERE #$apiClusterIsServed AND "
+      .concat(apiClustersInBBox(bbox))
+      .as[Int]
+      .head
 
   def saveMultiple(newClusters: Seq[Cluster]): DBIO[Seq[Int]] = {
     (clusters returning clusters.map(_.clusterId)) ++= newClusters

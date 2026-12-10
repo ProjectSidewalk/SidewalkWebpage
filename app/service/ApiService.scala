@@ -21,7 +21,7 @@ import models.street.{
 import models.user.UserStatTable
 import models.utils.BackgroundJobRunTable
 import models.utils.MyPostgresProfile.api.*
-import models.utils.{ClusteringThreshold, LatLngBBox, MyPostgresProfile, SpatialQueryType, SqlFragments}
+import models.utils.{ClusteringThreshold, ConfigTable, LatLngBBox, MyPostgresProfile, SpatialQueryType, SqlFragments}
 import models.validation.LabelValidationTable
 import org.apache.pekko.stream.scaladsl.Source
 import org.geotools.geometry.jts.JTSFactoryFinder
@@ -225,8 +225,8 @@ trait ApiService {
   def getOverallStats(filterLowQuality: Boolean): Future[ProjectSidewalkStats]
 
   /**
-   * Sums up what the record endpoints serve with no filter set, for `/v3/api/dataset`. Kept for ten minutes: it reads
-   * every label and vote, about two seconds on a large city.
+   * Sums up what the record endpoints serve with no filter set, which for four of them means inside the city's map
+   * bounds. Kept for ten minutes: it reads every label and vote, about two seconds on a large city.
    */
   def getDatasetSummary: Future[DatasetSummary]
 
@@ -291,7 +291,8 @@ class ApiServiceImpl @Inject() (
     intersectionTable: IntersectionTable,
     backgroundJobRunTable: BackgroundJobRunTable,
     labelValidationTable: LabelValidationTable,
-    labelEditTable: LabelEditTable
+    labelEditTable: LabelEditTable,
+    configTable: ConfigTable
 )(using ec: ExecutionContext)
     extends ApiService
     with HasDatabaseConfigProvider[MyPostgresProfile] {
@@ -453,30 +454,34 @@ class ApiServiceImpl @Inject() (
 
   def getDatasetSummary: Future[DatasetSummary] =
     cacheApi.getOrElseUpdate[DatasetSummary](ApiService.DatasetSummaryCacheKey, 10.minutes) {
+      // Planned for the real box: a plan that guesses it is small reads the labels by index, ten times slower.
       db.run(
-        for {
-          openRegions                            <- regionTable.getRegionsBBox
-          labels                                 <- labelTable.getLabelSummaryForApi
-          (votes, humanValidators, aiValidators) <- labelValidationTable.getValidationSummaryForApi
-          labelEdits                             <- labelEditTable.countLabelEditsForApi
-          clusters                               <- clusterTable.countClustersForApi
-          streets                                <- streetEdgeTable.countStreetsForApi
-          regions                                <- regionTable.countRegionsForApi
-          clustering                             <- clusteringSessionTable.getClusteringSummary
-        } yield DatasetSummary(
-          (openRegions ++ labels.labeledStreets)
-            .reduceOption(_.union(_))
-            .map(_.padded(ApiService.DatasetBBoxPaddingMeters)),
-          labels,
-          votes,
-          labelEdits,
-          clusters,
-          streets,
-          regions,
-          humanValidators,
-          aiValidators,
-          clustering,
-          OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS)
+        planEachRun(
+          for {
+            served                                 <- configTable.getCityMapParams.map(_.bounds)
+            openRegions                            <- regionTable.regionsExtent
+            labels                                 <- labelTable.getLabelSummaryForApi(served)
+            (votes, humanValidators, aiValidators) <- labelValidationTable.getValidationSummaryForApi
+            labelEdits                             <- labelEditTable.countLabelEditsForApi
+            clusters                               <- clusterTable.countClustersForApi(served)
+            streets                                <- streetEdgeTable.countStreetsForApi(served)
+            regions                                <- regionTable.countRegionsForApi(served)
+            clustering                             <- clusteringSessionTable.getClusteringSummary
+          } yield DatasetSummary(
+            (openRegions ++ labels.labeledStreets)
+              .reduceOption(_.union(_))
+              .map(_.padded(ApiService.DatasetBBoxPaddingMeters)),
+            labels,
+            votes,
+            labelEdits,
+            clusters,
+            streets,
+            regions,
+            humanValidators,
+            aiValidators,
+            clustering,
+            OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS)
+          )
         )
       )
     }

@@ -264,11 +264,15 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
   ): SqlStreamingAction[Vector[StreetDataForApi], StreetDataForApi, Effect.Read] = {
     // Filters on the streets themselves.
     val streetFilters: Seq[SQLActionBuilder] = Seq(
-      filters.bbox.map { bbox => SqlFragments.intersectsBBox("s.geom", bbox) },
-      filters.wayTypes.map { wayTypes => sql"s.way_type = ANY(${SqlFragments.enumList(wayTypes)}::way_type[])" },
-      filters.regionId.map { regionId => sql"r.region_id = $regionId" },
-      filters.regionName.map { regionName => sql"LOWER(reg.name) = LOWER($regionName)" },
-      filters.statuses.map { statuses => sql"s.status = ANY(${SqlFragments.enumList(statuses)}::street_edge_status[])" }
+      filters.bbox.map(apiStreetsInBBox),
+      filters.wayTypes.map { wayTypes =>
+        sql"street_edge.way_type = ANY(${SqlFragments.enumList(wayTypes)}::way_type[])"
+      },
+      filters.regionId.map { regionId => sql"street_edge_region.region_id = $regionId" },
+      filters.regionName.map { regionName => sql"LOWER(region.name) = LOWER($regionName)" },
+      filters.statuses.map { statuses =>
+        sql"street_edge.status = ANY(${SqlFragments.enumList(statuses)}::street_edge_status[])"
+      }
     ).flatten
 
     // Filters on the per-street counts, which only exist once the streets are chosen.
@@ -280,9 +284,10 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
 
     val query: SQLActionBuilder = sql"""
       WITH filtered_streets AS (
-        SELECT s.street_edge_id, s.geom, s.way_type, s.status, o.osm_way_id, osm_way.maxspeed AS max_speed,
-               r.region_id, reg.name as region_name,
-               #${OsmWayLinkForApi.jsonListSql("s.street_edge_id")} AS osm_ways
+        SELECT street_edge.street_edge_id, street_edge.geom, street_edge.way_type, street_edge.status,
+               osm_way_street_edge_primary.osm_way_id, osm_way.maxspeed AS max_speed,
+               street_edge_region.region_id, region.name AS region_name,
+               #${OsmWayLinkForApi.jsonListSql("street_edge.street_edge_id")} AS osm_ways
         FROM #$apiStreetRows
             AND """
       .concat(SqlFragments.allOf(streetFilters))
@@ -367,16 +372,23 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
 
   /** The streets `/v3/api/streets` serves, as a FROM and WHERE it shares with their count so the two can't drift. */
   private val apiStreetRows: String =
-    s"""street_edge s
-       |JOIN osm_way_street_edge_primary o ON s.street_edge_id = o.street_edge_id
-       |LEFT JOIN osm_way ON o.osm_way_id = osm_way.osm_way_id
-       |JOIN street_edge_region r ON s.street_edge_id = r.street_edge_id
-       |JOIN region reg ON r.region_id = reg.region_id
+    s"""street_edge
+       |INNER JOIN osm_way_street_edge_primary
+       |    ON street_edge.street_edge_id = osm_way_street_edge_primary.street_edge_id
+       |LEFT JOIN osm_way ON osm_way_street_edge_primary.osm_way_id = osm_way.osm_way_id
+       |INNER JOIN street_edge_region ON street_edge.street_edge_id = street_edge_region.street_edge_id
+       |INNER JOIN region ON street_edge_region.region_id = region.region_id
        |-- The API returns all streets (open, no_imagery, disabled) tagged with their status (#3888); only the tutorial
        |-- street is excluded. Availability filtering is opt-in via the `status` query param.
-       |WHERE ${FilteredTables.notTutorialStreet("s.street_edge_id")}""".stripMargin
+       |WHERE ${FilteredTables.notTutorialStreet("street_edge.street_edge_id")}""".stripMargin
 
-  def countStreetsForApi: DBIO[Int] = sql"SELECT COUNT(*) FROM #$apiStreetRows".as[Int].head
+  /** How `/v3/api/streets` limits streets to a box, shared with their count. */
+  private def apiStreetsInBBox(bbox: LatLngBBox): SQLActionBuilder =
+    SqlFragments.intersectsBBox("street_edge.geom", bbox)
+
+  /** @return How many streets `/v3/api/streets` serves in the box; the dataset summary passes the map bounds. */
+  def countStreetsForApi(bbox: LatLngBBox): DBIO[Int] =
+    sql"SELECT COUNT(*) FROM #$apiStreetRows AND ".concat(apiStreetsInBBox(bbox)).as[Int].head
 
   /**
    * Gets all distinct OSM way types from the street_edge table with their counts.

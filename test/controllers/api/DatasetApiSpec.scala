@@ -1,7 +1,11 @@
 package controllers.api
 
 import models.api.{DatasetCitation, DatasetLicense, DatasetVersions}
-import models.utils.LatLngBBox
+import models.cluster.ClusterTable
+import models.label.LabelTable
+import models.region.RegionTable
+import models.street.StreetEdgeTable
+import models.utils.{ConfigTable, LatLngBBox}
 import models.utils.MyPostgresProfile.api.given
 import org.apache.pekko.stream.Materializer
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
@@ -40,6 +44,9 @@ class DatasetApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBa
     val json = contentAsJson(route(app, FakeRequest(GET, s"/v3/api/$endpoint")).get)
     (json \ "features").asOpt[Seq[JsValue]].getOrElse(json.as[Seq[JsValue]]).size
   }
+
+  private def envelope(box: LatLngBBox): String =
+    s"ST_MakeEnvelope(${box.minLng}, ${box.minLat}, ${box.maxLng}, ${box.maxLat}, 4326)"
 
   "GET /v3/api/dataset" should {
     "describe this city in snake_case, in the documented order" in {
@@ -88,15 +95,42 @@ class DatasetApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBa
       // A meter short of the padding, so rounding can't fail the street that sets the box's edge.
       val inner = LatLngBBox(minLat = box("south"), minLng = box("west"), maxLat = box("north"), maxLng = box("east"))
         .padded(1 - ApiService.DatasetBBoxPaddingMeters)
-      val envelope = s"ST_MakeEnvelope(${inner.minLng}, ${inner.minLat}, ${inner.maxLng}, ${inner.maxLat}, 4326)"
-      val leftOut  = run(sql"""
-        SELECT (SELECT COUNT(*) FROM region WHERE region.deleted = FALSE AND NOT ST_CoveredBy(region.geom, #$envelope)),
+      // A label outside the city's map bounds is one no request without a filter gets, so its street doesn't count.
+      val mapBounds = run(app.injector.instanceOf[ConfigTable].getCityMapParams).bounds
+      val leftOut   = run(sql"""
+        SELECT (SELECT COUNT(*)
+                FROM region
+                WHERE region.deleted = FALSE AND NOT ST_CoveredBy(region.geom, #${envelope(inner)})),
                (SELECT COUNT(*)
                 FROM street_edge
                 WHERE street_edge.street_edge_id IN (
                     SELECT label.street_edge_id #${ApiVisibleLabels.positionedFromWhere}
-                ) AND NOT ST_CoveredBy(street_edge.geom, #$envelope))""".as[(Int, Int)].head)
+                        AND label_point.geom && #${envelope(mapBounds)}
+                ) AND NOT ST_CoveredBy(street_edge.geom, #${envelope(inner)}))""".as[(Int, Int)].head)
       leftOut mustBe (0, 0)
+    }
+
+    "count what lies in a box by each endpoint's own rule" in {
+      // Around one labeled street, so the endpoints can be read whole on a city of any size.
+      val street = run(sql"""
+        SELECT ST_YMin(street.extent), ST_XMin(street.extent), ST_YMax(street.extent), ST_XMax(street.extent)
+        FROM (
+            SELECT ST_Extent(street_edge.geom) AS extent
+            FROM street_edge
+            WHERE street_edge.street_edge_id = (
+                SELECT label.street_edge_id #${ApiVisibleLabels.positionedFromWhere} ORDER BY label.label_id LIMIT 1
+            )
+        ) AS street
+        WHERE street.extent IS NOT NULL""".as[(Double, Double, Double, Double)].headOption)
+      assume(street.isDefined, "no labeled street in this database")
+      val box   = LatLngBBox.apply.tupled(street.get).padded(50)
+      val query = s"bbox=${box.minLng},${box.minLat},${box.maxLng},${box.maxLat}"
+
+      val labels = run(app.injector.instanceOf[LabelTable].getLabelSummaryForApi(box)).countBySource.map(_._2).sum
+      labels mustBe served(s"rawLabels?$query")
+      run(app.injector.instanceOf[ClusterTable].countClustersForApi(box)) mustBe served(s"labelClusters?$query")
+      run(app.injector.instanceOf[StreetEdgeTable].countStreetsForApi(box)) mustBe served(s"streets?$query")
+      run(app.injector.instanceOf[RegionTable].countRegionsForApi(box)) mustBe served(s"regions?$query")
     }
 
     "report the versions, license and citation the code declares" in {

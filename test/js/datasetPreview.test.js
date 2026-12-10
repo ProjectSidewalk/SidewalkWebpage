@@ -72,6 +72,14 @@ describe('DatasetPreview', () => {
     expect(rows.Validators).toBe(`${(1930).toLocaleString()} people and 1 AI`);
   });
 
+  test('writes a count of one in the singular', async () => {
+    const rows = await renderPreview({ ok: true, status: 200, body: { ...DATASET, imagery_sources: { gsv: 1 },
+      contributors: { labelers: { human: 1, ai: 0 }, validators: { human: 1, ai: 1 } } } });
+    expect(rows.Labelers).toBe('1 person');
+    expect(rows.Validators).toBe('1 person and 1 AI');
+    expect(rows['Imagery sources']).toBe('gsv (1 label)');
+  });
+
   test('lists every imagery source with its labels', async () => {
     const rows = await renderPreview();
     expect(rows['Imagery sources']).toBe(`gsv (${(261845).toLocaleString()} labels), mapillary (12 labels)`);

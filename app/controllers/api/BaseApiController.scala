@@ -171,6 +171,22 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
   protected def deleteDownload(file: File): Unit = deleteDownloadDir(file.toPath.getParent)
 
   /**
+   * Sends lines as a CSV download, deleted once sent.
+   *
+   * @param baseName The file's name before its timestamp and extension, e.g. "userStats".
+   * @param rows     The rows under the header, already escaped.
+   */
+  protected def csvDownload(baseName: String, header: String, rows: Iterable[String]): Result = {
+    val file   = newDownloadFile(s"${timestampedFilename(baseName)}.csv")
+    val writer = java.io.PrintStream(file, "UTF-8")
+    try {
+      writer.println(header)
+      rows.foreach(writer.println)
+    } finally writer.close()
+    Ok.sendFile(content = file, onClose = () => deleteDownload(file))
+  }
+
+  /**
    * Serves one copy of a URL at a time. Building a file takes minutes on prod, and a client that retries early doubles
    * that work (#4161), so the retry gets a 429 instead. Only for file downloads: the site's own pages fetch the same
    * CSV/GeoJSON URLs in parallel, and those are cheap to repeat. `serve` must wrap its body with [[releasing]].
@@ -524,15 +540,11 @@ object BaseApiController {
       regionName: Option[String],
       cityMapParams: MapParams
   ): (Option[LatLngBBox], Option[Int], Option[String]) = {
-    val defaultBox = LatLngBBox(
-      minLng = Math.min(cityMapParams.lng1, cityMapParams.lng2),
-      minLat = Math.min(cityMapParams.lat1, cityMapParams.lat2),
-      maxLng = Math.max(cityMapParams.lng1, cityMapParams.lng2),
-      maxLat = Math.max(cityMapParams.lat1, cityMapParams.lat2)
-    )
     val bboxActive = bbox.isDefined && parsedBbox.isDefined
     val finalBbox  =
-      if (bboxActive) parsedBbox else if (regionId.isDefined || regionName.isDefined) None else Some(defaultBox)
+      if (bboxActive) parsedBbox
+      else if (regionId.isDefined || regionName.isDefined) None
+      else Some(cityMapParams.bounds)
     val finalRegId   = if (bboxActive) None else regionId
     val finalRegName = if (bboxActive || regionId.isDefined) None else regionName
     (finalBbox, finalRegId, finalRegName)

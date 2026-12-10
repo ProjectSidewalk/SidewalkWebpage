@@ -14,8 +14,11 @@ class DatasetVersionsSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rol
   override def fakeApplication(): Application =
     GuiceApplicationBuilder().disable[modules.ActorModule].build()
 
-  /** The taxonomy version and the fingerprint of the label types and tags it was given to. */
-  private val recorded: (String, String) = "1" -> "f5c237db1cfbff6c"
+  /**
+   * Every taxonomy version released, oldest first, with the fingerprint of the label types and tags it numbered. A new
+   * version is a new last line; an earlier line never changes, since data already went out under that number.
+   */
+  private val released: Seq[(String, String)] = Seq("1" -> "f5c237db1cfbff6c")
 
   /** A short hash of every label type and every (label type, tag) pair, whatever order the database returns them in. */
   private def fingerprint: String = {
@@ -27,11 +30,16 @@ class DatasetVersionsSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rol
   "DatasetVersions.taxonomy" should {
     "be bumped in the commit that adds, removes, or renames a label type or tag" in {
       withClue(
-        "The label types or tags changed. Bump DatasetVersions.taxonomy, then record the new version and this " +
-          "fingerprint in DatasetVersionsSpec: "
+        "The label types or tags changed. Bump DatasetVersions.taxonomy, then add the new version and this " +
+          "fingerprint as a new last line of `released` in DatasetVersionsSpec, leaving the earlier lines as they are: "
       ) {
-        (DatasetVersions.taxonomy, fingerprint) mustBe recorded
+        (DatasetVersions.taxonomy, fingerprint) mustBe released.last
       }
+    }
+
+    "never give two taxonomies one number, or one taxonomy two" in {
+      released.map(_._1).distinct must have size released.size
+      released.map(_._2).distinct must have size released.size
     }
   }
 }

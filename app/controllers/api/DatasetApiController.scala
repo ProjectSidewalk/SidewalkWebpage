@@ -44,15 +44,8 @@ class DatasetApiController @Inject() (
       logApiRequest()
 
       filetype match {
-        case Some("csv") =>
-          val file   = newDownloadFile(s"${timestampedFilename("dataset")}.csv")
-          val writer = java.io.PrintStream(file, "UTF-8")
-          writer.println(DatasetMetadataForApi.csvHeader)
-          dataset.toCsvRows.foreach(writer.println)
-          writer.close()
-          Ok.sendFile(content = file, onClose = () => deleteDownload(file))
-        case _ =>
-          Ok(dataset.toJson)
+        case Some("csv") => csvDownload("dataset", DatasetMetadataForApi.csvHeader, dataset.toCsvRows)
+        case _           => Ok(dataset.toJson)
       }
     }
   }

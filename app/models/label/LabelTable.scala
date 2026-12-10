@@ -2822,9 +2822,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
 
     if (filters.bbox.isDefined) {
       // BBox filter takes precedence over region filters.
-      val bbox = filters.bbox.get
-      whereConditions :+=
-        SqlFragments.overlapsBBox("label_point.geom", bbox)
+      whereConditions :+= apiLabelsInBBox(filters.bbox.get)
     } else if (filters.regionId.isDefined) {
       // Region ID filter takes precedence over region name.
       whereConditions :+= sql"street_edge_region.region_id = ${filters.regionId.get}"
@@ -3021,8 +3019,12 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
        |INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
        |INNER JOIN user_stat ON label.user_id = user_stat.user_id""".stripMargin
 
-  /** @return The labels `/v3/api/rawLabels` serves with no filter set, summed up for `/v3/api/dataset`. */
-  def getLabelSummaryForApi: DBIO[DatasetLabelSummary] = {
+  /** How `/v3/api/rawLabels` limits labels to a box, shared with their summary. A label with no position fails it. */
+  private def apiLabelsInBBox(bbox: LatLngBBox): SQLActionBuilder =
+    SqlFragments.overlapsBBox("label_point.geom", bbox)
+
+  /** @return The labels `/v3/api/rawLabels` serves in the box, summed up; `/v3/api/dataset` passes the map bounds. */
+  def getLabelSummaryForApi(bbox: LatLngBBox): DBIO[DatasetLabelSummary] = {
     val captureDate: String = PanoDataTable.captureDateSql("pano_data.capture_date")
     case class SourceRow(
         source: String,
@@ -3060,6 +3062,9 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
                  MAX(#$captureDate) AS last_capture,
                  ST_Extent(street_edge.geom) AS streets
           FROM #${apiLabelRows(Contributors.NotExcluded)}
+          WHERE """
+      .concat(apiLabelsInBBox(bbox))
+      .concat(sql"""
           GROUP BY pano_data.source, label.user_id
       ), labelers AS (
           SELECT COUNT(*) FILTER (WHERE NOT labeler.is_ai) AS human, COUNT(*) FILTER (WHERE labeler.is_ai) AS ai
@@ -3083,18 +3088,20 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       FROM per_labeler
       CROSS JOIN labelers
       GROUP BY per_labeler.source, labelers.human, labelers.ai
-      ORDER BY per_labeler.source""".as[SourceRow].map { bySource =>
-      DatasetLabelSummary(
-        countBySource = bySource.map(row => row.source -> row.labels),
-        firstLabel = bySource.flatMap(_.firstLabel).minOption,
-        lastLabel = bySource.flatMap(_.lastLabel).maxOption,
-        firstImageCapture = bySource.flatMap(_.firstCapture).minOption,
-        lastImageCapture = bySource.flatMap(_.lastCapture).maxOption,
-        humanLabelers = bySource.headOption.fold(0)(_.humanLabelers),
-        aiLabelers = bySource.headOption.fold(0)(_.aiLabelers),
-        labeledStreets = bySource.map(_.streets).reduceOption(_.union(_))
-      )
-    }
+      ORDER BY per_labeler.source""")
+      .as[SourceRow]
+      .map { bySource =>
+        DatasetLabelSummary(
+          countBySource = bySource.map(row => row.source -> row.labels),
+          firstLabel = bySource.flatMap(_.firstLabel).minOption,
+          lastLabel = bySource.flatMap(_.lastLabel).maxOption,
+          firstImageCapture = bySource.flatMap(_.firstCapture).minOption,
+          lastImageCapture = bySource.flatMap(_.lastCapture).maxOption,
+          humanLabelers = bySource.headOption.fold(0)(_.humanLabelers),
+          aiLabelers = bySource.headOption.fold(0)(_.aiLabelers),
+          labeledStreets = bySource.map(_.streets).reduceOption(_.union(_))
+        )
+      }
   }
 
   def recentLabelsAvgLabelDate(n: Int): DBIO[Option[OffsetDateTime]] = {

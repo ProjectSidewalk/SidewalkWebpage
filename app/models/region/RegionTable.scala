@@ -143,17 +143,15 @@ class RegionTable @Inject() (
   ): SqlStreamingAction[Vector[RegionDataForApi], RegionDataForApi, Effect.Read] =
     regionsForApiQuery(filters, "filtered_regions.region_id", None)
 
-  def countRegionsForApi: DBIO[Int] = regionsWithoutDeleted.length.result
+  /** The regions `/v3/api/regions` serves, as a FROM and WHERE it shares with their count so the two can't drift. */
+  private val apiRegionRows: String = "region WHERE region.deleted = FALSE"
 
-  /** @return The box around the regions open for labeling; None when there are none. */
-  def getRegionsBBox: DBIO[Option[LatLngBBox]] =
-    sql"""
-      SELECT ST_YMin(city.extent), ST_XMin(city.extent), ST_YMax(city.extent), ST_XMax(city.extent)
-      FROM (SELECT ST_Extent(region.geom) AS extent FROM region WHERE region.deleted = FALSE) AS city
-      WHERE city.extent IS NOT NULL"""
-      .as[(Double, Double, Double, Double)]
-      .headOption
-      .map(_.map(LatLngBBox.apply.tupled))
+  /** How `/v3/api/regions` limits regions to a box, shared with their count. */
+  private def apiRegionsInBBox(bbox: LatLngBBox): SQLActionBuilder = SqlFragments.intersectsBBox("region.geom", bbox)
+
+  /** @return How many regions `/v3/api/regions` serves in the box; the dataset summary passes the map bounds. */
+  def countRegionsForApi(bbox: LatLngBBox): DBIO[Int] =
+    sql"SELECT COUNT(*) FROM #$apiRegionRows AND ".concat(apiRegionsInBBox(bbox)).as[Int].head
 
   /**
    * Gets the region with the most labels, in the same shape as the rest of the regions API.
@@ -178,7 +176,7 @@ class RegionTable @Inject() (
       limit: Option[Int]
   ): SqlStreamingAction[Vector[RegionDataForApi], RegionDataForApi, Effect.Read] = {
     val regionFilters: Seq[SQLActionBuilder] = Seq(
-      filters.bbox.map { bbox => SqlFragments.intersectsBBox("region.geom", bbox) },
+      filters.bbox.map(apiRegionsInBBox),
       filters.regionId.map { regionId => sql"region.region_id = $regionId" },
       filters.regionName.map { regionName => sql"LOWER(region.name) = LOWER($regionName)" }
     ).flatten
@@ -189,8 +187,7 @@ class RegionTable @Inject() (
     val query: SQLActionBuilder = sql"""
       WITH filtered_regions AS (
         SELECT region.region_id, region.name, region.geom
-        FROM region
-        WHERE region.deleted = FALSE
+        FROM #$apiRegionRows
             AND """
       .concat(SqlFragments.allOf(regionFilters))
       .concat(sql"""

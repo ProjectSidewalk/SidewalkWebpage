@@ -7,6 +7,7 @@ import play.api.libs.json.*
 
 import java.time.OffsetDateTime
 
+/** The license the data is released under, named once for the API, its docs and the page metadata. */
 object DatasetLicense {
   val name: String = "CC0 1.0"
   val url: String  = "https://creativecommons.org/publicdomain/zero/1.0/"
@@ -127,6 +128,7 @@ case class DatasetMetadataForApi(
     summary: DatasetSummary
 ) {
 
+  /** @return The response body, its keys in the order the docs list them; the CSV rows follow the same order. */
   def toJson: JsObject = Json.obj(
     "city_id"      -> cityId,
     "city_name"    -> cityName,

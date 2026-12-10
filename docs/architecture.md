@@ -521,14 +521,17 @@ home: a `*Table.scala` DAO *produces* its DTOs but never *defines* them (issue #
   (`GeoColumnFor`) and holding the field's JSON value.
 - **Single-object endpoints** (`overallStats`, `aggregateStats`, `dataset`) return one object rather than a list of
   records, so their CSV lists stats down the page: `ApiModelUtils.toCsvKeyValueRows(toJson)` under
-  `keyValueCsvHeader`, keying each row by its dotted path.
+  `keyValueCsvHeader`, keying each row by its dotted path. A CSV small enough to build in memory is sent with
+  `BaseApiController.csvDownload`.
 - **`/v3/api/dataset` describes the city's data as a whole** (#5055): record counts, date spans, contributors,
   clustering runs, license, citation, and the versions in `DatasetVersions`. Each count comes from the row set its
-  endpoint serves (`apiLabelRows`, `apiStreetRows`, `apiClusterRows`, the validation and edit queries themselves), so
-  the two can't drift. The versions are bumped by hand: `taxonomy` with any change to the label types or tags
-  (`DatasetVersionsSpec` fails until it is), `labelingProtocol` when the tutorial or labeling guide asks people to
-  label differently, `clustering` when `scripts/label_clustering.py` groups labels differently. The last two are a
-  step of the release runbook (`docs/deployment-and-stages.md`).
+  endpoint serves (`apiLabelRows`, `apiStreetRows`, `apiClusterRows`, `apiRegionRows`, the validation and edit queries
+  themselves) and, where the endpoint takes a place filter, from the same box test inside the city's map bounds
+  (`MapParams.bounds`), which is all a request with no filter gets. So the two can't drift. The versions are bumped
+  by hand: `taxonomy` with any change to the label types or tags (`DatasetVersionsSpec` fails until it is),
+  `labelingProtocol` when the tutorial or labeling guide asks people to label differently, `clustering` when
+  `scripts/label_clustering.py` groups labels differently. The last two are a step of the release runbook
+  (`docs/deployment-and-stages.md`).
 - **Shared helpers:** reuse `ApiModelUtils` (`escapeCsvField`, `createGeoJsonPointGeometry`, `labelTypeOrdering`,
   `csvCell`, …) rather than re-rolling CSV/GeoJSON logic.
 - **Every `/v3` DTO's serialization lives in `models.api`.** There is no shared formats object for API output and no

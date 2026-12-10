@@ -21,12 +21,22 @@ function dateRange(first, last) {
 }
 
 /**
+ * @param {number} n - How many.
+ * @param {string} one - The noun for one of them.
+ * @param {string} many - The noun for any other number.
+ * @returns {string} For example "1 person" or "2,811 people".
+ */
+function counted(n, one, many) {
+  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+}
+
+/**
  * Writes a count of contributors, naming the AI accounts only when there are some.
  * @param {{human: number, ai: number}} counts - How many people and how many AI accounts.
  * @returns {string} For example "2,811 people" or "1,930 people and 1 AI".
  */
 function contributors(counts) {
-  const people = `${counts.human.toLocaleString()} people`;
+  const people = counted(counts.human, 'person', 'people');
   return counts.ai > 0 ? `${people} and ${counts.ai.toLocaleString()} AI` : people;
 }
 
@@ -37,7 +47,7 @@ function contributors(counts) {
 function previewRows(data) {
   const counts = data.record_counts;
   const sources = Object.entries(data.imagery_sources)
-    .map(([source, labels]) => `${source} (${labels.toLocaleString()} labels)`);
+    .map(([source, labels]) => `${source} (${counted(labels, 'label', 'labels')})`);
   return [
     ['City', [data.city_name, data.state_name, data.country_name].filter(Boolean).join(', ')],
     ['Launched', data.launch_date],
@@ -95,8 +105,8 @@ export const DatasetPreview = {
       })
       .then((data) => this.render(data, container))
       .catch((error) => {
-        container.innerHTML = `<div class="message message-error" role="alert">Failed to load the dataset `
-          + `description: ${util.escapeHTML(error.message)}</div>`;
+        const message = `Failed to load the dataset description: ${util.escapeHTML(error.message)}`;
+        container.innerHTML = `<div class="message message-error" role="alert">${message}</div>`;
         // The failure is already surfaced in the container above, and init() is fire-and-forget at its call site, so
         // re-rejecting here can only ever become an unhandled rejection.
       });

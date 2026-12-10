@@ -38,7 +38,16 @@ case class MapParams(
     lng1: Double,
     lat2: Double,
     lng2: Double
-)
+) {
+
+  /** The box a `/v3/api` request with no place filter is limited to: the city's map bounds. */
+  def bounds: LatLngBBox = LatLngBBox(
+    minLat = math.min(lat1, lat2),
+    minLng = math.min(lng1, lng2),
+    maxLat = math.max(lat1, lat2),
+    maxLng = math.max(lng1, lng2)
+  )
+}
 
 case class Config(
     openStatus: String,
