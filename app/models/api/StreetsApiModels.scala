@@ -158,7 +158,7 @@ object OsmWaySideForApi {
  * @param userIds List of user IDs who have applied labels to this street
  * @param labelCount Number of labels applied to this street
  * @param auditCount Number of times this street has been audited
- * @param outdated Whether the street was audited before but every audit predates newer imagery (needs re-audit, #4384)
+ * @param outdated Whether the street is mapped but every good audit predates newer imagery (needs re-audit, #4384)
  * @param firstLabelDate Timestamp of the first label applied to this street (if any)
  * @param lastLabelDate Timestamp of the most recent label applied to this street (if any)
  * @param gradient The street's slope statistics (#5223), or None if it has not been sampled. Slope is measured from an

@@ -73,9 +73,8 @@ The backend follows a consistent layering: **routes → Controller → Service �
 - **Validator reliability (#5063)** — `user_stat.validator_reliability` is the weight to give a user's validations,
   refreshed by the nightly user stats job. `UserStatTable.validatorTallies` grades each Agree or Disagree vote against
   the first answer that exists (a training example's, then an admin's vote, then the majority of the other votes) and
-  `ValidatorReliability` turns the graded and matched counts into the score. The AI's Disagree votes grade no one
-  until #5974. The formula is published on the User Stats API docs page, and the admin Data Quality page charts the
-  people's scores from `/adminapi/validatorReliability`.
+  `ValidatorReliability` turns the graded and matched counts into the score. The formula is published on the User
+  Stats API docs page, and the admin Data Quality page charts the people's scores from `/adminapi/validatorReliability`.
 - **Newsletter email (#5864)** — everyone gets project news unless `user_settings.news_email_opt_out_at` is set, with
   `news_email_opt_out_source` (`NewsEmailOptOutSource`) saying why: Settings, the unsubscribe link, a sign-up box
   turned off or left off, the never-consented backfill, a bounce, or a spam complaint. `news_email_consented_at` is
@@ -101,15 +100,38 @@ The backend follows a consistent layering: **routes → Controller → Service �
   has a size cap and a timeout and is cached ten minutes.
 - **Which rows count** — never re-type the "deleted / tutorial / excluded user / tutorial street" filters. Slick queries
   start from the named sets (`LabelTable.labels` and its variants, `StreetEdgeTable.streets`, `countedAuditTasks`,
-  `completedAuditTasks`); raw SQL starts from the matching fragments in `app/models/utils/FilteredTables.scala`
-  (#5287), e.g. `FilteredTables.streets()`, or `notTutorialStreet` for a query that keeps streets of every status.
+  `completedAuditTasks`, `goodAuditTasks`, `StreetEdgePriorityTable.mappedStreets` and `currentStreets`,
+  `LabelValidationTable.votesCast`); raw SQL starts from the matching fragments in
+  `app/models/utils/FilteredTables.scala` (#5287), e.g. `FilteredTables.streets()`, or `notTutorialStreet` for a query
+  that keeps streets of every status.
+- **Headline totals (#6092)** — every page reports the same distance, labels and validations, built from the sets
+  above:
+  - *Distance* is over open streets minus the tutorial's, always. A street is **mapped** once it has a good audit (a
+    high-quality user's, not flagged low-quality, incomplete or stale), which is what `street_edge_priority.priority`
+    under 1 records; it is **current** while one of those audits is on today's imagery, so mapped − current is the
+    re-audit backlog (`FilteredTables.streetsNeedingReaudit`), on the admin pages and in the regions, streets and
+    overallStats APIs alike. Mapped is the distance every page shows, and what "% mapped" and neighborhood completion
+    are built on. "Explored" distances (`km_explored`, per-user distance, labeling speed) count effort: any counted
+    user's completed audit, once per audit.
+  - *Labels* are `labels`: not deleted, not tutorial, not by an excluded user (a user's own pages keep excluded
+    users' work).
+  - *Validations* are `votesCast` plus `voidedVotesCast`: every vote by a user who counts, including the ones the
+    #4842 repair voided, since that work still happened.
+  - *AI* — a public label or validation total shows people's work as the number and AI's share beside or under it
+    ("+123K by AI"), only when there is one. `common/statAiShare.scala.html` owns that rule, and `statCaption` puts
+    it after a caption; `statCaption.js` fills it in on pages whose numbers arrive from the API. The share is
+    written short, by `CompactCount` on the server and `compactCount` in JS, which two specs hold to one table. The
+    APIs report everything (`total_labels`) plus AI's part (`ai_labels`).
+  - One query, `ConfigTable.getCityHeadlineStatsBySchema`, produces a city's totals. The landing page and the
+    Leaderboard's city band read one cached copy of it (`ConfigService.getCityHeadlineStats`), and the cross-city
+    totals sum it over every city. `HeadlineStatsConsistencySpec` holds the pages and APIs to each other.
 - **Cross-city totals** — a number summed over every city (`/v3/api/aggregateStats` and `aggregateStatsByDay`, the
   Leaderboard's community bands, the Admin cross-city contributor count) is complete or it is a failure, never a
   smaller number (#5977). `ConfigService.queryEveryCity` queries two cities at a time; on prod, one city failing fails
   the whole compute (elsewhere, where schemas lag on evolutions, it is skipped with a warning). `SwrCache` then keeps
   serving the last complete value and starts no new compute for five minutes. With nothing cached (a failure, or a
-  first compute still running) the API answers `503` with `Retry-After` and the Leaderboard drops its bands. The
-  totals refresh hourly, plus a random extra per app so the city apps don't all refresh at once (#5238). A new
+  first compute still running) the API answers `503` with `Retry-After` and the Leaderboard drops its all-cities band.
+  The totals refresh hourly, plus a random extra per app so the city apps don't all refresh at once (#5238). A new
   cross-city total goes through `queryEveryCity`; a read that can do without a city (the Admin cross-city pages,
   `/v3/api/cities`) uses `queryEachCity` and recovers per city. The Spotlight's `/cities` scope does the same over its
   own city list, at `CrossCityParallelism` (#6021).
@@ -184,10 +206,21 @@ arbitrary line, fewer tiny disconnected pieces, and enough of a plan that the to
   keeps a street open only if a walk could finish it. So a regular mission's street ends, credited, once the labeler
   reaches its end having seen enough of it; if the imagery runs out first, it is credited when enough was seen, else
   reported as missing imagery and left unfinished (`StreetProgress`, `StreetSweep`): a hole of more than 50 m is a
-  stretch nobody could look at, so the street waits for better imagery. A report is evidence for the checker, not a
-  verdict (#4922); it only stops the neighborhood handing that street back to the labeler who bounced off it
-  (`selectANewTaskInARegion`, `reported_no_imagery` on the region task list, #5017), until the street has imagery
-  newer than the report. A region down to such streets is skipped by region assignment and sizes no mission
+  stretch nobody could look at, so the street waits for better imagery. That give-up happens in the forward search,
+  which the spacebar and the blue arrow only run where no link leads the route's way. At the end of a street seen too
+  little of, a link usually does, back and forth between its last panos, so `StreetProgress` calls that a dead end and
+  both take the search there instead (#6096), unless the link a step would take still gets further down the street: the
+  search can miss a pano a link reaches. Mid-street they take the search too wherever a link hops further down the
+  street than a walked stretch may span (`Task.hopLeavesGap`) and the search can land nearer: Street View links one
+  drive's panos straight over another's, and the ground between would go unseen. Every such link is skipped: it has no
+  arrow and no minimap crumb, the up key won't take it, and no route stop at or past its pano can be clicked. Walking
+  waits until a landing's checks for both have answered (`NavigationService.holdWalkUntil`), so no step is one about to
+  be ruled out; the wait ends after a few seconds regardless, so a provider that stops answering strands no one. The
+  checker counts no pano further off a street than Explore credits one (`Task.ON_STREET_MAX_DISTANCE_M`; GSV is held
+  tighter), so a street it keeps open is one this walk can finish. A report is evidence for the checker, not a verdict
+  (#4922); it only stops the neighborhood handing that street back to the labeler who bounced off it
+  (`selectANewTaskInARegion`, `reported_no_imagery` on the region task list, #5017), until the street has imagery newer
+  than the report. A region down to such streets is skipped by region assignment and sizes no mission
   (`getRegionsWithNothingLeftToPick`, `getUnauditedDistance`), though its progress still reads as unfinished.
   The `?lat&lng` drop-in (#4451) has no route or direction, so there the client credits each pano to whichever
   loaded street it is on, switching tasks as the labeler wanders (`TaskContainer.recordExploreMove`), and the
@@ -196,6 +229,14 @@ arbitrary line, fewer tiny disconnected pieces, and enough of a plan that the to
   regular mission. Everything downstream reads `audit_task.completed` as usual. `start_offset_m` marks drop-in rows
   and keeps them out of the regular-mission resume paths, though the region task list still returns their coverage
   so a reload redraws a part-walked street. Sessions from before #5733 are credited by a one-off backfill.
+- **A street can close on itself (#6112).** A loop ends at the point it starts from, and other streets curl back to
+  end beside their start. A pano by that gap is beside both ends, so Explore's walk keeps how far it has got as a
+  distance along the street, never as a point to measure again (`Task.getAuditedDistance`). Where the ends are within
+  a pano search of each other, a pano has two readings, a whole way round apart. The one the labeler stands on is
+  read the short way round from where they last stood (`Task.getDistanceFromStart`). One the walk's search or the
+  minimap's route stops find is read from the point searched, and counts only within the search radius of it
+  (`Task.placeNear`). The street's end counts only once the walk has come round (`Task.isAtEnd`). Coverage still
+  credits the stretch a pano is nearest, so a walk picked up again ignores what the start's pano saw of the end.
 - **A neighborhood mission plans its walk on the client (#5526).** Once `/tasks` loads, `TaskContainer` hands the
   region's unwalked streets to `WalkPlanner` (`frontend/js/common/`), stamps each task with its planned position and
   direction, and `nextTask` follows that order the way it follows a route's saved one. It replans when a street is
@@ -458,6 +499,8 @@ The `/v3` API is the canonical public surface (handlers in `app/controllers/api/
   building anything, which is how the Label Map's download button warns before it starts; the API docs buttons fetch
   the file themselves, so they read the 429 off the download. A built file also carries its uncompressed size in
   `X-File-Size`, for clients showing download progress, since gzip strips `Content-Length`.
+- **Crawlers are kept out by default.** `robots.txt` disallows `/v3/api/`. An endpoint gets an `Allow` line
+  (`SeoController.apiAllowLines`) only if a public page turns its answer into text worth finding in a search (#5533).
 - v3 is a **preview** surface: breaking changes are made in place rather than minting a new version (precedent: #4223).
 
 **Data structures (DTOs).** The response/filter types live in **`app/models/api/`** (`package models.api`), in
@@ -472,13 +515,20 @@ home: a `*Table.scala` DAO *produces* its DTOs but never *defines* them (issue #
 - **Companion object extends `ApiFields[T]`** and declares `fields`: one ordered list of `field("name")(_.accessor)`
   entries, from which `csvHeader`, `toCsvRow`, and `toJson` are all derived. `csvOnlyFields` adds columns the CSV
   carries but the JSON expresses another way — a geometry the CSV can only summarize as `start_point`/`end_point`,
-  say — and `csvFields` can be overridden where the CSV needs an order the JSON doesn't have. A GeoJSON DTO puts
-  `toJson(this)` in the Feature's `properties` and passes the geometry separately. A GeoPackage layer
+  say — and `csvFields` can be overridden where the CSV needs an order the JSON doesn't have. `nullWhenEmpty` names
+  nested objects the JSON writes as `null` when all their values are null (rawLabels' `ai_label`). A GeoJSON DTO
+  puts `toJson(this)` in the Feature's `properties` and passes the geometry separately. A GeoPackage layer
   (`ShapefilesCreatorHelper.GeoPackageLayer`) takes `fields` as its columns, each typed from the field's Scala type
   (`GeoColumnFor`) and holding the field's JSON value.
-- **Single-object endpoints** (`overallStats`, `aggregateStats`) return one object rather than a list of records, so
-  their CSV lists stats down the page: `ApiModelUtils.toCsvKeyValueRows(toJson)` under `keyValueCsvHeader`, keying
-  each row by its dotted path.
+- **Single-object endpoints** (`overallStats`, `aggregateStats`, `dataset`) return one object rather than a list of
+  records, so their CSV lists stats down the page: `ApiModelUtils.toCsvKeyValueRows(toJson)` under `keyValueCsvHeader`,
+  keying each row by its dotted path. `BaseApiController.csvDownload` sends any CSV small enough to build in memory.
+- **`/v3/api/dataset` describes the city's data as a whole** (#5055): counts, date spans, contributors, clustering,
+  license, citation, and the versions in `DatasetVersions`. Each count reads the rows its endpoint serves
+  (`apiLabelRows`, `apiStreetRows`, `apiClusterRows`, `apiRegionRows`, the validation and edit queries) and, where the
+  endpoint takes a place filter, only those inside the city's map bounds (`MapParams.bounds`): all a request with no
+  filter gets. So the two can't drift. `taxonomy` is bumped with any label type or tag change (`DatasetVersionsSpec`
+  fails until it is); `labelingProtocol` and `clustering` are checked at each release (`docs/deployment-and-stages.md`).
 - **Shared helpers:** reuse `ApiModelUtils` (`escapeCsvField`, `createGeoJsonPointGeometry`, `labelTypeOrdering`,
   `csvCell`, …) rather than re-rolling CSV/GeoJSON logic.
 - **Every `/v3` DTO's serialization lives in `models.api`.** There is no shared formats object for API output and no
@@ -636,9 +686,10 @@ and travels to the client in the page's `#reports-data` JSON, so the panel only 
 A public, account-free share surface (issue #456, `ShareController`) lets a single label be linked externally.
 `GET /label/:id` renders a single-label spotlight page — the shared LabelDetail component as the hero plus a
 nearby-labels minimap fed by the cheap, bbox-bounded `/v3/api/rawLabels` API (deliberately not LabelMap's
-city-wide `/labels/all` layer) — with server-rendered Open Graph / Twitter Card meta so a pasted link produces a
-rich preview. `GET /label/:id/image` serves the preview image — self-hosted, with the label-type marker
-composited onto the crop (or a Street View still, or a branded fallback) — cached under `share.image.directory`
+city-wide `/labels/all` layer), beside the card on a desktop and stacked under it at 768px and below — with
+server-rendered Open Graph / Twitter Card meta so a pasted link produces a rich preview. `GET /label/:id/image`
+serves the preview image — self-hosted, with the label-type marker composited onto the crop (or a Street View still, or
+a branded fallback) — cached under `share.image.directory`
 (`SIDEWALK_SHARE_IMAGES_DIR`), the same mounted volume as label crops so share links persist across container
 recreation; the per-city cache is LRU-bounded so the public, enumerable URL space can't fill the volume. Previews
 never expire, so a change to how they are built bumps `ShareImageCache.Generation`: it is in the filename, so a
@@ -760,7 +811,7 @@ loaded by the corresponding Twirl view:
   `pekko.http.server.parsing.max-uri-length` to 8k (Pekko's 2k default 414'd at about 290 ids). The imagery check
   runs in chunks of `LabelServiceImpl.ImageryCheckChunkSize` so a 500-id list can't open 500 provider lookups at
   once. The page's "labels are sorted randomly" footer is not rendered in list mode: the order is the caller's.
-  Admins also get a **"Sort by"** select above the filters (#2705; Random, Newest, Oldest, Most/Least severe, Most
+  Admins also get a **"Sort by"** select below the filters (#2705; Random, Newest, Oldest, Most/Least severe, Most
   disputed), carried as `?sort=` and honoured within whatever filters are selected. `GallerySort`
   (`app/models/gallery/`) is the one definition of the options: the view renders the `<select>` from the enum, and
   each value carries both its SQL `ORDER BY` and the same ordering in memory, every one ending on `time_created DESC,
@@ -790,6 +841,16 @@ loaded by the corresponding Twirl view:
   level or no rated type); `cardOrder.sortMootReason` names those, and the page keeps the choice but says under the
   select and in the footer that it is showing newest first, rather than greying the option out, which would have to
   snap the sort to Random and rewrite the URL under the admin.
+  Sort-by shares the sidebar's marked admin block (`.ps-admin-only`, #6105) with two more admin controls. **"Placed
+  by"** (`?source=all|ai|human`, the `LabelSource` enum in `app/models/label/`) narrows the cards to the AI account's
+  labels or to people's, by the labeler's role alone, so an AI label a person retyped still counts as the AI's even
+  though it loses its AI badge. Anyone's link may carry `source` and is honoured, since it only narrows; only admins
+  get the control. **"Include low-quality users"** (`?includeLowQuality=true`) waives the contributor-quality gate
+  (`highQuality || correct`), and is honoured for admins only (`GalleryController.honorIncludeLowQuality`), on both
+  the page and the card query, since it widens the public Gallery. Both are sent in the `/label/labels` body only when
+  non-default, written to the URL only then and never in list mode, left alone by "Clear filters", and a change of
+  either empties the card cache and starts over, as a sort change does. Non-default values are logged on the visit
+  (`_Source=`, `_LowQuality=true`).
 - **`admin-dashboard/`** — the admin dashboard (#4272): one `<PageName>Page.js` per route, started by that page's entry
   in `pages/admin/`. `AdminShell.js` loads on every one of those
   pages (and the user dashboard's) and holds the shared shell behaviors — the "On this page" list and its
@@ -862,7 +923,15 @@ loaded by the corresponding Twirl view:
   through the same `hover` feature-state the maps' own pointer handlers use, and the map never moves. The completion
   floor below which a neighborhood is not ranked is the backend's `min_region_completion`, the same number the
   AccessScore tool hatches by.
-- **`ps-map/`** — shared map component used across pages, on Mapbox GL.
+- **`ps-map/`** — shared map component used across pages, on Mapbox GL. On the public Label Map and the admin Map tab,
+  admins get a marked `.ps-admin-only` block in the filter sidebar (#6105): "Placed by", "Include low-quality users",
+  and, on the admin tab only, "Not validated by an admin" (only that tab's feed says whether an admin validated a
+  label). Unlike Gallery, the map filters by source in the browser, on the feed's `ai_generated` (the labeler's role):
+  the sidebar's `data-label-source` carries the current `LabelSource`, the default, and each value's `aiPlaced`, so
+  the frontend declares no source names. `?source=` is read by the server for anyone, logged on `Visit_LabelMap`, and
+  written back by `MapSidebarUrlSync` only when it isn't the default; the low-quality toggle never goes in the URL.
+  Downloads can't be narrowed by source, so a non-default source shows the download panel's partial-filter caveat,
+  and the low-quality toggle drops `highQualityUserOnly` from the file.
 - **The Explore minimap is the one map that isn't `ps-map/`** (#5429): MapLibre GL over OpenStreetMap vector tiles that
   we serve ourselves (#5716), so a city on Mapillary or Panoramax imagery loads no Google JavaScript on Explore at all,
   and the minimap talks to no third party. Three rules keep it that way. *The library is named in exactly one file*,
@@ -896,6 +965,20 @@ loaded by the corresponding Twirl view:
   beyond `PanoViewer.SEARCH_RADIUS_M` exactly like `ZERO_RESULTS`. Mapillary and Panoramax search a square box of
   that half-width, so their corners reach about 35 m; Infra3d checks the radius in `findPanoNear` but not yet in
   `setLocation`.
+  A Mapillary pano has two positions: its structure-from-motion one (`computed_geometry`, mapillary-js's `lngLat`) and
+  its raw GPS fix (`geometry`, `originalLngLat`). Either can be wrong. On Rio Linda's street 397 the SfM positions
+  bowed 50 m off a straight street while the GPS stayed within 5 m. Under tall buildings it is usually the GPS that
+  bounces (#6055). `getPosition()`, `pano_data` and so label positions keep the SfM one (the resume point and a feedback
+  comment's lat/lng record the walk position, below), and
+  `getRawPosition()`, `findPanoNear` and `lookupPanoPosition` also report the raw fix. A search candidate is still
+  ranked at its SfM position: ranked by the nearer of the two, a GPS fix lagging along the street won panos the walk
+  then stood on tens of meters further on, and three Juneau streets lost their imagery. Explore's walk stands where
+  the street says:
+  `Task.walkPosition` keeps the SfM position while it is within `Task.ON_STREET_MAX_DISTANCE_M` of the street,
+  else uses the raw fix if that is, else keeps the SfM one. `PanoManager.getPosition()` applies it for the street
+  being walked, so the sweep, street credit, compass, arrows, peg and minimap all agree. `check_streets_for_imagery.py`
+  ports the same rule (`walk_position`). Mapillary's search box filters on the raw fix, so a pano whose fix lands
+  outside the box is never found, whatever its SfM position.
   `PanoViewer.setPano` types its rejections, because callers decide from them whether to give up on what needed the
   pano: `NoImageryError` means the provider no longer has it, `PanoLoadTimeoutError` means it didn't load in time or
   the network failed and the provider didn't say it is gone, and anything else is a failure on a pano the provider

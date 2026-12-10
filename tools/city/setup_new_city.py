@@ -282,6 +282,17 @@ def default_launch_date(today):
     return (today + timedelta(days=11 - today.weekday())).isoformat()
 
 
+def is_iso_date(text):
+    """Whether ``text`` is a real date written YYYY-MM-DD, the only form the app and its tests accept (#5059)."""
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', text):
+        return False
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
 def highest_evolution(evolutions_dir=None):
     """The repo's highest evolution number — what a donor schema must not exceed."""
     evolutions_dir = evolutions_dir or EVOLUTIONS_DIR
@@ -422,6 +433,7 @@ Server handoff for {city_id}:{owed}
        scp db/{schema}-dump <netid>@makelab1.cs.washington.edu:/www/sidewalk/new-city-dumps/{schema}-empty-dump
      (or an ssh alias of your own that sets the user; a bare hostname without one fails with "Permission denied").
   2. Have IT run setup-new.pl (uwcseit-sidewalk-tools), test stage first. The URLs work about an hour later.
+     Once {prod_url} answers, add its UptimeRobot monitor: `python3 tools/city/uptime_monitors.py {city_id}`.
   3. Confirm {test_url} and {prod_url} are on the Maps API key's referrers, or the city's map and panos
      won't load: step 2 offers to add them, and `python3 tools/city/maps_key_referrers.py {city_id}`
      adds them otherwise (docs/google-cloud.md).
@@ -436,6 +448,9 @@ Server handoff for {city_id}:{owed}
      clusters early from /clustering; the osm_way tags have their own nightly refresh (#5297).
 {gradient_line}
   8. Round-trip check any time: make import-dump db={schema} restores db/{schema}-dump into the dev DB.
+  9. Once the city is public on prod, and not before (docs/onboarding-a-city.md, "When the city goes public"):
+       python3 tools/city/create_search_console_property.py {city_id}
+     then make the two clicks it prints: verify ownership, and "Request indexing" on {prod_url}/api.
 '''
 
 
@@ -1415,8 +1430,10 @@ def main(argv=None):
     while pano_type not in PROVIDERS:
         pano_type = prompt(f'Unknown viewer type; one of {", ".join(PROVIDERS)}', 'gsv')
     status = prompt('Visibility status (public, private)', 'private')
-    launch_date = prompt('Launch date (convention: the Friday of the following week)',
+    launch_date = prompt('Launch date (YYYY-MM-DD; convention: the Friday of the following week)',
                          default_launch_date(date.today()))
+    while not is_iso_date(launch_date):
+        launch_date = prompt('Not a date in YYYY-MM-DD form; launch date', default_launch_date(date.today()))
     prod_url = prompt('Prod landing-page URL', default_prod_url(city_id, us_state))
     test_url = test_url_for(prod_url)
     new_country = None

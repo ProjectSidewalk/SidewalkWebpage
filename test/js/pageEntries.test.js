@@ -100,7 +100,9 @@ describe('/cities', () => {
 
   test('ranks cities, draws the city map, and fills the stats from the API', async () => {
     routeFetch({
-      '/v3/api/aggregateStats': { num_cities: 56, km_explored: 1234, total_labels: 900, total_validations: 77 },
+      '/v3/api/aggregateStats': {
+        num_cities: 56, km_mapped: 1234, total_labels: 1000, ai_labels: 100, total_validations: 80, ai_validations: 3,
+      },
     });
     useUtil({ longDistanceToString: (km) => `${km} km` });
     await boot('deploymentSites.js', { data: { mapboxApiKey: 'pk.test' }, markup: MARKUP });

@@ -78,6 +78,9 @@ class AdminCityScorecardsSpec extends SidewalkSpec with RoleSession with GuiceOn
     (json \ "window_summary").asOpt[JsObject] must not be empty
     (json \ "over_time_all_time").asOpt[JsArray] must not be empty
     (json \ "over_time_daily").as[JsArray].value.size mustBe 30
+    // The header shows people's counts with AI's beside them (#6092), so each total comes with its AI part.
+    (json \ "summary" \ "ai_labels").as[Int] must be <= (json \ "summary" \ "total_labels").as[Int]
+    (json \ "summary" \ "ai_validations").as[Int] must be <= (json \ "summary" \ "total_validations").as[Int]
   }
 
   "GET /adminapi/cityScorecards" should {

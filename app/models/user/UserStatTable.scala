@@ -270,6 +270,7 @@ class UserStatTable @Inject() (
   given userStatApiConverter: GetResult[UserStatForApi] = r =>
     UserStatForApi(
       r.nextString(),
+      r.nextBoolean(),
       r.nextInt(),
       r.nextDouble(),
       r.nextDoubleOption(),
@@ -492,7 +493,6 @@ class UserStatTable @Inject() (
    *  2. What the admins who voted on the label said, the validator's own vote left out.
    *  3. What most of the other votes on the label said, the validator's own vote left out.
    * A tie gives no answer. Only votes that count toward a label's verdict are used, so excluded users grade no one.
-   * Neither do the AI's Disagree votes until they are cleaned up (#5974), though they are graded themselves.
    *
    * @return One row per validator with at least one graded vote.
    */
@@ -513,7 +513,7 @@ class UserStatTable @Inject() (
       ), label_counts AS (
           SELECT label_id,
                  COUNT(*) FILTER (WHERE vote = 'Agree') AS agrees,
-                 COUNT(*) FILTER (WHERE vote = 'Disagree' AND NOT is_ai) AS disagrees,
+                 COUNT(*) FILTER (WHERE vote = 'Disagree') AS disagrees,
                  COUNT(*) FILTER (WHERE vote = 'Agree' AND is_admin) AS admin_agrees,
                  COUNT(*) FILTER (WHERE vote = 'Disagree' AND is_admin) AS admin_disagrees
           FROM votes
@@ -522,7 +522,7 @@ class UserStatTable @Inject() (
           -- Each vote beside the counts of everyone else's votes on its label.
           SELECT votes.user_id, votes.vote, votes.is_ai, votes.label_id,
                  label_counts.agrees - (votes.vote = 'Agree')::int AS agrees,
-                 label_counts.disagrees - (votes.vote = 'Disagree' AND NOT votes.is_ai)::int AS disagrees,
+                 label_counts.disagrees - (votes.vote = 'Disagree')::int AS disagrees,
                  label_counts.admin_agrees - (votes.vote = 'Agree' AND votes.is_admin)::int AS admin_agrees,
                  label_counts.admin_disagrees - (votes.vote = 'Disagree' AND votes.is_admin)::int AS admin_disagrees
           FROM votes
@@ -1324,6 +1324,7 @@ class UserStatTable @Inject() (
 
     sql"""
       SELECT user_stat.user_id,
+             user_role.role = '#${Role.Ai.name}' AS is_ai,
              COALESCE(label_counts.labels, 0) AS labels,
              user_stat.meters_audited AS meters_explored,
              user_stat.labels_per_meter,

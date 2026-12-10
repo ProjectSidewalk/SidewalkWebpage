@@ -6,6 +6,7 @@
  */
 
 import i18next from 'i18next';
+import { peopleCount, showAiCaptions } from './statCaption.js';
 import { util } from './utilities.js';
 import './utilitiesMath.js';
 
@@ -23,10 +24,13 @@ export const CONFIG = {
  * Aggregated statistics data structure from the API.
  * @typedef {object} AggregatedStats
  * @property {string} status - API response status
- * @property {number} km_explored - Total kilometers of streets assessed
- * @property {number} km_explored_no_overlap - Total kilometers without overlap
- * @property {number} total_labels - Total number of labels contributed
- * @property {number} total_validations - Total number of validations
+ * @property {number} km_explored - Total kilometers explored, counting a street once per completed audit
+ * @property {number} km_explored_no_overlap - Total kilometers of streets with a completed audit, each counted once
+ * @property {number} km_mapped - Total kilometers of mapped streets, the distance the site shows
+ * @property {number} total_labels - Total number of labels contributed, AI's included
+ * @property {number} ai_labels - The part of total_labels placed by AI accounts
+ * @property {number} total_validations - Total number of validations, AI's included
+ * @property {number} ai_validations - The part of total_validations cast by AI accounts
  * @property {number} num_cities - Total number of deployed cities
  * @property {number} num_countries - Total number of countries
  * @property {number} num_languages - Total number of supported languages
@@ -92,8 +96,8 @@ export async function fetchAggregateStats() {
     const response = await fetchWithRetry(CONFIG.AGGREGATE_STATS_ENDPOINT);
 
     // Validate that we have the expected fields
-    const requiredFields
-      = ['km_explored', 'total_labels', 'total_validations', 'num_cities', 'num_countries', 'num_languages'];
+    const requiredFields = ['km_mapped', 'total_labels', 'ai_labels', 'total_validations', 'ai_validations',
+      'num_cities', 'num_countries', 'num_languages'];
     const missingFields = requiredFields.filter((field) => typeof response[field] !== 'number');
 
     if (missingFields.length > 0) {
@@ -147,6 +151,13 @@ function formatDistance(kilometers) {
  * updateStatsDisplay(aggregatedStats);
  */
 function updateStatsDisplay(stats) {
+  // The site shows people's work as the big number, with AI's share in the caption (statCaption.js).
+  const shown = {
+    ...stats,
+    people_labels: peopleCount(stats.total_labels, stats.ai_labels),
+    people_validations: peopleCount(stats.total_validations, stats.ai_validations),
+  };
+
   // Update main stats paragraph (API landing page).
   const mainTargetParagraph = document.getElementById('project-sidewalk-aggregate-stats');
   if (mainTargetParagraph) {
@@ -156,9 +167,9 @@ function updateStatsDisplay(stats) {
       <strong>${util.escapeHTML(stats.num_countries)} countries</strong> and
       <strong>${util.escapeHTML(stats.num_languages)} natively translated languages</strong>, including Spanish,
       German, and Chinese. Together, our users have assessed over
-      <strong>${util.escapeHTML(formatDistance(stats.km_explored))}</strong> of city streets, contributing
-      <strong>${util.escapeHTML(formatNumber(stats.total_labels))} labels</strong> and
-      <strong>${util.escapeHTML(formatNumber(stats.total_validations))} validations</strong>. This is more than just
+      <strong>${util.escapeHTML(formatDistance(stats.km_mapped))}</strong> of city streets, contributing
+      <strong>${util.escapeHTML(formatNumber(shown.people_labels))} labels</strong> and
+      <strong>${util.escapeHTML(formatNumber(shown.people_validations))} validations</strong>. This is more than just
       data; it's the foundation for more inclusive and accessible cities.
     `;
   }
@@ -167,8 +178,9 @@ function updateStatsDisplay(stats) {
   // the crawlable no-JS fallback; only the number's textContent is replaced so the translated copy around it is
   // untouched. Loading/error states deliberately leave the fallback numbers in place.
   document.querySelectorAll('[data-live-stat]').forEach((el) => {
-    el.textContent = formatNumber(stats[el.dataset.liveStat]);
+    el.textContent = formatNumber(shown[/** @type {HTMLElement} */ (el).dataset.liveStat]);
   });
+  showAiCaptions(document, { labels: stats.ai_labels, validations: stats.ai_validations });
 
   // Update cities page intro paragraph.
   const citiesTargetParagraph = document.getElementById('cities-deployment-stats');

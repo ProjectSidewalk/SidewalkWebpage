@@ -97,6 +97,35 @@ describe('Task geometry', () => {
     });
   });
 
+  describe('a hop that leaves a gap', () => {
+    it('is a step further down the street than a walked stretch may span', () => {
+      const task = makeTask(feature(street));
+      const from = standingAt(street, 20);
+
+      expect(task.hopLeavesGap(from, standingAt(street, 30))).toBe(false);
+      expect(task.hopLeavesGap(from, standingAt(street, 69))).toBe(false);
+      expect(task.hopLeavesGap(from, standingAt(street, 71))).toBe(true);
+      expect(task.hopLeavesGap(from, standingAt(street, 160))).toBe(true);
+    });
+
+    it('is never a step back, or one to or from a pano off the street', () => {
+      const task = makeTask(feature(street));
+
+      expect(task.hopLeavesGap(standingAt(street, 160), standingAt(street, 20))).toBe(false);
+      // A cross street's pano, far along but past the on-street bound.
+      expect(task.hopLeavesGap(standingAt(street, 20), standingAt(street, 160, 40))).toBe(false);
+      expect(task.hopLeavesGap(standingAt(street, 20, 40), standingAt(street, 160))).toBe(false);
+    });
+
+    it('reads the same on a street walked from its other end', () => {
+      const task = makeTask(feature(street));
+      task.reverseStreetDirection();
+
+      expect(task.hopLeavesGap(standingAt(street, 180), standingAt(street, 109))).toBe(true);
+      expect(task.hopLeavesGap(standingAt(street, 180), standingAt(street, 131))).toBe(false);
+    });
+  });
+
   describe('the way forward', () => {
     it('points along the street from where the labeler stands, and back toward it from off the street', () => {
       const task = makeTask(feature(street));
@@ -114,6 +143,14 @@ describe('Task geometry', () => {
 
       expect(task.headingAlongRoute(standingAt(street, 195))).toBeCloseTo(90, 0);
       expect(turf.length(task.unwalkedRemainder(), { units: 'meters' })).toBeCloseTo(5, 0);
+    });
+
+    it('knows which way the street runs as it ends, whichever end the walk started from', () => {
+      const task = makeTask(feature(street));
+      expect(task.headingAtEnd()).toBeCloseTo(90, 0);
+
+      task.reverseStreetDirection();
+      expect(task.headingAtEnd()).toBeCloseTo(270, 0);
     });
 
     it('counts a position within 50 m of the line as near the route', () => {

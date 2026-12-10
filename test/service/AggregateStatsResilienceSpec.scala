@@ -89,11 +89,6 @@ class AggregateStatsResilienceSpec extends SidewalkSpec with GuiceOneAppPerSuite
   private lazy val baseline = await(serviceWith().computeAggregateStats())
 
   "computeAggregateStats" should {
-    "count exactly the cities it summed, this city included" in {
-      baseline.overall.numCities mustBe baseline.byCity.size
-      baseline.byCity.keySet must contain(realConfig.getCityId)
-    }
-
     "fail, rather than report no cities, when the schema list can't be read" in {
       val service = serviceWith(schemas = Some(Future.failed(transient)))
       intercept[SQLTransientConnectionException](await(service.computeAggregateStats()))
@@ -109,9 +104,8 @@ class AggregateStatsResilienceSpec extends SidewalkSpec with GuiceOneAppPerSuite
     }
 
     "skip the failing city where totals don't need every city, as on a test server" in {
-      val bundle = await(serviceWith(Some("aggregate"), needEveryCity = false).computeAggregateStats())
-      bundle.byCity.keySet mustBe baseline.byCity.keySet - realConfig.getCityId
-      bundle.overall.numCities mustBe baseline.overall.numCities - 1
+      val totals = await(serviceWith(Some("aggregate"), needEveryCity = false).computeAggregateStats())
+      totals.numCities mustBe baseline.numCities - 1
     }
   }
 
@@ -122,17 +116,17 @@ class AggregateStatsResilienceSpec extends SidewalkSpec with GuiceOneAppPerSuite
     }
   }
 
-  "getAggregateStatsWithCurrentCity" should {
+  "getAggregateStatsIfReady" should {
     "answer None after the cold wait when the compute is still running, instead of holding the page" in {
       val service = serviceWith(schemas = Some(Promise[Set[String]]().future)) // Never completes.
       val started = System.nanoTime()
-      await(service.getAggregateStatsWithCurrentCity()) mustBe None
+      await(service.getAggregateStatsIfReady()) mustBe None
       (System.nanoTime() - started).nanos must be >= ConfigService.AggregateStatsColdWait
     }
 
     "answer None, not fail, when nothing complete is cached and the compute fails" in {
       val service = serviceWith(schemas = Some(Future.failed(transient)))
-      await(service.getAggregateStatsWithCurrentCity()) mustBe None
+      await(service.getAggregateStatsIfReady()) mustBe None
     }
   }
 }

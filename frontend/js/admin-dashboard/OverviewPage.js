@@ -229,7 +229,7 @@ export class OverviewPage {
       items.push({ sev: 'warn', action: 'Review', href: '/admin/contributors',
         html: `<strong>${this.#num(s.low_quality_users)}</strong> contributors are flagged low-quality` });
     }
-    // audited_streets counts every ever-audited street (re-audit streets included), so no further subtraction: the
+    // audited_streets counts every mapped street (re-audit streets included), so no further subtraction: the
     // row below reports the needs-re-audit subset separately.
     const streetsLeft = (s.total_streets || 0) - (s.audited_streets || 0);
     if (streetsLeft > 0) {

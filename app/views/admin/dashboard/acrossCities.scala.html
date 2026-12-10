@@ -39,17 +39,17 @@
       </div>
       <div class="ac-hero-row">
         <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-walked">—</span><span class="ac-hero-label">Distance walked</span><span class="ac-hero-def">Every audit, repeats counted</span></div>
-        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-mapped">—</span><span class="ac-hero-label">Distance mapped</span><span class="ac-hero-def">Each street once, any imagery</span></div>
-        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-current">—</span><span class="ac-hero-label">Current distance</span><span class="ac-hero-def">Audited on current imagery</span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-mapped">—</span><span class="ac-hero-label">Distance mapped</span><span class="ac-hero-def">Streets with a good audit, any imagery</span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-current">—</span><span class="ac-hero-label">Current distance</span><span class="ac-hero-def">Mapped, with a good audit on current imagery</span></div>
         <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-reaudit">—</span><span class="ac-hero-label">Needs re-audit</span><span class="ac-hero-def">Mapped, but newer imagery exists</span></div>
       </div>
       <div class="ac-hero-row">
-        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-labels">—</span><span class="ac-hero-label">Total labels</span></div>
-        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-validations">—</span><span class="ac-hero-label">Total validations</span></div>
-        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-datapoints">—</span><span class="ac-hero-label">Total datapoints</span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-labels">—</span><span class="ac-hero-label">Labels</span><span class="ac-hero-ai" id="hero-labels-ai"></span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-validations">—</span><span class="ac-hero-label">Validations</span><span class="ac-hero-ai" id="hero-validations-ai"></span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-datapoints">—</span><span class="ac-hero-label">Datapoints</span><span class="ac-hero-ai" id="hero-datapoints-ai"></span></div>
         <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-agreement">—</span><span class="ac-hero-label">Validation agreement</span><span class="ac-hero-def">Human votes; AI excluded</span></div>
       </div>
-      <p class="ac-hero-note">Distances count open streets only, so they run below the public API's <code>km_explored</code>, which counts streets of every status, the tutorial street included.</p>
+      <p class="ac-hero-note">Distance mapped is the figure the public pages show and the public API's <code>km_mapped</code>; a good audit is a high-quality user's, not flagged low-quality, incomplete or stale. Distance walked is the API's <code>km_explored</code>. All count open streets only.</p>
     </div>
   </div>
 

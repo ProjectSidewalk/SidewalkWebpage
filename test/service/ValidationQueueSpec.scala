@@ -730,6 +730,30 @@ class ValidationQueueSpec extends SidewalkSpec with RolledBackDb with GuiceOneAp
     }
   }
 
+  "A filtered NoSidewalk query" should {
+    "score a label against its whole face, labelers outside the filter included" in {
+      val (filtered, unfiltered) = runRolledBack(for {
+        me    <- insertLabeler(ownLabelsValidated = 100, highQuality = false)
+        other <- insertLabeler(ownLabelsValidated = 100, highQuality = false)
+        streetA = fixtureAnchors._1
+        mine <- insertNoSidewalk(me, streetA, LeftOfStreet)
+        // Someone outside the filter on the same face, with agreeing votes: dropping them would make mine a lone face.
+        _ <- insertNoSidewalk(other, streetA, LeftOfStreet, agree = 2)
+        scoreOf = (filter: ValidationLabelFilter) =>
+          labelTable
+            .validationPriorityScoresQuery(requester, viewer, LabelType.NoSidewalk, filter)
+            .filter(_._1 === mine)
+            .map(_._2)
+            .result
+            .head
+        filtered   <- scoreOf(ValidationLabelFilter(userIds = Some(Set(me))))
+        unfiltered <- scoreOf(NoFilter)
+      } yield (filtered, unfiltered))
+
+      filtered mustBe unfiltered
+    }
+  }
+
   "countNoSidewalkFacesNeedingVotes" should {
     "count the requester's servable sided faces short of the settled support, and honour unvalidatedOnly" in {
       def faces(me: String, unvalidatedOnly: Boolean): DBIO[Int] =

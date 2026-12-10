@@ -244,7 +244,7 @@ about.pubs.cite.title = Project Sidewalk zitieren
 about.pubs.cite.plain = Zitat
 about.pubs.cite.copy = Kopieren
 about.data.title = Offene Daten und Open Source
-about.data.body = Alles, was wir sammeln, ist offen. Laden Sie Beschriftungen, Cluster, Straßen und Zugänglichkeits-Scores über unsere <a href="/api">öffentlichen APIs</a> herunter — in Formaten von CSV bis GeoJSON, alles unter CC0 veröffentlicht; Details und Hinweise zum Zitieren finden Sie in der <a href="/api">API-Dokumentation</a>. Auch unser <a href="https://github.com/ProjectSidewalk/SidewalkWebpage" target="_blank" rel="noopener">Code ist Open Source</a>.
+about.data.body = Alles, was wir sammeln, ist offen. Laden Sie Beschriftungen, Cluster, Straßen und Zugänglichkeits-Scores über unsere <a href="/api">öffentlichen APIs</a> herunter — in Formaten von CSV bis GeoJSON, alles unter <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a> veröffentlicht; Details und Hinweise zum Zitieren finden Sie in der <a href="/api">API-Dokumentation</a>. Auch unser <a href="https://github.com/ProjectSidewalk/SidewalkWebpage" target="_blank" rel="noopener">Code ist Open Source</a>.
 about.partners.title = Community-Partner
 about.partners.body = Wir arbeiten weltweit mit Interessenverbänden für Menschen mit Behinderungen und für den Fußverkehr, Behörden, Schulen und Gemeinschaftsgruppen zusammen, um Einsätze zu planen, Kartier-Aktionen durchzuführen und Daten in lokales Handeln zu verwandeln.
 about.partners.schools = Lehrkräfte bringen Project Sidewalk in den Gesellschafts- und Datenunterricht, und unser Team und unsere Partner haben Lehrmaterialien für Service Learning und berufliche Entwicklung für Jugendliche mit Behinderungen erprobt. <a href="https://accessiblecommunities.org/use-project-sidewalk/" target="_blank" rel="noopener">Erfahren Sie, wie Sie Project Sidewalk in Ihrer Gemeinde einsetzen</a>.
@@ -282,6 +282,7 @@ landing.stats.percent.full = von {0} kartiert
 landing.stats.distance = {0} erfasst
 landing.stats.labels = Beschriftungen
 landing.stats.validations = Validierungen
+stats.caption.ai = <span class="ps-stat-ai__sep">, </span>+{0}&nbsp;durch&nbsp;KI
 landing.ml.title = Was wir mit Ihren Beschriftungen machen
 landing.ml.content = Ihre Beschriftungen werden für eine bessere Stadtplanung und zur Erstellung von Kartenwerkzeugen, welche die Barrierefreiheit berücksichtigen, verwendet. Ausserdem werden anhand Ihrer Beschriftungen maschinelle Lernalgorithmen trainiert, um automatisch Zugänglichkeitsprobleme zu finden.
 landing.ml.gif.machine.labels = automatische beschriftung
@@ -875,7 +876,6 @@ leaderboard.cta.signup = Konto erstellen
 leaderboard.hero.caption = {0} bisher
 leaderboard.hero.bridge = In allen {0} Project-Sidewalk-Städten hat die Gemeinschaft {1} Beschriftungen und {2} Validierungen beigetragen.
 leaderboard.hero.bridge.link = Wirkung der Gemeinschaft ansehen
-leaderboard.hero.streets.detail = Jede Straße zählt nur einmal, egal wie viele Personen sie erkundet haben. Die Zahl für alle Städte weiter unten zählt jede Erkundung einzeln.
 leaderboard.podium.title = Ganz oben auf dem Board
 leaderboard.podium.intro = Die Allzeit-Spitze von {0}. 🏆
 leaderboard.podium.labels = {0} Beschriftungen

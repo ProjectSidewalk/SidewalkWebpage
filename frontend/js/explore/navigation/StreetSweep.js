@@ -22,9 +22,9 @@ import '../../common/utilitiesSidewalk.js';
 /**
  * One searched point: the pano to land on there, or why there is none (`failure`: a NoImageryError when the point
  * is empty, the provider's error when it went unanswered). `nothingFound` says the lookup found no pano at all;
- * `excluded` is the panos it left out.
+ * `excluded` is the panos it left out. `searchedAtM`: meters along the street, on a hit found looking ahead.
  * @typedef {{currLoc: {lat: number, lng: number}, hit: ?PanoHit, nothingFound: boolean, failure: ?Error,
- *   excluded: Set<import('../../common/pano-viewer/PanoData.js').PanoData>}} SearchedPoint
+ *   excluded: Set<import('../../common/pano-viewer/PanoData.js').PanoData>, searchedAtM?: number}} SearchedPoint
  */
 /** @typedef {import('../../common/pano-viewer/PanoStore.js').PanoStore} PanoStore */
 /** @typedef {import('../alert/StuckAlert.js').StuckAlert} StuckAlert */
@@ -154,21 +154,27 @@ export class StreetSweep {
     const viewer = this.#panoManager.panoViewer;
     const target = this.#computeMoveTarget(task);
     const excluded = this.#panosLeftOut(target, stoodAt);
+    const meters = { units: /** @type {const} */ ('meters') };
+    const lengthM = turf.length(task.getGeoJSON(), meters);
     let { currLoc, remainder } = target;
     for (;;) {
       const at = `${currLoc.lat},${currLoc.lng}`;
+      // Looking ahead, a pano is read from the point searched (Task.placeNear): the remainder runs on to the end.
+      const searchedAtM = target.lookingAhead ? lengthM - turf.length(remainder, meters) : undefined;
       try {
         // A viewer that can't search has not said the street is empty.
         if (!viewer.supportsLocationSearch()) throw new Error('This viewer cannot search for a pano by location.');
-        const hit = await viewer.findPanoNear(currLoc, excluded);
+        // Judged where the walk would stand on landing, which may be the raw GPS fix (#6055).
+        const found = await viewer.findPanoNear(currLoc, excluded);
+        const hit = found && task.walkPosition(found);
         if (!hit) {
           const failure = new NoImageryError(`No pano near ${at}.`);
           yield { currLoc, hit: null, nothingFound: true, failure, excluded };
-        } else if (target.lookingAhead && !task.advancesWalk(hit)) {
+        } else if (target.lookingAhead && !task.advancesWalk(hit, searchedAtM)) {
           const failure = new NoImageryError(`The pano near ${at} leads no further down the street.`);
           yield { currLoc, hit: null, nothingFound: false, failure, excluded };
         } else {
-          yield { currLoc, hit, nothingFound: false, failure: null, excluded };
+          yield { currLoc, hit, nothingFound: false, failure: null, excluded, searchedAtM };
         }
       } catch (err) {
         yield { currLoc, hit: null, nothingFound: false, failure: err, excluded };
@@ -261,7 +267,8 @@ export class StreetSweep {
       ({ currLoc, remainder } = StreetSweep.#stepAlong(remainder));
       let hit = null;
       try {
-        hit = await viewer.findPanoNear(currLoc, excluded);
+        const found = await viewer.findPanoNear(currLoc, excluded);
+        hit = found && task.walkPosition(found);
         if (hit && wontLoad.has(hit.panoId)) {
           throw wontLoad.get(hit.panoId);
         } else if (hit && !Task.isStepDown(stretch, hit)) {
@@ -339,12 +346,14 @@ export class StreetSweep {
     // Points in a row can name the same pano, and each try at one that won't load waits out its time limit.
     const wontLoad = new Map();
     const viewer = this.#panoManager.panoViewer;
-    for await (const { currLoc, hit, nothingFound, failure, excluded } of this.#searchAhead(task, stuckPanos)) {
+    for await (const point of this.#searchAhead(task, stuckPanos)) {
+      const { currLoc, hit, nothingFound, failure, excluded, searchedAtM } = point;
       try {
         if (hit && wontLoad.has(hit.panoId)) {
           throw wontLoad.get(hit.panoId);
         } else if (hit) {
           await this.#panoManager.setPanorama(hit.panoId);
+          if (searchedAtM !== undefined) task.standWhereSearched(hit, searchedAtM);
         } else if (nothingFound && viewer.findPanoNearCanMiss()) {
           // The lookup can't be trusted to rule a point out, so the provider's own move decides.
           await this.#panoManager.setLocation(currLoc, excluded);
@@ -411,6 +420,12 @@ export class StreetSweep {
 
     // Only once they're really leaving: the flag reads as "done with this street" everywhere on the page (#4922).
     this.#markGivenUp(task);
+    // The report can't tell an empty street from one with a stretch nobody can reach; how much was seen can (#6096).
+    this.#tracker.push('NoImageryStreetGivenUp', {
+      streetEdgeId: task.getStreetEdgeId(),
+      coveredM: Math.round(task.getCoveredDistanceM()),
+      lengthM: Math.round(task.lineDistance({ units: 'meters' })),
+    });
     // A planned walk is rebuilt around the dead street first (#5526): the plan's next street assumed the labeler
     // would walk out of this one's far end, which they now never reach.
     if (this.#taskContainer.hasWalkPlan()) this.#taskContainer.planWalk('giveUp');

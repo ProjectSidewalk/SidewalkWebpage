@@ -10,7 +10,8 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
- * Synthetic mappers, regions, streets, and audits for the DB-backed specs that assert on per-user street sets (#4896).
+ * Synthetic mappers, regions, streets, audits, labels, and votes for the DB-backed specs that assert on per-user
+ * street sets (#4896).
  *
  * Seeding rather than hunting is what makes those specs mean anything: nothing in a fresh dev dump is flagged as
  * needing a re-audit, and CI's schema holds a single street and no audits at all, so a spec that looked for
@@ -54,6 +55,46 @@ trait StreetFixtures { this: GuiceOneAppPerSuite & RolledBackDb =>
    */
   protected def excludeUser(userId: String): DBIO[Int] =
     sqlu"UPDATE user_stat SET excluded = TRUE, high_quality = FALSE WHERE user_id = $userId"
+
+  /** Gives a mapper a role, e.g. "AI" for an AI account. A mapper from [[insertUser]] has none. */
+  protected def setRole(userId: String, role: String): DBIO[Int] =
+    sqlu"INSERT INTO user_role (user_id, role) VALUES ($userId, CAST($role AS sidewalk_login.role))"
+
+  /**
+   * Seeds a label on a street, under the given audit. It borrows a mission and pano from an existing label, so the
+   * spec is canceled on a schema that has none.
+   *
+   * @param tutorial Whether the label was placed in the tutorial, which keeps it out of every count.
+   * @return         The new label_id.
+   */
+  protected def seedLabel(
+      streetEdgeId: Int,
+      auditTaskId: Int,
+      userId: String,
+      labelType: String = "Obstacle",
+      tutorial: Boolean = false
+  ): DBIO[Int] =
+    for {
+      labelId <- sql"""INSERT INTO label (label_id, audit_task_id, mission_id, user_id, pano_id, label_type, deleted,
+                                          temporary_label_id, time_created, tutorial, street_edge_id, tags)
+                       SELECT (SELECT COALESCE(MAX(label_id), 0) + 1 FROM label), $auditTaskId, mission_id, $userId,
+                              pano_id, CAST($labelType AS label_type), FALSE, 0, now(), $tutorial, $streetEdgeId,
+                              ARRAY[]::text[]
+                       FROM label
+                       LIMIT 1
+                       RETURNING label_id""".as[Int].headOption
+      _ = org.scalatest.Assertions.assume(labelId.isDefined, "no labels in this schema; seeding one needs a seeded DB")
+    } yield labelId.get
+
+  /** Seeds one vote on a label, as the given type. */
+  protected def seedVote(labelId: Int, userId: String, labelType: String = "Obstacle"): DBIO[Int] =
+    sqlu"""INSERT INTO label_validation (label_id, validation_result, user_id, mission_id, heading, pitch, zoom,
+                                         canvas_height, canvas_width, start_timestamp, end_timestamp, source,
+                                         viewer_type, label_type)
+           SELECT $labelId, 'Agree', $userId, label.mission_id, 0, 0, 1, 0, 0, now(), now(), 'Validate', 'Default',
+                  CAST($labelType AS label_type)
+           FROM label
+           WHERE label.label_id = $labelId"""
 
   /**
    * A region of the spec's own, so the streets hung there are reachable only by the case that seeded them.

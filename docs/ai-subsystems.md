@@ -113,6 +113,29 @@ shows the user two lines of auditing tips for that street (added Aug 2025; model
 imagery to a third party; A and B keep it on UW machines. The two images face along the street from each end; each end's
 pano comes from the free metadata call and is dropped, not sent, if it's over 25 m away (#5464).
 
+## What the public API says about AI
+
+Every record the API serves says whether a person or the AI is behind it (#5056):
+
+- **`/v3/api/rawLabels`:** `label_source` (with a `labelSource` filter), `ai_label.*` from `label_ai_info`, and
+  `ai_assessment.*` from `label_ai_assessment` (per-tag scores only with `includeTagsConfidence=true`).
+- **`/v3/api/labelClusters`:** `ai_label_count`, `human_label_count`, and `label_source` on each member label.
+- **`/v3/api/validations`:** `validator_type`, plus the model from the assessment saved with an AI vote.
+- **`/v3/api/userStats`:** `is_ai` on the AI's account.
+
+A label is the AI's when an account with the AI role placed it, the rule Gallery and the Label Map filter on
+(`LabelSource`, #6105; `FilteredTables.isAiUser` in raw SQL). A person's type change doesn't alter it. `ai_label` is
+the label's `label_ai_info` row, which `submitAiLabelData` writes with the label; an AI label without one has `null`.
+
+The totals split the same way (#6092): `/v3/api/aggregateStats` has `ai_labels` and `ai_validations` beside its
+totals, and `/v3/api/overallStats` has `labels.count_from_ai` and `validations.ai`, all by the same rule.
+
+`ai_assessment.validation_result` is the model's own answer, not its vote: below `ai-validation-min-accuracy` the
+vote is saved as Unsure.
+
+The two AI joins add about a third to a whole-city `rawLabels` read, so a reader inside the site that ignores the AI
+fields (the neighborhood reports) sets `RawLabelFiltersForApi.aiProvenance = false`.
+
 ## AI project timeline — every AI/CV repo in the org
 
 Chronological by repo creation. Dates are repo-created → last substantive commit.

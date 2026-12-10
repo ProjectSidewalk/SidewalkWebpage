@@ -1493,6 +1493,10 @@ kbd {
   min-width: 0;
   margin: 0;
   font: var(--text-small-regular);
+
+  /* Plain px, like the rest of the banner: the token scales with the --ui-scale Explore and Validate set on <html>. */
+  font-size: 14px;
+  line-height: 18px;
   color: var(--color-neutral-800);
 }
 
@@ -1522,6 +1526,10 @@ kbd {
   border-radius: 999px;
   background: transparent;
   font: var(--text-small-medium);
+
+  /* Plain px, like the rest of the banner: the token scales with the --ui-scale Explore and Validate set on <html>. */
+  font-size: 14px;
+  line-height: 18px;
   color: var(--color-neutral-900);
   white-space: nowrap;
   cursor: pointer;
@@ -1695,14 +1703,18 @@ kbd {
   opacity: 1;
 }
 
-/* "Beta" beside a menu item whose page is new (#6041), in the same banana as the badge on that page's header. */
+/* "Beta" beside a menu item whose page is new (#6041), in the same banana as the badge on that page's header. Sizes
+   are plain px: the --text-*, --space-* and --border-radius-* tokens resolve at :root against --ui-scale, which
+   Explore and Validate set on <html>, and the navbar is fixed chrome that must not scale with the tool. */
 .navbar-badge {
   flex: none;
-  padding: 0 var(--space-xs);
+  padding: 0 8px;
   font: var(--text-caption-semibold);
+  font-size: 12px;
+  line-height: 18px;
   color: var(--color-neutral-900);
   background: var(--color-banana-300);
-  border-radius: var(--border-radius-lg);
+  border-radius: 8px;
 }
 
 /* Rule setting Sign out apart from the destinations above it. */
@@ -1846,7 +1858,7 @@ kbd {
 }
 
 /* Overlay box - start */
-#area-completion-overlay-wrapper, #already-completed-region-overlay {
+#already-completed-region-overlay {
   display:none;
 }
 
@@ -1860,7 +1872,7 @@ kbd {
   z-index: 5;
 }
 
-#area-completion-overlay, #already-completed-region-text {
+#already-completed-region-text {
   color: var(--color-neutral-white);
   text-align: center;
   width: 70%;
@@ -1871,7 +1883,7 @@ kbd {
   top: 28%;
 }
 
-#area-completion-overlay p, #already-completed-region-text p {
+#already-completed-region-text p {
   border-radius: 5px;
   padding: 7px;
 }
@@ -2452,6 +2464,62 @@ kbd {
 .ps-term:focus-visible {
   outline: 2px solid var(--color-link-200);
   outline-offset: 2px;
+}
+
+/* One sidebar block holding every control only admins see (#6105), so an admin can tell at a glance which part of a
+   page other users don't get. Mark the zone, not each control: render it through views/common/adminOnly, one block
+   per sidebar. Asphalt because no label type uses it, so the pill can't be read as a legend color; the pill carries
+   an icon and a word, so the marking never rests on color alone (WCAG 1.4.1). Its dimensions scale like the sibling
+   primitives (.ps-select, .ps-input) do, since the block may later sit in tool UI. */
+.ps-admin-only {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: calc(1px * var(--ui-scale, 1)) dashed var(--color-asphalt-300);
+  border-radius: var(--border-radius-lg);
+  background-color: var(--color-neutral-100);
+}
+
+.ps-admin-only__heading {
+  margin: 0;
+  font: var(--text-small-bold);
+}
+
+.ps-admin-only__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xxs);
+  padding: calc(2px * var(--ui-scale, 1)) var(--space-xs);
+  border-radius: calc(999px * var(--ui-scale, 1));
+  font: var(--text-caption-semibold);
+  color: var(--color-neutral-white);
+  background-color: var(--color-asphalt-500);
+  cursor: help;
+}
+
+.ps-admin-only__pill:focus-visible {
+  outline: 2px solid var(--color-link-200);
+  outline-offset: 2px;
+}
+
+/* A control's caption, and a checkbox row, inside the block. */
+.ps-admin-only__label {
+  font: var(--text-caption-semibold);
+}
+
+.ps-admin-only__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font: var(--text-small-regular);
+}
+
+.ps-admin-only__icon {
+  width: calc(12px * var(--ui-scale, 1));
+  height: calc(12px * var(--ui-scale, 1));
+  -webkit-mask-image: url("/images/icons/shield-feather.svg");
+  mask-image: url("/images/icons/shield-feather.svg");
 }
 
 /* The single fixed-position card psTooltip.js shows for the active [data-ps-tooltip(-html)] trigger. Parked off-screen

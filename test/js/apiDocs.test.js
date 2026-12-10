@@ -308,7 +308,8 @@ describe('the download buttons', () => {
     window.fetch = vi.fn(async () => stream.response);
     await loadPage(undefined, { baseUrl: '/v3/api' });
     button('csv').click();
-    expect(window.fetch).toHaveBeenCalledWith('/v3/api/streets?filetype=csv', { cache: 'no-store' });
+    expect(window.fetch).toHaveBeenCalledWith('/v3/api/streets?filetype=csv&utm_source=docsDownload',
+      { cache: 'no-store' });
     expect(status()).toEqual({ state: 'working', message: 'Preparing the CSV file', detail: '', bar: null });
     expect(document.querySelector('.download-status-icon').className).toContain('loading-spinner');
     stream.end();
@@ -574,7 +575,8 @@ describe('the download buttons', () => {
     window.fetch = vi.fn(async () => streamedResponse({ status: 429 }).response);
     await loadPage(undefined, { endpoint: null });
     button('csv').click();
-    expect(window.fetch.mock.calls[0][0]).toBe('/v3/api/NEEDS_TO_BE_SET_BY_API_DOC_PAGE?filetype=csv');
+    expect(window.fetch.mock.calls[0][0])
+      .toBe('/v3/api/NEEDS_TO_BE_SET_BY_API_DOC_PAGE?filetype=csv&utm_source=docsDownload');
   });
 
   it('adds no status line to a page without download buttons', async () => {
@@ -585,7 +587,7 @@ describe('the download buttons', () => {
 
 describe('the "Download BibTeX" button', () => {
   it('saves the citation as project_sidewalk.bib', async () => {
-    document.body.innerHTML = '<button id="download-bibtex">BibTeX</button>';
+    document.body.innerHTML = '<button id="download-bibtex" data-bibtex="@inproceedings{Saha}">BibTeX</button>';
     let blob;
     URL.createObjectURL = vi.fn((b) => { blob = b; return 'blob:bib'; });
     URL.revokeObjectURL = vi.fn();
@@ -598,7 +600,7 @@ describe('the "Download BibTeX" button', () => {
     document.getElementById('download-bibtex').click();
 
     expect(clicked).toEqual([['project_sidewalk.bib', 'blob:bib']]);
-    expect(await blob.text()).toContain('@inproceedings{Saha_ProjectSidewalk_CHI2019');
+    expect(await blob.text()).toBe('@inproceedings{Saha}');
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:bib');
     expect(document.querySelector('a[download]')).toBeNull();
   });

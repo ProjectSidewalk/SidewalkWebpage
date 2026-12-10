@@ -65,7 +65,7 @@ beforeEach(async () => {
   play = vi.fn(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function () { return play(this); });
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-  routeFetch({ '/v3/api/aggregateStats': { total_labels: 1234567, num_cities: 42 } });
+  routeFetch({ '/v3/api/aggregateStats': { total_labels: 1334567, ai_labels: 100000, num_cities: 42 } });
   ({ TutorialIntro } = await loadModules('frontend/js/explore/onboarding/TutorialIntro.js'));
 });
 

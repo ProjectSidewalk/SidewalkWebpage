@@ -7,7 +7,7 @@ each one, and the runtime shape of the servers. This is the production counterpa
 > **Source & scope.** This document was written from an analysis (2026-07-01) of the **internal server-deployment
 > tooling maintained by UW CSE IT** — the private ops repo
 > [`lab/sidewalk-tools`](https://gitlab.cs.washington.edu/lab/sidewalk-tools) (UW CSE credentials), not part of this
-> codebase. **Last verified against that repo: 2026-11-10.** It drifted within two months of the first snapshot, so
+> codebase. **Last verified against that repo: 2026-12-09.** It drifted within two months of the first snapshot, so
 > re-check and re-date this line whenever you read it against the ops repo. That repo remains the source of truth for
 > how the servers are actually run; this is a contributor-facing summary of the parts that affect how you develop and
 > ship. **Operational specifics that could aid an attacker are deliberately
@@ -53,7 +53,7 @@ one predicate drives every indexing signal:
 | `X-Robots-Tag` header | `filters/SeoRobotsFilter` | `noindex, nofollow` on responses a `<meta>` tag can't reach — static assets, API bodies, redirects, routed 4xx |
 | `sitemap.xml` | `SeoController.hasSitemap` | 404, and no `Sitemap:` line in robots.txt |
 
-`robots.txt` is the deliberate exception: a **private prod** city still serves the permissive body (admin/auth/alias
+`robots.txt` is the deliberate exception: a **private prod** city still serves the permissive body (its usual
 `Disallow` lines only), because a URL blocked by robots.txt is never fetched, so the crawler never sees the
 `noindex` and can still list the bare URL from an inbound link. Only non-prod stages get `Disallow: /`.
 
@@ -89,35 +89,29 @@ the Taiwan deployments all read `${city-params.status.taipei}`, so editing one e
 outermost-first, so appending it would leave CSRF and AllowedHosts rejections uncovered. `SameOriginFilter` comes
 right after it (see `docs/architecture.md`, "Requests that change state must be same-origin").
 
-Every vhost `lab/sidewalk-tools` provisions hardcodes `Header set X-Robots-Tag "noindex, nofollow"`. Apache applies
-that *after* the backend, so it masks whatever the app says — suppressing all of production, while being the only
-thing keeping the private cities out of the index (#5120). Removing it is
-[sidewalk-tools !65](https://gitlab.cs.washington.edu/lab/sidewalk-tools/-/merge_requests/65) plus a sweep of the
-existing `/etc/httpd/conf.d/*.cs.conf` files by IT. **Ordering matters:** the app-side predicate must be deployed
-before the header is stripped from a *private* city's vhost, or that city is exposed in the gap. Public cities' vhosts
-can be swept at any time.
-
-The vhost header currently covers non-2xx responses too — measured 2026-09-09, a 404 from a private city comes back
-with `X-Robots-Tag: noindex, nofollow` — so do not plan the sweep on the assumption that the app-side header is
-strictly broader. It is broader in one direction (it follows the city's own config instead of the vhost template) and
-narrower in one: a 500 raised by an exception escaping the filter chain is recovered outside the filters and carries
-no header. Google does not index 5xx, so this costs nothing in practice, but the claim "strictly broader" is wrong.
+The app is the only source of these signals: the vhosts `lab/sidewalk-tools` provisions add no `X-Robots-Tag` of
+their own (#5120). A vhost that set one would apply it *after* the app and mask it, which is why the boot log line above
+warns about it. One gap: a 500 raised by an exception escaping the filter chain is recovered outside the filters and
+carries no header. Google does not index 5xx, so this costs nothing in practice.
 
 ## How code reaches each stage
 
 Deployment is driven by what you push to the [`SidewalkWebpage`](https://github.com/ProjectSidewalk/SidewalkWebpage)
-git history. The mapping observed in the ops tooling is:
+git history. [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs on a self-hosted runner on the
+deploy server and passes only the stage and commit to the ops tooling's deploy script, which checks again that the
+commit belongs to that stage before building:
 
 | You push… | …and it deploys to |
 |-----------|--------------------|
-| the **`develop`** branch | **test** |
+| the **`develop`** branch, once CI passes on it | **test** |
 | the **`staging`** branch | **staging** / proto |
 | a **semver release tag** (`vX.Y.Z`) | **prod** |
 
 Practical implications for contributors:
 
-- Merging a PR into `develop` is not just a merge — it triggers a **build and redeploy of the test sites**. If your
-  change breaks the build, it breaks test for everyone until fixed.
+- Merging a PR into `develop` is not just a merge — once CI passes, it triggers a **build and redeploy of the test
+  sites**. A change that fails CI never reaches test, but one that passes CI and still fails there (say, an evolution
+  that breaks on real data) breaks test for everyone until fixed.
 - Production releases are cut by **tagging**, not by pushing a branch. Only properly formatted version tags go to
   prod.
 - A redeploy re-runs the full build (below) and restarts the affected city instances, so it is not instantaneous and
@@ -125,9 +119,9 @@ Practical implications for contributors:
 
 ## Cutting a release (runbook)
 
-Production is deployed by **creating a GitHub Release with a `vX.Y.Z` tag on `master`** — per the table above, only a
+Production is deployed by **creating a GitHub Release with a `vX.Y.Z` tag on `main`** — per the table above, only a
 semver tag deploys to prod. A release is more than the tag, though: the version the site *displays* comes from the
-database, and code reaches `master` only by way of `develop`.
+database, and code reaches `main` only by way of `develop`.
 
 Releases are cut by a maintainer (**@jonfroehlich**, **@misaugstad**). Start from a `develop` that is green in CI, and
 remember that everything already merged there ships with this release — `develop` *is* the release contents. Do the
@@ -152,15 +146,30 @@ before choosing: the number is public and permanent.
 ```bash
 git fetch origin
 git switch -c prep-v<X.Y.Z>-release origin/develop
-git merge origin/master
+git merge origin/main
 ```
 
-Merging `master` in here keeps the release PR a fast-forward-able diff: hotfixes tagged straight off `master`, and
+Merging `main` in here keeps the release PR a fast-forward-able diff: hotfixes tagged straight off `main`, and
 the merge commits GitHub writes when closing a release PR, otherwise show up as phantom conflicts in step 6.
 
 ### 3. Bump the app version
 
 Edit `version := "X.Y.Z"` in [`build.sbt`](../build.sbt).
+
+Then check the two data versions nothing bumps for you (`app/models/api/DatasetVersions.scala`). See what changed in
+the clustering code, the tutorial and the labeling guide since the last release:
+
+```bash
+git diff --stat v<last X.Y.Z>..HEAD -- scripts/label_clustering.py app/views/labelingGuide \
+  frontend/js/explore/onboarding 'public/locales/en/audit*.json'
+git diff v<last X.Y.Z>..HEAD -- conf/messages/messages.en | grep '^[+-]labeling\.guide'
+```
+
+- Labels are grouped into clusters differently: bump `clustering`, and once the release is on prod re-cluster every city
+  (`POST /runClustering?allRegions=true`), since a region with unchanged labels keeps its old clusters.
+- The tutorial or guide asks people to label differently, beyond a rewording: bump `labelingProtocol`.
+
+`taxonomy` needs no check: a spec fails when a label type or tag changes without a bump.
 
 ### 4. Add a version-table evolution
 
@@ -195,17 +204,17 @@ Commit message: `<old-version> - <new-version>` (e.g. `11.7.0 - 11.8.0`). PR tit
 Merging it redeploys the **test** stage automatically, within roughly 15 minutes. **Verify the new version number
 appears in the site footer on test** before going further — that confirms both the build and the evolution applied.
 
-### 6. Open the release PR: `develop` → `master`
+### 6. Open the release PR: `develop` → `main`
 
 Title it exactly **`v<X.Y.Z>`** (e.g. `v11.7.0`). The body is the release notes — see
-[Writing the release notes](#writing-the-release-notes) below. Then merge it into `master`.
+[Writing the release notes](#writing-the-release-notes) below. Then merge it into `main`.
 
 ### 7. Create the GitHub Release
 
 Create a [new release](https://github.com/ProjectSidewalk/SidewalkWebpage/releases/new):
 
 - **Tag:** `v<X.Y.Z>` — match the existing format exactly (`v11.6.0`, `v11.5.1`, …).
-- **Target branch:** `master`.
+- **Target branch:** `main`.
 - **Title:** `v<X.Y.Z>`.
 - **Description:** the same release notes you put in the PR body.
 
@@ -237,8 +246,16 @@ the instance is up but its database doesn't answer or can't load PostGIS. `versi
 from the `version` table, so it reflects step 4's evolution, not the deployed code; the two agree only when both steps
 were done.
 
+Last, check that no city missed a launch step that is easy to forget. Each check lists the cities it finds, and the
+fix is the same script given the city id. Run them from the main checkout, which holds their git-ignored key files:
+
+```bash
+python3 tools/city/uptime_monitors.py --check                  # every prod city that is up has a running monitor
+python3 tools/city/create_search_console_property.py --check   # every public city has a property a person verified
+```
+
 **Two independent gotchas, both learned from #4545:**
-- Merging to `master` alone does **not** deploy to prod — the **tag** (step 7) does.
+- Merging to `main` alone does **not** deploy to prod — the **tag** (step 7) does.
 - Bumping `build.sbt` alone does **not** change the version the site shows — the **evolution** (step 4) does.
 A hotfix that changes no schema *still* needs step 4 for the displayed version to update.
 
@@ -295,7 +312,7 @@ the lookup table's **absence** as the signal and `LabelTypeSql` carries a fragme
 ### Writing the release notes
 
 The notes are written **for non-technical users** — contributors, city partners, and researchers read them. Same text
-serves the `develop` → `master` PR body and the GitHub Release description.
+serves the `develop` → `main` PR body and the GitHub Release description.
 
 Conventions, from past releases (a good model: [PR #4188](https://github.com/ProjectSidewalk/SidewalkWebpage/pull/4188),
 [PR #4614](https://github.com/ProjectSidewalk/SidewalkWebpage/pull/4614)):
@@ -335,7 +352,7 @@ work, and rewrite every title into user-facing language.
 ### Hotfixes
 
 A production bug that can't wait for the next scheduled release follows the same path — there is no way to reach prod
-that skips `develop` and `master`. Branch the fix off `develop`, merge it, then run the full runbook with a **patch**
+that skips `develop` and `main`. Branch the fix off `develop`, merge it, then run the full runbook with a **patch**
 bump. The release notes can be a single bullet.
 
 ## Runtime shape

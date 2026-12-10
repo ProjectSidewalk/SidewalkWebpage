@@ -106,7 +106,7 @@ describe('logPopupLinkClicks', () => {
   describe('on the cities map', () => {
     beforeEach(() => {
       Object.assign(mapboxgl, { Popup: FakePopup, LngLatBounds: FakeLngLatBounds });
-      const stats = { km_explored: 1, labels: { count: 2 }, validations: { combined: { total_validations: 3 } } };
+      const stats = { km_mapped: 1, labels: { count: 2 }, validations: { human: { total_validations: 3 } } };
       vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, status: 200, json: async () => stats })));
     });
 

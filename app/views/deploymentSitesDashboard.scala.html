@@ -53,12 +53,14 @@
             <span class="deployment-sites-stats-header">@Messages("labels.caps")</span>
             <img src='@assets.path("images/icons/noun_pin_location_2342268_cropped.png")' alt="@Messages("label.icon.alt")">
             <span class="deployment-sites-stats-stat" id="stat-labels">-</span>
+            @common.statAiShare(liveKey = Some("labels"))
           </div>
 
           <div class="stat-group">
             <span class="deployment-sites-stats-header">@Messages("validations")</span>
             <img src='@assets.path("images/icons/noun_validation_1876484_cropped.png")' alt="@Messages("dashboard.validation.icon.alt")">
             <span class="deployment-sites-stats-stat" id="stat-validations">-</span>
+            @common.statAiShare(liveKey = Some("validations"))
           </div>
         </div>
       </div>

@@ -48,7 +48,10 @@ function makeTask(streetEdgeId, { lengthM = 200, furthestM = 0, complete = false
     getProperty: () => false,
     isComplete: () => complete,
     getGeoJSON: () => feature,
-    getFurthestPointReached: () => turf.point([START_LNG + furthestM / M_PER_DEG_LNG, LAT]),
+    walkPosition: (position) => position,
+    getAuditedDistance: () => furthestM / 1000,
+    getDistanceFromStart: ({ lng }) => Math.min(Math.max(metersAt(lng), 0), lengthM) / 1000,
+    placeNear: ({ lng }) => Math.min(Math.max(metersAt(lng), 0), lengthM),
   };
 }
 
@@ -108,7 +111,7 @@ describe('ForwardCrumbs wiring', () => {
     // Stands in for the sweep's search: the first pano past the furthest point reached.
     streetSweep = {
       findLanding: vi.fn(async (walked) => {
-        const furthestM = metersAt(walked.getFurthestPointReached().geometry.coordinates[0]);
+        const furthestM = walked.getAuditedDistance() * 1000;
         const next = [...panosAlongStreet].find(([meters]) => meters > furthestM + 5);
         return next ? { panoId: next[1], lat: LAT, lng: lngAt(next[0]) } : null;
       }),
@@ -141,6 +144,75 @@ describe('ForwardCrumbs wiring', () => {
   const markerAt = (meters) => onMap().find((marker) => Math.abs(marker.latLng.lng - lngAt(meters)) < 1e-9);
   const classesAt = (meters) => [...markerAt(meters).content.classList];
   const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+  describe('where the walk would stand on a pano (#6055)', () => {
+    /** About 45 m north of the street: a pano whose SfM position bowed off it, its GPS fix still on it. */
+    const BOWED_LAT = LAT + 45 / 111132;
+    const bowed = (panoId, meters) => ({
+      panoId, lat: BOWED_LAT, lng: lngAt(meters), rawLat: LAT, rawLng: lngAt(meters),
+    });
+
+    beforeEach(() => {
+      // The street's rule, cut down: stand at the GPS fix whenever there is one.
+      task.walkPosition = (p) => (p.rawLat === undefined ? p : { ...p, lat: p.rawLat, lng: p.rawLng });
+    });
+
+    it('draws a route stop at its GPS fix, where its SfM position lies too far off the street to be drawn',
+      async () => {
+        viewer.findPanoNear = vi.fn(async (latLng) => {
+          const hit = nearestPano(latLng);
+          return hit && hit.panoId === 'p40' ? bowed('p40', 40) : hit;
+        });
+
+        await crumbs.refresh();
+
+        expect(markerAt(40).latLng.lat).toBe(LAT);
+      });
+
+    it('draws an arrow destination at its GPS fix', async () => {
+      panosAlongStreet = new Map();
+      links = [{ ...bowed('east', 30), heading: 90 }];
+
+      await crumbs.refresh();
+
+      expect(markerAt(30).latLng.lat).toBe(LAT);
+    });
+  });
+
+  describe('on a street that closes on itself (#6112)', () => {
+    it('reads each stop from the point that found it, and leaves out one the street says is another stretch\'s',
+      async () => {
+        // The street's rule, cut down: p40 belongs to another stretch than any point that finds it.
+        task.placeNear = vi.fn(({ panoId, lng }) => (panoId === 'p40' ? null : metersAt(lng)));
+
+        await crumbs.refresh();
+
+        expect(markerAt(40)).toBeUndefined();
+        expect(markerAt(60)).toBeDefined();
+        const searchedFrom = task.placeNear.mock.calls
+          .filter(([stop]) => stop.panoId === 'p60').map(([, searchedAtM]) => searchedAtM);
+        expect(searchedFrom.length).toBeGreaterThan(0);
+        expect(searchedFrom.every((searchedAtM) => Math.abs(searchedAtM - 60) <= 25)).toBe(true);
+      });
+
+    it('draws a pano by the gap as the street\'s last stop: found from both ends, it is read as the one ahead',
+      async () => {
+        // p20 also answers the street's last points, as a pano beside a loop's closing point does.
+        viewer.findPanoNear = vi.fn(async (latLng) => (
+          metersAt(latLng.lng) > 170 ? { panoId: 'p20', lat: LAT, lng: lngAt(20) } : nearestPano(latLng)
+        ));
+        // The street's rule, cut down: from its first points p20 is behind the start, from its last it is the end.
+        task.placeNear = ({ panoId, lng }, searchedAtM) => {
+          if (panoId !== 'p20') return metersAt(lng);
+          return searchedAtM > 170 ? 200 : 0;
+        };
+
+        await crumbs.refresh();
+
+        const stops = onMap().map((marker) => Math.round(metersAt(marker.latLng.lng)));
+        expect(stops).toEqual([40, 60, 80, 100, 20]);
+      });
+  });
 
   describe('redraws', () => {
     it('after a move, and when another street becomes current', async () => {
@@ -282,6 +354,43 @@ describe('ForwardCrumbs wiring', () => {
       crumbs.setWalkEnded(false);
       expect(classesAt(12)).toContain('minimap-crumb-next');
     });
+
+    it('at a dead end leaves the nearest link untinted: the spacebar no longer steps to it (#6096)', async () => {
+      links = [link('side', 80, 12)];
+      await crumbs.refresh();
+      expect(classesAt(12)).toContain('minimap-crumb-next');
+
+      crumbs.setDeadEnd(true);
+      expect(classesAt(12)).not.toContain('minimap-crumb-next');
+
+      crumbs.setDeadEnd(false);
+      expect(classesAt(12)).toContain('minimap-crumb-next');
+    });
+
+    it('drops the crumb of a link the walk skips, and tints the walk\'s next stop instead (#6096)', async () => {
+      links = [link('far', 90, 100.5)];
+      await crumbs.refresh();
+      expect(classesAt(100.5)).toContain('minimap-crumb-next');
+
+      await crumbs.setSkippedLinks(['far']);
+      expect(markerAt(100.5)).toBeUndefined();
+      expect(classesAt(20)).toContain('minimap-crumb-next');
+
+      await crumbs.setSkippedLinks([]);
+      expect(classesAt(100.5)).toContain('minimap-crumb-next');
+    });
+
+    it('shows a route stop at or past a pano the walk skips a link to, with no click to hop there (#6096)',
+      async () => {
+        links = [link('p40', 90, 40)];
+        await crumbs.refresh();
+        expect(markerAt(40).onClick).toEqual(expect.any(Function));
+
+        await crumbs.setSkippedLinks(['p40']);
+        expect(markerAt(20).onClick).toEqual(expect.any(Function));
+        expect(markerAt(40).onClick).toBeNull();
+        expect(markerAt(60).onClick).toBeNull();
+      });
 
     it('tints nothing when the compass cannot say which way the route goes', async () => {
       compass.getTargetAngle = () => { throw new Error('no task geometry yet'); };

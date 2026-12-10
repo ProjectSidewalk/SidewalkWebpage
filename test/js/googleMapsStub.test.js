@@ -79,9 +79,10 @@ describe('loader hand-off', () => {
   });
 
   test('reads its options from the init-script global and exposes what it read', async () => {
-    expect((await install()).maps.__stub.options).toEqual({ serveAnyPano: false });
+    expect((await install()).maps.__stub.options).toEqual({ serveAnyPano: false, panos: [], emptyAreas: [] });
     delete window.google;
-    expect((await install({ options: { serveAnyPano: true } })).maps.__stub.options).toEqual({ serveAnyPano: true });
+    expect((await install({ options: { serveAnyPano: true } })).maps.__stub.options)
+      .toEqual({ serveAnyPano: true, panos: [], emptyAreas: [] });
   });
 });
 
@@ -187,6 +188,54 @@ describe('StreetViewService', () => {
     expect(data.location.latLng.toJSON()).toEqual({ lat: 0, lng: 0 });
     await flush();
     expect(callback).toHaveBeenCalledWith(data, 'OK');
+  });
+
+  describe('on a scripted street', () => {
+    // Two panos about 11 m apart, linked both ways, with imagery-free ground about 55 m north of the first.
+    const options = {
+      panos: [
+        { pano: 'west', lat: 47.6, lng: -122.3, links: [{ pano: 'east', heading: 90 }] },
+        { pano: 'east', lat: 47.6, lng: -122.29985, links: [{ pano: 'west', heading: 270 }] },
+      ],
+      emptyAreas: [{ lat: 47.6005, lng: -122.3, radius: 20 }],
+    };
+    /** The search for a pano near a point, settled. */
+    const search = async (maps, lat, lng, radius) => {
+      const reply = new maps.StreetViewService().getPanorama({ location: { lat, lng }, radius });
+      reply.catch(() => {});
+      await flush();
+      return reply;
+    };
+
+    test('a scripted pano is known from the start, links and all', async () => {
+      const { maps } = await install({ options });
+      const byId = new maps.StreetViewService().getPanorama({ pano: 'west' });
+      await flush();
+      const { data } = await byId;
+      expect(data.location.latLng.toJSON()).toEqual({ lat: 47.6, lng: -122.3 });
+      expect(data.links).toEqual([{ pano: 'east', heading: 90, description: 'stub street' }]);
+    });
+
+    test('a search answers the nearest scripted pano within the radius it asked for', async () => {
+      const { maps } = await install({ options });
+      // About 8 m east of 'east' and 19 m east of 'west'.
+      expect((await search(maps, 47.6, -122.29975, 25)).data.location.pano).toBe('east');
+      expect((await search(maps, 47.6, -122.29998, 25)).data.location.pano).toBe('west');
+    });
+
+    test('a search in an empty area that reaches no scripted pano is ZERO_RESULTS', async () => {
+      const { maps } = await install({ options });
+      await expect(search(maps, 47.6005, -122.3, 25)).rejects.toMatchObject({ code: 'ZERO_RESULTS' });
+      // The same point with a radius that reaches the street finds the pano there.
+      expect((await search(maps, 47.6005, -122.3, 60)).data.location.pano).toBe('west');
+    });
+
+    test('a search anywhere else still finds a pano on the spot', async () => {
+      const { maps } = await install({ options });
+      const { data } = await search(maps, 47.61, -122.3, 25);
+      expect(data.location.latLng.toJSON()).toEqual({ lat: 47.61, lng: -122.3 });
+      expect(data.links).toEqual([]);
+    });
   });
 });
 

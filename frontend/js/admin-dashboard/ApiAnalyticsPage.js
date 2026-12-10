@@ -1,7 +1,8 @@
 /**
- * Renders the admin API Analytics page (#4272). Frames v3 public-API usage around real external adoption vs our own
- * docs "Try it" traffic: KPIs, a monthly external-vs-docs usage trend (shared MiniLineChart), top endpoints, and
- * requested formats. Backed by /adminapi/apiAnalyticsBySource (one source-split call); a time-range toggle re-fetches.
+ * Renders the admin API Analytics page (#4272). Frames v3 public-API usage around real external adoption vs
+ * everything else (our own pages, our docs' "Try it" widgets, crawlers; #5533): KPIs, an external-vs-other usage
+ * trend (shared MiniLineChart), top endpoints, and requested formats. Backed by /adminapi/apiAnalyticsBySource (one
+ * source-split call); a time-range toggle re-fetches.
  */
 
 import { util } from '../common/utilities.js';
@@ -11,7 +12,7 @@ import { AdminShell } from './AdminShell.js';
 export class ApiAnalyticsPage {
   #dataUrl;
   #days = 30;
-  #showDocs = { endpoints: false, formats: false };
+  #showOther = { endpoints: false, formats: false };
   #data = null;
 
   /** @param {{dataUrl: string}} opts */
@@ -21,7 +22,7 @@ export class ApiAnalyticsPage {
 
   init() {
     this.#wireRange();
-    this.#wireDocsToggle();
+    this.#wireOtherToggle();
     this.#load();
   }
 
@@ -45,16 +46,30 @@ export class ApiAnalyticsPage {
     }
   }
 
+  /**
+   * Adds up every count on a row but `external`. The server decides which sources there are, so none is named here.
+   *
+   * @param {Record<string, any>} row - A row's label (a string) and its count per source.
+   * @returns {number} Its calls that did not come from outside.
+   */
+  static #other(row) {
+    return Object.entries(row).reduce((sum, [f, n]) => (f !== 'external' && typeof n === 'number' ? sum + n : sum), 0);
+  }
+
   #renderKpis(d) {
-    const ext = (d.sources && d.sources.external) || {};
-    const docs = (d.sources && d.sources.api_docs) || {};
+    const sources = d.sources || {};
+    const ext = sources.external || {};
     const extCalls = ext.calls || 0;
-    const docsCalls = docs.calls || 0;
+    const callsFrom = (source) => ((sources[source] || {}).calls || 0).toLocaleString();
     const total = d.total_calls || 0;
     const busiest = (d.endpoints || []).find((e) => (e.external || 0) > 0);
 
     AdminShell.setText('kpi-external-calls', extCalls.toLocaleString());
-    AdminShell.setText('kpi-external-calls-note', `+ ${docsCalls.toLocaleString()} from docs`);
+    // Display names only: a source the server adds later still shows, under its own field name.
+    const names = { own_pages: 'our pages', api_docs: 'docs', crawlers: 'crawlers' };
+    const others = Object.keys(sources).filter((source) => source !== 'external');
+    const otherCalls = others.map((source) => `${callsFrom(source)} ${names[source] ?? source}`);
+    AdminShell.setText('kpi-external-calls-note', otherCalls.length ? `+ ${otherCalls.join(' · ')}` : '');
     AdminShell.setText('kpi-external-clients', (ext.unique_ips || 0).toLocaleString());
     AdminShell.setText('kpi-busiest', busiest ? ApiAnalyticsPage.#short(busiest.endpoint) : '—');
     AdminShell.setText('kpi-busiest-note', busiest ? `${busiest.external.toLocaleString()} external calls` : '');
@@ -63,7 +78,7 @@ export class ApiAnalyticsPage {
   }
 
   /**
-   * External-vs-docs call volume over time, drawn with the shared MiniLineChart. Buckets by day for the dated ranges
+   * External-vs-other call volume over time, drawn with the shared MiniLineChart. Buckets by day for the dated ranges
    * (30/90) and by month for "All time" (readable over long spans). The axis is continuous and zero-filled, and
    * always ends at *today* so the right edge reads as "now" rather than the last day that happened to have traffic
    * (which also keeps gaps honest instead of collapsing them into adjacent points).
@@ -78,9 +93,9 @@ export class ApiAnalyticsPage {
     const byBucket = new Map();
     for (const r of d.daily || []) {
       const key = monthly ? String(r.date).slice(0, 7) : String(r.date);
-      const a = byBucket.get(key) || { ext: 0, docs: 0 };
+      const a = byBucket.get(key) || { ext: 0, other: 0 };
       a.ext += r.external || 0;
-      a.docs += r.api_docs || 0;
+      a.other += ApiAnalyticsPage.#other(r);
       byBucket.set(key, a);
     }
     const dataKeys = [...byBucket.keys()].sort();
@@ -91,11 +106,11 @@ export class ApiAnalyticsPage {
       el.innerHTML = '<p class="dq-empty">Only one month of API activity so far; no trend to plot yet.</p>';
       return;
     }
-    const at = (k) => byBucket.get(k) || { ext: 0, docs: 0 };
+    const at = (k) => byBucket.get(k) || { ext: 0, other: 0 };
     const labels = keys.map((k) => (monthly ? ApiAnalyticsPage.#monthLabel(k) : ApiAnalyticsPage.#dayLabel(k)));
     const series = [
       { name: 'External', key: 'external', values: keys.map((k) => at(k).ext) },
-      { name: 'Docs', key: 'apidocs', values: keys.map((k) => at(k).docs) },
+      { name: 'Our pages, docs, crawlers', key: 'other', values: keys.map((k) => at(k).other) },
     ];
     const fmt = (v) => `${Math.round(v).toLocaleString()} calls`;
     MiniLineChart.renderInto(el, labels, series, { valueFormat: fmt, ariaLabel: 'API call volume over time' });
@@ -217,67 +232,64 @@ export class ApiAnalyticsPage {
   }
 
   /**
-   * Top endpoints, ranked by external calls. The bar shows external usage; when "docs traffic" is on, our own
-   * docs "Try it" calls are stacked on in a second (grey) segment. Rank order stays by external regardless of the
-   * toggle so rows don't reshuffle when it's flipped.
+   * Top endpoints, ranked by external calls. The bar shows external usage; when the chart's switch is on, the calls
+   * from our own pages, docs and crawlers are stacked on in a second (grey) segment. Rank order stays by external
+   * regardless of the toggle so rows don't reshuffle when it's flipped.
    */
   #renderEndpoints(d) {
-    const eps = (d.endpoints || []).filter((e) => (e.external || 0) + (e.api_docs || 0) > 0);
+    const eps = (d.endpoints || []).filter((e) => (e.external || 0) + ApiAnalyticsPage.#other(e) > 0);
     const el = document.getElementById('api-endpoints');
     el.innerHTML = eps.length === 0
       ? '<p class="dq-empty">No API calls recorded for this range.</p>'
-      : this.#bars(eps, (e) => ApiAnalyticsPage.#short(e.endpoint), this.#showDocs.endpoints);
+      : this.#bars(eps, (e) => ApiAnalyticsPage.#short(e.endpoint), this.#showOther.endpoints);
   }
 
-  /** Requested output formats, ranked by external calls; docs traffic stacks on when this chart's switch is on. */
+  /** Requested output formats, ranked by external calls; other traffic stacks on when this chart's switch is on. */
   #renderFormats(d) {
-    const fmts = (d.formats || []).filter((f) => (f.external || 0) + (f.api_docs || 0) > 0);
+    const fmts = (d.formats || []).filter((f) => (f.external || 0) + ApiAnalyticsPage.#other(f) > 0);
     const el = document.getElementById('api-formats');
     el.innerHTML = fmts.length === 0
       ? '<p class="dq-empty">No format data for this range.</p>'
-      : this.#bars(fmts, (f) => f.format, this.#showDocs.formats);
+      : this.#bars(fmts, (f) => f.format, this.#showOther.formats);
   }
 
   /**
    * Renders a list of source-split rows to HTML. The bar denominator is the largest external count, or the largest
-   * external+docs total when docs traffic is shown, so stacked bars never overflow their track.
+   * external+other total when other traffic is shown, so stacked bars never overflow their track.
    *
-   * @param {Array<{external?: number, api_docs?: number}>} items - Rows with external/api_docs counts.
+   * @param {Array<Record<string, any>>} items - Rows with a count per source.
    * @param {(item: Record<string, any>) => string} labelOf - Extracts the row label from an item.
-   * @param {boolean} showDocs - Whether this chart stacks the docs segment onto its bars.
+   * @param {boolean} showOther - Whether this chart stacks the non-external segment onto its bars.
    * @returns {string} Concatenated row HTML.
    */
-  #bars(items, labelOf, showDocs) {
-    const max = Math.max(1, ...items.map((i) =>
-      (showDocs ? (i.external || 0) + (i.api_docs || 0) : (i.external || 0))));
+  #bars(items, labelOf, showOther) {
+    const other = ApiAnalyticsPage.#other;
+    const max = Math.max(1, ...items.map((i) => (i.external || 0) + (showOther ? other(i) : 0)));
     return items.map((i) => {
       const ext = (i.external || 0).toLocaleString();
-      // The docs count only earns its place in the value text once this chart's "docs traffic" switch is on.
-      const value = showDocs
-        ? `${ext} <span class="dq-sub">· ${(i.api_docs || 0).toLocaleString()} docs</span>`
-        : ext;
-      return ApiAnalyticsPage.#row(labelOf(i), i.external || 0, i.api_docs || 0, max, showDocs, value);
+      const value = showOther ? `${ext} <span class="dq-sub">· ${other(i).toLocaleString()} other</span>` : ext;
+      return ApiAnalyticsPage.#row(labelOf(i), i.external || 0, other(i), max, showOther, value);
     }).join('');
   }
 
   /**
-   * A label + usage-bar + value row. The bar is a single external segment, or external+docs stacked when showDocs
+   * A label + usage-bar + value row. The bar is a single external segment, or external+other stacked when showOther
    * is on. valueHtml is trusted (built here); label is escaped.
    *
    * @param {string} label - Row label (escaped before insertion).
    * @param {number} extVal - External call count.
-   * @param {number} docsVal - Docs "Try it" call count.
+   * @param {number} otherVal - Call count from our own pages, docs and crawlers.
    * @param {number} max - Bar denominator (shared across the chart's rows).
-   * @param {boolean} showDocs - Whether to stack the docs segment onto the bar.
+   * @param {boolean} showOther - Whether to stack the non-external segment onto the bar.
    * @param {string} valueHtml - Trusted HTML for the trailing value text.
    * @returns {string} Row HTML.
    */
-  static #row(label, extVal, docsVal, max, showDocs, valueHtml) {
+  static #row(label, extVal, otherVal, max, showOther, valueHtml) {
     const w = (v) => `${Math.max(0, Math.min(1, v / max)) * 100}%`;
-    const track = showDocs
+    const track = showOther
       ? `<div class="dq-bar-track dq-stack">`
       + `<div class="api-bar-external" style="width:${w(extVal)}"></div>`
-      + `<div class="api-bar-docs" style="width:${w(docsVal)}"></div>`
+      + `<div class="api-bar-other" style="width:${w(otherVal)}"></div>`
       + `</div>`
       : `<div class="dq-bar-track">`
         + `<div class="dq-bar" style="width:${w(extVal)};background:var(--api-external, #2171b5)"></div></div>`;
@@ -312,16 +324,16 @@ export class ApiAnalyticsPage {
   }
 
   /**
-   * Wires each chart's "Show docs traffic" switch (one under Top endpoints, one under Formats). Off by default so
+   * Wires each chart's "Show other traffic" switch (one under Top endpoints, one under Formats). Off by default so
    * the charts read as real external adoption; flipping a switch re-renders only that chart from the already-loaded
    * data (no refetch) and reveals its colour legend.
    */
-  #wireDocsToggle() {
-    /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('.api-docs-toggle')).forEach((input) => {
+  #wireOtherToggle() {
+    /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('.api-other-toggle')).forEach((input) => {
       const chart = input.dataset.chart;
-      const legend = input.closest('.api-docs-control').querySelector('.api-docs-legend');
+      const legend = input.closest('.api-other-control').querySelector('.api-other-legend');
       input.addEventListener('change', () => {
-        this.#showDocs[chart] = input.checked;
+        this.#showOther[chart] = input.checked;
         legend.classList.toggle('ps-hidden', !input.checked);
         if (!this.#data) return;
         if (chart === 'endpoints') this.#renderEndpoints(this.#data);

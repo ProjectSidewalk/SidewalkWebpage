@@ -240,8 +240,9 @@ export class Main {
    *   missionModel: MissionModel, panoManager: PanoManager, navArrows: NavArrows, minimap: Minimap,
    *   minimapMissionProgress: MinimapMissionProgress, taskContainer: TaskContainer,
    *   missionContainer: MissionContainer, labelContainer: LabelContainer, form: Form, canvas: Canvas,
-   *   contextMenu: ContextMenu, navigationService: NavigationService, streetSweep: StreetSweep, compass: Compass,
-   *   observedArea: ObservedArea, forwardCrumbs: ForwardCrumbs, routeOverview: RouteOverview, zoomControl: ZoomControl,
+   *   contextMenu: ContextMenu, navigationService: NavigationService, streetSweep: StreetSweep,
+   *   streetProgress: StreetProgress, compass: Compass, observedArea: ObservedArea, forwardCrumbs: ForwardCrumbs,
+   *   routeOverview: RouteOverview, zoomControl: ZoomControl,
    *   overallStats: OverallStats, missionPanel: MissionPanel, popUpMessage: PopUpMessage, aiGuidance: AiGuidance,
    *   reauditNotice: ReauditNotice, panoOverlayControls: PanoOverlayControls, labelModes: LabelModes,
    *   ribbon: RibbonMenu, missionProgressBar: ProgressBar, immersiveMode: ImmersiveMode, keyboard: KeyboardManager,
@@ -353,6 +354,9 @@ export class Main {
     if (skippedStreetId !== null && skippedStreetId !== newTask.getStreetEdgeId()) {
       stuckAlert.announceSkippedStreetNear(newTask.getMidpoint(), config.mapboxApiKey);
     }
+    // Where a pano stands is decided against the street being walked (#6055): the first street until the task
+    // container takes over below.
+    panoManager.setWalkStreet(() => newTask);
     const currLatLng = panoManager.getPosition();
     newTask.updateTheFurthestPointReached(currLatLng);
     newTask.recordVisit(currLatLng);
@@ -361,6 +365,7 @@ export class Main {
 
     // The containers subscribe to one another, so the first mission is created only once all three exist.
     const taskContainer = new TaskContainer(newTask, config, regionModel, minimap, panoManager, overallStats, tracker);
+    panoManager.setWalkStreet(() => taskContainer.getCurrentTask());
     const missionContainer = new MissionContainer(config, missionPanel, missionModel, storage, taskContainer,
       panoManager);
     const labelContainer = new LabelContainer(session.next_temporary_label_id, config, frame, panoStore, minimap,
@@ -395,6 +400,11 @@ export class Main {
       panoManager, navigationService, streetSweep, jumpAlert, tracker);
     navigationService.onMoveStarted(() => streetSweep.rememberStanding());
     streetProgress.onLabelBeforeJumpChanged((armed) => navArrows.setWalkEnded(armed));
+    streetProgress.onDeadEndChanged((atDeadEnd) => navArrows.setDeadEnd(atDeadEnd));
+    streetProgress.onSkippedLinksChanged((panoIds) => {
+      navArrows.setSkippedLinks(panoIds);
+      navigationService.setSkippedLinks(panoIds);
+    });
     navArrows.onLinkClick((panoId) => navigationService.moveToPano(panoId));
     navArrows.onRouteForwardClick(() => {
       tracker.push('Click_RouteForwardArrow');
@@ -434,6 +444,8 @@ export class Main {
     const forwardCrumbs = new ForwardCrumbs(config, panoManager, taskContainer, compass, minimap, observedArea,
       navigationService, streetSweep, navArrows, tracker);
     streetProgress.onLabelBeforeJumpChanged((armed) => forwardCrumbs.setWalkEnded(armed));
+    streetProgress.onDeadEndChanged((atDeadEnd) => forwardCrumbs.setDeadEnd(atDeadEnd));
+    streetProgress.onSkippedLinksChanged((panoIds) => forwardCrumbs.setSkippedLinks(panoIds));
     const minimapMissionProgress = new MinimapMissionProgress(ui.minimap, config, regionModel, taskContainer,
       missionContainer, minimap);
     const walkPlanLayer = new WalkPlanLayer(taskContainer, missionContainer);
@@ -542,7 +554,8 @@ export class Main {
     this.#modules = {
       tracker, keyboardLock, alertController, regionModel, missionModel, panoManager, navArrows, minimap,
       minimapMissionProgress, taskContainer, missionContainer, labelContainer, form, canvas, contextMenu,
-      navigationService, streetSweep, compass, observedArea, forwardCrumbs, routeOverview, zoomControl, overallStats,
+      navigationService, streetSweep, streetProgress, compass, observedArea, forwardCrumbs, routeOverview, zoomControl,
+      overallStats,
       missionPanel, popUpMessage, aiGuidance, reauditNotice, panoOverlayControls, labelModes, ribbon,
       missionProgressBar, immersiveMode, keyboard, iconsPreloaded,
     };
@@ -763,6 +776,7 @@ export class Main {
     // Re-render the nav arrows now that the compass and task exist, so the route-forward arrow is highlighted on
     // the very first pano too (#4671).
     m.navArrows.reset();
+    m.streetProgress.checkStartingPano();
 
     document.getElementById('page-loading').style.visibility = 'hidden';
     document.querySelectorAll('.tool-ui').forEach((el) => el.classList.remove('ps-invisible'));

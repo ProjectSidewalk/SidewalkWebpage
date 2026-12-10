@@ -15,7 +15,7 @@
   --dq-human: #2171b5;
   --dq-ai: var(--color-label-surface-problem);
   --api-external: #2171b5;
-  --api-docs: var(--color-neutral-600);
+  --api-other: var(--color-neutral-600);
 
   /* Activity colors, from the Okabe-Ito colorblind-safe qualitative palette. Volume + registered share the blue;
        anonymous uses vermillion — the blue/orange pairing is maximally distinct in both hue AND luminance (so it
@@ -660,7 +660,7 @@
 .mini-line--human { stroke: var(--dq-human); }      .mini-pt--human { fill: var(--dq-human); }
 .mini-line--ai { stroke: var(--dq-ai); }            .mini-pt--ai { fill: var(--dq-ai); }
 .mini-line--external { stroke: var(--api-external); } .mini-pt--external { fill: var(--api-external); }
-.mini-line--apidocs { stroke: var(--api-docs); }    .mini-pt--apidocs { fill: var(--api-docs); }
+.mini-line--other { stroke: var(--api-other); }    .mini-pt--other { fill: var(--api-other); }
 
 /* Activity page: a single accent for the volume small-multiples; registered/anon pair for active contributors. */
 .mini-line--activity { stroke: var(--act-accent); }       .mini-pt--activity { fill: var(--act-accent); }
@@ -693,7 +693,7 @@
 .mini-swatch--human { background: var(--dq-human); }
 .mini-swatch--ai { background: var(--dq-ai); }
 .mini-swatch--external { background: var(--api-external); }
-.mini-swatch--apidocs { background: var(--api-docs); }
+.mini-swatch--other { background: var(--api-other); }
 
 /* Square swatch variant for bar-chart legends (the base .mini-swatch is a thin line for the line chart). */
 .mini-swatch--block {
@@ -702,19 +702,19 @@
   border-radius: 3px;
 }
 
-/* API source-split stacked bars (external = blue, docs = grey; shown when a chart's "docs traffic" switch is on). */
+/* API source-split stacked bars (external = blue, everything else = grey; shown when a chart's switch is on). */
 .api-bar-external {
   height: 100%;
   background: var(--api-external, #2171b5);
 }
 
-.api-bar-docs {
+.api-bar-other {
   height: 100%;
-  background: var(--api-docs, var(--color-neutral-600));
+  background: var(--api-other, var(--color-neutral-600));
 }
 
-/* Per-chart "show docs traffic" control: the active date range, a switch, and a legend that appears once it's on. */
-.api-docs-control {
+/* Per-chart "show other traffic" control: the active date range, a switch, and a legend that appears once it's on. */
+.api-other-control {
   display: flex;
   align-items: center;
   gap: var(--space-md);
@@ -744,7 +744,7 @@
   background: var(--color-neutral-400);
 }
 
-.api-docs-legend {
+.api-other-legend {
   display: inline-flex;
   align-items: center;
   gap: var(--space-md);

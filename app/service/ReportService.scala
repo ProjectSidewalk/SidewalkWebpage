@@ -391,7 +391,7 @@ class ReportServiceImpl @Inject() (
         QualityCacheKey, QualityFreshFor, QualityMaxAge, QualityColdWait, QualityFailureBackoff
       ) {
         apiService
-          .getRawLabels(RawLabelFiltersForApi(), BatchSize)
+          .getRawLabels(RawLabelFiltersForApi(aiProvenance = false), BatchSize)
           .map(l => l.regionId -> ReportLabel.fromApi(l))
           .filter { case (_, label) => ReportRules.isCounted(label) }
           .runFold(Map.empty[Int, CoverageTally]) { case (tallies, (regionId, label)) =>
@@ -408,7 +408,7 @@ class ReportServiceImpl @Inject() (
     swrCache.staleWhileRevalidate[ReportData](s"report:neighborhood:v1:$regionId", DataFreshFor, DataMaxAge) {
       val completionF = regionService.getRegionCompletions(Seq(regionId))
       val labelsF     = apiService
-        .getRawLabels(RawLabelFiltersForApi(regionId = Some(regionId)), BatchSize)
+        .getRawLabels(RawLabelFiltersForApi(regionId = Some(regionId), aiProvenance = false), BatchSize)
         .map(ReportLabel.fromApi)
         .runWith(Sink.seq)
       val locationsF = evidenceBox(streets).fold(Future.successful(Seq.empty[ReportLocation])) { box =>
@@ -442,7 +442,11 @@ class ReportServiceImpl @Inject() (
         maxLat = needing.map(_.latitude).max,
         maxLng = needing.map(_.longitude).max
       ).padded(EvidencePaddingMeters)
-      val filters = RawLabelFiltersForApi(bbox = Some(box), labelTypes = Some(needing.map(_.labelType.name).distinct))
+      val filters = RawLabelFiltersForApi(
+        bbox = Some(box),
+        labelTypes = Some(needing.map(_.labelType.name).distinct),
+        aiProvenance = false
+      )
       apiService
         .getRawLabels(filters, BatchSize)
         .filter(l => wanted(l.labelId))

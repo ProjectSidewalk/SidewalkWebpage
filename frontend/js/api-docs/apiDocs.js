@@ -237,7 +237,8 @@ function setupDownloadButtons() {
       const apiBaseUrl = document.documentElement.getAttribute('data-api-base-url') || '/v3/api';
       const currentPage = document.documentElement.getAttribute('data-api-endpoint')
         || 'NEEDS_TO_BE_SET_BY_API_DOC_PAGE';
-      const downloadUrl = `${apiBaseUrl}/${currentPage}?filetype=${format}`;
+      // Without the tag, the usage numbers would take this fetch for a page loading its own data (#5533).
+      const downloadUrl = `${apiBaseUrl}/${currentPage}?filetype=${format}&utm_source=docsDownload`;
 
       setButtonsBusy(true);
       // Only while a download is running: a listener left in place would keep the page out of the back/forward cache.

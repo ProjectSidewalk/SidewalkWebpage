@@ -243,6 +243,21 @@
   justify-content: center;
 }
 
+/* :not([hidden]) because statCaption.js keeps AI's share of a total hidden until it has a count. */
+.popup-stat-group .ps-stat-ai:not([hidden]),
+.stat-group .ps-stat-ai:not([hidden]) {
+  display: block;
+  color: var(--color-asphalt-300);
+}
+
+.popup-stat-group .ps-stat-ai { font: var(--text-tiny-medium); }
+.stat-group .ps-stat-ai { font: var(--text-body-regular); }
+
+.popup-stat-group .ps-stat-ai__sep,
+.stat-group .ps-stat-ai__sep {
+  display: none;
+}
+
 .popup-stat-value {
   font-size: 14px;
   font-weight: bold;

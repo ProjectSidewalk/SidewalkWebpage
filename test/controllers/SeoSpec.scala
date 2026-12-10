@@ -116,6 +116,15 @@ class SeoProdSpec extends SidewalkSpec with GuiceOneAppPerSuite with SeoSpecHelp
       // Public pages render sessionlessly since #4643, so /anonSignUp is blocked: a crawler hitting it directly
       // would mint a throwaway anonymous account per hit.
       body must include("Disallow: /anonSignUp")
+      // The API is off limits to crawlers (#5533). The trailing slash keeps the docs pages crawlable.
+      body must include("Disallow: /v3/api/\n")
+      // Only the calls that put searchable text on a public page are let through, so a new endpoint starts blocked.
+      body.linesIterator.filter(_.startsWith("Allow:")).toSeq mustBe
+        Seq(
+          "Allow: /v3/api/aggregateStats$",
+          "Allow: /v3/api/accessScoreSpotlight",
+          "Allow: /v3/api/*utm_source=apiDocs"
+        )
       // Aliases are prefix matches, so /v3/api-docs must not appear: it would block the /v3/api-docs/* doc pages.
       body must not include "Disallow: /v3/api-docs"
       // The retired mobile auth routes 301 to the already-disallowed /signIn·/signUp (#4884).
@@ -227,6 +236,27 @@ class SeoProdSpec extends SidewalkSpec with GuiceOneAppPerSuite with SeoSpecHelp
       sc mustBe OK
       body must include("<h1")
       body must include("AboutPage")
+    }
+  }
+
+  "The data license (#5059)" should {
+    "be linked from every page where people look for it" in {
+      Seq("/api", "/about", "/terms").foreach { path =>
+        val (sc, body) = getPage(path)
+        sc mustBe OK
+        withClue(s"$path: ") { body must include("href=\"https://creativecommons.org/publicdomain/zero/1.0/\"") }
+      }
+    }
+  }
+
+  "The Dataset markup on /api (#5059)" should {
+    "say which period the city's data covers and how to identify it" in {
+      val (sc, body)  = getPage("/api")
+      val launchDate  = app.configuration.get[String](s"city-params.launch-date.$cityId")
+      val datasetPage = app.configuration.get[String](s"city-params.landing-page-url.prod.$cityId").stripSuffix("/")
+      sc mustBe OK
+      body must include(s"\"temporalCoverage\":\"$launchDate/..\"")
+      body must include(s"\"identifier\":\"$datasetPage/api\"")
     }
   }
 }

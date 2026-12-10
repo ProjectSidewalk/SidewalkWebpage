@@ -72,7 +72,7 @@ class LabelClustersApiController @Inject() (
       filetype: Option[String],
       inline: Option[Boolean]
   ): Action[AnyContent] = silhouette.UserAwareAction.async { implicit request =>
-    cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+    logApiRequest()
 
     // Parse bbox and date params.
     val parsedBbox                = parseBBoxString(bbox)

@@ -34,6 +34,8 @@ export class MapDownloadControl {
   #getBbox;
   /** @type {?number} */
   #regionId;
+  /** @type {?(() => ?string)} */
+  #getLabelSource;
   /** @type {boolean} */
   #showsPartialFilterCaveat;
   /** @type {boolean} */
@@ -85,15 +87,18 @@ export class MapDownloadControl {
    *      scope downloads to the visible map area (GIS "export what you see", #5002). When provided, regionId is
    *      not sent — the endpoint gives bbox precedence anyway, so it could never narrow the file further.
    * @param {?number} [options.regionId] - Single deep-linked region id to scope downloads to, or null.
-   * @param {boolean} [options.showsPartialFilterCaveat=false] - Whether to warn that some page-level filters
-   *      (multi-region, routes, AI validation) are not reflected in downloads.
+   * @param {?(() => ?string)} [options.getLabelSource] - Returns whose labels to narrow downloads to, 'ai' or
+   *      'human' (the endpoint's labelSource, #5056), or null for everyone's.
+   * @param {boolean} [options.showsPartialFilterCaveat=false] - Whether to warn that some filters (multi-region,
+   *      routes, AI validation) are not reflected in downloads.
    */
-  constructor({ getFilterState, getVisibleLabelCount, getBbox = null, regionId = null,
+  constructor({ getFilterState, getVisibleLabelCount, getBbox = null, regionId = null, getLabelSource = null,
     showsPartialFilterCaveat = false }) {
     this.#getFilterState = getFilterState;
     this.#getVisibleLabelCount = getVisibleLabelCount;
     this.#getBbox = getBbox;
     this.#regionId = regionId;
+    this.#getLabelSource = getLabelSource;
     this.#showsPartialFilterCaveat = showsPartialFilterCaveat;
     this.#idPrefix = `map-download-${MapDownloadControl.#instanceCount++}`;
   }
@@ -111,14 +116,17 @@ export class MapDownloadControl {
    * @param {?number} [options.regionId] - Single region id to scope the download to, or null.
    * @param {?string} [options.bbox] - Viewport bbox "minLng,minLat,maxLng,maxLat" to scope the download to, or
    *      null. Takes regionId's place when set — see the getBbox constructor option.
+   * @param {?string} [options.labelSource] - 'ai' or 'human' to keep only those labels, or null for everyone's.
    * @returns {string} The relative URL, e.g. "/v3/api/rawLabels?filetype=csv&highQualityUserOnly=true".
    */
-  static buildDownloadUrl(state, { format, regionId = null, bbox = null }) {
+  static buildDownloadUrl(state, { format, regionId = null, bbox = null, labelSource = null }) {
     const params = new URLSearchParams();
     params.set('filetype', format);
     // The public LabelMap only renders high-quality users' labels (labelMap.scala.html passes
-    // highQualityFilter: true), so downloads must match.
-    params.set('highQualityUserOnly', 'true');
+    // highQualityFilter: true), so downloads must match, unless an admin has turned on low-quality users (#6105).
+    const lowQualityUsers = (state.sections['admin-quality'] ?? []).includes('include-low-quality');
+    if (!lowQualityUsers) params.set('highQualityUserOnly', 'true');
+    if (labelSource) params.set('labelSource', labelSource);
 
     const checkedTypes = state.sections['label-type'] ?? [];
     if (checkedTypes.length > 0 && checkedTypes.length < state.allLabelTypes.length) {
@@ -161,8 +169,7 @@ export class MapDownloadControl {
     const titleId = `${this.#idPrefix}-title`;
     const countId = `${this.#idPrefix}-count`;
     const caveatId = `${this.#idPrefix}-caveat`;
-    // The caveat only describes the panel when it's actually shown, or screen readers announce a warning that isn't
-    // on screen.
+    // The caveat describes the panel only when shown, or screen readers announce a warning that isn't on screen.
     const describedBy = this.#showsPartialFilterCaveat ? `${countId} ${caveatId}` : countId;
 
     this.#container = document.createElement('div');
@@ -278,6 +285,7 @@ export class MapDownloadControl {
       format,
       regionId: this.#regionId,
       bbox: this.#getBbox?.() ?? null,
+      labelSource: this.#getLabelSource?.() ?? null,
     });
     this.#logActivity(`Click_module=MapDownload_Download_format=${format}`);
     this.#setPill('busy');

@@ -31,6 +31,10 @@ functions — no network, no live Google/Mapillary/OSM or app calls.
 - `test_create_ga_properties.py` — the GA4 property/stream creation in [`tools/city/`](../../tools/city): the naming
   convention and cityparams lookups, the paged property search, idempotent reruns, the placeholder rewrite, and the
   dry run, with `urllib` faked. Stdlib-only.
+- `test_create_search_console_property.py` — the Search Console registration in [`tools/city/`](../../tools/city)
+  (#6115), stdlib-only: the public check, Google calls, printed steps and `--check`, with the site and Google faked.
+- `test_uptime_monitors.py` — the UptimeRobot tool in [`tools/city/`](../../tools/city) (#6115), stdlib-only: the key
+  file, paging, rate limits, keys kept out of errors, which cities need a monitor and `--check`, with UptimeRobot faked.
 - `test_maps_key_referrers.py` — the Maps key referrer tool in [`tools/city/`](../../tools/city) (#5339): which referrer forms
   cover a site, the append-only update, `--check`'s dedup and exit codes, and gcloud errors, with `subprocess` faked.
   Stdlib-only.

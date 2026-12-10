@@ -370,7 +370,7 @@
           <tr>
             <td><code>properties.outdated</code></td>
             <td><code>boolean</code></td>
-            <td>Whether this street was audited before but every audit predates newer street-view imagery, so it needs re-auditing. Always <code>false</code> when <code>audit_count</code> is <code>0</code>.</td>
+            <td>Whether this street needs re-auditing: it is open and a high-quality user has audited it, but every such audit predates newer street-view imagery. Audits flagged low-quality, incomplete, or stale don't count, so a street can have a recent audit in <code>audit_count</code> and still be outdated. These are the streets behind the Regions API's <code>outdated_distance_m</code> and the Overall Stats API's <code>km_needs_reaudit</code>.</td>
           </tr>
           <tr>
             <td><code>properties.user_count</code></td>

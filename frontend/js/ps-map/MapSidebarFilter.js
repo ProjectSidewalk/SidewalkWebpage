@@ -36,6 +36,14 @@ export class MapSidebarFilter {
   #typeCheckboxes = new Map();
   /** @type {Array<() => void>} */
   #changeCallbacks = [];
+  /**
+   * @type {?{value: string, default: string, aiPlaced: Record<string, ?boolean>}} The label source the sidebar was
+   *   rendered with (#6105), from its `data-label-source`: the value, the default, and which labels each value keeps.
+   *   Null on a sidebar without it, which then shows every label as before.
+   */
+  #sourceConfig = null;
+  /** @type {?HTMLSelectElement} The admin's "Placed by" (#6105); absent for everyone else. */
+  #sourceSelect = null;
 
   /**
    * Initializes the sidebar filter, binding all event handlers and enabling controls.
@@ -64,11 +72,88 @@ export class MapSidebarFilter {
     }
 
     this.#filters.enable();
+    this.#initSource();
 
     // Sync the streets layer visibility with the initial checkbox state (the streets layer starts hidden).
     filterStreetLayer(this.#map);
     this.#bindStreetRowEmphasis();
     this.#updateCounts();
+  }
+
+  /**
+   * Reads the label source the page opened on (#6105) and, for an admin, wires the "Placed by" select.
+   *
+   * The value-to-`aiPlaced` map comes from the sidebar's `data-label-source`, rendered from the backend enum, so this
+   * file declares no source names. A non-default source is applied here, since the server-rendered defaults that let
+   * the constructor skip a first pass don't cover it. The select renders disabled like its neighbours and is enabled
+   * here, right after them: FilterSidebar only knows checkboxes.
+   */
+  #initSource() {
+    this.#sourceConfig = MapSidebarFilter.#parseSourceConfig(this.#sidebar.dataset.labelSource);
+    if (!this.#sourceConfig) return;
+
+    this.#setSourceState(this.#sourceConfig.value);
+    if (this.getSource() !== this.getDefaultSource()) this.#applyFilters();
+
+    this.#sourceSelect = this.#sidebar.querySelector('#labelmap-source');
+    if (!this.#sourceSelect) return;
+    this.#sourceSelect.value = this.getSource();
+    this.#sourceSelect.disabled = false;
+    this.#sourceSelect.addEventListener('change', () => {
+      this.#setSourceState(this.#sourceSelect.value);
+      this.#logActivity(`Click_module=MapSidebar_Source_source=${this.getSource()}`);
+      this.#applyFilters();
+      this.#changeCallbacks.forEach((callback) => callback());
+    });
+  }
+
+  /**
+   * Parses the sidebar's `data-label-source`. The attribute is server-rendered, so a bad one is a bug there: the map
+   * then shows every label, as on a sidebar without one, rather than failing to start.
+   * @param {string|undefined} raw - The attribute's value.
+   * @returns {?{value: string, default: string, aiPlaced: Record<string, ?boolean>}} The config, or null.
+   */
+  static #parseSourceConfig(raw) {
+    if (!raw) return null;
+    let config;
+    try {
+      config = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    const { value, default: fallback, aiPlaced } = config ?? {};
+    const valid = typeof value === 'string' && typeof fallback === 'string'
+      && aiPlaced !== null && typeof aiPlaced === 'object' && !Array.isArray(aiPlaced)
+      && Object.hasOwn(aiPlaced, fallback)
+      && Object.values(aiPlaced).every((v) => v === null || typeof v === 'boolean');
+    return valid ? config : null;
+  }
+
+  /**
+   * Mirrors a source into the tracker the layer filter is built from. An unknown name is the default's.
+   * @param {string} source - A `LabelSource` name.
+   */
+  #setSourceState(source) {
+    const { aiPlaced, default: fallback } = this.#sourceConfig;
+    const known = Object.hasOwn(aiPlaced, source) ? source : fallback;
+    this.#mapData.source = known;
+    this.#mapData.sourceAiPlaced = aiPlaced[known] ?? null;
+  }
+
+  /**
+   * Whose labels the map shows (#6105).
+   * @returns {?string} A `LabelSource` name, or null on a sidebar that carries no source.
+   */
+  getSource() {
+    return this.#sourceConfig ? this.#mapData.source : null;
+  }
+
+  /**
+   * The source the map shows when the URL names none; what URL sync leaves out.
+   * @returns {?string} A `LabelSource` name, or null on a sidebar that carries no source.
+   */
+  getDefaultSource() {
+    return this.#sourceConfig?.default ?? null;
   }
 
   /**
@@ -277,6 +362,10 @@ export class MapSidebarFilter {
     const adminOnly = state.sections['admin-validation'];
     if (adminOnly) this.#mapData.notAdminValidated = adminOnly.includes('not-admin-validated');
 
+    // Admin-only "Include low-quality users" (#6105), on both label maps' admin blocks.
+    const lowQuality = state.sections['admin-quality'];
+    if (lowQuality) this.#mapData.lowQualityUsers = lowQuality.includes('include-low-quality');
+
     for (const [labelType, tags] of Object.entries(state.tags)) {
       const selected = this.#mapData.selectedTags[labelType];
       if (!selected) continue;
@@ -397,13 +486,17 @@ export class MapSidebarFilter {
   }
 
   /**
-   * Returns true when the label passes the page-level quality filters (high-quality users, admin validation).
+   * Returns true when the label passes the page-level filters: high-quality users, admin validation, and who placed
+   * it (#6105). Mirrors the base clauses filterLabelLayers adds, so the counts agree with the map.
    * @param {Record<string, any>} props - The label's GeoJSON properties.
-   * @returns {boolean} Whether the label survives the quality/admin base filters.
+   * @returns {boolean} Whether the label survives the quality/admin/source base filters.
    */
   #passesQualityFilters(props) {
     if (this.#highQualityFilter && !this.#mapData.lowQualityUsers && props.high_quality_user !== true) return false;
     if (this.#mapData.notAdminValidated && props.has_admin_validation !== false) return false;
+    const aiPlaced = this.#mapData.sourceAiPlaced;
+    // Strict, as the layer filter's `==` is: a label whose feed row lacks ai_generated matches neither source.
+    if (aiPlaced !== null && aiPlaced !== undefined && props.ai_generated !== aiPlaced) return false;
     return true;
   }
 
@@ -447,6 +540,8 @@ export class MapSidebarFilter {
       this.#logActivity(`Click_module=MapSidebar_Street${applied}_street=${String(value).replace('-street', '')}`);
     } else if (section === 'admin-validation') {
       this.#logActivity(`Click_module=MapSidebar_NotAdminValidated_checked=${checked}`);
+    } else if (section === 'admin-quality') {
+      this.#logActivity(`Click_module=MapSidebar_IncludeLowQuality_checked=${checked}`);
     }
   }
 

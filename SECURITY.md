@@ -7,10 +7,10 @@ application and that data seriously. Thank you for helping keep it safe.
 
 Project Sidewalk is a continuously deployed web application rather than a versioned download. We support and patch:
 
-- **`master`** — the code running on production deployments.
+- **`main`** — the code running on production deployments.
 - **`develop`** — the active development branch.
 
-Fixes land on `develop` and roll out to deployments from `master`; there are no separately maintained older
+Fixes land on `develop` and roll out to deployments from `main`; there are no separately maintained older
 releases.
 
 ## Reporting a vulnerability

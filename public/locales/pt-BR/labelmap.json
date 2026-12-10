@@ -93,7 +93,6 @@
   "edit-failed-previous": "Não foi possível salvar sua alteração no rótulo anterior.",
   "no-imagery-disabled": "Você não pode validar nem comentar quando não há imagens disponíveis para este rótulo",
   "no-imagery-edit-disabled": "Você não pode avaliar, editar nem excluir este rótulo quando não há imagens disponíveis",
-  "admin-only": "Apenas administradores",
   "not-admin-validated": "Não validado por um administrador",
   "download": {
     "button": "Baixar",

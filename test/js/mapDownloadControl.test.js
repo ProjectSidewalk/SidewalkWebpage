@@ -58,6 +58,25 @@ describe('MapDownloadControl.buildDownloadUrl', () => {
     MapDownloadControl = await loadControl();
   });
 
+  test('sends labelSource only when one is given, since the endpoint returns everyone\'s by default', () => {
+    const withSource = MapDownloadControl.buildDownloadUrl(makeState(), { format: 'csv', labelSource: 'human' });
+    expect(queryOf(withSource).get('labelSource')).toBe('human');
+    expect(queryOf(MapDownloadControl.buildDownloadUrl(makeState(), { format: 'csv' })).has('labelSource'))
+      .toBe(false);
+  });
+
+  // The admin's "Include low-quality users" (#6105) shows those labels on the map, so the file has to carry them.
+  test('drops highQualityUserOnly while the admin\'s low-quality toggle is on', () => {
+    const state = makeState();
+    state.sections['admin-quality'] = ['include-low-quality'];
+    expect(queryOf(MapDownloadControl.buildDownloadUrl(state, { format: 'csv' })).has('highQualityUserOnly'))
+      .toBe(false);
+
+    state.sections['admin-quality'] = [];
+    expect(queryOf(MapDownloadControl.buildDownloadUrl(state, { format: 'csv' })).get('highQualityUserOnly'))
+      .toBe('true');
+  });
+
   test('always sets filetype and highQualityUserOnly, omitting all-selected sections', () => {
     const url = MapDownloadControl.buildDownloadUrl(makeState(), { format: 'geojson' });
     const params = queryOf(url);
@@ -166,11 +185,12 @@ describe('MapDownloadControl panel', () => {
   let anchorClicks;
 
   /** Builds the control with stubbed accessors and mounts it, mirroring map.addControl(). */
-  function mount({ count = 1234, regionId = null, showsPartialFilterCaveat = false } = {}) {
+  function mount({ count = 1234, regionId = null, getLabelSource = null, showsPartialFilterCaveat = false } = {}) {
     control = new MapDownloadControl({
       getFilterState: () => makeState({ labelTypes: ['CurbRamp'] }),
       getVisibleLabelCount: () => count,
       regionId,
+      getLabelSource,
       showsPartialFilterCaveat,
     });
     container = control.onAdd();
@@ -417,6 +437,22 @@ describe('MapDownloadControl panel', () => {
     expect(container.querySelector('.map-download-control__caveat').hidden).toBe(true);
     expect(panel().getAttribute('aria-describedby').split(' '))
       .not.toContain(container.querySelector('.map-download-control__caveat').id);
+  });
+
+  // The label source (#6105) can change after the page loads, so it is asked for at each download.
+  test('downloads only the label source the map shows, as it is at the click', async () => {
+    let source = null;
+    mount({ getLabelSource: () => source });
+    button().click();
+    items()[1].click();
+    await settle();
+    expect(queryOf(anchorClicks[0]).has('labelSource')).toBe(false);
+
+    source = 'ai';
+    button().click();
+    items()[1].click();
+    await settle();
+    expect(queryOf(anchorClicks[1]).get('labelSource')).toBe('ai');
   });
 
   test('downloads anyway when the server cannot be asked whether the file is already being built', async () => {

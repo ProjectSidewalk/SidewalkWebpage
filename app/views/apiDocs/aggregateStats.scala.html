@@ -77,9 +77,12 @@
     <pre><code class="language-json">{
   "km_explored": 12345.6,
   "km_explored_no_overlap": 11890.2,
+  "km_mapped": 10567.3,
   "total_labels": 4567890,
+  "ai_labels": 234567,
   "tutorial_labels": 123456,
   "total_validations": 2345678,
+  "ai_validations": 987654,
   "total_users": 12345,
   "num_cities": 18,
   "num_countries": 5,
@@ -102,11 +105,14 @@
           <tr><th>Field</th><th>Type</th><th>Description</th></tr>
         </thead>
         <tbody>
-          <tr><td><code>km_explored</code></td><td><code>number</code></td><td>Total kilometers of streets explored across all deployments.</td></tr>
-          <tr><td><code>km_explored_no_overlap</code></td><td><code>number</code></td><td>Total kilometers explored, excluding overlapping coverage.</td></tr>
+          <tr><td><code>km_explored</code></td><td><code>number</code></td><td>Total kilometers of streets explored across all deployments, counting a street once for every completed audit of it (the total auditing work done). Like every distance here, it covers open streets only: it leaves out streets that are closed, disabled or without imagery, and each city's tutorial street.</td></tr>
+          <tr><td><code>km_explored_no_overlap</code></td><td><code>number</code></td><td>Total kilometers of streets with at least one completed audit, each street counted once.</td></tr>
+          <tr><td><code>km_mapped</code></td><td><code>number</code></td><td>Total kilometers of mapped streets, each counted once: the distance the Project Sidewalk site itself reports, and the one behind each city's percent mapped. Stricter than <code>km_explored_no_overlap</code>: a street is mapped only once a high-quality user has audited it in an audit not flagged low-quality, incomplete, or stale.</td></tr>
           <tr><td><code>total_labels</code></td><td><code>integer</code></td><td>Total number of labels across all deployments, excluding practice/tutorial labels. Equal to the sum of the <code>by_label_type.&lt;type&gt;.labels</code> counts.</td></tr>
+          <tr><td><code>ai_labels</code></td><td><code>integer</code></td><td>The part of <code>total_labels</code> placed by AI accounts, so labels placed by people = <code>total_labels − ai_labels</code>.</td></tr>
           <tr><td><code>tutorial_labels</code></td><td><code>integer</code></td><td>Number of practice/tutorial labels across all deployments. Reported separately because they are excluded from <code>total_labels</code> and <code>by_label_type</code> (they would skew the per-type ratios).</td></tr>
-          <tr><td><code>total_validations</code></td><td><code>integer</code></td><td>Total number of validations across all deployments.</td></tr>
+          <tr><td><code>total_validations</code></td><td><code>integer</code></td><td>Total number of validations across all deployments, by people and AI accounts alike.</td></tr>
+          <tr><td><code>ai_validations</code></td><td><code>integer</code></td><td>The part of <code>total_validations</code> cast by AI accounts, so validations by people = <code>total_validations − ai_validations</code>.</td></tr>
           <tr><td><code>total_users</code></td><td><code>integer</code></td><td>Number of distinct contributors across all deployments &mdash; users who added at least one (non-tutorial) label or validated at least one label. Counted as distinct people: a user active in multiple cities is counted once. Registered and anonymous users are counted the same; AI accounts are not counted.</td></tr>
           <tr><td><code>num_cities</code></td><td><code>integer</code></td><td>Number of deployment cities.</td></tr>
           <tr><td><code>num_countries</code></td><td><code>integer</code></td><td>Number of countries with a deployment.</td></tr>

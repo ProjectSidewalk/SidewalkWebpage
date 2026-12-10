@@ -58,6 +58,14 @@ These apply across every language in the repo.
   pinnable psTooltip card). A click, tap, Enter or Space pins the card, so it reaches touch and keyboard readers,
   and the word stays its own accessible name, which matters in a table header: an "i" button there would make the
   column's name the header plus its whole definition.
+- **Controls only admins see go in one `.ps-admin-only` block** (`views/common/adminOnly`: a dashed asphalt border on
+  a faint neutral ground, and an "Admin" pill with a shield icon and a pinnable tooltip saying other users get the
+  default). Mark the zone, not each control: one block per sidebar, holding every admin-only control there, so an
+  admin can tell at a glance what other users don't get. It goes last in its sidebar, the same place on every page.
+  Render it through the partial rather than by hand;
+  `views/common/labelSourceSelect` is the "Placed by" select that Gallery and the Label Map put in it (#6105). A
+  checkbox row inside it (`.ps-admin-only__check`) shares the filter sidebar's drawn 16px box, which
+  `components/filter-sidebar.css` styles for both in one rule, so the block is meant to sit beside a filter sidebar.
 - **Base element styles live at the top of `main.css`** (`box-sizing`, the body type, heading and paragraph
   rhythm, links, form controls inheriting their font). There is no CSS framework underneath: an unstyled element
   looks the way that block says, so add to it rather than re-declaring a default in a page stylesheet.
@@ -154,7 +162,9 @@ generated `public/build/` output. Most rules below are enforced by
   uniformly to fit the viewport (`util.applyToolScale` sets `--ui-scale` on `.tool-ui` and the document root). Author
   every fixed dimension for that UI as `calc(<base>px * var(--ui-scale, 1))` (paddings, gaps, sizes, borders, radii,
   and any raw `font-size`); prefer the `--text-*` type tokens, which already include it. A bare `px` there won't scale.
-  Fixed page chrome (e.g. the navbar) stays unscaled on purpose.
+  Fixed page chrome (e.g. the navbar) stays unscaled on purpose. The size tokens resolve at `:root`, so in chrome that
+  renders on a tool page (the navbar, the test-server banner) they scale with the tool too: keep the `font:` token
+  and override `font-size`/`line-height` in px after it, and write spacing and radii in px (#6093).
 
 ## Frontend file & directory organization
 

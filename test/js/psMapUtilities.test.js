@@ -152,6 +152,36 @@ describe('filterLabelLayers', () => {
     }
   });
 
+  // Who placed the label (#6105), from the feed's ai_generated.
+  test('adds the ai_generated clause for the AI or people, and none for every label', () => {
+    const { map, mapData } = labelMap();
+    filterLabelLayers(map, mapData, false);
+    expect(map.filters['labels-CurbRamp']).toHaveLength(3);
+
+    mapData.sourceAiPlaced = true;
+    filterLabelLayers(map, mapData, false);
+    expect(map.filters['labels-CurbRamp'].at(-1)).toEqual(['==', ['get', 'ai_generated'], true]);
+
+    mapData.sourceAiPlaced = false;
+    filterLabelLayers(map, mapData, false);
+    expect(map.filters['labels-CurbRamp'].at(-1)).toEqual(['==', ['get', 'ai_generated'], false]);
+  });
+
+  test('keeps a spotlit label visible under the source clause too', () => {
+    const { map, mapData } = labelMap();
+    mapData.sourceAiPlaced = true;
+    mapData.spotlightLabelId = 42;
+    filterLabelLayers(map, mapData, false);
+    const [any, base, spotlight] = map.filters['labels-CurbRamp'];
+    expect(any).toBe('any');
+    expect(base.at(-1)).toEqual(['==', ['get', 'ai_generated'], true]);
+    expect(spotlight).toEqual(['==', ['get', 'label_id'], 42]);
+  });
+
+  test('starts a tracker with no source, so a map whose sidebar carries none shows every label', () => {
+    expect(CreateMapLayerTracker()).toMatchObject({ source: null, sourceAiPlaced: null });
+  });
+
   test('skips a label type whose layer is not on the map', () => {
     const { map, mapData } = labelMap();
     mapData.layerNames.Signal = 'labels-Signal';

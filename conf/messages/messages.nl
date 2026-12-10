@@ -241,7 +241,7 @@ about.pubs.cite.title = Project Sidewalk citeren
 about.pubs.cite.plain = Citatie
 about.pubs.cite.copy = Kopiëren
 about.data.title = Open data en open source
-about.data.body = Alles wat we verzamelen is open. Download labels, labelclusters, straten en toegankelijkheidsscores via onze <a href="/api">publieke API''s</a>, in formaten van CSV tot GeoJSON — alles gepubliceerd onder CC0; zie de <a href="/api">API-documentatie</a> voor details en citatierichtlijnen. Ook onze <a href="https://github.com/ProjectSidewalk/SidewalkWebpage" target="_blank" rel="noopener">code is open source</a>.
+about.data.body = Alles wat we verzamelen is open. Download labels, labelclusters, straten en toegankelijkheidsscores via onze <a href="/api">publieke API''s</a>, in formaten van CSV tot GeoJSON — alles gepubliceerd onder <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a>; zie de <a href="/api">API-documentatie</a> voor details en citatierichtlijnen. Ook onze <a href="https://github.com/ProjectSidewalk/SidewalkWebpage" target="_blank" rel="noopener">code is open source</a>.
 about.partners.title = Maatschappelijke partners
 about.partners.body = We werken samen met belangenorganisaties voor mensen met een beperking en voor loopvriendelijkheid, overheden, scholen en gemeenschapsgroepen wereldwijd om inzet te plannen, karteerevenementen te organiseren en data om te zetten in lokale actie.
 about.partners.schools = Docenten gebruiken Project Sidewalk in lessen burgerschap en datawetenschap, en ons team en onze partners hebben lesprogramma''s ontwikkeld voor service learning en arbeidsontwikkeling voor jongeren met een beperking. <a href="https://accessiblecommunities.org/use-project-sidewalk/" target="_blank" rel="noopener">Lees hoe je Project Sidewalk in jouw gemeenschap inzet</a>.
@@ -279,6 +279,7 @@ landing.stats.percent.full = van {0} in kaart gebracht
 landing.stats.distance = {0} afgelegd
 landing.stats.labels = labels
 landing.stats.validations = validaties
+stats.caption.ai = <span class="ps-stat-ai__sep">, </span>+{0}&nbsp;door&nbsp;AI
 landing.ml.title = Wat we doen met je labels
 landing.ml.content = Je labels worden gebruikt om stedelijke planning te verbeteren, toegankelijkheidsbewuste kaart-tools te bouwen, en machine learning algorithmes te trainen om automatisch toegankelijkheidsproblemen te vinden.
 landing.ml.gif.machine.labels = machine-etiketten
@@ -871,7 +872,6 @@ leaderboard.cta.signup = Account aanmaken
 leaderboard.hero.caption = {0} tot nu toe
 leaderboard.hero.bridge = In alle {0} Project Sidewalk-steden samen heeft de gemeenschap {1} labels en {2} validaties bijgedragen.
 leaderboard.hero.bridge.link = Bekijk de impact van de gemeenschap
-leaderboard.hero.streets.detail = Elke straat telt één keer mee, hoeveel mensen die ook hebben verkend. Het cijfer voor alle steden hieronder telt elke verkenning apart.
 leaderboard.podium.title = Bovenaan het bord
 leaderboard.podium.intro = De koplopers aller tijden van {0}. 🏆
 leaderboard.podium.labels = {0} labels

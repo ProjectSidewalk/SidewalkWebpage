@@ -140,7 +140,8 @@ its default either way.
 
 0. **Review** — prints the report's headline numbers and the preflight table, asks to continue.
 1. **Configs** — asks for the display name, country/state, provider, status (default `private`), launch date (the
-   Friday of next week) and URLs, then registers the city in every per-city map of `conf/cityparams.conf` (GA ids
+   Friday of next week; asked again until it is a real `YYYY-MM-DD` date) and URLs, then registers the city in
+   every per-city map of `conf/cityparams.conf` (GA ids
    empty — the layout skips the tag for an empty id), adds `city.name.<id>` (and a new state's or country's name) to
    `conf/messages/messages`, the state abbreviation to `messages.en`, the City IDs row to `docs/dev-environment.md`,
    and prints the translation keys you still owe. The false-by-default flags (`private-profiles-by-default`,
@@ -272,11 +273,25 @@ its default either way.
   skipped them (`python3 tools/city/maps_key_referrers.py <city-id>`), and the PR with the config, message, and docs
   changes. Where the tooling can't be used, the fallback is an email to CS support asking for the test and prod
   servers, with both URLs, any redirect from an older name, `SIDEWALK_CITY_ID`, and `DATABASE_USER`.
+- **Uptime monitoring.** Once the prod server answers: `python3 tools/city/uptime_monitors.py <city-id>`.
 
-## Optional follow-ups
+## 5. When the city goes public
 
-- **Uptime monitoring.** In [Uptime Robot](https://uptimerobot.com/), add an HTTP(s) monitor at a 5-minute interval
-  on the `/signIn` endpoint of each stage (e.g. `https://sidewalk-<city>-test.cs.washington.edu/signIn`).
+A city is public once a release that sets its `status` to `"public"` is live on prod, at launch or later. Only then
+register it in Google Search Console, since a private city serves noindex, and a page Google crawls while it says
+noindex can stay out of its index for months (#5059). The script refuses a city that isn't public yet:
+
+```
+python3 tools/city/create_search_console_property.py <city-id>
+```
+
+Then, as the project's Google account (the one that owns the other cities' properties), open the link it prints and:
+
+1. Click "Verify your ownership" (it verifies through Google Analytics); until then the account can't see the property.
+2. Inspect the city's `/api` page and click "Request indexing", which no API can do. Google allows about 11 a day.
+
+Every release checks for a missed property or monitor (`docs/deployment-and-stages.md`, "Verify prod"), though no
+check can see whether "Request indexing" was clicked.
 
 ## Re-running, and doing it by hand
 

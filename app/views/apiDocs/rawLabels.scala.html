@@ -4,6 +4,7 @@
 @import play.api.Configuration
 @(commonData: CommonPageData, user: Option[SidewalkUserWithRole])(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 @cityName = @{commonData.allCityInfo.filter(c => c.cityId == commonData.cityId).head.cityNameFormatted}
+@aiAccuracyBar = @{config.get[Double](s"city-params.ai-validation-min-accuracy.${commonData.cityId}")}
 
 @content = {
 
@@ -141,6 +142,16 @@
             <td>When set to <code>true</code>, only include labels from users flagged as high quality contributors. Default: <code>false</code>. </td>
           </tr>
           <tr>
+            <td><code>labelSource</code></td>
+            <td><code>string</code></td>
+            <td>Filter by who placed the label: <code>ai</code>, <code>human</code>, or <code>all</code> (default).</td>
+          </tr>
+          <tr>
+            <td><code>includeTagsConfidence</code></td>
+            <td><code>boolean</code></td>
+            <td>Set to <code>true</code> to fill in <code>ai_assessment.tags_confidence</code>. Default: <code>false</code>, as the scores add about 700 characters to each assessed label.</td>
+          </tr>
+          <tr>
             <td><code>startDate</code></td>
             <td><code>string</code></td>
             <td>Filter labels created on or after this date/time. Format: ISO 8601 (e.g., <code>2024-01-01T00:00:00Z</code>). Filters based on the <code>time_created</code> field.</td>
@@ -186,6 +197,7 @@
       "properties": {
         "label_id": 8,
         "user_id": "18b26a38-24ab-402d-a64e-158fc0bb8a8a",
+        "label_source": "human",
         "pano_id": "DsCvWstZYz9JL81V9NloOQ",
         "pano_source": "gsv",
         "label_type": "CurbRamp",
@@ -217,6 +229,8 @@
           }
         ],
         "comments": [],
+        "ai_label": null,
+        "ai_assessment": null,
         "audit_task_id": 6,
         "mission_id": 3,
         "image_capture_date": "2012-08",
@@ -246,6 +260,7 @@
       "properties": {
         "label_id": 9,
         "user_id": "18b26a38-24ab-402d-a64e-158fc0bb8a8a",
+        "label_source": "human",
         "pano_id": "DsCvWstZYz9JL81V9NloOQ",
         "pano_source": "gsv",
         "label_type": "Crosswalk",
@@ -289,6 +304,21 @@
             "time_created": "2023-09-02T18:12:40.512Z"
           }
         ],
+        "ai_label": null,
+        "ai_assessment": {
+          "validation_result": "Agree",
+          "validation_confidence": 0.9731,
+          "validation_accuracy": 0.9864,
+          "validator_model_id": "sidewalk-validator-ai-crosswalk",
+          "validator_training_date": "2025-01-26T00:00:00Z",
+          "validator_revision": null,
+          "tagger_model_id": "validated-dino-cls-b-crosswalk-tags-best",
+          "tagger_training_date": "2024-12-03T00:00:00Z",
+          "tagger_revision": null,
+          "tags_confidence": null,
+          "api_version": "1.0.0",
+          "assessed_at": "2025-09-18T09:14:02.337Z"
+        },
         "audit_task_id": 6,
         "mission_id": 3,
         "image_capture_date": "2012-08",
@@ -341,6 +371,11 @@
             <td><code>properties.user_id</code></td>
             <td><code>string</code></td>
             <td>Anonymized unique identifier (UUID) for the user who placed the label. All labels from the same user will have the same <code>user_id</code>.</td>
+          </tr>
+          <tr>
+            <td><code>properties.label_source</code></td>
+            <td><code>string</code></td>
+            <td>Who placed the label: <code>human</code> or <code>ai</code>. Stays <code>ai</code> if a person later changes the label's type.</td>
           </tr>
           <tr>
             <td><code>properties.label_type</code></td>
@@ -435,6 +470,98 @@
             <td><code>properties.comments</code></td>
             <td><code>array</code></td>
             <td>Comments validators left on this label, oldest first; an empty array when there are none. Only validators whose votes count are included, so every <code>user_id</code> here could also appear in <code>properties.validations</code>. Each object contains: <code>user_id</code> (anonymized identifier of the commenter, the same one used in <code>properties.validations</code>), <code>comment</code> (the text, as written), <code>reason</code> (the id of a canned reason such as <code>ample-space</code> or <code>wrong-type</code> when the validator picked one, otherwise <code>null</code>), <code>validation</code> (the commenter's current vote on this label, or <code>null</code> if they have none), and <code>time_created</code> (UTC). Each validator has at most one comment per label, but can comment without voting, so this is a separate list rather than a field on each validation. Comments left before the label's type was changed are left out, like the votes cast then. Not included in the Shapefile download.</td>
+          </tr>
+
+            <!-- AI Provenance -->
+          <tr>
+            <td><code>properties.ai_label</code></td>
+            <td><code>object | null</code></td>
+            <td>The model that placed the label; <code>null</code> when a person placed it, or when the model behind an AI label was not recorded.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_label.model_id</code></td>
+            <td><code>string</code></td>
+            <td>The labeling model and its revision, e.g. <code>rampnet-model@@606a11956743</code>.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_label.model_training_date</code></td>
+            <td><code>string</code></td>
+            <td>ISO 8601 date the labeling model was trained.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_label.confidence</code></td>
+            <td><code>number</code></td>
+            <td>The model's score for the detection, roughly 0 to 1 (it can run slightly above 1).</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_label.api_version</code></td>
+            <td><code>string</code></td>
+            <td>Version of the AI labeler that submitted the label.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment</code></td>
+            <td><code>object | null</code></td>
+            <td>The AI validator's own answer about the label; <code>null</code> if it has not assessed the label as its current type. This is not the AI's vote, which is in <code>properties.validations</code>: when <code>validation_accuracy</code> is below @aiAccuracyBar the vote is recorded as <code>Unsure</code>, while <code>validation_result</code> keeps the model's answer.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment.validation_result</code></td>
+            <td><code>string</code></td>
+            <td>The model's answer: <code>Agree</code> or <code>Disagree</code>.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment.validation_confidence</code></td>
+            <td><code>number</code></td>
+            <td>The model's score for that answer, from 0.5 to 1.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment.validation_accuracy</code></td>
+            <td><code>number</code></td>
+            <td>How often the model has been right at that score, from 0 to 1, measured against people's validations.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment.validator_model_id</code></td>
+            <td><code>string</code></td>
+            <td>The validator model, one per label type, e.g. <code>sidewalk-validator-ai-curbramp</code>.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment.validator_training_date</code></td>
+            <td><code>string</code></td>
+            <td>ISO 8601 date the validator model was trained.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment.validator_revision</code></td>
+            <td><code>string | null</code></td>
+            <td>The validator model's exact version (a Hugging Face commit). <code>null</code> on assessments from before October 2026.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment.tagger_model_id</code></td>
+            <td><code>string | null</code></td>
+            <td>The model that scored the label's tags. <code>null</code> for a label type that has no tagger.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment.tagger_training_date</code></td>
+            <td><code>string | null</code></td>
+            <td>ISO 8601 date the tagger model was trained.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment.tagger_revision</code></td>
+            <td><code>string | null</code></td>
+            <td>The tagger model's exact version (a Hugging Face commit). <code>null</code> on older assessments.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment.tags_confidence</code></td>
+            <td><code>array | null</code></td>
+            <td>The tagger's score (0 to 1) for every tag the label's type can have, e.g. <code>[{"tag": "paint fading", "confidence": 0.84}, ...]</code>. <code>null</code> unless the request sets <code>includeTagsConfidence=true</code>.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment.api_version</code></td>
+            <td><code>string</code></td>
+            <td>Version of the AI server that made the assessment.</td>
+          </tr>
+          <tr>
+            <td><code>properties.ai_assessment.assessed_at</code></td>
+            <td><code>string</code></td>
+            <td>ISO 8601 timestamp of when the assessment was made.</td>
           </tr>
 
             <!-- Task Information -->
@@ -572,16 +699,16 @@
     <p>These figures come from the report linked above, which scored an earlier form of the offset that also counted distance <em>along</em> the street for labels sitting past the end of their street edge. Restricting the measurement to the across-street component moved about 5% of labels into a lower band without changing any label's side, so the accuracies above are, if anything, slightly conservative for the values the API returns today.</p>
 
     <h4 id="response-csv">CSV Format <a href="#response-csv" class="permalink">#</a></h4>
-    <p>If <code>filetype=csv</code> is specified, the response body will be CSV data. The first row contains the headers, corresponding to the fields in the GeoJSON properties object, plus <code>latitude</code> and <code>longitude</code> columns derived from the geometry. CRS is WGS84 (EPSG:4326).</p>
-    <pre tabindex="0"><code class="language-csv">label_id,user_id,pano_id,pano_source,label_type,severity,tags,description,...,region_name,street_side,centerline_offset_m,correct,...,latitude,longitude
-115,18b26a38-...,YQScv...,gsv,CurbRamp,2,"[""missing tactile warning""]",,...,Teaneck,left,4.62,true,...,40.715,-74.005
-116,...,...,gsv,Obstacle,4,"[""construction""]","Temporary fence",...,Teaneck,right,-3.1,true,...,40.7151,-74.0051
+    <p>If <code>filetype=csv</code> is specified, the response body will be CSV data. The first row contains the headers, corresponding to the fields in the GeoJSON properties object, plus <code>latitude</code> and <code>longitude</code> columns derived from the geometry. A field nested in an object is a column named by its path, such as <code>ai_assessment.validation_confidence</code>. CRS is WGS84 (EPSG:4326).</p>
+    <pre tabindex="0"><code class="language-csv">label_id,user_id,label_source,pano_id,pano_source,label_type,severity,tags,description,...,region_name,street_side,centerline_offset_m,correct,...,latitude,longitude
+115,18b26a38-...,human,YQScv...,gsv,CurbRamp,2,"[""missing tactile warning""]",,...,Teaneck,left,4.62,true,...,40.715,-74.005
+116,...,human,...,gsv,Obstacle,4,"[""construction""]","Temporary fence",...,Teaneck,right,-3.1,true,...,40.7151,-74.0051
 ...</code></pre>
     <h4 id="response-shapefile">Shapefile Format <a href="#response-shapefile" class="permalink">#</a></h4>
-    <p>If <code>filetype=shapefile</code> is specified, the response body will be a ZIP archive containing the Shapefile components (.shp, .shx, .dbf, .prj, .cpg). Text longer than 254 bytes is truncated, including the <code>validations</code> JSON on a label with many votes. Validator <code>comments</code> are free text that would routinely be cut, so they are left out of the Shapefile entirely; use GeoJSON, CSV or GeoPackage for them. The attribute table (.dbf) contains fields corresponding to the GeoJSON properties object (field names may be truncated due to Shapefile limitations). The included <code>.prj</code> file defines the Coordinate Reference System (CRS), typically WGS84 (EPSG:4326). </p>
+    <p>If <code>filetype=shapefile</code> is specified, the response body will be a ZIP archive containing the Shapefile components (.shp, .shx, .dbf, .prj, .cpg). Text longer than 254 bytes is truncated, including the <code>validations</code> JSON on a label with many votes. Validator <code>comments</code> are free text that would routinely be cut, so they are left out of the Shapefile entirely; use GeoJSON, CSV or GeoPackage for them. Of the AI fields it carries only <code>labelSrc</code> (<code>label_source</code>), <code>aiConf</code> (<code>ai_label.confidence</code>), <code>aiValRslt</code> and <code>aiValConf</code> (<code>ai_assessment.validation_result</code> and <code>validation_confidence</code>). The attribute table (.dbf) contains fields corresponding to the GeoJSON properties object (field names may be truncated due to Shapefile limitations). The included <code>.prj</code> file defines the Coordinate Reference System (CRS), typically WGS84 (EPSG:4326). </p>
 
     <h4 id="response-geopackage">GeoPackage Format <a href="#response-geopackage" class="permalink">#</a></h4>
-    <p>If <code>filetype=geopackage</code> is specified, the response body will be a GeoPackage file (<code>.gpkg</code>). This is an open standard format based on SQLite that contains both geometry and attributes in a single file, with the same field names as the GeoJSON properties. Array and object fields (<code>tags</code>, <code>validations</code>, <code>comments</code>) are written out as JSON text. CRS is typically WGS84 (EPSG:4326).</p>
+    <p>If <code>filetype=geopackage</code> is specified, the response body will be a GeoPackage file (<code>.gpkg</code>). This is an open standard format based on SQLite that contains both geometry and attributes in a single file, with the same field names as the GeoJSON properties. A nested field's column joins its path with underscores, such as <code>ai_assessment_validation_confidence</code>. Array fields (<code>tags</code>, <code>validations</code>, <code>comments</code>, <code>ai_assessment_tags_confidence</code>) are written out as JSON text. CRS is typically WGS84 (EPSG:4326).</p>
 
     <h3 class="page-heading" id="error-responses">Error Responses<a href="#error-responses" class="permalink">#</a></h3>
     <p>If an error occurs, the API will return an appropriate HTTP status code and a JSON response body containing details about the error.</p>

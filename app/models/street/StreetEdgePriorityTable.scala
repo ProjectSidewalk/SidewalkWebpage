@@ -34,8 +34,7 @@ case class StreetPriorityRecalc(streetsChanged: Int, streetsWithoutRow: Int)
  * @param freshGoodCount      Good-user audits on current imagery.
  * @param outdatedGoodCount   Good-user audits flagged `outdated_imagery`; contributes a flat capped 0.5.
  * @param badCount            Audits by low-quality or flagged users; contributes 0.25 each.
- * @param outdated            Audited, with no up-to-date audit left -- the same definition `/v3/api/streets` reports,
- *                            so the page's re-audit counts match the Coverage KPI rather than the priority counts.
+ * @param outdated            Needs a re-audit, by the site's one rule (`FilteredTables.streetsNeedingReaudit`).
  * @param lastAuditDate       UTC date of the most recent completed audit, if any.
  * @param medianNewestCapture The street's polled median newest capture, NULL when never polled conclusively.
  * @param imageryUpdatedAt    When any feeder last wrote this street's `street_imagery` row.
@@ -123,17 +122,27 @@ class StreetEdgePriorityTable @Inject() (
     (streetEdgePriorities returning streetEdgePriorities.map(_.streetEdgePriorityId)) += streetEdgePriority
   }
 
-  def auditedStreetDistanceUsingPriority: DBIO[Double] = {
-    // Get the lengths of all the audited street edges.
-    val edgeLengths = for {
-      se  <- streetEdgeTable.streets
-      sep <- streetEdgePriorities if se.streetEdgeId === sep.streetEdgeId
-      if sep.priority < 1.0d
-    } yield se.geom.lengthGeodesic
+  // The site's one "mapped" (#6092): a priority under 1 records a good audit. Twin of FilteredTables.mappedStreets.
+  val mappedStreets = for {
+    street   <- streetEdgeTable.streets
+    priority <- streetEdgePriorities if street.streetEdgeId === priority.streetEdgeId
+    if priority.priority < 1.0d
+  } yield street
 
-    // Sum the lengths and convert from meters to miles.
-    edgeLengths.sum.result.map(x => x.getOrElse(0.0d))
+  // Mapped, with a good audit on today's imagery; the rest need a re-audit (#4384). Twin of
+  // FilteredTables.currentStreets.
+  val currentStreets = mappedStreets.filter { street =>
+    streetEdgeTable.goodAuditTasks.filter(t => t.streetEdgeId === street.streetEdgeId && !t.outdatedImagery).exists
   }
+
+  /** @return The total length of the mapped streets, in meters. */
+  def mappedStreetDistance: DBIO[Double] = mappedStreets.map(_.geom.lengthGeodesic).sum.getOrElse(0.0d).result
+
+  /** @return The total length of the current streets, in meters. */
+  def currentStreetDistance: DBIO[Double] = currentStreets.map(_.geom.lengthGeodesic).sum.getOrElse(0.0d).result
+
+  def countMappedStreets: DBIO[Int]  = mappedStreets.length.result
+  def countCurrentStreets: DBIO[Int] = currentStreets.length.result
 
   /**
    * Every routable street's priority with the audit counts behind it, for the admin imagery panel (#4908).
@@ -169,28 +178,19 @@ class StreetEdgePriorityTable @Inject() (
     sql"""
       WITH completions AS (
           SELECT DISTINCT audit_task.street_edge_id, audit_task.user_id, audit_task.low_quality,
-                 audit_task.incomplete, audit_task.stale, audit_task.outdated_imagery, user_stat.high_quality
+                 audit_task.incomplete, audit_task.stale, audit_task.outdated_imagery,
+                 (#${FilteredTables.isGoodAudit}) AS good_audit
           FROM #${FilteredTables.completedAudits()}
           INNER JOIN user_stat ON user_stat.user_id = audit_task.user_id
       ), priority_inputs AS (
           SELECT street_edge_id,
-                 COUNT(*) FILTER (
-                     WHERE high_quality AND NOT (low_quality OR incomplete OR stale) AND NOT outdated_imagery
-                 ) AS fresh_good_count,
-                 COUNT(*) FILTER (
-                     WHERE high_quality AND NOT (low_quality OR incomplete OR stale) AND outdated_imagery
-                 ) AS outdated_good_count,
-                 COUNT(*) FILTER (
-                     WHERE NOT (high_quality AND NOT (low_quality OR incomplete OR stale))
-                 ) AS bad_count
+                 COUNT(*) FILTER (WHERE good_audit AND NOT outdated_imagery) AS fresh_good_count,
+                 COUNT(*) FILTER (WHERE good_audit AND outdated_imagery) AS outdated_good_count,
+                 COUNT(*) FILTER (WHERE NOT good_audit) AS bad_count
           FROM completions
           GROUP BY street_edge_id
       ), audit_activity AS (
-          -- All counted audits, not just high-quality ones, to match the audited/outdated status shown elsewhere.
-          SELECT street_edge_id,
-                 COUNT(*) AS audit_count,
-                 COUNT(*) FILTER (WHERE NOT outdated_imagery) AS up_to_date_audit_count,
-                 MAX((task_end AT TIME ZONE 'UTC')::date) AS last_audit_date
+          SELECT street_edge_id, MAX((task_end AT TIME ZONE 'UTC')::date) AS last_audit_date
           FROM #${FilteredTables.completedAudits()}
           GROUP BY street_edge_id
       )
@@ -201,8 +201,9 @@ class StreetEdgePriorityTable @Inject() (
              COALESCE(priority_inputs.fresh_good_count, 0),
              COALESCE(priority_inputs.outdated_good_count, 0),
              COALESCE(priority_inputs.bad_count, 0),
-             COALESCE(audit_activity.audit_count, 0) > 0
-                 AND COALESCE(audit_activity.up_to_date_audit_count, 0) = 0 AS outdated,
+             street_edge.street_edge_id IN (
+                 SELECT street_edge.street_edge_id FROM #${FilteredTables.streetsNeedingReaudit()}
+             ) AS outdated,
              audit_activity.last_audit_date,
              street_imagery.median_newest_capture,
              street_imagery.updated_at,
@@ -335,7 +336,7 @@ class StreetEdgePriorityTable @Inject() (
       // outdated_imagery is kept separate from the quality flags: it is a machine-managed freshness signal, not a
       // judgment of the audit, so it discounts a good audit's weight rather than reclassifying it as bad (#4384).
       .map { case ((streetEdgeId, _, lowQuality, incomplete, stale, outdatedImagery), _qual) =>
-        (streetEdgeId, _qual.highQuality && !(lowQuality || incomplete || stale), outdatedImagery)
+        (streetEdgeId, StreetEdgeTable.isGoodAudit(_qual.highQuality, lowQuality, incomplete, stale), outdatedImagery)
       }
 
     /**

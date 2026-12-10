@@ -79,6 +79,8 @@ helpers. Formatting and coverage come from the **sbt-scalafmt** and **sbt-scover
   expects, which no seed makes true — `ci-seed.sql` records no `background_job_run` rows, and CI's actors are disabled,
   so those cases always run there. Seeding job runs would silently cancel them, so if the seed ever grows some, rewrite
   the cases rather than leaving them to report as passes.
+- `util/ApiVisibleLabels.scala` — the `FROM` and `WHERE` of a query over the labels `/v3/api/rawLabels` serves, so a
+  spec that picks a real label never picks one the API hides.
 - `util/AnonSession.scala` — `freshAnonSession()`, a distinct persistent user per call, minted through the real
   `/anonSignUp` route. That route is rate-limited per IP and every suite in a run shares loopback, so a suite minting
   more than a couple of sessions must `.configure("rate-limit.anon-signup.enabled" -> false)`.
@@ -187,7 +189,7 @@ helpers. Formatting and coverage come from the **sbt-scalafmt** and **sbt-scover
 
 On PRs, `backend-tests` and `e2e-smoke` restore cached compiled classes, so they only recompile what changed. `backend`
 always compiles from scratch, so the compile gate stays a full build, and saves the cache (#5972). `backend-tests`
-keeps a second cache, compiled with coverage on, and saves it only on a push to `develop` or `master`: a PR run starts
+keeps a second cache, compiled with coverage on, and saves it only on a push to `develop` or `main`: a PR run starts
 from the base branch's and recompiles the PR's whole diff (#6047).
 
 Parallel jobs:

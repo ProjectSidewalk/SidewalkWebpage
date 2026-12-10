@@ -2,8 +2,11 @@ package models.label
 
 import com.google.inject.ImplementedBy
 import models.api.{
+  AiAssessmentForApi,
   AiConcurrence,
+  AiLabelForApi,
   DailyLabelStat,
+  DatasetLabelSummary,
   LabelAccuracy,
   LabelCVMetadata,
   LabelCommentForApi,
@@ -29,6 +32,7 @@ import models.user.*
 import models.utils.MyPostgresProfile.api.{given, *}
 import models.utils.CommonUtils.UiSource
 import models.utils.{
+  AiTagConfidence,
   ConfigTableDef,
   Contributors,
   FilteredTables,
@@ -54,7 +58,7 @@ import org.geotools.geometry.jts.JTSFactoryFinder
 import org.locationtech.jts.geom.GeometryFactory
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import service.TimeInterval
-import slick.jdbc.{GetResult, SQLActionBuilder}
+import slick.jdbc.{GetResult, PositionedResult, SQLActionBuilder}
 import slick.lifted.{FlatShapeLevel, Shape}
 import slick.sql.SqlStreamingAction
 
@@ -830,6 +834,57 @@ object LabelTable {
     }
   }
 
+  private def nextUtcTimeOption(r: PositionedResult): Option[OffsetDateTime] =
+    r.nextTimestampOption().map(timestamp => OffsetDateTime.ofInstant(timestamp.toInstant, ZoneOffset.UTC))
+
+  /**
+   * Reads all four `label_ai_info` columns even when the label has no row, so the columns after them stay in step.
+   *
+   * @return The model that placed the label, or None for a label with none on record.
+   */
+  private def readAiLabel(r: PositionedResult): Option[AiLabelForApi] = {
+    val modelId      = r.nextStringOption()
+    val trainingDate = nextUtcTimeOption(r)
+    val confidence   = r.nextDoubleOption()
+    val apiVersion   = r.nextStringOption()
+    for {
+      id      <- modelId
+      date    <- trainingDate
+      score   <- confidence
+      version <- apiVersion
+    } yield AiLabelForApi(id, date, score, version)
+  }
+
+  /**
+   * Reads all twelve `label_ai_assessment` columns, as [[readAiLabel]] does its four.
+   *
+   * @return The AI validator's assessment, or None for a label it has not assessed as its current type.
+   */
+  private def readAiAssessment(r: PositionedResult): Option[AiAssessmentForApi] = {
+    val result                = r.nextStringOption()
+    val confidence            = r.nextDoubleOption()
+    val accuracy              = r.nextDoubleOption()
+    val validatorModelId      = r.nextStringOption()
+    val validatorTrainingDate = nextUtcTimeOption(r)
+    val validatorRevision     = r.nextStringOption()
+    val taggerModelId         = r.nextStringOption()
+    val taggerTrainingDate    = nextUtcTimeOption(r)
+    val taggerRevision        = r.nextStringOption()
+    val tagsConfidence        = r.nextStringOption().map(play.api.libs.json.Json.parse(_).as[Seq[AiTagConfidence]])
+    val apiVersion            = r.nextStringOption()
+    val assessedAt            = nextUtcTimeOption(r)
+    for {
+      validationResult <- result
+      score            <- confidence
+      estimate         <- accuracy
+      modelId          <- validatorModelId
+      trainingDate     <- validatorTrainingDate
+      version          <- apiVersion
+      time             <- assessedAt
+    } yield AiAssessmentForApi(validationResult, score, estimate, modelId, trainingDate, validatorRevision,
+      taggerModelId, taggerTrainingDate, taggerRevision, tagsConfidence, version, time)
+  }
+
   /**
    * Implicit converter from SQL results to LabelDataForApi objects.
    */
@@ -865,6 +920,9 @@ object LabelTable {
       unsureCount = r.nextInt(),
       validations = r.nextStringOption().map(parseValidationsJson).getOrElse(Seq.empty),
       comments = r.nextStringOption().map(parseCommentsForApiJson).getOrElse(Seq.empty),
+      aiPlaced = r.nextBoolean(),
+      aiLabel = readAiLabel(r),
+      aiAssessment = readAiAssessment(r),
       auditTaskId = r.nextIntOption(),
       missionId = r.nextIntOption(),
       imageCaptureDate = r.nextStringOption(),
@@ -1003,16 +1061,8 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     .filter { case (_l, _) => !_l.tutorial && LabelTable.countsTowardAccuracy(_l) }
     .map { case (_l, _) => _l }
 
-  // Subquery for labels without deleted ones, but includes tutorial labels and labels from "excluded" users. You might
-  // need to include these users if you're displaying a page for one of those users (like the user dashboard).
+  // Every non-deleted label, tutorial and excluded users' included. For looking one up by id, never for counting.
   val labelsWithTutorialAndExcludedUsers = labelsUnfiltered.filter(_.deleted === false)
-
-  // Subquery for labels without deleted ones or labels from "excluded" users, but includes tutorial labels.
-  val labelsWithTutorial = labelsUnfiltered
-    .join(userStats)
-    .on(_.userId === _.userId)
-    .filterNot { case (_l, _us) => _l.deleted || _us.excluded }
-    .map { case (_l, _) => _l }
 
   given labelMetadataConverter: GetResult[LabelMetadata] = { r =>
     LabelMetadata(
@@ -1081,6 +1131,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     val kmExploreNoOverlap        = r.nextDouble()
     val kmExploredMultipleUsers   = r.nextDouble()
     val kmExploredSingleUser      = kmExploreNoOverlap - kmExploredMultipleUsers
+    val kmMapped                  = r.nextDouble()
     val kmNeedsReaudit            = r.nextDouble()
     val kmOpen                    = r.nextDouble()
     val kmNoImagery               = r.nextDouble()
@@ -1093,11 +1144,13 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       kmExploreNoOverlap,
       kmExploredMultipleUsers,
       kmExploredSingleUser,
+      kmMapped,
       kmNeedsReaudit,
       kmOpen,
       kmNoImagery,
       kmClosed,
       kmDisabled,
+      r.nextInt(),
       r.nextInt(),
       r.nextInt(),
       r.nextInt(),
@@ -1152,15 +1205,12 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     labelsUnfiltered.filter(l => l.temporaryLabelId === tempLabelId && l.userId === userId).result.headOption
   }
 
-  def countLabels: DBIO[Int] = labelsWithTutorial.length.result
-
   /**
    * Count number of labels of each label type in the specific time range. Includes an entry for all labels across type.
    * @param timeInterval can be "today" or "week". If anything else, defaults to "all_time".
    */
   def countLabelsByType(timeInterval: TimeInterval = TimeInterval.AllTime): DBIO[Seq[LabelCount]] = {
-    val labelsInTimeInterval =
-      TimeInterval.start(timeInterval).fold(labelsWithTutorial)(s => labelsWithTutorial.filter(_.timeCreated >= s))
+    val labelsInTimeInterval = TimeInterval.start(timeInterval).fold(labels)(s => labels.filter(_.timeCreated >= s))
 
     labelsInTimeInterval
       .groupBy(_.labelType)
@@ -1179,8 +1229,9 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       }
   }
 
+  /** @return Each user's label count as [[countLabelsFromUser]] counts it, so admins see the user's own number. */
   def countLabelsByUser: DBIO[Seq[(String, Int)]] = {
-    labelsWithTutorialAndExcludedUsers.groupBy(_.userId).map { case (_userId, rows) => (_userId, rows.length) }.result
+    labelsWithExcludedUsers.groupBy(_.userId).map { case (_userId, rows) => (_userId, rows.length) }.result
   }
 
   /**
@@ -1204,7 +1255,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    * @return Per user with any labels: (userId, labelCount). Users with none are absent.
    */
   def countLabelsForUsers(userIds: Seq[String]): DBIO[Seq[(String, Int)]] = {
-    labelsWithTutorialAndExcludedUsers
+    labelsWithExcludedUsers
       .filter(_.userId inSet userIds)
       .groupBy(_.userId)
       .map { case (_userId, rows) => (_userId, rows.length) }
@@ -1679,11 +1730,20 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    *
    * Unsided labels (within 1 m of the centerline, about 3% of NoSidewalk labels) produce no row, so a left join on
    * this gives them NULL evidence.
+   * @param filter Validate's filters. With any set, only streets with a NoSidewalk label passing them are counted
+   *               (every label on them, whoever placed it), which covers every face a filtered query can serve.
+   *               Postgres expects such a query to serve one label and rebuilds this per label it serves (#6109).
    * @return A query with one row per sided NoSidewalk block face.
    */
-  def noSidewalkFaceEvidence: Query[NoSidewalkFaceEvidenceRep, NoSidewalkFaceEvidence, Seq] = {
+  def noSidewalkFaceEvidence(
+      filter: ValidationLabelFilter = ValidationLabelFilter()
+  ): Query[NoSidewalkFaceEvidenceRep, NoSidewalkFaceEvidence, Seq] = {
+    val filteredStreets = labels
+      .filter(l => l.labelType === LabelType.NoSidewalk && matchesFilter(l, filter))
+      .map(_.streetEdgeId)
     val sidedNoSidewalk = for {
       _lb <- labels if _lb.labelType === LabelType.NoSidewalk
+      if (if (filter.isEmpty) true: Rep[Boolean] else _lb.streetEdgeId in filteredStreets)
       _lp <- labelPoints if _lb.labelId === _lp.labelId && _lp.streetSide.isDefined
     } yield (_lb, _lp.streetSide, isAiLabeler(_lb))
 
@@ -1713,7 +1773,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
   }
 
   /** `noSidewalkFaceEvidence` as rows, for specs and tooling. */
-  def getNoSidewalkFaceEvidence: DBIO[Seq[NoSidewalkFaceEvidence]] = noSidewalkFaceEvidence.result
+  def getNoSidewalkFaceEvidence: DBIO[Seq[NoSidewalkFaceEvidence]] = noSidewalkFaceEvidence().result
 
   /**
    * How many sided NoSidewalk block faces this user could still be served a label from that lack
@@ -1743,7 +1803,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     } yield (_lb.streetEdgeId, _lp.streetSide)
 
     sidedServable
-      .joinLeft(noSidewalkFaceEvidence)
+      .joinLeft(noSidewalkFaceEvidence(filter))
       .on { case ((edge, side), face) => edge === face.streetEdgeId && side === face.streetSide }
       .filter { case (_, face) => ValidationQueuePolicy.faceNeedsVotes(face.map(_.support)) }
       .map { case ((edge, side), _) => (edge, side) }
@@ -1816,7 +1876,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     }
 
     // Weighted random sample, each label's odds proportional to score²; see the method comment.
-    scoredForQueue(labelType, inQueue)
+    scoredForQueue(labelType, inQueue, filter)
       .sortBy { case (_, score) => ValidationQueuePolicy.pickKey(score).desc }
       .map { case (row, _) => asValidationMetadata(row, includeAiTags) }
   }
@@ -1955,15 +2015,17 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    * Pairs each candidate with its priority score. Only NoSidewalk needs the block-face evidence, so only its query
    * joins the face subquery.
    *
+   * @param filter The filters the candidates were drawn under, which narrow the face subquery to match.
    * @return The candidates with their `ValidationQueuePolicy` score.
    */
   private def scoredForQueue(
       labelType: LabelType,
-      candidates: Query[ValidationCandidateRep, ValidationCandidate, Seq]
+      candidates: Query[ValidationCandidateRep, ValidationCandidate, Seq],
+      filter: ValidationLabelFilter
   ): Query[(ValidationCandidateRep, Rep[Double]), (ValidationCandidate, Double), Seq] = {
     if (labelType == LabelType.NoSidewalk)
       candidates
-        .joinLeft(noSidewalkFaceEvidence)
+        .joinLeft(noSidewalkFaceEvidence(filter))
         .on { case ((l, lp, _, _, _, _, _, _, _, _), face) =>
           l.streetEdgeId === face.streetEdgeId && lp.streetSide === face.streetSide
         }
@@ -1998,7 +2060,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
   ): Query[(Rep[Int], Rep[Double]), (Int, Double), Seq] = {
     val candidates =
       validationCandidates(userId, viewer, labelType, filter, unvalidatedOnly = false, Set.empty, Set.empty)
-    scoredForQueue(labelType, candidates).map { case (row, score) => (row._1.labelId, score) }
+    scoredForQueue(labelType, candidates, filter).map { case (row, score) => (row._1.labelId, score) }
   }
 
   /**
@@ -2100,6 +2162,9 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    * @param aiValOptions      Set of AI validations to filter for: correct, incorrect, unsure, and/or unvalidated.
    * @param userId            User ID of the user requesting the labels.
    * @param order             Random, the landing grid's newest-first pool, or a strict [[GallerySort]].
+   * @param source            Whose labels (#6105): the AI's, people's, or all, by the labeler's role. A label the AI
+   *                          placed and someone re-typed is still the AI's here, though it no longer shows the badge.
+   * @param includeLowQuality Drop the contributor-quality gate (#6105), for an admin who asked; the caller checks that.
    * @return                  Query object to get the labels.
    */
   def getGalleryLabelsQuery(
@@ -2112,7 +2177,9 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       tagsByLabelType: Map[LabelType, Set[String]],
       aiValOptions: Set[String],
       userId: String,
-      order: GalleryOrder = GalleryOrder.Random
+      order: GalleryOrder = GalleryOrder.Random,
+      source: LabelSource = LabelSource.All,
+      includeLowQuality: Boolean = false
   ): Query[LabelValidationMetadataRep, LabelValidationMetadata, Seq] = {
     require(labelTypes.nonEmpty, "getGalleryLabelsQuery needs at least one label type")
     val severityRatings: Set[Int]   = severity.flatten
@@ -2120,7 +2187,8 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     val anyTags: Boolean            = labelTypes.exists(lt => tagsByLabelType.getOrElse(lt, Set.empty).nonEmpty)
     // The disagree-ratio gate below keeps the public Gallery from showing labels the crowd has already rejected. A
     // sorted order is admin tooling, and "most disputed" exists to find exactly those labels, so the gate is waived
-    // there (#2705). The contributor-quality gate is not: a low-quality contributor's label is noise, not a dispute.
+    // there (#2705). A sort does not waive the contributor-quality gate, since a low-quality contributor's label is
+    // noise, not a dispute; only an admin's explicit `includeLowQuality` does (#6105), to look at that noise on purpose.
     val waiveDisagreeGate: Boolean = order match {
       case GalleryOrder.Sorted(_)                        => true
       case GalleryOrder.Random | GalleryOrder.RecentPool => false
@@ -2161,8 +2229,14 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       if (_ser.regionId inSetBind regionIds) || regionIds.isEmpty
       // When the severity filter is non-empty, require a match against the requested ratings or (if allowed) null.
       if (_lb.severity inSetBind severityRatings) || (_lb.severity.isEmpty && severityAllowsNull) || severity.isEmpty
-      if _us.highQuality || (_lb.correct.isDefined && _lb.correct === true)
+      if _us.highQuality || (_lb.correct.isDefined && _lb.correct === true) || includeLowQuality
       if (_lb.disagreeCount < 3 || _lb.disagreeCount < _lb.agreeCount * 2) || waiveDisagreeGate
+      // Authorship (#6105), off the role already joined for the badge, so no new join.
+      if source.aiPlaced match {
+        case None        => LiteralColumn(true)
+        case Some(true)  => _ur.role === Role.Ai
+        case Some(false) => _ur.role =!= Role.Ai
+      }
     } yield (_lb, _lp, _pd, _lb.labelTypeName, _ser.regionId, _ur.role === Role.Ai && hasPlacedType(_lb))
 
     val _galleryLabels = galleryProjection(_labelInfo, aiValOptions, userId)
@@ -2608,7 +2682,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    * Returns a count of the number of labels placed on each day there were labels placed.
    */
   def getLabelCountsByDate: DBIO[Seq[(OffsetDateTime, Int)]] = {
-    labelsWithTutorial
+    labels
       .map(_.timeCreated.trunc("day"))
       .groupBy(day => day)
       .map { case (day, labelsThatDay) => (day, labelsThatDay.length) }
@@ -2748,9 +2822,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
 
     if (filters.bbox.isDefined) {
       // BBox filter takes precedence over region filters.
-      val bbox = filters.bbox.get
-      whereConditions :+=
-        SqlFragments.overlapsBBox("label_point.geom", bbox)
+      whereConditions :+= apiLabelsInBBox(filters.bbox.get)
     } else if (filters.regionId.isDefined) {
       // Region ID filter takes precedence over region name.
       whereConditions :+= sql"street_edge_region.region_id = ${filters.regionId.get}"
@@ -2808,9 +2880,42 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       whereConditions :+= sql"label.time_created <= ${filters.endDate.get}"
     }
 
+    filters.labelSource.aiPlaced.foreach { aiPlaced =>
+      whereConditions :+= sql"#${if (aiPlaced) "" else "NOT "}#${FilteredTables.isAiUser("label.user_id")}"
+    }
+
     val contributors = Contributors(filters.highQualityUserOnly)
 
-    // Create a plain SQL query and execute it.
+    // About 700 characters a label, so they are read only when asked for.
+    val tagsConfidence = if (filters.includeTagsConfidence) "ai_assessment.tags_confidence::text" else "NULL"
+
+    // In the order readAiLabel and readAiAssessment read them.
+    val aiColumns: Seq[String] = Seq(
+      "label_ai_info.model_id", "label_ai_info.model_training_date", "label_ai_info.confidence",
+      "label_ai_info.api_version", "ai_assessment.validation_result::text", "ai_assessment.validation_confidence",
+      "ai_assessment.validation_accuracy", "ai_assessment.validator_model_id", "ai_assessment.validator_training_date",
+      "ai_assessment.validator_revision", "ai_assessment.tagger_model_id", "ai_assessment.tagger_training_date",
+      "ai_assessment.tagger_revision", tagsConfidence, "ai_assessment.api_version", "ai_assessment.timestamp"
+    )
+
+    // Without the AI fields: a NULL for each and no joins, which add about a third to a whole-city read.
+    val aiSelect: String = (if (filters.aiProvenance) aiColumns else aiColumns.map(_ => "NULL")).mkString(", ")
+    val aiJoins: String  =
+      if (!filters.aiProvenance) ""
+      else
+        """-- The model behind a label the AI placed, written with the label (ExploreService.submitAiLabelData).
+          |LEFT JOIN label_ai_info ON label.label_id = label_ai_info.label_id
+          |-- Only an assessment of the label's current type speaks to it (#3671), the newest if there are two.
+          |-- LATERAL so a small request reads only its own labels' assessments.
+          |LEFT JOIN LATERAL (
+          |    SELECT label_ai_assessment.*
+          |    FROM label_ai_assessment
+          |    WHERE label_ai_assessment.label_id = label.label_id
+          |      AND label_ai_assessment.label_type = label.label_type
+          |    ORDER BY label_ai_assessment.timestamp DESC, label_ai_assessment.label_ai_assessment_id DESC
+          |    LIMIT 1
+          |) AS "ai_assessment" ON TRUE""".stripMargin
+
     sql"""
       SELECT label.label_id,
              label.user_id,
@@ -2834,6 +2939,8 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              label.unsure_count,
              vals.validations,
              comms.comments,
+             #${FilteredTables.isAiUser("label.user_id")},
+             #$aiSelect,
              label.audit_task_id,
              label.mission_id,
              pano_data.capture_date,
@@ -2853,15 +2960,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              pano_data.camera_roll,
              label_point.lat,
              label_point.lng
-      FROM #${FilteredTables.labels(contributors = contributors)}
-      INNER JOIN label_point ON label.label_id = label_point.label_id
-      INNER JOIN street_edge ON label.street_edge_id = street_edge.street_edge_id
-      -- A street without a linked way yields no label; the way named is the one under the label (#5741).
-      INNER JOIN osm_way_street_edge_primary ON label.street_edge_id = osm_way_street_edge_primary.street_edge_id
-      INNER JOIN street_edge_region ON label.street_edge_id = street_edge_region.street_edge_id
-      INNER JOIN region ON street_edge_region.region_id = region.region_id
-      INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
-      INNER JOIN user_stat ON label.user_id = user_stat.user_id
+      FROM #${apiLabelRows(contributors)}
       LEFT JOIN (
           -- Only votes that count, so the list adds up to agree/disagree/unsure_count.
           SELECT label_validation.label_id,
@@ -2873,7 +2972,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
                      FROM sidewalk_login.user_role
                      WHERE user_role.user_id = label_validation.user_id AND user_role.role = 'AI'
                    )
-                 ))::text AS validations
+                 ) ORDER BY label_validation.label_validation_id)::text AS validations
           FROM #${FilteredTables.verdictVotes()}
           GROUP BY label_validation.label_id
       ) AS "vals" ON label.label_id = vals.label_id
@@ -2899,12 +2998,114 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
             AND #${FilteredTables.userCounts(None, "validation_task_comment.user_id", Contributors.NotExcluded)}
           GROUP BY validation_task_comment.label_id
       ) AS "comms" ON label.label_id = comms.label_id
+      #$aiJoins
       WHERE """
       .concat(SqlFragments.allOf(whereConditions))
       .concat(sql"""
       ORDER BY label.label_id;
     """)
       .as[LabelDataForApi]
+  }
+
+  /** The labels `/v3/api/rawLabels` serves, as a FROM clause it shares with every count of them so none can drift. */
+  private def apiLabelRows(contributors: Contributors): String =
+    s"""${FilteredTables.labels(contributors = contributors)}
+       |INNER JOIN label_point ON label.label_id = label_point.label_id
+       |INNER JOIN street_edge ON label.street_edge_id = street_edge.street_edge_id
+       |-- A street without a linked way yields no label; the way named is the one under the label (#5741).
+       |INNER JOIN osm_way_street_edge_primary ON label.street_edge_id = osm_way_street_edge_primary.street_edge_id
+       |INNER JOIN street_edge_region ON label.street_edge_id = street_edge_region.street_edge_id
+       |INNER JOIN region ON street_edge_region.region_id = region.region_id
+       |INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
+       |INNER JOIN user_stat ON label.user_id = user_stat.user_id""".stripMargin
+
+  /** How `/v3/api/rawLabels` limits labels to a box, shared with their summary. A label with no position fails it. */
+  private def apiLabelsInBBox(bbox: LatLngBBox): SQLActionBuilder =
+    SqlFragments.overlapsBBox("label_point.geom", bbox)
+
+  /** @return The labels `/v3/api/rawLabels` serves in the box, summed up. */
+  def getLabelSummaryForApi(bbox: LatLngBBox): DBIO[DatasetLabelSummary] = {
+    val captureDate: String = PanoDataTable.captureDateSql("pano_data.capture_date")
+    case class SourceRow(
+        source: String,
+        labels: Int,
+        aiLabels: Int,
+        firstLabel: Option[OffsetDateTime],
+        lastLabel: Option[OffsetDateTime],
+        firstCapture: Option[String],
+        lastCapture: Option[String],
+        humanLabelers: Int,
+        aiLabelers: Int,
+        streets: LatLngBBox
+    )
+    given GetResult[SourceRow] = r =>
+      SourceRow(
+        r.nextString(),
+        r.nextInt(),
+        r.nextInt(),
+        nextUtcTimeOption(r),
+        nextUtcTimeOption(r),
+        r.nextStringOption(),
+        r.nextStringOption(),
+        r.nextInt(),
+        r.nextInt(),
+        LatLngBBox(minLng = r.nextDouble(), minLat = r.nextDouble(), maxLng = r.nextDouble(), maxLat = r.nextDouble())
+      )
+
+    // Grouped by labeler first, so one pass over the labels gives both the counts and the labelers.
+    sql"""
+      WITH per_labeler AS (
+          SELECT pano_data.source::text AS source,
+                 label.user_id,
+                 COUNT(*) AS labels,
+                 MIN(label.time_created) AS first_label,
+                 MAX(label.time_created) AS last_label,
+                 MIN(#$captureDate) AS first_capture,
+                 MAX(#$captureDate) AS last_capture,
+                 ST_Extent(street_edge.geom) AS streets
+          FROM #${apiLabelRows(Contributors.NotExcluded)}
+          WHERE """
+      .concat(apiLabelsInBBox(bbox))
+      .concat(sql"""
+          GROUP BY pano_data.source, label.user_id
+      ), labelers AS (
+          SELECT COUNT(*) FILTER (WHERE NOT labeler.is_ai) AS human, COUNT(*) FILTER (WHERE labeler.is_ai) AS ai
+          FROM (
+              SELECT DISTINCT per_labeler.user_id, #${FilteredTables.isAiUser("per_labeler.user_id")} AS is_ai
+              FROM per_labeler
+          ) AS labeler
+      )
+      SELECT per_labeler.source,
+             SUM(per_labeler.labels),
+             COALESCE(SUM(per_labeler.labels) FILTER (WHERE #${FilteredTables.isAiUser("per_labeler.user_id")}), 0),
+             MIN(per_labeler.first_label),
+             MAX(per_labeler.last_label),
+             to_char(MIN(per_labeler.first_capture), 'YYYY-MM'),
+             to_char(MAX(per_labeler.last_capture), 'YYYY-MM'),
+             labelers.human,
+             labelers.ai,
+             ST_XMin(ST_Extent(per_labeler.streets::geometry)),
+             ST_YMin(ST_Extent(per_labeler.streets::geometry)),
+             ST_XMax(ST_Extent(per_labeler.streets::geometry)),
+             ST_YMax(ST_Extent(per_labeler.streets::geometry))
+      FROM per_labeler
+      CROSS JOIN labelers
+      GROUP BY per_labeler.source, labelers.human, labelers.ai
+      ORDER BY per_labeler.source""")
+      .as[SourceRow]
+      .map { bySource =>
+        DatasetLabelSummary(
+          countBySource = bySource.map(row => row.source -> row.labels),
+          aiLabels = bySource.map(_.aiLabels).sum,
+          firstLabel = bySource.flatMap(_.firstLabel).minOption,
+          lastLabel = bySource.flatMap(_.lastLabel).maxOption,
+          firstImageCapture = bySource.flatMap(_.firstCapture).minOption,
+          lastImageCapture = bySource.flatMap(_.lastCapture).maxOption,
+          humanLabelers = bySource.headOption.fold(0)(_.humanLabelers),
+          aiLabelers = bySource.headOption.fold(0)(_.aiLabelers),
+          labeledStreets = bySource.map(_.streets).reduceOption(_.union(_))
+        )
+      }
   }
 
   def recentLabelsAvgLabelDate(n: Int): DBIO[Option[OffsetDateTime]] = {
@@ -3027,6 +3228,12 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       aiComparisons.map { case (name, cond) => s"$prefix$name" -> s"COUNT(CASE WHEN $typeCond$cond THEN 1 END)" }
     }
 
+    // Named here, not spliced in place: scalafmt gives up on the query below once it holds too many `#${...}` splices.
+    val countedStreets  = FilteredTables.streets()
+    val countedAudits   = FilteredTables.completedAudits(contributors = contributors)
+    val aiLabelCountSql =
+      FilteredTables.countWithAi(FilteredTables.labels(contributors = contributors), "label.user_id")
+
     // How old the imagery was when each label was placed; NULL (and so skipped) when the pano has no usable date.
     val ageWhenLabeled =
       s"(time_created - TO_TIMESTAMP(EXTRACT(epoch from ${PanoDataTable.captureDateSql("pano_data.capture_date")})))"
@@ -3037,6 +3244,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              km_audited.km_audited AS km_audited,
              km_audited_no_overlap.km_audited_no_overlap AS km_audited_no_overlap,
              km_explored_multiple_users.km_explored_multiple_users AS km_explored_multiple_users,
+             km_mapped.km_mapped AS km_mapped,
              km_needs_reaudit.km_needs_reaudit AS km_needs_reaudit,
              km_by_status.km_open,
              km_by_status.km_no_imagery,
@@ -3051,6 +3259,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              users.researcher_users,
              label_counts_and_severity.label_count,
              label_counts_and_severity.n_with_sev,
+             ai_label_counts.ai AS ai_label_count,
              label_counts_and_severity.avg_label_timestamp,
              label_counts_and_severity.avg_age_when_labeled,
              label_counts_and_severity.stddev_label_timestamp,
@@ -3059,19 +3268,18 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              #$validationSelectCols,
              #${topLevelCols("ai_stats", aiStatCols)}
       FROM (
+          -- Effort: every completed audit's length, so a street audited three times counts three times.
           SELECT SUM(ST_Length(geom::geography)) / 1000 AS km_audited
-          FROM street_edge
-          INNER JOIN #${FilteredTables.completedAudits(contributors = contributors)}
+          FROM #$countedStreets
+          INNER JOIN #$countedAudits
               ON street_edge.street_edge_id = audit_task.street_edge_id
       ) AS km_audited, (
-          -- Unique street km with at least one completed audit, regardless of imagery age (#4384): the metric is
-          -- monotonic, so it never dips when newer imagery lands on an audited street. km_needs_reaudit below carries
-          -- the freshness signal as a subset of this.
+          -- Each street with a completed audit, once. km_mapped below is the stricter figure the site shows.
           SELECT SUM(ST_Length(geom::geography)) / 1000 AS km_audited_no_overlap
           FROM (
               SELECT DISTINCT street_edge.street_edge_id, geom
-              FROM street_edge
-              INNER JOIN #${FilteredTables.completedAudits(contributors = contributors)}
+              FROM #$countedStreets
+              INNER JOIN #$countedAudits
                   ON street_edge.street_edge_id = audit_task.street_edge_id
           ) distinct_streets
       ) AS km_audited_no_overlap, (
@@ -3082,25 +3290,20 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
           SELECT COALESCE(SUM(ST_Length(geom::geography)) / 1000, 0) AS km_explored_multiple_users
           FROM (
               SELECT street_edge.street_edge_id, geom
-              FROM street_edge
-              INNER JOIN #${FilteredTables.completedAudits(contributors = contributors)}
+              FROM #$countedStreets
+              INNER JOIN #$countedAudits
                   ON street_edge.street_edge_id = audit_task.street_edge_id
               GROUP BY street_edge.street_edge_id, geom
               HAVING COUNT(DISTINCT audit_task.user_id) >= 2
           ) multi_user_streets
       ) AS km_explored_multiple_users, (
-          -- Unique street km needing re-audit (#4384): streets audited before, but whose completed audits all predate
-          -- newer imagery. A subset of km_audited_no_overlap, so freshly-covered km is derivable as
-          -- km_audited_no_overlap − km_needs_reaudit.
+          -- The site's one "mapped" figure (#6092). Only good audits count, so the contributors filter doesn't apply.
+          SELECT COALESCE(SUM(ST_Length(geom::geography)) / 1000, 0) AS km_mapped
+          FROM #${FilteredTables.mappedStreets()}
+      ) AS km_mapped, (
+          -- Mapped km whose good audits all predate newer imagery (#4384): km_mapped minus km on today's imagery.
           SELECT COALESCE(SUM(ST_Length(geom::geography)) / 1000, 0) AS km_needs_reaudit
-          FROM (
-              SELECT street_edge.street_edge_id, geom
-              FROM street_edge
-              INNER JOIN #${FilteredTables.completedAudits(contributors = contributors)}
-                  ON street_edge.street_edge_id = audit_task.street_edge_id
-              GROUP BY street_edge.street_edge_id, geom
-              HAVING BOOL_AND(audit_task.outdated_imagery)
-          ) outdated_streets
+          FROM #${FilteredTables.streetsNeedingReaudit()}
       ) AS km_needs_reaudit, (
           -- Total street km by availability status (#3888 enum). The `open` bucket is the auditable-now network and is
           -- surfaced as `km_explorable`. The tutorial street is excluded from every bucket. COALESCE guards buckets a
@@ -3153,6 +3356,8 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
           FROM #${FilteredTables.labels(contributors = contributors)}
           LEFT JOIN pano_data ON label.pano_id = pano_data.pano_id
       ) AS label_counts_and_severity, (
+          #$aiLabelCountSql
+      ) AS ai_label_counts, (
           -- Work-credit totals (#4842): votes voided by the off-target-markers repair count toward the per-source
           -- totals (the archive is human-only by construction). The verdict subqueries below use live votes only.
           SELECT #$validationTotalsCols

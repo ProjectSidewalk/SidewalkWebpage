@@ -88,5 +88,33 @@ describe('RegionModel', () => {
     expect(model.getRegionCompleteAcrossAllUsers()).toBe(false);
     model.setRegionCompleteAcrossAllUsers();
     expect(model.getRegionCompleteAcrossAllUsers()).toBe(true);
+    // Found complete on arrival, so there is nobody to celebrate.
+    expect(model.claimNeighborhoodCelebration()).toBeNull();
+    expect(tracker.push).not.toHaveBeenCalled();
+  });
+
+  it('holds a celebration for the street that completed the region, and hands it over once', () => {
+    const model = new RegionModel(null, tracker);
+    model.setCurrentRegion({ getRegionId: () => 12 });
+
+    model.completeRegionAcrossAllUsers(147);
+
+    expect(model.getRegionCompleteAcrossAllUsers()).toBe(true);
+    expect(tracker.push).toHaveBeenCalledWith('NeighborhoodComplete_AcrossAllUsers', { RegionId: 12 });
+    expect(tracker.push).toHaveBeenCalledTimes(1); // Nothing is shown yet.
+
+    expect(model.claimNeighborhoodCelebration()).toEqual({ streetEdgeId: 147 });
+    expect(tracker.push).toHaveBeenCalledWith('NeighborhoodCompleteCelebration_Shown',
+      { RegionId: 12, StreetEdgeId: 147 });
+    expect(model.claimNeighborhoodCelebration()).toBeNull();
+    expect(tracker.push).toHaveBeenCalledTimes(2);
+  });
+
+  it('cannot complete a region it has not been told about', () => {
+    const model = new RegionModel(null, tracker);
+    model.completeRegionAcrossAllUsers(147);
+    expect(model.getRegionCompleteAcrossAllUsers()).toBe(false);
+    expect(model.claimNeighborhoodCelebration()).toBeNull();
+    expect(tracker.push).not.toHaveBeenCalled();
   });
 });

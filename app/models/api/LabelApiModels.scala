@@ -7,10 +7,10 @@
 package models.api
 
 import models.api.ApiModelUtils.createGeoJsonPointGeometry
-import models.label.{Dimensions, LocationXY, POV, StreetSide}
+import models.label.{Dimensions, LabelSource, LocationXY, POV, StreetSide}
 import models.pano.{ImageryAttribution, PanoSource}
 import models.validation.ValidationResultCounts
-import models.utils.{LatLngBBox, NamedEnum, NamedEnumCompanion}
+import models.utils.{AiTagConfidence, LatLngBBox, NamedEnum, NamedEnumCompanion}
 import play.api.libs.json.{JsArray, JsObject, JsValue, Json, Writes}
 
 import java.time.OffsetDateTime
@@ -138,6 +138,9 @@ object TagFilterForApi {
  * @param minSeverity Optional minimum severity score (1-3 scale)
  * @param maxSeverity Optional maximum severity score (1-3 scale)
  * @param validationStatuses Optional set of validation statuses to include (OR semantics)
+ * @param labelSource Whose labels to keep: the AI's, people's, or everyone's
+ * @param includeTagsConfidence Whether to read each assessment's per-tag scores
+ * @param aiProvenance False to skip the AI joins, for a reader that ignores `ai_label` and `ai_assessment`
  * @param startDate Optional start date for filtering labels by creation time
  * @param endDate Optional end date for filtering labels by creation time
  * @param regionId Optional region ID to filter labels by geographic region
@@ -152,6 +155,9 @@ case class RawLabelFiltersForApi(
     maxSeverity: Option[Int] = None,
     validationStatuses: Option[Set[RawLabelValidationStatus]] = None,
     highQualityUserOnly: Boolean = false,
+    labelSource: LabelSource = LabelSource.All,
+    includeTagsConfidence: Boolean = false,
+    aiProvenance: Boolean = true,
     startDate: Option[OffsetDateTime] = None,
     endDate: Option[OffsetDateTime] = None,
     regionId: Option[Int] = None,
@@ -199,6 +205,47 @@ case class LabelCommentForApi(
 }
 
 /**
+ * The model behind a label the AI placed.
+ *
+ * @param modelId The detection model and its revision, e.g. "rampnet-model@606a11956743"
+ * @param modelTrainingDate When that model was trained
+ * @param confidence The model's score for this detection, about 0 to 1 (it can run slightly above)
+ * @param apiVersion Version of the AI labeler that submitted the label
+ */
+case class AiLabelForApi(modelId: String, modelTrainingDate: OffsetDateTime, confidence: Double, apiVersion: String)
+
+/**
+ * The AI validator's own answer about a label; below the city's accuracy bar its vote is saved as Unsure instead.
+ *
+ * @param validationResult The model's answer: "Agree" or "Disagree"
+ * @param validationConfidence The model's score for that answer, 0.5 to 1
+ * @param validationAccuracy How often the model is right at that score, 0 to 1; the accuracy bar is checked against it
+ * @param validatorModelId The validator model, one per label type
+ * @param validatorTrainingDate When the validator model was trained
+ * @param validatorRevision The validator model's exact version (a HuggingFace commit); `None` on older assessments
+ * @param taggerModelId The tagger model; `None` for a label type that has no tagger
+ * @param taggerTrainingDate When the tagger model was trained
+ * @param taggerRevision The tagger model's exact version (a HuggingFace commit); `None` on older assessments
+ * @param tagsConfidence The tagger's score for each tag of the label type; `None` with no tagger or when not asked for
+ * @param apiVersion Version of the AI server that answered
+ * @param assessedAt When the assessment was made
+ */
+case class AiAssessmentForApi(
+    validationResult: String,
+    validationConfidence: Double,
+    validationAccuracy: Double,
+    validatorModelId: String,
+    validatorTrainingDate: OffsetDateTime,
+    validatorRevision: Option[String],
+    taggerModelId: Option[String],
+    taggerTrainingDate: Option[OffsetDateTime],
+    taggerRevision: Option[String],
+    tagsConfidence: Option[Seq[AiTagConfidence]],
+    apiVersion: String,
+    assessedAt: OffsetDateTime
+)
+
+/**
  * Primary data structure representing a sidewalk accessibility label.
  * Implements StreamingApiType to support streaming output formats like GeoJSON and CSV.
  * Contains all relevant metadata about the label, its location, and validation status.
@@ -232,6 +279,9 @@ case class LabelCommentForApi(
  * @param unsureCount Number of users who were unsure about this label
  * @param validations List of individual validations for this label
  * @param comments Validator comments on this label, oldest first
+ * @param aiPlaced Whether an AI account placed the label
+ * @param aiLabel The model that placed the label; `None` for a person's label, or the AI's with no model on record
+ * @param aiAssessment The AI validator's newest assessment of the label as its current type, if it has one
  * @param auditTaskId Optional audit task identifier
  * @param missionId Optional mission identifier
  * @param imageCaptureDate Optional date when the image was captured
@@ -275,6 +325,9 @@ case class LabelDataForApi(
     unsureCount: Int,
     validations: Seq[LabelValidationSummaryForApi],
     comments: Seq[LabelCommentForApi],
+    aiPlaced: Boolean,
+    aiLabel: Option[AiLabelForApi],
+    aiAssessment: Option[AiAssessmentForApi],
     auditTaskId: Option[Int],
     missionId: Option[Int],
     imageCaptureDate: Option[String],
@@ -293,6 +346,9 @@ case class LabelDataForApi(
     cameraPitch: Option[Double],
     cameraRoll: Option[Double]
 ) extends StreamingApiType {
+
+  /** Who placed the label; a type change by a person doesn't alter it (#6105). */
+  def labelSource: LabelSource = if (aiPlaced) LabelSource.Ai else LabelSource.Human
 
   /**
    * Builds a browser-openable link to view this label's panorama in the provider's own viewer, positioned at the
@@ -358,6 +414,7 @@ object LabelDataForApi extends ApiFields[LabelDataForApi] {
   override val fields: Seq[ApiField[LabelDataForApi]] = Seq(
     field("label_id")(_.labelId),
     field("user_id")(_.userId),
+    field("label_source")(_.labelSource),
     field("pano_id")(_.panoId),
     field("pano_source")(_.panoSource.name),
     field("label_type")(_.labelType),
@@ -378,6 +435,22 @@ object LabelDataForApi extends ApiFields[LabelDataForApi] {
     field("unsure_count")(_.unsureCount),
     field("validations")(_.validationsJson),
     field("comments")(_.commentsJson),
+    field("ai_label.model_id")(_.aiLabel.map(_.modelId)),
+    field("ai_label.model_training_date")(_.aiLabel.map(_.modelTrainingDate)),
+    field("ai_label.confidence")(_.aiLabel.map(_.confidence)),
+    field("ai_label.api_version")(_.aiLabel.map(_.apiVersion)),
+    field("ai_assessment.validation_result")(_.aiAssessment.map(_.validationResult)),
+    field("ai_assessment.validation_confidence")(_.aiAssessment.map(_.validationConfidence)),
+    field("ai_assessment.validation_accuracy")(_.aiAssessment.map(_.validationAccuracy)),
+    field("ai_assessment.validator_model_id")(_.aiAssessment.map(_.validatorModelId)),
+    field("ai_assessment.validator_training_date")(_.aiAssessment.map(_.validatorTrainingDate)),
+    field("ai_assessment.validator_revision")(_.aiAssessment.flatMap(_.validatorRevision)),
+    field("ai_assessment.tagger_model_id")(_.aiAssessment.flatMap(_.taggerModelId)),
+    field("ai_assessment.tagger_training_date")(_.aiAssessment.flatMap(_.taggerTrainingDate)),
+    field("ai_assessment.tagger_revision")(_.aiAssessment.flatMap(_.taggerRevision)),
+    field("ai_assessment.tags_confidence")(_.aiAssessment.flatMap(_.tagsConfidence)),
+    field("ai_assessment.api_version")(_.aiAssessment.map(_.apiVersion)),
+    field("ai_assessment.assessed_at")(_.aiAssessment.map(_.assessedAt)),
     field("audit_task_id")(_.auditTaskId),
     field("mission_id")(_.missionId),
     field("image_capture_date")(_.imageCaptureDate),
@@ -403,6 +476,9 @@ object LabelDataForApi extends ApiFields[LabelDataForApi] {
     field("latitude")(_.latitude),
     field("longitude")(_.longitude)
   )
+
+  // Most labels have neither, and 16 null keys on each would grow a whole-city download by a third.
+  override val nullWhenEmpty: Set[String] = Set("ai_label", "ai_assessment")
 
   /**
    * Implicit JSON writer for LabelData that uses the toJson method.

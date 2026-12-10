@@ -57,6 +57,24 @@ class StreetsApiSpec
 
   private val gradeFieldNames: Seq[String] = StreetGradientApiFields.statFields.map(_.name)
 
+  /**
+   * The smallest region with a labeled street, so the file exports write real values (label dates, audits, users)
+   * without a big city's whole export, which takes minutes. The seeded region stands in on a city with no labels.
+   */
+  private lazy val labeledRegion: Int = run(sql"""
+    SELECT region.region_id
+    FROM region
+    WHERE NOT region.deleted
+      AND EXISTS (
+          SELECT 1
+          FROM street_edge_region
+          INNER JOIN label ON street_edge_region.street_edge_id = label.street_edge_id
+          WHERE street_edge_region.region_id = region.region_id AND NOT label.deleted AND NOT label.tutorial
+      )
+    ORDER BY (SELECT COUNT(*) FROM street_edge_region WHERE street_edge_region.region_id = region.region_id),
+             region.region_id
+    LIMIT 1""".as[Int].headOption).getOrElse(gradeRegion)
+
   override def beforeAll(): Unit = {
     super.beforeAll()
     // ScalaTest skips afterAll when beforeAll throws, so a half-seeded world is cleaned up here instead.
@@ -128,7 +146,17 @@ class StreetsApiSpec
     }
 
     "list every OSM way a street lies on, the primary way among them, in street order (#5741)" in {
-      val resp = route(app, FakeRequest(GET, "/v3/api/streets")).get
+      // One region, the one whose streets have the most extra way links: a big city's whole feed takes minutes.
+      val regionId = run(sql"""
+        SELECT street_edge_region.region_id
+        FROM street_edge_region
+        INNER JOIN region ON street_edge_region.region_id = region.region_id
+        INNER JOIN osm_way_street_edge ON street_edge_region.street_edge_id = osm_way_street_edge.street_edge_id
+        WHERE NOT region.deleted
+        GROUP BY street_edge_region.region_id
+        ORDER BY COUNT(*) - COUNT(DISTINCT street_edge_region.street_edge_id) DESC, street_edge_region.region_id
+        LIMIT 1""".as[Int].head)
+      val resp = route(app, FakeRequest(GET, s"/v3/api/streets?regionId=$regionId")).get
       status(resp) mustBe OK
       val features = (contentAsJson(resp) \ "features").as[Seq[JsObject]]
       features must not be empty
@@ -246,7 +274,7 @@ class StreetsApiSpec
 
   "GET /v3/api/streets?filetype=geopackage" should {
     "return a SQLite GeoPackage whose schema carries the JSON's field names, outdated and max_speed included" in {
-      val resp = route(app, FakeRequest(GET, "/v3/api/streets?filetype=geopackage")).get
+      val resp = route(app, FakeRequest(GET, s"/v3/api/streets?regionId=$labeledRegion&filetype=geopackage")).get
       status(resp) mustBe OK
 
       val bytes = contentAsBytes(resp)
@@ -273,7 +301,7 @@ class StreetsApiSpec
     "return a nonempty ZIP archive" in {
       // The DBF field names live inside compressed entries, so this only smoke-tests that the export (including the
       // outdated featureBuilder wiring, which would 500 on a schema/value mismatch) still assembles end to end.
-      val resp = route(app, FakeRequest(GET, "/v3/api/streets?filetype=shapefile")).get
+      val resp = route(app, FakeRequest(GET, s"/v3/api/streets?regionId=$labeledRegion&filetype=shapefile")).get
       status(resp) mustBe OK
       contentAsBytes(resp).take(2).utf8String mustBe "PK"
     }

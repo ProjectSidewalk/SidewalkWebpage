@@ -15,6 +15,7 @@
 
 import { FetchWithRetry } from '../common/FetchWithRetry.js';
 import mapboxgl from '../common/mapboxgl.js';
+import { peopleCount } from '../common/statCaption.js';
 import { util } from '../common/utilities.js';
 import { AdminShell } from './AdminShell.js';
 import { funnelVisitorsRowHtml, funnelVisitorsText, settledFunnels } from './funnelVisitors.js';
@@ -241,9 +242,16 @@ export class AcrossCitiesPage {
     AdminShell.setText('hero-mapped', util.longDistanceToString(s.total_mapped_km));
     AdminShell.setText('hero-current', util.longDistanceToString(s.total_current_km));
     AdminShell.setText('hero-reaudit', util.longDistanceToString(s.total_reaudit_km));
-    AdminShell.setText('hero-labels', this.#num(s.total_labels));
-    AdminShell.setText('hero-validations', this.#num(s.total_validations));
-    AdminShell.setText('hero-datapoints', this.#num(s.total_datapoints));
+    // People's work is the number and AI's sits under it, as on the public pages (#6092).
+    const labels = peopleCount(s.total_labels, s.ai_labels);
+    const validations = peopleCount(s.total_validations, s.ai_validations);
+    const aiDatapoints = (s.ai_labels || 0) + (s.ai_validations || 0);
+    AdminShell.setText('hero-labels', this.#num(labels));
+    AdminShell.setText('hero-validations', this.#num(validations));
+    AdminShell.setText('hero-datapoints', this.#num(labels + validations));
+    this.#renderAiNote('hero-labels-ai', s.ai_labels, labels);
+    this.#renderAiNote('hero-validations-ai', s.ai_validations, validations);
+    this.#renderAiNote('hero-datapoints-ai', aiDatapoints, labels + validations);
     AdminShell.setText('hero-agreement', s.global_agreement ? this.#pct(s.global_agreement) : '—');
   }
 
@@ -286,8 +294,8 @@ export class AcrossCitiesPage {
       AdminShell.setText('now-labels-today', this.#num(today.labels));
       AdminShell.setText('now-validations-today', this.#num(today.validations));
       AdminShell.setText('now-contributors-today', this.#num(today.contributors));
-      this.#renderAiNote('now-labels-today-ai', today.ai_labels, today.labels, 'labels', 'today');
-      this.#renderAiNote('now-validations-today-ai', today.ai_validations, today.validations, 'validations', 'today');
+      this.#renderAiNote('now-labels-today-ai', today.ai_labels, today.labels);
+      this.#renderAiNote('now-validations-today-ai', today.ai_validations, today.validations);
       this.#renderAnonNote('now-contributors-today-anon', today.anon_sessions, 'today');
       this.#renderAgentNote('now-contributors-today-ai', today.ai_agents, 'today');
     }
@@ -303,8 +311,8 @@ export class AcrossCitiesPage {
       this.#renderDelta('now-validations-7d-delta', ws.validations_7d, ws.validations_prior_7d);
       this.#renderDelta('now-contributors-7d-delta', ws.contributors_7d, ws.contributors_prior_7d);
       const period = 'in the last 7 days';
-      this.#renderAiNote('now-labels-7d-ai', ws.ai_labels_7d, ws.labels_7d, 'labels', period);
-      this.#renderAiNote('now-validations-7d-ai', ws.ai_validations_7d, ws.validations_7d, 'validations', period);
+      this.#renderAiNote('now-labels-7d-ai', ws.ai_labels_7d, ws.labels_7d);
+      this.#renderAiNote('now-validations-7d-ai', ws.ai_validations_7d, ws.validations_7d);
       this.#renderAnonNote('now-contributors-7d-anon', ws.anon_sessions_7d, period);
       this.#renderAgentNote('now-contributors-7d-ai', ws.ai_agents_7d, period);
     }
@@ -332,20 +340,17 @@ export class AcrossCitiesPage {
    *
    * @param {string} id - Element id of the tile's AI line.
    * @param {number} aiCount - What AI-role accounts produced in the period.
-   * @param {number} humanCount - What people produced in the same period, for the tooltip's share.
-   * @param {string} noun - What is being counted: 'labels' or 'validations'.
-   * @param {string} period - Phrase naming the period, e.g. 'today' or 'in the last 7 days'.
+   * @param {number} humanCount - What people produced in the same period, for the tooltip's total.
    */
-  #renderAiNote(id, aiCount, humanCount, noun, period) {
+  #renderAiNote(id, aiCount, humanCount) {
     const el = document.getElementById(id);
     if (!el) return;
     const ai = aiCount || 0;
     const people = humanCount || 0;
     el.textContent = ai ? `+ ${this.#num(ai)} by AI` : '';
     if (ai) {
-      const tip = `People made ${this.#num(people)} of the `
-        + `${this.#num(people + ai)} ${noun} ${period}; ${this.#num(ai)} came from AI accounts.`;
-      el.setAttribute('data-ps-tooltip', tip);
+      // The tile already shows both parts, so the tooltip only adds the one number it doesn't.
+      el.setAttribute('data-ps-tooltip', `${this.#num(people + ai)} total`);
     } else {
       el.removeAttribute('data-ps-tooltip');
     }
@@ -490,7 +495,7 @@ export class AcrossCitiesPage {
     const delta = d
       ? `<span class="ac-cell-delta ac-cell-delta--${util.escapeHTML(d.dir)}">${util.escapeHTML(d.short)}</span>`
       : '';
-    const aiChip = ai ? `<span class="ac-cell-ai">+${this.#compact(ai)} AI</span>` : '';
+    const aiChip = this.#aiChip(ai);
     const heading = { labels: 'Labels', validations: 'Validations', contributors: 'Contributors' }[metric]
       ?? 'Activity';
     const label = `${city.city_name || city.city_id} · ${heading}, last 7 days: ${this.#num(current)}`;
@@ -605,6 +610,34 @@ export class AcrossCitiesPage {
     });
   }
 
+  /**
+   * @param {number} ai - AI's count.
+   * @returns {string} The chip that puts AI's count beside a cell's own, or nothing when AI did none.
+   */
+  #aiChip(ai) {
+    return ai ? `<span class="ac-cell-ai">+${this.#compact(ai)} AI</span>` : '';
+  }
+
+  /**
+   * @param {number} total - Everyone's count.
+   * @param {number} ai - The part of it by AI accounts.
+   * @returns {string} People's count in full, with AI's after it when there is any.
+   */
+  #withAi(total, ai) {
+    const people = this.#num(peopleCount(total, ai));
+    return ai ? `${people} + ${this.#num(ai)} by AI` : people;
+  }
+
+  /**
+   * @param {number} total - Everyone's count.
+   * @param {number} ai - The part of it by AI accounts.
+   * @returns {string} A table cell with people's count, AI's in a chip beside it, and both in full on hover.
+   */
+  #peopleCell(total, ai) {
+    return `<td class="ac-num" title="${this.#withAi(total, ai)}">`
+      + `${this.#compact(peopleCount(total, ai))}${this.#aiChip(ai)}</td>`;
+  }
+
   /** Popup HTML for one city on the map. */
   #mapPopupHtml(geo, sc) {
     const name = util.escapeHTML(geo.city_name_formatted || geo.city_name_short || geo.city_id);
@@ -615,8 +648,8 @@ export class AcrossCitiesPage {
     const rows = [
       ['Status', lc ? lc.label : '—'],
       ['Coverage', this.#pct(sc.coverage)],
-      ['Labels', this.#num(sc.total_labels)],
-      ['Validations', this.#num(sc.total_validations)],
+      ['Labels', this.#withAi(sc.total_labels, sc.ai_labels)],
+      ['Validations', this.#withAi(sc.total_validations, sc.ai_validations)],
       ['Contributors', this.#num(sc.active_contributors)],
       ['Last activity', sc.last_activity ? AdminShell.relativeTime(sc.last_activity) : 'never'],
     ].map(([k, v]) => `<tr><td>${k}</td><td>${util.escapeHTML(v)}</td></tr>`).join('');
@@ -951,8 +984,8 @@ export class AcrossCitiesPage {
           <td class="ac-td-city">${this.#cityLink(c)}${chipsHtml}</td>
           <td>${this.#lifecycleBadge(c.lifecycle)}</td>
           <td>${this.#coverageBar(c.coverage)}</td>
-          <td class="ac-num" title="${this.#num(c.total_labels)}">${this.#compact(c.total_labels)}</td>
-          <td class="ac-num" title="${this.#num(c.total_validations)}"> ${this.#compact(c.total_validations)}</td>
+          ${this.#peopleCell(c.total_labels, c.ai_labels)}
+          ${this.#peopleCell(c.total_validations, c.ai_validations)}
           <td class="ac-num" title="${this.#num(c.active_contributors)}"> ${this.#compact(c.active_contributors)}</td>
           <td class="ac-num">${this.#pct(c.ai_label_share)}</td>
           <td class="ac-num">${lastActivity}</td>
@@ -981,6 +1014,9 @@ export class AcrossCitiesPage {
       }
       // Never-active cities sort last under "most recent first" rather than reading as maximally fresh.
       if (key === 'days_since_activity') return c.days_since_activity ?? Number.MAX_SAFE_INTEGER;
+      // These two columns show people's counts, so they sort by them.
+      if (key === 'total_labels') return peopleCount(c.total_labels, c.ai_labels);
+      if (key === 'total_validations') return peopleCount(c.total_validations, c.ai_validations);
       if (key.includes('.')) {
         const [outer, inner] = key.split('.');
         return c[outer][inner] ?? 0;

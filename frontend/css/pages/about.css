@@ -146,10 +146,25 @@
 .about-stat-label {
   display: block;
   margin-top: 6px;
-  font: var(--text-small-medium);
+  font: var(--text-body-medium);
   color: var(--color-neutral-700);
   text-transform: uppercase;
   letter-spacing: 0.06em;
+}
+
+/* AI's share is a note under the caption. :not([hidden]) because statCaption.js hides it until it has a count. */
+.about-stat-label .ps-stat-ai:not([hidden]) {
+  display: block;
+}
+
+.about-stat-label .ps-stat-ai {
+  font: var(--text-caption-regular);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.about-stat-label .ps-stat-ai__sep {
+  display: none;
 }
 
 /* How it works */

@@ -199,6 +199,11 @@ export class MapillaryViewer extends PanoViewer {
     return this.currImage ? this.currImage.lngLat : null;
   };
 
+  // The image's EXIF GPS fix; lngLat above is the SfM-computed position when Mapillary has one (#6055).
+  getRawPosition = () => {
+    return this.currImage ? (this.currImage.originalLngLat ?? this.currImage.lngLat) : null;
+  };
+
   _getPanoramaCallback = async (newImage) => {
     const oldPov = this.currImage ? this.getPov() : null; // Save old pov so we can keep the same view.
 
@@ -325,9 +330,10 @@ export class MapillaryViewer extends PanoViewer {
    */
   #scorePano = (pano, centerPoint, currentSequenceId) => {
     const scoring = util.pano.scoring('mapillary');
-    const geom = pano.computed_geometry || pano.geometry;
-    const panoPoint = turf.point(geom.coordinates);
-    const distToTarget = turf.distance(centerPoint, panoPoint, { units: 'meters' });
+    // Judged at its SfM position, where a walk on the street stands on it, not by the nearer of its two (#6055): a
+    // GPS fix lagging along the street would win a pano whose SfM position is tens of meters further on, leaving gaps.
+    const [position] = MapillaryViewer.#coordinates(pano);
+    const distToTarget = turf.distance(centerPoint, turf.point(position), { units: 'meters' });
 
     // Distance to target (dominant factor). Exponential decay, so at the default 10m scale:
     // 0m → 1.0, 10m → 0.37, 25m → 0.08.
@@ -516,9 +522,7 @@ export class MapillaryViewer extends PanoViewer {
       `Mapillary search near ${latLng.lat},${latLng.lng}`,
     );
     if (!bestPano) return null;
-    // Prefer the SfM-refined position, as #scorePano does, so the crumb sits where the move would put the peg.
-    const [lng, lat] = (bestPano.computed_geometry || bestPano.geometry).coordinates;
-    return { panoId: bestPano.id, lat, lng };
+    return { panoId: bestPano.id, ...MapillaryViewer.#positions(bestPano) };
   };
 
   /**
@@ -528,24 +532,53 @@ export class MapillaryViewer extends PanoViewer {
    */
   lookupPanoPosition = async (panoId) => {
     const node = this.#graphNode(panoId);
-    if (node && node.lngLat) return { lat: node.lngLat.lat, lng: node.lngLat.lng };
+    if (node && node.lngLat) {
+      const raw = node.originalLngLat ?? node.lngLat;
+      return { lat: node.lngLat.lat, lng: node.lngLat.lng, rawLat: raw.lat, rawLng: raw.lng };
+    }
 
     const token = this.viewer._navigator._api._data._accessToken;
     const url = `https://graph.mapillary.com/${encodeURIComponent(panoId)}`
       + `?fields=geometry,computed_geometry&access_token=${token}`;
     const image = await (await fetch(url)).json();
     if (image.error) throw new Error(image.error.message);
-    // Prefer the SfM-refined position, as #scorePano does; GeoJSON coordinates are [lng, lat].
-    const geometry = image.computed_geometry || image.geometry;
-    if (!geometry || !geometry.coordinates) return null;
-    return { lat: geometry.coordinates[1], lng: geometry.coordinates[0] };
+    return MapillaryViewer.#positions(image);
   };
+
+  /**
+   * A Graph API image's two positions: the SfM-refined one as `lat/lng`, as mapillary-js's lngLat gives it, and the
+   * raw GPS fix as `rawLat/rawLng`. Explore's walk picks between them by the street (Task.walkPosition, #6055).
+   * @param {{geometry?: GeoJSON.Point, computed_geometry?: GeoJSON.Point}} image - From the Graph API.
+   * @returns {?{lat: number, lng: number, rawLat: number, rawLng: number}} Null when the image has no position.
+   */
+  static #positions(image) {
+    const coordinates = MapillaryViewer.#coordinates(image);
+    if (!coordinates) return null;
+    const [[lng, lat], [rawLng, rawLat]] = coordinates;
+    return { lat, lng, rawLat, rawLng };
+  }
+
+  /**
+   * A Graph API image's SfM-refined and raw coordinates, each standing in for the other when Graph gives only one.
+   * Checked per field, as check_streets_for_imagery.py's _coordinates does: Graph answers a missing value with the key
+   * present and null, and a position needs at least [lng, lat].
+   * @param {{geometry?: ?GeoJSON.Point, computed_geometry?: ?GeoJSON.Point}} image - From the Graph API.
+   * @returns {?[number[], number[]]} `[refined, raw]`, each `[lng, lat]`; null when the image has no position.
+   */
+  static #coordinates(image) {
+    const read = (geometry) => (geometry?.coordinates?.length >= 2 ? geometry.coordinates : null);
+    const refined = read(image.computed_geometry);
+    const raw = read(image.geometry);
+    if (!refined && !raw) return null;
+    return [refined || raw, raw || refined];
+  }
 
   /**
    * The SDK's graph node for an image id, if it holds one. The graph sits behind a hot replayed observable, so a
    * subscribe delivers the current graph synchronously; there is no public accessor for it.
    * @param {string} panoId - The Mapillary image id.
-   * @returns {?{lngLat: ?{lat: number, lng: number}}} The mapillary-js Image, or null when the graph doesn't hold
+   * @returns {?{lngLat: ?{lat: number, lng: number}, originalLngLat?: {lat: number, lng: number}}} The mapillary-js
+   *     Image, or null when the graph doesn't hold
    *     it (or the internals moved).
    */
   #graphNode = (panoId) => {
@@ -729,9 +762,9 @@ export class MapillaryViewer extends PanoViewer {
    * @returns {?Record<string, any>} The best candidate pano, or null if none are viable.
    */
   #selectBestPano = (panos, excludedPanoIds, excludedTimestamps, centerPoint, currentSequenceId) => {
-    const candidates = panos.filter(
-      (pano) => !excludedPanoIds.has(pano.id) && !excludedTimestamps.has(pano.captured_at),
-    );
+    // An image Graph gives no position can't be stood on, so it is no candidate, as in check_streets_for_imagery.py.
+    const candidates = panos.filter((pano) => MapillaryViewer.#coordinates(pano)
+      && !excludedPanoIds.has(pano.id) && !excludedTimestamps.has(pano.captured_at));
 
     let bestPano = null;
     let bestScore = -1;

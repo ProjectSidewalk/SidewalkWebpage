@@ -30,10 +30,10 @@ class UserStatsApiModelsSpec extends AnyFunSuite with Matchers {
   )
 
   private def sampleUserStat: UserStatForApi = UserStatForApi(
-    userId = "user-1", labels = 100, metersExplored = 1234.5, labelsPerMeter = Some(0.081), highQuality = true,
-    highQualityManual = None, labelAccuracy = Some(0.95), validatedLabels = 50, validationsReceived = 60,
-    labelsValidatedCorrect = 40, labelsValidatedIncorrect = 10, labelsNotValidated = 50, validationsGiven = 20,
-    dissentingValidationsGiven = 2, agreeValidationsGiven = 15, disagreeValidationsGiven = 3,
+    userId = "user-1", isAi = false, labels = 100, metersExplored = 1234.5, labelsPerMeter = Some(0.081),
+    highQuality = true, highQualityManual = None, labelAccuracy = Some(0.95), validatedLabels = 50,
+    validationsReceived = 60, labelsValidatedCorrect = 40, labelsValidatedIncorrect = 10, labelsNotValidated = 50,
+    validationsGiven = 20, dissentingValidationsGiven = 2, agreeValidationsGiven = 15, disagreeValidationsGiven = 3,
     unsureValidationsGiven = 2, validationsGraded = 16, validationsMatched = 12, validatorReliability = Some(0.7),
     statsByLabelType = sampleStatsByLabelType
   )
@@ -68,7 +68,16 @@ class UserStatsApiModelsSpec extends AnyFunSuite with Matchers {
     header.head shouldBe "user_id"
     header should contain("stats_by_label_type.CurbRamp.validated_correct")
     cols(0) shouldBe "user-1"
-    cols(5) shouldBe "" // highQualityManual = None
+    cols(header.indexOf("high_quality_manual")) shouldBe "" // highQualityManual = None
+  }
+
+  test("UserStatForApi marks the AI's account in JSON and CSV (#5056)") {
+    (sampleUserStat.toJson \ "is_ai").as[Boolean] shouldBe false
+
+    val ai       = sampleUserStat.copy(isAi = true)
+    val isAiCell = UserStatForApi.csvHeader.split(",", -1).indexOf("is_ai")
+    (ai.toJson \ "is_ai").as[Boolean] shouldBe true
+    ai.toCsvRow.split(",", -1)(isAiCell) shouldBe "true"
   }
 
   private def sampleCVMetadata: LabelCVMetadata = LabelCVMetadata(

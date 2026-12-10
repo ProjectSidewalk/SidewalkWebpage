@@ -138,14 +138,11 @@ class ValidatorTalliesSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
       changes.take(2) mustBe Seq((0, 0), (0, 0))
     }
 
-    "grade the AI's Disagree but grade no one against it" in {
-      val changes = tallyChanges(setRole(v2, Role.Ai), vote(v1, "Agree") >> vote(v2, "Disagree"))
-      changes.take(2) mustBe Seq((0, 0), (1, 0))
-    }
-
-    "count the AI's Agree like anyone's" in {
-      val changes = tallyChanges(setRole(v2, Role.Ai), vote(v1, "Agree") >> vote(v2, "Agree"))
-      changes.take(2) mustBe Seq((1, 1), (1, 1))
+    "count the AI's votes like anyone's, Agree or Disagree" in {
+      val agreed = tallyChanges(setRole(v2, Role.Ai), vote(v1, "Agree") >> vote(v2, "Agree"))
+      agreed.take(2) mustBe Seq((1, 1), (1, 1))
+      val disagreed = tallyChanges(setRole(v2, Role.Ai), vote(v1, "Agree") >> vote(v2, "Disagree"))
+      disagreed.take(2) mustBe Seq((1, 0), (1, 0))
     }
 
     "grade votes on a training example, and answers given to it in training, against Disagree" in {

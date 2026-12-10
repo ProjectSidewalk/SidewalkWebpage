@@ -15,8 +15,12 @@
  * defaults are omitted; params this class doesn't own (regions, routes, aiValidationOptions, labelId, ...) are
  * preserved.
  *
- * Sections deliberately left out of the URL: the admin-only controls (admin-validation, low-quality users),
- * which the public LabelMap doesn't render and which shouldn't be shareable from the admin map either.
+ * The label source (#6105) is written as `source` when it isn't the default and deleted otherwise, which also drops
+ * a value the server didn't recognize. It is read by the server, not here: the page renders the sidebar on it.
+ * Anyone's link may carry it, though only admins get the control.
+ *
+ * Sections deliberately left out of the URL: the other admin-only controls (admin-validation, low-quality users),
+ * which shouldn't be shareable, so a non-admin opening an admin's link never gets a view they can't undo.
  */
 
 import { util } from '../common/utilities.js';
@@ -154,6 +158,9 @@ export class MapSidebarUrlSync {
     const streets = streetIds.map((id) => id.replace('-street', ''));
     this.#setOrDelete(url, 'streets',
       this.#sameSet(streetIds, this.#defaultCheckedValues('streets')) ? null : streets.join(','));
+
+    const source = this.#filter.getSource();
+    this.#setOrDelete(url, 'source', source === this.#filter.getDefaultSource() ? null : source);
 
     const center = this.#map.getCenter();
     url.searchParams.set('lat', center.lat.toFixed(5));

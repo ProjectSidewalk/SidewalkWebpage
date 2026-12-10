@@ -2,11 +2,17 @@
  * The "mission complete" modal: a centered card shown over the dimmed Explore tool after a mission finishes. It shows
  *  a map of the streets worked on and labels placed during the mission, a label-type and street-tier legend, the
  *  region's progress, and distance/label totals for the region.
+ *
+ * When the mission included the street that finished the neighborhood for everyone (#6039), the same card celebrates
+ *  that instead: a seal takes the badge's place, the map frames the whole neighborhood with that street called out,
+ *  and confetti falls.
  */
 
 import * as turf from '@turf/turf';
 import i18next from 'i18next';
 import { BadgeAchievements } from '../../common/BadgeAchievements.js';
+import { Confetti } from '../../common/Confetti.js';
+import { ProgressBar } from '../../common/ProgressBar.js';
 import { util } from '../../common/utilities.js';
 import { RegionProgressBar } from '../sidebar/RegionProgressBar.js';
 import '../../common/utilitiesMath.js';
@@ -22,7 +28,6 @@ import '../../common/utilitiesSidewalk.js';
 /** @typedef {import('../sidebar/OverallStats.js').OverallStats} OverallStats */
 /** @typedef {import('../../common/Gate.js').Gate} Gate */
 /** @typedef {import('../panorama/PanoManager.js').PanoManager} PanoManager */
-/** @typedef {import('../../common/ProgressBar.js').ProgressBar} ProgressBar */
 /** @typedef {import('../region/Region.js').Region} Region */
 /** @typedef {import('../region/RegionModel.js').RegionModel} RegionModel */
 /** @typedef {import('../task/TaskContainer.js').TaskContainer} TaskContainer */
@@ -48,6 +53,8 @@ export class ModalMissionComplete {
   #showingScreen = false;
   #canContinue = false;
   #legendBuilt = false;
+  /** Whether the mission on screen finished the neighborhood's last unexplored street. */
+  #celebrating = false;
 
   /**
    * @param {MissionContainer} missionContainer - The mission container.
@@ -87,6 +94,9 @@ export class ModalMissionComplete {
       title: document.getElementById('modal-mission-complete-title'),
       subtitle: document.getElementById('modal-mission-complete-subtitle'),
       badge: document.getElementById('modal-mission-complete-badge'),
+      seal: document.getElementById('modal-mission-complete-seal'),
+      sealText: document.getElementById('modal-mission-complete-seal-text'),
+      finishingLegendItem: document.getElementById('modal-mission-complete-legend-finishing'),
       labelLegend: document.getElementById('modal-mission-complete-label-legend'),
       communityLegendItem: document.getElementById('modal-mission-complete-legend-community'),
       distanceAll: document.getElementById('modal-mission-complete-distance-all'),
@@ -133,15 +143,24 @@ export class ModalMissionComplete {
     const unit = { units: util.turfDistanceUnits() };
     const isRoute = this.#regionModel.isRoute;
 
+    // Claimed here, once: a later mission in the same neighborhood gets the ordinary screen.
+    const celebration = this.#regionModel.claimNeighborhoodCelebration();
+    this.#celebrating = celebration !== null;
+    const finishingStreet = celebration
+      ? this.#taskContainer.getTasks().find((task) => task.getStreetEdgeId() === celebration.streetEdgeId)
+      : undefined;
+
     this.#buildLabelLegend();
     this.#updateTitle(mission, region);
     this.#updateBadge();
+    this.#updateSeal(Boolean(finishingStreet));
 
     // Render the map asynchronously. We deliberately don't await it: the modal appears right away, and the streets
     // and labels paint in once the map and its label layers are ready.
     const missionId = mission.getProperty('missionId');
     mission.pushATaskToTheRoute(this.#taskContainer.getCurrentTask());
-    this.#map.update(this.#buildStreetTiers(mission, missionId), this.#buildLabelData(missionId))
+    this.#map.update(this.#buildStreetTiers(mission, missionId), this.#buildLabelData(missionId),
+      finishingStreet ? { finishingStreet: finishingStreet.getGeoJSON() } : {})
       .catch((e) => console.error('Failed to render the mission-complete map.', e));
 
     // The region progress bar reads live task data, the same as the sidebar's copy.
@@ -174,14 +193,36 @@ export class ModalMissionComplete {
     if (this.#regionModel.isRouteComplete) {
       this.#els.title.textContent = i18next.t('mission-complete.title-route-complete');
     } else if (this.#regionModel.isRegionComplete) {
+      // Also true when this user walked every street themselves, and the stronger claim of the two.
       this.#els.title.textContent = i18next.t('mission-complete.title-region-complete', { regionName });
+    } else if (this.#celebrating) {
+      this.#els.title.textContent = i18next.t('mission-complete.title-neighborhood-explored', { regionName });
     } else {
       this.#els.title.textContent = i18next.t('mission-complete.title-generic');
+    }
+    if (this.#celebrating) {
+      this.#els.subtitle.textContent = i18next.t('mission-complete.subtitle-neighborhood-explored');
+      return;
     }
     this.#els.subtitle.textContent = i18next.t('mission-complete.subtitle', {
       distance: this.#formatMissionDistance(mission.getDistance('miles')),
       regionName,
     });
+  }
+
+  /**
+   * Swaps the missions badge for the neighborhood seal while celebrating, and back for an ordinary mission.
+   * @param {boolean} hasFinishingStreet - Whether the map will call out the finishing street, which the legend names.
+   */
+  #updateSeal(hasFinishingStreet) {
+    this.#els.badge.hidden = this.#celebrating;
+    this.#els.seal.hidden = !this.#celebrating;
+    this.#els.finishingLegendItem.hidden = !hasFinishingStreet;
+    this.#els.foreground.classList.toggle('mission-complete--finishing-street', hasFinishingStreet);
+    if (!this.#celebrating) return;
+    this.#els.sealText.textContent = `${ProgressBar.formatPercent(1)}%`;
+    this.#els.seal.setAttribute('role', 'img');
+    this.#els.seal.setAttribute('aria-label', i18next.t('mission-complete.seal-label'));
   }
 
   /** Shows the mission badge for the user's total completed-mission count, matching the dashboard. */
@@ -247,24 +288,9 @@ export class ModalMissionComplete {
     const missionStreetIds = missionTasks.map((task) => task.getStreetEdgeId());
 
     // This-mission tier: the portion of each mission street that was covered during this mission.
+    // A street reached by a jump and never walked has its furthest point at its start: a zero-length line (#4204).
     const thisMissionFeatures = missionTasks.map((task) => {
-      const missionStart = task.getMissionStart(missionId);
-      let coordinates;
-      if (missionStart || !task.isComplete()) {
-        const start = missionStart ? missionStart : task.getStartCoordinate();
-        let end;
-        if (task.isComplete()) {
-          end = task.getEndCoordinate();
-        } else {
-          // A street reached via a jump the user never moved along has its furthest point at its start, so the
-          // slice is a zero-length line, or, should turf collapse it to a point, one #isDrawableLine drops. (#4204)
-          const furthest = task.getFurthestPointReached();
-          end = { lat: furthest.geometry.coordinates[1], lng: furthest.geometry.coordinates[0] };
-        }
-        coordinates = task.getSubsetOfCoordinates(start, end);
-      } else {
-        coordinates = task.getGeoJSON().geometry.coordinates;
-      }
+      const coordinates = task.coordinatesWalkedIn(missionId);
       return /** @type {GeoJSON.Feature<GeoJSON.LineString>} */ ({
         type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates },
       });
@@ -284,17 +310,10 @@ export class ModalMissionComplete {
         previousFeatures.push(task.getGeoJSON());
         continue;
       }
-      const missionStreet = missionTasks[missionIndex];
-      const missionStart = missionStreet.getMissionStart(missionId);
-      const streetStart = missionStreet.getStartCoordinate();
-      if (missionStart && streetStart) {
-        const distFromStart = turf.distance(turf.point([streetStart.lng, streetStart.lat]),
-          turf.point([missionStart.lng, missionStart.lat]));
-        // Only draw the earlier portion if it's more than a few meters (otherwise it's just the mission start).
-        if (distFromStart > 0.003) {
-          const coordinates = missionStreet.getSubsetOfCoordinates(streetStart, missionStart);
-          previousFeatures.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
-        }
+      const coordinates = missionTasks[missionIndex].coordinatesWalkedBefore(missionId);
+      // Only draw the earlier portion if it's more than a few meters (otherwise it's just the mission start).
+      if (coordinates && turf.length(turf.lineString(coordinates)) > 0.003) {
+        previousFeatures.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
       }
     }
 
@@ -380,6 +399,12 @@ export class ModalMissionComplete {
       this.#els.primaryButton.textContent = i18next.t('mission-complete.button-keep-exploring-here');
       this.#primaryAction = 'exploreHere';
       this.#canContinue = true;
+    } else if (this.#celebrating) {
+      // Every street here is now explored by someone, so another mission here would only re-walk them: send the
+      // labeler on to the neighborhood that most needs it, as the old full-screen overlay offered to (#6039).
+      this.#els.primaryButton.textContent = i18next.t('mission-complete.button-new-neighborhood');
+      this.#primaryAction = 'newRegion';
+      this.#canContinue = true;
     } else if (this.#regionModel.isRouteOrRegionComplete()) {
       this.#els.primaryButton.textContent = i18next.t('mission-complete.button-next-mission');
       this.#primaryAction = 'reloadExplore';
@@ -393,6 +418,9 @@ export class ModalMissionComplete {
     this.#updateButtonsEnabled();
 
     this.#checkMissionBadgeUnlock();
+
+    // Above the card (the holder's z-index is 1000), and a no-op for anyone who asked for reduced motion.
+    if (this.#celebrating) Confetti.burst({ zIndex: 1001 });
   }
 
   /**
@@ -427,6 +455,8 @@ export class ModalMissionComplete {
       window.location.replace('/validate');
     } else if (action === 'reloadExplore') {
       window.location.replace('/explore');
+    } else if (action === 'newRegion') {
+      window.location.replace('/explore?newRegion=true');
     } else if (action === 'exploreHere') {
       // Seed a free-exploration session (#4451) at the exact pano/heading where the route ended.
       const pos = this.#panoManager.getPosition();

@@ -51,7 +51,7 @@ class CityScorecardSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolle
       val sc = run(configTable.getCityScorecardBySchema(schema))
       sc.totalStreets must be >= 0
       sc.auditedStreets must be >= 0
-      // The open-only filter on the numerator exists precisely so audited can't exceed total (coverage <= 100%).
+      // Only open streets can be current, so audited can't exceed total (coverage <= 100%).
       sc.auditedStreets must be <= sc.totalStreets
       sc.totalKm must be >= 0.0
       sc.auditedKm must be >= 0.0
@@ -69,12 +69,10 @@ class CityScorecardSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolle
     }
 
     "drop a street whose audits are all on outdated imagery from coverage, but not from mapped or walked (#4384)" in {
-      // Chosen through the scorecard's own row filters, so the street is one its coverage counts before the flip.
+      // Chosen through the scorecard's own row filter, so the street is one its coverage counts before the flip.
       val countedStreetId = run(sql"""
         SELECT street_edge.street_edge_id
-        FROM #${FilteredTables.streets(Some(schema))}
-        INNER JOIN #${FilteredTables.completedAudits(Some(schema))}
-            ON street_edge.street_edge_id = audit_task.street_edge_id AND audit_task.outdated_imagery = FALSE
+        FROM #${FilteredTables.currentStreets(Some(schema))}
         ORDER BY street_edge.street_edge_id
         LIMIT 1""".as[Int].headOption)
       assume(countedStreetId.isDefined)

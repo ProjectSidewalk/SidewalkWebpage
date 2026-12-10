@@ -1,7 +1,8 @@
 @import models.user.SidewalkUserWithRole
 @import play.api.Configuration
 @import service.CommonPageData
-@(title: String, commonData: CommonPageData, user: Option[SidewalkUserWithRole], labelCount: Int, valCount: Int,
+@(title: String, commonData: CommonPageData, user: Option[SidewalkUserWithRole],
+  cityStats: models.utils.CityHeadlineStats,
   partners: Seq[models.partner.PartnerMetadata], officialContact: Option[models.utils.OfficialContact]
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 
@@ -61,12 +62,12 @@
     <p class="mobile-stats-subtitle">@Messages("landing.mobile.stats.content")</p>
     <div id="mobile-stats-grid">
       <div class="mobile-stat">
-        <span class="mobile-stat-number">@formatNumber(labelCount)</span>
-        <span class="mobile-stat-label">@Messages("landing.stats.labels")</span>
+        <span class="mobile-stat-number">@formatNumber(cityStats.peopleLabels)</span>
+        <span class="mobile-stat-label">@common.statCaption(Messages("landing.stats.labels"), cityStats.aiLabels)</span>
       </div>
       <div class="mobile-stat">
-        <span class="mobile-stat-number">@formatNumber(valCount)</span>
-        <span class="mobile-stat-label">@Messages("landing.stats.validations")</span>
+        <span class="mobile-stat-number">@formatNumber(cityStats.peopleValidations)</span>
+        <span class="mobile-stat-label">@common.statCaption(Messages("landing.stats.validations"), cityStats.aiValidations)</span>
       </div>
     </div>
   </section>

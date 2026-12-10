@@ -343,6 +343,17 @@ video#bgvid {
   font-size: 30px;
 }
 
+/* Small enough that a caption with AI's share still fits on the one line the other captions take. The change of size
+   sets it apart, so it needs a gap and no comma. */
+.ps-skyline-stats-holder-stat-label .ps-stat-ai {
+  margin-left: 8px;
+  font-size: 16px;
+}
+
+.ps-skyline-stats-holder-stat-label .ps-stat-ai__sep {
+  display: none;
+}
+
 .ps-skyline-stats-holder > a {
   color: var(--color-asphalt-500);
 }

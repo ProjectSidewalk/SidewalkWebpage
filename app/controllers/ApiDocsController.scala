@@ -140,6 +140,14 @@ class ApiDocsController @Inject() (
     }
   }
 
+  /** Displays API documentation for the dataset description (#5055). */
+  def dataset = cc.securityService.UserAwareAction { implicit request =>
+    configService.getCommonPageData(request2Messages.lang).map { commonData =>
+      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_APIDocs_Dataset")
+      Ok(views.html.apiDocs.dataset(commonData, request.identity))
+    }
+  }
+
   /**
    * Displays API documentation for the street types.
    */

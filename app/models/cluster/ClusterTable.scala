@@ -3,11 +3,11 @@ package models.cluster
 import com.google.inject.ImplementedBy
 import models.api.{LabelClusterFiltersForApi, LabelClusterForApi, RawLabelInClusterDataForApi}
 import models.intersection.IntersectionTableDef
-import models.label.LabelType
+import models.label.{LabelSource, LabelType}
 import models.pano.PanoDataTable
 import models.street.StreetEdgeTableDef
 import models.utils.MyPostgresProfile.api.{given, *}
-import models.utils.{LatLngBBox, MyPostgresProfile, SpatialQueryType, SqlFragments}
+import models.utils.{FilteredTables, LatLngBBox, MyPostgresProfile, SpatialQueryType, SqlFragments}
 import org.locationtech.jts.geom.Point
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import play.api.libs.json.*
@@ -114,6 +114,8 @@ class ClusterTableDef(tag: slick.lifted.Tag) extends Table[Cluster](tag, "cluste
 
   def countClusters: DBIO[Int]
 
+  def countClustersForApi(bbox: LatLngBBox): DBIO[Int]
+
   def saveMultiple(newClusters: Seq[Cluster]): DBIO[Seq[Int]]
 }
 
@@ -140,11 +142,13 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
     val avgImageCaptureDate = r.nextTimestampOption().map(ts => OffsetDateTime.ofInstant(ts.toInstant, ZoneOffset.UTC))
     val avgLabelDate        = r.nextTimestampOption().map(ts => OffsetDateTime.ofInstant(ts.toInstant, ZoneOffset.UTC))
 
-    val medianSeverity = r.nextIntOption()
-    val agreeCount     = r.nextInt()
-    val disagreeCount  = r.nextInt()
-    val unsureCount    = r.nextInt()
-    val clusterSize    = r.nextInt()
+    val medianSeverity  = r.nextIntOption()
+    val agreeCount      = r.nextInt()
+    val disagreeCount   = r.nextInt()
+    val unsureCount     = r.nextInt()
+    val clusterSize     = r.nextInt()
+    val aiLabelCount    = r.nextInt()
+    val humanLabelCount = r.nextInt()
 
     val labelIds = r.nextIntArray()
     val userIds  = r.nextStringArray()
@@ -168,8 +172,8 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
       intersectionId = intersectionId, osmWayId = osmWayId, regionId = regionId, regionName = regionName,
       avgImageCaptureDate = avgImageCaptureDate, avgLabelDate = avgLabelDate, medianSeverity = medianSeverity,
       agreeCount = agreeCount, disagreeCount = disagreeCount, unsureCount = unsureCount, clusterSize = clusterSize,
-      labelIds = labelIds, userIds = userIds, tagCounts = tagCounts, labels = labels, avgLatitude = avgLatitude,
-      avgLongitude = avgLongitude
+      aiLabelCount = aiLabelCount, humanLabelCount = humanLabelCount, labelIds = labelIds, userIds = userIds,
+      tagCounts = tagCounts, labels = labels, avgLatitude = avgLatitude, avgLongitude = avgLongitude
     )
   }
 
@@ -216,15 +220,28 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
         |) tag_counts ON cluster.cluster_id = tag_counts.cluster_id
         |GROUP BY cluster.cluster_id""".stripMargin
 
-    // The streets the filter selects; a cluster is in scope through its own street or its intersection's streets.
-    val inScopeStreets: SQLActionBuilder = sql"""
-      SELECT street_edge.street_edge_id
-      FROM street_edge
-      INNER JOIN street_edge_region ON street_edge.street_edge_id = street_edge_region.street_edge_id
-      INNER JOIN region ON street_edge_region.region_id = region.region_id
-      WHERE """.concat(locationFilter)
-
+    // One set of in-scope clusters, not `street IN (...) OR intersection IN (...)`: Postgres tests that OR by holding
+    // each list in memory, and a big city's overflows the default 4 MB, so it rereads the list per cluster (#6109).
     sql"""
+      WITH in_scope_streets AS (
+          SELECT street_edge.street_edge_id
+          FROM street_edge
+          INNER JOIN street_edge_region ON street_edge.street_edge_id = street_edge_region.street_edge_id
+          INNER JOIN region ON street_edge_region.region_id = region.region_id
+          WHERE """
+      .concat(locationFilter)
+      .concat(sql"""
+      ),
+      in_scope_clusters AS (
+          SELECT cluster.cluster_id
+          FROM cluster
+          INNER JOIN in_scope_streets ON cluster.street_edge_id = in_scope_streets.street_edge_id
+          UNION
+          SELECT cluster.cluster_id
+          FROM cluster
+          INNER JOIN intersection_street_edge ON cluster.intersection_id = intersection_street_edge.intersection_id
+          INNER JOIN in_scope_streets ON intersection_street_edge.street_edge_id = in_scope_streets.street_edge_id
+      )
       SELECT cluster.street_edge_id,
              cluster.intersection_id,
              cluster.label_type::text,
@@ -232,19 +249,10 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
              label_counts.label_count,
              cluster_tag_counts.tag_counts
       FROM cluster
+      INNER JOIN in_scope_clusters ON cluster.cluster_id = in_scope_clusters.cluster_id
       INNER JOIN (#$labelCounts) label_counts ON cluster.cluster_id = label_counts.cluster_id
       INNER JOIN (#$tagCounts) cluster_tag_counts ON cluster.cluster_id = cluster_tag_counts.cluster_id
-      WHERE cluster.label_type = ANY(${SqlFragments.enumList(labelTypes)}::label_type[])
-          AND (cluster.street_edge_id IN ("""
-      .concat(inScopeStreets)
-      .concat(sql""")
-               OR cluster.intersection_id IN (
-                   SELECT intersection_street_edge.intersection_id
-                   FROM intersection_street_edge
-                   WHERE intersection_street_edge.street_edge_id IN (""")
-      .concat(inScopeStreets)
-      .concat(sql""")
-               ));
+      WHERE cluster.label_type = ANY(${SqlFragments.enumList(labelTypes)}::label_type[]);
     """)
       .as[ClusterScoreRow]
   }
@@ -257,9 +265,7 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
 
     // Apply location filters based on precedence logic.
     if (filters.bbox.isDefined) {
-      val bbox = filters.bbox.get
-      whereConditions :+=
-        SqlFragments.overlapsBBox("cluster.geom", bbox)
+      whereConditions :+= apiClustersInBBox(filters.bbox.get)
     } else if (filters.regionId.isDefined) {
       whereConditions :+= sql"street_edge_region.region_id = ${filters.regionId.get}"
     } else if (filters.regionName.isDefined) {
@@ -293,18 +299,19 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
 
     // Aggregate per-label data for each cluster: validation counts, dates, label IDs, and user IDs.
     val labelAggregates =
-      """SELECT cluster.cluster_id AS cluster_id,
-        |       SUM(label.agree_count) AS agree_count,
-        |       SUM(label.disagree_count) AS disagree_count,
-        |       SUM(label.unsure_count) AS unsure_count,
-        |       TO_TIMESTAMP(AVG(extract(epoch from label.time_created))) AS avg_label_date,
-        |       COUNT(label.label_id) AS label_count,
-        |       array_agg(label.label_id ORDER BY label.label_id) AS label_ids,
-        |       array_agg(DISTINCT label.user_id ORDER BY label.user_id) AS users_list
-        |FROM cluster
-        |INNER JOIN cluster_label ON cluster.cluster_id = cluster_label.cluster_id
-        |INNER JOIN label ON cluster_label.label_id = label.label_id
-        |GROUP BY cluster.cluster_id""".stripMargin
+      s"""SELECT cluster.cluster_id AS cluster_id,
+         |       SUM(label.agree_count) AS agree_count,
+         |       SUM(label.disagree_count) AS disagree_count,
+         |       SUM(label.unsure_count) AS unsure_count,
+         |       TO_TIMESTAMP(AVG(extract(epoch from label.time_created))) AS avg_label_date,
+         |       COUNT(label.label_id) AS label_count,
+         |       COUNT(*) FILTER (WHERE ${FilteredTables.isAiUser("label.user_id")}) AS ai_label_count,
+         |       array_agg(label.label_id ORDER BY label.label_id) AS label_ids,
+         |       array_agg(DISTINCT label.user_id ORDER BY label.user_id) AS users_list
+         |FROM cluster
+         |INNER JOIN cluster_label ON cluster.cluster_id = cluster_label.cluster_id
+         |INNER JOIN label ON cluster_label.label_id = label.label_id
+         |GROUP BY cluster.cluster_id""".stripMargin
 
     // Aggregate tag counts for each cluster as a JSON object (e.g., {"missing tactile warning": 2, "narrow": 1}).
     // Tags are stored as a TEXT[] array on the label table; unnest to count occurrences across labels in each cluster.
@@ -354,17 +361,14 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
           label_aggregates.disagree_count,
           label_aggregates.unsure_count,
           label_aggregates.label_count AS cluster_size,
+          label_aggregates.ai_label_count,
+          label_aggregates.label_count - label_aggregates.ai_label_count AS human_label_count,
           label_aggregates.label_ids,
           label_aggregates.users_list,
           ST_Y(cluster.geom) AS lat,
           ST_X(cluster.geom) AS lng,
           cluster_tag_counts.tag_counts
-    FROM cluster
-    INNER JOIN street_edge ON cluster.street_edge_id = street_edge.street_edge_id
-    INNER JOIN street_edge_region ON street_edge.street_edge_id = street_edge_region.street_edge_id
-    INNER JOIN region ON street_edge_region.region_id = region.region_id
-    -- A street without a linked way yields no cluster; the way named is the one under the cluster (#5741).
-    INNER JOIN osm_way_street_edge_primary ON cluster.street_edge_id = osm_way_street_edge_primary.street_edge_id
+    FROM #$apiClusterRows
     INNER JOIN (#$labelAggregates) label_aggregates ON cluster.cluster_id = label_aggregates.cluster_id
     INNER JOIN (#$avgImageCaptureDates) avg_image_capture_dates ON cluster.cluster_id = avg_image_capture_dates.cluster_id
     INNER JOIN (#$tagCounts) cluster_tag_counts ON cluster.cluster_id = cluster_tag_counts.cluster_id
@@ -389,6 +393,8 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
                    jsonb_build_object(
                        'labelId', l.label_id,
                        'userId', l.user_id,
+                       'labelSource', CASE WHEN #${FilteredTables.isAiUser("l.user_id")} THEN '#${LabelSource.Ai.name}'
+                                           ELSE '#${LabelSource.Human.name}' END,
                        'panoId', l.pano_id,
                        'panoSource', gd.source::text,
                        'severity', l.severity,
@@ -419,6 +425,8 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
             base_query.disagree_count,
             base_query.unsure_count,
             base_query.cluster_size,
+            base_query.ai_label_count,
+            base_query.human_label_count,
             base_query.label_ids,
             base_query.users_list,
             base_query.lat,
@@ -433,6 +441,36 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
   def countClusters: DBIO[Int] = {
     clusters.length.result
   }
+
+  /** The FROM clause `/v3/api/labelClusters` shares with the count of clusters. */
+  private val apiClusterRows: String =
+    """cluster
+      |INNER JOIN street_edge ON cluster.street_edge_id = street_edge.street_edge_id
+      |INNER JOIN street_edge_region ON street_edge.street_edge_id = street_edge_region.street_edge_id
+      |INNER JOIN region ON street_edge_region.region_id = region.region_id
+      |-- A street without a linked way yields no cluster; the way named is the one under the cluster (#5741).
+      |INNER JOIN osm_way_street_edge_primary
+      |    ON cluster.street_edge_id = osm_way_street_edge_primary.street_edge_id""".stripMargin
+
+  /** Whether a cluster has a label on a panorama we know of. The endpoint's join to capture dates drops one without. */
+  private val apiClusterIsServed: String =
+    """EXISTS (
+      |    SELECT 1
+      |    FROM cluster_label
+      |    INNER JOIN label ON cluster_label.label_id = label.label_id
+      |    INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
+      |    WHERE cluster_label.cluster_id = cluster.cluster_id
+      |)""".stripMargin
+
+  /** How `/v3/api/labelClusters` limits clusters to a box, shared with their count. */
+  private def apiClustersInBBox(bbox: LatLngBBox): SQLActionBuilder = SqlFragments.overlapsBBox("cluster.geom", bbox)
+
+  /** @return How many clusters `/v3/api/labelClusters` serves in the box. */
+  def countClustersForApi(bbox: LatLngBBox): DBIO[Int] =
+    sql"SELECT COUNT(*) FROM #$apiClusterRows WHERE #$apiClusterIsServed AND "
+      .concat(apiClustersInBBox(bbox))
+      .as[Int]
+      .head
 
   def saveMultiple(newClusters: Seq[Cluster]): DBIO[Seq[Int]] = {
     (clusters returning clusters.map(_.clusterId)) ++= newClusters

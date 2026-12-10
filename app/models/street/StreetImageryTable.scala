@@ -203,8 +203,8 @@ class StreetImageryTable @Inject() (protected val dbConfigProvider: DatabaseConf
    * into that query's audited-first ordering would place them dead last and they would never be reached. Ordering is
    * purely least-recently-polled: polled_at ASC NULLS FIRST, the same rotation key as streetsToPoll (#5403).
    *
-   * Side effect worth knowing: neither syncOutdatedImageryFlags nor km_needs_reaudit filters by street status, so a
-   * regained street's pre-retirement audits get flagged as outdated_imagery while it still sits in the review queue.
+   * Side effect worth knowing: syncOutdatedImageryFlags doesn't filter by street status, so a regained street's
+   * pre-retirement audits get flagged as outdated_imagery while it still sits in the review queue.
    * Bounded, self-correcting (a later empty poll NULLs the median and the clear-pass unflags), and it means the
    * flags are already correct the moment an admin reopens the street.
    *

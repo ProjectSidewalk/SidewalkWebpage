@@ -272,6 +272,16 @@ export class PanoViewer {
   }
 
   /**
+   * The current pano's raw GPS fix, for a provider whose getPosition() is a refined one (Mapillary's SfM position).
+   * Explore's walk falls back to it when the refined position has drifted off the street (Task.walkPosition, #6055).
+   * Every other provider has one position, so the default is getPosition().
+   * @returns {?{lat: number, lng: number}} Null until the first pano has loaded.
+   */
+  getRawPosition() {
+    return this.getPosition();
+  }
+
+  /**
    * Sets the panorama to the location closest to the specified lat/lng.
    * @param {{lat: number, lng: number}} _latLng - The desired location to move to.
    * @param {Set<PanoData>} [_excludedPanos=new Set()] - Set of PanoData objects that are not valid images to move to.
@@ -344,7 +354,8 @@ export class PanoViewer {
    *
    * @param {{lat: number, lng: number}} _latLng - The location to look near; the radius is setLocation()'s.
    * @param {Set<PanoData>} [_excludedPanos] - Panos that don't count (already visited, stuck), as in setLocation().
-   * @returns {Promise<?{panoId: string, lat: number, lng: number}>} The pano's id and camera position, or null when
+   * @returns {Promise<?{panoId: string, lat: number, lng: number, rawLat?: number, rawLng?: number}>} The pano's id and
+   *     camera position, plus its raw GPS fix where that is a separate one (see getRawPosition()), or null when
    *     the search completed and found nothing usable, the cases setLocation() rejects with NoImageryError. Rejects
    *     only when the provider couldn't be asked (network, SDK, timeout), so a caller can tell "empty" from
    *     "unknown" (#4918). The default resolves null: a provider with no location search (Pannellum) simply has no
@@ -429,7 +440,8 @@ export class PanoViewer {
    * answered that it has no such pano, a rejection when it couldn't answer. The default resolves null; a provider
    * whose links already carry positions (Panoramax) needs no override.
    * @param {string} _panoId - The provider's id for the pano.
-   * @returns {Promise<?{lat: number, lng: number}>}
+   * @returns {Promise<?{lat: number, lng: number, rawLat?: number, rawLng?: number}>} With the raw GPS fix where that
+   *     is a separate one, as findPanoNear() gives it.
    */
   lookupPanoPosition(_panoId) {
     return Promise.resolve(null);
@@ -450,7 +462,7 @@ export class PanoViewer {
         const position = await PanoViewer._withTimeout(
           this.lookupPanoPosition(link.panoId), PanoViewer.FIND_PANO_TIMEOUT_MS, `position of pano ${link.panoId}`,
         );
-        return position ? { ...link, lat: position.lat, lng: position.lng } : null;
+        return position ? { ...link, ...position } : null;
       } catch (err) {
         console.warn(`Could not position linked pano ${link.panoId}:`, err);
         return null;

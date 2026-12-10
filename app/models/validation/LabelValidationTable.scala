@@ -3,12 +3,12 @@ package models.validation
 import com.google.inject.ImplementedBy
 import models.api.{
   DailyValidationStat,
+  DatasetValidationSummary,
   ValidationDataForApi,
   ValidationFiltersForApi,
   ValidationResultTypeForApi,
   ValidatorType
 }
-import models.label.LabelType.labelTypeNames
 import models.label.*
 import models.mission.MissionTableDef
 import models.user.*
@@ -19,7 +19,7 @@ import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import service.TimeInterval
 import slick.jdbc.GetResult
 
-import java.time.{LocalDate, OffsetDateTime}
+import java.time.{LocalDate, OffsetDateTime, ZoneOffset}
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.ExecutionContext
 
@@ -50,17 +50,6 @@ case class LabelValidation(
     source: UiSource,
     viewerType: ViewerType
 )
-
-case class ValidationCount(
-    count: Int,
-    timeInterval: TimeInterval,
-    labelType: String,
-    validationResult: Option[ValidationOption], // None represents the "All" results subtotal.
-    validatorType: String
-) {
-  require((labelTypeNames ++ Seq("All")).contains(labelType))
-  require(Seq("AI", "Human", "Both").contains(validatorType))
-}
 
 /** How many agree, disagree, and unsure votes a validation mission or a label has so far. */
 case class ValidationResultCounts(agreeCount: Int, disagreeCount: Int, unsureCount: Int)
@@ -125,6 +114,11 @@ class LabelValidationTableDef(tag: slick.lifted.Tag) extends Table[LabelValidati
   def labelUserIdx = index("label_validation_label_id_user_id_idx", (labelId, userId))
 }
 
+/**
+ * A Validations API row: the vote, its label, the voter's role, then an AI vote's model id, training date and revision.
+ */
+type ValidationRowForApi = (LabelValidation, Label, Role, Option[String], Option[OffsetDateTime], Option[String])
+
 @ImplementedBy(classOf[LabelValidationTable])
 trait LabelValidationTableRepository {}
 
@@ -137,12 +131,18 @@ class LabelValidationTable @Inject() (
     extends LabelValidationTableRepository
     with HasDatabaseConfigProvider[MyPostgresProfile] {
 
-  val validations       = TableQuery[LabelValidationTableDef]
-  val voidedValidations = TableQuery[VoidedLabelValidationTableDef]
-  val users             = TableQuery[SidewalkUserTableDef]
-  val userRoles         = TableQuery[UserRoleTableDef]
-  val labelsUnfiltered  = TableQuery[LabelTableDef]
-  val humanValidations  =
+  val validations                = TableQuery[LabelValidationTableDef]
+  val voidedValidations          = TableQuery[VoidedLabelValidationTableDef]
+  val users                      = TableQuery[SidewalkUserTableDef]
+  val userRoles                  = TableQuery[UserRoleTableDef]
+  val labelsUnfiltered           = TableQuery[LabelTableDef]
+  private val labelAiAssessments = TableQuery[LabelAiAssessmentTableDef]
+  private val userStats          = TableQuery[UserStatTableDef]
+
+  /** Every vote by a user who counts, on any label. Twin of `FilteredTables.votesCast`. */
+  val votesCast: Query[LabelValidationTableDef, LabelValidation, Seq] =
+    validations.filterNot(vote => userStats.filter(stat => stat.userId === vote.userId && stat.excluded).exists)
+  val humanValidations =
     validations.join(sidewalkUserTable.humanUsers).on(_.userId === _.userId).map { case (validation, _) => validation }
 
   /**
@@ -299,24 +299,6 @@ class LabelValidationTable @Inject() (
   }
 
   /**
-   * The total number of validations performed, as work credit: votes voided by the #4842 repair (evolution 355) live
-   * in the archive table, but the work happened, so they count here. Verdict-derived stats must not use this.
-   *
-   * @return The total number of validations performed, including archived voided ones.
-   */
-  def countValidations: DBIO[Int] = countWithVoided(validations, voidedValidations)
-
-  /**
-   * The total number of human validations performed (i.e., excluding AI validations), as work credit. The voided-vote
-   * archive counts in full: the #4842 repair voids human votes only, so every archived vote is human. That
-   * human-ness is checked at repair time and not re-derived here — if an archived vote's caster were later granted
-   * the AI role, this count would still (correctly) treat their pre-role-change vote as human work.
-   *
-   * @return The total number of human validations performed, including archived voided ones.
-   */
-  def countHumanValidations: DBIO[Int] = countWithVoided(humanValidations, voidedValidations)
-
-  /**
    * The number of validations performed by this user, as work credit: votes voided by the #4842 repair (evolution
    * 354) were deleted from label_validation, but the work happened, so the archive counts here (badges, dashboards).
    *
@@ -374,52 +356,18 @@ class LabelValidationTable @Inject() (
   }
 
   /**
-   * Count validations of each label type, result, and human/AI in the time range. Includes counts for all subgroups.
-   * @param timeInterval can be "today" or "week". If anything else, defaults to "all_time".
+   * The validation total the public pages report (#6092): votes by users who count, AI's included, plus those users'
+   * votes voided by the #4842 repair, which are still work done.
+   *
+   * @param timeInterval Counts only the votes finished in it.
    */
-  def countValidationsByResultAndLabelType(
-      timeInterval: TimeInterval = TimeInterval.AllTime
-  ): DBIO[Seq[ValidationCount]] = {
-    val validationsInTimeInterval =
-      TimeInterval.start(timeInterval).map(s => validations.filter(_.endTimestamp >= s)).getOrElse(validations)
-
-    // Join with labels to get label type. Group by validation result and label type and get counts.
-    validationsInTimeInterval
-      .join(labelTable.labelsWithTutorialAndExcludedUsers)
-      .on(_.labelId === _.labelId)
-      .join(sidewalkUserTable.sidewalkUserToRoleJoin)
-      .on { case ((v, _), (user, _)) => v.userId === user.userId }
-      .groupBy { case ((v, _), (_, ur)) => (v.labelType, v.validationResult, ur.role === Role.Ai) }
-      .map { case ((labelType, valResult, isAi), group) =>
-        (labelType.asColumnOf[String], valResult, isAi, group.length)
-      }
-      .result
-      .map { valCounts =>
-        // We want to also calculate a sum for every possible subgroup b/w label_type, validation_result and validator.
-        // Let's start by enumerating every subgroup combination. We include None for each of the three fields to
-        // allow for "All" entries.
-        val subgroupCombinations: Set[(Option[String], Option[ValidationOption], Option[Boolean])] = for {
-          labelType <- labelTypeNames.map(Some(_)) ++ Seq(None)
-          valResult <- ValidationOption.values.toSeq.map(Some(_)) ++ Seq(None)
-          validator <- Seq(Some(true), Some(false), None)
-        } yield (labelType, valResult, validator)
-
-        // For each combination, filter matching records and sum their counts.
-        subgroupCombinations.map { case (labTypeFilter, valResultFilter, validatorFilter) =>
-          val filteredData = valCounts.filter { case (labelType, valResult, isAi, _) =>
-            // .forall returns true of the element matches or if the filter is None (which works perfectly for "All").
-            labTypeFilter.forall(_ == labelType) &&
-            valResultFilter.forall(_ == valResult) &&
-            validatorFilter.forall(_ == isAi)
-          }
-          val subgroupCount = filteredData.map { case (_, _, _, count) => count }.sum
-
-          // Create the ValidationCount object for this subgroup.
-          val labelType = labTypeFilter.getOrElse("All")
-          val validator = validatorFilter.map(ValidatorType.fromIsAi).getOrElse("Both")
-          ValidationCount(subgroupCount, timeInterval, labelType, valResultFilter, validator)
-        }.toSeq
-      }
+  def countVotesCast(timeInterval: TimeInterval = TimeInterval.AllTime): DBIO[Int] = {
+    val liveInWindow   = TimeInterval.sqlFilter(timeInterval, "label_validation.end_timestamp")
+    val voidedInWindow = TimeInterval.sqlFilter(timeInterval, "voided_label_validation.end_timestamp")
+    sql"""
+      SELECT (SELECT COUNT(*) FROM #${FilteredTables.votesCast()} WHERE #$liveInWindow)::int
+           + (SELECT COUNT(*) FROM #${FilteredTables.voidedVotesCast()} WHERE #$voidedInWindow)::int
+    """.as[Int].head
   }
 
   /**
@@ -500,9 +448,23 @@ class LabelValidationTable @Inject() (
    * @param filters The filters to apply to the validation data.
    * @return A query for retrieving filtered validation data as tuples.
    */
-  def getValidationsForApi(filters: ValidationFiltersForApi): Query[?, (LabelValidation, Label, Role), Seq] = {
+  def getValidationsForApi(filters: ValidationFiltersForApi): Query[?, ValidationRowForApi, Seq] = {
+    // An AI vote is saved with its assessment (AiService); only the model columns are read, not its 1 KB of tag scores.
+    votesForApi(filters)
+      .joinLeft(labelAiAssessments)
+      .on { case ((validation, _, _), assessment) => assessment.labelValidationId === validation.labelValidationId }
+      .map { case ((validation, label, role), assessment) =>
+        (validation, label, role, assessment.map(_.validatorModelId), assessment.map(_.validatorTrainingDate),
+          assessment.flatMap(_.validatorRevision))
+      }
+  }
+
+  /** The votes `/v3/api/validations` serves under the filters, each with its label and its validator's role. */
+  private def votesForApi(
+      filters: ValidationFiltersForApi
+  ): Query[(LabelValidationTableDef, LabelTableDef, Rep[Role]), (LabelValidation, Label, Role), Seq] =
     for {
-      validation       <- validations
+      validation       <- votesCast
       label            <- labelsUnfiltered if validation.labelId === label.labelId
       (user, userRole) <- sidewalkUserTable.sidewalkUserToRoleJoin if validation.userId === user.userId
 
@@ -514,13 +476,29 @@ class LabelValidationTable @Inject() (
         filters.validationTimestamp.map(validation.startTimestamp >= _).getOrElse(true: Rep[Boolean]) &&
         filters.source.map(validation.source === _).getOrElse(true: Rep[Boolean])
     } yield (validation, label, userRole.role)
+
+  /** @return The votes `/v3/api/validations` serves unfiltered, summed up. */
+  def getValidationSummaryForApi: DBIO[DatasetValidationSummary] = {
+    val noFilter = ValidationFiltersForApi()
+    // One row per validator: whether it is an AI account, and how many votes it cast.
+    val votesByValidator = votesForApi(noFilter)
+      .map { case (validation, _, role) => (validation.userId, role === Role.Ai) }
+      .groupBy(identity)
+      .map { case ((_, isAi), votes) => (isAi, votes.length) }
+    for {
+      votes      <- getValidationsForApi(noFilter).length.result
+      validators <- votesByValidator.result
+    } yield {
+      val (ai, human) = validators.partition { case (isAi, _) => isAi }
+      DatasetValidationSummary(votes, ai.map(_._2).sum, human.size, ai.size)
+    }
   }
 
   /**
    * Converts a row of [[getValidationsForApi]] to ValidationDataForApi. A helper method to be used in the service layer.
    */
-  def tupleToValidationDataForApi(tuple: (LabelValidation, Label, Role)): ValidationDataForApi = {
-    val (validation, label, role) = tuple
+  def tupleToValidationDataForApi(tuple: ValidationRowForApi): ValidationDataForApi = {
+    val (validation, label, role, validatorModelId, validatorTrainingDate, validatorRevision) = tuple
     ValidationDataForApi(
       labelValidationId = validation.labelValidationId,
       labelId = validation.labelId,
@@ -529,6 +507,9 @@ class LabelValidationTable @Inject() (
       validationResult = validation.validationResult,
       userId = validation.userId,
       validatorType = ValidatorType.fromIsAi(role == Role.Ai),
+      validatorModelId = validatorModelId,
+      validatorTrainingDate = validatorTrainingDate.map(_.withOffsetSameInstant(ZoneOffset.UTC)),
+      validatorRevision = validatorRevision,
       missionId = validation.missionId,
       canvasXY = validation.canvasX.flatMap(x => validation.canvasY.map(y => LocationXY(x, y))),
       heading = validation.heading,

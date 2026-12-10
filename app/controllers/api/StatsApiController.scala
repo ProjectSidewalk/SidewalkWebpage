@@ -48,20 +48,12 @@ class StatsApiController @Inject() (
         minAccuracy = minAccuracy
       )
       .map { (filteredStats: Seq[UserStatForApi]) =>
-        val baseFileName: String = timestampedFilename("userStats")
-        cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+        logApiRequest()
 
         // Output data in the appropriate file format: CSV or JSON (default).
         filetype match {
-          case Some("csv") =>
-            val userStatsFile = newDownloadFile(s"$baseFileName.csv")
-            val writer        = java.io.PrintStream(userStatsFile)
-            writer.println(UserStatForApi.csvHeader)
-            filteredStats.foreach(userStat => writer.println(userStat.toCsvRow))
-            writer.close()
-            Ok.sendFile(content = userStatsFile, onClose = () => deleteDownload(userStatsFile))
-          case _ =>
-            Ok(Json.toJson(filteredStats.map(_.toJson)))
+          case Some("csv") => csvDownload("userStats", UserStatForApi.csvHeader, filteredStats.map(_.toCsvRow))
+          case _           => Ok(Json.toJson(filteredStats.map(_.toJson)))
         }
       }
   }
@@ -72,20 +64,12 @@ class StatsApiController @Inject() (
   def getOverallSidewalkStats(filterLowQuality: Boolean, filetype: Option[String]) = silhouette.UserAwareAction.async {
     implicit request =>
       apiService.getOverallStats(filterLowQuality).map { (stats: ProjectSidewalkStats) =>
-        val baseFileName: String = timestampedFilename("projectSidewalkStats")
-        cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+        logApiRequest()
 
         // Output data in the appropriate file format: CSV or JSON (default).
         filetype match {
-          case Some("csv") =>
-            val sidewalkStatsFile = newDownloadFile(s"$baseFileName.csv")
-            val writer            = java.io.PrintStream(sidewalkStatsFile, "UTF-8")
-            writer.println(ProjectSidewalkStats.csvHeader)
-            stats.toCsvRows.foreach(writer.println)
-            writer.close()
-            Ok.sendFile(content = sidewalkStatsFile, onClose = () => deleteDownload(sidewalkStatsFile))
-          case _ =>
-            Ok(stats.toJson)
+          case Some("csv") => csvDownload("projectSidewalkStats", ProjectSidewalkStats.csvHeader, stats.toCsvRows)
+          case _           => Ok(stats.toJson)
         }
       }
   }
@@ -106,23 +90,12 @@ class StatsApiController @Inject() (
    */
   def getAggregateStats(filetype: Option[String]) = silhouette.UserAwareAction.async { implicit request =>
     withCrossCityStats("aggregate statistics")(configService.getAggregateStats()) { aggregateStats =>
-      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+      logApiRequest()
 
       // Generate response in the requested format.
       filetype match {
-        case Some("csv") =>
-          val baseFileName = timestampedFilename("aggregateStats")
-
-          // Create temporary CSV file (following the same pattern as other endpoints).
-          val aggregateStatsFile = newDownloadFile(s"$baseFileName.csv")
-          val writer             = java.io.PrintStream(aggregateStatsFile)
-          writer.print((AggregateStats.csvHeader +: aggregateStats.toCsvRows).mkString("\n"))
-          writer.close()
-
-          Ok.sendFile(content = aggregateStatsFile, onClose = () => deleteDownload(aggregateStatsFile))
-
-        case _ => // Default to JSON
-          Ok(aggregateStats.toJson)
+        case Some("csv") => csvDownload("aggregateStats", AggregateStats.csvHeader, aggregateStats.toCsvRows)
+        case _           => Ok(aggregateStats.toJson)
       }
     }
   }
@@ -196,15 +169,8 @@ class StatsApiController @Inject() (
    */
   private def renderDailyStats(stats: Seq[DailyStatRecord], filetype: Option[String], baseName: String): Result = {
     filetype match {
-      case Some("csv") =>
-        val file   = newDownloadFile(s"${timestampedFilename(baseName)}.csv")
-        val writer = java.io.PrintStream(file, "UTF-8")
-        writer.println(DailyStatRecord.csvHeader)
-        stats.foreach(record => writer.println(DailyStatRecord.toCsvRow(record)))
-        writer.close()
-        Ok.sendFile(content = file, onClose = () => deleteDownload(file))
-      case _ =>
-        Ok(Json.obj("status" -> "OK", "data" -> stats))
+      case Some("csv") => csvDownload(baseName, DailyStatRecord.csvHeader, stats.map(DailyStatRecord.toCsvRow))
+      case _           => Ok(Json.obj("status" -> "OK", "data" -> stats))
     }
   }
 
@@ -227,7 +193,7 @@ class StatsApiController @Inject() (
       case Left(err)           => Future.successful(ApiError.toResult(err))
       case Right((start, end)) =>
         apiService.getOverallStatsByDay(start, end, filterLowQuality).map { stats =>
-          cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+          logApiRequest()
           renderDailyStats(stats, filetype, "overallStatsByDay")
         }
     }
@@ -255,7 +221,7 @@ class StatsApiController @Inject() (
         withCrossCityStats("aggregate daily statistics")(
           configService.getAggregateStatsByDay(start, end, filterLowQuality)
         ) { stats =>
-          cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+          logApiRequest()
           renderDailyStats(stats, filetype, "aggregateStatsByDay")
         }
     }

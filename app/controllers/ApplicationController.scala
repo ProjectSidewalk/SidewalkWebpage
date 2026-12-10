@@ -2,8 +2,9 @@ package controllers
 
 import controllers.base.*
 import controllers.helper.ControllerUtils
-import controllers.helper.ControllerUtils.{parseIntegerSeq, safeLocalPath}
+import controllers.helper.ControllerUtils.{isAdmin, parseIntegerSeq, safeLocalPath}
 import models.auth.{DefaultEnv, WithSignedIn}
+import models.label.LabelSource
 import models.user.{SidewalkUserWithRole, UserUtm}
 import models.utils.IpAddress
 import play.api.Configuration
@@ -26,7 +27,6 @@ class ApplicationController @Inject() (
     userService: UserService,
     streetService: StreetService,
     labelService: LabelService,
-    validationService: ValidationService,
     partnerService: PartnerService
 )(using ec: ExecutionContext, assets: AssetsFinder)
     extends CustomBaseController(cc) {
@@ -83,10 +83,8 @@ class ApplicationController @Inject() (
             commonData                   <- configService.getCommonPageData(request2Messages.lang)
             openStatus: String           <- configService.getOpenStatus
             mapathonLink: Option[String] <- configService.getMapathonEventLink
-            auditedDist: Double          <- streetService.getAuditedStreetDistance(metric)
+            cityStats                    <- configService.getCityHeadlineStats
             streetDist: Double           <- streetService.getTotalStreetDistance(metric)
-            labelCount: Int              <- labelService.countLabels
-            valCount: Int                <- validationService.countHumanValidations
             partners                     <- partnersFuture
             officialContact              <- officialContactFuture
           } yield {
@@ -98,9 +96,8 @@ class ApplicationController @Inject() (
                 openStatus,
                 mapathonLink,
                 streetDist,
-                auditedDist,
-                labelCount,
-                valCount,
+                cityStats.mappedDistance(metric),
+                cityStats,
                 partners,
                 officialContact
               )
@@ -118,8 +115,7 @@ class ApplicationController @Inject() (
     val officialContactFuture = configService.getOfficialContact
     for {
       commonData      <- configService.getCommonPageData(request2Messages.lang)
-      labelCount: Int <- labelService.countLabels
-      valCount: Int   <- validationService.countHumanValidations
+      cityStats       <- configService.getCityHeadlineStats
       partners        <- partnersFuture
       officialContact <- officialContactFuture
     } yield {
@@ -128,8 +124,7 @@ class ApplicationController @Inject() (
           Messages("seo.title.landing", commonData.currentCity.cityNameShort),
           commonData,
           user,
-          labelCount,
-          valCount,
+          cityStats,
           partners,
           officialContact
         )
@@ -248,16 +243,28 @@ class ApplicationController @Inject() (
    *
    * Mobile visitors are served the page itself (it is responsive) rather than being redirected to /mobileLanding.
    * The label feed it loads is still the whole city's, unnarrowed by viewport (#5002).
+   *
+   * @param source A [[LabelSource]] name (#6105): whose labels the map shows, filtered in the browser. Anyone's link
+   *               may carry it, and only admins get the control; a name the enum doesn't have shows every label.
    */
-  def labelMap(regions: Option[String], routes: Option[String], aiValidationOptions: Option[String]) =
+  def labelMap(
+      regions: Option[String],
+      routes: Option[String],
+      aiValidationOptions: Option[String],
+      source: Option[String]
+  ) =
     cc.securityService.UserAwareAction { implicit request =>
-      val regionIds: Seq[Int]    = parseIntegerSeq(regions)
-      val routeIds: Seq[Int]     = parseIntegerSeq(routes)
-      val aiValOpts: Seq[String] = aiValidationOptions.map(_.split(",").toSeq.distinct).getOrElse(Seq())
+      val regionIds: Seq[Int]      = parseIntegerSeq(regions)
+      val routeIds: Seq[Int]       = parseIntegerSeq(routes)
+      val aiValOpts: Seq[String]   = aiValidationOptions.map(_.split(",").toSeq.distinct).getOrElse(Seq())
+      val labelSource: LabelSource = LabelSource.fromParam(source)
       // Logged off the parsed ids, not the raw Option: interpolating the latter writes "Regions=Some(5,7)" and
-      // carries through junk the parser already rejected.
-      val activityStr: String =
-        if (regionIds.isEmpty) "Visit_LabelMap" else s"Visit_LabelMap_Regions=${regionIds.mkString(",")}"
+      // carries through junk the parser already rejected. The source is logged for everyone, since a non-admin has
+      // no control and the visit is the only record of a public ?source= link being used.
+      val regionsSuffix: String = if (regionIds.isEmpty) "" else s"_Regions=${regionIds.mkString(",")}"
+      val sourceSuffix: String  =
+        if (labelSource == LabelSource.Default) "" else s"_Source=${labelSource.name}"
+      val activityStr: String = s"Visit_LabelMap$regionsSuffix$sourceSuffix"
 
       for {
         commonData <- configService.getCommonPageData(request2Messages.lang)
@@ -272,7 +279,9 @@ class ApplicationController @Inject() (
             tags,
             regionIds,
             routeIds,
-            aiValOpts
+            aiValOpts,
+            isAdmin(request.identity),
+            labelSource
           )
         )
       }

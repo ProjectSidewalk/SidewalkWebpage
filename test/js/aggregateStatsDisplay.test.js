@@ -22,8 +22,11 @@ const STATS = {
   status: 'OK',
   km_explored: 32456.7,
   km_explored_no_overlap: 30000,
+  km_mapped: 13407.2,
   total_labels: 1650000,
+  ai_labels: 80000,
   total_validations: 2100000,
+  ai_validations: 900000,
   num_cities: 54,
   num_countries: 13,
   num_languages: 7,
@@ -35,7 +38,9 @@ const PAGES = {
   landing: '<p id="project-sidewalk-aggregate-stats">We have deployed Project Sidewalk in cities.</p>',
   cities: '<p id="cities-deployment-stats">Project Sidewalk is deployed in multiple cities.</p>',
   about: `
-    <span class="about-stat-number" data-live-stat="km_explored">30,000+</span>
+    <span class="about-stat-number" data-live-stat="km_mapped">13,000+</span>
+    <span class="about-stat-number" data-live-stat="people_labels">1,500,000+</span>
+    <span class="about-stat-label">Labels<span data-ai-stat="labels" hidden>, +<span data-ai-count>0</span> by AI</span></span>
     <span class="about-stat-number" data-live-stat="num_cities">54</span>`,
 };
 
@@ -59,8 +64,8 @@ describe('a successful load', () => {
     document.body.innerHTML = PAGES.landing;
     await load(STATS);
     expect(pageText()).toContain('in 54 cities across 13 countries and 7 natively translated languages');
-    expect(pageText()).toContain('assessed over 32,457 km (20,168 mi) of city streets');
-    expect(pageText()).toContain('contributing 1,650,000 labels and 2,100,000 validations');
+    expect(pageText()).toContain('assessed over 13,407 km (8,331 mi) of city streets');
+    expect(pageText()).toContain('contributing 1,570,000 labels and 1,200,000 validations');
   });
 
   test('fills the Cities API intro', async () => {
@@ -72,7 +77,22 @@ describe('a successful load', () => {
   test('replaces only the numbers on the About page, keeping its translated copy', async () => {
     document.body.innerHTML = PAGES.about;
     await load(STATS);
-    expect([...document.querySelectorAll('[data-live-stat]')].map((el) => el.textContent)).toEqual(['32,457', '54']);
+    expect([...document.querySelectorAll('[data-live-stat]')].map((el) => el.textContent))
+      .toEqual(['13,407', '1,570,000', '54']);
+  });
+
+  test('shows people\'s labels as the big number, with AI\'s share added to the caption', async () => {
+    document.body.innerHTML = PAGES.about;
+    await load(STATS);
+    expect(document.querySelector('[data-ai-stat]').hidden).toBe(false);
+    expect(document.querySelector('.about-stat-label').textContent).toBe('Labels, +80K by AI');
+  });
+
+  test('leaves the caption alone when AI placed no labels', async () => {
+    document.body.innerHTML = PAGES.about;
+    await load({ ...STATS, ai_labels: 0 });
+    expect(document.querySelector('[data-ai-stat]').hidden).toBe(true);
+    expect(document.querySelector('[data-live-stat="people_labels"]').textContent).toBe('1,650,000');
   });
 });
 
@@ -99,7 +119,9 @@ describe('a failed load', () => {
   test('leaves the About page\'s own numbers in place', async () => {
     document.body.innerHTML = PAGES.about;
     await load({ status: 503 });
-    expect([...document.querySelectorAll('[data-live-stat]')].map((el) => el.textContent)).toEqual(['30,000+', '54']);
+    expect([...document.querySelectorAll('[data-live-stat]')].map((el) => el.textContent))
+      .toEqual(['13,000+', '1,500,000+', '54']);
+    expect(document.querySelector('[data-ai-stat]').hidden).toBe(true);
   });
 
   test('turns down an answer missing a count rather than print "undefined cities"', async () => {

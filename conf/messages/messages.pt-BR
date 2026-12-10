@@ -250,7 +250,7 @@ about.pubs.cite.title = Como citar o Project Sidewalk
 about.pubs.cite.plain = Citação
 about.pubs.cite.copy = Copiar
 about.data.title = Dados abertos e código aberto
-about.data.body = Tudo o que coletamos é aberto. Baixe rótulos, grupos de rótulos, ruas e pontuações de acessibilidade pelas nossas <a href="/api">APIs públicas</a>, em formatos de CSV a GeoJSON — tudo publicado sob CC0; consulte a <a href="/api">documentação da API</a> para detalhes e orientações de citação. Nosso <a href="https://github.com/ProjectSidewalk/SidewalkWebpage" target="_blank" rel="noopener">código também é aberto</a>.
+about.data.body = Tudo o que coletamos é aberto. Baixe rótulos, grupos de rótulos, ruas e pontuações de acessibilidade pelas nossas <a href="/api">APIs públicas</a>, em formatos de CSV a GeoJSON — tudo publicado sob <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a>; consulte a <a href="/api">documentação da API</a> para detalhes e orientações de citação. Nosso <a href="https://github.com/ProjectSidewalk/SidewalkWebpage" target="_blank" rel="noopener">código também é aberto</a>.
 about.partners.title = Parceiros comunitários
 about.partners.body = Trabalhamos com organizações de defesa das pessoas com deficiência e da caminhabilidade, governos, escolas e grupos comunitários no mundo todo para planejar implantações, organizar mutirões de mapeamento e transformar dados em ação local.
 about.partners.schools = Educadores levam o Project Sidewalk para aulas de cidadania e ciência de dados, e nossa equipe e parceiros pilotaram currículos de aprendizagem-serviço e desenvolvimento profissional para jovens com deficiência. <a href="https://accessiblecommunities.org/use-project-sidewalk/" target="_blank" rel="noopener">Saiba como usar o Project Sidewalk na sua comunidade</a>.
@@ -288,6 +288,7 @@ landing.stats.percent.full = de {0} mapeado
 landing.stats.distance = {0} cobertos
 landing.stats.labels = etiquetas
 landing.stats.validations = validações
+stats.caption.ai = <span class="ps-stat-ai__sep">, </span>+{0}&nbsp;por&nbsp;IA
 landing.ml.title = O que fazemos com suas etiquetas
 landing.ml.content = Suas etiquetas são usadas para melhorar o planejamento urbano, criar ferramentas de mapeamento acessíveis e treinar algoritmos de aprendizado de máquina para encontrar automaticamente problemas de acessibilidade.
 landing.ml.gif.machine.labels = etiquetas da máquina
@@ -881,7 +882,6 @@ leaderboard.cta.signup = Criar uma conta
 leaderboard.hero.caption = {0} até agora
 leaderboard.hero.bridge = Em todas as {0} cidades do Project Sidewalk, a comunidade contribuiu com {1} rótulos e {2} validações.
 leaderboard.hero.bridge.link = Ver o impacto da comunidade
-leaderboard.hero.streets.detail = Cada rua conta uma única vez, não importa quantas pessoas a exploraram. O número de todas as cidades abaixo conta cada exploração separadamente.
 leaderboard.podium.title = Topo do quadro
 leaderboard.podium.intro = Os líderes de todos os tempos de {0}. 🏆
 leaderboard.podium.labels = {0} rótulos

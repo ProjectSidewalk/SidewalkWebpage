@@ -3,12 +3,14 @@ package controllers.api
 import controllers.base.{CustomBaseController, CustomControllerComponents}
 import controllers.helper.ShapefilesCreatorHelper
 import models.api.{ApiError, StreamingApiType}
+import models.auth.DefaultEnv
 import models.label.LabelType
 import models.utils.{LatLngBBox, MapParams}
 import org.apache.pekko.stream.scaladsl.{Source, StreamConverters}
 import play.api.Logger
 import play.api.http.{ContentTypes, HttpEntity, HttpVerbs}
 import play.api.mvc.{RequestHeader, Result}
+import play.silhouette.api.actions.UserAwareRequest
 
 import java.io.{BufferedInputStream, File}
 import java.nio.file.{Files, Path, Paths}
@@ -121,6 +123,10 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
   /** Renders an `ApiError` as an RFC 7807 `application/problem+json` response with the error's HTTP status. */
   protected def badRequest(error: ApiError): Result = ApiError.toResult(error)
 
+  /** Logs this API request and who made it, the rows the usage numbers are counted from (#5533). */
+  protected def logApiRequest()(using request: UserAwareRequest[DefaultEnv, ?]): Future[Int] =
+    cc.loggingService.insertApiRequest(request.identity.map(_.userId), request.ipAddress, request)
+
   // Instance method wrappers — delegate to the companion object so the pure logic is unit-testable without DI.
   protected def validateBBoxParam(bbox: Option[String], parsed: Option[LatLngBBox]): Option[ApiError] =
     BaseApiController.validateBBoxParam(bbox, parsed)
@@ -165,6 +171,24 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
   protected def deleteDownload(file: File): Unit = deleteDownloadDir(file.toPath.getParent)
 
   /**
+   * Sends lines as a CSV download, deleted once sent.
+   *
+   * @param baseName The file's name before its timestamp and extension, e.g. "userStats".
+   * @param header   The first line: the column names.
+   * @param rows     The rows under the header, already escaped.
+   * @return         The file as a 200 response.
+   */
+  protected def csvDownload(baseName: String, header: String, rows: Iterable[String]): Result = {
+    val file   = newDownloadFile(s"${timestampedFilename(baseName)}.csv")
+    val writer = java.io.PrintStream(file, "UTF-8")
+    try {
+      writer.println(header)
+      rows.foreach(writer.println)
+    } finally writer.close()
+    Ok.sendFile(content = file, onClose = () => deleteDownload(file))
+  }
+
+  /**
    * Serves one copy of a URL at a time. Building a file takes minutes on prod, and a client that retries early doubles
    * that work (#4161), so the retry gets a 429 instead. Only for file downloads: the site's own pages fetch the same
    * CSV/GeoJSON URLs in parallel, and those are cheap to repeat. `serve` must wrap its body with [[releasing]].
@@ -172,7 +196,7 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
   private def oneAtATime(serve: BaseApiController.InFlight => Future[Result])(using
       request: RequestHeader
   ): Future[Result] = {
-    val key   = request.uri
+    val key   = BaseApiController.downloadKey(request)
     val now   = Instant.now()
     val fresh = BaseApiController.InFlight(now)
     val busy  = ApiError
@@ -212,7 +236,9 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
     body
       .mapMaterializedValue { mat => entry.bodyStarted = true; mat }
       .map { chunk => entry.lastSeen = Instant.now(); chunk }
-      .watchTermination() { (mat, done) => done.onComplete(_ => entry.release(request.uri)); mat }
+      .watchTermination() { (mat, done) =>
+        done.onComplete(_ => entry.release(BaseApiController.downloadKey(request))); mat
+      }
 
   /**
    * Deletes folders whose client gave up before the file was ready, since those are never streamed and so never
@@ -464,6 +490,15 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
 object BaseApiController {
 
   /**
+   * What a file download is held under while it builds: its URL without the `utm_*` tags, which say who asked and
+   * not what for. The docs button's tagged download and a plain link to the same file then count as one.
+   */
+  def downloadKey(request: RequestHeader): String = {
+    val query = request.rawQueryString.split('&').filterNot(param => param.isEmpty || param.startsWith("utm_"))
+    if (query.isEmpty) request.path else s"${request.path}?${query.mkString("&")}"
+  }
+
+  /**
    * Returns an ApiError if `bbox` was supplied but could not be parsed.
    *
    * @param bbox   The raw bbox query parameter value.
@@ -507,15 +542,11 @@ object BaseApiController {
       regionName: Option[String],
       cityMapParams: MapParams
   ): (Option[LatLngBBox], Option[Int], Option[String]) = {
-    val defaultBox = LatLngBBox(
-      minLng = Math.min(cityMapParams.lng1, cityMapParams.lng2),
-      minLat = Math.min(cityMapParams.lat1, cityMapParams.lat2),
-      maxLng = Math.max(cityMapParams.lng1, cityMapParams.lng2),
-      maxLat = Math.max(cityMapParams.lat1, cityMapParams.lat2)
-    )
     val bboxActive = bbox.isDefined && parsedBbox.isDefined
     val finalBbox  =
-      if (bboxActive) parsedBbox else if (regionId.isDefined || regionName.isDefined) None else Some(defaultBox)
+      if (bboxActive) parsedBbox
+      else if (regionId.isDefined || regionName.isDefined) None
+      else Some(cityMapParams.bounds)
     val finalRegId   = if (bboxActive) None else regionId
     val finalRegName = if (bboxActive || regionId.isDefined) None else regionName
     (finalBbox, finalRegId, finalRegName)

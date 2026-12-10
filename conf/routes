@@ -9,11 +9,11 @@ GET     /health/memory                                  controllers.HealthContro
 GET     /api                                            controllers.ApiDocsController.index
 GET     /developer                                      controllers.ApiDocsController.index
 GET     /terms                                          controllers.ApplicationController.terms
-GET     /labelMap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None)
-GET     /labelmap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None)
+GET     /labelMap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None, source: Option[String] ?= None)
+GET     /labelmap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None, source: Option[String] ?= None)
 GET     /accessScore                                    controllers.ApplicationController.accessScore
 GET     /accessscore                                    controllers.ApplicationController.accessScore
-GET     /gallery                                        controllers.GalleryController.gallery(labelType: String ?= "Assorted", regions: String ?= "", severities: String ?= "", tags: List[String] ?= List(), validationOptions: String ?= controllers.GalleryController.DefaultValidationOptions.mkString(","), aiValidationOptions: String ?= "", neighborhoods: String ?= "", labelIds: String ?= "", labelIdsTotal: Int ?= 0, sort: String ?= "")
+GET     /gallery                                        controllers.GalleryController.gallery(labelType: String ?= "Assorted", regions: String ?= "", severities: String ?= "", tags: List[String] ?= List(), validationOptions: String ?= controllers.GalleryController.DefaultValidationOptions.mkString(","), aiValidationOptions: String ?= "", neighborhoods: String ?= "", labelIds: String ?= "", labelIdsTotal: Int ?= 0, sort: String ?= "", source: String ?= "", includeLowQuality: String ?= "")
 GET     /labelingGuide                                  controllers.ApplicationController.labelingGuide
 GET     /labelingguide                                  controllers.ApplicationController.labelingGuide
 GET     /labelingGuide/curbRamps                        controllers.ApplicationController.labelingGuideCurbRamps
@@ -321,11 +321,12 @@ POST    /ai/analyzeScene                                controllers.AiController
 POST    /ai/submitLabelsOnPano                          controllers.AiController.submitAiLabel
 
 # Public API (v3) for Project Sidewalk data and metadata.
-GET     /v3/api/rawLabels                               controllers.api.LabelApiController.getRawLabelsV3(bbox: Option[String], labelType: Option[String], tags: List[String] ?= List(), severity: Option[String], minSeverity: Option[Int], maxSeverity: Option[Int], validationStatus: Option[String], highQualityUserOnly: Option[Boolean], startDate: Option[String], endDate: Option[String], regionId: Option[Int], regionName: Option[String], filetype: Option[String], inline: Option[Boolean])
+GET     /v3/api/rawLabels                               controllers.api.LabelApiController.getRawLabelsV3(bbox: Option[String], labelType: Option[String], tags: List[String] ?= List(), severity: Option[String], minSeverity: Option[Int], maxSeverity: Option[Int], validationStatus: Option[String], highQualityUserOnly: Option[Boolean], labelSource: Option[String], includeTagsConfidence: Option[Boolean], startDate: Option[String], endDate: Option[String], regionId: Option[Int], regionName: Option[String], filetype: Option[String], inline: Option[Boolean])
 GET     /v3/api/labelTypes                              controllers.api.LabelApiController.getLabelTypes
 GET     /v3/api/labelTags                               controllers.api.LabelApiController.getLabelTags
 GET     /v3/api/regionWithMostLabels                    controllers.api.RegionApiController.getRegionWithMostLabels
 GET     /v3/api/cities                                  controllers.api.CitiesApiController.getCities(filetype: String ?= "json")
+GET     /v3/api/dataset                                 controllers.api.DatasetApiController.getDataset(filetype: Option[String])
 GET     /v3/api/userStats                               controllers.api.StatsApiController.getUserApiStats(minLabels: Option[Int], minMetersExplored: Option[Double], highQualityOnly: Option[Boolean], minAccuracy: Option[Double], filetype: Option[String])
 GET     /v3/api/overallStats                            controllers.api.StatsApiController.getOverallSidewalkStats(filterLowQuality: Boolean ?= false, filetype: Option[String])
 GET     /v3/api/overallStatsByDay                       controllers.api.StatsApiController.getOverallStatsByDay(startDate: Option[String] ?= None, endDate: Option[String] ?= None, filterLowQuality: Boolean ?= false, filetype: Option[String] ?= None)
@@ -351,6 +352,7 @@ GET     /v3/api/accessScoreSpotlight                    controllers.api.AccessSc
 GET     /v3/api-docs                                    controllers.ApiDocsController.index
 GET     /v3/api-docs/labelTypes                         controllers.ApiDocsController.labelTypes
 GET     /v3/api-docs/cities                             controllers.ApiDocsController.cities
+GET     /v3/api-docs/dataset                            controllers.ApiDocsController.dataset
 GET     /v3/api-docs/labelTags                          controllers.ApiDocsController.labelTags
 GET     /v3/api-docs/rawLabels                          controllers.ApiDocsController.rawLabels
 GET     /v3/api-docs/labelClusters                      controllers.ApiDocsController.labelClusters

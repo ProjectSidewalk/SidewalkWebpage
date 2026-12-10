@@ -19,6 +19,10 @@ let markers;
 let popups;
 /** The fake map createPSMap hands back, or the error it throws. */
 let mapResult;
+/** The params of every createPSMap call. */
+let mapParams;
+/** What util.isMobile answers; a test flips it to see the phone build. */
+let mobile;
 /** Each addLabelsToMap call, as [map, geojson, options]. */
 let addLabelsCalls;
 /** The layer tracker the fake addLabelsToMap answers with. */
@@ -40,7 +44,8 @@ mockModule('frontend/js/common/pano-viewer/viewerClassFor.js', () => ({
 mockModule('frontend/js/common/pano-viewer/PanoViewer.js', () => ({ PanoViewer: class {} }));
 mockModule('frontend/js/common/utilitiesSidewalk.js', () => ({}));
 mockModule('frontend/js/ps-map/createPSMap.js', () => ({
-  createPSMap: async () => {
+  createPSMap: async (params) => {
+    mapParams.push(params);
     if (mapResult instanceof Error) throw mapResult;
     return [mapResult];
   },
@@ -135,15 +140,16 @@ const SHELL = `
   <span class="spotlight-legend__swatch" data-label-type="Mystery"></span>
   <div id="spotlight-stats" hidden>
     <span data-stat="labels">—</span><span data-stat="validations">—</span><span data-stat="miles">—</span>
+    <span id="labels-caption">labels<span data-ai-stat="labels" hidden>, +<span data-ai-count>0</span> by AI</span></span>
   </div>
   <a id="spotlight-explore-cta" role="link">Explore</a>
   <a id="spotlight-validate-cta" role="link">Validate</a>`;
 
 /** Overall stats in the /v3/api/overallStats shape, trimmed to the fields the band reads. */
 const STATS = {
-  labels: { count: 12345 },
-  validations: { combined: { total_validations: 6789 } },
-  km_explored_no_overlap: 100,
+  labels: { count: 12845, count_from_ai: 500 },
+  validations: { combined: { total_validations: 9999 }, human: { total_validations: 6789 } },
+  km_mapped: 100,
 };
 
 let logged;
@@ -169,6 +175,8 @@ beforeEach(async () => {
   goldPins = [];
   layerNames = { CurbRamp: 'labels-CurbRamp', Obstacle: 'labels-Obstacle', Signal: 'labels-Signal' };
   mapResult = fakeMap();
+  mapParams = [];
+  mobile = false;
   createDetail = async (root, options) => {
     detailCreates.push([root, options]);
     return { showLabel: async (...args) => { shownLabels.push(args); } };
@@ -182,6 +190,7 @@ beforeEach(async () => {
     '/v3/api/rawLabels': { type: 'FeatureCollection', features: [] },
   });
   useUtil({
+    isMobile: () => mobile,
     misc: {
       getLabelColors: () => ({ CurbRamp: { fillStyle: '#90C31F' }, Obstacle: { fillStyle: '#78B0EA' } }),
       getIconImagePaths: (type) => ({ iconImagePath: `/icons/${type}_small.svg` }),
@@ -288,10 +297,16 @@ describe('the city stats band', () => {
     expect(stat('miles')).toBe('62');
   });
 
+  test('shows people\'s work as the numbers, with AI\'s share added to the caption (#6092)', async () => {
+    await buildPage();
+    expect(document.querySelector('[data-ai-stat="labels"]').hidden).toBe(false);
+    expect(document.getElementById('labels-caption').textContent).toBe('labels, +500 by AI');
+  });
+
   test('a stat the server leaves out keeps its placeholder, and a stat with no slot is skipped', async () => {
     document.querySelector('[data-stat="validations"]').remove();
     routeFetch({
-      '/v3/api/overallStats': { labels: { count: 5 }, km_explored_no_overlap: null },
+      '/v3/api/overallStats': { labels: { count: 5 }, km_mapped: null },
       '/v3/api/rawLabels': {},
     });
     await buildPage();
@@ -429,6 +444,17 @@ describe('the nearby-labels map', () => {
     await buildPage();
     expect(addLabelsCalls).toEqual([]);
     expect(markers).toEqual([]);
+  });
+
+  test('pans with one finger on a desktop and two on a phone, so a phone visitor can scroll past it', async () => {
+    await buildPage();
+    expect(mapParams[0]).toMatchObject({
+      mapName: 'spotlight-map', scrollWheelZoom: false, cooperativeGestures: false,
+    });
+
+    mobile = true;
+    await buildPage();
+    expect(mapParams[1].cooperativeGestures).toBe(true);
   });
 
   test('a map that fails to build is reported and leaves the rest of the page alone', async () => {
