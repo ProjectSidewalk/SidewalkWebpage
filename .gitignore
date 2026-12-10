@@ -83,8 +83,6 @@ crashlytics-build.properties
 
 # sbt specific
 .sbt/
-# An older sbt left this in the server clones; an untracked folder there marks every build dirty on /health.
-.ivy2/
 .bsp/
 .cache
 .history
