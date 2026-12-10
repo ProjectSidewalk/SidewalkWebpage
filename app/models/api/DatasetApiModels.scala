@@ -65,10 +65,12 @@ object DatasetCitation {
  * The labels `/v3/api/rawLabels` serves, summed up.
  *
  * @param countBySource     How many were placed on each imagery provider's panoramas, by `pano_source`.
+ * @param aiLabels          How many of them AI accounts placed.
  * @param firstImageCapture The oldest panorama under a label, as `YYYY-MM`; `lastImageCapture` is the newest.
  */
 case class DatasetLabelSummary(
     countBySource: Seq[(String, Int)],
+    aiLabels: Int,
     firstLabel: Option[OffsetDateTime],
     lastLabel: Option[OffsetDateTime],
     firstImageCapture: Option[String],
@@ -79,9 +81,16 @@ case class DatasetLabelSummary(
 )
 
 /**
+ * The votes `/v3/api/validations` serves, summed up.
+ *
+ * @param aiVotes How many of them AI accounts cast.
+ */
+case class DatasetValidationSummary(votes: Int, aiVotes: Int, humanValidators: Int, aiValidators: Int)
+
+/**
  * The city's newest clustering run. A region is clustered again only when its labels change, so older runs still hold.
  *
- * @param thresholds Its cutoffs: the farthest apart two labels of a type may be and still share a cluster.
+ * @param thresholds Its cutoffs, in kilometers: the farthest apart two labels of a type may be and share a cluster.
  */
 case class DatasetClusteringSummary(latestRun: Option[OffsetDateTime], thresholds: Seq[ClusteringThreshold])
 
@@ -89,19 +98,17 @@ case class DatasetClusteringSummary(latestRun: Option[OffsetDateTime], threshold
  * Everything `/v3/api/dataset` reads from the database.
  *
  * @param bbox            Around the open regions and every labeled street, padded: labels outlive their region.
- * @param validations     How many rows `/v3/api/validations` serves; likewise for the other record counts.
+ * @param labelEdits      How many rows `/v3/api/labelEdits` serves; likewise for the three counts after it.
  * @param readAt          When the numbers were read; the endpoint serves them for a few minutes after.
  */
 case class DatasetSummary(
     bbox: Option[LatLngBBox],
     labels: DatasetLabelSummary,
-    validations: Int,
+    validations: DatasetValidationSummary,
     labelEdits: Int,
     labelClusters: Int,
     streets: Int,
     regions: Int,
-    humanValidators: Int,
-    aiValidators: Int,
     clustering: DatasetClusteringSummary,
     readAt: OffsetDateTime
 )
@@ -128,6 +135,8 @@ case class DatasetMetadataForApi(
     summary: DatasetSummary
 ) {
 
+  private val labels: Int = summary.labels.countBySource.map(_._2).sum
+
   /** @return The response body, its keys in the order the docs list them; the CSV rows follow the same order. */
   def toJson: JsObject = Json.obj(
     "city_id"      -> cityId,
@@ -146,18 +155,22 @@ case class DatasetMetadataForApi(
     "taxonomy_version"          -> DatasetVersions.taxonomy,
     "labeling_protocol_version" -> DatasetVersions.labelingProtocol,
     "clustering"                -> Json.obj(
-      "algorithm"     -> DatasetVersions.clusteringAlgorithm,
-      "code_version"  -> DatasetVersions.clustering,
-      "thresholds_km" -> JsObject(summary.clustering.thresholds.map(t => t.labelType -> JsNumber(t.threshold))),
-      "latest_run"    -> summary.clustering.latestRun
+      "algorithm"    -> DatasetVersions.clusteringAlgorithm,
+      "code_version" -> DatasetVersions.clustering,
+      "thresholds_m" -> JsObject(summary.clustering.thresholds.map(t => t.labelType -> meters(t.threshold))),
+      "latest_run"   -> summary.clustering.latestRun
     ),
     "record_counts" -> Json.obj(
-      "labels"         -> summary.labels.countBySource.map(_._2).sum,
-      "validations"    -> summary.validations,
-      "label_edits"    -> summary.labelEdits,
-      "label_clusters" -> summary.labelClusters,
-      "streets"        -> summary.streets,
-      "regions"        -> summary.regions
+      "labels"            -> labels,
+      "human_labels"      -> (labels - summary.labels.aiLabels),
+      "ai_labels"         -> summary.labels.aiLabels,
+      "validations"       -> summary.validations.votes,
+      "human_validations" -> (summary.validations.votes - summary.validations.aiVotes),
+      "ai_validations"    -> summary.validations.aiVotes,
+      "label_edits"       -> summary.labelEdits,
+      "label_clusters"    -> summary.labelClusters,
+      "streets"           -> summary.streets,
+      "regions"           -> summary.regions
     ),
     "temporal_coverage" -> Json.obj(
       "first_label"         -> summary.labels.firstLabel,
@@ -167,7 +180,10 @@ case class DatasetMetadataForApi(
     ),
     "contributors" -> Json.obj(
       "labelers"   -> Json.obj("human" -> summary.labels.humanLabelers, "ai" -> summary.labels.aiLabelers),
-      "validators" -> Json.obj("human" -> summary.humanValidators, "ai" -> summary.aiValidators)
+      "validators" -> Json.obj(
+        "human" -> summary.validations.humanValidators,
+        "ai"    -> summary.validations.aiValidators
+      )
     ),
     "data_as_of" -> summary.readAt,
     "license"    -> Json.obj("name" -> DatasetLicense.name, "url" -> DatasetLicense.url),
@@ -176,6 +192,10 @@ case class DatasetMetadataForApi(
   )
 
   def toCsvRows: Seq[String] = toCsvKeyValueRows(toJson)
+
+  /** @return Kilometers as meters, exactly: multiplying the doubles can leave stray digits (12.299999…). */
+  private def meters(km: Double): JsNumber =
+    JsNumber(BigDecimal((BigDecimal(km) * 1000).bigDecimal.stripTrailingZeros))
 }
 
 object DatasetMetadataForApi {

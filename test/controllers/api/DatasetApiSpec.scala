@@ -1,12 +1,13 @@
 package controllers.api
 
-import models.api.{DatasetCitation, DatasetLicense, DatasetVersions}
+import models.api.{DatasetCitation, DatasetLicense, DatasetVersions, ValidationFiltersForApi}
 import models.cluster.ClusterTable
 import models.label.LabelTable
 import models.region.RegionTable
 import models.street.StreetEdgeTable
 import models.utils.{ConfigTable, LatLngBBox}
 import models.utils.MyPostgresProfile.api.given
+import models.validation.LabelValidationTable
 import org.apache.pekko.stream.Materializer
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
@@ -39,11 +40,12 @@ class DatasetApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBa
     contentAsJson(resp).as[JsObject]
   }
 
-  /** How many records a record endpoint serves with no filter set. */
-  private def served(endpoint: String): Int = {
+  private def records(endpoint: String): Seq[JsValue] = {
     val json = contentAsJson(route(app, FakeRequest(GET, s"/v3/api/$endpoint")).get)
-    (json \ "features").asOpt[Seq[JsValue]].getOrElse(json.as[Seq[JsValue]]).size
+    (json \ "features").asOpt[Seq[JsValue]].getOrElse(json.as[Seq[JsValue]])
   }
+
+  private def served(endpoint: String): Int = records(endpoint).size
 
   private def envelope(box: LatLngBBox): String =
     s"ST_MakeEnvelope(${box.minLng}, ${box.minLat}, ${box.maxLng}, ${box.maxLat}, 4326)"
@@ -59,11 +61,13 @@ class DatasetApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBa
       (json \ "city_id").as[String] mustBe app.injector.instanceOf[service.ConfigService].getCityId
       (json \ "bbox").as[JsObject].keys.toSeq mustBe Seq("west", "south", "east", "north")
       (json \ "clustering").as[JsObject].keys.toSeq mustBe
-        Seq("algorithm", "code_version", "thresholds_km", "latest_run")
+        Seq("algorithm", "code_version", "thresholds_m", "latest_run")
       (json \ "languages").as[Seq[String]] must contain("en")
       (json \ "languages").as[Seq[String]] must not contain "en-US"
-      (json \ "record_counts").as[JsObject].keys.toSeq mustBe
-        Seq("labels", "validations", "label_edits", "label_clusters", "streets", "regions")
+      (json \ "record_counts").as[JsObject].keys.toSeq mustBe Seq(
+        "labels", "human_labels", "ai_labels", "validations", "human_validations", "ai_validations", "label_edits",
+        "label_clusters", "streets", "regions"
+      )
       (json \ "temporal_coverage").as[JsObject].keys.toSeq mustBe
         Seq("first_label", "last_label", "first_image_capture", "last_image_capture")
       (json \ "contributors" \ "labelers").as[JsObject].keys.toSeq mustBe Seq("human", "ai")
@@ -126,11 +130,24 @@ class DatasetApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBa
       val box   = LatLngBBox.apply.tupled(street.get).padded(50)
       val query = s"bbox=${box.minLng},${box.minLat},${box.maxLng},${box.maxLat}"
 
-      val labels = run(app.injector.instanceOf[LabelTable].getLabelSummaryForApi(box)).countBySource.map(_._2).sum
-      labels mustBe served(s"rawLabels?$query")
+      val labels = run(app.injector.instanceOf[LabelTable].getLabelSummaryForApi(box))
+      labels.countBySource.map(_._2).sum mustBe served(s"rawLabels?$query")
+      labels.aiLabels mustBe served(s"rawLabels?$query&labelSource=ai")
       run(app.injector.instanceOf[ClusterTable].countClustersForApi(box)) mustBe served(s"labelClusters?$query")
       run(app.injector.instanceOf[StreetEdgeTable].countStreetsForApi(box)) mustBe served(s"streets?$query")
       run(app.injector.instanceOf[RegionTable].countRegionsForApi(box)) mustBe served(s"regions?$query")
+    }
+
+    "count as AI's the votes the Validations API serves for each AI account" in {
+      val votes      = app.injector.instanceOf[LabelValidationTable]
+      val aiAccounts = run(sql"SELECT user_id FROM sidewalk_login.user_role WHERE role = 'AI'".as[String])
+      val theirVotes = aiAccounts.map { account =>
+        run(votes.getValidationsForApi(ValidationFiltersForApi(userId = Some(account))).length.result)
+      }
+      val summary = run(votes.getValidationSummaryForApi)
+      summary.aiVotes mustBe theirVotes.sum
+      summary.aiValidators mustBe theirVotes.count(_ > 0)
+      summary.aiVotes must be <= summary.votes
     }
 
     "report the versions, license and citation the code declares" in {
@@ -149,22 +166,29 @@ class DatasetApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBa
       (json \ "imagery_sources").as[Map[String, Int]].values.sum mustBe (json \ "record_counts" \ "labels").as[Int]
     }
 
+    "split the labels and the validations into people's and AI's, adding up to each total" in {
+      val counts = (dataset \ "record_counts").as[Map[String, Int]]
+      counts("human_labels") + counts("ai_labels") mustBe counts("labels")
+      counts("human_validations") + counts("ai_validations") mustBe counts("validations")
+      Seq("human_labels", "ai_labels", "human_validations", "ai_validations").foreach(counts(_) must be >= 0)
+    }
+
     "publish the docs address only for a public city" in {
       val json = dataset
       if ((json \ "visibility").as[String] == "public") (json \ "docs_url").as[String] must endWith("/api")
       else (json \ "docs_url").get mustBe play.api.libs.json.JsNull
     }
 
-    "show the thresholds of the newest clustering run" in {
+    "show the thresholds of the newest clustering run, in meters" in {
       val regionId  = run(sql"SELECT region_id FROM region WHERE NOT deleted ORDER BY region_id LIMIT 1".as[Int].head)
       val sessionId = run(sql"""
         INSERT INTO clustering_session (region_id, thresholds, timestamp)
         VALUES ($regionId, '[{"label_type": "CurbRamp", "threshold": 0.0123},
-                             {"label_type": "Obstacle", "threshold": 0.0456}]'::jsonb, now() + interval '1 hour')
+                             {"label_type": "Obstacle", "threshold": 0.01}]'::jsonb, now() + interval '1 hour')
         RETURNING clustering_session_id""".as[Int].head)
       try {
         val clustering = (dataset \ "clustering").as[JsObject]
-        (clustering \ "thresholds_km").as[JsObject] mustBe Json.obj("CurbRamp" -> 0.0123, "Obstacle" -> 0.0456)
+        (clustering \ "thresholds_m").as[JsObject] mustBe Json.obj("CurbRamp" -> 12.3, "Obstacle" -> 10)
         (clustering \ "latest_run").as[OffsetDateTime].isAfter(OffsetDateTime.now) mustBe true
       } finally {
         val _ = run(sqlu"DELETE FROM clustering_session WHERE clustering_session_id = $sessionId")
@@ -185,7 +209,11 @@ class DatasetApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBa
         "city too big to read whole"
       )
       (counts \ "labels").as[Int] mustBe served("rawLabels")
-      (counts \ "validations").as[Int] mustBe served("validations")
+      (counts \ "ai_labels").as[Int] mustBe served("rawLabels?labelSource=ai")
+      (counts \ "human_labels").as[Int] mustBe served("rawLabels?labelSource=human")
+      val validations = records("validations")
+      (counts \ "validations").as[Int] mustBe validations.size
+      (counts \ "ai_validations").as[Int] mustBe validations.count(vote => (vote \ "validator_type").as[String] == "AI")
       (counts \ "label_clusters").as[Int] mustBe served("labelClusters")
       (counts \ "streets").as[Int] mustBe served("streets")
     }
@@ -199,8 +227,8 @@ class DatasetApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBa
       body.linesIterator.next() mustBe "metric,value"
       Seq(
         "city_id,", "bbox.north,", "taxonomy_version,", "clustering.code_version,", "record_counts.labels,",
-        "temporal_coverage.first_label,", "contributors.labelers.human,", "contributors.validators.ai,",
-        "license.name,CC0 1.0", "citation.bibtex,", "docs_url,"
+        "record_counts.ai_validations,", "temporal_coverage.first_label,", "contributors.labelers.human,",
+        "contributors.validators.ai,", "license.name,CC0 1.0", "citation.bibtex,", "docs_url,"
       ).foreach(row => withClue(s"$row: ")(body must include(s"\n$row")))
     }
   }

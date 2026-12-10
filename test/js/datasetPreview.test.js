@@ -14,13 +14,26 @@ const DATASET = {
   taxonomy_version: '3',
   labeling_protocol_version: '2',
   clustering: { code_version: '4' },
-  record_counts: { labels: 261857, validations: 439478, label_edits: 3082, label_clusters: 127902, streets: 16329,
+  record_counts: { labels: 261857, human_labels: 261857, ai_labels: 0, validations: 439478,
+    human_validations: 252275, ai_validations: 187203, label_edits: 3082, label_clusters: 127902, streets: 16329,
     regions: 91 },
-  temporal_coverage: { first_label: '2019-03-04T20:03:30.272Z', last_label: '2026-11-20T21:05:26.247Z',
+  // The first label's time is still the evening of March 4 in the tests' own time zone.
+  temporal_coverage: { first_label: '2019-03-05T02:03:30.272Z', last_label: '2026-11-20T21:05:26.247Z',
     first_image_capture: '2007-08', last_image_capture: '2025-10' },
   contributors: { labelers: { human: 2811, ai: 0 }, validators: { human: 1930, ai: 1 } },
   license: { name: 'CC0 1.0' },
 };
+
+/**
+ * @param {number} year
+ * @param {number} month - 1 to 12.
+ * @param {number} [day] - Left out for a date known only to the month.
+ * @returns {string} "Mar 5, 2019", or "Aug 2007" without a day, in this machine's language.
+ */
+function written(year, month, day) {
+  return new Date(Date.UTC(year, month - 1, day ?? 1)).toLocaleDateString(undefined,
+    { ...(day ? { day: 'numeric' } : {}), month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
 
 /**
  * Renders the preview from a stubbed API answer.
@@ -46,9 +59,8 @@ describe('DatasetPreview', () => {
     const rows = await renderPreview();
     expect(rows).toMatchObject({
       City: 'Seattle, WA, USA',
-      Launched: '2019-03-12',
+      Launched: written(2019, 3, 12),
       Labels: (261857).toLocaleString(),
-      Validations: (439478).toLocaleString(),
       'Label edits': (3082).toLocaleString(),
       'Label clusters': (127902).toLocaleString(),
       Streets: (16329).toLocaleString(),
@@ -60,10 +72,16 @@ describe('DatasetPreview', () => {
     });
   });
 
-  test('writes each span of dates by day or month', async () => {
+  test('writes each span of dates by day or month, as the API gives them', async () => {
     const rows = await renderPreview();
-    expect(rows['Labels placed']).toBe('2019-03-04 to 2026-11-20');
-    expect(rows['Imagery captured']).toBe('2007-08 to 2025-10');
+    expect(rows['Labels placed']).toBe(`${written(2019, 3, 5)} – ${written(2026, 11, 20)}`);
+    expect(rows['Imagery captured']).toBe(`${written(2007, 8)} – ${written(2025, 10)}`);
+  });
+
+  test("names AI's part of a count only where there is some", async () => {
+    const rows = await renderPreview();
+    expect(rows.Labels).toBe((261857).toLocaleString());
+    expect(rows.Validations).toBe(`${(439478).toLocaleString()} (${(187203).toLocaleString()} by AI)`);
   });
 
   test('names the AI accounts only where there are some', async () => {

@@ -458,27 +458,25 @@ class ApiServiceImpl @Inject() (
       db.run(
         planEachRun(
           for {
-            served                                 <- configTable.getCityMapParams.map(_.bounds)
-            openRegions                            <- regionTable.regionsExtent
-            labels                                 <- labelTable.getLabelSummaryForApi(served)
-            (votes, humanValidators, aiValidators) <- labelValidationTable.getValidationSummaryForApi
-            labelEdits                             <- labelEditTable.countLabelEditsForApi
-            clusters                               <- clusterTable.countClustersForApi(served)
-            streets                                <- streetEdgeTable.countStreetsForApi(served)
-            regions                                <- regionTable.countRegionsForApi(served)
-            clustering                             <- clusteringSessionTable.getClusteringSummary
+            served      <- configTable.getCityMapParams.map(_.bounds)
+            openRegions <- regionTable.regionsExtent
+            labels      <- labelTable.getLabelSummaryForApi(served)
+            validations <- labelValidationTable.getValidationSummaryForApi
+            labelEdits  <- labelEditTable.countLabelEditsForApi
+            clusters    <- clusterTable.countClustersForApi(served)
+            streets     <- streetEdgeTable.countStreetsForApi(served)
+            regions     <- regionTable.countRegionsForApi(served)
+            clustering  <- clusteringSessionTable.getClusteringSummary
           } yield DatasetSummary(
             (openRegions ++ labels.labeledStreets)
               .reduceOption(_.union(_))
               .map(_.padded(ApiService.DatasetBBoxPaddingMeters)),
             labels,
-            votes,
+            validations,
             labelEdits,
             clusters,
             streets,
             regions,
-            humanValidators,
-            aiValidators,
             clustering,
             OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS)
           )

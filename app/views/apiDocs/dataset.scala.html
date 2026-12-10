@@ -90,12 +90,16 @@
   "clustering": {
     "algorithm": "@DatasetVersions.clusteringAlgorithm",
     "code_version": "@DatasetVersions.clustering",
-    "thresholds_km": { "CurbRamp": 0.0075, "NoCurbRamp": 0.0075, "Obstacle": 0.01 },
+    "thresholds_m": { "CurbRamp": 7.5, "NoCurbRamp": 7.5, "Obstacle": 10 },
     "latest_run": "2026-12-04T21:22:28.17171Z"
   },
   "record_counts": {
     "labels": 261845,
+    "human_labels": 261845,
+    "ai_labels": 0,
     "validations": 439478,
+    "human_validations": 252275,
+    "ai_validations": 187203,
     "label_edits": 3082,
     "label_clusters": 127898,
     "streets": 21693,
@@ -184,9 +188,9 @@
             <td>The version of the clustering code. It changes when the grouping rule does.</td>
           </tr>
           <tr>
-            <td><code>clustering.thresholds_km</code></td>
+            <td><code>clustering.thresholds_m</code></td>
             <td><code>object</code></td>
-            <td>For each label type, the farthest apart two labels may be and still share a cluster, in kilometers. From the most recent run.</td>
+            <td>For each label type, the farthest apart two labels may be and still share a cluster, in meters. From the most recent run.</td>
           </tr>
           <tr>
             <td><code>clustering.latest_run</code></td>
@@ -196,7 +200,7 @@
           <tr>
             <td><code>record_counts</code></td>
             <td><code>object</code></td>
-            <td>The number of records each API returns with no filters: <code>labels</code> (<a href="@routes.ApiDocsController.rawLabels">Raw Labels</a>), <code>validations</code>, <code>label_edits</code>, <code>label_clusters</code>, <code>streets</code>, and <code>regions</code>.</td>
+            <td>The number of records each API returns with no filters: <code>labels</code> (<a href="@routes.ApiDocsController.rawLabels">Raw Labels</a>), <code>validations</code>, <code>label_edits</code>, <code>label_clusters</code>, <code>streets</code>, and <code>regions</code>. <code>labels</code> and <code>validations</code> are each also split by who made them: <code>human_labels</code> and <code>ai_labels</code>, <code>human_validations</code> and <code>ai_validations</code>.</td>
           </tr>
           <tr>
             <td><code>temporal_coverage.first_label</code>, <code>temporal_coverage.last_label</code></td>
@@ -243,7 +247,7 @@
 city_id,seattle-wa
 bbox.north,47.735
 imagery_sources.gsv,261845
-clustering.thresholds_km.CurbRamp,0.0075
+clustering.thresholds_m.CurbRamp,7.5
 record_counts.labels,261845
 contributors.labelers.human,2926</code></pre>
 

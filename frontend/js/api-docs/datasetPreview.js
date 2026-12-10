@@ -10,14 +10,28 @@ export let config = {
   endpoint: '/dataset',
 };
 
+// Read in UTC, so each date is the one the API's answer gives.
+const DAY = { ...util.SHORT_DATE, timeZone: 'UTC' };
+/** @type {Intl.DateTimeFormatOptions} */
+const MONTH = { month: 'short', year: 'numeric', timeZone: 'UTC' };
+
 /**
- * Writes a first-to-last pair of dates as a range, keeping only the day of a timestamp.
+ * @param {string} iso - A month, day or timestamp, ISO 8601.
+ * @param {Intl.DateTimeFormatOptions} precision - `DAY` or `MONTH`.
+ * @returns {string} For example "Mar 4, 2019" or "Aug 2007".
+ */
+function written(iso, precision) {
+  return new Date(iso).toLocaleDateString(undefined, precision);
+}
+
+/**
  * @param {?string} first - The earlier date, ISO 8601.
  * @param {?string} last - The later date, ISO 8601.
- * @returns {string} "first to last", or a dash when there is no data yet.
+ * @param {Intl.DateTimeFormatOptions} precision - `DAY` or `MONTH`.
+ * @returns {string} "first – last", or a dash when there is no data yet.
  */
-function dateRange(first, last) {
-  return first && last ? `${first.slice(0, 10)} to ${last.slice(0, 10)}` : '—';
+function dateRange(first, last, precision) {
+  return first && last ? `${written(first, precision)} – ${written(last, precision)}` : '—';
 }
 
 /**
@@ -28,6 +42,16 @@ function dateRange(first, last) {
  */
 function counted(n, one, many) {
   return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+}
+
+/**
+ * Writes a total, naming AI's part of it only when there is some.
+ * @param {number} total - Everyone's records.
+ * @param {number} ai - How many of them AI accounts made.
+ * @returns {string} For example "261,845" or "439,478 (187,203 by AI)".
+ */
+function withAiPart(total, ai) {
+  return ai > 0 ? `${total.toLocaleString()} (${ai.toLocaleString()} by AI)` : total.toLocaleString();
 }
 
 /**
@@ -50,16 +74,16 @@ function previewRows(data) {
     .map(([source, labels]) => `${source} (${counted(labels, 'label', 'labels')})`);
   return [
     ['City', [data.city_name, data.state_name, data.country_name].filter(Boolean).join(', ')],
-    ['Launched', data.launch_date],
-    ['Labels', counts.labels.toLocaleString()],
-    ['Validations', counts.validations.toLocaleString()],
+    ['Launched', written(data.launch_date, DAY)],
+    ['Labels', withAiPart(counts.labels, counts.ai_labels)],
+    ['Validations', withAiPart(counts.validations, counts.ai_validations)],
     ['Label edits', counts.label_edits.toLocaleString()],
     ['Label clusters', counts.label_clusters.toLocaleString()],
     ['Streets', counts.streets.toLocaleString()],
     ['Regions', counts.regions.toLocaleString()],
-    ['Labels placed', dateRange(data.temporal_coverage.first_label, data.temporal_coverage.last_label)],
+    ['Labels placed', dateRange(data.temporal_coverage.first_label, data.temporal_coverage.last_label, DAY)],
     ['Imagery captured',
-      dateRange(data.temporal_coverage.first_image_capture, data.temporal_coverage.last_image_capture)],
+      dateRange(data.temporal_coverage.first_image_capture, data.temporal_coverage.last_image_capture, MONTH)],
     ['Imagery sources', sources.join(', ') || '—'],
     ['Labelers', contributors(data.contributors.labelers)],
     ['Validators', contributors(data.contributors.validators)],

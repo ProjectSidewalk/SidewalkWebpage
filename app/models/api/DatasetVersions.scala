@@ -13,5 +13,7 @@ object DatasetVersions {
   val clustering: String = "1"
 
   /** The grouping rule [[clustering]] numbers, in words. */
-  val clusteringAlgorithm: String = "complete-linkage hierarchical clustering on haversine distance, per label type"
+  val clusteringAlgorithm: String =
+    "complete-linkage hierarchical clustering on haversine distance, per region and label type; " +
+      "labels one user placed on one panorama never share a cluster"
 }

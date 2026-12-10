@@ -3,6 +3,7 @@ package models.validation
 import com.google.inject.ImplementedBy
 import models.api.{
   DailyValidationStat,
+  DatasetValidationSummary,
   ValidationDataForApi,
   ValidationFiltersForApi,
   ValidationResultTypeForApi,
@@ -476,22 +477,21 @@ class LabelValidationTable @Inject() (
         filters.source.map(validation.source === _).getOrElse(true: Rep[Boolean])
     } yield (validation, label, userRole.role)
 
-  /** @return How many votes `/v3/api/validations` serves unfiltered, then how many people and AI accounts cast them. */
-  def getValidationSummaryForApi: DBIO[(Int, Int, Int)] = {
-    val noFilter       = ValidationFiltersForApi()
-    val validatorsByAi = votesForApi(noFilter)
+  /** @return The votes `/v3/api/validations` serves unfiltered, summed up. */
+  def getValidationSummaryForApi: DBIO[DatasetValidationSummary] = {
+    val noFilter = ValidationFiltersForApi()
+    // One row per validator: whether it is an AI account, and how many votes it cast.
+    val votesByValidator = votesForApi(noFilter)
       .map { case (validation, _, role) => (validation.userId, role === Role.Ai) }
-      .distinct
-      .groupBy { case (_, isAi) => isAi }
-      .map { case (isAi, validators) => (isAi, validators.length) }
+      .groupBy(identity)
+      .map { case ((_, isAi), votes) => (isAi, votes.length) }
     for {
       votes      <- getValidationsForApi(noFilter).length.result
-      validators <- validatorsByAi.result
-    } yield (
-      votes,
-      validators.collectFirst { case (false, n) => n }.getOrElse(0),
-      validators.collectFirst { case (true, n) => n }.getOrElse(0)
-    )
+      validators <- votesByValidator.result
+    } yield {
+      val (ai, human) = validators.partition { case (isAi, _) => isAi }
+      DatasetValidationSummary(votes, ai.map(_._2).sum, human.size, ai.size)
+    }
   }
 
   /**

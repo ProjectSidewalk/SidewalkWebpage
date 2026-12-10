@@ -3029,6 +3029,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     case class SourceRow(
         source: String,
         labels: Int,
+        aiLabels: Int,
         firstLabel: Option[OffsetDateTime],
         lastLabel: Option[OffsetDateTime],
         firstCapture: Option[String],
@@ -3040,6 +3041,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     given GetResult[SourceRow] = r =>
       SourceRow(
         r.nextString(),
+        r.nextInt(),
         r.nextInt(),
         nextUtcTimeOption(r),
         nextUtcTimeOption(r),
@@ -3075,6 +3077,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       )
       SELECT per_labeler.source,
              SUM(per_labeler.labels),
+             COALESCE(SUM(per_labeler.labels) FILTER (WHERE #${FilteredTables.isAiUser("per_labeler.user_id")}), 0),
              MIN(per_labeler.first_label),
              MAX(per_labeler.last_label),
              to_char(MIN(per_labeler.first_capture), 'YYYY-MM'),
@@ -3093,6 +3096,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       .map { bySource =>
         DatasetLabelSummary(
           countBySource = bySource.map(row => row.source -> row.labels),
+          aiLabels = bySource.map(_.aiLabels).sum,
           firstLabel = bySource.flatMap(_.firstLabel).minOption,
           lastLabel = bySource.flatMap(_.lastLabel).maxOption,
           firstImageCapture = bySource.flatMap(_.firstCapture).minOption,
