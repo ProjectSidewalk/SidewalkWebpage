@@ -1108,6 +1108,8 @@ Supported languages: en, es, de, nl, zh-TW, pt-BR, fr, plus regional English var
 - Per-city settings live in `conf/cityparams.conf`, selected via the `SIDEWALK_CITY_ID` env var.
 - Every city's app shares one Postgres connection limit, so cities set to `true` under `city-params.low-traffic`
   start with the smaller pool in `db-pool.low-traffic` (`modules.CityDbPool`).
+- At most 200 queries wait for a connection (`queueSize`); one more fails at once with a `RejectedExecutionException`,
+  so an overloaded city sheds requests rather than queueing work whose visitor has already been timed out.
 - Secrets/keys (Mapbox, Google Maps, Gemini, Mapillary, Infra3d, Silhouette signer/crypter, DB credentials) come
   from environment variables; local values live in a `docker-compose.override.yml`.
 
