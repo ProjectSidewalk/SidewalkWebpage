@@ -3023,7 +3023,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
   private def apiLabelsInBBox(bbox: LatLngBBox): SQLActionBuilder =
     SqlFragments.overlapsBBox("label_point.geom", bbox)
 
-  /** @return The labels `/v3/api/rawLabels` serves in the box, summed up; `/v3/api/dataset` passes the map bounds. */
+  /** @return The labels `/v3/api/rawLabels` serves in the box, summed up. */
   def getLabelSummaryForApi(bbox: LatLngBBox): DBIO[DatasetLabelSummary] = {
     val captureDate: String = PanoDataTable.captureDateSql("pano_data.capture_date")
     case class SourceRow(

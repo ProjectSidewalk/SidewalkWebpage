@@ -65,7 +65,6 @@ object DatasetCitation {
  * The labels `/v3/api/rawLabels` serves, summed up.
  *
  * @param countBySource     How many were placed on each imagery provider's panoramas, by `pano_source`.
- * @param aiLabels          How many of them AI accounts placed.
  * @param firstImageCapture The oldest panorama under a label, as `YYYY-MM`; `lastImageCapture` is the newest.
  */
 case class DatasetLabelSummary(
@@ -80,11 +79,7 @@ case class DatasetLabelSummary(
     labeledStreets: Option[LatLngBBox]
 )
 
-/**
- * The votes `/v3/api/validations` serves, summed up.
- *
- * @param aiVotes How many of them AI accounts cast.
- */
+/** The votes `/v3/api/validations` serves, summed up. */
 case class DatasetValidationSummary(votes: Int, aiVotes: Int, humanValidators: Int, aiValidators: Int)
 
 /**

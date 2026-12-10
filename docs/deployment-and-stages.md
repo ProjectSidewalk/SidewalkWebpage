@@ -156,8 +156,8 @@ the merge commits GitHub writes when closing a release PR, otherwise show up as 
 
 Edit `version := "X.Y.Z"` in [`build.sbt`](../build.sbt).
 
-Then check the two data versions that nothing bumps for you (`app/models/api/DatasetVersions.scala`, reported by
-`/v3/api/dataset`). See what changed in the clustering code, the tutorial and the labeling guide since the last release:
+Then check the two data versions nothing bumps for you (`app/models/api/DatasetVersions.scala`). See what changed in
+the clustering code, the tutorial and the labeling guide since the last release:
 
 ```bash
 git diff --stat v<last X.Y.Z>..HEAD -- scripts/label_clustering.py app/views/labelingGuide \
@@ -165,8 +165,8 @@ git diff --stat v<last X.Y.Z>..HEAD -- scripts/label_clustering.py app/views/lab
 git diff v<last X.Y.Z>..HEAD -- conf/messages/messages.en | grep '^[+-]labeling\.guide'
 ```
 
-- Labels are grouped into clusters differently: bump `clustering`. Once the release is on prod, re-cluster every
-  region in every city (`POST /runClustering?allRegions=true`): a region with unchanged labels keeps its old clusters.
+- Labels are grouped into clusters differently: bump `clustering`, and once the release is on prod re-cluster every city
+  (`POST /runClustering?allRegions=true`), since a region with unchanged labels keeps its old clusters.
 - The tutorial or guide asks people to label differently, beyond a rewording: bump `labelingProtocol`.
 
 `taxonomy` needs no check: a spec fails when a label type or tag changes without a bump.

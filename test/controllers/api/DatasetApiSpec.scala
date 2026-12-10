@@ -110,7 +110,7 @@ class DatasetApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBa
       // A meter short of the padding, so rounding can't fail the street that sets the box's edge.
       val inner = LatLngBBox(minLat = box("south"), minLng = box("west"), maxLat = box("north"), maxLng = box("east"))
         .padded(1 - ApiService.DatasetBBoxPaddingMeters)
-      // A label outside the city's map bounds is one no request without a filter gets, so its street doesn't count.
+      // No unfiltered request gets a label outside the map bounds, so its street doesn't count.
       val mapBounds = run(app.injector.instanceOf[ConfigTable].getCityMapParams).bounds
       val leftOut   = run(sql"""
         SELECT (SELECT COUNT(*)

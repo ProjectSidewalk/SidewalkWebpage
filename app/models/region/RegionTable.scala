@@ -149,7 +149,7 @@ class RegionTable @Inject() (
   /** How `/v3/api/regions` limits regions to a box, shared with their count. */
   private def apiRegionsInBBox(bbox: LatLngBBox): SQLActionBuilder = SqlFragments.intersectsBBox("region.geom", bbox)
 
-  /** @return How many regions `/v3/api/regions` serves in the box; the dataset summary passes the map bounds. */
+  /** @return How many regions `/v3/api/regions` serves in the box. */
   def countRegionsForApi(bbox: LatLngBBox): DBIO[Int] =
     sql"SELECT COUNT(*) FROM #$apiRegionRows AND ".concat(apiRegionsInBBox(bbox)).as[Int].head
 

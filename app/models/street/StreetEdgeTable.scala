@@ -386,7 +386,7 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
   private def apiStreetsInBBox(bbox: LatLngBBox): SQLActionBuilder =
     SqlFragments.intersectsBBox("street_edge.geom", bbox)
 
-  /** @return How many streets `/v3/api/streets` serves in the box; the dataset summary passes the map bounds. */
+  /** @return How many streets `/v3/api/streets` serves in the box. */
   def countStreetsForApi(bbox: LatLngBBox): DBIO[Int] =
     sql"SELECT COUNT(*) FROM #$apiStreetRows AND ".concat(apiStreetsInBBox(bbox)).as[Int].head
 

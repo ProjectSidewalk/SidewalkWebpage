@@ -465,7 +465,7 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
   /** How `/v3/api/labelClusters` limits clusters to a box, shared with their count. */
   private def apiClustersInBBox(bbox: LatLngBBox): SQLActionBuilder = SqlFragments.overlapsBBox("cluster.geom", bbox)
 
-  /** @return How many clusters `/v3/api/labelClusters` serves in the box; the dataset summary passes the map bounds. */
+  /** @return How many clusters `/v3/api/labelClusters` serves in the box. */
   def countClustersForApi(bbox: LatLngBBox): DBIO[Int] =
     sql"SELECT COUNT(*) FROM #$apiClusterRows WHERE #$apiClusterIsServed AND "
       .concat(apiClustersInBBox(bbox))

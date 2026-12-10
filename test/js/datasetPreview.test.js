@@ -1,6 +1,6 @@
 /**
- * The /v3/api-docs/dataset preview (#5055): the highlights of /v3/api/dataset as a two-column table. Pins the field
- * names the renderer reads, so a rename in the API fails here and not silently in the browser.
+ * The /v3/api-docs/dataset preview (#5055). Pins the field names the renderer reads, so a rename in the API fails
+ * here and not silently in the browser.
  */
 
 import { loadModules } from './loader.js';

@@ -56,7 +56,7 @@ function withAiPart(total, ai) {
 
 /**
  * Writes a count of contributors, naming the AI accounts only when there are some.
- * @param {{human: number, ai: number}} counts - How many people and how many AI accounts.
+ * @param {{human: number, ai: number}} counts - People and AI accounts.
  * @returns {string} For example "2,811 people" or "1,930 people and 1 AI".
  */
 function contributors(counts) {
@@ -131,8 +131,7 @@ export const DatasetPreview = {
       .catch((error) => {
         const message = `Failed to load the dataset description: ${util.escapeHTML(error.message)}`;
         container.innerHTML = `<div class="message message-error" role="alert">${message}</div>`;
-        // The failure is already surfaced in the container above, and init() is fire-and-forget at its call site, so
-        // re-rejecting here can only ever become an unhandled rejection.
+        // Shown above already; init() is fire-and-forget, so re-rejecting would only be an unhandled rejection.
       });
   },
 
