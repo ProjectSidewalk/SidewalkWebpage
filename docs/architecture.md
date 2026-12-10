@@ -100,7 +100,8 @@ The backend follows a consistent layering: **routes → Controller → Service �
   has a size cap and a timeout and is cached ten minutes.
 - **Which rows count** — never re-type the "deleted / tutorial / excluded user / tutorial street" filters. Slick queries
   start from the named sets (`LabelTable.labels` and its variants, `StreetEdgeTable.streets`, `countedAuditTasks`,
-  `completedAuditTasks`, `goodAuditTasks`, `StreetEdgePriorityTable.mappedStreets` and `currentStreets`); raw SQL
+  `completedAuditTasks`, `goodAuditTasks`, `StreetEdgePriorityTable.mappedStreets` and `currentStreets`,
+  `LabelValidationTable.votesCast`, which is what `/v3/api/validations` serves); raw SQL
   starts from the matching fragments in `app/models/utils/FilteredTables.scala` (#5287), e.g.
   `FilteredTables.streets()`, or `notTutorialStreet` for a query that keeps streets of every status.
 - **Headline totals (#6092)** — every page reports the same distance, labels and validations, built from the sets

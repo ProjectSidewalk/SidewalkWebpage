@@ -267,7 +267,8 @@ object FilteredTables {
        ) AS label_validation"""
 
   /**
-   * Every vote by a user who counts, on any label. For "how many validations happened" totals.
+   * Every vote by a user who counts, on any label. For "how many validations happened" totals. Twin of
+   * `LabelValidationTable.votesCast`.
    *
    * @param schema A city schema to read instead of the current one.
    * @return       A subquery for a FROM or JOIN clause.

@@ -136,7 +136,12 @@ class LabelValidationTable @Inject() (
   val userRoles                  = TableQuery[UserRoleTableDef]
   val labelsUnfiltered           = TableQuery[LabelTableDef]
   private val labelAiAssessments = TableQuery[LabelAiAssessmentTableDef]
-  val humanValidations           =
+  private val userStats          = TableQuery[UserStatTableDef]
+
+  /** Every vote by a user who counts, on any label. Twin of `FilteredTables.votesCast`. */
+  private val votesCast =
+    validations.filterNot(vote => userStats.filter(stat => stat.userId === vote.userId && stat.excluded).exists)
+  val humanValidations =
     validations.join(sidewalkUserTable.humanUsers).on(_.userId === _.userId).map { case (validation, _) => validation }
 
   /**
@@ -458,7 +463,7 @@ class LabelValidationTable @Inject() (
       filters: ValidationFiltersForApi
   ): Query[(LabelValidationTableDef, LabelTableDef, Rep[Role]), (LabelValidation, Label, Role), Seq] =
     for {
-      validation       <- validations
+      validation       <- votesCast
       label            <- labelsUnfiltered if validation.labelId === label.labelId
       (user, userRole) <- sidewalkUserTable.sidewalkUserToRoleJoin if validation.userId === user.userId
 
