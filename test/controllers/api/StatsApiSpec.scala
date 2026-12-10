@@ -34,8 +34,11 @@ class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBack
       val json = contentAsJson(resp)
       (json \ "status").toOption mustBe None
       (json \ "km_explored").asOpt[Double] mustBe defined
+      (json \ "km_mapped").asOpt[Double] mustBe defined
       (json \ "total_labels").asOpt[Long] mustBe defined
+      (json \ "ai_labels").asOpt[Long] mustBe defined
       (json \ "tutorial_labels").asOpt[Long] mustBe defined
+      (json \ "ai_validations").asOpt[Long] mustBe defined
       (json \ "total_users").asOpt[Long] mustBe defined
       (json \ "num_cities").asOpt[Int] mustBe defined
       (json \ "by_label_type").asOpt[JsObject] mustBe defined
@@ -101,12 +104,15 @@ class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBack
       // single + multiple == no_overlap (single is derived as no_overlap − multiple), and multiple ≤ no_overlap.
       (single + multiple) mustBe (noOverlap +- 0.001)
       multiple must be <= (noOverlap + 0.001)
-      // Streets needing re-audit (#4384) are a subset of the ever-audited no-overlap set.
+      // Streets needing re-audit (#4384) are a subset of the mapped ones, which are a subset of the open ones.
+      val mapped       = (json \ "km_mapped").as[Double]
       val needsReaudit = (json \ "km_needs_reaudit").as[Double]
       needsReaudit must be >= 0.0
-      needsReaudit must be <= (noOverlap + 0.001)
-      // km_explorable is an alias of the open bucket. NOTE: we deliberately do NOT assert noOverlap ≤ explorable —
-      // a street can be audited and later become closed/no_imagery, so explored can exceed the auditable-now network.
+      needsReaudit must be <= (mapped + 0.001)
+      mapped must be <= (explorable + 0.001)
+      // Only open streets count as explored (#6092), so the auditable-now network bounds that too.
+      noOverlap must be <= (explorable + 0.001)
+      // km_explorable is an alias of the open bucket.
       explorable mustBe (open +- 0.001)
     }
 
@@ -129,7 +135,7 @@ class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBack
       val body = contentAsString(resp)
       // km_explorable is an alias of km_by_status.open, not a second flat km_open row.
       Seq(
-        "km_explored_multiple_users", "km_explored_single_user", "km_needs_reaudit", "km_explorable",
+        "km_explored_multiple_users", "km_explored_single_user", "km_mapped", "km_needs_reaudit", "km_explorable",
         "km_by_status.open", "km_by_status.no_imagery", "km_by_status.closed", "km_by_status.disabled"
       ).foreach(key => body must include(key))
     }

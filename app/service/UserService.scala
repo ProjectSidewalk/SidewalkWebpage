@@ -573,6 +573,9 @@ trait UserService {
   def getLeaderboardStats(n: Int, timePeriod: String = "overall", byTeam: Boolean = false): Future[Seq[LeaderboardStat]]
   def getUserStanding(userId: String): Future[Option[UserStanding]]
 
+  /** @return How many people have a counted label or vote in this city, up to 30 minutes old. */
+  def countContributors: Future[Int]
+
   /** @return The viewer's team table, or None when they aren't on a team. */
   def getTeamBoard(userId: String): Future[Option[TeamBoard]]
 
@@ -1092,6 +1095,11 @@ class UserServiceImpl @Inject() (
         } yield Some(TeamBoard(team, members, viewerOptedOut = privacy.exists(!_._1)))
     })
   }
+
+  def countContributors: Future[Int] =
+    cacheApi.getOrElseUpdate[Int]("countContributors", ConfigService.CityHeadlineStatsFreshFor) {
+      db.run(userStatTable.countAllUsersContributed())
+    }
 
   def getUserStanding(userId: String): Future[Option[UserStanding]] = {
     db.run(for {

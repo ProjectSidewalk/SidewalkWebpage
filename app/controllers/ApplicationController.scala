@@ -27,7 +27,6 @@ class ApplicationController @Inject() (
     userService: UserService,
     streetService: StreetService,
     labelService: LabelService,
-    validationService: ValidationService,
     partnerService: PartnerService
 )(using ec: ExecutionContext, assets: AssetsFinder)
     extends CustomBaseController(cc) {
@@ -84,10 +83,8 @@ class ApplicationController @Inject() (
             commonData                   <- configService.getCommonPageData(request2Messages.lang)
             openStatus: String           <- configService.getOpenStatus
             mapathonLink: Option[String] <- configService.getMapathonEventLink
-            auditedDist: Double          <- streetService.getAuditedStreetDistance(metric)
+            cityStats                    <- configService.getCityHeadlineStats
             streetDist: Double           <- streetService.getTotalStreetDistance(metric)
-            labelCount: Int              <- labelService.countLabels
-            valCount: Int                <- validationService.countHumanValidations
             partners                     <- partnersFuture
             officialContact              <- officialContactFuture
           } yield {
@@ -99,9 +96,8 @@ class ApplicationController @Inject() (
                 openStatus,
                 mapathonLink,
                 streetDist,
-                auditedDist,
-                labelCount,
-                valCount,
+                cityStats.mappedDistance(metric),
+                cityStats,
                 partners,
                 officialContact
               )
@@ -119,8 +115,7 @@ class ApplicationController @Inject() (
     val officialContactFuture = configService.getOfficialContact
     for {
       commonData      <- configService.getCommonPageData(request2Messages.lang)
-      labelCount: Int <- labelService.countLabels
-      valCount: Int   <- validationService.countHumanValidations
+      cityStats       <- configService.getCityHeadlineStats
       partners        <- partnersFuture
       officialContact <- officialContactFuture
     } yield {
@@ -129,8 +124,7 @@ class ApplicationController @Inject() (
           Messages("seo.title.landing", commonData.currentCity.cityNameShort),
           commonData,
           user,
-          labelCount,
-          valCount,
+          cityStats,
           partners,
           officialContact
         )

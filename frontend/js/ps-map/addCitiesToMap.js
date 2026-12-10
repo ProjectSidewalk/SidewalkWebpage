@@ -1,5 +1,6 @@
 import mapboxgl from '../common/mapboxgl.js';
 import i18next from 'i18next';
+import { peopleCount, showAiCaptions } from '../common/statCaption.js';
 import { util } from '../common/utilities.js';
 import { logPopupLinkClicks } from './psMapUtilities.js';
 import '../common/utilitiesMath.js';
@@ -188,12 +189,16 @@ export function addCitiesToMap(map, citiesData, params) {
           const stats = await response.json();
 
           // If successful, fill in the stat values.
-          popupContent.querySelector('[data-stat="distance"]').textContent = formatDistance(stats.km_explored || 0);
-          popupContent.querySelector('[data-stat="labels"]').textContent = formatNumber(stats.labels?.count || 0);
-          // overallStats nests validation totals under combined/human/ai; "combined" is the human+AI total (#4591).
+          // People's work is the big number; AI's share goes in the caption (statCaption.js).
+          const aiLabels = stats.labels?.count_from_ai ?? 0;
+          popupContent.querySelector('[data-stat="distance"]').textContent = formatDistance(stats.km_mapped || 0);
+          popupContent.querySelector('[data-stat="labels"]').textContent
+            = formatNumber(peopleCount(stats.labels?.count, aiLabels));
+          // overallStats nests validation totals under combined/human/ai (#4591).
           popupContent.querySelector('[data-stat="validations"]').textContent = formatNumber(
-            stats.validations.combined?.total_validations || 0,
+            stats.validations.human?.total_validations || 0,
           );
+          showAiCaptions(popupContent, { labels: aiLabels, validations: stats.validations.ai?.total_validations });
         } catch (error) {
           // If the fetch fails, just log the error. The popup will still be shown,
           // but the stats will be the default placeholder values from the template.

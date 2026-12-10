@@ -3,7 +3,7 @@ package models.utils
 import models.api.StreetFiltersForApi
 import models.audit.AuditTaskTable
 import models.label.LabelTable
-import models.street.StreetEdgeTable
+import models.street.{StreetEdgePriorityTable, StreetEdgeTable}
 import models.utils.MyPostgresProfile.api.*
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
@@ -23,39 +23,7 @@ class FilteredTablesSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
   private lazy val labelTable: LabelTable           = app.injector.instanceOf[LabelTable]
   private lazy val streetEdgeTable: StreetEdgeTable = app.injector.instanceOf[StreetEdgeTable]
   private lazy val auditTaskTable: AuditTaskTable   = app.injector.instanceOf[AuditTaskTable]
-
-  /**
-   * Seeds a label on a street, under the given audit.
-   *
-   * @return The new label_id.
-   */
-  private def insertLabel(
-      streetEdgeId: Int,
-      auditTaskId: Int,
-      userId: String,
-      labelType: String = "Obstacle"
-  ): DBIO[Int] =
-    for {
-      labelId <- sql"""INSERT INTO label (label_id, audit_task_id, mission_id, user_id, pano_id, label_type, deleted,
-                                          temporary_label_id, time_created, tutorial, street_edge_id, tags)
-                       SELECT (SELECT COALESCE(MAX(label_id), 0) + 1 FROM label), $auditTaskId, mission_id, $userId,
-                              pano_id, CAST($labelType AS label_type), FALSE, 0, now(), FALSE, $streetEdgeId,
-                              ARRAY[]::text[]
-                       FROM label
-                       LIMIT 1
-                       RETURNING label_id""".as[Int].headOption
-      _ = assume(labelId.isDefined, "no labels in this schema; seeding a label needs a seeded DB")
-    } yield labelId.get
-
-  /** Seeds one vote on a label, as the given type. */
-  private def vote(labelId: Int, userId: String, labelType: String): DBIO[Int] =
-    sqlu"""INSERT INTO label_validation (label_id, validation_result, user_id, mission_id, heading, pitch, zoom,
-                                         canvas_height, canvas_width, start_timestamp, end_timestamp, source,
-                                         viewer_type, label_type)
-           SELECT $labelId, 'Agree', $userId, label.mission_id, 0, 0, 1, 0, 0, now(), now(), 'Validate', 'Default',
-                  CAST($labelType AS label_type)
-           FROM label
-           WHERE label.label_id = $labelId"""
+  private lazy val streetEdgePriorityTable          = app.injector.instanceOf[StreetEdgePriorityTable]
 
   /** Up to 10 ids from each side that the other lacks, so a failure is readable. */
   private def differences(slick: Seq[Int], raw: Seq[Int]): (Seq[Int], Seq[Int]) = {
@@ -132,6 +100,101 @@ class FilteredTablesSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
     }
   }
 
+  "FilteredTables.goodAudits" should {
+    "keep exactly the audits StreetEdgeTable.goodAuditTasks keeps" in {
+      val (slick, raw) = run(for {
+        slick <- streetEdgeTable.goodAuditTasks.map(_.auditTaskId).result
+        raw   <- sql"SELECT audit_task_id FROM #${FilteredTables.goodAudits()}".as[Int]
+      } yield (slick, raw))
+
+      differences(slick, raw) mustBe ((Seq.empty, Seq.empty))
+    }
+
+    "keep only completed, unflagged audits by a high-quality user who isn't excluded" in {
+      val (kept, goodAudit) = runRolledBack(for {
+        streetEdgeId <- insertStreet()
+        good         <- insertUser()
+        lowQuality   <- insertUser()
+        banned       <- insertUser()
+        _            <- sqlu"UPDATE user_stat SET high_quality = FALSE WHERE user_id = $lowQuality"
+        _            <- excludeUser(banned)
+        goodAudit    <- audit(streetEdgeId, good)
+        unfinished   <- audit(streetEdgeId, good, completed = false)
+        flagged      <- DBIO.sequence(Seq("low_quality", "incomplete", "stale").map { flag =>
+          audit(streetEdgeId, good).flatMap { id =>
+            sqlu"UPDATE audit_task SET #$flag = TRUE WHERE audit_task_id = $id".map(_ => id)
+          }
+        })
+        byLowQuality <- audit(streetEdgeId, lowQuality)
+        byBanned     <- audit(streetEdgeId, banned)
+        seeded = Seq(goodAudit, unfinished, byLowQuality, byBanned) ++ flagged
+        kept <- sql"""SELECT audit_task_id FROM #${FilteredTables.goodAudits()}
+                      WHERE audit_task.street_edge_id = $streetEdgeId""".as[Int]
+        slick <- streetEdgeTable.goodAuditTasks.filter(_.auditTaskId inSet seeded).map(_.auditTaskId).result
+      } yield {
+        slick mustBe kept
+        (kept, goodAudit)
+      })
+
+      kept mustBe Seq(goodAudit)
+    }
+  }
+
+  "FilteredTables.mappedStreets" should {
+    "keep exactly the streets StreetEdgePriorityTable.mappedStreets keeps" in {
+      val (slick, raw) = run(for {
+        slick <- streetEdgePriorityTable.mappedStreets.map(_.streetEdgeId).result
+        raw   <- sql"SELECT street_edge_id FROM #${FilteredTables.mappedStreets()}".as[Int]
+      } yield (slick, raw))
+
+      differences(slick, raw) mustBe ((Seq.empty, Seq.empty))
+      raw.size mustBe raw.distinct.size
+    }
+
+    "keep an open street only once its priority is under 1" in {
+      val (kept, mapped) = runRolledBack(for {
+        mapped   <- insertStreet(withPriority = true, priority = 0.5)
+        unmapped <- insertStreet(withPriority = true)
+        closed   <- insertStreet(status = "closed", withPriority = true, priority = 0.5)
+        kept     <- sql"""SELECT street_edge_id FROM #${FilteredTables.mappedStreets()}
+                          WHERE street_edge_id IN ($mapped, $unmapped, $closed)""".as[Int]
+      } yield (kept, mapped))
+
+      kept mustBe Seq(mapped)
+    }
+  }
+
+  "FilteredTables.currentStreets" should {
+    "keep exactly the streets StreetEdgePriorityTable.currentStreets keeps" in {
+      val (slick, raw) = run(for {
+        slick <- streetEdgePriorityTable.currentStreets.map(_.streetEdgeId).result
+        raw   <- sql"SELECT street_edge_id FROM #${FilteredTables.currentStreets()}".as[Int]
+      } yield (slick, raw))
+
+      differences(slick, raw) mustBe ((Seq.empty, Seq.empty))
+    }
+
+    "split mapped streets into current ones and ones needing a re-audit" in {
+      val (current, needingReaudit, fresh, outdated) = runRolledBack(for {
+        fresh    <- insertStreet(withPriority = true, priority = 0.5)
+        outdated <- insertStreet(withPriority = true, priority = 0.5)
+        unmapped <- insertStreet(withPriority = true)
+        user     <- insertUser()
+        _        <- audit(fresh, user)
+        _        <- audit(fresh, user, outdated = true)
+        _        <- audit(outdated, user, outdated = true)
+        _        <- audit(unmapped, user)
+        current  <- sql"""SELECT street_edge_id FROM #${FilteredTables.currentStreets()}
+                          WHERE street_edge_id IN ($fresh, $outdated, $unmapped)""".as[Int]
+        needingReaudit <- sql"""SELECT street_edge_id FROM #${FilteredTables.streetsNeedingReaudit()}
+                                WHERE street_edge_id IN ($fresh, $outdated, $unmapped)""".as[Int]
+      } yield (current, needingReaudit, fresh, outdated))
+
+      current mustBe Seq(fresh)
+      needingReaudit mustBe Seq(outdated)
+    }
+  }
+
   "FilteredTables.verdictVotes" should {
     "keep only votes on the label's current type, from someone other than its author who isn't excluded" in {
       val (kept, countedVoter) = runRolledBack(for {
@@ -142,11 +205,11 @@ class FilteredTablesSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
         outdated     <- insertUser()
         _            <- excludeUser(banned)
         auditTaskId  <- audit(streetEdgeId, author)
-        labelId      <- insertLabel(streetEdgeId, auditTaskId, author)
-        _            <- vote(labelId, counted, "Obstacle")
-        _            <- vote(labelId, author, "Obstacle")
-        _            <- vote(labelId, banned, "Obstacle")
-        _            <- vote(labelId, outdated, "CurbRamp")
+        labelId      <- seedLabel(streetEdgeId, auditTaskId, author)
+        _            <- seedVote(labelId, counted, "Obstacle")
+        _            <- seedVote(labelId, author, "Obstacle")
+        _            <- seedVote(labelId, banned, "Obstacle")
+        _            <- seedVote(labelId, outdated, "CurbRamp")
         kept         <- sql"""SELECT label_validation.user_id
                               FROM #${FilteredTables.verdictVotes()}
                               WHERE label_validation.label_id = $labelId""".as[String]
@@ -189,9 +252,9 @@ class FilteredTablesSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
         _           <- excludeUser(banned)
         goodAudit   <- audit(streetEdgeId, good)
         bannedAudit <- audit(streetEdgeId, banned)
-        _           <- insertLabel(streetEdgeId, goodAudit, good)
-        _           <- insertLabel(streetEdgeId, bannedAudit, banned)
-        _           <- insertLabel(streetEdgeId, bannedAudit, banned)
+        _           <- seedLabel(streetEdgeId, goodAudit, good)
+        _           <- seedLabel(streetEdgeId, bannedAudit, banned)
+        _           <- seedLabel(streetEdgeId, bannedAudit, banned)
         streets     <- streetEdgeTable.getStreetsForApi(StreetFiltersForApi(regionId = Some(regionId)))
       } yield (streets.find(_.streetEdgeId == streetEdgeId), good))
 
@@ -211,8 +274,6 @@ class FilteredTablesSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
         }
       def setHighQuality(userId: String, highQuality: Boolean): DBIO[Int] =
         sqlu"UPDATE user_stat SET high_quality = $highQuality WHERE user_id = $userId"
-      def setRole(userId: String, role: String): DBIO[Int] =
-        sqlu"INSERT INTO user_role (user_id, role) VALUES ($userId, CAST($role AS sidewalk_login.role))"
 
       val (allBefore, hqBefore, allAfter, hqAfter) = runRolledBack(for {
         allBefore    <- aiConcurs(filterLowQuality = false)
@@ -229,13 +290,13 @@ class FilteredTablesSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
         _            <- setRole(ai, "AI")
         lowAudit     <- audit(streetEdgeId, lowQuality)
         highAudit    <- audit(streetEdgeId, highQuality)
-        lowLabel     <- insertLabel(streetEdgeId, lowAudit, lowQuality)
-        highLabel    <- insertLabel(streetEdgeId, highAudit, highQuality)
+        lowLabel     <- seedLabel(streetEdgeId, lowAudit, lowQuality)
+        highLabel    <- seedLabel(streetEdgeId, highAudit, highQuality)
         _            <- DBIO.sequence(
           for {
             labelId <- Seq(lowLabel, highLabel)
             voter   <- Seq(human, ai)
-          } yield vote(labelId, voter, "Obstacle")
+          } yield seedVote(labelId, voter, "Obstacle")
         )
         allAfter <- aiConcurs(filterLowQuality = false)
         hqAfter  <- aiConcurs(filterLowQuality = true)

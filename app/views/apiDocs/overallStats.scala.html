@@ -69,7 +69,7 @@
           <tr>
             <td><code>filterLowQuality</code></td>
             <td><code>boolean</code></td>
-            <td>When <code>true</code>, leaves out work from low-quality contributors. For <code>validations</code> and <code>ai_stats</code>, this means labels placed by low-quality contributors; votes on the remaining labels count no matter who cast them. Street totals (<code>km_explorable</code> and similar) and <code>labels.avg_timestamp_last_100_labels</code> are not affected. Default: <code>false</code>.</td>
+            <td>When <code>true</code>, leaves out work from low-quality contributors. For <code>validations</code> and <code>ai_stats</code>, this means labels placed by low-quality contributors; votes on the remaining labels count no matter who cast them. Street totals (<code>km_explorable</code> and similar), <code>km_mapped</code>, <code>km_needs_reaudit</code> and <code>labels.avg_timestamp_last_100_labels</code> are not affected. Default: <code>false</code>.</td>
           </tr>
           <tr>
             <td><code>filetype</code></td>
@@ -95,6 +95,7 @@
   "km_explored_no_overlap": 1523.75,
   "km_explored_multiple_users": 412.08,
   "km_explored_single_user": 1111.67,
+  "km_mapped": 1398.50,
   "km_needs_reaudit": 86.42,
   "km_explorable": 1987.40,
   "km_by_status": {
@@ -115,6 +116,7 @@
   "labels": {
     "count": 183427,
     "count_with_severity": 162320,
+    "count_from_ai": 4215,
     "avg_label_timestamp": "2021-05-10T20:20:25.147504Z",
     "avg_timestamp_last_100_labels": "2023-09-25T14:32:47Z",
     "avg_age_of_image_when_labeled": "672 days",
@@ -232,12 +234,13 @@
         </thead>
         <tbody>
           <tr><td><code>launch_date</code></td><td><code>string</code></td><td>ISO 8601 formatted date when Project Sidewalk was launched in this city.</td></tr>
-          <tr><td><code>km_explored</code></td><td><code>number</code></td><td>Total kilometers of streets explored by all users, counting a street once per user who completed it (i.e. with overlap — the total auditing work done).</td></tr>
-          <tr><td><code>km_explored_no_overlap</code></td><td><code>number</code></td><td>Total kilometers of unique streets with at least one completed audit, each street counted once regardless of how many users explored it or how old its imagery is. Monotonic: it never decreases when newer street-view imagery lands on an audited street — <code>km_needs_reaudit</code> carries that freshness signal as a subset.</td></tr>
+          <tr><td><code>km_explored</code></td><td><code>number</code></td><td>Total kilometers of streets explored, counting a street once for every completed audit of it (i.e. with overlap — the total auditing work done). Like every <code>km_explored*</code> figure, <code>km_mapped</code> and <code>km_needs_reaudit</code>, it covers open streets only: these leave out streets that are closed, disabled or without imagery, and the tutorial street.</td></tr>
+          <tr><td><code>km_explored_no_overlap</code></td><td><code>number</code></td><td>Total kilometers of unique streets with at least one completed audit, each street counted once regardless of how many users explored it or how old its imagery is.</td></tr>
           <tr><td><code>km_explored_multiple_users</code></td><td><code>number</code></td><td>Kilometers of unique streets that have been completely audited by two or more distinct users — i.e. redundantly covered. A street counts here only if each of the ≥2 users completed the whole street.</td></tr>
           <tr><td><code>km_explored_single_user</code></td><td><code>number</code></td><td>Kilometers of unique streets audited by exactly one user. Equals <code>km_explored_no_overlap − km_explored_multiple_users</code>.</td></tr>
-          <tr><td><code>km_needs_reaudit</code></td><td><code>number</code></td><td>Kilometers of unique streets needing re-audit: streets audited before, but whose completed audits all predate newer street-view imagery. A subset of <code>km_explored_no_overlap</code>, so kilometers audited on current imagery = <code>km_explored_no_overlap − km_needs_reaudit</code>.</td></tr>
-          <tr><td><code>km_explorable</code></td><td><code>number</code></td><td>Kilometers of streets that are auditable right now (status <code>open</code>). This is the natural denominator for "percent of the city audited" (<code>km_explored_no_overlap / km_explorable</code>). Alias of <code>km_by_status.open</code>. Note: a street can be audited and later marked closed/no-imagery, so <code>km_explored_no_overlap</code> is not strictly bounded by this value.</td></tr>
+          <tr><td><code>km_mapped</code></td><td><code>number</code></td><td>Kilometers of mapped streets, each counted once: the distance the city's own pages report, and the one behind its percent mapped. Stricter than <code>km_explored_no_overlap</code>: a street is mapped only once a high-quality user has audited it in an audit not flagged low-quality, incomplete, or stale. It never decreases when newer street-view imagery lands on a mapped street — <code>km_needs_reaudit</code> carries that freshness signal as a subset.</td></tr>
+          <tr><td><code>km_needs_reaudit</code></td><td><code>number</code></td><td>Kilometers of mapped streets needing re-audit: every audit that counted toward <code>km_mapped</code> predates newer street-view imagery. A subset of <code>km_mapped</code>, so kilometers mapped on current imagery = <code>km_mapped − km_needs_reaudit</code>.</td></tr>
+          <tr><td><code>km_explorable</code></td><td><code>number</code></td><td>Kilometers of streets that are auditable right now (status <code>open</code>). This is the natural denominator for "percent of the city mapped" (<code>km_mapped / km_explorable</code>), and the ceiling for <code>km_mapped</code> and <code>km_explored_no_overlap</code>. Alias of <code>km_by_status.open</code>.</td></tr>
           <tr><td><code>km_by_status</code></td><td><code>object</code></td><td>Total street kilometers broken down by availability status (see the <code>/v3/api/streets</code> <code>status</code> field). Lets you choose your own denominator. Keys: <code>open</code> (auditable now), <code>no_imagery</code> (a real street with no street-view imagery), <code>closed</code> (a real street whose region is not yet open to the public), <code>disabled</code> (not a genuine auditable street, e.g. an OSM miscategorization). The tutorial street is excluded from every bucket.</td></tr>
           <tr><td><code>user_counts.all_users</code></td><td><code>integer</code></td><td>Total number of users who have contributed to Project Sidewalk.</td></tr>
           <tr><td><code>user_counts.labelers</code></td><td><code>integer</code></td><td>Number of users who have participated in explore/labeling tasks.</td></tr>
@@ -249,6 +252,7 @@
           <tr><td><code>labels</code></td><td><code>object</code></td><td>Statistics about label counts and severity ratings by label type.</td></tr>
           <tr><td><code>labels.count</code></td><td><code>integer</code></td><td>Total number of accessibility labels placed by all users.</td></tr>
           <tr><td><code>labels.count_with_severity</code></td><td><code>integer</code></td><td>Total number of labels placed by all users with an associated severity rating.</td></tr>
+          <tr><td><code>labels.count_from_ai</code></td><td><code>integer</code></td><td>The part of <code>labels.count</code> placed by AI accounts, so labels placed by people = <code>labels.count − labels.count_from_ai</code>.</td></tr>
           <tr><td><code>labels.avg_label_timestamp</code></td><td><code>string</code></td><td>ISO 8601 formatted average timestamp when labels were created.</td></tr>
           <tr><td><code>labels.avg_timestamp_last_100_labels</code></td><td><code>string</code></td><td>ISO 8601 formatted average timestamp of the 100 most recent labels, indicating data recency.</td></tr>
           <tr><td><code>labels.avg_age_of_image_when_labeled</code></td><td><code>string</code></td><td>The average, across all labels, of the age of the image when the label was placed (in days).</td></tr>
@@ -285,6 +289,7 @@ km_explored,1834.26
 km_explored_no_overlap,1523.75
 km_explored_multiple_users,412.08
 km_explored_single_user,1111.67
+km_mapped,1398.50
 km_needs_reaudit,86.42
 km_explorable,1987.40
 km_by_status.open,1987.40
@@ -300,6 +305,7 @@ user_counts.turker,214
 user_counts.researcher,42
 labels.count,183427
 labels.count_with_severity,162320
+labels.count_from_ai,4215
 labels.avg_label_timestamp,2021-05-10T20:20:25.147504Z
 labels.avg_timestamp_last_100_labels,2023-09-25T14:32:47Z
 labels.avg_age_of_image_when_labeled,672 days

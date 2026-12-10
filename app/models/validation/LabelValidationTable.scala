@@ -8,7 +8,6 @@ import models.api.{
   ValidationResultTypeForApi,
   ValidatorType
 }
-import models.label.LabelType.labelTypeNames
 import models.label.*
 import models.mission.MissionTableDef
 import models.user.*
@@ -50,17 +49,6 @@ case class LabelValidation(
     source: UiSource,
     viewerType: ViewerType
 )
-
-case class ValidationCount(
-    count: Int,
-    timeInterval: TimeInterval,
-    labelType: String,
-    validationResult: Option[ValidationOption], // None represents the "All" results subtotal.
-    validatorType: String
-) {
-  require((labelTypeNames ++ Seq("All")).contains(labelType))
-  require(Seq("AI", "Human", "Both").contains(validatorType))
-}
 
 /** How many agree, disagree, and unsure votes a validation mission or a label has so far. */
 case class ValidationResultCounts(agreeCount: Int, disagreeCount: Int, unsureCount: Int)
@@ -305,24 +293,6 @@ class LabelValidationTable @Inject() (
   }
 
   /**
-   * The total number of validations performed, as work credit: votes voided by the #4842 repair (evolution 355) live
-   * in the archive table, but the work happened, so they count here. Verdict-derived stats must not use this.
-   *
-   * @return The total number of validations performed, including archived voided ones.
-   */
-  def countValidations: DBIO[Int] = countWithVoided(validations, voidedValidations)
-
-  /**
-   * The total number of human validations performed (i.e., excluding AI validations), as work credit. The voided-vote
-   * archive counts in full: the #4842 repair voids human votes only, so every archived vote is human. That
-   * human-ness is checked at repair time and not re-derived here — if an archived vote's caster were later granted
-   * the AI role, this count would still (correctly) treat their pre-role-change vote as human work.
-   *
-   * @return The total number of human validations performed, including archived voided ones.
-   */
-  def countHumanValidations: DBIO[Int] = countWithVoided(humanValidations, voidedValidations)
-
-  /**
    * The number of validations performed by this user, as work credit: votes voided by the #4842 repair (evolution
    * 354) were deleted from label_validation, but the work happened, so the archive counts here (badges, dashboards).
    *
@@ -380,52 +350,18 @@ class LabelValidationTable @Inject() (
   }
 
   /**
-   * Count validations of each label type, result, and human/AI in the time range. Includes counts for all subgroups.
-   * @param timeInterval can be "today" or "week". If anything else, defaults to "all_time".
+   * The validation total the public pages report (#6092): votes by users who count, AI's included, plus those users'
+   * votes voided by the #4842 repair, which are still work done.
+   *
+   * @param timeInterval Counts only the votes finished in it.
    */
-  def countValidationsByResultAndLabelType(
-      timeInterval: TimeInterval = TimeInterval.AllTime
-  ): DBIO[Seq[ValidationCount]] = {
-    val validationsInTimeInterval =
-      TimeInterval.start(timeInterval).map(s => validations.filter(_.endTimestamp >= s)).getOrElse(validations)
-
-    // Join with labels to get label type. Group by validation result and label type and get counts.
-    validationsInTimeInterval
-      .join(labelTable.labelsWithTutorialAndExcludedUsers)
-      .on(_.labelId === _.labelId)
-      .join(sidewalkUserTable.sidewalkUserToRoleJoin)
-      .on { case ((v, _), (user, _)) => v.userId === user.userId }
-      .groupBy { case ((v, _), (_, ur)) => (v.labelType, v.validationResult, ur.role === Role.Ai) }
-      .map { case ((labelType, valResult, isAi), group) =>
-        (labelType.asColumnOf[String], valResult, isAi, group.length)
-      }
-      .result
-      .map { valCounts =>
-        // We want to also calculate a sum for every possible subgroup b/w label_type, validation_result and validator.
-        // Let's start by enumerating every subgroup combination. We include None for each of the three fields to
-        // allow for "All" entries.
-        val subgroupCombinations: Set[(Option[String], Option[ValidationOption], Option[Boolean])] = for {
-          labelType <- labelTypeNames.map(Some(_)) ++ Seq(None)
-          valResult <- ValidationOption.values.toSeq.map(Some(_)) ++ Seq(None)
-          validator <- Seq(Some(true), Some(false), None)
-        } yield (labelType, valResult, validator)
-
-        // For each combination, filter matching records and sum their counts.
-        subgroupCombinations.map { case (labTypeFilter, valResultFilter, validatorFilter) =>
-          val filteredData = valCounts.filter { case (labelType, valResult, isAi, _) =>
-            // .forall returns true of the element matches or if the filter is None (which works perfectly for "All").
-            labTypeFilter.forall(_ == labelType) &&
-            valResultFilter.forall(_ == valResult) &&
-            validatorFilter.forall(_ == isAi)
-          }
-          val subgroupCount = filteredData.map { case (_, _, _, count) => count }.sum
-
-          // Create the ValidationCount object for this subgroup.
-          val labelType = labTypeFilter.getOrElse("All")
-          val validator = validatorFilter.map(ValidatorType.fromIsAi).getOrElse("Both")
-          ValidationCount(subgroupCount, timeInterval, labelType, valResultFilter, validator)
-        }.toSeq
-      }
+  def countVotesCast(timeInterval: TimeInterval = TimeInterval.AllTime): DBIO[Int] = {
+    val liveInWindow   = TimeInterval.sqlFilter(timeInterval, "label_validation.end_timestamp")
+    val voidedInWindow = TimeInterval.sqlFilter(timeInterval, "voided_label_validation.end_timestamp")
+    sql"""
+      SELECT (SELECT COUNT(*) FROM #${FilteredTables.votesCast()} WHERE #$liveInWindow)::int
+           + (SELECT COUNT(*) FROM #${FilteredTables.voidedVotesCast()} WHERE #$voidedInWindow)::int
+    """.as[Int].head
   }
 
   /**

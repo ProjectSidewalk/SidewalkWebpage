@@ -126,16 +126,16 @@
       <h2 class="sr-only" id="about-stats-heading">@Messages("about.stats.heading")</h2>
       <div class="about-container about-stats-row">
         <div class="about-stat">
-          <span class="about-stat-number" data-live-stat="km_explored">30,000+</span>
+          <span class="about-stat-number" data-live-stat="km_mapped">13,000+</span>
           <span class="about-stat-label">@Messages("about.stats.km")</span>
         </div>
         <div class="about-stat">
-          <span class="about-stat-number" data-live-stat="total_labels">1,500,000+</span>
-          <span class="about-stat-label">@Messages("about.stats.labels")</span>
+          <span class="about-stat-number" data-live-stat="people_labels">1,500,000+</span>
+          <span class="about-stat-label">@common.statCaption(Messages("about.stats.labels"), liveKey = Some("labels"))</span>
         </div>
         <div class="about-stat">
-          <span class="about-stat-number" data-live-stat="total_validations">2,000,000+</span>
-          <span class="about-stat-label">@Messages("about.stats.validations")</span>
+          <span class="about-stat-number" data-live-stat="people_validations">1,400,000+</span>
+          <span class="about-stat-label">@common.statCaption(Messages("about.stats.validations"), liveKey = Some("validations"))</span>
         </div>
         <div class="about-stat">
           <span class="about-stat-number" data-live-stat="num_cities">@cityCount</span>

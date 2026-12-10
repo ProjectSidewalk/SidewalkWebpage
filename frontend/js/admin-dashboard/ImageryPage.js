@@ -303,9 +303,7 @@ export class ImageryPage {
 
   #renderKpis() {
     const counts = this.#tierCounts();
-    // The KPI counts the site-wide re-audit flag (audited, no up-to-date audit left) rather than the map's tier, so
-    // it reads the same as the Overview and Coverage pages. The two differ slightly -- the tier counts only audits
-    // that carry weight in the priority formula -- and the map note below says so when they do.
+    // The site's one re-audit rule, so this reads the same as the Overview and Coverage pages.
     const flagged = this.#streets.filter((street) => street.outdated);
     const reauditM = flagged.reduce((sum, street) => sum + (street.length_m || 0), 0);
 
@@ -393,7 +391,6 @@ export class ImageryPage {
 
     const note = document.getElementById('imagery-priority-note');
     if (note) {
-      const counts = this.#tierCounts();
       // Folded rather than spread: `Math.min(...values)` passes one argument per street, which overflows the call
       // stack in a city with tens of thousands of them.
       const min = this.#streets.reduce((lowest, street) => Math.min(lowest, street.priority), Infinity);
@@ -409,13 +406,8 @@ export class ImageryPage {
         ? `; low-quality audits count a quarter, so some ${crossing.label.toLowerCase()} streets rank below some `
         + `${StreetPriorityTiers.TIERS[StreetPriorityTiers.TIERS.indexOf(crossing) + 1].label.toLowerCase()} ones`
         : '';
-      const flagged = this.#streets.filter((street) => street.outdated).length;
-      const tierGap = counts.reaudit === flagged
-        ? ''
-        : ` ${counts.reaudit.toLocaleString()} streets are in the re-audit tier but ${flagged.toLocaleString()} `
-          + 'carry the flag, which counts every completed audit.';
       note.textContent = `Priority ranges from ${min.toFixed(3)} to ${max.toFixed(3)} across `
-        + `${this.#streets.length.toLocaleString()} routable streets${overlap}.${tierGap}`;
+        + `${this.#streets.length.toLocaleString()} routable streets${overlap}.`;
     }
   }
 

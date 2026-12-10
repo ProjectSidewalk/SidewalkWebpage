@@ -92,6 +92,7 @@ case class ProjectSidewalkStats(
     kmExploreNoOverlap: Double,
     kmExploredMultipleUsers: Double,
     kmExploredSingleUser: Double,
+    kmMapped: Double,
     kmNeedsReaudit: Double,
     kmOpen: Double,
     kmNoImagery: Double,
@@ -106,6 +107,7 @@ case class ProjectSidewalkStats(
     nResearcher: Int,
     nLabels: Int,
     nLabelsWithSeverity: Int,
+    nAiLabels: Int,
     avgLabelTimestamp: Option[OffsetDateTime],
     avgImageAgeByLabel: Option[Duration],
     stddevLabelTimestamp: Option[Duration],
@@ -119,15 +121,14 @@ case class ProjectSidewalkStats(
     Json.obj(
       "launch_date" -> launchDate,
       "km_explored" -> kmExplored,
-      // The no_overlap/multiple/single km count every completed audit regardless of imagery age. km_needs_reaudit is
-      // the subset of no_overlap whose completed audits all predate newer imagery (#4384), so km on current imagery =
-      // no_overlap − needs_reaudit. km_explored keeps counting all completed audits (total work done, with overlap).
+      // km_explored counts every completed audit (with overlap); no_overlap/multiple/single count each street once.
       "km_explored_no_overlap"     -> kmExploreNoOverlap,
       "km_explored_multiple_users" -> kmExploredMultipleUsers,
       "km_explored_single_user"    -> kmExploredSingleUser,
-      "km_needs_reaudit"           -> kmNeedsReaudit,
-      // `km_explorable` is the auditable-now network (status = open). A street can be audited and later become
-      // closed/no_imagery, so km_explored_no_overlap is NOT bounded by km_explorable.
+      // km_needs_reaudit is the part of km_mapped whose good audits all predate newer imagery (#4384).
+      "km_mapped"        -> kmMapped,
+      "km_needs_reaudit" -> kmNeedsReaudit,
+      // The open network. It caps km_explored_no_overlap and km_mapped, but not km_explored (once per audit).
       "km_explorable" -> kmOpen,
       "km_by_status"  -> Json.obj(
         "open"       -> kmOpen,
@@ -148,6 +149,7 @@ case class ProjectSidewalkStats(
         Seq(
           ("count", JsNumber(nLabels)),
           ("count_with_severity", JsNumber(nLabelsWithSeverity)),
+          ("count_from_ai", JsNumber(nAiLabels)),
           ("avg_label_timestamp", avgLabelTimestamp.map(t => JsString(t.toString)).getOrElse(JsNull)),
           (
             "avg_timestamp_last_100_labels",

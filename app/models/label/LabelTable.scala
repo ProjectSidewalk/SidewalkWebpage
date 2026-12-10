@@ -839,7 +839,7 @@ object LabelTable {
   /**
    * Reads all four `label_ai_info` columns even when the label has no row, so the columns after them stay in step.
    *
-   * @return The model that placed the label, or None for a label a person placed.
+   * @return The model that placed the label, or None for a label with none on record.
    */
   private def readAiLabel(r: PositionedResult): Option[AiLabelForApi] = {
     val modelId      = r.nextStringOption()
@@ -919,6 +919,7 @@ object LabelTable {
       unsureCount = r.nextInt(),
       validations = r.nextStringOption().map(parseValidationsJson).getOrElse(Seq.empty),
       comments = r.nextStringOption().map(parseCommentsForApiJson).getOrElse(Seq.empty),
+      aiPlaced = r.nextBoolean(),
       aiLabel = readAiLabel(r),
       aiAssessment = readAiAssessment(r),
       auditTaskId = r.nextIntOption(),
@@ -1059,16 +1060,8 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     .filter { case (_l, _) => !_l.tutorial && LabelTable.countsTowardAccuracy(_l) }
     .map { case (_l, _) => _l }
 
-  // Subquery for labels without deleted ones, but includes tutorial labels and labels from "excluded" users. You might
-  // need to include these users if you're displaying a page for one of those users (like the user dashboard).
+  // Every non-deleted label, tutorial and excluded users' included. For looking one up by id, never for counting.
   val labelsWithTutorialAndExcludedUsers = labelsUnfiltered.filter(_.deleted === false)
-
-  // Subquery for labels without deleted ones or labels from "excluded" users, but includes tutorial labels.
-  val labelsWithTutorial = labelsUnfiltered
-    .join(userStats)
-    .on(_.userId === _.userId)
-    .filterNot { case (_l, _us) => _l.deleted || _us.excluded }
-    .map { case (_l, _) => _l }
 
   given labelMetadataConverter: GetResult[LabelMetadata] = { r =>
     LabelMetadata(
@@ -1137,6 +1130,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     val kmExploreNoOverlap        = r.nextDouble()
     val kmExploredMultipleUsers   = r.nextDouble()
     val kmExploredSingleUser      = kmExploreNoOverlap - kmExploredMultipleUsers
+    val kmMapped                  = r.nextDouble()
     val kmNeedsReaudit            = r.nextDouble()
     val kmOpen                    = r.nextDouble()
     val kmNoImagery               = r.nextDouble()
@@ -1149,11 +1143,13 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       kmExploreNoOverlap,
       kmExploredMultipleUsers,
       kmExploredSingleUser,
+      kmMapped,
       kmNeedsReaudit,
       kmOpen,
       kmNoImagery,
       kmClosed,
       kmDisabled,
+      r.nextInt(),
       r.nextInt(),
       r.nextInt(),
       r.nextInt(),
@@ -1208,15 +1204,12 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     labelsUnfiltered.filter(l => l.temporaryLabelId === tempLabelId && l.userId === userId).result.headOption
   }
 
-  def countLabels: DBIO[Int] = labelsWithTutorial.length.result
-
   /**
    * Count number of labels of each label type in the specific time range. Includes an entry for all labels across type.
    * @param timeInterval can be "today" or "week". If anything else, defaults to "all_time".
    */
   def countLabelsByType(timeInterval: TimeInterval = TimeInterval.AllTime): DBIO[Seq[LabelCount]] = {
-    val labelsInTimeInterval =
-      TimeInterval.start(timeInterval).fold(labelsWithTutorial)(s => labelsWithTutorial.filter(_.timeCreated >= s))
+    val labelsInTimeInterval = TimeInterval.start(timeInterval).fold(labels)(s => labels.filter(_.timeCreated >= s))
 
     labelsInTimeInterval
       .groupBy(_.labelType)
@@ -1235,8 +1228,9 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       }
   }
 
+  /** @return Each user's label count as [[countLabelsFromUser]] counts it, so admins see the user's own number. */
   def countLabelsByUser: DBIO[Seq[(String, Int)]] = {
-    labelsWithTutorialAndExcludedUsers.groupBy(_.userId).map { case (_userId, rows) => (_userId, rows.length) }.result
+    labelsWithExcludedUsers.groupBy(_.userId).map { case (_userId, rows) => (_userId, rows.length) }.result
   }
 
   /**
@@ -1260,7 +1254,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    * @return Per user with any labels: (userId, labelCount). Users with none are absent.
    */
   def countLabelsForUsers(userIds: Seq[String]): DBIO[Seq[(String, Int)]] = {
-    labelsWithTutorialAndExcludedUsers
+    labelsWithExcludedUsers
       .filter(_.userId inSet userIds)
       .groupBy(_.userId)
       .map { case (_userId, rows) => (_userId, rows.length) }
@@ -2687,7 +2681,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    * Returns a count of the number of labels placed on each day there were labels placed.
    */
   def getLabelCountsByDate: DBIO[Seq[(OffsetDateTime, Int)]] = {
-    labelsWithTutorial
+    labels
       .map(_.timeCreated.trunc("day"))
       .groupBy(day => day)
       .map { case (day, labelsThatDay) => (day, labelsThatDay.length) }
@@ -2888,7 +2882,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     }
 
     filters.labelSource.aiPlaced.foreach { aiPlaced =>
-      whereConditions :+= sql"label_ai_info.label_id IS #${if (aiPlaced) "NOT NULL" else "NULL"}"
+      whereConditions :+= sql"#${if (aiPlaced) "" else "NOT "}#${FilteredTables.isAiUser("label.user_id")}"
     }
 
     val contributors = Contributors(filters.highQualityUserOnly)
@@ -2910,7 +2904,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
     val aiJoins: String  =
       if (!filters.aiProvenance) ""
       else
-        """-- Only the labels the AI placed have a row, written with the label (ExploreService.submitAiLabelData).
+        """-- The model behind a label the AI placed, written with the label (ExploreService.submitAiLabelData).
           |LEFT JOIN label_ai_info ON label.label_id = label_ai_info.label_id
           |-- Only an assessment of the label's current type speaks to it (#3671), the newest if there are two.
           |-- LATERAL so a small request reads only its own labels' assessments.
@@ -2946,6 +2940,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              label.unsure_count,
              vals.validations,
              comms.comments,
+             #${FilteredTables.isAiUser("label.user_id")},
              #$aiSelect,
              label.audit_task_id,
              label.mission_id,
@@ -3141,6 +3136,12 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       aiComparisons.map { case (name, cond) => s"$prefix$name" -> s"COUNT(CASE WHEN $typeCond$cond THEN 1 END)" }
     }
 
+    // Named here, not spliced in place: scalafmt gives up on the query below once it holds too many `#${...}` splices.
+    val countedStreets  = FilteredTables.streets()
+    val countedAudits   = FilteredTables.completedAudits(contributors = contributors)
+    val aiLabelCountSql =
+      FilteredTables.countWithAi(FilteredTables.labels(contributors = contributors), "label.user_id")
+
     // How old the imagery was when each label was placed; NULL (and so skipped) when the pano has no usable date.
     val ageWhenLabeled =
       s"(time_created - TO_TIMESTAMP(EXTRACT(epoch from ${PanoDataTable.captureDateSql("pano_data.capture_date")})))"
@@ -3151,6 +3152,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              km_audited.km_audited AS km_audited,
              km_audited_no_overlap.km_audited_no_overlap AS km_audited_no_overlap,
              km_explored_multiple_users.km_explored_multiple_users AS km_explored_multiple_users,
+             km_mapped.km_mapped AS km_mapped,
              km_needs_reaudit.km_needs_reaudit AS km_needs_reaudit,
              km_by_status.km_open,
              km_by_status.km_no_imagery,
@@ -3165,6 +3167,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              users.researcher_users,
              label_counts_and_severity.label_count,
              label_counts_and_severity.n_with_sev,
+             ai_label_counts.ai AS ai_label_count,
              label_counts_and_severity.avg_label_timestamp,
              label_counts_and_severity.avg_age_when_labeled,
              label_counts_and_severity.stddev_label_timestamp,
@@ -3173,19 +3176,18 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              #$validationSelectCols,
              #${topLevelCols("ai_stats", aiStatCols)}
       FROM (
+          -- Effort: every completed audit's length, so a street audited three times counts three times.
           SELECT SUM(ST_Length(geom::geography)) / 1000 AS km_audited
-          FROM street_edge
-          INNER JOIN #${FilteredTables.completedAudits(contributors = contributors)}
+          FROM #$countedStreets
+          INNER JOIN #$countedAudits
               ON street_edge.street_edge_id = audit_task.street_edge_id
       ) AS km_audited, (
-          -- Unique street km with at least one completed audit, regardless of imagery age (#4384): the metric is
-          -- monotonic, so it never dips when newer imagery lands on an audited street. km_needs_reaudit below carries
-          -- the freshness signal as a subset of this.
+          -- Each street with a completed audit, once. km_mapped below is the stricter figure the site shows.
           SELECT SUM(ST_Length(geom::geography)) / 1000 AS km_audited_no_overlap
           FROM (
               SELECT DISTINCT street_edge.street_edge_id, geom
-              FROM street_edge
-              INNER JOIN #${FilteredTables.completedAudits(contributors = contributors)}
+              FROM #$countedStreets
+              INNER JOIN #$countedAudits
                   ON street_edge.street_edge_id = audit_task.street_edge_id
           ) distinct_streets
       ) AS km_audited_no_overlap, (
@@ -3196,25 +3198,20 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
           SELECT COALESCE(SUM(ST_Length(geom::geography)) / 1000, 0) AS km_explored_multiple_users
           FROM (
               SELECT street_edge.street_edge_id, geom
-              FROM street_edge
-              INNER JOIN #${FilteredTables.completedAudits(contributors = contributors)}
+              FROM #$countedStreets
+              INNER JOIN #$countedAudits
                   ON street_edge.street_edge_id = audit_task.street_edge_id
               GROUP BY street_edge.street_edge_id, geom
               HAVING COUNT(DISTINCT audit_task.user_id) >= 2
           ) multi_user_streets
       ) AS km_explored_multiple_users, (
-          -- Unique street km needing re-audit (#4384): streets audited before, but whose completed audits all predate
-          -- newer imagery. A subset of km_audited_no_overlap, so freshly-covered km is derivable as
-          -- km_audited_no_overlap − km_needs_reaudit.
+          -- The site's one "mapped" figure (#6092). Only good audits count, so the contributors filter doesn't apply.
+          SELECT COALESCE(SUM(ST_Length(geom::geography)) / 1000, 0) AS km_mapped
+          FROM #${FilteredTables.mappedStreets()}
+      ) AS km_mapped, (
+          -- Mapped km whose good audits all predate newer imagery (#4384): km_mapped minus km on today's imagery.
           SELECT COALESCE(SUM(ST_Length(geom::geography)) / 1000, 0) AS km_needs_reaudit
-          FROM (
-              SELECT street_edge.street_edge_id, geom
-              FROM street_edge
-              INNER JOIN #${FilteredTables.completedAudits(contributors = contributors)}
-                  ON street_edge.street_edge_id = audit_task.street_edge_id
-              GROUP BY street_edge.street_edge_id, geom
-              HAVING BOOL_AND(audit_task.outdated_imagery)
-          ) outdated_streets
+          FROM #${FilteredTables.streetsNeedingReaudit()}
       ) AS km_needs_reaudit, (
           -- Total street km by availability status (#3888 enum). The `open` bucket is the auditable-now network and is
           -- surfaced as `km_explorable`. The tutorial street is excluded from every bucket. COALESCE guards buckets a
@@ -3267,6 +3264,8 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
           FROM #${FilteredTables.labels(contributors = contributors)}
           LEFT JOIN pano_data ON label.pano_id = pano_data.pano_id
       ) AS label_counts_and_severity, (
+          #$aiLabelCountSql
+      ) AS ai_label_counts, (
           -- Work-credit totals (#4842): votes voided by the off-target-markers repair count toward the per-source
           -- totals (the archive is human-only by construction). The verdict subqueries below use live votes only.
           SELECT #$validationTotalsCols

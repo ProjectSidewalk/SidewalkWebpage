@@ -40,7 +40,6 @@ case class ValidationTaskPostReturnValue(
 
 @ImplementedBy(classOf[LabelServiceImpl])
 trait LabelService {
-  def countLabels: Future[Int]
   def countLabelsInRegion(regionId: Int): Future[Int]
   def selectAllTags: DBIO[Seq[models.label.Tag]]
   def selectAllTagsFuture: Future[Seq[models.label.Tag]]
@@ -399,8 +398,6 @@ class LabelServiceImpl @Inject() (
       votes.disagreeCount + answers.disagreeCount,
       votes.unsureCount + answers.unsureCount
     )
-
-  def countLabels: Future[Int] = db.run(labelTable.countLabels)
 
   /**
    * Gets the total label count in a region across all users.

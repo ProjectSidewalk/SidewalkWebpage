@@ -99,7 +99,9 @@ class StreetPriorityAdminSpec extends SidewalkSpec with GuiceOneAppPerSuite with
             .filter(t => t.completed)
             .map(_.completed)
             .update(false)
-          taskId     <- auditTaskTable.insert(newCompletedTask(streetId, userId))
+          taskId <- auditTaskTable.insert(newCompletedTask(streetId, userId))
+          // A good audit makes a street mapped, which the stored priority records.
+          _          <- streetEdgePriorities.filter(_.streetEdgeId === streetId).map(_.priority).update(0.5)
           beforeRows <- streetEdgePriorityTable.getPriorityWithInputs
           _          <- auditTasks.filter(_.auditTaskId === taskId).map(_.outdatedImagery).update(true)
           afterRows  <- streetEdgePriorityTable.getPriorityWithInputs
@@ -111,8 +113,7 @@ class StreetPriorityAdminSpec extends SidewalkSpec with GuiceOneAppPerSuite with
 
       fresh.map(row => (row.freshGoodCount, row.outdatedGoodCount)) mustBe Some((1, 0))
       outdated.map(row => (row.freshGoodCount, row.outdatedGoodCount)) mustBe Some((0, 1))
-      // The panel's own re-audit definition is the app-wide one (audited, no up-to-date audit left), so it flips with
-      // the flag even though the flagged audit still counts toward the street's audit history.
+      // The panel's re-audit flag is the site's one rule: mapped, with no good audit left on current imagery.
       fresh.map(_.outdated) mustBe Some(false)
       outdated.map(_.outdated) mustBe Some(true)
     }

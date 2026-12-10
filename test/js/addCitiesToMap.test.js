@@ -168,12 +168,12 @@ describe('addCitiesToMap', () => {
       let answerSeattle;
       routeFetch({
         'https://seattle.example.org/': () => new Promise((resolve) => { answerSeattle = resolve; }),
-        'https://chicago.example.org/': { km_explored: 250, labels: { count: 9 }, validations: {} },
+        'https://chicago.example.org/': { km_mapped: 250, labels: { count: 9 }, validations: {} },
       });
       await addCitiesToMap(map, cities(), { mapName: 'cities-map' });
       const first = map.fire('click:cities', over(city('seattle', [-122.3, 47.6])));
       await map.fire('click:cities', over(city('chicago', [-87.6, 41.9])));
-      answerSeattle({ km_explored: 1, labels: { count: 1 }, validations: {} });
+      answerSeattle({ km_mapped: 1, labels: { count: 1 }, validations: {} });
       await first;
       expect(mapboxgl.popups[0].content.querySelector('.popup-title').textContent).toBe('chicago, XX');
       expect(cell('distance')).toBe('250 km');

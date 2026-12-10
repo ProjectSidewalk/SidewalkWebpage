@@ -10,8 +10,8 @@ import java.util.Locale
  *
  * This is authorship, and not [[models.utils.CommonUtils.UiSource]] (which page a label or vote came from) or the AI
  * badge, which also requires the label to still have the type the AI placed it with. A label the AI placed and
- * someone later re-typed is still AI-placed, so it shows under [[Ai]] without a badge. The pages read it from the
- * labeler's role, the API from the label's `label_ai_info` row.
+ * someone later re-typed is still AI-placed, so it shows under [[Ai]] without a badge. It is read from the labeler's
+ * role everywhere, pages and API alike (`FilteredTables.isAiUser` in raw SQL).
  *
  * The enum is the one definition of the option list: both pages render their `<select>` from `values` and hand the
  * browser the value-to-`aiPlaced` map, so the frontend never re-declares it.

@@ -293,6 +293,7 @@ landing.stats.percent.full = de {0} mapeado
 landing.stats.distance = {0} cubiertos
 landing.stats.labels = etiquetas
 landing.stats.validations = validaciones
+stats.caption.ai = <span class="ps-stat-ai__sep">, </span>+{0}&nbsp;por&nbsp;IA
 landing.ml.title = Qué hacemos con tus etiquetas
 landing.ml.content = Utilizamos tus etiquetas para mejorar planificación urbana, crear herramientas de mapeo consciente de accesibilidad y entrenar algoritmos de aprendizaje de máquinas para encontrar problemas de accesibilidad urbana.
 landing.ml.gif.machine.labels = etiquetas automatizadas
@@ -886,7 +887,6 @@ leaderboard.cta.signup = Crear una cuenta
 leaderboard.hero.caption = {0} hasta ahora
 leaderboard.hero.bridge = En las {0} ciudades de Project Sidewalk, la comunidad ha aportado {1} etiquetas y {2} validaciones.
 leaderboard.hero.bridge.link = Ver el impacto comunitario
-leaderboard.hero.streets.detail = Cada calle se cuenta una sola vez, sin importar cuántas personas la hayan explorado. La cifra de todas las ciudades más abajo cuenta cada exploración por separado.
 leaderboard.podium.title = Lo más alto del tablero
 leaderboard.podium.intro = Los líderes históricos de {0}. 🏆
 leaderboard.podium.labels = {0} etiquetas

@@ -422,7 +422,11 @@ class AdminController @Inject() (
           case Some(user) =>
             userService
               .updateTaskFlagsBeforeDate(userId, submission.date, submission.flag, submission.state)
-              .map { (tasksUpdated: Int) => Ok(Json.obj("tasks_updated" -> tasksUpdated)) }
+              .map { (tasksUpdated: Int) =>
+                // A flag decides whether an audit is a good one, which is what makes its street mapped.
+                if (tasksUpdated > 0) recalculateStreetPriorityInBackground()
+                Ok(Json.obj("tasks_updated" -> tasksUpdated))
+              }
           case _ => Future.failed(IdentityNotFoundException("Username not found."))
         }
       }
@@ -1030,8 +1034,9 @@ class AdminController @Inject() (
       "total_current_km"               -> scorecards.map(_.auditedKm).sum,
       "total_reaudit_km"               -> scorecards.map(ConfigService.reauditKm).sum,
       "total_labels"                   -> totalLabels,
+      "ai_labels"                      -> scorecards.map(_.aiLabels).sum,
       "total_validations"              -> totalValidations,
-      "total_datapoints"               -> (totalLabels.toLong + totalValidations.toLong),
+      "ai_validations"                 -> scorecards.map(_.aiValidations).sum,
       "global_agreement"               -> globalAgreement,
       "median_disagreement_rate"       -> ConfigService.medianDisagreementRate(scorecards),
       "active_within_days"             -> ConfigService.ActiveWithinDays,

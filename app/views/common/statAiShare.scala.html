@@ -1,0 +1,14 @@
+@import models.utils.CompactCount
+@*
+ * AI's share of a label or validation total: "+123K by AI" (#6092). The total beside it is people's work only. This is
+ * the one place that decides whether AI is mentioned, written short so it fits beside a caption or under a total.
+ *
+ * `stats.caption.ai` is HTML: its non-breaking spaces keep the share on one line, and its separator has its own span
+ * so a page that puts the share on its own line can drop it.
+ *
+ * @param aiCount AI's count, when the server knows it.
+ * @param liveKey For a count JS fills in later: the key statCaption.js knows it by. Rendered hidden until then.
+ *@
+@(aiCount: Int = 0, liveKey: Option[String] = None)(using messages: Messages)
+@aiCountMarkup = @{s"""<span data-ai-count>${CompactCount.format(aiCount, messages.lang.toLocale)}</span>"""}
+@if(aiCount > 0 || liveKey.isDefined){<span class="ps-stat-ai"@liveKey.map { key => data-ai-stat="@key" hidden}>@Html(Messages("stats.caption.ai", aiCountMarkup))</span>}

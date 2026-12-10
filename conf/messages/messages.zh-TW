@@ -355,6 +355,7 @@ landing.stats.percent.full = {0}已標記
 landing.stats.distance = {0}
 landing.stats.labels = 個標記
 landing.stats.validations = 個檢核
+stats.caption.ai = <span class="ps-stat-ai__sep">，</span>AI&nbsp;另計&nbsp;{0}
 landing.ml.title = 我們如何使用您的標記？
 landing.ml.content = 您的標記用於改進都市規劃、建構可及性標示工具以及訓練機器學習演算法以自動尋找街道可及性問題。
 landing.ml.gif.machine.labels = 機器標記
@@ -948,7 +949,6 @@ leaderboard.cta.signup = 建立帳號
 leaderboard.hero.caption = {0} 至今
 leaderboard.hero.bridge = 在 Project Sidewalk 的 {0} 座城市中，社群已貢獻 {1} 個標記與 {2} 次檢核。
 leaderboard.hero.bridge.link = 查看社群影響力
-leaderboard.hero.streets.detail = 每條街道只計算一次，無論有多少人探索過。下方所有城市的數字會分別計算每一次探索。
 leaderboard.podium.title = 榜首
 leaderboard.podium.intro = {0}的歷史領先者。 🏆
 leaderboard.podium.labels = {0} 個標記

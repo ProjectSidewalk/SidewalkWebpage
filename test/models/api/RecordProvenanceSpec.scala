@@ -4,7 +4,7 @@ import models.cluster.ClusterTable
 import models.label.{LabelSource, LabelTable}
 import models.user.UserStatTable
 import models.utils.MyPostgresProfile.api.{given, *}
-import models.utils.{AiTagConfidence, LatLngBBox}
+import models.utils.{AiTagConfidence, FilteredTables, LatLngBBox}
 import models.validation.LabelValidationTable
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
@@ -42,13 +42,20 @@ class RecordProvenanceSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
   private lazy val untouchedLabel: Option[(Int, Double, Double)] = run(
     sql"""SELECT label.label_id, label_point.lng, label_point.lat
           #${ApiVisibleLabels.positionedFromWhere}
+            AND NOT #${FilteredTables.isAiUser("label.user_id")}
             AND NOT EXISTS (SELECT 1 FROM label_ai_info WHERE label_ai_info.label_id = label.label_id)
             AND NOT EXISTS (SELECT 1 FROM label_ai_assessment WHERE label_ai_assessment.label_id = label.label_id)
           ORDER BY label.label_id DESC
           LIMIT 1""".as[(Int, Double, Double)].headOption
   )
 
-  /** Marks a label as placed by the AI, the way `/ai/submitLabelsOnPano` does. */
+  /** Hands the account that placed a label the AI role, which makes every label it placed the AI's. */
+  private def makeAuthorAi(labelId: Int): DBIO[Int] =
+    sqlu"""UPDATE sidewalk_login.user_role
+           SET role = 'AI'
+           WHERE user_id = (SELECT label.user_id FROM label WHERE label.label_id = $labelId)"""
+
+  /** Records the model behind a label, the way `/ai/submitLabelsOnPano` does for one the AI places. */
   private def insertAiInfo(labelId: Int): DBIO[Int] =
     sqlu"""INSERT INTO label_ai_info (label_id, confidence, api_version, model_id, model_training_date)
            VALUES ($labelId, 0.93, 'spec-5056', 'spec-labeler@abc123', '2025-08-21T00:00:00Z')"""
@@ -77,29 +84,36 @@ class RecordProvenanceSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
            WHERE label.label_id = $labelId"""
 
   "The rawLabels query" should {
-    "name the model behind a label the AI placed, and only then call it the AI's" in {
+    "call a label the AI's by its account's role, and name the model behind it when one is on record" in {
       assume(untouchedLabel.isDefined, "no API-visible label without AI rows in this schema; needs a seeded DB")
       val (labelId, lng, lat) = untouchedLabel.get
       val nearby              = RawLabelFiltersForApi(bbox = Some(boxAround(lng, lat)))
 
-      val (before, after, aiOnly, humanOnly, withoutAi) = runRolledBack(for {
+      val (before, noModel, after, aiOnly, humanOnly, withoutAi) = runRolledBack(for {
         before    <- labelTable.getLabelDataWithFilters(nearby)
+        _         <- makeAuthorAi(labelId)
+        noModel   <- labelTable.getLabelDataWithFilters(nearby)
         _         <- insertAiInfo(labelId)
         after     <- labelTable.getLabelDataWithFilters(nearby)
         aiOnly    <- labelTable.getLabelDataWithFilters(nearby.copy(labelSource = LabelSource.Ai))
         humanOnly <- labelTable.getLabelDataWithFilters(nearby.copy(labelSource = LabelSource.Human))
         withoutAi <- labelTable.getLabelDataWithFilters(nearby.copy(aiProvenance = false))
-      } yield (before, after, aiOnly, humanOnly, withoutAi))
+      } yield (before, noModel, after, aiOnly, humanOnly, withoutAi))
 
       val labelBefore = before.find(_.labelId == labelId).value
       labelBefore.labelSource mustBe LabelSource.Human
       labelBefore.aiLabel mustBe None
 
+      // The AI's label is the AI's even with no model on record for it.
+      val labelWithNoModel = noModel.find(_.labelId == labelId).value
+      labelWithNoModel.labelSource mustBe LabelSource.Ai
+      labelWithNoModel.aiLabel mustBe None
+
       val labelAfter = after.find(_.labelId == labelId).value
       labelAfter.labelSource mustBe LabelSource.Ai
       labelAfter.aiLabel mustBe Some(AiLabelForApi("spec-labeler@abc123", modelTrainedOn, 0.93, "spec-5056"))
       // The AI columns shifted nothing: every other field reads as it did.
-      labelAfter.copy(aiLabel = None) mustBe labelBefore
+      labelAfter.copy(aiPlaced = false, aiLabel = None) mustBe labelBefore
 
       // The join adds and drops no label, and the filter splits them cleanly.
       after.map(_.labelId) mustBe before.map(_.labelId)
@@ -161,7 +175,8 @@ class RecordProvenanceSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
         sql"""SELECT cluster.cluster_id, ST_X(cluster.geom), ST_Y(cluster.geom)
               FROM cluster
               INNER JOIN cluster_label ON cluster.cluster_id = cluster_label.cluster_id
-              WHERE NOT EXISTS (SELECT 1 FROM label_ai_info WHERE label_ai_info.label_id = cluster_label.label_id)
+              INNER JOIN label ON cluster_label.label_id = label.label_id
+              WHERE NOT #${FilteredTables.isAiUser("label.user_id")}
               ORDER BY cluster.cluster_id DESC
               LIMIT 1""".as[(Int, Double, Double)].headOption
       )
@@ -171,18 +186,21 @@ class RecordProvenanceSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
 
       val before = run(clusterTable.getLabelClustersV3(nearby)).find(_.labelClusterId == clusterId)
       assume(before.isDefined, "the newest cluster is one the API leaves out; needs a different DB")
-      val humanLabelId = before.value.labels.value.find(_.labelSource == LabelSource.Human).value.labelId
+      val humanLabel   = before.value.labels.value.find(_.labelSource == LabelSource.Human).value
+      val humanLabelId = humanLabel.labelId
+      // The whole account becomes the AI's, so every label of its in the cluster changes hands.
+      val handedOver = before.value.labels.value.count(_.userId == humanLabel.userId)
 
       val (withLabels, withoutLabels) = runRolledBack(for {
-        _             <- insertAiInfo(humanLabelId)
+        _             <- makeAuthorAi(humanLabelId)
         withLabels    <- clusterTable.getLabelClustersV3(nearby)
         withoutLabels <- clusterTable.getLabelClustersV3(nearby.copy(includeRawLabels = false))
       } yield (withLabels, withoutLabels))
       val after = withLabels.find(_.labelClusterId == clusterId).value
 
       before.value.aiLabelCount + before.value.humanLabelCount mustBe before.value.clusterSize
-      after.aiLabelCount mustBe before.value.aiLabelCount + 1
-      after.humanLabelCount mustBe before.value.humanLabelCount - 1
+      after.aiLabelCount mustBe before.value.aiLabelCount + handedOver
+      after.humanLabelCount mustBe before.value.humanLabelCount - handedOver
       after.labels.value.find(_.labelId == humanLabelId).value.labelSource mustBe LabelSource.Ai
       after.labels.value.count(_.labelSource == LabelSource.Ai) mustBe after.aiLabelCount
       // The counts sit between columns the row reader takes by position; the rest must read as before.

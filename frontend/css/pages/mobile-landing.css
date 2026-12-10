@@ -196,6 +196,11 @@
   letter-spacing: 0.05em;
 }
 
+/* AI's share of a total carries a figure, which the label's display font isn't for. */
+.mobile-stat-label .ps-stat-ai {
+  font-family: var(--font-primary);
+}
+
 /* The shared landing partial styles itself via the site-wide homepage.css; this only supplies mobile sectioning. */
 #mobile-partners {
   padding: 40px 20px;

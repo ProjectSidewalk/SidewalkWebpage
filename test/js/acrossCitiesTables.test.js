@@ -12,6 +12,8 @@ useUtil(metricDistanceUtil);
 const MARKUP = `
   <span id="hero-cities"></span><span id="hero-users"></span><span id="hero-multi-city"></span>
   <span id="hero-walked"></span><span id="hero-labels"></span><span id="hero-agreement"></span>
+  <span id="hero-labels-ai"></span><span id="hero-validations"></span><span id="hero-validations-ai"></span>
+  <span id="hero-datapoints"></span><span id="hero-datapoints-ai"></span>
   <table id="ac-table">
     <thead>
       <tr>
@@ -63,6 +65,18 @@ describe('Across Cities — hero band', () => {
     expect(text('hero-agreement')).toBe('88%');
   });
 
+  it('shows people\'s labels and validations as the totals, with AI\'s under them (#6092)', async () => {
+    await render([], { total_labels: 1000, ai_labels: 0, total_validations: 5000, ai_validations: 2000 });
+    const text = (id) => document.getElementById(id).textContent;
+    expect(text('hero-labels')).toBe('1,000');
+    expect(text('hero-labels-ai')).toBe('');
+    expect(text('hero-validations')).toBe('3,000');
+    expect(text('hero-validations-ai')).toBe('+ 2,000 by AI');
+    expect(text('hero-datapoints')).toBe('4,000');
+    expect(text('hero-datapoints-ai')).toBe('+ 2,000 by AI');
+    expect(document.getElementById('hero-validations-ai').dataset.psTooltip).toBe('5,000 total');
+  });
+
   it('shows a zero headcount as zero, not as missing', async () => {
     await render([], { total_users: 0 });
     expect(document.getElementById('hero-users').textContent).toBe('0');
@@ -90,6 +104,26 @@ describe('Across Cities — scorecard table', () => {
     expect(cityOrder('ac-tbody')).toEqual(['charlie', 'alpha', 'bravo', 'delta']);
     sortBy('lifecycle');
     expect(cityOrder('ac-tbody')).toEqual(['delta', 'bravo', 'alpha', 'charlie']);
+  });
+
+  it('shows people\'s counts, with AI\'s in a chip and both in full on hover (#6092)', async () => {
+    await render([
+      makeCity('alpha', { total_labels: 12345, ai_labels: 2345, total_validations: 900, ai_validations: 0 }),
+    ]);
+    const [labels, validations] = [...rowFor('ac-tbody', 'alpha').cells].slice(3, 5);
+    expect(labels.textContent).toBe('10k+2,345 AI');
+    expect(labels.title).toBe('10,000 + 2,345 by AI');
+    expect(validations.textContent).toBe('900');
+    expect(validations.title).toBe('900');
+  });
+
+  it('sorts Labels by the people\'s count it shows, not the total with AI (#6092)', async () => {
+    await render([
+      makeCity('mostly-ai', { total_labels: 12000, ai_labels: 11000 }),
+      makeCity('all-people', { total_labels: 5000, ai_labels: 0 }),
+    ]);
+    sortBy('total_labels');
+    expect(cityOrder('ac-tbody')).toEqual(['all-people', 'mostly-ai']);
   });
 
   it('starts a City sort A to Z', async () => {

@@ -2,7 +2,7 @@ package models.street
 
 import com.google.inject.ImplementedBy
 import models.api.{OsmWayLinkForApi, StreetDataForApi, StreetFiltersForApi}
-import models.audit.{AuditTask, AuditTaskTableDef}
+import models.audit.AuditTaskTableDef
 import models.region.RegionTableDef
 import models.user.UserStatTableDef
 import models.utils.MyPostgresProfile.api.{given, *}
@@ -67,6 +67,21 @@ class StreetEdgeTableDef(tag: Tag) extends Table[StreetEdge](tag, "street_edge")
   def * = (streetEdgeId, geom, x1, y1, x2, y2, wayType, status, timestamp).mapTo[StreetEdge]
 }
 
+object StreetEdgeTable {
+
+  /**
+   * Whether a completed audit is a good one, the only kind that makes a street mapped: by a high-quality user
+   * (`user_stat.high_quality`) and not flagged low-quality, incomplete or stale. Same rule as
+   * `FilteredTables.isGoodAudit`.
+   */
+  def isGoodAudit(
+      highQuality: Rep[Boolean],
+      lowQuality: Rep[Boolean],
+      incomplete: Rep[Boolean],
+      stale: Rep[Boolean]
+  ): Rep[Boolean] = highQuality && !(lowQuality || incomplete || stale)
+}
+
 @ImplementedBy(classOf[StreetEdgeTable])
 trait StreetEdgeTableRepository {}
 
@@ -127,18 +142,14 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
   val completedAuditTasksWithUsers = countedAuditTasksWithUsers.join(streets).on { case ((task, _), street) =>
     task.streetEdgeId === street.streetEdgeId
   }
-  val completedAuditTasks       = completedAuditTasksWithUsers.map { case ((task, _), _) => task }
-  val highQualityCompletedTasks = completedAuditTasksWithUsers
-    .filter { case ((_, userStat), _) => userStat.highQuality }
-    .map { case ((task, _), _) => task }
+  val completedAuditTasks = completedAuditTasksWithUsers.map { case ((task, _), _) => task }
 
-  /** When upToDateOnly, drops audits performed on since-replaced imagery (audit_task.outdated_imagery, #4384). */
-  private def auditFreshnessFilter(
-      tasks: Query[AuditTaskTableDef, AuditTask, Seq],
-      upToDateOnly: Boolean
-  ): Query[AuditTaskTableDef, AuditTask, Seq] = {
-    if (upToDateOnly) tasks.filterNot(_.outdatedImagery) else tasks
-  }
+  // Good audits, on any street (twin of FilteredTables.goodAudits).
+  val goodAuditTasks = countedAuditTasksWithUsers
+    .filter { case (task, userStat) =>
+      StreetEdgeTable.isGoodAudit(userStat.highQuality, task.lowQuality, task.incomplete, task.stale)
+    }
+    .map { case (task, _) => task }
 
   def getStreet(streetEdgeId: Int): DBIO[Option[StreetEdge]] = {
     streetsWithTutorial.filter(_.streetEdgeId === streetEdgeId).result.headOption
@@ -153,36 +164,6 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
    */
   def totalStreetDistance: DBIO[Double] = {
     streets.map(_.geom.lengthGeodesic).sum.result.map(x => x.getOrElse(0.0d))
-  }
-
-  /**
-   * Get the total street distance in meters for all streets that have been audited.
-   * @param highQualityOnly if true, only count high quality audits.
-   * @param upToDateOnly if true, only count audits on current imagery (exclude outdated_imagery audits, #4384).
-   */
-  def auditedStreetDistance(highQualityOnly: Boolean = false, upToDateOnly: Boolean = false): DBIO[Double] = {
-    val filteredTasks =
-      auditFreshnessFilter(if (highQualityOnly) highQualityCompletedTasks else completedAuditTasks, upToDateOnly)
-
-    // Get the street edges that have been audited.
-    val edges = for {
-      _tasks <- filteredTasks
-      _edges <- streets if _tasks.streetEdgeId === _edges.streetEdgeId
-    } yield _edges
-
-    // Get length of each street segment, sum the lengths, and convert from meters to miles.
-    edges.distinctOn(_.streetEdgeId).map(_.geom.lengthGeodesic).sum.getOrElse(0d).result
-  }
-
-  /**
-   * Counts the number of distinct audited streets.
-   * @param highQualityOnly if true, only count high quality audits.
-   * @param upToDateOnly if true, only count audits on current imagery (exclude outdated_imagery audits, #4384).
-   */
-  def countDistinctAuditedStreets(highQualityOnly: Boolean = false, upToDateOnly: Boolean = false): DBIO[Int] = {
-    val filteredTasks =
-      auditFreshnessFilter(if (highQualityOnly) highQualityCompletedTasks else completedAuditTasks, upToDateOnly)
-    filteredTasks.distinctOn(_.streetEdgeId).length.result
   }
 
   /**
@@ -316,8 +297,7 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
       ),
       -- Get audit counts.
       audit_counts AS (
-        SELECT s.street_edge_id, COUNT(audit_task.audit_task_id) as audit_count,
-               COUNT(audit_task.audit_task_id) FILTER (WHERE NOT audit_task.outdated_imagery) as up_to_date_audit_count
+        SELECT s.street_edge_id, COUNT(audit_task.audit_task_id) as audit_count
         FROM filtered_streets s
         LEFT JOIN #${FilteredTables.completedAudits()} ON s.street_edge_id = audit_task.street_edge_id
         GROUP BY s.street_edge_id
@@ -343,9 +323,12 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
              s.status, COALESCE(l.user_ids, ARRAY[]::text[]) as user_ids,
              COALESCE(l.label_count, 0) as label_count,
              COALESCE(a.audit_count, 0) as audit_count,
-             -- Audited before, but every audit predates newer imagery (needs re-audit, #4384); mirrors the
-             -- three-state semantics of /contribution/streets/all, over this API's audit population.
-             COALESCE(a.audit_count, 0) > 0 AND COALESCE(a.up_to_date_audit_count, 0) = 0 as outdated,
+             -- Needs a re-audit (#4384), by the same rule as the regions API's outdated_distance_m. Limited to the
+             -- streets asked for, so a small area doesn't pay for checking the whole city.
+             s.street_edge_id IN (
+                 SELECT street_edge.street_edge_id FROM #${FilteredTables.streetsNeedingReaudit()}
+                 WHERE street_edge.street_edge_id IN (SELECT street_edge_id FROM filtered_streets)
+             ) as outdated,
              l.first_label_date,
              l.last_label_date,
              -- The slope statistics (#5431), never the profile arrays; all null for a street not yet sampled.
