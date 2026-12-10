@@ -100,9 +100,10 @@ The backend follows a consistent layering: **routes → Controller → Service �
   has a size cap and a timeout and is cached ten minutes.
 - **Which rows count** — never re-type the "deleted / tutorial / excluded user / tutorial street" filters. Slick queries
   start from the named sets (`LabelTable.labels` and its variants, `StreetEdgeTable.streets`, `countedAuditTasks`,
-  `completedAuditTasks`, `goodAuditTasks`, `StreetEdgePriorityTable.mappedStreets` and `currentStreets`); raw SQL
-  starts from the matching fragments in `app/models/utils/FilteredTables.scala` (#5287), e.g.
-  `FilteredTables.streets()`, or `notTutorialStreet` for a query that keeps streets of every status.
+  `completedAuditTasks`, `goodAuditTasks`, `StreetEdgePriorityTable.mappedStreets` and `currentStreets`,
+  `LabelValidationTable.votesCast`); raw SQL starts from the matching fragments in
+  `app/models/utils/FilteredTables.scala` (#5287), e.g. `FilteredTables.streets()`, or `notTutorialStreet` for a query
+  that keeps streets of every status.
 - **Headline totals (#6092)** — every page reports the same distance, labels and validations, built from the sets
   above:
   - *Distance* is over open streets minus the tutorial's, always. A street is **mapped** once it has a good audit (a
@@ -519,9 +520,15 @@ home: a `*Table.scala` DAO *produces* its DTOs but never *defines* them (issue #
   puts `toJson(this)` in the Feature's `properties` and passes the geometry separately. A GeoPackage layer
   (`ShapefilesCreatorHelper.GeoPackageLayer`) takes `fields` as its columns, each typed from the field's Scala type
   (`GeoColumnFor`) and holding the field's JSON value.
-- **Single-object endpoints** (`overallStats`, `aggregateStats`) return one object rather than a list of records, so
-  their CSV lists stats down the page: `ApiModelUtils.toCsvKeyValueRows(toJson)` under `keyValueCsvHeader`, keying
-  each row by its dotted path.
+- **Single-object endpoints** (`overallStats`, `aggregateStats`, `dataset`) return one object rather than a list of
+  records, so their CSV lists stats down the page: `ApiModelUtils.toCsvKeyValueRows(toJson)` under `keyValueCsvHeader`,
+  keying each row by its dotted path. `BaseApiController.csvDownload` sends any CSV small enough to build in memory.
+- **`/v3/api/dataset` describes the city's data as a whole** (#5055): counts, date spans, contributors, clustering,
+  license, citation, and the versions in `DatasetVersions`. Each count reads the rows its endpoint serves
+  (`apiLabelRows`, `apiStreetRows`, `apiClusterRows`, `apiRegionRows`, the validation and edit queries) and, where the
+  endpoint takes a place filter, only those inside the city's map bounds (`MapParams.bounds`): all a request with no
+  filter gets. So the two can't drift. `taxonomy` is bumped with any label type or tag change (`DatasetVersionsSpec`
+  fails until it is); `labelingProtocol` and `clustering` are checked at each release (`docs/deployment-and-stages.md`).
 - **Shared helpers:** reuse `ApiModelUtils` (`escapeCsvField`, `createGeoJsonPointGeometry`, `labelTypeOrdering`,
   `csvCell`, …) rather than re-rolling CSV/GeoJSON logic.
 - **Every `/v3` DTO's serialization lives in `models.api`.** There is no shared formats object for API output and no

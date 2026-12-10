@@ -152,7 +152,7 @@ class RawLabelsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
         .map(v => ((v \ "user_id").as[String], (v \ "validation").as[String], (v \ "validator_type").as[String]))
       fromRawLabels.map(_._3) must contain("AI")
 
-      // /validations also includes excluded users' votes, so check for a subset.
+      // /validations also lists votes that don't count toward a label's tally, so check for a subset.
       val valResp = route(app, FakeRequest(GET, s"/v3/api/validations?labelId=$labelId")).get
       status(valResp) mustBe OK
       val fromValidations = contentAsJson(valResp)

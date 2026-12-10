@@ -114,6 +114,8 @@ class ClusterTableDef(tag: slick.lifted.Tag) extends Table[Cluster](tag, "cluste
 
   def countClusters: DBIO[Int]
 
+  def countClustersForApi(bbox: LatLngBBox): DBIO[Int]
+
   def saveMultiple(newClusters: Seq[Cluster]): DBIO[Seq[Int]]
 }
 
@@ -263,9 +265,7 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
 
     // Apply location filters based on precedence logic.
     if (filters.bbox.isDefined) {
-      val bbox = filters.bbox.get
-      whereConditions :+=
-        SqlFragments.overlapsBBox("cluster.geom", bbox)
+      whereConditions :+= apiClustersInBBox(filters.bbox.get)
     } else if (filters.regionId.isDefined) {
       whereConditions :+= sql"street_edge_region.region_id = ${filters.regionId.get}"
     } else if (filters.regionName.isDefined) {
@@ -368,12 +368,7 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
           ST_Y(cluster.geom) AS lat,
           ST_X(cluster.geom) AS lng,
           cluster_tag_counts.tag_counts
-    FROM cluster
-    INNER JOIN street_edge ON cluster.street_edge_id = street_edge.street_edge_id
-    INNER JOIN street_edge_region ON street_edge.street_edge_id = street_edge_region.street_edge_id
-    INNER JOIN region ON street_edge_region.region_id = region.region_id
-    -- A street without a linked way yields no cluster; the way named is the one under the cluster (#5741).
-    INNER JOIN osm_way_street_edge_primary ON cluster.street_edge_id = osm_way_street_edge_primary.street_edge_id
+    FROM #$apiClusterRows
     INNER JOIN (#$labelAggregates) label_aggregates ON cluster.cluster_id = label_aggregates.cluster_id
     INNER JOIN (#$avgImageCaptureDates) avg_image_capture_dates ON cluster.cluster_id = avg_image_capture_dates.cluster_id
     INNER JOIN (#$tagCounts) cluster_tag_counts ON cluster.cluster_id = cluster_tag_counts.cluster_id
@@ -446,6 +441,36 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
   def countClusters: DBIO[Int] = {
     clusters.length.result
   }
+
+  /** The FROM clause `/v3/api/labelClusters` shares with the count of clusters. */
+  private val apiClusterRows: String =
+    """cluster
+      |INNER JOIN street_edge ON cluster.street_edge_id = street_edge.street_edge_id
+      |INNER JOIN street_edge_region ON street_edge.street_edge_id = street_edge_region.street_edge_id
+      |INNER JOIN region ON street_edge_region.region_id = region.region_id
+      |-- A street without a linked way yields no cluster; the way named is the one under the cluster (#5741).
+      |INNER JOIN osm_way_street_edge_primary
+      |    ON cluster.street_edge_id = osm_way_street_edge_primary.street_edge_id""".stripMargin
+
+  /** Whether a cluster has a label on a panorama we know of. The endpoint's join to capture dates drops one without. */
+  private val apiClusterIsServed: String =
+    """EXISTS (
+      |    SELECT 1
+      |    FROM cluster_label
+      |    INNER JOIN label ON cluster_label.label_id = label.label_id
+      |    INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
+      |    WHERE cluster_label.cluster_id = cluster.cluster_id
+      |)""".stripMargin
+
+  /** How `/v3/api/labelClusters` limits clusters to a box, shared with their count. */
+  private def apiClustersInBBox(bbox: LatLngBBox): SQLActionBuilder = SqlFragments.overlapsBBox("cluster.geom", bbox)
+
+  /** @return How many clusters `/v3/api/labelClusters` serves in the box. */
+  def countClustersForApi(bbox: LatLngBBox): DBIO[Int] =
+    sql"SELECT COUNT(*) FROM #$apiClusterRows WHERE #$apiClusterIsServed AND "
+      .concat(apiClustersInBBox(bbox))
+      .as[Int]
+      .head
 
   def saveMultiple(newClusters: Seq[Cluster]): DBIO[Seq[Int]] = {
     (clusters returning clusters.map(_.clusterId)) ++= newClusters

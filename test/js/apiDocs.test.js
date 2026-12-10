@@ -587,7 +587,7 @@ describe('the download buttons', () => {
 
 describe('the "Download BibTeX" button', () => {
   it('saves the citation as project_sidewalk.bib', async () => {
-    document.body.innerHTML = '<button id="download-bibtex">BibTeX</button>';
+    document.body.innerHTML = '<button id="download-bibtex" data-bibtex="@inproceedings{Saha}">BibTeX</button>';
     let blob;
     URL.createObjectURL = vi.fn((b) => { blob = b; return 'blob:bib'; });
     URL.revokeObjectURL = vi.fn();
@@ -600,7 +600,7 @@ describe('the "Download BibTeX" button', () => {
     document.getElementById('download-bibtex').click();
 
     expect(clicked).toEqual([['project_sidewalk.bib', 'blob:bib']]);
-    expect(await blob.text()).toContain('@inproceedings{Saha_ProjectSidewalk_CHI2019');
+    expect(await blob.text()).toBe('@inproceedings{Saha}');
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:bib');
     expect(document.querySelector('a[download]')).toBeNull();
   });

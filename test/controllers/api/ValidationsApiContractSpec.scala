@@ -4,7 +4,9 @@ import org.apache.pekko.stream.Materializer
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
-import models.utils.MyPostgresProfile.api.given
+import models.api.ValidationFiltersForApi
+import models.utils.MyPostgresProfile.api.*
+import models.validation.LabelValidationTable
 import play.api.libs.json.{JsNull, JsObject}
 import play.api.test.Helpers.*
 import play.api.test.FakeRequest
@@ -36,6 +38,29 @@ class ValidationsApiContractSpec extends SidewalkSpec with GuiceOneAppPerSuite w
   private val validResults = Set("Agree", "Disagree", "Unsure")
 
   "GET /v3/api/validations" should {
+    "leave out the votes of an account an admin has excluded" in {
+      // The validator with the fewest votes, so excluding them inside the transaction stays cheap.
+      val validator = run(sql"""
+        SELECT label_validation.user_id
+        FROM label_validation
+        INNER JOIN user_stat ON label_validation.user_id = user_stat.user_id
+        WHERE user_stat.excluded = FALSE
+        GROUP BY label_validation.user_id
+        ORDER BY COUNT(*), label_validation.user_id
+        LIMIT 1""".as[String].headOption)
+      assume(validator.isDefined, "no votes in this database")
+      val filters    = ValidationFiltersForApi(userId = validator)
+      val theirVotes = app.injector.instanceOf[LabelValidationTable].getValidationsForApi(filters).length
+
+      val (before, after) = runRolledBack(for {
+        before <- theirVotes.result
+        _      <- sqlu"UPDATE user_stat SET excluded = TRUE WHERE user_id = ${validator.get}"
+        after  <- theirVotes.result
+      } yield (before, after))
+      before must be > 0
+      after mustBe 0
+    }
+
     "return 200 with a JSON array of validation objects using snake_case keys" in {
       val resp = route(app, FakeRequest(GET, "/v3/api/validations")).get
       status(resp) mustBe OK

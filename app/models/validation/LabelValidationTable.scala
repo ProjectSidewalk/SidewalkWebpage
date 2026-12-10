@@ -3,6 +3,7 @@ package models.validation
 import com.google.inject.ImplementedBy
 import models.api.{
   DailyValidationStat,
+  DatasetValidationSummary,
   ValidationDataForApi,
   ValidationFiltersForApi,
   ValidationResultTypeForApi,
@@ -136,7 +137,12 @@ class LabelValidationTable @Inject() (
   val userRoles                  = TableQuery[UserRoleTableDef]
   val labelsUnfiltered           = TableQuery[LabelTableDef]
   private val labelAiAssessments = TableQuery[LabelAiAssessmentTableDef]
-  val humanValidations           =
+  private val userStats          = TableQuery[UserStatTableDef]
+
+  /** Every vote by a user who counts, on any label. Twin of `FilteredTables.votesCast`. */
+  val votesCast: Query[LabelValidationTableDef, LabelValidation, Seq] =
+    validations.filterNot(vote => userStats.filter(stat => stat.userId === vote.userId && stat.excluded).exists)
+  val humanValidations =
     validations.join(sidewalkUserTable.humanUsers).on(_.userId === _.userId).map { case (validation, _) => validation }
 
   /**
@@ -443,8 +449,22 @@ class LabelValidationTable @Inject() (
    * @return A query for retrieving filtered validation data as tuples.
    */
   def getValidationsForApi(filters: ValidationFiltersForApi): Query[?, ValidationRowForApi, Seq] = {
-    val votes = for {
-      validation       <- validations
+    // An AI vote is saved with its assessment (AiService); only the model columns are read, not its 1 KB of tag scores.
+    votesForApi(filters)
+      .joinLeft(labelAiAssessments)
+      .on { case ((validation, _, _), assessment) => assessment.labelValidationId === validation.labelValidationId }
+      .map { case ((validation, label, role), assessment) =>
+        (validation, label, role, assessment.map(_.validatorModelId), assessment.map(_.validatorTrainingDate),
+          assessment.flatMap(_.validatorRevision))
+      }
+  }
+
+  /** The votes `/v3/api/validations` serves under the filters, each with its label and its validator's role. */
+  private def votesForApi(
+      filters: ValidationFiltersForApi
+  ): Query[(LabelValidationTableDef, LabelTableDef, Rep[Role]), (LabelValidation, Label, Role), Seq] =
+    for {
+      validation       <- votesCast
       label            <- labelsUnfiltered if validation.labelId === label.labelId
       (user, userRole) <- sidewalkUserTable.sidewalkUserToRoleJoin if validation.userId === user.userId
 
@@ -457,14 +477,21 @@ class LabelValidationTable @Inject() (
         filters.source.map(validation.source === _).getOrElse(true: Rep[Boolean])
     } yield (validation, label, userRole.role)
 
-    // An AI vote is saved with its assessment (AiService); only the model columns are read, not its 1 KB of tag scores.
-    votes
-      .joinLeft(labelAiAssessments)
-      .on { case ((validation, _, _), assessment) => assessment.labelValidationId === validation.labelValidationId }
-      .map { case ((validation, label, role), assessment) =>
-        (validation, label, role, assessment.map(_.validatorModelId), assessment.map(_.validatorTrainingDate),
-          assessment.flatMap(_.validatorRevision))
-      }
+  /** @return The votes `/v3/api/validations` serves unfiltered, summed up. */
+  def getValidationSummaryForApi: DBIO[DatasetValidationSummary] = {
+    val noFilter = ValidationFiltersForApi()
+    // One row per validator: whether it is an AI account, and how many votes it cast.
+    val votesByValidator = votesForApi(noFilter)
+      .map { case (validation, _, role) => (validation.userId, role === Role.Ai) }
+      .groupBy(identity)
+      .map { case ((_, isAi), votes) => (isAi, votes.length) }
+    for {
+      votes      <- getValidationsForApi(noFilter).length.result
+      validators <- votesByValidator.result
+    } yield {
+      val (ai, human) = validators.partition { case (isAi, _) => isAi }
+      DatasetValidationSummary(votes, ai.map(_._2).sum, human.size, ai.size)
+    }
   }
 
   /**

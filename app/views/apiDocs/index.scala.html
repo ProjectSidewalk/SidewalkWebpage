@@ -1,3 +1,4 @@
+@import models.api.{DatasetCitation, DatasetLicense}
 @import play.api.Configuration
 @import play.api.libs.json.Json
 @import views.ViewHelpers.jsonForScript
@@ -24,8 +25,8 @@
     "keywords"            -> Json.arr("sidewalk accessibility", "curb ramps", "pedestrian infrastructure",
       "walkability", "crowdsourcing", "street-level imagery"),
     "isAccessibleForFree" -> true,
-    "license"             -> "https://creativecommons.org/publicdomain/zero/1.0/",
-    "citation"            -> "https://doi.org/10.1145/3290605.3300292",
+    "license"             -> DatasetLicense.url,
+    "citation"            -> DatasetCitation.url,
     "isBasedOn"           -> Json.arr("https://www.google.com/streetview/", "https://www.mapillary.com/"),
     "creator" -> Json.obj("@type" -> "Organization", "name" -> "Project Sidewalk",
       "url" -> "https://makeabilitylab.cs.washington.edu/"),
@@ -60,8 +61,8 @@
     <p>Ready to build the future of urban accessibility? All Project Sidewalk <strong>data is open and public</strong>, accessible in popular formats like CSV, GeoJSON, or shape files or accessed programmatically via our APIs.</p>
 
     <h2 class="page-heading" id="data-license">Data License &amp; Provenance<a href="#data-license" class="permalink">#</a></h2>
-    <p>Project Sidewalk data is dedicated to the public domain under <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="license noopener">CC0 1.0</a>. We place no restrictions on its use.</p>
-    <p><strong>Citation.</strong> If you use this data in research, please cite our <a href="https://doi.org/10.1145/3290605.3300292" target="_blank" rel="noopener">CHI 2019 paper</a>; the full reference is <a href="#data-licensing-terms-of-use">at the end of this page</a>. If you use it in a product or service, we'd appreciate a credit &mdash; and we'd love to <a href="mailto:sidewalk@@cs.uw.edu">hear about it</a>.</p>
+    <p>Project Sidewalk data is dedicated to the public domain under <a href="@DatasetLicense.url" target="_blank" rel="license noopener">@DatasetLicense.name</a>. We place no restrictions on its use.</p>
+    <p><strong>Citation.</strong> If you use this data in research, please cite our <a href="@DatasetCitation.url" target="_blank" rel="noopener">CHI 2019 paper</a>; the full reference is <a href="#data-licensing-terms-of-use">at the end of this page</a>. If you use it in a product or service, we'd appreciate a credit &mdash; and we'd love to <a href="mailto:sidewalk@@cs.uw.edu">hear about it</a>.</p>
     <p><strong>Provenance.</strong> Labels are placed by crowdworkers and derived from streetscape imagery accessed via each provider's official API. Every label record includes a <code>pano_source</code> field (e.g., <code>gsv</code>, <code>mapillary</code>) identifying its imagery provider. Source imagery itself is not included in this dataset and remains subject to each provider's terms; reusers should make their own assessment of those terms for their use case.</p>
     <p><strong>Removed accounts.</strong> Data from accounts we've removed as spam or unreliable is left out of every API, unless an API's page says otherwise.</p>
 
@@ -112,8 +113,9 @@
     </div>
 
     <h2 class="page-heading" id="metadata-apis">Metadata APIs<a href="#metadata-apis" class="permalink">#</a></h2>
-    We have four Metadata APIs:
+    We have five Metadata APIs:
     <ul class="api-list">
+      <li><a href="@routes.ApiDocsController.dataset"><strong>Dataset:</strong></a> describes this city's data as a whole: size, dates, versions, license</li>
       <li><a href="@routes.ApiDocsController.cities"><strong>Cities:</strong></a> lists Project Sidewalk deployment sites</li>
       <li><a href="@routes.ApiDocsController.labelTypes"><strong>Label Types:</strong></a> lists Project Sidewalk label types</li>
       <li><a href="@routes.ApiDocsController.labelTags"><strong>Label Tags:</strong></a> lists tags associated with each label type</li>

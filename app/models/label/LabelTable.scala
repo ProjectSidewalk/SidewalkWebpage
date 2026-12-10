@@ -6,6 +6,7 @@ import models.api.{
   AiConcurrence,
   AiLabelForApi,
   DailyLabelStat,
+  DatasetLabelSummary,
   LabelAccuracy,
   LabelCVMetadata,
   LabelCommentForApi,
@@ -2821,9 +2822,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
 
     if (filters.bbox.isDefined) {
       // BBox filter takes precedence over region filters.
-      val bbox = filters.bbox.get
-      whereConditions :+=
-        SqlFragments.overlapsBBox("label_point.geom", bbox)
+      whereConditions :+= apiLabelsInBBox(filters.bbox.get)
     } else if (filters.regionId.isDefined) {
       // Region ID filter takes precedence over region name.
       whereConditions :+= sql"street_edge_region.region_id = ${filters.regionId.get}"
@@ -2961,15 +2960,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
              pano_data.camera_roll,
              label_point.lat,
              label_point.lng
-      FROM #${FilteredTables.labels(contributors = contributors)}
-      INNER JOIN label_point ON label.label_id = label_point.label_id
-      INNER JOIN street_edge ON label.street_edge_id = street_edge.street_edge_id
-      -- A street without a linked way yields no label; the way named is the one under the label (#5741).
-      INNER JOIN osm_way_street_edge_primary ON label.street_edge_id = osm_way_street_edge_primary.street_edge_id
-      INNER JOIN street_edge_region ON label.street_edge_id = street_edge_region.street_edge_id
-      INNER JOIN region ON street_edge_region.region_id = region.region_id
-      INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
-      INNER JOIN user_stat ON label.user_id = user_stat.user_id
+      FROM #${apiLabelRows(contributors)}
       LEFT JOIN (
           -- Only votes that count, so the list adds up to agree/disagree/unsure_count.
           SELECT label_validation.label_id,
@@ -3014,6 +3005,107 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       ORDER BY label.label_id;
     """)
       .as[LabelDataForApi]
+  }
+
+  /** The labels `/v3/api/rawLabels` serves, as a FROM clause it shares with every count of them so none can drift. */
+  private def apiLabelRows(contributors: Contributors): String =
+    s"""${FilteredTables.labels(contributors = contributors)}
+       |INNER JOIN label_point ON label.label_id = label_point.label_id
+       |INNER JOIN street_edge ON label.street_edge_id = street_edge.street_edge_id
+       |-- A street without a linked way yields no label; the way named is the one under the label (#5741).
+       |INNER JOIN osm_way_street_edge_primary ON label.street_edge_id = osm_way_street_edge_primary.street_edge_id
+       |INNER JOIN street_edge_region ON label.street_edge_id = street_edge_region.street_edge_id
+       |INNER JOIN region ON street_edge_region.region_id = region.region_id
+       |INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
+       |INNER JOIN user_stat ON label.user_id = user_stat.user_id""".stripMargin
+
+  /** How `/v3/api/rawLabels` limits labels to a box, shared with their summary. A label with no position fails it. */
+  private def apiLabelsInBBox(bbox: LatLngBBox): SQLActionBuilder =
+    SqlFragments.overlapsBBox("label_point.geom", bbox)
+
+  /** @return The labels `/v3/api/rawLabels` serves in the box, summed up. */
+  def getLabelSummaryForApi(bbox: LatLngBBox): DBIO[DatasetLabelSummary] = {
+    val captureDate: String = PanoDataTable.captureDateSql("pano_data.capture_date")
+    case class SourceRow(
+        source: String,
+        labels: Int,
+        aiLabels: Int,
+        firstLabel: Option[OffsetDateTime],
+        lastLabel: Option[OffsetDateTime],
+        firstCapture: Option[String],
+        lastCapture: Option[String],
+        humanLabelers: Int,
+        aiLabelers: Int,
+        streets: LatLngBBox
+    )
+    given GetResult[SourceRow] = r =>
+      SourceRow(
+        r.nextString(),
+        r.nextInt(),
+        r.nextInt(),
+        nextUtcTimeOption(r),
+        nextUtcTimeOption(r),
+        r.nextStringOption(),
+        r.nextStringOption(),
+        r.nextInt(),
+        r.nextInt(),
+        LatLngBBox(minLng = r.nextDouble(), minLat = r.nextDouble(), maxLng = r.nextDouble(), maxLat = r.nextDouble())
+      )
+
+    // Grouped by labeler first, so one pass over the labels gives both the counts and the labelers.
+    sql"""
+      WITH per_labeler AS (
+          SELECT pano_data.source::text AS source,
+                 label.user_id,
+                 COUNT(*) AS labels,
+                 MIN(label.time_created) AS first_label,
+                 MAX(label.time_created) AS last_label,
+                 MIN(#$captureDate) AS first_capture,
+                 MAX(#$captureDate) AS last_capture,
+                 ST_Extent(street_edge.geom) AS streets
+          FROM #${apiLabelRows(Contributors.NotExcluded)}
+          WHERE """
+      .concat(apiLabelsInBBox(bbox))
+      .concat(sql"""
+          GROUP BY pano_data.source, label.user_id
+      ), labelers AS (
+          SELECT COUNT(*) FILTER (WHERE NOT labeler.is_ai) AS human, COUNT(*) FILTER (WHERE labeler.is_ai) AS ai
+          FROM (
+              SELECT DISTINCT per_labeler.user_id, #${FilteredTables.isAiUser("per_labeler.user_id")} AS is_ai
+              FROM per_labeler
+          ) AS labeler
+      )
+      SELECT per_labeler.source,
+             SUM(per_labeler.labels),
+             COALESCE(SUM(per_labeler.labels) FILTER (WHERE #${FilteredTables.isAiUser("per_labeler.user_id")}), 0),
+             MIN(per_labeler.first_label),
+             MAX(per_labeler.last_label),
+             to_char(MIN(per_labeler.first_capture), 'YYYY-MM'),
+             to_char(MAX(per_labeler.last_capture), 'YYYY-MM'),
+             labelers.human,
+             labelers.ai,
+             ST_XMin(ST_Extent(per_labeler.streets::geometry)),
+             ST_YMin(ST_Extent(per_labeler.streets::geometry)),
+             ST_XMax(ST_Extent(per_labeler.streets::geometry)),
+             ST_YMax(ST_Extent(per_labeler.streets::geometry))
+      FROM per_labeler
+      CROSS JOIN labelers
+      GROUP BY per_labeler.source, labelers.human, labelers.ai
+      ORDER BY per_labeler.source""")
+      .as[SourceRow]
+      .map { bySource =>
+        DatasetLabelSummary(
+          countBySource = bySource.map(row => row.source -> row.labels),
+          aiLabels = bySource.map(_.aiLabels).sum,
+          firstLabel = bySource.flatMap(_.firstLabel).minOption,
+          lastLabel = bySource.flatMap(_.lastLabel).maxOption,
+          firstImageCapture = bySource.flatMap(_.firstCapture).minOption,
+          lastImageCapture = bySource.flatMap(_.lastCapture).maxOption,
+          humanLabelers = bySource.headOption.fold(0)(_.humanLabelers),
+          aiLabelers = bySource.headOption.fold(0)(_.aiLabelers),
+          labeledStreets = bySource.map(_.streets).reduceOption(_.union(_))
+        )
+      }
   }
 
   def recentLabelsAvgLabelDate(n: Int): DBIO[Option[OffsetDateTime]] = {
