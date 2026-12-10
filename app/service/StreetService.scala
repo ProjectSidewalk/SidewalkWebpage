@@ -11,7 +11,7 @@ import models.street.{
   StreetPriorityForAdmin,
   StreetPriorityRecalc
 }
-import models.utils.MyPostgresProfile
+import models.utils.{MyPostgresProfile, SqlFragments}
 import models.utils.MyPostgresProfile.api.*
 import play.api.Logger
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
@@ -108,7 +108,7 @@ class StreetServiceImpl @Inject() (
   }
 
   def recalculateStreetPriority: Future[StreetPriorityRecalc] =
-    db.run(streetEdgePriorityTable.recalculateStreetPriority).map { recalc =>
+    db.run(SqlFragments.withoutTimeLimit(streetEdgePriorityTable.recalculateStreetPriority)).map { recalc =>
       if (recalc.streetsWithoutRow > 0) {
         logger.warn(
           s"${recalc.streetsWithoutRow} open streets have no street_edge_priority row, so Explore never serves them."

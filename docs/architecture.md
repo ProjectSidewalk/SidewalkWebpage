@@ -1110,6 +1110,9 @@ Supported languages: en, es, de, nl, zh-TW, pt-BR, fr, plus regional English var
   start with the smaller pool in `db-pool.low-traffic` (`modules.CityDbPool`).
 - At most 200 queries wait for a connection (`queueSize`); one more fails at once with a `RejectedExecutionException`,
   so an overloaded city sheds requests rather than queueing work whose visitor has already been timed out.
+- Every query is cancelled after 300 s (`connectionInitSql`), so a pile-up of slow queries clears itself. Whole-table
+  work in a nightly job or an admin tool, and the streamed API downloads, lift the limit with
+  `SqlFragments.withoutTimeLimit`; a page's own query never does.
 - Secrets/keys (Mapbox, Google Maps, Gemini, Mapillary, Infra3d, Silhouette signer/crypter, DB credentials) come
   from environment variables; local values live in a `docker-compose.override.yml`.
 

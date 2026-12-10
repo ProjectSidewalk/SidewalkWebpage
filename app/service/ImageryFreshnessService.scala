@@ -4,7 +4,7 @@ import com.google.inject.ImplementedBy
 import models.audit.AuditTaskTable
 import models.pano.PanoSource
 import models.street.{PolledPano, StreetImageryTable, StreetReopenCandidateTable, StreetToPoll}
-import models.utils.MyPostgresProfile
+import models.utils.{MyPostgresProfile, SqlFragments}
 import org.locationtech.jts.geom.LineString
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import play.api.libs.json.{JsArray, JsObject, Json}
@@ -217,7 +217,6 @@ class ImageryFreshnessServiceImpl @Inject() (
     extends ImageryFreshnessService
     with HasDatabaseConfigProvider[MyPostgresProfile] {
   import ImageryFreshnessService.*
-  import models.utils.MyPostgresProfile.api.given
 
   private val logger = Logger(this.getClass)
 
@@ -243,8 +242,8 @@ class ImageryFreshnessServiceImpl @Inject() (
    */
   def syncImageryFreshness: Future[SyncResult] = {
     for {
-      streetsRefreshed     <- db.run(streetImageryTable.refreshFromPanoData)
-      (flagged, unflagged) <- db.run(auditTaskTable.syncOutdatedImageryFlags.transactionally)
+      streetsRefreshed     <- db.run(SqlFragments.withoutTimeLimit(streetImageryTable.refreshFromPanoData))
+      (flagged, unflagged) <- db.run(SqlFragments.withoutTimeLimit(auditTaskTable.syncOutdatedImageryFlags))
     } yield SyncResult(streetsRefreshed, flagged, unflagged)
   }
 
