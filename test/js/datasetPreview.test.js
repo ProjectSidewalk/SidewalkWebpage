@@ -1,0 +1,113 @@
+/**
+ * The /v3/api-docs/dataset preview (#5055): the highlights of /v3/api/dataset as a two-column table. Pins the field
+ * names the renderer reads, so a rename in the API fails here and not silently in the browser.
+ */
+
+import { loadModules } from './loader.js';
+
+const DATASET = {
+  city_name: 'Seattle',
+  state_name: 'WA',
+  country_name: 'USA',
+  launch_date: '2019-03-12',
+  imagery_sources: { gsv: 261845, mapillary: 12 },
+  taxonomy_version: '3',
+  labeling_protocol_version: '2',
+  clustering: { code_version: '4' },
+  record_counts: { labels: 261857, validations: 439478, label_edits: 3082, label_clusters: 127902, streets: 16329,
+    regions: 91 },
+  temporal_coverage: { first_label: '2019-03-04T20:03:30.272Z', last_label: '2026-11-20T21:05:26.247Z',
+    first_image_capture: '2007-08', last_image_capture: '2025-10' },
+  contributors: { labelers: { human: 2811, ai: 0 }, validators: { human: 1930, ai: 1 } },
+  license: { name: 'CC0 1.0' },
+};
+
+/**
+ * Renders the preview from a stubbed API answer.
+ * @param {object} response - What the fetch resolves with: `ok`, `status`, and the JSON body.
+ * @returns {Promise<Record<string, string>>} Each row's value by its name.
+ */
+async function renderPreview(response = { ok: true, status: 200, body: DATASET }) {
+  document.body.innerHTML = '<div id="dataset-preview"></div>';
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ...response, json: () => Promise.resolve(response.body) })));
+  const { DatasetPreview } = await loadModules('frontend/js/api-docs/datasetPreview.js');
+  await DatasetPreview.setup({ maxWidth: 800 }).init();
+  return Object.fromEntries([...document.querySelectorAll('#dataset-preview tbody tr')]
+    .map((row) => [row.querySelector('th').textContent, row.querySelector('td').textContent]));
+}
+
+describe('DatasetPreview', () => {
+  test('asks the Dataset API, tagged as the docs page', async () => {
+    await renderPreview();
+    expect(fetch).toHaveBeenCalledWith('/v3/api/dataset?utm_source=apiDocs');
+  });
+
+  test('shows the city, its counts and its versions', async () => {
+    const rows = await renderPreview();
+    expect(rows).toMatchObject({
+      City: 'Seattle, WA, USA',
+      Launched: '2019-03-12',
+      Labels: (261857).toLocaleString(),
+      Validations: (439478).toLocaleString(),
+      'Label edits': (3082).toLocaleString(),
+      'Label clusters': (127902).toLocaleString(),
+      Streets: (16329).toLocaleString(),
+      Regions: '91',
+      'Taxonomy version': '3',
+      'Labeling protocol version': '2',
+      'Clustering version': '4',
+      License: 'CC0 1.0',
+    });
+  });
+
+  test('writes each span of dates by day or month', async () => {
+    const rows = await renderPreview();
+    expect(rows['Labels placed']).toBe('2019-03-04 to 2026-11-20');
+    expect(rows['Imagery captured']).toBe('2007-08 to 2025-10');
+  });
+
+  test('names the AI accounts only where there are some', async () => {
+    const rows = await renderPreview();
+    expect(rows.Labelers).toBe(`${(2811).toLocaleString()} people`);
+    expect(rows.Validators).toBe(`${(1930).toLocaleString()} people and 1 AI`);
+  });
+
+  test('lists every imagery source with its labels', async () => {
+    const rows = await renderPreview();
+    expect(rows['Imagery sources']).toBe(`gsv (${(261845).toLocaleString()} labels), mapillary (12 labels)`);
+  });
+
+  test('leaves the state out of the city name where there is none', async () => {
+    const rows = await renderPreview({ ok: true, status: 200,
+      body: { ...DATASET, city_name: 'Zurich', state_name: null, country_name: 'Switzerland' } });
+    expect(rows.City).toBe('Zurich, Switzerland');
+  });
+
+  test('shows dashes for a city with no labels yet', async () => {
+    const empty = { ...DATASET, imagery_sources: {},
+      temporal_coverage: { first_label: null, last_label: null, first_image_capture: null, last_image_capture: null } };
+    const rows = await renderPreview({ ok: true, status: 200, body: empty });
+    expect(rows['Labels placed']).toBe('—');
+    expect(rows['Imagery captured']).toBe('—');
+    expect(rows['Imagery sources']).toBe('—');
+  });
+
+  test('sizes the container and wraps the table in a named scroll region', async () => {
+    await renderPreview();
+    expect(document.getElementById('dataset-preview').style.maxWidth).toBe('800px');
+    expect(document.querySelector('.ps-table-wrapper').getAttribute('aria-label')).toBe('Dataset description');
+  });
+
+  test('says so when the API fails', async () => {
+    await renderPreview({ ok: false, status: 503, body: {} });
+    expect(document.querySelector('#dataset-preview [role="alert"]').textContent)
+      .toBe('Failed to load the dataset description: HTTP error! Status: 503');
+  });
+
+  test('rejects when its container is missing', async () => {
+    document.body.innerHTML = '';
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { DatasetPreview } = await loadModules('frontend/js/api-docs/datasetPreview.js');
+    await expect(DatasetPreview.init()).rejects.toThrow('Container element not found');
+  });
+});

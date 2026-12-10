@@ -1,3 +1,4 @@
+@import models.api.DatasetCitation
 @(activePage: String)(content: Html)(using request: RequestHeader, assets: AssetsFinder)
 
 @ViteAssets.stylesheets("api-docs/layout")
@@ -15,8 +16,8 @@
       <h2 class="page-heading" id="data-licensing-terms-of-use">Terms of Use <a href="#data-licensing-terms-of-use" class="permalink">#</a></h2>
       <p>If you use Project Sidewalk data in your research, please cite the following paper (awarded 🏆 <i>Best Paper</i> at CHI 2019):</p>
       <div class="citation-container">
-        <div class="citation">Manaswi Saha, Michael Saugstad, Hanuma Teja Maddali, Aileen Zeng, Ryan Holland, Steven Bower, Aditya Dash, Sage Chen, Anthony Li, Kotaro Hara, and Jon Froehlich. 2019. <i> <a href="https://doi.org/10.1145/3290605.3300292" target="_blank" rel="noopener">Project Sidewalk: A Web-based Crowdsourcing Tool for Collecting Sidewalk Accessibility Data At Scale.</a></i> In Proceedings of the 2019 CHI Conference on Human Factors in Computing Systems (CHI '19). Association for Computing Machinery, New York, NY, USA, Paper 62, 1–14.</div>
-        <button type="button" id="download-bibtex" class="button button--secondary button--medium bibtex-btn">Download BibTeX</button>
+        <div class="citation">@DatasetCitation.authors <i><a href="@DatasetCitation.url" target="_blank" rel="noopener">@DatasetCitation.title</a></i> @DatasetCitation.venue</div>
+        <button type="button" id="download-bibtex" class="button button--secondary button--medium bibtex-btn" data-bibtex="@DatasetCitation.bibtex">Download BibTeX</button>
       </div>
     </div>
 

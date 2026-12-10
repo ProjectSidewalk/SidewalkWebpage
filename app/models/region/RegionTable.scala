@@ -143,6 +143,18 @@ class RegionTable @Inject() (
   ): SqlStreamingAction[Vector[RegionDataForApi], RegionDataForApi, Effect.Read] =
     regionsForApiQuery(filters, "filtered_regions.region_id", None)
 
+  def countRegionsForApi: DBIO[Int] = regionsWithoutDeleted.length.result
+
+  /** @return The box around the regions open for labeling; None when there are none. */
+  def getRegionsBBox: DBIO[Option[LatLngBBox]] =
+    sql"""
+      SELECT ST_YMin(city.extent), ST_XMin(city.extent), ST_YMax(city.extent), ST_XMax(city.extent)
+      FROM (SELECT ST_Extent(region.geom) AS extent FROM region WHERE region.deleted = FALSE) AS city
+      WHERE city.extent IS NOT NULL"""
+      .as[(Double, Double, Double, Double)]
+      .headOption
+      .map(_.map(LatLngBBox.apply.tupled))
+
   /**
    * Gets the region with the most labels, in the same shape as the rest of the regions API.
    *

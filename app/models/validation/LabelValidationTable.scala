@@ -443,7 +443,21 @@ class LabelValidationTable @Inject() (
    * @return A query for retrieving filtered validation data as tuples.
    */
   def getValidationsForApi(filters: ValidationFiltersForApi): Query[?, ValidationRowForApi, Seq] = {
-    val votes = for {
+    // An AI vote is saved with its assessment (AiService); only the model columns are read, not its 1 KB of tag scores.
+    votesForApi(filters)
+      .joinLeft(labelAiAssessments)
+      .on { case ((validation, _, _), assessment) => assessment.labelValidationId === validation.labelValidationId }
+      .map { case ((validation, label, role), assessment) =>
+        (validation, label, role, assessment.map(_.validatorModelId), assessment.map(_.validatorTrainingDate),
+          assessment.flatMap(_.validatorRevision))
+      }
+  }
+
+  /** The votes `/v3/api/validations` serves under the filters, each with its label and its validator's role. */
+  private def votesForApi(
+      filters: ValidationFiltersForApi
+  ): Query[(LabelValidationTableDef, LabelTableDef, Rep[Role]), (LabelValidation, Label, Role), Seq] =
+    for {
       validation       <- validations
       label            <- labelsUnfiltered if validation.labelId === label.labelId
       (user, userRole) <- sidewalkUserTable.sidewalkUserToRoleJoin if validation.userId === user.userId
@@ -457,14 +471,22 @@ class LabelValidationTable @Inject() (
         filters.source.map(validation.source === _).getOrElse(true: Rep[Boolean])
     } yield (validation, label, userRole.role)
 
-    // An AI vote is saved with its assessment (AiService); only the model columns are read, not its 1 KB of tag scores.
-    votes
-      .joinLeft(labelAiAssessments)
-      .on { case ((validation, _, _), assessment) => assessment.labelValidationId === validation.labelValidationId }
-      .map { case ((validation, label, role), assessment) =>
-        (validation, label, role, assessment.map(_.validatorModelId), assessment.map(_.validatorTrainingDate),
-          assessment.flatMap(_.validatorRevision))
-      }
+  /** @return How many votes `/v3/api/validations` serves unfiltered, then how many people and AI accounts cast them. */
+  def getValidationSummaryForApi: DBIO[(Int, Int, Int)] = {
+    val noFilter       = ValidationFiltersForApi()
+    val validatorsByAi = votesForApi(noFilter)
+      .map { case (validation, _, role) => (validation.userId, role === Role.Ai) }
+      .distinct
+      .groupBy { case (_, isAi) => isAi }
+      .map { case (isAi, validators) => (isAi, validators.length) }
+    for {
+      votes      <- getValidationsForApi(noFilter).length.result
+      validators <- validatorsByAi.result
+    } yield (
+      votes,
+      validators.collectFirst { case (false, n) => n }.getOrElse(0),
+      validators.collectFirst { case (true, n) => n }.getOrElse(0)
+    )
   }
 
   /**

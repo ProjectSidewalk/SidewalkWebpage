@@ -283,14 +283,7 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
         SELECT s.street_edge_id, s.geom, s.way_type, s.status, o.osm_way_id, osm_way.maxspeed AS max_speed,
                r.region_id, reg.name as region_name,
                #${OsmWayLinkForApi.jsonListSql("s.street_edge_id")} AS osm_ways
-        FROM street_edge s
-        JOIN osm_way_street_edge_primary o ON s.street_edge_id = o.street_edge_id
-        LEFT JOIN osm_way ON o.osm_way_id = osm_way.osm_way_id
-        JOIN street_edge_region r ON s.street_edge_id = r.street_edge_id
-        JOIN region reg ON r.region_id = reg.region_id
-        -- The API returns all streets (open, no_imagery, disabled) tagged with their status (#3888); only the tutorial
-        -- street is excluded. Availability filtering is opt-in via the `status` query param.
-        WHERE #${FilteredTables.notTutorialStreet("s.street_edge_id")}
+        FROM #$apiStreetRows
             AND """
       .concat(SqlFragments.allOf(streetFilters))
       .concat(sql"""
@@ -371,6 +364,19 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
     // Return a Query that can be used with db.stream.
     query.as[StreetDataForApi]
   }
+
+  /** The streets `/v3/api/streets` serves, as a FROM and WHERE it shares with their count so the two can't drift. */
+  private val apiStreetRows: String =
+    s"""street_edge s
+       |JOIN osm_way_street_edge_primary o ON s.street_edge_id = o.street_edge_id
+       |LEFT JOIN osm_way ON o.osm_way_id = osm_way.osm_way_id
+       |JOIN street_edge_region r ON s.street_edge_id = r.street_edge_id
+       |JOIN region reg ON r.region_id = reg.region_id
+       |-- The API returns all streets (open, no_imagery, disabled) tagged with their status (#3888); only the tutorial
+       |-- street is excluded. Availability filtering is opt-in via the `status` query param.
+       |WHERE ${FilteredTables.notTutorialStreet("s.street_edge_id")}""".stripMargin
+
+  def countStreetsForApi: DBIO[Int] = sql"SELECT COUNT(*) FROM #$apiStreetRows".as[Int].head
 
   /**
    * Gets all distinct OSM way types from the street_edge table with their counts.

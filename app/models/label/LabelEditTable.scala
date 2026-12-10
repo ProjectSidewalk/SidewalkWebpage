@@ -141,6 +141,8 @@ class LabelEditTable @Inject() (protected val dbConfigProvider: DatabaseConfigPr
     } yield (edit, label)
   }
 
+  def countLabelEditsForApi: DBIO[Int] = getLabelEditsForApi(LabelEditFiltersForApi()).length.result
+
   /** Converts a row from `getLabelEditsForApi` to its API shape. */
   def tupleToLabelEditDataForApi(tuple: (LabelEdit, Label)): LabelEditDataForApi = {
     val (edit, label) = tuple

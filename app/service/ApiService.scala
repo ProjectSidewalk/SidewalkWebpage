@@ -27,13 +27,28 @@ import org.apache.pekko.stream.scaladsl.Source
 import org.geotools.geometry.jts.JTSFactoryFinder
 import org.locationtech.jts.geom.{Coordinate, GeometryFactory}
 import play.api.Configuration
+import play.api.cache.AsyncCacheApi
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import play.api.i18n.{Lang, MessagesApi}
 import slick.sql.SqlStreamingAction
 
-import java.time.{LocalDate, OffsetDateTime}
+import java.time.temporal.ChronoUnit
+import java.time.{LocalDate, OffsetDateTime, ZoneOffset}
 import javax.inject.*
+import scala.concurrent.duration.DurationInt
 import scala.concurrent.{ExecutionContext, Future}
+
+object ApiService {
+
+  /** Where [[ApiService.getDatasetSummary]] keeps its answer; a spec removes it to read fresh numbers. */
+  val DatasetSummaryCacheKey: String = "api:dataset-summary:v1"
+
+  /**
+   * How far the dataset's box reaches past its streets: a label sits on the sidewalk beside one, not on its line.
+   * On prod every label outside the bare box was within 72 m of it, or else over 250 m away and misplaced.
+   */
+  val DatasetBBoxPaddingMeters: Double = 100
+}
 
 @ImplementedBy(classOf[ApiServiceImpl])
 trait ApiService {
@@ -210,6 +225,12 @@ trait ApiService {
   def getOverallStats(filterLowQuality: Boolean): Future[ProjectSidewalkStats]
 
   /**
+   * Sums up what the record endpoints serve with no filter set, for `/v3/api/dataset`. Kept for ten minutes: it reads
+   * every label and vote, about two seconds on a large city.
+   */
+  def getDatasetSummary: Future[DatasetSummary]
+
+  /**
    * Returns daily label and validation counts for the current city, split by human vs AI and label type.
    *
    * Runs two DB queries concurrently (labels by time_created, validations by end_timestamp) then merges
@@ -253,6 +274,7 @@ trait ApiService {
 @Singleton
 class ApiServiceImpl @Inject() (
     protected val dbConfigProvider: DatabaseConfigProvider,
+    cacheApi: AsyncCacheApi,
     messagesApi: MessagesApi,
     config: Configuration,
     clusterTable: ClusterTable,
@@ -428,6 +450,36 @@ class ApiServiceImpl @Inject() (
       overallStats <- labelTable.getOverallStatsForApi(filterLowQuality, launchDate, avgLabelDate)
     } yield overallStats)
   }
+
+  def getDatasetSummary: Future[DatasetSummary] =
+    cacheApi.getOrElseUpdate[DatasetSummary](ApiService.DatasetSummaryCacheKey, 10.minutes) {
+      db.run(
+        for {
+          openRegions                            <- regionTable.getRegionsBBox
+          labels                                 <- labelTable.getLabelSummaryForApi
+          (votes, humanValidators, aiValidators) <- labelValidationTable.getValidationSummaryForApi
+          labelEdits                             <- labelEditTable.countLabelEditsForApi
+          clusters                               <- clusterTable.countClustersForApi
+          streets                                <- streetEdgeTable.countStreetsForApi
+          regions                                <- regionTable.countRegionsForApi
+          clustering                             <- clusteringSessionTable.getClusteringSummary
+        } yield DatasetSummary(
+          (openRegions ++ labels.labeledStreets)
+            .reduceOption(_.union(_))
+            .map(_.padded(ApiService.DatasetBBoxPaddingMeters)),
+          labels,
+          votes,
+          labelEdits,
+          clusters,
+          streets,
+          regions,
+          humanValidators,
+          aiValidators,
+          clustering,
+          OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS)
+        )
+      )
+    }
 
   def getLabelsToClusterInRegion(regionId: Int): Future[Seq[LabelToCluster]] =
     db.run(clusteringSessionTable.getLabelsToClusterInRegion(regionId))

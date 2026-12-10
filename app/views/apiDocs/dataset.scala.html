@@ -1,0 +1,264 @@
+@import models.api.{DatasetLicense, DatasetVersions}
+@import models.utils.SeoUtils
+@import service.{ApiService, CommonPageData}
+@import models.user.SidewalkUserWithRole
+@import play.api.Configuration
+@(commonData: CommonPageData, user: Option[SidewalkUserWithRole])(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
+@cityName = @{commonData.currentCity.cityNameFormatted}
+
+@content = {
+
+  <div class="page-section" id="dataset-intro-section">
+    <h1 class="page-heading" id="dataset-api">Dataset API <a href="#dataset-api" class="permalink">#</a></h1>
+    <p>The Dataset API describes Project Sidewalk's data for <strong>@cityName</strong> as a whole: how much there is, what period it covers, who contributed it, which versions of our labeling and clustering rules produced it, and how it may be used and cited.</p>
+  </div>
+
+  <div class="page-section" id="dataset-preview-section">
+    <h2 class="page-heading" id="visual-example">Dataset API Preview <a href="#visual-example" class="permalink">#</a></h2>
+    <p>Below is a live preview of the Dataset API for <strong>@cityName</strong>:</p>
+
+    <div id="dataset-preview">Loading dataset description...</div>
+
+    @ViteAssets.stylesheets("api-docs/dataset", alreadyLinked = "api-docs/layout")
+    <script type="module" id="page-entry" src='@assets.path("build/js/api-docs/dataset.js")'></script>
+  </div>
+
+  <div class="page-section" id="endpoint-section">
+    <h2 class="page-heading" id="endpoint">Endpoint <a href="#endpoint" class="permalink">#</a></h2>
+    <p><code>GET /v3/api/dataset</code></p>
+    <div class="api-subsection" id="endpoint-example-section">
+      <h3 class="page-heading" id="endpoint-examples">Examples<a href="#endpoint-examples" class="permalink">#</a></h3>
+      <p><code><a target="_blank" href="/v3/api/dataset">/v3/api/dataset</a></code> Describe the @cityName dataset in JSON (default)</p>
+      <p><code><a href="/v3/api/dataset?filetype=csv">/v3/api/dataset?filetype=csv</a></code> Describe the @cityName dataset in CSV</p>
+    </div>
+  </div>
+
+  <div class="page-section" id="quick-download-section">
+    <h2 class="page-heading" id="quick-download">Quick Download <a href="#quick-download" class="permalink">#</a></h2>
+    <div class="download-buttons">
+      <button type="button" class="download-btn" data-format="json">
+        <span class="format-icon">📄</span> JSON
+        <span class="format-hint">Standard format</span>
+      </button>
+      <button type="button" class="download-btn" data-format="csv">
+        <span class="format-icon">📊</span> CSV
+        <span class="format-hint">For Excel, Google Sheets</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="page-section" id="query-parameters-section">
+    <h2 class="page-heading" id="query-parameters">Query Parameters<a href="#query-parameters" class="permalink">#</a></h2>
+    <div class="ps-table-wrapper" tabindex="0" role="region" aria-labelledby="query-parameters">
+      <table class="ps-table">
+        <thead>
+          <tr>
+            <th>Parameter</th>
+            <th>Type</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>filetype</code></td>
+            <td><code>string</code></td>
+            <td>Output format: <code>json</code> (default) or <code>csv</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="page-section" id="responses-section">
+    <h2 class="page-heading" id="responses">Responses<a href="#responses" class="permalink">#</a></h2>
+
+    <h3 class="page-heading" id="success-response-200-ok">Success Response (200 OK)<a href="#success-response-200-ok" class="permalink">#</a></h3>
+    <pre><code class="language-json">{
+  "city_id": "seattle-wa",
+  "city_name": "Seattle",
+  "state_id": "washington",
+  "state_name": "WA",
+  "country_id": "usa",
+  "country_name": "USA",
+  "visibility": "public",
+  "launch_date": "2019-03-12",
+  "bbox": { "west": -122.4373, "south": 47.4946, "east": -122.2376, "north": 47.735 },
+  "languages": ["en", "es", "nl", "zh-TW", "de", "pt-BR", "fr"],
+  "imagery_sources": { "gsv": 261845 },
+  "taxonomy_version": "@DatasetVersions.taxonomy",
+  "labeling_protocol_version": "@DatasetVersions.labelingProtocol",
+  "clustering": {
+    "algorithm": "@DatasetVersions.clusteringAlgorithm",
+    "code_version": "@DatasetVersions.clustering",
+    "thresholds_km": { "CurbRamp": 0.0075, "NoCurbRamp": 0.0075, "Obstacle": 0.01 },
+    "latest_run": "2026-12-04T21:22:28.17171Z"
+  },
+  "record_counts": {
+    "labels": 261845,
+    "validations": 439478,
+    "label_edits": 3082,
+    "label_clusters": 127898,
+    "streets": 21693,
+    "regions": 79
+  },
+  "temporal_coverage": {
+    "first_label": "2019-03-04T20:03:30.272Z",
+    "last_label": "2026-11-20T21:05:26.247Z",
+    "first_image_capture": "2007-08",
+    "last_image_capture": "2025-10"
+  },
+  "contributors": {
+    "labelers": { "human": 2926, "ai": 0 },
+    "validators": { "human": 4712, "ai": 1 }
+  },
+  "data_as_of": "2026-12-09T23:14:05Z",
+  "license": { "name": "@DatasetLicense.name", "url": "@DatasetLicense.url" },
+  "citation": { "text": "Manaswi Saha, Michael Saugstad, ...", "bibtex": "@@inproceedings{...}" },
+  "docs_url": "https://sidewalk-sea.cs.washington.edu/api"
+}</code></pre>
+
+    <h4 class="page-heading" id="response-fields">Response Fields <a href="#response-fields" class="permalink">#</a></h4>
+    <div class="ps-table-wrapper" tabindex="0" role="region" aria-labelledby="response-fields">
+      <table class="ps-table">
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Type</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>city_id</code>, <code>state_id</code>, <code>country_id</code></td>
+            <td><code>string</code></td>
+            <td>Ids of the city, its state, and its country, which never change. <code>state_id</code> is <code>null</code> outside the United States.</td>
+          </tr>
+          <tr>
+            <td><code>city_name</code>, <code>state_name</code>, <code>country_name</code></td>
+            <td><code>string</code></td>
+            <td>Their names in the language of the request, English by default.</td>
+          </tr>
+          <tr>
+            <td><code>visibility</code></td>
+            <td><code>string</code></td>
+            <td>Whether the city is public, as in the <a href="@routes.ApiDocsController.cities">Cities API</a>.</td>
+          </tr>
+          <tr>
+            <td><code>launch_date</code></td>
+            <td><code>string</code></td>
+            <td>The day the city opened to contributors (YYYY-MM-DD).</td>
+          </tr>
+          <tr>
+            <td><code>bbox</code></td>
+            <td><code>object</code></td>
+            <td>The box around the regions open for labeling and every street with a label, plus @ApiService.DatasetBBoxPaddingMeters.toInt meters on each side, in degrees: <code>west</code>, <code>south</code>, <code>east</code>, <code>north</code>.</td>
+          </tr>
+          <tr>
+            <td><code>languages</code></td>
+            <td><code>array</code></td>
+            <td>The languages the labeling tool is offered in.</td>
+          </tr>
+          <tr>
+            <td><code>imagery_sources</code></td>
+            <td><code>object</code></td>
+            <td>The number of labels placed on each imagery provider's panoramas, keyed by <code>pano_source</code>.</td>
+          </tr>
+          <tr>
+            <td><code>taxonomy_version</code></td>
+            <td><code>string</code></td>
+            <td>The version of our <a href="@routes.ApiDocsController.labelTypes">label types</a> and <a href="@routes.ApiDocsController.labelTags">tags</a>. It changes when one is added, removed, or renamed.</td>
+          </tr>
+          <tr>
+            <td><code>labeling_protocol_version</code></td>
+            <td><code>string</code></td>
+            <td>The version of the instructions contributors are given. It changes when they are asked to label differently.</td>
+          </tr>
+          <tr>
+            <td><code>clustering.algorithm</code></td>
+            <td><code>string</code></td>
+            <td>How labels are grouped into <a href="@routes.ApiDocsController.labelClusters">label clusters</a>.</td>
+          </tr>
+          <tr>
+            <td><code>clustering.code_version</code></td>
+            <td><code>string</code></td>
+            <td>The version of the clustering code. It changes when the grouping rule does.</td>
+          </tr>
+          <tr>
+            <td><code>clustering.thresholds_km</code></td>
+            <td><code>object</code></td>
+            <td>For each label type, the farthest apart two labels may be and still share a cluster, in kilometers. From the most recent run.</td>
+          </tr>
+          <tr>
+            <td><code>clustering.latest_run</code></td>
+            <td><code>string</code></td>
+            <td>When clusters were last updated (ISO 8601): a region is clustered again whenever its labels change. <code>null</code> before the first run.</td>
+          </tr>
+          <tr>
+            <td><code>record_counts</code></td>
+            <td><code>object</code></td>
+            <td>The number of records each API returns with no filters: <code>labels</code> (<a href="@routes.ApiDocsController.rawLabels">Raw Labels</a>), <code>validations</code>, <code>label_edits</code>, <code>label_clusters</code>, <code>streets</code>, and <code>regions</code>.</td>
+          </tr>
+          <tr>
+            <td><code>temporal_coverage.first_label</code>, <code>temporal_coverage.last_label</code></td>
+            <td><code>string</code></td>
+            <td>When the oldest and newest labels were placed (ISO 8601). <code>null</code> when there are no labels.</td>
+          </tr>
+          <tr>
+            <td><code>temporal_coverage.first_image_capture</code>, <code>temporal_coverage.last_image_capture</code></td>
+            <td><code>string</code></td>
+            <td>The capture months of the oldest and newest panoramas with a label (YYYY-MM).</td>
+          </tr>
+          <tr>
+            <td><code>contributors.labelers</code>, <code>contributors.validators</code></td>
+            <td><code>object</code></td>
+            <td>The number of accounts with a label or a validation in the data, split into <code>human</code> and <code>ai</code>.</td>
+          </tr>
+          <tr>
+            <td><code>data_as_of</code></td>
+            <td><code>string</code></td>
+            <td>When the counts and dates above were read (ISO 8601), up to ten minutes ago.</td>
+          </tr>
+          <tr>
+            <td><code>license</code></td>
+            <td><code>object</code></td>
+            <td>The data's license: its <code>name</code> and <code>url</code>.</td>
+          </tr>
+          <tr>
+            <td><code>citation</code></td>
+            <td><code>object</code></td>
+            <td>How to cite the data, as plain <code>text</code> and as <code>bibtex</code>.</td>
+          </tr>
+          <tr>
+            <td><code>docs_url</code></td>
+            <td><code>string</code></td>
+            <td>The city's API documentation. <code>null</code> for a city that isn't public.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h4 class="page-heading" id="response-csv">CSV Format <a href="#response-csv" class="permalink">#</a></h4>
+    <p>With <code>filetype=csv</code>, each value is one row under a <code>metric,value</code> header, named for its path through the JSON joined with dots.</p>
+    <pre><code class="language-csv">metric,value
+city_id,seattle-wa
+bbox.north,47.735
+imagery_sources.gsv,261845
+clustering.thresholds_km.CurbRamp,0.0075
+record_counts.labels,261845
+contributors.labelers.human,2926</code></pre>
+
+    <h3 class="page-heading" id="error-responses">Error Responses<a href="#error-responses" class="permalink">#</a></h3>
+    <p>If an error occurs, the API will return an appropriate HTTP status code and a JSON response body containing details about the error.</p>
+    <ul>
+      <li><strong><code>500 Internal Server Error</code>:</strong> An unexpected error occurred on the server.</li>
+      <li><strong><code>503 Service Unavailable</code>:</strong> The server is temporarily unable to handle the request (e.g., during maintenance).</li>
+    </ul>
+
+    @apiDocs.errorResponseBody()
+  </div>
+}
+
+@common.main(commonData, SeoUtils.apiDocsTitle("Dataset API")) {
+  @common.navbar(commonData, user)
+  @apiDocs.layout("dataset")(content)
+}

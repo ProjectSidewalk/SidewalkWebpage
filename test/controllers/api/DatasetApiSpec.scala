@@ -1,0 +1,173 @@
+package controllers.api
+
+import models.api.{DatasetCitation, DatasetLicense, DatasetVersions}
+import models.utils.LatLngBBox
+import models.utils.MyPostgresProfile.api.given
+import org.apache.pekko.stream.Materializer
+import org.scalatestplus.play.guice.GuiceOneAppPerSuite
+import play.api.Application
+import play.api.cache.AsyncCacheApi
+import play.api.i18n.{Lang, MessagesApi}
+import play.api.inject.guice.GuiceApplicationBuilder
+import play.api.libs.json.{JsObject, JsValue, Json}
+import play.api.test.FakeRequest
+import play.api.test.Helpers.*
+import service.ApiService
+import util.{ApiVisibleLabels, RolledBackDb, SidewalkSpec}
+
+import java.time.OffsetDateTime
+import scala.concurrent.Await
+
+/** Contract tests for GET /v3/api/dataset (#5055), run against the connected database. */
+class DatasetApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBackDb {
+
+  override def fakeApplication(): Application =
+    GuiceApplicationBuilder().disable[modules.ActorModule].build()
+
+  given mat: Materializer = app.materializer
+
+  /** The endpoint's answer, read fresh: it keeps its numbers for a few minutes otherwise. */
+  private def dataset: JsObject = {
+    Await.result(app.injector.instanceOf[AsyncCacheApi].remove(ApiService.DatasetSummaryCacheKey), dbTimeout)
+    val resp = route(app, FakeRequest(GET, "/v3/api/dataset")).get
+    status(resp) mustBe OK
+    contentType(resp) mustBe Some("application/json")
+    contentAsJson(resp).as[JsObject]
+  }
+
+  /** How many records a record endpoint serves with no filter set. */
+  private def served(endpoint: String): Int = {
+    val json = contentAsJson(route(app, FakeRequest(GET, s"/v3/api/$endpoint")).get)
+    (json \ "features").asOpt[Seq[JsValue]].getOrElse(json.as[Seq[JsValue]]).size
+  }
+
+  "GET /v3/api/dataset" should {
+    "describe this city in snake_case, in the documented order" in {
+      val json = dataset
+      json.keys.toSeq mustBe Seq(
+        "city_id", "city_name", "state_id", "state_name", "country_id", "country_name", "visibility", "launch_date",
+        "bbox", "languages", "imagery_sources", "taxonomy_version", "labeling_protocol_version", "clustering",
+        "record_counts", "temporal_coverage", "contributors", "data_as_of", "license", "citation", "docs_url"
+      )
+      (json \ "city_id").as[String] mustBe app.injector.instanceOf[service.ConfigService].getCityId
+      (json \ "bbox").as[JsObject].keys.toSeq mustBe Seq("west", "south", "east", "north")
+      (json \ "clustering").as[JsObject].keys.toSeq mustBe
+        Seq("algorithm", "code_version", "thresholds_km", "latest_run")
+      (json \ "languages").as[Seq[String]] must contain("en")
+      (json \ "languages").as[Seq[String]] must not contain "en-US"
+      (json \ "record_counts").as[JsObject].keys.toSeq mustBe
+        Seq("labels", "validations", "label_edits", "label_clusters", "streets", "regions")
+      (json \ "temporal_coverage").as[JsObject].keys.toSeq mustBe
+        Seq("first_label", "last_label", "first_image_capture", "last_image_capture")
+      (json \ "contributors" \ "labelers").as[JsObject].keys.toSeq mustBe Seq("human", "ai")
+      (json \ "contributors" \ "validators").as[JsObject].keys.toSeq mustBe Seq("human", "ai")
+      (json \ "data_as_of").as[OffsetDateTime].isAfter(OffsetDateTime.now.minusMinutes(5)) mustBe true
+    }
+
+    "name the city, state and country in the request's language, under ids that stay the same" in {
+      val messagesApi = app.injector.instanceOf[MessagesApi]
+      val english     = dataset
+      val spanish     = contentAsJson(
+        route(app, FakeRequest(GET, "/v3/api/dataset").withHeaders("Accept-Language" -> "es")).get
+      )
+      Seq("city_id", "state_id", "country_id").foreach(id => (spanish \ id).get mustBe (english \ id).get)
+
+      val cityId    = (english \ "city_id").as[String]
+      val countryId = (english \ "country_id").as[String]
+      Seq("en" -> english, "es" -> spanish).foreach { (language, json) =>
+        given Lang = Lang(language)
+        (json \ "city_name").as[String] mustBe messagesApi(s"city.name.$cityId")
+        (json \ "country_name").as[String] mustBe messagesApi(s"country.name.$countryId")
+        (json \ "state_name").asOpt[String] mustBe
+          (json \ "state_id").asOpt[String].map(stateId => messagesApi(s"state.name.$stateId"))
+      }
+    }
+
+    "draw the box a padding past every open region and every labeled street, closed regions' included" in {
+      val box = (dataset \ "bbox").as[Map[String, Double]]
+      // A meter short of the padding, so rounding can't fail the street that sets the box's edge.
+      val inner = LatLngBBox(minLat = box("south"), minLng = box("west"), maxLat = box("north"), maxLng = box("east"))
+        .padded(1 - ApiService.DatasetBBoxPaddingMeters)
+      val envelope = s"ST_MakeEnvelope(${inner.minLng}, ${inner.minLat}, ${inner.maxLng}, ${inner.maxLat}, 4326)"
+      val leftOut  = run(sql"""
+        SELECT (SELECT COUNT(*) FROM region WHERE region.deleted = FALSE AND NOT ST_CoveredBy(region.geom, #$envelope)),
+               (SELECT COUNT(*)
+                FROM street_edge
+                WHERE street_edge.street_edge_id IN (
+                    SELECT label.street_edge_id #${ApiVisibleLabels.positionedFromWhere}
+                ) AND NOT ST_CoveredBy(street_edge.geom, #$envelope))""".as[(Int, Int)].head)
+      leftOut mustBe (0, 0)
+    }
+
+    "report the versions, license and citation the code declares" in {
+      val json = dataset
+      (json \ "taxonomy_version").as[String] mustBe DatasetVersions.taxonomy
+      (json \ "labeling_protocol_version").as[String] mustBe DatasetVersions.labelingProtocol
+      (json \ "clustering" \ "code_version").as[String] mustBe DatasetVersions.clustering
+      (json \ "clustering" \ "algorithm").as[String] mustBe DatasetVersions.clusteringAlgorithm
+      (json \ "license").as[JsObject] mustBe Json.obj("name" -> DatasetLicense.name, "url" -> DatasetLicense.url)
+      (json \ "citation" \ "text").as[String] mustBe DatasetCitation.text
+      (json \ "citation" \ "bibtex").as[String] must startWith("@inproceedings{")
+    }
+
+    "count each imagery provider's labels, adding up to the label count" in {
+      val json = dataset
+      (json \ "imagery_sources").as[Map[String, Int]].values.sum mustBe (json \ "record_counts" \ "labels").as[Int]
+    }
+
+    "publish the docs address only for a public city" in {
+      val json = dataset
+      if ((json \ "visibility").as[String] == "public") (json \ "docs_url").as[String] must endWith("/api")
+      else (json \ "docs_url").get mustBe play.api.libs.json.JsNull
+    }
+
+    "show the thresholds of the newest clustering run" in {
+      val regionId  = run(sql"SELECT region_id FROM region WHERE NOT deleted ORDER BY region_id LIMIT 1".as[Int].head)
+      val sessionId = run(sql"""
+        INSERT INTO clustering_session (region_id, thresholds, timestamp)
+        VALUES ($regionId, '[{"label_type": "CurbRamp", "threshold": 0.0123},
+                             {"label_type": "Obstacle", "threshold": 0.0456}]'::jsonb, now() + interval '1 hour')
+        RETURNING clustering_session_id""".as[Int].head)
+      try {
+        val clustering = (dataset \ "clustering").as[JsObject]
+        (clustering \ "thresholds_km").as[JsObject] mustBe Json.obj("CurbRamp" -> 0.0123, "Obstacle" -> 0.0456)
+        (clustering \ "latest_run").as[OffsetDateTime].isAfter(OffsetDateTime.now) mustBe true
+      } finally {
+        val _ = run(sqlu"DELETE FROM clustering_session WHERE clustering_session_id = $sessionId")
+      }
+    }
+
+    "count the regions and label edits their endpoints serve" in {
+      val counts = (dataset \ "record_counts").as[JsObject]
+      (counts \ "regions").as[Int] mustBe served("regions")
+      (counts \ "label_edits").as[Int] mustBe served("labelEdits")
+    }
+
+    "count the labels, validations, clusters and streets their endpoints serve" in {
+      val counts = (dataset \ "record_counts").as[JsObject]
+      // Reading a whole big city through four endpoints takes minutes, so this runs where the city is small (CI).
+      assume(
+        (counts \ "labels").as[Int] <= 20000 && (counts \ "streets").as[Int] <= 20000,
+        "city too big to read whole"
+      )
+      (counts \ "labels").as[Int] mustBe served("rawLabels")
+      (counts \ "validations").as[Int] mustBe served("validations")
+      (counts \ "label_clusters").as[Int] mustBe served("labelClusters")
+      (counts \ "streets").as[Int] mustBe served("streets")
+    }
+  }
+
+  "GET /v3/api/dataset?filetype=csv" should {
+    "list every value of the JSON under its dotted path" in {
+      val resp = route(app, FakeRequest(GET, "/v3/api/dataset?filetype=csv")).get
+      status(resp) mustBe OK
+      val body = contentAsString(resp)
+      body.linesIterator.next() mustBe "metric,value"
+      Seq(
+        "city_id,", "bbox.north,", "taxonomy_version,", "clustering.code_version,", "record_counts.labels,",
+        "temporal_coverage.first_label,", "contributors.labelers.human,", "contributors.validators.ai,",
+        "license.name,CC0 1.0", "citation.bibtex,", "docs_url,"
+      ).foreach(row => withClue(s"$row: ")(body must include(s"\n$row")))
+    }
+  }
+}
