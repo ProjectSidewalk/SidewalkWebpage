@@ -3,14 +3,12 @@ package controllers.api
 import controllers.base.{CustomBaseController, CustomControllerComponents}
 import controllers.helper.ShapefilesCreatorHelper
 import models.api.{ApiError, StreamingApiType}
-import models.auth.DefaultEnv
 import models.label.LabelType
 import models.utils.{LatLngBBox, MapParams}
 import org.apache.pekko.stream.scaladsl.{Source, StreamConverters}
 import play.api.Logger
 import play.api.http.{ContentTypes, HttpEntity, HttpVerbs}
 import play.api.mvc.{RequestHeader, Result}
-import play.silhouette.api.actions.UserAwareRequest
 
 import java.io.{BufferedInputStream, File}
 import java.nio.file.{Files, Path, Paths}
@@ -122,10 +120,6 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
 
   /** Renders an `ApiError` as an RFC 7807 `application/problem+json` response with the error's HTTP status. */
   protected def badRequest(error: ApiError): Result = ApiError.toResult(error)
-
-  /** Logs this API request and who made it, the rows the usage numbers are counted from (#5533). */
-  protected def logApiRequest()(using request: UserAwareRequest[DefaultEnv, ?]): Future[Int] =
-    cc.loggingService.insertApiRequest(request.identity.map(_.userId), request.ipAddress, request)
 
   // Instance method wrappers — delegate to the companion object so the pure logic is unit-testable without DI.
   protected def validateBBoxParam(bbox: Option[String], parsed: Option[LatLngBBox]): Option[ApiError] =

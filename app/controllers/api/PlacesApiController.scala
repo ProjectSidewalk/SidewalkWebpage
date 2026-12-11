@@ -94,7 +94,6 @@ class PlacesApiController @Inject() (
 
           streamFuture.flatMap { stream =>
             val baseFileName: String = timestampedFilename("places")
-            logApiRequest()
 
             filetype match {
               case Some("csv") =>

@@ -1,6 +1,7 @@
 package controllers.helper
 
 import models.user.{MeasurementSystem, Role, SidewalkUserWithRole, UserUtm}
+import models.utils.IpAddress
 import play.api.Configuration
 import play.api.data.Form
 import play.api.i18n.Messages
@@ -29,6 +30,19 @@ object ControllerUtils {
    * can't drift apart.
    */
   val NoUserId: String = ""
+
+  /**
+   * The client IP as resolved by Play's forwarded-header processing (`play.http.forwarded.*` in application.conf):
+   * `remoteAddress` walks X-Forwarded-For right-to-left past trusted proxies (the prod Apache reverse proxy connects
+   * from 127.0.0.1 and appends the true client IP) and yields the first untrusted hop. Unlike taking the header's
+   * first value, a client-supplied X-Forwarded-For cannot spoof this, so it is safe to key rate limits on (#1102).
+   * With no proxy in front (dev/Docker), it is simply the TCP peer address.
+   *
+   * Drops an IPv6 zone suffix like `%eth0` (rare), because the database won't accept it as an IP.
+   *
+   * @return The client's IP address.
+   */
+  def clientIp(request: RequestHeader): IpAddress = IpAddress(request.remoteAddress.takeWhile(_ != '%'))
 
   /** Mobile OS/device tokens in a User-Agent. Compiled once: isMobile runs on every page render (the layout stamp). */
   private val mobileOsRegex: Regex =
