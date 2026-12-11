@@ -44,7 +44,7 @@
       "card": {
         "title": "Ends abruptly",
         "headline": "The sidewalk stops partway along the street",
-        "rule": "Tag where the sidewalk ends and keeping using \"No sidewalk\" labels along the stretch without sidewalks.",
+        "rule": "Tag where the sidewalk ends and keep using \"No sidewalk\" labels along the stretch without sidewalks.",
         "standards": [],
         "drawing_alt": "Drawing: a sidewalk that stops at the exposed end of its last slab, with gravel tinted purple beyond it and a wheelchair rider stopped at the end",
         "photos": [
@@ -394,7 +394,7 @@
       "card": {
         "title": "This is a traffic median",
         "headline": "A strip between lanes of traffic",
-        "rule": "A median is not meant for walking along, so it doesn't need a sideawlk. Don't use the \"No Sidewalk\" label here.",
+        "rule": "A median is not meant for walking along, so it doesn't need a sidewalk. Don't use the \"No Sidewalk\" label here.",
         "standards": [
           {
             "label": "PROWAG R104.3",
