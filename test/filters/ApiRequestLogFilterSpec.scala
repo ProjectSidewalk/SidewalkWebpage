@@ -72,7 +72,7 @@ class ApiRequestLogFilterSpec
       missingCode mustBe NOT_FOUND
       docsCode mustBe OK
 
-      // The write happens after the response, so let a logged call land before checking that these weren't.
+      // Nothing waits on the write, so let a logged call land before checking that these weren't.
       val (_, logged) = get("/v3/api/labelTypes", "afterUnlogged")
       eventually(rowsFor(logged) must have size 1)
       rowsFor(missing) mustBe empty

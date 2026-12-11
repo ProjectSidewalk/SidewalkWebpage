@@ -18,7 +18,8 @@ import scala.util.control.NonFatal
  * lives here rather than in each endpoint so a new endpoint can't be left out (#6144).
  *
  * Every answer is logged, errors included, but only on a path that matched a route, so a scanner's guesses under
- * `/v3/api/` don't show up as endpoints. The row is written after the response goes out, so the caller never waits.
+ * `/v3/api/` don't show up as endpoints. The row is written as the call arrives, without the call waiting on it, so a
+ * slow call keeps its arrival time and a call cut off by a restart is still logged.
  */
 @Singleton
 class ApiRequestLogFilter @Inject() (silhouette: Silhouette[DefaultEnv], loggingService: LoggingService)(using
@@ -27,9 +28,8 @@ class ApiRequestLogFilter @Inject() (silhouette: Silhouette[DefaultEnv], logging
 ) extends Filter {
 
   def apply(next: RequestHeader => Future[Result])(request: RequestHeader): Future[Result] = {
-    val result = next(request)
-    if (ApiRequestLogFilter.isApiCall(request)) result.onComplete(_ => log(request))
-    result
+    if (ApiRequestLogFilter.isApiCall(request)) log(request)
+    next(request)
   }
 
   /** A failed user lookup still logs the call, with no user ID; a failed write loses only the row. */
@@ -40,7 +40,7 @@ class ApiRequestLogFilter @Inject() (silhouette: Silhouette[DefaultEnv], logging
   }
 
   /**
-   * Finds the signed-in caller the same way the endpoint did. With no sign-in cookie this costs nothing; with one, it
+   * Finds the signed-in caller the same way the endpoint does. With no sign-in cookie this costs nothing; with one, it
    * repeats the endpoint's two small database lookups (the revoked-session check and the user).
    *
    * @return The caller's user ID, or None for a call with no valid session.
