@@ -78,6 +78,8 @@ crashlytics-build.properties
 ### Scala (https://github.com/github/gitignore/blob/master/Scala.gitignore)
 *.class
 *.log
+# The server deploy writes its build and app logs, and their archives, here (SIDEWALK_LOG_DIR in sidewalk-tools).
+/logs/
 
 # sbt specific
 .sbt/
