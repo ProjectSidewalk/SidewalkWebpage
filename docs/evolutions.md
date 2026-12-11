@@ -152,6 +152,12 @@ the Slick model (`foreignKey`/`index`/`primaryKey`). Skipping this forces a late
 337.sql had to rename three, e.g. `user_org_org_id_fkey` → `user_team_team_id_fkey`, left over from an old
 `user_org` → `user_team` rename.
 
+## Adding or renaming a tag updates the label cards
+
+Cards are keyed on label type + tag name, so an evolution that adds or renames a `tag` row also updates
+`conf/label-cards/<LabelType>.json` in the same change: a card for the new tag (dropping its `awaiting_tag` flag if
+the card was written ahead of the tag), or a name under `tags_without_card`. `LabelCardDbSpec` fails until it does.
+
 ## Write for production scale, and finish with an efficiency pass
 
 The dev DB is small enough that any SQL looks fast; prod tables are not (`label`, `label_validation`,

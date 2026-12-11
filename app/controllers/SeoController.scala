@@ -56,10 +56,10 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
         "/labelingGuide/surfaceProblems", "/labelingGuide/obstacles", "/labelingGuide/noSidewalk",
         "/labelingGuide/occlusion", "/api", "/leaderboard", "/routeBuilder", "/terms", "/cities"
       ) ++ Seq(
-        "labelTypes", "cities", "dataset", "labelTags", "rawLabels", "labelClusters", "streets", "streetTypes",
-        "sidewalkPresence", "streetGrade", "regions", "places", "accessScoreStreets", "accessScoreRegions",
-        "validations", "validation-result-types", "user-stats", "overall-stats", "overall-stats-by-day",
-        "aggregate-stats", "aggregate-stats-by-day"
+        "labelTypes", "cities", "dataset", "labelTags", "labelCards", "rawLabels", "labelClusters", "streets",
+        "streetTypes", "sidewalkPresence", "streetGrade", "regions", "places", "accessScoreStreets",
+        "accessScoreRegions", "validations", "validation-result-types", "user-stats", "overall-stats",
+        "overall-stats-by-day", "aggregate-stats", "aggregate-stats-by-day"
       ).map(p => s"/v3/api-docs/$p")
 
   /** Duplicate-alias Disallow lines, derived from the same alias map that drives canonical URLs (SeoUtils). */

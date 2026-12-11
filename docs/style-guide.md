@@ -214,7 +214,9 @@ consistent with it.
 
 **Naming conventions:**
 
-- **Directories → kebab-case**, always (`user-dashboard/`, `ps-map/`, `label-detail/`).
+- **Directories → kebab-case** (`user-dashboard/`, `ps-map/`, `label-detail/`), with one exception: a directory
+  named after a label type keeps the `LabelType` spelling, as in `public/images/label-cards/CurbRamp/`, because the
+  backend builds those paths from the enum (the same reason as the `id`/`class` exception below).
 - **CSS files → kebab-case**, always (`labeling-guide.css`, `user-dashboard.css`, `filter-sidebar.css`).
 - **JS files → Airbnb "filename matches what it defines":** **PascalCase** for a file that defines a
   class/constructor (`AppManager.js`, `LabelPopup.js`, `GsvViewer.js`), **camelCase** for a function/utility/entry
