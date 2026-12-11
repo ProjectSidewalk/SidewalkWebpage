@@ -143,7 +143,7 @@ class LabelCardCatalogSpec extends SidewalkSpec {
           svg.toLowerCase must not include "script"
           svg.toLowerCase must not include "href"
           // The only url() a drawing may hold points inside itself, at its own frame or halo.
-          ("""url\(\s*([^)]*)\)""".r.findAllMatchIn(svg).map(_.group(1)).filterNot(_.startsWith("#")).toSeq) mustBe
+          ("""(?i)url\(\s*([^)]*)\)""".r.findAllMatchIn(svg).map(_.group(1)).filterNot(_.startsWith("#")).toSeq) mustBe
             empty
           """\son[a-z]+\s*=""".r.findFirstIn(svg.toLowerCase) mustBe None
           svg must not include "aria-label"
@@ -158,6 +158,15 @@ class LabelCardCatalogSpec extends SidewalkSpec {
       }
       ids must not be empty
       ids.distinct.size mustBe ids.size
+    }
+
+    "point every url(#id) in a drawing at an id in the same drawing" in {
+      cards.foreach { c =>
+        val svg  = Files.readString(imageRoot.resolve(c.drawingPath))
+        val ids  = "\\sid=\"([^\"]+)\"".r.findAllMatchIn(svg).map(_.group(1)).toSet
+        val refs = """(?i)url\(\s*#([^)\s]+)\s*\)""".r.findAllMatchIn(svg).map(_.group(1)).toSet
+        withClue(s"${c.drawingPath}: ") { (refs diff ids) mustBe empty }
+      }
     }
 
     "keep apostrophes and quotes exactly as edited" in {
@@ -180,6 +189,8 @@ class LabelCardCatalogSpec extends SidewalkSpec {
         withClue(s"$path: ") {
           if (!p.isStreetView) (p.author.isDefined || p.license.isDefined) mustBe true
           if (p.licenseUrl.isDefined) p.license mustBe defined
+          // Every license we credit links to its text, except public domain, which has none.
+          if (p.license.exists(_ != "Public domain")) p.licenseUrl mustBe defined
         }
       }
     }
@@ -199,6 +210,8 @@ class LabelCardCatalogSpec extends SidewalkSpec {
           row must include(p.credit.replace("|", "\\|"))
           p.author.foreach(a => row must include(a.replace("|", "\\|")))
           p.licenseUrl.foreach(u => row must include(u))
+          // The license column: the license's name, or "Published document" for a photo credited without one.
+          row must include(s"| ${p.license.fold("Published document")(l => p.licenseUrl.fold(l)(u => s"[$l]($u)"))} |")
           row must include(s"(${p.sourceUrl})")
         }
       }
@@ -256,7 +269,12 @@ class LabelCardCatalogSpec extends SidewalkSpec {
         "yellow-box-accessibility-features-not-visible"
       LabelCardCatalog.slug("cycle lane: parked car") mustBe "cycle-lane-parked-car"
       LabelCardCatalog.slug("brick/cobblestone") mustBe "brick-cobblestone"
-      LabelCardCatalog.slug("TITLE") mustBe "title" // not "tıtle", whatever the JVM's default locale
+      // Under a Turkish default locale, a default-locale toLowerCase would give "tıtle".
+      val defaultLocale = java.util.Locale.getDefault
+      try {
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr"))
+        LabelCardCatalog.slug("TITLE") mustBe "title"
+      } finally java.util.Locale.setDefault(defaultLocale)
     }
 
     "never start or end with a hyphen" in {
