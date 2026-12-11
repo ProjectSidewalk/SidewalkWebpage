@@ -1,0 +1,475 @@
+{
+  "label_type": "NoSidewalk",
+  "card": {
+    "title": "No Sidewalk",
+    "headline": "This side of the street has no sidewalk",
+    "rule": "Label areas that have no sidewalks (make sure to label both sides of the road if both are missing sidewalks).",
+    "standards": [
+      {
+        "label": "PROWAG R104.3",
+        "url": "https://www.access-board.gov/prowag/application.html#r1043-defined-terms"
+      }
+    ],
+    "drawing_alt": "Drawing: a sidewalk that stops, with gravel tinted purple where it should carry on, and a person with a walker at its end",
+    "photos": [
+      {
+        "alt": "A person walks two dogs in the street because the lawn runs right to the curb with no sidewalk.",
+        "credit": "Image: Google Street View (Maywood, 2022-03), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=nUHPJJB_lcWG7Yt3qGmkfA&heading=292.0625&pitch=-25.625"
+      },
+      {
+        "alt": "A mown lawn sweeps right up to the curb of a curving residential street, with no sidewalk.",
+        "credit": "Image: Google Street View (Knox, 2023-05), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=MUisvR5-fjAW6FbbZlOgzw&heading=79.375&pitch=-2.4375"
+      },
+      {
+        "alt": "A wide park lawn meets the curb with no sidewalk along the street.",
+        "credit": "Image: Google Street View (Chicago, 2022-08), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=UYuJveYJxBuRpLEA4SSeRg&heading=204.875&pitch=-20.0"
+      }
+    ]
+  },
+  "tags": [
+    {
+      "tag": "ends abruptly",
+      "card": {
+        "title": "Ends abruptly",
+        "headline": "The sidewalk stops partway along the street",
+        "rule": "Tag where the sidewalk ends and keeping using \"No sidewalk\" labels along the stretch without sidewalks.",
+        "standards": [],
+        "drawing_alt": "Drawing: a sidewalk that stops at the exposed end of its last slab, with gravel tinted purple beyond it and a wheelchair rider stopped at the end",
+        "photos": [
+          {
+            "alt": "A sidewalk stops at a driveway, with only lawn beside the road beyond it.",
+            "credit": "Image: Google Street View (Teaneck, 2023-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=P3QR-j90wI5krB64tljVeQ&heading=241.0625&pitch=-23.375"
+          },
+          {
+            "alt": "A corner sidewalk stops at a dirt lot behind a red fence.",
+            "credit": "Image: Google Street View (Tucson, 2025-01), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=yBabt10oH8WbHsAoGfFqoQ&heading=251.425537109375&pitch=-19.25"
+          },
+          {
+            "alt": "A sidewalk ends at a gravel driveway and mailbox, with dirt beyond.",
+            "credit": "Image: Google Street View (Gainesville, 2026-02), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SPbESRyVMqv2GA9IsJDIPg&heading=297.74906250000004&pitch=-19.3125"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "other side has a sidewalk",
+      "card": {
+        "title": "Other side has a sidewalk",
+        "headline": "Does the other street side have a sidewalk?",
+        "rule": "Use this tag if the other side of the street has a sidewalk.",
+        "standards": [],
+        "drawing_alt": "Drawing: a street with no sidewalk on this side, tinted purple, and a sidewalk on the far side, with a dashed line across to it",
+        "photos": [
+          {
+            "alt": "A sidewalk behind a grass strip on the left; lawn runs up to the curb on the right.",
+            "credit": "Image: Google Street View (Oradell, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=s_Gaw7HFn_AvyjmqNqDguQ&heading=165.93499755859375&pitch=-35.0"
+          },
+          {
+            "alt": "A curving road with a sidewalk on the right and only mown grass along the left edge.",
+            "credit": "Image: Google Street View (Columbus, 2016-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=R5HEdsdYW91T1tpJsx_QpQ&heading=183.58482360839844&pitch=-11.933035850524902"
+          },
+          {
+            "alt": "A sidewalk and grass strip on the left; the right side is lawn to the curb.",
+            "credit": "Image: Google Street View (Oradell, 2018-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=F_sesLbDcaUyjG7w_nwdzg&heading=261.3035583496094&pitch=-11.125"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "street has no sidewalks",
+      "card": {
+        "title": "Street has no sidewalks",
+        "headline": "Neither side of the street has a sidewalk",
+        "rule": "Use this tag if no side of the street has a sidewalk.",
+        "standards": [],
+        "drawing_alt": "Drawing: a street with bare ground on both sides, tinted purple, and a person with a walker in the roadway",
+        "photos": [
+          {
+            "alt": "A woman walks her dogs in the roadway because neither side of the street has a sidewalk.",
+            "credit": "Image: Google Street View (Maywood, 2022-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=sSZUKcn0c5tuEkS4mWOZxA&heading=141.875&pitch=-34.8125"
+          },
+          {
+            "alt": "Tree-lined suburban street with lawns running straight to the curb on both sides, no sidewalk anywhere.",
+            "credit": "Image: Google Street View (Oradell, 2018-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6mGp7bF-KCi_5yTijPkYuw&heading=182.3125&pitch=-16.375"
+          },
+          {
+            "alt": "Long leafy residential street, curbs and lawns on both sides and no sidewalk on either.",
+            "credit": "Image: Google Street View (Chicago, 2025-04), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9O_9NCR3wEZwV9ncTNODaQ&heading=352.1875&pitch=-23.5625"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "gravel/dirt road",
+      "card": {
+        "title": "Gravel/dirt road",
+        "headline": "No sidewalk, and the road itself is gravel or dirt",
+        "rule": "Loose ground and ruts are hard to roll or walk on.",
+        "standards": [
+          {
+            "label": "PROWAG R302.6",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3026-surfaces"
+          }
+        ],
+        "drawing_alt": "Drawing: an unpaved road with wheel ruts and loose stones, no sidewalk on either side, and a wheelchair rider on it",
+        "photos": [
+          {
+            "alt": "A narrow gravel lane beside a white picket fence and a row of trees.",
+            "credit": "Image: Google Street View (Maywood, 2022-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hq0L0i15S17zQAu0TxNBHA&heading=126.125&pitch=-35.0"
+          },
+          {
+            "alt": "A wide gravel strip between a paved road and front lawns where a sidewalk would be.",
+            "credit": "Image: Google Street View (Walla Walla, 2023-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=pRmoKgrSMx_Z_muBczKntQ&heading=285.9375&pitch=-35.0"
+          },
+          {
+            "alt": "A sandy unpaved residential street under trees, with no sidewalk on either side.",
+            "credit": "Photo: Frodar, \"Avenida 5 y Paseo 101, Villa Gesell\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Frodar",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Avenida_5_y_Paseo_101,_Villa_Gesell.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "shared pedestrian/car space",
+      "card": {
+        "title": "Shared pedestrian/car space",
+        "headline": "One surface shared by people and cars",
+        "rule": "Tag areas that have shared spaces for both pedestrians and cars.",
+        "standards": [],
+        "drawing_alt": "Drawing: a paved lane between buildings with no curb, shared by a car and a wheelchair rider",
+        "photos": [
+          {
+            "alt": "A narrow cobblestone street with cafe tables, no curb or sidewalk, shared by people and cars.",
+            "credit": "Image: Google Street View (Zurich, 2021-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=vbOqRGyV827F4GuAcd0eOw&heading=145.75&pitch=-17.5"
+          },
+          {
+            "alt": "A curbless street paved wall to wall where parked cars, cyclists, and pedestrians share one surface.",
+            "credit": "Photo: DeFacto, \"New Road, Brighton - shared space\", CC BY-SA 2.5, via Wikimedia Commons, cropped",
+            "author": "DeFacto",
+            "license": "CC BY-SA 2.5",
+            "license_url": "https://creativecommons.org/licenses/by-sa/2.5/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:New_Road,_Brighton_-_shared_space.jpg"
+          },
+          {
+            "alt": "A brick-paved lane shared by scooters, cars, and walkers, with no sidewalk.",
+            "credit": "Image: Google Street View (Tainan, 2025-01), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=RdIDugpxGk6Co7UVjavY3w&heading=109.0&pitch=-8.0625"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "pedestrian lane marking",
+      "card": {
+        "title": "Pedestrian lane marking",
+        "headline": "No sidewalk, but a walking lane is painted on the road",
+        "rule": "Paint marks a walking strip but doesn't keep traffic out. Plain shoulders and bike lanes don't count.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a lane painted on the roadway with a white line and a pedestrian symbol, and a person with a walker in it",
+        "photos": [
+          {
+            "alt": "A green painted walking lane with a pedestrian symbol along a narrow street.",
+            "credit": "Image: Google Street View (Taipei, 2023-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Ma-CIZe3yL-J_gIgBOIwQQ&heading=349.1875&pitch=-12.0625"
+          },
+          {
+            "alt": "Painted pedestrian symbols in a walking lane marked off from the roadway along a street.",
+            "credit": "Photo: Kuba Mędrek, \"Kraków Brodzińskiego (2)\", CC0, via Wikimedia Commons, cropped",
+            "author": "Kuba Mędrek",
+            "license": "CC0",
+            "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Krak%C3%B3w_Brodzi%C5%84skiego_(2).jpg"
+          },
+          {
+            "alt": "Walker symbols in diamonds painted inside a solid lane line on a curbed road with no sidewalk.",
+            "credit": "Photo: AITFFan1, \"Stonytown Road Bicycle and Pedestrian Lane Markings, Flower Hill, NY September 2, 2022 A\", CC0, via Wikimedia Commons, cropped",
+            "author": "AITFFan1",
+            "license": "CC0",
+            "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Stonytown_Road_Bicycle_and_Pedestrian_Lane_Markings,_Flower_Hill,_NY_September_2,_2022_A.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "covered walkway",
+      "card": {
+        "title": "Covered walkway",
+        "headline": "The only walking route runs under a building",
+        "rule": "Columns, steps, and low edges under the roof can block a wheelchair or a cane.",
+        "standards": [
+          {
+            "label": "PROWAG R402.4",
+            "url": "https://www.access-board.gov/prowag/supplemental.html#r4024-vertical-clearance"
+          }
+        ],
+        "drawing_alt": "Drawing: a row of shop fronts with a striped awning over the walkway in front of them, and a person with a long cane walking under it",
+        "photos": [
+          {
+            "alt": "A narrow street with shop awnings and arcades along one side.",
+            "credit": "Image: Google Street View (Keelung, 2024-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=HOHkcmZwvOhZZUYfZLcJHQ&heading=183.75&pitch=-16.25"
+          },
+          {
+            "alt": "An open arcade walkway under a building, framed by pillars, beside the road.",
+            "credit": "Image: Google Street View (Kaohsiung, 2024-04), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=TfHolAeZOLxRZafWg-7bcg&heading=98.125&pitch=-25.625"
+          },
+          {
+            "alt": "Inside a shop-house arcade: the covered walking route behind a row of columns.",
+            "credit": "Photo: AyyanD, \"Seremban 5-foot way\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "AyyanD",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Seremban_5-foot_way.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "paved shoulder",
+      "awaiting_tag": true,
+      "card": {
+        "title": "Paved shoulder",
+        "headline": "A paved road shoulder instead of a sidewalk",
+        "rule": "People walk on it, but only a painted line, if any, separates them from traffic.",
+        "standards": [],
+        "drawing_alt": "Drawing: a road with a paved shoulder outside a white edge line on each side, a car in the lane, and a person with a walker on the shoulder",
+        "photos": [
+          {
+            "alt": "People walk single file on a highway's paved shoulder; only the edge line separates them from traffic.",
+            "credit": "Photo: Oregon Department of Transportation, \"Pedestrians walk along U.S. 199 shoulder between Kerby and Cave Junction (51337983790)\", CC BY 2.0, via Wikimedia Commons, cropped",
+            "author": "Oregon Department of Transportation",
+            "license": "CC BY 2.0",
+            "license_url": "https://creativecommons.org/licenses/by/2.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Pedestrians_walk_along_U.S._199_shoulder_between_Kerby_and_Cave_Junction_(51337983790).jpg"
+          },
+          {
+            "alt": "A paved shoulder outside the white edge line, beside a strip of grass and trees.",
+            "credit": "Photo: Chi-Hung Lin, \"雲林縣斗南鎮 縱貫公路 - panoramio\", CC BY-SA 3.0, via Wikimedia Commons, cropped",
+            "author": "Chi-Hung Lin",
+            "license": "CC BY-SA 3.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:%E9%9B%B2%E6%9E%97%E7%B8%A3%E6%96%97%E5%8D%97%E9%8E%AE_%E7%B8%B1%E8%B2%AB%E5%85%AC%E8%B7%AF_-_panoramio.jpg"
+          },
+          {
+            "alt": "Shopfronts open onto a paved shoulder outside the edge line; no raised sidewalk.",
+            "credit": "Photo: Dquai, \"Road in rural Yunlin near Huwei 04\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Dquai",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Road_in_rural_Yunlin_near_Huwei_04.jpg"
+          }
+        ]
+      }
+    }
+  ],
+  "tags_without_card": [
+    "too dirty/cluttered"
+  ],
+  "reasons": [
+    {
+      "reason": "sidewalk-here",
+      "card": {
+        "title": "There is a sidewalk here",
+        "headline": "A paved path runs along this side",
+        "rule": "Any paved path along the street counts, even a narrow or broken one.",
+        "standards": [
+          {
+            "label": "PROWAG R104.3",
+            "url": "https://www.access-board.gov/prowag/application.html#r1043-defined-terms"
+          }
+        ],
+        "drawing_alt": "Drawing: a narrow sidewalk between a strip of grass at the curb and a board fence, and a person with a walker on it",
+        "photos": [
+          {
+            "alt": "A sidewalk along a wooden fence, behind a wide grass strip from the road.",
+            "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Ow4OBsKu3NyQAIxJliXEfg&heading=52.09821319580078&pitch=-25.535715103149414"
+          },
+          {
+            "alt": "A sidewalk set back behind a grass strip along a rural street.",
+            "credit": "Image: Google Street View (Virden, 2013-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4iaUv7VC4ZbU70gCw9sE-Q&heading=259.25&pitch=-17.75"
+          },
+          {
+            "alt": "A sidewalk behind a grass strip beside a curving street.",
+            "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GbwOfR3kwZBfdykeZzdU8A&heading=351.3125&pitch=-31.125"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "traffic-median",
+      "card": {
+        "title": "This is a traffic median",
+        "headline": "A strip between lanes of traffic",
+        "rule": "A median is not meant for walking along, so it doesn't need a sideawlk. Don't use the \"No Sidewalk\" label here.",
+        "standards": [
+          {
+            "label": "PROWAG R104.3",
+            "url": "https://www.access-board.gov/prowag/application.html#r1043-defined-terms"
+          }
+        ],
+        "drawing_alt": "Drawing: a raised grass median with a second roadway and a car behind it, and a person with a walker on the sidewalk on the far side",
+        "photos": [
+          {
+            "alt": "A planted median with trees between two busy roadways.",
+            "credit": "Image: Google Street View (Mexico City, 2024-11), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4l6ueYzcjOJBICcu_yNBWQ&heading=271.8459777832031&pitch=-20.89285659790039"
+          },
+          {
+            "alt": "A narrow raised median with a keep-right sign and lamp between the two directions of a city street.",
+            "credit": "Photo: SIG SG 510, \"2017 Jesolo - 20\", CC0, via Wikimedia Commons, cropped",
+            "author": "SIG SG 510",
+            "license": "CC0",
+            "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:2017_Jesolo_-_20.jpg"
+          },
+          {
+            "alt": "A grass median strip between the main roadway and a parallel lane.",
+            "credit": "Image: Google Street View (Mexico City, 2021-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xIpfatK_IS1-17ynodFkaA&heading=345.0&pitch=-7.0"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "sidewalk-needed-unsure",
+      "card": {
+        "title": "Not sure if a sidewalk should be here",
+        "headline": "A roadside where it's unclear if people walk",
+        "rule": "Should this road have a sidewalk? If not, avoid using the \"No sidewalk\" label.",
+        "standards": [],
+        "drawing_alt": "Drawing: a road with a chain-link fence and a highway beside it, a dashed outline along the grass verge, and a person with a walker in the roadway",
+        "photos": [
+          {
+            "alt": "A rural highway edge with grass and pine woods, no buildings nearby.",
+            "credit": "Image: Google Street View (Gainesville, 2026-02), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=lfcEACm41sGDFaeFaYrQbg&heading=204.0&pitch=-18.96875"
+          },
+          {
+            "alt": "A narrow rural road through woods with grass strip.",
+            "credit": "Image: Google Street View (Gainesville, 2026-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_NLhVwYtzxtaFFumLLzFUQ&heading=184.9375&pitch=-27.6875"
+          },
+          {
+            "alt": "A highway edge with a guardrail and brush, nowhere a sidewalk would go.",
+            "credit": "Image: Google Street View (Paterson, 2025-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WP8m8YljuxjYQLjwf6FJVQ&heading=6.5625&pitch=-21.125"
+          }
+        ]
+      }
+    }
+  ],
+  "reasons_without_card": [
+    "wrong-type",
+    "better-image",
+    "placement-incorrect"
+  ]
+}

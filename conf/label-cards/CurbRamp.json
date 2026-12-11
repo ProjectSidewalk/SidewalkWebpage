@@ -1,0 +1,631 @@
+{
+  "label_type": "CurbRamp",
+  "card": {
+    "title": "Curb Ramp",
+    "headline": "A ramp from the sidewalk down to the street",
+    "rule": "Each crosswalk needs its own ramp. Don't label driveways or ramps up to buildings.",
+    "standards": [
+      {
+        "label": "PROWAG R203.6.1.1",
+        "url": "https://www.access-board.gov/prowag/scoping.html#r203611-crosswalks-at-an-intersection"
+      }
+    ],
+    "drawing_alt": "Drawing: Curb ramp",
+    "photos": [
+      {
+        "alt": "City-street ramp beside a crosswalk, with a bright yellow dome panel where it meets the street.",
+        "credit": "Image: Google Street View (Seattle, 2019-05), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ih4s35lVCZGmFWThF1rrUQ&heading=27.26785659790039&pitch=-18.571428298950195"
+      },
+      {
+        "alt": "Ramp facing the camera at a corner: wide red dome panel and a flush edge at the street.",
+        "credit": "Image: Google Street View (Oradell, 2021-10), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=n2vo_Jhx298ZiRKpF1z47A&heading=188.734375&pitch=-12.828125"
+      },
+      {
+        "alt": "Red dome ramp facing the camera, crosswalk lines meeting it at street level.",
+        "credit": "Image: Google Street View (Teaneck, 2022-06), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=BQlSaksCgK3rrXqHQal6kw&heading=276.203125&pitch=-30.6875"
+      }
+    ]
+  },
+  "tags": [
+    {
+      "tag": "narrow",
+      "card": {
+        "title": "Narrow",
+        "headline": "Too narrow to roll down",
+        "rule": "The ramp should be at least 4 feet wide, not counting the sloped sides.",
+        "standards": [
+          {
+            "label": "PROWAG R304.5.1.1",
+            "url": "https://www.access-board.gov/prowag/technical.html#r304511-curb-ramps-and-blended-transitions-not-on-shared-use-paths"
+          }
+        ],
+        "drawing_alt": "Drawing: a curb ramp much narrower than the wheelchair rider beside it, with its width marked",
+        "photos": [
+          {
+            "alt": "Blue-painted ramp barely wider than the wheelchair symbol on it, squeezed between yellow curbs.",
+            "credit": "Image: Google Street View (San Pedro Garza García, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WIGJlftDGPo0JZ-f7erS8A&heading=190.4375&pitch=-28.4375"
+          },
+          {
+            "alt": "Narrow ramp squeezed between two red-painted curbs, a handrail, and a utility pole.",
+            "credit": "Photo: City of San Diego, Engineering and Capital Projects Department, Curb Ramp Design Guidelines (2020), p. 81, cropped",
+            "author": "City of San Diego, Engineering and Capital Projects Department",
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.sandiego.gov/sites/default/files/curb_ramp_design_guidelines_dated_september_10_2020_0.pdf"
+          },
+          {
+            "alt": "Ramp squeezed between two raised curbs, no wider than its dome panel.",
+            "credit": "Image: Google Street View (Chicago, 2021-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=BBNHcO362FDPQp6YULCgCQ&heading=336.625&pitch=-22.75"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "steep",
+      "card": {
+        "title": "Steep",
+        "headline": "Slopes too sharply",
+        "rule": "A ramp should rise 1 inch at most for every 12. One that climbs the curb in a single stride is too steep.",
+        "standards": [
+          {
+            "label": "PROWAG R304.2.1",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30421-running-slope"
+          }
+        ],
+        "drawing_alt": "Drawing: a short, steep curb ramp seen with its side wall, the rise marked",
+        "photos": [
+          {
+            "alt": "Short ramp up to a raised sidewalk; the triangle on its side shows how sharply it climbs.",
+            "credit": "Image: Google Street View (New Taipei, 2022-12), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=PhlJXBU_Rgg_G5mTajYt3Q&heading=84.8125&pitch=-5.5"
+          },
+          {
+            "alt": "Yellow wedge added onto a tall curb, rising its full height in less than a stride.",
+            "credit": "Image: Google Street View (Mexico City, 2019-04), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=tg0EoulBT2w6UO4WyiokxQ&heading=198.375&pitch=-24.875"
+          },
+          {
+            "alt": "Short concrete wedge climbs steeply from the crosswalk to a raised storefront, beside steps.",
+            "credit": "Image: Google Street View (New Taipei, 2022-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gHawBnpByuKcM8FVZBn4WA&heading=96.86607360839844&pitch=-6.5089287757873535"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "not enough landing space",
+      "card": {
+        "title": "Not enough landing space",
+        "headline": "No level spot at the top to turn",
+        "rule": "If you must turn to use the ramp, it needs a flat landing at the top, at least 4 by 4 feet.",
+        "standards": [
+          {
+            "label": "PROWAG R304.2.5",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30425-landing"
+          }
+        ],
+        "drawing_alt": "Drawing: a curb ramp that tops out against a wall, with no room to turn",
+        "photos": [
+          {
+            "alt": "The ramp ends against a tiled building corner, with almost no level space to turn at the top.",
+            "credit": "Image: Google Street View (Mexico City, 2019-04), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=iBZeYCIMFVmjIXPXa3YWVw&heading=225.25&pitch=-25.125"
+          },
+          {
+            "alt": "Ramp fills a narrow sidewalk; above it is grass, not a flat square to turn on.",
+            "credit": "Image: Google Street View (Teaneck, 2022-12), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6xdNRycsSPntSV7m26SEdw&heading=320.296875&pitch=-14.890625"
+          },
+          {
+            "alt": "A small ramp at the corner runs into a dense hedge and a stop-sign post.",
+            "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SE0T0heI-G12hg-7mYQwcA&heading=236.70901489257812&pitch=-13.238036155700684"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "points into traffic",
+      "card": {
+        "title": "Points into cross traffic",
+        "headline": "Aims at the middle of the intersection",
+        "rule": "Ramps should ideally point directly to the other side of the street and align with painted crosswalks.",
+        "standards": [
+          {
+            "label": "PROWAG R203.6.1.1",
+            "url": "https://www.access-board.gov/prowag/scoping.html#r203611-crosswalks-at-an-intersection"
+          },
+          {
+            "label": "PROWAG R304.5.3",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30453-crosswalks"
+          },
+          {
+            "label": "PROWAG R304.2.4",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30424-clear-area"
+          }
+        ],
+        "drawing_alt": "Drawing: a single corner ramp with an arrow from it into the middle of the intersection",
+        "photos": [
+          {
+            "alt": "One ramp on the corner between two crosswalks, pointing between them into the intersection.",
+            "credit": "Image: Google Street View (Maywood, 2022-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=roVcLxn9h3UwsnlnqN1L0A&heading=330.5625&pitch=-22.1875"
+          },
+          {
+            "alt": "Single ramp at the tip of the corner, its yellow domes aimed into the middle of the intersection.",
+            "credit": "Image: Google Street View (Seattle, 2021-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=VaeXKGg3Js8Vyxtftoa_Tg&heading=216.6875&pitch=-9.4375"
+          },
+          {
+            "alt": "Red dome panel at the corner tip faces the intersection, not either crosswalk.",
+            "credit": "Image: Google Street View (Chicago, 2019-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AMpgM56Pjv1jZDcxYRr0Ow&heading=129.625&pitch=-27.4375"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "missing tactile warning",
+      "card": {
+        "title": "Missing tactile warning",
+        "headline": "No bumpy warning strip at the bottom",
+        "rule": "Ramps need a detectable warning surface, a strip of raised, high-contrast bumps, so blind pedestrians can feel where the street begins.",
+        "standards": [
+          {
+            "label": "PROWAG R205.2.1",
+            "url": "https://www.access-board.gov/prowag/scoping.html#r20521-curb-ramps"
+          }
+        ],
+        "drawing_alt": "Drawing: a curb ramp with a dashed outline where the tactile warning should be",
+        "photos": [
+          {
+            "alt": "Close, head-on view of a plain concrete ramp ending at the street with no dome panel.",
+            "credit": "Image: Google Street View (Oradell, 2018-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=rJyvkHzA8QSraVzOFWVM9w&heading=228.1763458251953&pitch=-12.138392448425293"
+          },
+          {
+            "alt": "Rounded concrete corner ramp in Mexico City meets the street with no raised domes at all.",
+            "credit": "Image: Google Street View (Mexico City, 2019-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=HGoSRMd8QA5sxHCkERzT-Q&heading=272.25&pitch=-26.875"
+          },
+          {
+            "alt": "A flared concrete curb ramp meets the street with plain concrete at its foot, no domes.",
+            "credit": "Image: Google Street View (Seattle, 2019-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xvdl_qDKevBGJVlzPdfNHQ&heading=232.94419860839844&pitch=-12.40625"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "tactile warning",
+      "card": {
+        "title": "Tactile warning",
+        "headline": "A bumpy warning strip at the bottom",
+        "rule": "Tag any strip of raised, high-contrast bumps (a \"detectable warning surface\") at the bottom of the ramp. Grooves in concrete don't count.",
+        "standards": [
+          {
+            "label": "PROWAG R305.1.4",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30514-surface-size"
+          }
+        ],
+        "drawing_alt": "Drawing: a curb ramp with a yellow strip of raised domes at its foot",
+        "photos": [
+          {
+            "alt": "A red dome panel across the full width of a ramp, seen from the street.",
+            "credit": "Photo: CUUATS / Champaign County Regional Planning Commission, Sidewalk Network Inventory and Assessment for the Champaign Urbana Urbanized Area (2016), p. 126, cropped",
+            "author": "CUUATS / Champaign County Regional Planning Commission",
+            "license": null,
+            "license_url": null,
+            "source_url": "https://oae.illinois.edu/wp-content/uploads/2023/04/ADA_Transition_Plan_Supplement_2018-12-12_Appendix-D.pdf"
+          },
+          {
+            "alt": "Red dome ramp facing the camera, crosswalk lines meeting it at street level.",
+            "credit": "Image: Google Street View (Teaneck, 2022-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=BQlSaksCgK3rrXqHQal6kw&heading=276.203125&pitch=-30.6875"
+          },
+          {
+            "alt": "City-street ramp beside a crosswalk, with a bright yellow dome panel where it meets the street.",
+            "credit": "Image: Google Street View (Seattle, 2019-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ih4s35lVCZGmFWThF1rrUQ&heading=27.26785659790039&pitch=-18.571428298950195"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "not level with street",
+      "card": {
+        "title": "Not level with street",
+        "headline": "A lip where the ramp meets the street",
+        "rule": "The ramp should seamlessly meet the street with no step, even a small one.",
+        "standards": [
+          {
+            "label": "PROWAG R304.2.3",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30423-grade-breaks"
+          }
+        ],
+        "drawing_alt": "Drawing: a curb ramp whose bottom edge sits above the street, with its height marked",
+        "photos": [
+          {
+            "alt": "The ramp's front edge sits a visible step above the repaved street, casting a shadow line.",
+            "credit": "Image: Google Street View (Pittsburgh, 2021-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=G0Zh9xxkTrdBNwwc1hA92Q&heading=334.5625&pitch=-35.0"
+          },
+          {
+            "alt": "Close-up of a raised concrete lip between the bumpy warning strip and the crosswalk pavement.",
+            "credit": "Image: Google Street View (St. Louis, 2022-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xe9TNs8gJ-QePK_wOUg0IA&heading=187.875&pitch=-35.0"
+          },
+          {
+            "alt": "A ramp marked with a wheelchair symbol ends at a low lip, weeds growing in the gap.",
+            "credit": "Image: Google Street View (Mexico City, 2019-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=dw2p8quy9AyPVrMzdlwsSg&heading=250.41964721679688&pitch=-17.511159896850586"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "surface problem",
+      "card": {
+        "title": "Surface problem",
+        "headline": "The ramp itself is cracked or broken",
+        "rule": "Tag broken, cracked, or degraded ramps that would impede a wheelchair or trip a pedestrian.",
+        "standards": [
+          {
+            "label": "PROWAG R304.5.4",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30454-surfaces"
+          }
+        ],
+        "drawing_alt": "Drawing: a curb ramp with cracks across it and pieces broken out",
+        "photos": [
+          {
+            "alt": "A broken red dome panel with a missing section full of dirt and weeds, cracked concrete around it.",
+            "credit": "Photo: North Carolina Department of Transportation, Office of Civil Rights, ADA Program training slides (2020), slide 19, cropped",
+            "author": "North Carolina Department of Transportation, Office of Civil Rights",
+            "license": null,
+            "license_url": null,
+            "source_url": "https://ncdot.gov/news/press-releases/Newsletters/ocr-training-ada.pdf"
+          },
+          {
+            "alt": "The corner ramp is broken into many small slabs with weeds in the cracks.",
+            "credit": "Image: Google Street View (St. Louis, 2025-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=-3hIm5HE-6-PXWg1k-7zzg&heading=79.0625&pitch=-35.0"
+          },
+          {
+            "alt": "The ramp and its dome panel are shattered into loose, cracked pieces.",
+            "credit": "Image: Google Street View (Niagara Falls, 2022-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=PZ6Y187Hfbcp6s-KxqpRnA&heading=187.05357360839844&pitch=-34.82143020629883"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "debris / pooled water",
+      "card": {
+        "title": "Debris / pooled water",
+        "headline": "Water, mud, or leaves at the ramp",
+        "rule": "Tag puddles, mud, gravel, or thick leaves. Skip pavement that's just wet from rain.",
+        "standards": [
+          {
+            "label": "Oregon DOT, curb ramp inspector training",
+            "url": "https://www.oregon.gov/odot/Construction/Documents/ADA/a07_curb_ramp_styles.pdf#page=16"
+          }
+        ],
+        "drawing_alt": "Drawing: a blue puddle with debris at the foot of a curb ramp",
+        "photos": [
+          {
+            "alt": "A clear puddle sits right at the ramp's foot beside its yellow dome panel.",
+            "credit": "Image: Google Street View (Pittsburgh, 2019-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SVLKEDVDmq5skpkDIVBe_Q&heading=226.0&pitch=-10.0"
+          },
+          {
+            "alt": "Dirt, pine cones, and weeds pile up along the ramp's foot.",
+            "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=y8gz3TPK_2KgCFE7ixL4VQ&heading=276.5602722167969&pitch=-19.515625"
+          },
+          {
+            "alt": "A wet, leaf-filled puddle sits right at the bottom of the ramp.",
+            "credit": "Image: Google Street View (Pittsburgh, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=coQxQYJZK5UXj1Zw-kwJuw&heading=1.2767857313156128&pitch=-35.0"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "obstacle",
+      "awaiting_tag": true,
+      "card": {
+        "title": "Obstacle",
+        "headline": "Something blocks the ramp",
+        "rule": "A pole, sign, hydrant, or other object impedes usage of the ramp.",
+        "standards": [
+          {
+            "label": "PROWAG R304.5.1.1",
+            "url": "https://www.access-board.gov/prowag/technical.html#r304511-curb-ramps-and-blended-transitions-not-on-shared-use-paths"
+          }
+        ],
+        "drawing_alt": "Drawing: a street-light pole standing in the run of a full-width curb ramp, the narrow gap on its left marked",
+        "photos": [
+          {
+            "alt": "A wooden utility pole at the top of the curb ramp, beside the yellow tactile warning.",
+            "credit": "Image: Mapillary (Juneau, 2024-05), CC BY-SA 4.0, via Project Sidewalk, cropped",
+            "author": null,
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://www.mapillary.com/app/?pKey=1250835019230380&focus=photo"
+          },
+          {
+            "alt": "Pole, trash can, and concrete planter crowd the top of the ramp.",
+            "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=pTPCGZgqTIWLNVAnUX_5JA&heading=262.79241943359375&pitch=-19.026784896850586"
+          },
+          {
+            "alt": "A concrete utility pole and a metal post stand in the curb ramp, blocking anyone rolling up.",
+            "credit": "Image: Google Street View (Mexico City, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=f967NzrmSPdIdwcO6gs4Qg&heading=232.44642639160156&pitch=-6.8348212242126465"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "parallel lines",
+      "card": {
+        "title": "Grooved concrete",
+        "headline": "Grooves instead of a bumpy strip",
+        "rule": "Grooves are an older style a blind cane user can't reliably feel. They don't count as a tactile warning.",
+        "standards": [
+          {
+            "label": "PROWAG R305.1",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3051-general"
+          }
+        ],
+        "drawing_alt": "Drawing: Round 21: grooved concrete",
+        "photos": [
+          {
+            "alt": "Straight grooves are cut across the whole ramp; there are no raised domes.",
+            "credit": "Image: Google Street View (Burnaby, 2020-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=-p6nzitoZB3QPt83d4egGA&heading=6.065922669164138&pitch=-34.817666799025176"
+          },
+          {
+            "alt": "A ramp with flat edges whose whole surface is scored with parallel grooves.",
+            "credit": "Photo: CUUATS / Champaign County Regional Planning Commission, Sidewalk Network Inventory and Assessment for the Champaign Urbana Urbanized Area (2016), p. 29, cropped",
+            "author": "CUUATS / Champaign County Regional Planning Commission",
+            "license": null,
+            "license_url": null,
+            "source_url": "https://oae.illinois.edu/wp-content/uploads/2023/04/ADA_Transition_Plan_Supplement_2018-12-12_Appendix-D.pdf"
+          },
+          {
+            "alt": "Grooved panel runs down the corner ramp to the crosswalk, with no domes.",
+            "credit": "Image: Google Street View (Burnaby, 2022-04), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=p-NGrm_Ex-b3B-LuDg4G0g&heading=154.3125&pitch=-35.0"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "not aligned with crosswalk",
+      "card": {
+        "title": "Not aligned with crosswalk",
+        "headline": "Opens beside the painted crosswalk, not into it",
+        "rule": "Rolling straight down the ramp should put you cleanly inside the crosswalk lines.",
+        "standards": [
+          {
+            "label": "PROWAG R304.5.3",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30453-crosswalks"
+          },
+          {
+            "label": "PROWAG R304.2.4",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30424-clear-area"
+          }
+        ],
+        "drawing_alt": "Drawing: a curb ramp that opens onto the street beside a crosswalk, with the gap between them marked",
+        "photos": [
+          {
+            "alt": "The crosswalk ends at two utility boxes on the curb; the lowered curb is off to the side.",
+            "credit": "Image: Google Street View (Taichung, 2023-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=O_mHNNW0QNO4g_MkzTFCBQ&heading=95.58258819580078&pitch=-16.901784896850586"
+          },
+          {
+            "alt": "Crosswalk stripes end at a plain curb; the sloped ramp sits just left of them.",
+            "credit": "Image: Google Street View (Kaohsiung, 2024-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=QRy1cbHs14GrP_sJ8qWGJQ&heading=126.875&pitch=-26.848215103149414"
+          },
+          {
+            "alt": "The ramp and its yellow domes sit left of the crosswalk, outside its painted lines.",
+            "credit": "Image: Google Street View (Seattle, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=oIsoVUtBsCGQXvg_ubBfDA&heading=266.125&pitch=-35.0"
+          }
+        ]
+      }
+    }
+  ],
+  "tags_without_card": [
+    "not visible"
+  ],
+  "reasons": [
+    {
+      "reason": "driveway",
+      "card": {
+        "title": "This is a driveway",
+        "headline": "A driveway is for cars, not a ramp for people",
+        "rule": "It leads from the street to a garage or parking, not to a place where people cross.",
+        "standards": [],
+        "drawing_alt": "Drawing: A driveway",
+        "photos": [
+          {
+            "alt": "A concrete driveway apron crosses the planting strip toward a garage at the top.",
+            "credit": "Image: Google Street View (Seattle, 2019-04), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xUeZO0YxEt1EWmS9M_isoA&heading=211.0625&pitch=-27.5"
+          },
+          {
+            "alt": "An SUV is parked on the driveway this curb cut leads to.",
+            "credit": "Image: Google Street View (Washington DC, 2014-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AKEwe9hwqojn7Yp3PxvDpw&heading=87.10534726241528&pitch=-42.781931483890936"
+          },
+          {
+            "alt": "Long straight driveway running beside a house to a garage behind.",
+            "credit": "Image: Google Street View (Chicago, 2024-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4T7XdHswwLmrLXsiWazFPg&heading=267.6875&pitch=-17.375"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "driveway-transition",
+      "card": {
+        "title": "This is a sidewalk to driveway transition",
+        "headline": "The seam between a sidewalk and driveway",
+        "rule": "This is still sidewalk, not a ramp to the street. It counts only if a separate curb ramp was added.",
+        "standards": [],
+        "drawing_alt": "Drawing: A dip for a driveway",
+        "photos": [
+          {
+            "alt": "The sidewalk dips flat across the entrance to an office parking lot.",
+            "credit": "Image: Google Street View (Chicago, 2024-04), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IukyyhGHmVa0IjTbavAmEw&heading=269.0446472167969&pitch=-35.0"
+          },
+          {
+            "alt": "The sidewalk slopes down to a driveway apron at the street edge, beside a stone wall.",
+            "credit": "Image: Google Street View (Washington DC, 2014-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=W6cy2vf1Fv4ABYCdxYEwtw&heading=260.13181017538045&pitch=-41.96109542847175"
+          },
+          {
+            "alt": "The sidewalk runs across the concrete apron where an alley meets the street.",
+            "credit": "Image: Google Street View (Chicago, 2025-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=8FpXKi7NlI57tgS8xv8JZA&heading=66.203125&pitch=-12.046875"
+          }
+        ]
+      }
+    }
+  ],
+  "reasons_without_card": [
+    "wrong-type",
+    "better-image",
+    "placement-incorrect",
+    "ramp-required-unsure"
+  ]
+}
