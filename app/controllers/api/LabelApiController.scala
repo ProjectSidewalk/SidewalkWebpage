@@ -3,7 +3,7 @@ package controllers.api
 import controllers.base.CustomControllerComponents
 import controllers.helper.ShapefilesCreatorHelper
 import models.api.*
-import models.label.{LabelCardCatalog, LabelCardKind, LabelSource, LabelType}
+import models.label.{LabelCardCatalog, LabelSource, LabelType}
 import org.apache.pekko.stream.scaladsl.Source
 import play.api.libs.json.Json
 import play.silhouette.api.Silhouette
@@ -89,10 +89,7 @@ class LabelApiController @Inject() (
     logApiRequest()
     labelService.getTagsForCurrentCity
       .map { tags =>
-        val offered: Set[(LabelType, String)] = tags.map(t => t.labelType -> t.tag).toSet
-        val cards                             = LabelCardCatalog.cards.filter { c =>
-          c.kind != LabelCardKind.ForTag || c.tag.exists(t => offered.contains(c.labelType -> t))
-        }
+        val cards = LabelCardCatalog.forCity(tags.map(t => t.labelType -> t.tag).toSet)
         Ok(Json.obj("status" -> "OK", "label_cards" -> cards.map(LabelCardForApi.fromCard)))
       }
       .recover { case e: Exception =>

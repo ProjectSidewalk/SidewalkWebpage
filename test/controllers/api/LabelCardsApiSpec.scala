@@ -1,11 +1,11 @@
 package controllers.api
 
-import models.label.{LabelCardCatalog, LabelCardKind, LabelType}
+import models.label.{LabelCard, LabelCardCatalog, LabelCardKind, LabelType}
 import org.apache.pekko.stream.Materializer
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
-import play.api.libs.json.{JsNull, JsObject, JsValue}
+import play.api.libs.json.{JsNull, JsObject, JsValue, Json}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import service.LabelService
@@ -62,8 +62,8 @@ class LabelCardsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       served must not contain ("NoSidewalk" -> "paved shoulder")
     }
 
-    "return all 21 reason cards" in {
-      ofKind("validation_reason").size mustBe 21
+    "return every reason card" in {
+      ofKind("validation_reason").size mustBe LabelCardCatalog.cards.count(_.kind == LabelCardKind.ForReason)
       ofKind("validation_reason").foreach { i =>
         (i \ "tag").get mustBe JsNull
         (i \ "validation_reason").as[String] must not be empty
@@ -93,6 +93,43 @@ class LabelCardsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       photos.foreach { p =>
         p.keys mustBe Set("url", "alt", "credit", "author", "license", "license_url", "source_url")
       }
+    }
+
+    "publish every served card's fields from its own card in the catalog" in {
+      // Built here field by field rather than through LabelCardForApi, so a field published from the wrong source
+      // (a swapped rule, a credit sent as the source link, an author left out) shows up as a difference.
+      def expected(c: LabelCard): JsObject = Json.obj(
+        "kind"              -> c.kind.name,
+        "label_type"        -> c.labelType.name,
+        "tag"               -> c.tag,
+        "validation_reason" -> c.validationReason.map(_.name),
+        "language"          -> "en",
+        "title"             -> c.content.title,
+        "headline"          -> c.content.headline,
+        "rule"              -> c.content.rule,
+        "standard_links"    -> c.content.standards.map(l => Json.obj("label" -> l.label, "url" -> l.url)),
+        "drawing_url"       -> c.drawingUrl,
+        "drawing_alt"       -> c.content.drawingAlt,
+        "photos"            -> c.content.photos.zip(c.photoUrls).map { (p, url) =>
+          Json.obj(
+            "url"         -> url,
+            "alt"         -> p.alt,
+            "credit"      -> p.credit,
+            "author"      -> p.author,
+            "license"     -> p.license,
+            "license_url" -> p.licenseUrl,
+            "source_url"  -> p.sourceUrl
+          )
+        }
+      )
+      val expectedItems = LabelCardCatalog.forCity(cityTags.map((lt, t) => LabelType.withName(lt) -> t)).map(expected)
+      items mustBe expectedItems
+
+      // The comparison must cover photos credited to someone, with a license, not only our own crops.
+      val creditedPhotos =
+        items.flatMap(i => (i \ "photos").as[Seq[JsObject]]).filter(p => (p \ "license_url").get != JsNull)
+      creditedPhotos must not be empty
+      creditedPhotos.exists(p => (p \ "author").get != JsNull) mustBe true
     }
 
     "send null-valued keys rather than leaving them out" in {

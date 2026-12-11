@@ -1,6 +1,7 @@
 package models.label
 
 import models.validation.ValidationReason
+import play.api.libs.json.{JsArray, JsObject, JsValue, Json}
 import util.SidewalkSpec
 
 import java.nio.file.{Files, Path, Paths}
@@ -101,7 +102,11 @@ class LabelCardCatalogSpec extends SidewalkSpec {
     "find every image a card implies under public/, and no image that belongs to no card" in {
       val implied: Set[String] = cards.flatMap(c => c.drawingPath +: c.photoPaths).toSet
       val onDisk: Set[String]  = Using.resource(Files.walk(imageRoot.resolve(LabelCardCatalog.AssetDir))) { paths =>
-        paths.iterator.asScala.filter(Files.isRegularFile(_)).map(p => imageRoot.relativize(p).toString).toSet
+        // Dotfiles (a Finder .DS_Store) are never served as assets, so they aren't strays; build.sbt skips them too.
+        paths.iterator.asScala
+          .filter(p => Files.isRegularFile(p) && !p.getFileName.toString.startsWith("."))
+          .map(p => imageRoot.relativize(p).toString)
+          .toSet
       }
       (implied diff onDisk) mustBe empty
       (onDisk diff implied) mustBe empty
@@ -137,11 +142,22 @@ class LabelCardCatalogSpec extends SidewalkSpec {
           ("<([A-Za-z][A-Za-z0-9]*)".r.findAllMatchIn(svg).map(_.group(1)).toSet diff allowed) mustBe empty
           svg.toLowerCase must not include "script"
           svg.toLowerCase must not include "href"
-          svg.toLowerCase must not include "url(http"
+          // The only url() a drawing may hold points inside itself, at its own frame or halo.
+          ("""url\(\s*([^)]*)\)""".r.findAllMatchIn(svg).map(_.group(1)).filterNot(_.startsWith("#")).toSeq) mustBe
+            empty
           """\son[a-z]+\s*=""".r.findFirstIn(svg.toLowerCase) mustBe None
           svg must not include "aria-label"
         }
       }
+    }
+
+    "give every drawing ids of its own, so drawings inlined on one page can't collide" in {
+      val ids = cards.flatMap { c =>
+        val svg = Files.readString(imageRoot.resolve(c.drawingPath))
+        "\\sid=\"([^\"]+)\"".r.findAllMatchIn(svg).map(_.group(1)).toSeq
+      }
+      ids must not be empty
+      ids.distinct.size mustBe ids.size
     }
 
     "keep apostrophes and quotes exactly as edited" in {
@@ -159,13 +175,75 @@ class LabelCardCatalogSpec extends SidewalkSpec {
         "Grooves in concrete don't count."
     }
 
-    "record a credit row in docs/image-credits.md for every photo that isn't a Street View crop of ours" in {
-      val credits = Files.readString(Paths.get("docs/image-credits.md"))
-      val outside = cards.flatMap(c => c.content.photos.zip(c.photoPaths)).filterNot(_._1.isStreetView)
-      outside.size mustBe 47
-      outside.foreach { case (_, path) =>
-        withClue(s"$path: ") { credits must include(s"`public/$path`") }
+    "name an author or a license for every photo that isn't a Street View crop of ours" in {
+      cards.flatMap(c => c.content.photos.zip(c.photoPaths)).foreach { case (p, path) =>
+        withClue(s"$path: ") {
+          if (!p.isStreetView) (p.author.isDefined || p.license.isDefined) mustBe true
+          if (p.licenseUrl.isDefined) p.license mustBe defined
+        }
       }
+    }
+
+    "record each photo that isn't a Street View crop of ours in docs/image-credits.md, with its JSON credit" in {
+      val rows: Map[String, String] = Files
+        .readString(Paths.get("docs/image-credits.md"))
+        .linesIterator
+        .collect { case line if line.startsWith("| `public/images/label-cards/") => line.split('`')(1) -> line }
+        .toMap
+      val outside = cards.flatMap(c => c.content.photos.zip(c.photoPaths)).filterNot(_._1.isStreetView)
+      outside must not be empty
+      rows.keySet mustBe outside.map(o => s"public/${o._2}").toSet
+      outside.foreach { case (p, path) =>
+        val row = rows(s"public/$path")
+        withClue(s"$path: ") {
+          row must include(p.credit.replace("|", "\\|"))
+          p.author.foreach(a => row must include(a.replace("|", "\\|")))
+          p.licenseUrl.foreach(u => row must include(u))
+          row must include(s"(${p.sourceUrl})")
+        }
+      }
+    }
+
+    "use no key the card files don't define, so a misspelled one isn't read as a missing value" in {
+      val photoKeys  = Set("alt", "credit", "author", "license", "license_url", "source_url")
+      val cardKeys   = Set("title", "headline", "rule", "standards", "drawing_alt", "photos")
+      val linkKeys   = Set("label", "url")
+      val fileKeys   = Set("label_type", "card", "tags", "tags_without_card", "reasons", "reasons_without_card")
+      val tagKeys    = Set("tag", "awaiting_tag", "card")
+      val reasonKeys = Set("reason", "card")
+      def keysOf(v: JsValue): Set[String]               = v.as[JsObject].keys.toSet
+      def checkCard(card: JsValue, where: String): Unit = withClue(where) {
+        keysOf(card) mustBe cardKeys
+        (card \ "standards").as[JsArray].value.foreach(l => keysOf(l) mustBe linkKeys)
+        (card \ "photos").as[JsArray].value.foreach(p => keysOf(p) mustBe photoKeys)
+      }
+      LabelType.ordered.foreach { lt =>
+        val file = Json.parse(Files.readString(Paths.get(s"conf/label-cards/${lt.name}.json")))
+        keysOf(file) mustBe fileKeys
+        checkCard((file \ "card").get, s"${lt.name} type card: ")
+        (file \ "tags").as[JsArray].value.foreach { t =>
+          (keysOf(t) diff tagKeys) mustBe empty
+          checkCard((t \ "card").get, s"${lt.name} tag ${(t \ "tag").as[String]}: ")
+        }
+        (file \ "reasons").as[JsArray].value.foreach { r =>
+          keysOf(r) mustBe reasonKeys
+          checkCard((r \ "card").get, s"${lt.name} reason ${(r \ "reason").as[String]}: ")
+        }
+      }
+    }
+
+    "refuse a card file that says it is for another label type" in {
+      an[IllegalStateException] must be thrownBy LabelCardCatalog.load(LabelType.Obstacle, "/label-cards/CurbRamp.json")
+    }
+  }
+
+  "LabelCardCatalog.forCity" should {
+    "match tag cards on label type and tag name together" in {
+      // `narrow` is a tag on CurbRamp and on Obstacle; a city offering only Obstacle's must not get CurbRamp's card.
+      val served = LabelCardCatalog.forCity(Set(LabelType.Obstacle -> "narrow"))
+      served.filter(_.kind == LabelCardKind.ForTag).map(c => c.labelType -> c.tag.get) mustBe
+        Seq(LabelType.Obstacle -> "narrow")
+      served.filterNot(_.kind == LabelCardKind.ForTag) mustBe cards.filterNot(_.kind == LabelCardKind.ForTag)
     }
   }
 
@@ -178,6 +256,7 @@ class LabelCardCatalogSpec extends SidewalkSpec {
         "yellow-box-accessibility-features-not-visible"
       LabelCardCatalog.slug("cycle lane: parked car") mustBe "cycle-lane-parked-car"
       LabelCardCatalog.slug("brick/cobblestone") mustBe "brick-cobblestone"
+      LabelCardCatalog.slug("TITLE") mustBe "title" // not "tıtle", whatever the JVM's default locale
     }
 
     "never start or end with a hyphen" in {

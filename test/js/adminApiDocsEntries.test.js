@@ -221,6 +221,11 @@ describe('API docs entries', () => {
     expect(document.documentElement.dataset.apiEndpoint).toBe('labelEdits');
   });
 
+  test('labelCards, which has no preview, still names its endpoint', async () => {
+    await boot('api-docs/labelCards.js');
+    expect(document.documentElement.dataset.apiEndpoint).toBe('labelCards');
+  });
+
   test('labelTags builds the contents list and scroll spy once its preview has drawn its headings', async () => {
     await boot('api-docs/labelTags.js');
     expect(h.previews.LabelTagsPreview).toEqual({ maxWidth: 1000 });

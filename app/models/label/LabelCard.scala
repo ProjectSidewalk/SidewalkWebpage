@@ -4,6 +4,8 @@ import models.utils.{JsonResource, NamedEnum, NamedEnumCompanion}
 import models.validation.ValidationReason
 import play.api.libs.json.{Json, JsonConfiguration, JsonNaming, Reads}
 
+import java.util.Locale
+
 /**
  * A citation a card's rule rests on, such as a PROWAG or MUTCD clause.
  *
@@ -194,15 +196,35 @@ object LabelCardCatalog {
    * @param name A tag name
    * @return The name as a folder-safe slug
    */
-  def slug(name: String): String = name.toLowerCase.replaceAll("[^a-z0-9]+", "-").stripPrefix("-").stripSuffix("-")
+  def slug(name: String): String =
+    name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").stripPrefix("-").stripSuffix("-")
 
   /** Every label type's card file, in canonical label-type order. Throws on a missing or malformed file. */
-  lazy val files: Seq[LabelCardFile] = LabelType.ordered.map { lt =>
-    val path = s"/label-cards/${lt.name}.json"
+  lazy val files: Seq[LabelCardFile] = LabelType.ordered.map(lt => load(lt, s"/label-cards/${lt.name}.json"))
+
+  /**
+   * Reads one card file and checks it is the file for `labelType`, so a file copied under another type's name can't
+   * hand that type the wrong cards.
+   *
+   * @param labelType The label type the file must be for
+   * @param path The file's classpath path
+   * @return The parsed file. Throws if it is missing, malformed, or for another label type.
+   */
+  private[label] def load(labelType: LabelType, path: String): LabelCardFile = {
     val file = JsonResource.load[LabelCardFile](path)
-    if (file.labelType != lt) throw IllegalStateException(s"$path says it is for ${file.labelType}")
+    if (file.labelType != labelType) throw IllegalStateException(s"$path says it is for ${file.labelType}")
     file
   }
+
+  /**
+   * The cards one city gets: every label-type and reason card, and the card of each tag the city offers. A tag card
+   * matches on label type and tag name together, since one name can be a tag on two types (`narrow`, `bumpy`).
+   *
+   * @param offered The city's tags, as (label type, tag name)
+   * @return The matching cards, in catalog order
+   */
+  def forCity(offered: Set[(LabelType, String)]): Seq[LabelCard] =
+    cards.filter(c => c.kind != LabelCardKind.ForTag || c.tag.exists(t => offered.contains(c.labelType -> t)))
 
   /** Every card, label type by label type: the type's own card, then its tags, then its reasons. */
   lazy val cards: Seq[LabelCard] = files.flatMap { f =>

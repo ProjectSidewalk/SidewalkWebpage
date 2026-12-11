@@ -1184,8 +1184,8 @@ comment with it.
 
 A **label card** explains one label type, one tag, or one Validate reason: a title, a one-line headline, the rule a
 labeler applies, links to the standards that rule cites, a drawing, and three example photos (a few cards have none),
-each with its credit (#6125). There are 116: one per label type, 86 tags and 21 reasons. Cards are content, kept as
-data, not code:
+each with its credit (#6125). There is one per label type, and one for most tags and for every reason that isn't
+generic. Cards are content, kept as data, not code:
 
 - **Text** lives in `conf/label-cards/<LabelType>.json`, one file per label type, holding the type's own card, its
   tag cards (`tags`), its reason cards (`reasons`), and the tags and reasons it knowingly leaves without a card
@@ -1216,7 +1216,9 @@ does, the drawings are plain SVG, and every photo that isn't one of our Street V
 without one, and fails when an `awaiting_tag` card's tag exists. `LabelCardsApiSpec` pins the endpoint's contract.
 
 **Adding or editing a card:** edit the JSON (and the images, at the same paths); a new photo from outside our own
-Street View crops also needs its row in `docs/image-credits.md`. Photos are WebP, quality 80, at most 720 px on the
+Street View crops also needs its row in `docs/image-credits.md`, with the same credit line. `LabelCardCatalogSpec`
+pins the number of cards and a few strings of card text (and `LabelCardsApiSpec` the CurbRamp `narrow` card), so a
+new card or a copy edit to one of those updates the spec in the same change. Photos are WebP, quality 80, at most 720 px on the
 long edge, never upscaled. An evolution that adds or renames a tag updates these files in the same change.
 
 **Translations and country variants** (not read by anything yet): a file beside the base one, such as
