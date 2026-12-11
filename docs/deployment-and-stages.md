@@ -630,6 +630,10 @@ still converge, just more slowly. Two checks:
   server for its exact location with `psql -c 'SHOW log_directory;'` (relative to `SHOW data_directory;`) rather than
   hardcoding a path. Members of the project's UW CSE group have command-line read access to it.
 
+**A `503` the app sent itself.** `Too busy to serve <method> <path>` in the app log, one warning per request, means
+the city's query queue was full (`queueSize`) and that request was turned away before it started. During an incident
+that is the queue doing its job. Any on an ordinary day mean the limit is too low for that city's busiest moments.
+
 ## Backups
 
 UW CSE IT backs up the production database every night. The backups alternate between a full copy of the database's

@@ -135,6 +135,7 @@
       <li><strong><code>400 Bad Request</code>:</strong> <code>streetEdgeId</code> is missing or is not an integer.</li>
       <li><strong><code>404 Not Found</code>:</strong> No street the <a href="@routes.ApiDocsController.streets">Streets API</a> serves has that id (it leaves out streets without imagery and those in areas not yet open), or the street has not been sampled (a city whose grades have not been loaded yet answers this for every street).</li>
       <li><strong><code>500 Internal Server Error</code>:</strong> An unexpected error occurred on the server.</li>
+      <li><strong><code>503 Service Unavailable</code>:</strong> The server is temporarily unable to handle the request.</li>
     </ul>
     @apiDocs.errorResponseBody()
   </div>
