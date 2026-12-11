@@ -13,6 +13,7 @@ import java.net.{URLDecoder, URLEncoder}
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.OffsetDateTime
+import java.util.concurrent.RejectedExecutionException
 import scala.util.Try
 import scala.util.matching.Regex
 
@@ -143,6 +144,17 @@ object ControllerUtils {
       }
       .stripSuffix("/")
   }
+
+  /** Seconds a client is asked to wait (`Retry-After`) when the city was too busy to take its request. */
+  val BusyRetryAfterSeconds: Int = 5
+
+  /**
+   * Whether a request failed because the app turned new work away, as a full query queue does (`queueSize`).
+   *
+   * @return True if `e`, or an exception it wraps, is a `RejectedExecutionException`.
+   */
+  def isOverloaded(e: Throwable): Boolean =
+    Iterator.iterate(e)(_.getCause).takeWhile(_ != null).exists(_.isInstanceOf[RejectedExecutionException])
 
   /**
    * Extracts a bearer token from the request's `Authorization` header, if present.

@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.base.*
-import controllers.helper.ControllerUtils.{isAdmin, isMobile}
+import controllers.helper.ControllerUtils.{isAdmin, isMobile, isOverloaded}
 import formats.json.CommentSubmissionFormats.*
 import formats.json.ExploreFormats.{given, *}
 import formats.json.MissionFormats.given
@@ -374,7 +374,9 @@ class ExploreController @Inject() (
     val response: Future[Result] = exploreService
       .submitExploreData(data, user.userId)
       .transform {
-        case Failure(e) =>
+        // Turned away before it began, as the city is overloaded: the error handler's 503 has the page send it again.
+        case Failure(e) if isOverloaded(e) => Failure(e)
+        case Failure(e)                    =>
           // submitExploreData is transactional, so a failure inside it (including a label's integral pano write, #4587)
           // means none of the submission was saved. Scoped to that future alone: once the success branch below runs,
           // the transaction has committed, and a failure there must not claim otherwise.

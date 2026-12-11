@@ -173,6 +173,9 @@ The dev DB is small enough that any SQL looks fast; prod tables are not (`label`
   serves each join/filter column (check with `\d`; don't assume), and what the driving row count is at prod scale.
   A statement with no index behind it on a large table needs a rewrite or a justification comment.
 - City schemas differ by ~1000x in size, so `EXPLAIN` against the largest local schema, not the smallest.
+- **The app's 300 s query time limit covers evolutions too** (`connectionInitSql` in `application.conf`). A statement
+  that can outrun it on the largest city needs `SET LOCAL statement_timeout = 0;` as the first line of its Ups and
+  Downs. A city's pending evolutions share one transaction, so that lasts until they are all applied.
 - **A backfill that reads an `_interaction` table is a one-off script, not an evolution.** Evolutions run while the
   app starts, so every city's server waits on them. `audit_task_interaction` and `validation_task_interaction` hold
   hundreds of millions of rows in the big cities, indexed only by task id and action, and even a well-planned pass

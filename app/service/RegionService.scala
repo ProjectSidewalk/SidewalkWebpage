@@ -2,7 +2,7 @@ package service
 
 import com.google.inject.ImplementedBy
 import models.region.*
-import models.utils.MyPostgresProfile
+import models.utils.{MyPostgresProfile, SqlFragments}
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 
 import javax.inject.*
@@ -45,7 +45,8 @@ class RegionServiceImpl @Inject() (
   def getOutdatedDistanceByRegion: Future[Map[Int, Double]] =
     db.run(regionTable.outdatedDistanceByRegion).map(_.toMap)
 
-  def rebuildRegionCompletionTable: Future[Int] = db.run(regionCompletionTable.rebuild)
+  def rebuildRegionCompletionTable: Future[Int] =
+    db.run(SqlFragments.withoutTimeLimit(regionCompletionTable.rebuild))
 
   def rebuildRegionCompletionTableIfEmpty: Future[Int] = db.run(regionCompletionTable.rebuildIfEmpty)
 }

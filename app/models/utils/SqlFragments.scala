@@ -90,6 +90,17 @@ object SqlFragments {
     (sqlu"SET LOCAL #$name = #$value" >> action).transactionally
 
   /**
+   * Lifts the time limit every query gets by default (`connectionInitSql` in `application.conf`) for `action`.
+   *
+   * For whole-table work in a nightly job or an admin tool, and for streamed downloads, never for a page's own query.
+   *
+   * @return The same action, wrapped in a transaction with no query time limit.
+   */
+  def withoutTimeLimit[R, S <: NoStream, E <: Effect](
+      action: DBIOAction[R, S, E]
+  ): DBIOAction[R, S, E & Effect.Transactional] = withLocalSetting("statement_timeout", "0")(action)
+
+  /**
    * A list of values for an enum column, written `= ANY(${SqlFragments.enumList(values)}::label_type[])`.
    *
    * A plain `Seq[String]` reaches Postgres as a text list, and converting that to an enum list hides the values from

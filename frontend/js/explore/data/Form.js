@@ -25,6 +25,10 @@ export class Form {
   // enough that the button still feels like it responded to the click.
   static #CROP_WAIT_CAP_MS = 800;
 
+  // Resends of a save the server was too busy to take, and the wait added before each: 30 s in all, as in Validate.
+  static #MAX_BUSY_RETRIES = 5;
+  static #BUSY_RETRY_MS = 2000;
+
   #dataStoreUrl;
   #config;
   #labelContainer;
@@ -244,6 +248,25 @@ export class Form {
   }
 
   /**
+   * POSTs a submission, sending it again while the answer is a 503. That status means the server was too busy to
+   * start on it, so nothing was saved and a resend can't save anything twice.
+   *
+   * @param {Record<string, any>} data - The compiled submission data.
+   * @returns {Promise<Response>} The first answer that isn't a 503, or the last 503 once the tries run out.
+   */
+  async #post(data) {
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetch(this.#dataStoreUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(data),
+      });
+      if (response.status !== 503 || attempt === Form.#MAX_BUSY_RETRIES) return response;
+      await new Promise((resolve) => setTimeout(resolve, Form.#BUSY_RETRY_MS * (attempt + 1)));
+    }
+  }
+
+  /**
    * Submit the compiled data to the back end and apply the server's response.
    *
    * @param {Record<string, any>} data - The compiled submission data.
@@ -253,11 +276,7 @@ export class Form {
   #submit(data, task) {
     this.#labelContainer.clearLabelsToLog();
 
-    return fetch(this.#dataStoreUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify(data),
-    })
+    return this.#post(data)
       .then((response) => {
         // A failed submission (e.g. the server's JSON 500) must not fall through to the success handler below, which
         // would clobber the task's audit_task_id with undefined and desync the next submission.

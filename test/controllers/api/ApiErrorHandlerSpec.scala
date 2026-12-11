@@ -9,6 +9,8 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import util.SidewalkSpec
 
+import java.util.concurrent.RejectedExecutionException
+
 /**
  * Verifies that framework-level errors (unknown route, malformed typed param, unhandled exception) on the public
  * `/v3/api` surface are rendered as RFC 7807 `application/problem+json` by `CustomErrorHandler` — consistent with
@@ -98,6 +100,28 @@ class ApiErrorHandlerSpec extends SidewalkSpec with GuiceOneAppPerSuite {
         body must include("Error ID:")
         body must not include "secret-internal-detail"
       } finally { await(prodApp.stop()); () }
+    }
+
+    // What a full query queue throws, wrapped as a caller might pass it on.
+    val turnedAway = RuntimeException("wrapper", RejectedExecutionException("queue full"))
+
+    "answer a /v3/api request the city was too busy to take with a 503 that says when to retry" in {
+      val resp = handler.onServerError(FakeRequest(GET, "/v3/api/streets"), turnedAway)
+      status(resp) mustBe SERVICE_UNAVAILABLE
+      header(RETRY_AFTER, resp) mustBe Some("5")
+      contentType(resp) mustBe Some("application/problem+json")
+      (contentAsJson(resp) \ "code").as[String] mustBe "TEMPORARILY_UNAVAILABLE"
+    }
+
+    "answer any other request it was too busy to take with the 503 page, with no error id to report" in {
+      val resp = handler.onServerError(FakeRequest(POST, "/task"), turnedAway)
+      status(resp) mustBe SERVICE_UNAVAILABLE
+      header(RETRY_AFTER, resp) mustBe Some("5")
+      contentType(resp) mustBe Some("text/html")
+      val body = contentAsString(resp)
+      body must include("503")
+      body must include("please try again in a moment")
+      body must not include "Error ID:"
     }
   }
 }
