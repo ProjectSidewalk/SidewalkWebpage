@@ -1,0 +1,203 @@
+/**
+ * Tests for the shared label card's markup (frontend/js/common/label-card/labelCardHtml.js, #6125).
+ *
+ * The card is written into a psTooltip `data-ps-tooltip-html` attribute, so every test renders it the way psTooltip
+ * does, through `util.sanitizeHtml`: what is asserted here is what a labeler gets, and a part the sanitizer would strip
+ * (a `<button>`, say) fails here rather than vanishing silently on the page.
+ */
+
+import { loadModules, mockModule } from './loader.js';
+import { makeCard } from './labelCardFixture.js';
+
+// Keys come back as `key|{options}`, so a test can see both which string was asked for and what went into it.
+mockModule('i18next', () => ({
+  default: {
+    t: (key, opts) => {
+      const values = { ...opts };
+      delete values.interpolation;
+      return Object.keys(values).length ? `${key}|${JSON.stringify(values)}` : key;
+    },
+  },
+}));
+
+let labelCardHtml;
+let util;
+
+beforeEach(async () => {
+  ({ labelCardHtml, util } = await loadModules('frontend/js/common/label-card/labelCardHtml.js',
+    'frontend/js/common/utilities.js'));
+});
+
+/**
+ * @param {object} card - An API card.
+ * @param {object} [options] - labelCardHtml's options.
+ * @returns {HTMLElement} The card, rendered the way psTooltip renders it.
+ */
+function render(card, options) {
+  const host = document.createElement('div');
+  host.replaceChildren(util.sanitizeHtml(labelCardHtml(card, options)));
+  return host;
+}
+
+describe('labelCardHtml', () => {
+  test('lays the card out as settled: title, drawing, three photos, headline, rule, standard links', () => {
+    const card = render(makeCard());
+    expect(card.querySelector('.ps-label-card__title').textContent).toBe('Narrow');
+    expect(card.querySelector('.ps-label-card__drawing img').getAttribute('src'))
+      .toBe('/assets/images/label-cards/CurbRamp/tag-narrow/drawing.svg');
+    expect([...card.querySelectorAll('.ps-label-card__photos img')].map((img) => img.getAttribute('src'))).toEqual([
+      '/assets/images/label-cards/CurbRamp/tag-narrow/1.webp',
+      '/assets/images/label-cards/CurbRamp/tag-narrow/2.webp',
+      '/assets/images/label-cards/CurbRamp/tag-narrow/3.webp',
+    ]);
+    expect(card.querySelector('.ps-label-card__headline').textContent).toBe('Too narrow to roll down');
+    expect(card.querySelector('.ps-label-card__rule').textContent).toContain('at least 4 feet wide');
+    const link = card.querySelector('.ps-label-card__standards a');
+    expect(link.getAttribute('href')).toBe('https://www.access-board.gov/prowag/technical.html#r304511');
+    expect(link.textContent).toContain('PROWAG R304.5.1.1');
+  });
+
+  test('marks the text with the card\'s language, which can differ from the page\'s', () => {
+    expect(render(makeCard()).querySelector('.ps-label-card').getAttribute('lang')).toBe('en');
+  });
+
+  test('escapes every field, so card text can never become markup', () => {
+    const evil = '<img src=x onerror="window.pwned=1">"\'&';
+    const card = render(makeCard({
+      title: evil,
+      headline: evil,
+      rule: evil,
+      drawing_alt: evil,
+      standard_links: [{ label: evil, url: 'https://example.org/?q="><script>window.pwned=1</script>' }],
+      photos: makeCard().photos.map((p) => ({ ...p, alt: evil, credit: evil, author: evil, license: evil })),
+    }));
+    expect(card.querySelector('.ps-label-card__title').textContent).toBe(evil);
+    expect(card.querySelector('.ps-label-card__headline').textContent).toBe(evil);
+    expect(card.querySelector('.ps-label-card__rule').textContent).toBe(evil);
+    expect(card.querySelector('.ps-label-card__drawing img').getAttribute('alt')).toBe(evil);
+    expect(card.querySelector('.ps-label-card__standards a').textContent).toContain(evil);
+    expect(card.querySelector('.ps-label-card__standards a').getAttribute('href'))
+      .toBe('https://example.org/?q="><script>window.pwned=1</script>');
+    for (const img of card.querySelectorAll('.ps-label-card__photos img')) expect(img.getAttribute('alt')).toBe(evil);
+    expect(card.querySelector('.ps-label-card__credit-list li').textContent).toContain(evil);
+    // Only the images the card means to draw: one drawing, three photos.
+    expect(card.querySelectorAll('img')).toHaveLength(4);
+    expect(card.querySelector('script')).toBeNull();
+    expect(window.pwned).toBeUndefined();
+  });
+
+  test('links only to http(s) addresses; any other scheme is dropped, text kept', () => {
+    const card = render(makeCard({ standard_links: [{ label: 'Bad', url: 'javascript:alert(1)' }] }));
+    expect(card.querySelector('.ps-label-card__standards a')).toBeNull();
+    expect(card.querySelector('.ps-label-card__standards').textContent).toContain('Bad');
+  });
+
+  test('gives every image its alt text', () => {
+    const card = render(makeCard());
+    for (const img of card.querySelectorAll('img')) expect(img.getAttribute('alt')).toBeTruthy();
+  });
+
+  test('loads its images only when shown, and holds their boxes so the card does not jump', () => {
+    const card = render(makeCard());
+    for (const img of card.querySelectorAll('img')) {
+      expect(img.getAttribute('width')).toBeTruthy();
+      expect(img.getAttribute('height')).toBeTruthy();
+    }
+  });
+
+  test('every link opens in a new tab, without a handle back to the tool, and says so', () => {
+    const card = render(makeCard());
+    const links = [...card.querySelectorAll('a')];
+    expect(links.length).toBeGreaterThan(0);
+    for (const a of links) {
+      expect(a.getAttribute('target')).toBe('_blank');
+      expect(a.relList.contains('noopener')).toBe(true);
+      expect(a.querySelector('.sr-only')?.textContent ?? a.getAttribute('aria-label'))
+        .toContain('common:label-card.new-tab');
+    }
+  });
+
+  test('tags each link with what it leads to, for logging', () => {
+    const card = render(makeCard());
+    expect(card.querySelector('.ps-label-card__standards a').dataset.labelCardLink).toBe('standard');
+    expect(card.querySelector('.ps-label-card__sources a').dataset.labelCardLink).toBe('photo');
+    expect(card.querySelector('.ps-label-card__credit-list a').dataset.labelCardLink).toBe('license');
+  });
+
+  test('a card with no photos has no photo row, no sources line and no credits', () => {
+    const card = render(makeCard({ photos: [] }));
+    expect(card.querySelector('.ps-label-card__photos')).toBeNull();
+    expect(card.querySelector('.ps-label-card__sources')).toBeNull();
+    expect(card.querySelector('.ps-label-card__credits')).toBeNull();
+    expect(card.querySelector('.ps-label-card__drawing img')).not.toBeNull();
+  });
+
+  test('shows the shortcut key only when the host gives one', () => {
+    expect(render(makeCard()).querySelector('.ps-label-card__key')).toBeNull();
+    const key = render(makeCard(), { keyChar: 'N' }).querySelector('.ps-label-card__key');
+    expect(key.textContent).toBe('common:label-card.press-to-add|{"key":"N"}');
+  });
+
+  test('leaves the standard links out when the host turns them off', () => {
+    const card = render(makeCard(), { showStandards: false });
+    expect(card.querySelector('.ps-label-card__standards')).toBeNull();
+    expect(card.querySelector('.ps-label-card__rule')).not.toBeNull();
+  });
+
+  test('a card citing no standard has no links row', () => {
+    expect(render(makeCard({ standard_links: [] })).querySelector('.ps-label-card__standards')).toBeNull();
+  });
+
+  describe('photo credits (B3)', () => {
+    test('one short sources line under the photos, grouped by source, each photo linked to where it came from', () => {
+      const sources = render(makeCard()).querySelector('.ps-label-card__sources');
+      expect(sources.textContent.replace(/\s+/g, ' ').trim()).toBe(
+        'common:label-card.photos google.com (1, 2) · commons.wikimedia.org, CC BY-SA 4.0 (3)',
+      );
+      const links = [...sources.querySelectorAll('a')];
+      expect(links.map((a) => a.getAttribute('href'))).toEqual(makeCard().photos.map((p) => p.source_url));
+      expect(links.map((a) => a.getAttribute('aria-label'))).toEqual([1, 2, 3].map(
+        (n) => `common:label-card.photo-source|{"n":${n}} common:label-card.new-tab`,
+      ));
+    });
+
+    test('a Credits disclosure holds every photo\'s full credit line and links its license', () => {
+      const credits = render(makeCard()).querySelector('details.ps-label-card__credits');
+      expect(credits.hasAttribute('open')).toBe(false);
+      expect(credits.querySelector('summary').textContent).toBe('common:label-card.credits');
+      const items = [...credits.querySelectorAll('li')];
+      expect(items.map((li) => li.textContent)).toEqual([
+        expect.stringContaining('Google Street View (Chicago, 2021-06)'),
+        expect.stringContaining('Google Street View (Seattle, 2022-08)'),
+        expect.stringContaining('Reaperexpress, "Wide ramp", CC BY-SA 4.0'),
+      ]);
+      expect(items[0].querySelector('a')).toBeNull();
+      expect(items[2].querySelector('a').getAttribute('href')).toBe('https://creativecommons.org/licenses/by-sa/4.0/');
+    });
+  });
+
+  describe('what a screen reader is told', () => {
+    test('the headline and rule are the description; the title names a pinned card', () => {
+      const card = render(makeCard());
+      const described = [...card.querySelectorAll('[data-ps-tooltip-describe]')];
+      expect(described.map((el) => el.className)).toEqual([
+        'ps-label-card__headline', 'ps-label-card__rule', 'ps-label-card__hint',
+      ]);
+      expect(card.querySelector('[data-ps-tooltip-title]').textContent).toBe('Narrow');
+    });
+
+    test('carries the Alt+Up hint for reaching the links from the keyboard', () => {
+      expect(render(makeCard()).querySelector('.ps-label-card__hint').textContent)
+        .toBe('common:label-card.keyboard-hint');
+    });
+  });
+
+  test('a label-type card gets the type\'s colour dot, from util.misc', async () => {
+    const card = render(makeCard({ kind: 'label_type', tag: null, title: 'Curb Ramp' }));
+    const dot = card.querySelector('.ps-label-card__dot');
+    expect(dot.getAttribute('aria-hidden')).toBe('true');
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = util.misc.getLabelColors('CurbRamp');
+    expect(dot.style.backgroundColor).toBe(probe.style.backgroundColor);
+  });
+});
