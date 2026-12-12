@@ -541,11 +541,14 @@ const CURB_RAMP_TARGET = {x: 1170 / 3.25, y: 3800 / 3.25};
  * through the POV, which the stub keeps.
  * @param {import('@playwright/test').Page} page - A page in a context with no session yet.
  * @param {import('@playwright/test').BrowserContext} context - The page's context.
+ * @param {object} [options]
+ * @param {boolean} [options.readCardFirst] - Rest on the Curb Ramp button until its label card is up, then click it,
+ *   as a labeler reading the card does (#6148).
  * @returns {Promise<{placed: Promise<import('@playwright/test').Response>, layer: {x: number, y: number,
  *   width: number, height: number}, target: {x: number, y: number}, pov: object}>} The save of the placed label
  *   (it is saved as soon as it is placed), and where it was placed.
  */
-async function placeTutorialCurbRamp(page, context) {
+async function placeTutorialCurbRamp(page, context, {readCardFirst = false} = {}) {
   await stubMapbox(context);
   await page.goto('/explore');
   await waitForAppReady(page);
@@ -556,7 +559,15 @@ async function placeTutorialCurbRamp(page, context) {
   for (let i = 0; i < 10 && await intro.isVisible(); i++) await intro.click();
   await base.expect(intro).toBeHidden();
   await page.locator('#onboarding-ok-button').click();
+  if (readCardFirst) {
+    await page.locator('#mode-switch-button-curb-ramp').hover();
+    await base.expect(page.locator('#ps-tooltip.ps-tooltip--visible .ps-label-card')).toBeVisible();
+  }
   await page.locator('#mode-switch-button-curb-ramp').click();
+  if (readCardFirst) {
+    // Closed by the click itself, with the pointer still on the button, not by the pointer moving off later.
+    await base.expect(page.locator('#ps-tooltip.ps-tooltip--visible')).toBeHidden({timeout: 1000});
+  }
 
   const placed = page.waitForResponse(async (r) => r.request().method() === 'POST' && r.ok()
     && new URL(r.url()).pathname === '/task' && (await r.json()).label_ids?.length > 0);

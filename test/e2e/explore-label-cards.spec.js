@@ -89,6 +89,15 @@ test('a ribbon button shows its label type\'s card', async ({page, context, cons
   expect(consoleErrors).toEqual([]);
 });
 
+test('using a ribbon button closes its card, so the next click reaches the pano (provisional, #6148)', async ({page,
+  context, consoleErrors}) => {
+  // placeTutorialCurbRamp fails unless that click lands on the pano and the tutorial accepts it.
+  const {placed} = await placeTutorialCurbRamp(page, context, {readCardFirst: true});
+  await placed;
+  await expect(page.locator(CARD)).toBeHidden();
+  expect(consoleErrors).toEqual([]);
+});
+
 test('a page in a language the cards aren\'t written in keeps the screenshot hover and never fetches cards', async ({
   page, context, consoleErrors}) => {
   const cardRequests = [];

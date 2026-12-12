@@ -123,6 +123,14 @@
   color: var(--color-asphalt-100);
 }
 
+/* The photo numbers are one character wide, so each gets a box of its own to hit. */
+.ps-label-card__sources a {
+  display: inline-block;
+  min-width: calc(16px * var(--ui-scale, 1));
+  padding: calc(2px * var(--ui-scale, 1)) 0;
+  text-align: center;
+}
+
 .ps-label-card__credits {
   margin-top: calc(-8px * var(--ui-scale, 1));
   font: var(--text-caption-regular);
@@ -176,4 +184,9 @@
 
 .ps-tooltip--via-focus .ps-label-card__hint {
   display: block;
+}
+
+/* Once focus is in the card, the hint has done its job. */
+.ps-tooltip--pinned .ps-label-card__hint {
+  display: none;
 }

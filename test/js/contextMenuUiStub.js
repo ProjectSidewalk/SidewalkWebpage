@@ -25,13 +25,16 @@ function makeContextMenuUi() {
     severityRadioHolder.append(button);
     return radio;
   });
+  // Inside the holder, as on the page, so whatever the menu does to its holder reaches its tags too.
+  const tagHolder = document.createElement('div');
+  holder.append(tagHolder);
   return {
     holder,
     severityMenu: document.createElement('div'),
     severityRadioHolder,
     radioButtons,
     textBox: document.createElement('input'),
-    tagHolder: document.createElement('div'),
+    tagHolder,
     closeButton: document.createElement('button'),
   };
 }

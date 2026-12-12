@@ -81,6 +81,8 @@ export class ContextMenu {
     this.#tracker = tracker;
     this.#labelCards = labelCards;
     this.#menuWindow = uiContextMenu.holder;
+    // Cards that arrive while a menu is open go onto its tags; later menus pick them up as they are built.
+    labelCards?.loaded.then(() => this.#attachLateCards());
     this.#severityMenu = uiContextMenu.severityMenu;
     this.#severityRadioHolder = uiContextMenu.severityRadioHolder;
     this.#severityRadios = uiContextMenu.radioButtons;
@@ -383,6 +385,9 @@ export class ContextMenu {
    */
   hide() {
     const wasOpen = this.isOpen();
+    // A tag's card goes with the menu, and first: its close row is filed under this label (see #attachTagCard), so it
+    // must come before ContextMenu_Close lets go of the label, not after (#6148).
+    this.#menuWindow.dispatchEvent(new CustomEvent('ps-tooltip:hide', { bubbles: true }));
     if (wasOpen) {
       // Every close logs a blur row before the close row, focused or not.
       if (document.activeElement === this.#descriptionTextBox) this.#descriptionTextBox.blur();
@@ -508,17 +513,7 @@ export class ContextMenu {
           this.#tagHolder.append(button);
           this.#tags.push(button);
 
-          // A tag with a card gets it (#6125), docked beside the menu so it never covers the other tags.
-          const card = this.#labelCards?.tagCard(tag.label_type, tag.tag) ?? null;
-          if (card !== null) {
-            attachLabelCard(button, card, {
-              keyChar: util.misc.getLabelDescriptions(tag.label_type).tagInfo[tag.tag]?.keyChar,
-              placement: 'right',
-              dock: `#${this.#menuWindow.id}`,
-              log: (action, notes) => this.#tracker.push(action, notes, label),
-            });
-            return;
-          }
+          if (this.#attachTagCard(button, tag, label)) return;
 
           // Add tooltip with tag example if we have an example image to show.
           // If there's a server-specific image, try that first. Get default image as a backup.
@@ -538,6 +533,8 @@ export class ContextMenu {
           }
 
           exampleImage.then((img) => {
+            // The cards arrived while the picture loaded, and this tag got one (#attachLateCards).
+            if (button.hasAttribute('data-ps-tooltip-interactive')) return;
             const underlineClassOffset = 15;
             let keyChar;
             let tooltipHeader;
@@ -564,6 +561,37 @@ export class ContextMenu {
           }).catch(() => {}); // A tag with no example picture simply gets no tooltip.
         }
       });
+    }
+  }
+
+  /**
+   * Gives a tag button its card, if it has one (#6125), docked beside the menu so it never covers the other tags.
+   * @param {HTMLButtonElement} button - The tag's button.
+   * @param {{tag_id: number, label_type: string, tag: string}} tag - The tag.
+   * @param {Label} label - The label being edited, which the card's log rows are filed under.
+   * @returns {boolean} Whether the tag had a card.
+   */
+  #attachTagCard(button, tag, label) {
+    const card = this.#labelCards?.tagCard(tag.label_type, tag.tag) ?? null;
+    if (card === null) return false;
+    attachLabelCard(button, card, {
+      keyChar: util.misc.getLabelDescriptions(tag.label_type).tagInfo[tag.tag]?.keyChar,
+      placement: 'right',
+      dock: `#${this.#menuWindow.id}`,
+      log: (action, notes) => this.#tracker.push(action, notes, label),
+      notes: { tagId: tag.tag_id },
+    });
+    return true;
+  }
+
+  /** Gives the open menu's tags the cards that arrived after it was built (#6148). */
+  #attachLateCards() {
+    const label = this.#status.targetLabel;
+    if (!this.isOpen() || !label) return;
+    for (const button of this.#tags) {
+      if (button.hasAttribute('data-ps-tooltip-interactive')) continue;
+      const tag = this.labelTags?.find((t) => t.tag_id === ContextMenu.#tagIdOf(button));
+      if (tag) this.#attachTagCard(button, tag, label);
     }
   }
 

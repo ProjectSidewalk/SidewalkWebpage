@@ -530,6 +530,6 @@
     "photo-source": "照片 {{n}} 的來源",
     "credits": "來源與授權",
     "license": "授權",
-    "keyboard-hint": "按 Alt+↑ 可前往此卡片中的連結。"
+    "keyboard-hint": "按 Alt+↑（Mac 上為 Option+↑）可前往此卡片中的連結。"
   }
 }

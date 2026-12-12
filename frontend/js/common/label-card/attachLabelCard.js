@@ -12,6 +12,21 @@
 
 import { labelCardHtml } from './labelCardHtml.js';
 
+/** The notes that say which card a row is about. */
+const LabelCardNotes = {
+  /**
+   * @param {import('./labelCardHtml.js').LabelCard} card
+   * @returns {object} `kind` (tag, reason or labelType), `labelType`, and the tag or reason.
+   */
+  of(card) {
+    if (card.kind === 'tag') return { kind: 'tag', labelType: card.label_type, tag: card.tag };
+    if (card.kind === 'validation_reason') {
+      return { kind: 'reason', labelType: card.label_type, reason: card.validation_reason };
+    }
+    return { kind: 'labelType', labelType: card.label_type };
+  },
+};
+
 /** @callback LogRow
  * @param {string} action - E.g. `LabelCard_Open`.
  * @param {object} notes - Becomes the row's `k:v` note.
@@ -26,17 +41,21 @@ import { labelCardHtml } from './labelCardHtml.js';
  * @param {?string} [options.placement] - psTooltip's `data-ps-tooltip-placement`.
  * @param {?string} [options.dock] - psTooltip's `data-ps-tooltip-dock`: the panel to sit beside.
  * @param {?LogRow} [options.log] - Writes one log row.
+ * @param {object} [options.notes] - More notes for every row, e.g. the tag's `tagId`.
  */
-export function attachLabelCard(trigger, card, { keyChar = null, placement = null, dock = null, log = null } = {}) {
+export function attachLabelCard(trigger, card, {
+  keyChar = null, placement = null, dock = null, log = null, notes: extraNotes = {},
+} = {}) {
   trigger.setAttribute('data-ps-tooltip-html', labelCardHtml(card, { keyChar }));
   trigger.setAttribute('data-ps-tooltip-interactive', '');
   if (placement) trigger.setAttribute('data-ps-tooltip-placement', placement);
   if (dock) trigger.setAttribute('data-ps-tooltip-dock', dock);
   if (!log) return;
 
-  const notes = card.kind === 'tag'
-    ? { kind: 'tag', labelType: card.label_type, tag: card.tag }
-    : { kind: 'labelType', labelType: card.label_type };
+  const notes = {
+    ...LabelCardNotes.of(card),
+    ...extraNotes,
+  };
   /**
    * @param {(detail: any) => void} handler - Takes the event's detail.
    * @returns {(e: Event) => void} The listener.

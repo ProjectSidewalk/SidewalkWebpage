@@ -1291,7 +1291,9 @@ describe('psTooltip interactive cards (#6125)', () => {
       panel.append(trigger);
       const events = recordEvents(trigger);
       hoverOpen(trigger);
-      document.body.dispatchEvent(new CustomEvent('ps-tooltip:hide', { bubbles: true })); // Not its panel.
+      const otherPanel = document.createElement('div');
+      document.body.append(otherPanel);
+      otherPanel.dispatchEvent(new CustomEvent('ps-tooltip:hide', { bubbles: true })); // Not its panel.
       expect(isVisible()).toBe(true);
 
       panel.dispatchEvent(new CustomEvent('ps-tooltip:hide', { bubbles: true }));

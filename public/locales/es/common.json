@@ -532,6 +532,6 @@
     "photo-source": "Fuente de la foto {{n}}",
     "credits": "Créditos",
     "license": "Licencia",
-    "keyboard-hint": "Presiona Alt+↑ para llegar a los enlaces de esta tarjeta."
+    "keyboard-hint": "Presiona Alt+↑ (Opción+↑ en una Mac) para llegar a los enlaces de esta tarjeta."
   }
 }

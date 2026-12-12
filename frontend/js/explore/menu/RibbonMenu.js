@@ -112,6 +112,11 @@ export class RibbonMenu {
    * @param {string} mode - 'Walk' or a label type.
    */
   #showMode(mode) {
+    // A label type's card would sit over the pano just as the labeler goes to place the label, and catch that click,
+    // so switching mode (a click on the button or its key) closes it (provisional, #6148).
+    for (const el of [this.#uiRibbonMenu.holder, this.#uiRibbonMenu.subcategoryHolder]) {
+      el?.dispatchEvent(new CustomEvent('ps-tooltip:hide', { bubbles: true }));
+    }
     // Lets a toast over the pano go click-through while a label type is armed (svl-canvas.css, #5496).
     document.body.classList.toggle('explore-labeling', mode !== 'Walk');
     this.#setLabelTypeButtonBorderColors(mode);

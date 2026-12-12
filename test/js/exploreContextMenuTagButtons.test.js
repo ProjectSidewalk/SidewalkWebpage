@@ -164,14 +164,15 @@ describe('ContextMenu tag buttons', () => {
     test('closing the menu closes its card first, so the card\'s close row is filed before the menu\'s', () => {
       const order = [];
       const onHide = (e) => order.push(['ps-tooltip:hide', e.target]);
-      document.addEventListener('ps-tooltip:hide', onHide);
+      // On the page the event bubbles to psTooltip's document listener; the stub menu isn't in the document.
+      ui.holder.addEventListener('ps-tooltip:hide', onHide);
       tracker.push.mockImplementation((action) => order.push([action]));
       try {
         menu.show(makeLabel('CurbRamp'));
         order.length = 0;
         menu.hide();
       } finally {
-        document.removeEventListener('ps-tooltip:hide', onHide);
+        ui.holder.removeEventListener('ps-tooltip:hide', onHide);
       }
       const hideAt = order.findIndex(([what]) => what === 'ps-tooltip:hide');
       expect(hideAt).toBeGreaterThanOrEqual(0);

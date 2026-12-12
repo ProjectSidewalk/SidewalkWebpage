@@ -34,12 +34,16 @@
  * - is described by its `[data-ps-tooltip-describe]` parts rather than all of it, and Alt+Up from the trigger moves
  *   focus into it, pinned as a dialog named by its `[data-ps-tooltip-title]`, so its links are reachable; Escape or
  *   Tab past its last stop goes back to the trigger;
- * - opens on a touch long-press, pinned, without firing the trigger's own click;
+ * - opens on a touch long-press, pinned, without firing the trigger's own click; a tap's compatibility mouseover
+ *   opens nothing;
+ * - closes when its host dispatches `ps-tooltip:hide` on any element containing the trigger (a menu closing, a
+ *   button just used), and stays shut until the pointer has left the trigger;
  * - re-places itself when an image in it loads or a `<details>` in it toggles, rather than re-rendering under a
  *   focused link;
  * - fires `ps-tooltip:shown` (`detail.via`: hover, focus, touch, click, keyboard or event) and `ps-tooltip:hidden`
- *   (`detail.via`: leave, blur, escape, outside, removed, scroll, replaced or toggle, plus `detail.durationMs`) on its
- *   trigger, and `ps-tooltip:link` (`detail.link`) when a link in it is clicked, for logging.
+ *   (`detail.via`: leave, blur, escape, outside, removed, scroll, replaced, toggle or closed, plus
+ *   `detail.durationMs`) on its trigger, and `ps-tooltip:link` (`detail.link`) when a link in it is clicked or
+ *   middle-clicked, for logging.
  * `data-ps-tooltip-dock="<selector>"` with a left/right placement puts the card beside the trigger's closest ancestor
  * matching the selector (a menu panel) instead of beside the trigger, level with the trigger. Triggers without these
  * attributes keep every behavior described above them.
@@ -67,6 +71,8 @@ import { util } from './utilities.js';
   const LONG_PRESS_MS = 500;
   // How far a finger may drift during a long-press before it counts as a scroll instead.
   const LONG_PRESS_SLOP_PX = 10;
+  // How long after a touch a mouseover is taken for the browser's compatibility event for that touch, not a mouse.
+  const TOUCH_MOUSE_COMPAT_MS = 800;
 
   const TEXT_ATTR = 'data-ps-tooltip';
   const HTML_ATTR = 'data-ps-tooltip-html';
@@ -90,6 +96,10 @@ import { util } from './utilities.js';
   let shown = null;
   let leaveTimer = null; // An interactive card's close, pending while the pointer is off both it and its trigger.
   let swapTimer = null; // An interactive card's swap to the trigger the pointer is resting on, pending the hover delay.
+  let swapTarget = null; // The trigger that swap is for.
+  let suppressed = null; // A trigger whose card its host closed; it stays shut until the pointer leaves the trigger.
+  let pressedInCard = false; // Whether the last press was on the open card, which moves focus nowhere.
+  let lastTouchAt = -Infinity; // When the last touch began or ended, to tell its compatibility mouseover.
   let swallowEscapeKeyup = false; // True between the Escape keydown that closed an interactive card and its keyup.
   let longPress = null; // A touch resting on an interactive trigger: {trigger, x, y, timer}.
   let longPressed = null; // The trigger a long-press just opened, until the next pointerdown.
@@ -121,6 +131,7 @@ import { util } from './utilities.js';
     clearTimeout(swapTimer);
     leaveTimer = null;
     swapTimer = null;
+    swapTarget = null;
   };
 
   /**
@@ -219,9 +230,11 @@ import { util } from './utilities.js';
     else if (card.textContent.trim() !== name) trigger.setAttribute('aria-describedby', 'ps-tooltip');
     else trigger.removeAttribute('aria-describedby');
     activeTrigger = trigger;
-    if (shown?.trigger !== trigger) {
-      shown = { trigger, at: Date.now(), interactive };
-      if (interactive) trigger.dispatchEvent(new CustomEvent('ps-tooltip:shown', { detail: { via: via ?? 'hover' } }));
+    // A plain tooltip that becomes a card while on screen (cards arriving during a hover) is reported as opening then.
+    if (shown?.trigger !== trigger || (interactive && !shown.interactive)) {
+      const openedVia = via ?? (shown?.trigger === trigger ? shown.via : null) ?? 'hover';
+      shown = { trigger, at: Date.now(), interactive, via: openedVia };
+      if (interactive) trigger.dispatchEvent(new CustomEvent('ps-tooltip:shown', { detail: { via: openedVia } }));
     }
 
     // Re-run this whole placement if the text changes while the card is up: the new string is a different width, so
@@ -452,7 +465,12 @@ import { util } from './utilities.js';
    * @param {KeyboardEvent} event - A Tab keydown with focus inside the pinned card.
    */
   const wrapTab = (event) => {
-    const stops = [...tooltip.querySelectorAll('a[href], button, summary, [tabindex]:not([tabindex="-1"])')];
+    // A closed disclosure's contents can't take focus, so they are no stop; its summary is.
+    const stops = [...tooltip.querySelectorAll('a[href], button, summary, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => {
+        const closed = el.closest('details:not([open])');
+        return closed === null || (el.tagName === 'SUMMARY' && el.parentElement === closed);
+      });
     const active = document.activeElement;
     const atStart = active === tooltip || active === stops[0];
     const atEnd = stops.length === 0 || active === stops[stops.length - 1];
@@ -475,6 +493,12 @@ import { util } from './utilities.js';
       if (!immediate || withinPinned(target)) return;
       hide('blur');
     }
+    // A card its host just closed stays shut while the pointer is still on its trigger: crossing from the button's
+    // icon to its caption on the way to the pano must not bring it back.
+    if (!immediate && suppressed !== null) {
+      if (target instanceof Node && suppressed.contains(target)) return;
+      suppressed = null;
+    }
     // An interactive card holds while the pointer, or focus from a press on one of its links, is on it.
     if (interactiveOpen() && target instanceof Node && tooltip.contains(target)) {
       cancelLeave();
@@ -488,15 +512,21 @@ import { util } from './utilities.js';
     // The pointer leaving an interactive card's trigger may be on its way to the card, so the card waits: it closes
     // after a grace period, or gives way to another trigger only once the pointer has rested there for the usual
     // delay, rather than swapping as the pointer crosses a neighbor.
+    // Either wait runs from the moment it began: crossing more elements on the way doesn't restart it.
     if (!immediate && interactiveOpen()) {
-      cancelLeave();
       if (trigger !== null) {
+        if (swapTimer !== null && swapTarget === trigger) return;
+        cancelLeave();
+        swapTarget = trigger;
         swapTimer = setTimeout(() => {
           swapTimer = null;
+          swapTarget = null;
           hide('leave');
           show(trigger, 'hover');
         }, SHOW_DELAY_MS);
       } else {
+        if (leaveTimer !== null) return;
+        cancelLeave();
         leaveTimer = setTimeout(() => {
           leaveTimer = null;
           hide('leave');
@@ -519,11 +549,11 @@ import { util } from './utilities.js';
   };
 
   /**
-   * Closes the card for Escape. Escape from inside a pinned card returns focus to where the reader was, rather than
-   * dropping it on <body>.
+   * Closes the card for Escape. Escape with focus inside the card (pinned, or a press on its Credits) returns focus to
+   * where the reader was, rather than dropping it on <body>.
    */
   const dismissWithEscape = () => {
-    const returnTo = pinned && tooltip.contains(document.activeElement) && activeTrigger?.isConnected
+    const returnTo = tooltip?.contains(document.activeElement) && activeTrigger?.isConnected
       ? activeTrigger
       : null;
     hide('escape');
@@ -544,7 +574,12 @@ import { util } from './utilities.js';
     longPress = null;
   };
 
-  document.addEventListener('mouseover', (event) => onEnter(event.target, false));
+  // A tap on a touch screen fires a mouseover for compatibility, which must not open a card as a hover would: on the
+  // ribbon it would cover the pano the labeler is about to tap (#6148). A long-press is how touch opens one.
+  document.addEventListener('mouseover', (event) => {
+    if (Date.now() - lastTouchAt < TOUCH_MOUSE_COMPAT_MS) return;
+    onEnter(event.target, false);
+  });
   // Pointer left the page entirely; mouseover alone would miss it. A pinned card stays, since it was asked for.
   document.addEventListener('mouseleave', () => {
     if (!pinned) hide('leave');
@@ -554,15 +589,19 @@ import { util } from './utilities.js';
   });
   // Focus moving from the trigger into its pinned card fires this first; the focusin that follows decides instead. So
   // does a press on a link in an open interactive card, which moves focus there.
+  // A press on the card's text (or its open Credits) moves focus nowhere, and keeps the card too.
   document.addEventListener('focusout', (event) => {
     if (pinned) return;
     if (interactiveOpen() && event.relatedTarget instanceof Node && tooltip.contains(event.relatedTarget)) return;
+    if (interactiveOpen() && event.relatedTarget === null && pressedInCard) return;
     hide('blur');
   });
   // Hide on scroll, since the fixed-position card would drift from its trigger. A pinned card follows its trigger
   // instead, and closes only once the trigger has scrolled out of view. So does a card opened by keyboard focus: Tab
   // scrolls an off-screen trigger into view, and that scroll would otherwise close the card the focus just opened.
-  window.addEventListener('scroll', () => {
+  window.addEventListener('scroll', (event) => {
+    // An over-tall card scrolls (label-card.css); its own scroll moves nothing it is placed against.
+    if (event.target instanceof Node && tooltip?.contains(event.target)) return;
     if (!pinned && !activeTrigger?.contains(document.activeElement)) {
       hide('scroll');
       return;
@@ -577,6 +616,14 @@ import { util } from './utilities.js';
     if (r.bottom < 0 || r.top > window.innerHeight) hide('scroll');
     else place(tooltip, activeTrigger);
   }, true);
+  // A host closing the panel or control a card belongs to (Explore's context menu, a ribbon button that was just
+  // used) closes the card with it, by dispatching `ps-tooltip:hide` on any element containing the trigger.
+  document.addEventListener('ps-tooltip:hide', (event) => {
+    if (activeTrigger === null || !(event.target instanceof Node) || !event.target.contains(activeTrigger)) return;
+    const closed = activeTrigger;
+    hide('closed');
+    suppressed = closed;
+  });
   document.addEventListener('ps-tooltip:show', (event) => {
     if (!pinned && event.target instanceof Element && hasTip(event.target)) {
       hide('replaced');
@@ -584,6 +631,8 @@ import { util } from './utilities.js';
     }
   });
   document.addEventListener('pointerdown', (event) => {
+    pressedInCard = event.target instanceof Node && (tooltip?.contains(event.target) ?? false);
+    lastTouchAt = event.pointerType === 'touch' ? Date.now() : -Infinity;
     if (pinned && !withinPinned(event.target)) hide('outside');
     cancelLongPress();
     longPressed = null;
@@ -611,7 +660,10 @@ import { util } from './utilities.js';
     if (longPress === null) return;
     if (Math.hypot(event.clientX - longPress.x, event.clientY - longPress.y) > LONG_PRESS_SLOP_PX) cancelLongPress();
   });
-  document.addEventListener('pointerup', cancelLongPress);
+  document.addEventListener('pointerup', (event) => {
+    if (event.pointerType === 'touch') lastTouchAt = Date.now();
+    cancelLongPress();
+  });
   document.addEventListener('pointercancel', cancelLongPress);
   // A long-press must not also do what a tap on the trigger does. Capture, so this runs before the trigger's own
   // click listener; the browser's long-press menu (or text selection) is held off the same way.
@@ -627,11 +679,18 @@ import { util } from './utilities.js';
       event.preventDefault();
     }
   }, true);
-  document.addEventListener('click', (event) => {
+  /** @param {MouseEvent} event - A click, or a middle click, which opens a link in a new tab too. */
+  const reportLink = (event) => {
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
     if (link !== null && shown?.interactive && tooltip?.contains(link)) {
       shown.trigger.dispatchEvent(new CustomEvent('ps-tooltip:link', { detail: { link } }));
     }
+  };
+  document.addEventListener('auxclick', (event) => {
+    if (event.button === 1) reportLink(event);
+  });
+  document.addEventListener('click', (event) => {
+    reportLink(event);
     const trigger = event.target instanceof Element ? event.target.closest('[data-ps-tooltip-pinnable]') : null;
     // `detail` is 0 for a click no pointer made: a screen reader in browse mode turns Enter on a role="button" into
     // one of these instead of a keydown, and that user needs focus moved into the card as much as a keyboard user.
@@ -640,16 +699,23 @@ import { util } from './utilities.js';
   // An interactive card's keys, taken on the way down so the page never sees them: Escape closes only the card, and
   // Alt+Up (which Explore's shortcuts leave to the browser) moves focus into it.
   window.addEventListener('keydown', (event) => {
+    // An Escape held down repeats until its keyup, which is still the card's.
+    if (event.key === 'Escape' && event.repeat && swallowEscapeKeyup) {
+      event.stopImmediatePropagation();
+      return;
+    }
     swallowEscapeKeyup = false;
     if (!interactiveOpen()) return;
     if (event.key === 'Escape') {
       event.stopImmediatePropagation();
       swallowEscapeKeyup = true;
       dismissWithEscape();
-    } else if (event.key === 'ArrowUp' && event.altKey && !pinned && activeTrigger.contains(document.activeElement)) {
+    } else if (event.key === 'ArrowUp' && event.altKey && activeTrigger.contains(document.activeElement)) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      pin(true);
+      // Pinned already when Tab has wrapped back to the trigger: then only focus goes back in.
+      if (pinned) tooltip.focus({ preventScroll: true });
+      else pin(true);
     }
   }, true);
   window.addEventListener('keyup', (event) => {

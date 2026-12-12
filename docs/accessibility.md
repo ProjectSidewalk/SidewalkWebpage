@@ -246,12 +246,19 @@ elements (`<button>`, `<a>`, `<input>`) with names and keyboard handlers, never 
   its keyup too, so Explore's context menu (which closes on Escape at keyup) stays open; the next Escape is the page's.
 - *Keyboard and screen readers:* focus on the trigger opens the card at once. The trigger's `aria-describedby`
   names only the card's headline, rule and a hint, not its credits, so a screen reader hears what the tag means without
-  the whole card. The hint (visible only on a card focus opened) says Alt+Up moves focus into the card; there it is a
+  the whole card. The hint (visible only on a card focus opened, until focus moves in) says Alt+Up (Option+Up on a Mac) moves
+  focus into the card; there it is a
   dialog named by its title, Tab cycles its links and the Credits disclosure and then returns to the trigger, and
   Escape returns focus to the trigger. Explore's shortcuts never act with Alt held. Whether a screen reader
   passes Alt+Up through to the page needs checking with VoiceOver and NVDA, which no automated test can do.
 - *Touch:* a long-press (500 ms) opens the card pinned, so its links can be tapped; a tap still does what the trigger
-  does. The browser's long-press callout is turned off on these triggers.
+  does, and opens no card (its compatibility mouseover is ignored). The browser's long-press callout is turned off on
+  these triggers.
+- *Out of the way:* a card closes with whatever it belongs to. Closing Explore's context menu closes its tag's card,
+  and using a ribbon button (a click or its key) closes that button's card, which would otherwise sit over the pano
+  just as the labeler goes to place the label (provisional, #6148).
+- *Known gap:* the ribbon's label-type buttons are not focusable (they never were), so their cards' links are reachable
+  only by pointer or long-press. Making the ribbon keyboard-operable is a follow-up.
 - Links say they open a new tab, to screen readers; images carry alt text.
 
 Immersive mode (Explore #5085, Validate #5560) moves controls on screen but not in the DOM, so the tab order and

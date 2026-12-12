@@ -69,7 +69,7 @@ function newTabLink(url, innerHtml, kind, ariaLabel = null) {
   const newTab = i18next.t('common:label-card.new-tab');
   const label = ariaLabel === null ? '' : ` aria-label="${esc(`${ariaLabel} ${newTab}`)}"`;
   const hint = ariaLabel === null ? `<span class="sr-only"> ${esc(newTab)}</span>` : '';
-  return `<a href="${esc(url)}" target="_blank" rel="noopener" data-label-card-link="${kind}"${label}>`
+  return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-label-card-link="${kind}"${label}>`
     + `${innerHtml}${hint}</a>`;
 }
 
@@ -150,8 +150,10 @@ export function labelCardHtml(card, { keyChar = null, showStandards = true } = {
     + `<span class="ps-label-card__dot" style="background-color: ${esc(dotColor)}" aria-hidden="true"></span>`
     + `<span class="ps-label-card__title" data-ps-tooltip-title>${esc(card.title)}</span></span>${key}</div>`;
 
-  const drawing = `<div class="ps-label-card__drawing"><img class="ps-label-card__img" src="${esc(card.drawing_url)}"`
-    + ` alt="${esc(card.drawing_alt)}" width="${DRAWING_SIZE.width}" height="${DRAWING_SIZE.height}"></div>`;
+  const drawing = card.drawing_url
+    ? `<div class="ps-label-card__drawing"><img class="ps-label-card__img" src="${esc(card.drawing_url)}"`
+    + ` alt="${esc(card.drawing_alt ?? '')}" width="${DRAWING_SIZE.width}" height="${DRAWING_SIZE.height}"></div>`
+    : '';
 
   const photoImgs = card.photos.map((photo) => (
     `<img class="ps-label-card__img ps-label-card__photo" src="${esc(photo.url)}" alt="${esc(photo.alt)}"`
