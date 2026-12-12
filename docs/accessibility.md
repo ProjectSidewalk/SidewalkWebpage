@@ -251,9 +251,10 @@ elements (`<button>`, `<a>`, `<input>`) with names and keyboard handlers, never 
   dialog named by its title, Tab cycles its links and the Credits disclosure and then returns to the trigger, and
   Escape returns focus to the trigger. Explore's shortcuts never act with Alt held. Whether a screen reader
   passes Alt+Up through to the page needs checking with VoiceOver and NVDA, which no automated test can do.
-- *Touch:* a long-press (500 ms) opens the card pinned, so its links can be tapped; a tap still does what the trigger
-  does, and opens no card (its compatibility mouseover is ignored). The browser's long-press callout is turned off on
-  these triggers.
+- *Touch:* a long-press (500 ms) opens the card pinned, so its links can be tapped. A tap on a card's trigger still
+  does what the trigger does and opens no card: neither the tap's compatibility mouseover nor the focus it gives the
+  trigger counts. A tap anywhere else closes an open card, and plain tooltips open on a tap as they always have. The
+  browser's long-press callout is turned off on card triggers.
 - *Out of the way:* a card closes with whatever it belongs to. Closing Explore's context menu closes its tag's card,
   and using a ribbon button (a click or its key) closes that button's card, which would otherwise sit over the pano
   just as the labeler goes to place the label (provisional, #6148).
