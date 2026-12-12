@@ -4,6 +4,8 @@ import models.api.ApiError
 import models.utils.IpAddress
 import org.apache.pekko.stream.Materializer
 import org.scalatest.Assertion
+import org.scalatest.concurrent.Eventually
+import org.scalatest.time.{Millis, Seconds, Span}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.bind
@@ -29,7 +31,7 @@ import scala.jdk.CollectionConverters.*
  * hold regardless of how fast the connected database is. The activity log is captured in memory rather than read
  * back from the table, since the routes are `UserAwareAction` and an anonymous request has no user row to key on.
  */
-class AccessScoreColdCacheApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
+class AccessScoreColdCacheApiSpec extends SidewalkSpec with Eventually with GuiceOneAppPerSuite {
 
   /** Every activity string the app tried to log, in order. */
   private val logged = ConcurrentLinkedQueue[String]()
@@ -54,6 +56,8 @@ class AccessScoreColdCacheApiSpec extends SidewalkSpec with GuiceOneAppPerSuite 
       .build()
 
   given mat: Materializer = app.materializer
+
+  given PatienceConfig = PatienceConfig(timeout = Span(10, Seconds), interval = Span(100, Millis))
 
   private val fullCityPaths = Seq(
     "/v3/api/accessScoreStreets",
@@ -87,11 +91,13 @@ class AccessScoreColdCacheApiSpec extends SidewalkSpec with GuiceOneAppPerSuite 
     }
 
     "log the request like any other, so a reported 503 can be found in webpage_activity" in {
-      val before = logged.size()
-      fullCityPaths.foreach(mustBeStillComputing)
-      val added = logged.asScala.toSeq.drop(before)
-      fullCityPaths.foreach { path =>
-        withClue(s"no activity row for $path: ") { added.exists(_.contains(path)) mustBe true }
+      // Tagged because the log write isn't waited on, so a late row from another test could land during this one.
+      val uris = fullCityPaths.map(path => s"$path?spec=logged")
+      uris.foreach(mustBeStillComputing)
+      eventually {
+        uris.foreach { uri =>
+          withClue(s"no activity row for $uri: ") { logged.asScala.toSeq must contain(s"GET $uri") }
+        }
       }
     }
 

@@ -76,7 +76,6 @@ class RegionApiController @Inject() (
 
           val dbDataStream: Source[RegionDataForApi, ?] = apiService.getRegions(filters, DEFAULT_BATCH_SIZE)
           val baseFileName: String                      = timestampedFilename("regions")
-          logApiRequest()
 
           filetype match {
             case Some("csv") =>
@@ -100,7 +99,6 @@ class RegionApiController @Inject() (
   def getRegionWithMostLabels = silhouette.UserAwareAction.async { implicit request =>
     apiService.getRegionWithMostLabels.map {
       case Some(region) =>
-        logApiRequest()
         Ok(region.toJson)
       case None =>
         ApiError.toResult(ApiError.notFound("No region found with labels"))

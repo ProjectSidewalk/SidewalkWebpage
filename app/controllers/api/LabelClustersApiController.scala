@@ -72,8 +72,6 @@ class LabelClustersApiController @Inject() (
       filetype: Option[String],
       inline: Option[Boolean]
   ): Action[AnyContent] = silhouette.UserAwareAction.async { implicit request =>
-    logApiRequest()
-
     // Parse bbox and date params.
     val parsedBbox                = parseBBoxString(bbox)
     val parsedAvgImageCaptureDate = parseDateTimeParam(avgImageCaptureDate, "avgImageCaptureDate")

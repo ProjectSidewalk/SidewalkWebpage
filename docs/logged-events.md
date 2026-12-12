@@ -57,8 +57,9 @@ table (`app/models/utils/WebpageActivityTable.scala`) rather than the interactio
 A visitor with no session (a crawler, say) is logged with no `user_id` (#4643).
 
 **Public API requests.** Every `/v3/api/*` call is logged from the server as its method and URL (`GET
-/v3/api/rawLabels?filetype=csv`), through `BaseApiController.logApiRequest`. That also records who made the call
-(#5533), in four columns every other row leaves empty. `/adminapi/labels/cvMetadata` logs the same way.
+/v3/api/rawLabels?filetype=csv`), by `filters.ApiRequestLogFilter`, so no endpoint logs itself. Errors are logged
+too; a path that matches no route is not. That also records who made the call (#5533), in four columns every other row
+leaves empty. `/adminapi/labels/cvMetadata` logs the same way, from its own handler.
 
 | Column | Holds |
 |---|---|

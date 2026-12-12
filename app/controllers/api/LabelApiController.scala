@@ -55,7 +55,8 @@ class LabelApiController @Inject() (
     // Set up streaming data from the database.
     val dbDataStream: Source[LabelCVMetadata, ?] = apiService.getLabelCVMetadata(DEFAULT_BATCH_SIZE)
     val baseFileName: String                     = timestampedFilename("labelsWithCVMetadata")
-    logApiRequest()
+    // An admin download outside /v3/api/, so ApiRequestLogFilter never sees it.
+    cc.loggingService.insertApiRequest(request.identity.map(_.userId), request.ipAddress, request)
 
     // Output data in the appropriate file format: CSV or JSON (default).
     filetype match {
@@ -72,7 +73,6 @@ class LabelApiController @Inject() (
    * @return JSON response containing label type information
    */
   def getLabelTypes = silhouette.UserAwareAction.async { implicit request =>
-    logApiRequest()
     Future.successful(Ok(Json.obj("status" -> "OK", "label_types" -> apiService.getLabelTypes(request.lang))))
   }
 
@@ -85,7 +85,6 @@ class LabelApiController @Inject() (
    * @return JSON response containing label tag information.
    */
   def getLabelTags = silhouette.UserAwareAction.async { implicit request =>
-    logApiRequest()
     labelService.getTagsForCurrentCity
       .map { tags =>
         val formattedTags = tags.map { tag =>
@@ -157,8 +156,6 @@ class LabelApiController @Inject() (
       filetype: Option[String],
       inline: Option[Boolean]
   ) = silhouette.UserAwareAction.async { implicit request =>
-    logApiRequest()
-
     // Parse and validate the structured params.
     val parsedBbox               = parseBBoxString(bbox)
     val parsedStartDate          = parseDateTimeParam(startDate, "startDate")
