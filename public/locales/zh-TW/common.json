@@ -522,5 +522,14 @@
       "text": "不確定這裡是否該建造人行道。",
       "tooltip": "有時需要更多背景信息，僅憑一張圖片很難判斷人行道是否必要。"
     }
+  },
+  "label-card": {
+    "press-to-add": "按 <kbd>{{key}}</kbd> 新增",
+    "new-tab": "（在新分頁開啟）",
+    "photos": "照片：",
+    "photo-source": "照片 {{n}} 的來源",
+    "credits": "來源與授權",
+    "license": "授權",
+    "keyboard-hint": "按 Alt+↑ 可前往此卡片中的連結。"
   }
 }

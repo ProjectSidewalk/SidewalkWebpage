@@ -237,6 +237,23 @@ rather than the markup.
 When you touch tool UI in the meantime, the going-forward rule is the ordinary one: new controls are real semantic
 elements (`<button>`, `<a>`, `<input>`) with names and keyboard handlers, never a `div` with a click listener.
 
+**Label cards** (#6125) are the one hover card in the tools that holds links, so psTooltip has an opt-in
+*interactive* mode for them (`data-ps-tooltip-interactive`), built to WCAG 1.4.13 (content on hover or focus):
+
+- *Hoverable:* the card takes the pointer and stays up while the pointer crosses to it; it closes 200 ms after the
+  pointer has left both card and trigger, and passing over another trigger on the way doesn't swap it.
+- *Dismissible:* Escape closes the card and only the card. psTooltip takes the key in the capture phase and swallows
+  its keyup too, so Explore's context menu (which closes on Escape at keyup) stays open; the next Escape is the page's.
+- *Keyboard and screen readers:* focus on the trigger opens the card at once. The trigger's `aria-describedby`
+  names only the card's headline, rule and a hint, not its credits, so a screen reader hears what the tag means without
+  the whole card. The hint (visible only on a card focus opened) says Alt+Up moves focus into the card; there it is a
+  dialog named by its title, Tab cycles its links and the Credits disclosure and then returns to the trigger, and
+  Escape returns focus to the trigger. Explore's shortcuts never act with Alt held. Whether a screen reader
+  passes Alt+Up through to the page needs checking with VoiceOver and NVDA, which no automated test can do.
+- *Touch:* a long-press (500 ms) opens the card pinned, so its links can be tapped; a tap still does what the trigger
+  does. The browser's long-press callout is turned off on these triggers.
+- Links say they open a new tab, to screen readers; images carry alt text.
+
 Immersive mode (Explore #5085, Validate #5560) moves controls on screen but not in the DOM, so the tab order and
 the shortcuts are the boxed page's; the toggle button carries the state in its name ("Enter" / "Exit immersive
 mode") and a one-time toast names the <kbd>F</kbd> key that leaves it. Everything floating over imagery sits on the

@@ -6,6 +6,7 @@ import i18next from 'i18next';
 import { ImmersiveMode } from '../common/ImmersiveMode.js';
 import { Gate } from '../common/Gate.js';
 import { LabelCardView } from '../common/LabelCardView.js';
+import { LabelCardStore } from '../common/label-card/LabelCardStore.js';
 import { MissionStartTutorial } from '../common/MissionStartTutorial.js';
 import { PanoImageAdjustments } from '../common/PanoImageAdjustments.js';
 import { PanoImageAdjustmentsPopover } from '../common/PanoImageAdjustmentsPopover.js';
@@ -101,6 +102,8 @@ import '../common/utilitiesSidewalk.js';
  * @property {import('./navigation/Minimap.js').MinimapBasemap} basemap - The minimap's tile and glyph URLs.
  * @property {string} countryId - The city's country, for the speed limit sign.
  * @property {string} language - The page's language code.
+ * @property {string[]} labelCardLanguages - The languages label cards are written in (LabelCardCatalog.Language), so
+ *   a page in any other keeps its old hovers and never fetches the cards (#6125).
  * @property {typeof import('../common/pano-viewer/PanoViewer.js').PanoViewer} viewerType - The viewer class for
  *   the city's imagery; the tutorial always uses GSV, whose panos it ships.
  * @property {string} viewerAccessToken - The token the viewer loads imagery with.
@@ -246,7 +249,7 @@ export class Main {
    *   overallStats: OverallStats, missionPanel: MissionPanel, popUpMessage: PopUpMessage, aiGuidance: AiGuidance,
    *   reauditNotice: ReauditNotice, panoOverlayControls: PanoOverlayControls, labelModes: LabelModes,
    *   ribbon: RibbonMenu, missionProgressBar: ProgressBar, immersiveMode: ImmersiveMode, keyboard: KeyboardManager,
-   *   iconsPreloaded: Promise<void[]>}}
+   *   iconsPreloaded: Promise<void[]>, labelCards: LabelCardStore}}
    */
   #modules = null;
 
@@ -275,6 +278,7 @@ export class Main {
       basemap: params.basemap,
       countryId: params.countryId,
       language: params.language,
+      labelCardLanguages: params.labelCardLanguages ?? [],
       viewerType: isOnboarding ? GsvViewer : params.viewerType,
       viewerAccessToken: params.viewerAccessToken,
     });
@@ -426,9 +430,11 @@ export class Main {
     const compass = new Compass(config, regionModel, taskContainer, panoManager, navigationService, streetProgress,
       stuckAlert, tracker);
 
-    const ribbon = new RibbonMenu(labelModes, keyboardShortcutAlert, tracker);
+    // Label cards for the ribbon and the tag menu (#6125). Fetched once the tool is up (#handleDataLoadComplete).
+    const labelCards = new LabelCardStore({ pageLanguage: config.language, cardLanguages: config.labelCardLanguages });
+    const ribbon = new RibbonMenu(labelModes, keyboardShortcutAlert, tracker, labelCards);
     const contextMenu = new ContextMenu(ui.contextMenu, config, frame, labelContainer, labelModes, navigationService,
-      ratingReminderAlert, form, tracker);
+      ratingReminderAlert, form, tracker, labelCards);
     // The shared populator for the hover card's content (#4730). Explore truncates the description because clicking
     // the label reopens the full text in an editable field.
     const labelCardView = new LabelCardView(ui.canvas.hoverCard, { descriptionMaxLength: 90 });
@@ -557,7 +563,7 @@ export class Main {
       navigationService, streetSweep, streetProgress, compass, observedArea, forwardCrumbs, routeOverview, zoomControl,
       overallStats,
       missionPanel, popUpMessage, aiGuidance, reauditNotice, panoOverlayControls, labelModes, ribbon,
-      missionProgressBar, immersiveMode, keyboard, iconsPreloaded,
+      missionProgressBar, immersiveMode, keyboard, iconsPreloaded, labelCards,
     };
 
     // A pop-up stops the tool under it until it closes, and holds back the pano's toasts, which draw above it (#6072).
@@ -780,6 +786,8 @@ export class Main {
 
     document.getElementById('page-loading').style.visibility = 'hidden';
     document.querySelectorAll('.tool-ui').forEach((el) => el.classList.remove('ps-invisible'));
+    // Only now, and at idle, so the cards never hold up the tool's start.
+    m.labelCards.loadWhenIdle();
 
     const mission = m.missionContainer.getCurrentMission();
     if (mission.getProperty('missionType') === 'auditOnboarding') {

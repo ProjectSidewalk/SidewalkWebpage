@@ -524,5 +524,14 @@
       "text": "No estoy seguro de si debería haber una banqueta aquí.",
       "tooltip": "A veces es necesario más contexto y es difícil determinar si una banqueta es necesaria a partir de una sola imagen."
     }
+  },
+  "label-card": {
+    "press-to-add": "Presiona <kbd>{{key}}</kbd> para agregar",
+    "new-tab": "(se abre en una pestaña nueva)",
+    "photos": "Fotos:",
+    "photo-source": "Fuente de la foto {{n}}",
+    "credits": "Créditos",
+    "license": "Licencia",
+    "keyboard-hint": "Presiona Alt+↑ para llegar a los enlaces de esta tarjeta."
   }
 }

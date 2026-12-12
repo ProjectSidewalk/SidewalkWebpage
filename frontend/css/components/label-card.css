@@ -1,0 +1,179 @@
+/* The shared label card (js/common/label-card/labelCardHtml.js, #6125), as settled on the design canvas: name and key,
+   padded 2:1 drawing, three photos with their sources, then headline, rule and the standards it cites. It sits inside
+   psTooltip's card (`.ps-tooltip--interactive`), whose asphalt-500 fill is the card's ground, so nothing here paints
+   a background of its own. Every size follows --ui-scale, so in Explore and Validate it keeps its proportion to the
+   pano like the other tool overlays (decision B6). */
+
+.ps-label-card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--ui-scale, 1));
+  box-sizing: border-box;
+  width: calc(380px * var(--ui-scale, 1));
+
+  /* At the largest tool scale the card runs to about 680 x 780 px; on a screen too small for that it keeps inside
+     the viewport and scrolls rather than leaving its lower rows out of reach. */
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: calc(10px * var(--ui-scale, 1)) calc(12px * var(--ui-scale, 1)) calc(12px * var(--ui-scale, 1));
+  font: var(--text-small-regular);
+  color: var(--color-neutral-white);
+  text-align: left;
+  text-wrap: wrap;
+}
+
+.ps-label-card p {
+  margin: 0;
+}
+
+.ps-label-card a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ps-label-card a:focus-visible,
+.ps-label-card summary:focus-visible {
+  outline: 2px solid var(--color-neutral-white);
+  outline-offset: 2px;
+}
+
+.ps-label-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.ps-label-card__name {
+  display: flex;
+  align-items: center;
+  gap: calc(7px * var(--ui-scale, 1));
+  min-width: 0;
+  font: var(--text-small-bold);
+}
+
+.ps-label-card__dot {
+  flex: none;
+  width: calc(10px * var(--ui-scale, 1));
+  height: calc(10px * var(--ui-scale, 1));
+  border-radius: 50%;
+}
+
+.ps-label-card__key {
+  flex: none;
+  font: var(--text-caption-regular);
+  color: var(--color-asphalt-100);
+}
+
+/* The low laptop key the design settled on: a light cap with a deeper bottom edge, so it reads as a key to press. */
+.ps-label-card kbd {
+  display: inline-block;
+  box-sizing: border-box;
+  min-width: calc(24px * var(--ui-scale, 1));
+  padding: calc(1px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1));
+  border: 1px solid var(--color-neutral-500);
+  border-bottom-width: calc(2.5px * var(--ui-scale, 1));
+  border-radius: calc(5px * var(--ui-scale, 1));
+  background: linear-gradient(180deg, var(--color-neutral-white) 0%, var(--color-neutral-200) 100%);
+  box-shadow: 0 1.5px 2px rgb(0 0 0 / 30%);
+  font: var(--text-caption-semibold);
+  font-weight: 800;
+  line-height: calc(15px * var(--ui-scale, 1));
+  color: var(--color-asphalt-500);
+  text-align: center;
+}
+
+/* Boxes of a fixed ratio, so the card holds its size while its images arrive and doesn't jump under the pointer. */
+.ps-label-card__drawing {
+  aspect-ratio: 2 / 1;
+}
+
+.ps-label-card .ps-label-card__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+.ps-label-card__drawing .ps-label-card__img {
+  border-radius: calc(5px * var(--ui-scale, 1));
+}
+
+.ps-label-card__photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(6px * var(--ui-scale, 1));
+}
+
+.ps-label-card .ps-label-card__photo {
+  aspect-ratio: 3 / 2;
+  height: auto;
+  border-radius: var(--border-radius);
+  background: var(--color-asphalt-400);
+  object-fit: cover;
+}
+
+/* The sources line and the credits sit tight under the photos they belong to. */
+.ps-label-card__sources {
+  margin-top: calc(-6px * var(--ui-scale, 1));
+  font: var(--text-caption-regular);
+  line-height: calc(16px * var(--ui-scale, 1));
+  color: var(--color-asphalt-100);
+}
+
+.ps-label-card__credits {
+  margin-top: calc(-8px * var(--ui-scale, 1));
+  font: var(--text-caption-regular);
+  line-height: calc(16px * var(--ui-scale, 1));
+  color: var(--color-asphalt-100);
+}
+
+.ps-label-card__credits summary {
+  width: max-content;
+  font: var(--text-caption-semibold);
+  cursor: pointer;
+}
+
+.ps-label-card__credit-list {
+  margin: var(--space-xxs) 0 0;
+  padding-left: calc(18px * var(--ui-scale, 1));
+}
+
+.ps-label-card__text {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3px * var(--ui-scale, 1));
+}
+
+.ps-label-card__headline {
+  font: var(--text-body-bold);
+  font-weight: 800;
+}
+
+.ps-label-card__rule {
+  color: var(--color-asphalt-100);
+}
+
+.ps-label-card__standards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  font: var(--text-caption-regular);
+  font-family: var(--font-mono);
+  line-height: calc(16px * var(--ui-scale, 1));
+  color: var(--color-asphalt-100);
+}
+
+/* How to reach the links from the keyboard. Shown only on a card that keyboard focus opened; always part of the
+   trigger's description, so a screen reader hears it either way. */
+.ps-label-card__hint {
+  display: none;
+  font: var(--text-caption-regular);
+  color: var(--color-asphalt-100);
+}
+
+.ps-tooltip--via-focus .ps-label-card__hint {
+  display: block;
+}

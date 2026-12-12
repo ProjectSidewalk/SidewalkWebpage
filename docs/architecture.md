@@ -1229,6 +1229,26 @@ number of cards and a few strings of card text (and `LabelCardsApiSpec` the Curb
 copy edit to one of those updates the spec in the same change. Photos are WebP, quality 80, at most 720 px on the long
 edge, never upscaled. An evolution that adds or renames a tag updates these files in the same change.
 
+**On the page** (`frontend/js/common/label-card/`), three pieces any tool can reuse:
+
+- `LabelCardStore` fetches the endpoint once, at idle after the tool has started, and looks a card up by label type,
+  tag or reason. A card shows only when its `language` matches the page's on the primary subtag (`en-US` pages show
+  `en` cards); the page passes the languages cards exist in (`LabelCardCatalog.Language`, Explore's
+  `labelCardLanguages`), so a page in any other language never fetches and every control keeps the hover it had
+  before. A failed fetch does the same.
+- `labelCardHtml(card, {keyChar, showStandards})` builds the card's markup (`css/components/label-card.css`):
+  escaped throughout, only http(s) links, every image with its size so the card doesn't grow as images arrive. Under
+  the photos goes one short sources line, each photo's number linked to its `source_url`, and a `<details>` Credits
+  disclosure with each photo's full credit and license link.
+- `attachLabelCard(trigger, card, {keyChar, placement, dock, log})` hands that markup to psTooltip as an
+  **interactive** card (`data-ps-tooltip-interactive`: it takes the pointer, Alt+Up moves focus into it, a touch
+  long-press opens it; see `psTooltip.js`'s header and [accessibility](accessibility.md#tool-uis-explore-and-validate))
+  and turns its open, close and link events into the `LabelCard_*` log rows ([logged events](logged-events.md)).
+
+Explore uses them on the context menu's tag buttons (docked beside the menu, so a card never covers the other tags)
+and on the ribbon's label-type buttons and Other-menu entries. A tag or type without a card keeps its old hover: the
+example screenshot for a tag, the shortcut-key tooltip for a type.
+
 **Translations and country variants** (not read by anything yet): a file beside the base one, such as
 `CurbRamp.es.json` or `CurbRamp.new-zealand.json`, overriding text fields per card, keyed the same way. See
 [`docs/internationalization.md`](internationalization.md).

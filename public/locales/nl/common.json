@@ -524,5 +524,14 @@
       "text": "Ik weet niet zeker of hier een trottoir hoort te liggen.",
       "tooltip": "Soms is meer context nodig, en het is moeilijk om op basis van slechts één afbeelding te bepalen of een trottoir nodig is."
     }
+  },
+  "label-card": {
+    "press-to-add": "Druk op <kbd>{{key}}</kbd> om toe te voegen",
+    "new-tab": "(opent in een nieuw tabblad)",
+    "photos": "Foto's:",
+    "photo-source": "Bron van foto {{n}}",
+    "credits": "Credits",
+    "license": "Licentie",
+    "keyboard-hint": "Druk op Alt+↑ om bij de links in deze kaart te komen."
   }
 }

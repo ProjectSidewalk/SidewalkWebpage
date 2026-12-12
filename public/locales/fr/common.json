@@ -524,5 +524,14 @@
       "text": "Pas sûr qu'il devrait y avoir un trottoir ici",
       "tooltip": "Il faut parfois plus de contexte, et il est difficile de déterminer d'après une seule image si un trottoir est nécessaire."
     }
+  },
+  "label-card": {
+    "press-to-add": "Appuyez sur <kbd>{{key}}</kbd> pour ajouter",
+    "new-tab": "(s’ouvre dans un nouvel onglet)",
+    "photos": "Photos :",
+    "photo-source": "Source de la photo {{n}}",
+    "credits": "Crédits",
+    "license": "Licence",
+    "keyboard-hint": "Appuyez sur Alt+↑ pour atteindre les liens de cette carte."
   }
 }

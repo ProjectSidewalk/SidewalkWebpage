@@ -68,7 +68,7 @@ describe('labelCardHtml', () => {
       headline: evil,
       rule: evil,
       drawing_alt: evil,
-      standard_links: [{ label: evil, url: 'https://example.org/?q="><script>window.pwned=1</script>' }],
+      standard_links: [{ label: evil, url: 'https://example.org/?q=" onmouseover="window.pwned=1' }],
       photos: makeCard().photos.map((p) => ({ ...p, alt: evil, credit: evil, author: evil, license: evil })),
     }));
     expect(card.querySelector('.ps-label-card__title').textContent).toBe(evil);
@@ -77,7 +77,8 @@ describe('labelCardHtml', () => {
     expect(card.querySelector('.ps-label-card__drawing img').getAttribute('alt')).toBe(evil);
     expect(card.querySelector('.ps-label-card__standards a').textContent).toContain(evil);
     expect(card.querySelector('.ps-label-card__standards a').getAttribute('href'))
-      .toBe('https://example.org/?q="><script>window.pwned=1</script>');
+      .toBe('https://example.org/?q=" onmouseover="window.pwned=1');
+    expect(card.querySelector('[onmouseover]')).toBeNull();
     for (const img of card.querySelectorAll('.ps-label-card__photos img')) expect(img.getAttribute('alt')).toBe(evil);
     expect(card.querySelector('.ps-label-card__credit-list li').textContent).toContain(evil);
     // Only the images the card means to draw: one drawing, three photos.

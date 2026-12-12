@@ -8,7 +8,7 @@ import { makeContextMenuUi } from './contextMenuUiStub.js';
 import { fakeGate, fakeTracker } from './fakes.js';
 import { makeCard } from './labelCardFixture.js';
 
-mockModule('i18next', () => ({ default: { t: (key) => key } }));
+mockModule('i18next', () => ({ default: { t: (key, opts) => (opts?.key ? `${key}:${opts.key}` : key) } }));
 
 /**
  * @param {string} labelType

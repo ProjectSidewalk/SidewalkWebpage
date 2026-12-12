@@ -5,6 +5,7 @@
  */
 function makeContextMenuUi() {
   const holder = document.createElement('div');
+  holder.id = 'context-menu-holder';
   holder.innerHTML = `<img id="context-menu-icon"><span id="context-menu-type"></span>
       <button id="context-menu-share"></button>
       <button id="context-menu-done"></button><button id="context-menu-delete"></button>`;
