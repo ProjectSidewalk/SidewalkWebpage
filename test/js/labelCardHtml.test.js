@@ -235,9 +235,15 @@ describe('labelCardHtml', () => {
       for (const a of card.querySelectorAll('a')) expect(a.getAttribute('rel')).toBe('noopener noreferrer');
     });
 
-    test('the keyboard hint goes once focus is in the card, which says it on the Mac too', () => {
+    test('the keyboard hint goes once focus is in the card, which says it on the Mac too', async () => {
       const card = render(makeCard());
       expect(card.querySelector('.ps-label-card__hint').textContent).toBe('common:label-card.keyboard-hint');
+      // jsdom applies no stylesheet, so the rule and the copy are checked where they live.
+      const { readFileSync } = await import('node:fs');
+      const css = readFileSync('frontend/css/components/label-card.css', 'utf8').replace(/\s+/g, ' ');
+      expect(css).toContain('.ps-tooltip--pinned .ps-label-card__hint { display: none; }');
+      const en = JSON.parse(readFileSync('public/locales/en/common.json', 'utf8'));
+      expect(en['label-card']['keyboard-hint']).toMatch(/Alt\+↑.*Option\+↑/);
     });
   });
 

@@ -182,8 +182,9 @@ describe('ContextMenu tag buttons', () => {
 
     test('cards that arrive while the menu is open go onto its tags, and a late screenshot never replaces one',
       async () => {
-        let screenshot;
-        getImage.mockImplementation(() => new Promise((resolve) => { screenshot = resolve; }));
+        // One picture per call (the tag's, then the severity examples), so the tag's own can be resolved.
+        const pictures = new Map();
+        getImage.mockImplementation((url) => new Promise((resolve) => { pictures.set(url, resolve); }));
         let release;
         const cards = [makeCard({ tag: 'narrow' })];
         const store = {
@@ -207,11 +208,72 @@ describe('ContextMenu tag buttons', () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(narrowButton().hasAttribute('data-ps-tooltip-interactive')).toBe(true);
 
-        screenshot('/assets/images/examples/tags/4.png');
+        const tagPicture = [...pictures.keys()].find((url) => url.includes('images/examples/tags/4.png'));
+        pictures.get(tagPicture)(tagPicture);
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(narrowButton().getAttribute('data-ps-tooltip-html')).toContain('ps-label-card');
         early.hide();
       });
+
+    test('cards that arrive after the menu closed wait for the next menu', async () => {
+      let release;
+      let ready = false;
+      const store = {
+        loaded: new Promise((resolve) => { release = resolve; }),
+        tagCard: (labelType, tag) => (ready && tag === 'narrow' ? makeCard({ tag }) : null),
+        labelTypeCard: () => null,
+      };
+      const { ContextMenu } = await loadModules('frontend/js/explore/canvas/ContextMenu.js');
+      const early = new ContextMenu(ui, { isOnboarding: false }, { iconRadius: 17 },
+        { canDelete: () => true, getAllLabels: () => [] }, { switching: fakeGate() }, { onMoveStarted: vi.fn() },
+        { ratingClicked: vi.fn() }, { ensureLabelSaved: vi.fn() }, fakeTracker(), store);
+      early.labelTags = menu.labelTags;
+      early.show(makeLabel('CurbRamp'));
+      early.hide();
+      ready = true;
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(narrowButton().hasAttribute('data-ps-tooltip-interactive')).toBe(false);
+    });
+
+    test('with psTooltip on the page, the card\'s close row is filed before the menu\'s (#6148 review 2)', async () => {
+      // Load the real psTooltip, keeping its listeners so they can be taken off afterwards.
+      const added = [];
+      const original = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (...args) {
+        added.push([this, args]);
+        return original.apply(this, args);
+      };
+      let ContextMenu;
+      try {
+        // One registry, so the menu and psTooltip share the page's util, as they do on the page.
+        ({ ContextMenu } = await loadModules('frontend/js/common/psTooltip.js', 'frontend/js/explore/canvas/ContextMenu.js'));
+      } finally {
+        EventTarget.prototype.addEventListener = original;
+      }
+      menu.hide();
+      tracker = fakeTracker();
+      menu = new ContextMenu(ui, { isOnboarding: false }, { iconRadius: 17 },
+        { canDelete: () => true, getAllLabels: () => [] }, { switching: fakeGate() }, { onMoveStarted: vi.fn() },
+        { ratingClicked: vi.fn() }, { ensureLabelSaved: vi.fn() }, tracker, fakeLabelCards([makeCard({ tag: 'narrow' })]));
+      menu.labelTags = [{ tag_id: 4, label_type: 'CurbRamp', tag: 'narrow' }];
+      document.body.append(ui.holder);
+      try {
+        const label = makeLabel('CurbRamp');
+        menu.show(label);
+        narrowButton().focus(); // Opens the card at once.
+        menu.hide();
+        const rows = tracker.push.mock.calls.map(([action, notes]) => (action.startsWith('LabelCard_')
+          ? `${action}:${notes.via}` : action));
+        expect(rows).toContain('LabelCard_Open:focus');
+        expect(rows.indexOf('LabelCard_Close:closed')).toBeGreaterThanOrEqual(0);
+        expect(rows.indexOf('LabelCard_Close:closed')).toBeLessThan(rows.indexOf('ContextMenu_Close'));
+      } finally {
+        added.forEach(([target, args]) => target.removeEventListener(...args));
+        ui.holder.remove();
+        document.getElementById('ps-tooltip')?.remove();
+      }
+    });
 
     test('a press inside an open card is not a click outside the menu', () => {
       menu.show(makeLabel('CurbRamp'));

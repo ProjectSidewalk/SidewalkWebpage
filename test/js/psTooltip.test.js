@@ -1510,6 +1510,195 @@ describe('psTooltip interactive cards (#6125)', () => {
     });
   });
 
+  describe('review round 2 (#6148)', () => {
+    const pageKeydown = vi.fn();
+    beforeEach(() => {
+      pageKeydown.mockClear();
+      document.addEventListener('keydown', pageKeydown);
+    });
+    afterEach(() => document.removeEventListener('keydown', pageKeydown));
+
+    function hoverOpen(trigger) {
+      vi.useFakeTimers();
+      hover(trigger);
+      vi.advanceTimersByTime(HOVER_DELAY);
+      expect(isVisible()).toBe(true);
+    }
+    const tap = (target) => {
+      pointer(target, 'pointerdown', 'touch');
+      pointer(target, 'pointerup', 'touch');
+    };
+    /** A plain-tooltip trigger that can't take focus, like an info icon. */
+    function addIconTrigger() {
+      const el = document.createElement('span');
+      el.setAttribute('data-ps-tooltip', 'About this');
+      el._rect = { left: 100, top: 100, width: 20, height: 20 };
+      document.body.append(el);
+      return el;
+    }
+
+    test('a tap on a plain tooltip\'s icon still opens its tooltip', () => {
+      vi.useFakeTimers();
+      const icon = addIconTrigger();
+      tap(icon);
+      hover(icon);
+      vi.advanceTimersByTime(HOVER_DELAY);
+      expect(isVisible()).toBe(true);
+    });
+
+    test('a tap elsewhere closes a card the mouse opened', () => {
+      const trigger = addCardTrigger();
+      hoverOpen(trigger);
+      tap(document.body);
+      hover(document.body);
+      vi.advanceTimersByTime(LEAVE_GRACE);
+      expect(isVisible()).toBe(false);
+    });
+
+    test('a tap on a focusable card trigger opens no card through the focus it gives', () => {
+      vi.useFakeTimers();
+      const trigger = addCardTrigger();
+      const events = recordEvents(trigger);
+      tap(trigger);
+      trigger.focus();
+      hover(trigger);
+      vi.advanceTimersByTime(HOVER_DELAY * 2);
+      expect(isVisible()).toBe(false);
+      expect(events).toEqual([]);
+    });
+
+    test('Escape from a card the mouse opened leaves focus where it was, off the trigger', () => {
+      const trigger = addCardTrigger();
+      hoverOpen(trigger);
+      card().querySelector('summary').focus(); // A click on Credits, focus having been nowhere.
+      keydown(document.activeElement, 'Escape');
+      expect(document.activeElement).not.toBe(trigger);
+    });
+
+    test('a press on the card\'s text keeps it through one blur, not every later one', () => {
+      const trigger = addCardTrigger();
+      trigger.focus();
+      pointer(card().querySelector('p'), 'pointerdown', 'mouse');
+      trigger.blur();
+      expect(isVisible()).toBe(true);
+      trigger.focus();
+      keydown(trigger, ' ');
+      trigger.blur();
+      expect(isVisible()).toBe(false);
+    });
+
+    test('a host close leaves keyboard focus free to open the card', () => {
+      const trigger = addCardTrigger();
+      hoverOpen(trigger);
+      trigger.dispatchEvent(new CustomEvent('ps-tooltip:hide', { bubbles: true }));
+      trigger.focus();
+      expect(isVisible()).toBe(true);
+    });
+
+    test('a host close during a swap keeps shut the card the pointer is on', () => {
+      const trigger = addCardTrigger();
+      const neighbour = addCardTrigger({ left: 400, top: 340, width: 100, height: 30 });
+      neighbour.innerHTML = '<span>icon</span><span>caption</span>';
+      hoverOpen(trigger);
+      hover(neighbour.firstElementChild);
+      vi.advanceTimersByTime(80);
+      document.body.dispatchEvent(new CustomEvent('ps-tooltip:hide', { bubbles: true }));
+      hover(neighbour.lastElementChild);
+      vi.advanceTimersByTime(HOVER_DELAY * 4);
+      expect(isVisible()).toBe(false);
+    });
+
+    test('a pointer that leaves the page lifts a host close', () => {
+      const trigger = addCardTrigger();
+      hoverOpen(trigger);
+      trigger.dispatchEvent(new CustomEvent('ps-tooltip:hide', { bubbles: true }));
+      document.dispatchEvent(new MouseEvent('mouseleave'));
+      hover(trigger);
+      vi.advanceTimersByTime(HOVER_DELAY);
+      expect(isVisible()).toBe(true);
+    });
+
+    test('a swap goes to the last trigger the pointer rested on, timed from reaching it', () => {
+      const a = addCardTrigger();
+      const b = addCardTrigger({ left: 400, top: 340, width: 100, height: 30 });
+      const c = addCardTrigger({ left: 400, top: 380, width: 100, height: 30 });
+      hoverOpen(a);
+      hover(b);
+      vi.advanceTimersByTime(100);
+      hover(c);
+      vi.advanceTimersByTime(HOVER_DELAY - 100);
+      expect(a.hasAttribute('aria-describedby')).toBe(true);
+      vi.advanceTimersByTime(100);
+      expect(c.getAttribute('aria-describedby')).toContain('ps-tooltip-desc');
+      expect(b.hasAttribute('aria-describedby')).toBe(false);
+    });
+
+    test('a touch\'s compatibility window runs from the finger lifting', () => {
+      vi.useFakeTimers();
+      const trigger = addCardTrigger();
+      // A slow tap beside the trigger (on it, it would be a long-press).
+      pointer(document.body, 'pointerdown', 'touch');
+      vi.advanceTimersByTime(700);
+      pointer(document.body, 'pointerup', 'touch');
+      vi.advanceTimersByTime(300);
+      hover(trigger);
+      vi.advanceTimersByTime(HOVER_DELAY);
+      expect(isVisible()).toBe(false);
+    });
+
+    test('only a middle click counts as a link click, not a right click', () => {
+      const trigger = addCardTrigger();
+      const events = recordEvents(trigger);
+      open(trigger);
+      card().querySelector('a').dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 2 }));
+      expect(events.map((e) => e.type)).toEqual(['ps-tooltip:shown']);
+    });
+
+    test('a repeated Escape with no card behind it reaches the page', () => {
+      keydown(document.body, 'Escape', { repeat: true });
+      expect(pageKeydown).toHaveBeenCalledTimes(1);
+    });
+
+    test('a card upgraded in place counts its time open from the upgrade', async () => {
+      vi.useFakeTimers();
+      const trigger = addHtmlTrigger({ left: 400, top: 300, width: 100, height: 30 }, 'Press C');
+      const events = recordEvents(trigger);
+      open(trigger);
+      vi.advanceTimersByTime(1000);
+      trigger.setAttribute('data-ps-tooltip-interactive', '');
+      trigger.setAttribute('data-ps-tooltip-html', CARD_HTML);
+      await vi.advanceTimersByTimeAsync(0);
+      vi.advanceTimersByTime(500);
+      keydown(trigger, 'Escape');
+      expect(events.at(-1)).toMatchObject({ type: 'ps-tooltip:hidden', durationMs: 500 });
+    });
+
+    describe('Tab stops in disclosures', () => {
+      function pinCard(html) {
+        const trigger = addHtmlTrigger({ left: 400, top: 300, width: 100, height: 30 }, html,
+          { 'data-ps-tooltip-interactive': '' });
+        trigger.focus();
+        keydown(trigger, 'ArrowUp', { altKey: true });
+        return trigger;
+      }
+
+      test('a summary inside a closed disclosure is no stop', () => {
+        const trigger = pinCard('<div><a id="first" href="https://example.org/1">One</a>'
+          + '<details><summary>Outer</summary><details><summary id="inner">Inner</summary></details></details></div>');
+        card().querySelector('summary').focus();
+        expect(keydown(document.activeElement, 'Tab').defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(trigger);
+      });
+
+      test('a link inside a summary is a stop', () => {
+        pinCard('<div><details><summary id="s">Credits <a id="in" href="https://example.org/s">src</a></summary>'
+          + '<p>x</p></details></div>');
+        card().querySelector('summary').focus();
+        expect(keydown(document.activeElement, 'Tab').defaultPrevented).toBe(false);
+      });
+    });
+  });
+
   test('an image landing places the card again without re-rendering it, so a focused link stays put', () => {
     const complete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete');
     Object.defineProperty(HTMLImageElement.prototype, 'complete', { configurable: true, get: () => false });
