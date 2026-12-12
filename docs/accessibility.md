@@ -258,8 +258,10 @@ elements (`<button>`, `<a>`, `<input>`) with names and keyboard handlers, never 
 - *Out of the way:* a card closes with whatever it belongs to. Closing Explore's context menu closes its tag's card,
   and using a ribbon button (a click or its key) closes that button's card, which would otherwise sit over the pano
   just as the labeler goes to place the label (provisional, #6148).
-- *Known gap:* the ribbon's label-type buttons are not focusable (they never were), so their cards' links are reachable
-  only by pointer or long-press. Making the ribbon keyboard-operable is a follow-up.
+- *Known gap:* the ribbon's label-type buttons and Other-menu entries can't take focus (they never could), so their
+  whole card, not just its links, is out of keyboard and screen-reader reach, as the key tooltip it replaces was. It
+  opens only by pointer or long-press. Making the ribbon keyboard-operable is
+  [#4233](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4233).
 - Links say they open a new tab, to screen readers; images carry alt text.
 
 Immersive mode (Explore #5085, Validate #5560) moves controls on screen but not in the DOM, so the tab order and
