@@ -99,6 +99,7 @@ import { util } from './utilities.js';
   let swapTarget = null; // The trigger that swap is for.
   let suppressed = null; // A trigger whose card its host closed; it stays shut until the pointer leaves the trigger.
   let pressedInCard = false; // Whether the last press was on the open card, which moves focus nowhere; used once.
+  let hiding = false; // True while hide() runs, so the blur its unpinning causes can't close the card a second time.
   let focusFromTrigger = false; // Whether focus went into the open card from its trigger, so Escape may return it.
   let lastTouchAt = -Infinity; // When the last touch began or ended, to tell its compatibility mouseover.
   let swallowEscapeKeyup = false; // True between the Escape keydown that closed an interactive card and its keyup.
@@ -376,6 +377,19 @@ import { util } from './utilities.js';
    *   outside, removed, scroll, replaced or toggle.
    */
   const hide = (via = 'leave') => {
+    // unpin() takes the card's tabindex off, and Chromium blurs a focused card at that moment: the focusout would close
+    // it again from inside this call, reporting `blur` instead of `via` (an Escape after Alt+Up, say).
+    if (hiding) return;
+    hiding = true;
+    try {
+      hideNow(via);
+    } finally {
+      hiding = false;
+    }
+  };
+
+  /** @param {string} via - As for hide(). */
+  const hideNow = (via) => {
     unpin();
     cancelLeave();
     focusFromTrigger = false;
@@ -570,8 +584,10 @@ import { util } from './utilities.js';
    * came from (Alt+Up, or Tab to the trigger then a press on Credits), rather than dropping it on <body>.
    */
   const dismissWithEscape = () => {
-    // Only when focus came from the trigger: focus put on a tag by Escape would make the next Enter toggle it.
-    const returnTo = focusFromTrigger && tooltip?.contains(document.activeElement) && activeTrigger?.isConnected
+    // An interactive card only when focus came from the trigger: focus put on a tag by Escape would make the next Enter
+    // toggle it. Any other pinned card always, as before interactive cards existed (a glossary term pinned by a click).
+    const fromTrigger = focusFromTrigger || (pinned && !isInteractive(activeTrigger));
+    const returnTo = fromTrigger && tooltip?.contains(document.activeElement) && activeTrigger?.isConnected
       ? activeTrigger
       : null;
     hide('escape');
