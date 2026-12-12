@@ -1699,6 +1699,55 @@ describe('psTooltip interactive cards (#6125)', () => {
     });
   });
 
+  describe('closing check (#6148)', () => {
+    test('a plain pinnable card pinned with the mouse hands focus back to its trigger on Escape', () => {
+      // As term.scala.html renders a glossary term: a pinnable trigger that never opted in to the interactive mode.
+      const trigger = addHtmlTrigger({ left: 400, top: 300, width: 100, height: 30 },
+        'Definition <a id="more" href="https://example.org/x">more</a>',
+        { role: 'button', tabindex: '0', 'aria-haspopup': 'dialog', 'data-ps-tooltip-pinnable': '' });
+      trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      trigger.focus();
+      trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      expect(card().classList.contains('ps-tooltip--pinned')).toBe(true);
+      card().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); // A press on the card's text,
+      card().focus(); // which focuses the pinned card itself.
+      keydown(card(), 'Escape');
+
+      expect(isVisible()).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    describe('a pinned card holding focus reports how it closed, not the blur its unpinning causes', () => {
+      // Chromium blurs a focused element the moment its tabindex goes, which unpin() does; jsdom doesn't, so the
+      // spec does it the way Chromium would.
+      const removeAttribute = Element.prototype.removeAttribute;
+      beforeEach(() => {
+        Element.prototype.removeAttribute = function (name) {
+          removeAttribute.call(this, name);
+          if (name === 'tabindex' && document.activeElement === this) this.blur();
+        };
+      });
+      afterEach(() => {
+        Element.prototype.removeAttribute = removeAttribute;
+      });
+
+      test.each([
+        ['escape', () => keydown(card(), 'Escape')],
+        ['outside', () => pointer(document.body, 'pointerdown', 'mouse')],
+        ['closed', (t) => t.dispatchEvent(new CustomEvent('ps-tooltip:hide', { bubbles: true }))],
+      ])('closed by %s', (via, closeIt) => {
+        const trigger = addCardTrigger();
+        const events = recordEvents(trigger);
+        trigger.focus();
+        keydown(trigger, 'ArrowUp', { altKey: true }); // Focus is now on the card itself.
+        expect(document.activeElement).toBe(card());
+        closeIt(trigger);
+
+        expect(events.filter((e) => e.type === 'ps-tooltip:hidden').map((e) => e.via)).toEqual([via]);
+      });
+    });
+  });
+
   test('an image landing places the card again without re-rendering it, so a focused link stays put', () => {
     const complete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete');
     Object.defineProperty(HTMLImageElement.prototype, 'complete', { configurable: true, get: () => false });
