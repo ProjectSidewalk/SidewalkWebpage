@@ -48,6 +48,7 @@ const PAGES = [
   // /cities, in frontend/js/api-docs/*Preview.js for the rest), so each needs the style/tile stub.
   {path: '/v3/api-docs/cities', mapbox: true},
   {path: '/v3/api-docs/labelTags'},
+  {path: '/v3/api-docs/labelCards'},
   {path: '/v3/api-docs/rawLabels', mapbox: true},
   {path: '/v3/api-docs/labelClusters', mapbox: true},
   {path: '/v3/api-docs/streets', mapbox: true},

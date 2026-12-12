@@ -3,7 +3,7 @@ package controllers.api
 import controllers.base.CustomControllerComponents
 import controllers.helper.ShapefilesCreatorHelper
 import models.api.*
-import models.label.{LabelSource, LabelType}
+import models.label.{LabelCardCatalog, LabelSource, LabelType}
 import org.apache.pekko.stream.scaladsl.Source
 import play.api.libs.json.Json
 import play.silhouette.api.Silhouette
@@ -74,6 +74,27 @@ class LabelApiController @Inject() (
    */
   def getLabelTypes = silhouette.UserAwareAction.async { implicit request =>
     Future.successful(Ok(Json.obj("status" -> "OK", "label_types" -> apiService.getLabelTypes(request.lang))))
+  }
+
+  /**
+   * Returns the label cards (#6125): every label type's card, the card of each tag the current city offers, and every
+   * Validate reason card. A tag card is joined to the city's tags on label type + tag name, so a card whose tag the
+   * city excludes, or whose tag doesn't exist yet, is left out.
+   *
+   * The text is English, and each card says so in `language`; a reader of another language gets the same cards.
+   *
+   * @return JSON response with a `label_cards` array, one item per card.
+   */
+  def getLabelCards = silhouette.UserAwareAction.async { implicit request =>
+    logApiRequest()
+    labelService.getTagsForCurrentCity
+      .map { tags =>
+        val cards = LabelCardCatalog.forCity(tags.map(t => t.labelType -> t.tag).toSet)
+        Ok(Json.obj("status" -> "OK", "label_cards" -> cards.map(LabelCardForApi.fromCard)))
+      }
+      .recover { case e: Exception =>
+        ApiError.toResult(ApiError.internalServerError(s"Failed to retrieve label cards: ${e.getMessage}"))
+      }
   }
 
   /**

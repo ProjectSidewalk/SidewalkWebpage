@@ -1188,6 +1188,51 @@ validator's typed words, which describe the label rather than the vote, under th
 reason the new vote doesn't offer; clearing a vote, or Validate's redo (an undo and a fresh vote), still takes the
 comment with it.
 
+### Label cards
+
+A **label card** explains one label type, one tag, or one Validate reason: a title, a one-line headline, the rule a
+labeler applies, links to the standards that rule cites, a drawing, and three example photos (a few cards have none),
+each with its credit (#6125). There is one per label type, and one for most tags and reasons; each file lists the ones
+without a card. Cards are content, kept as data, not code:
+
+- **Text** lives in `conf/label-cards/<LabelType>.json`, one file per label type, holding the type's own card, its
+  tag cards (`tags`), its reason cards (`reasons`), and the tags and reasons it knowingly leaves without a card
+  (`tags_without_card`, `reasons_without_card`, so a gap is written down rather than overlooked). The English text
+  is kept verbatim, not in `conf/messages`, whose `MessageFormat` drops every apostrophe that isn't doubled. Each
+  photo carries its own `credit` line, `source_url`, and, where the source names them, `author`, `license` and
+  `license_url`.
+- **Images** live under `public/images/label-cards/<LabelType>/<folder>/`: `drawing.svg` and `1.webp` to `3.webp`.
+  The folder is `type`, `tag-<slug>` or `reason-<id>`. Paths are derived from label type, kind and key and never
+  stored in the JSON, so a card can't point at another card's files.
+- **The key** is label type + tag name (the `tag` table's spelling), never `tag_id`, which differs between
+  databases. The **slug** rule has one definition, `LabelCardCatalog.slug`: lowercase, every run of anything but a
+  letter or digit becomes one `-` (`debris / pooled water` → `debris-pooled-water`). No frontend code builds these
+  paths; it gets URLs from the API.
+
+`LabelCardCatalog` (`app/models/label/LabelCard.scala`) parses the nine files on first use, through
+`JsonResource` like `PanoScoring`. **`GET /v3/api/labelCards`** serves every label-type card, the card of each tag
+the current city offers (`LabelService.getTagsForCurrentCity`, joined on label type + tag name), and every reason
+card, as a flat `label_cards` list. Image URLs are the plain `/assets/...` paths, like `icon_url`, so a consumer can
+store one across deploys. Each card has a `language`: the text is English today, and the API returns the best text
+it has, saying which language it is in, rather than leaving a reader of another language with nothing. A tag card
+written before its tag exists is marked `awaiting_tag` and served once an evolution adds the tag.
+
+Three specs hold it together. `LabelCardCatalogSpec` checks every file loads, every reason a type offers in
+`ValidationReason.catalog` has a card or is listed without one, every image a card implies exists and no stray file
+does, the drawings are plain SVG, and every photo that isn't one of our Street View crops has a row in
+[`docs/image-credits.md`](image-credits.md). `LabelCardDbSpec` checks every row in `tag` has a card or is listed
+without one, and fails when an `awaiting_tag` card's tag exists. `LabelCardsApiSpec` pins the endpoint's contract.
+
+**Adding or editing a card:** edit the JSON (and the images, at the same paths); a new photo from outside our own Street
+View crops also needs its row in `docs/image-credits.md`, with the same credit line. `LabelCardCatalogSpec` pins the
+number of cards and a few strings of card text (and `LabelCardsApiSpec` the CurbRamp `narrow` card), so a new card or a
+copy edit to one of those updates the spec in the same change. Photos are WebP, quality 80, at most 720 px on the long
+edge, never upscaled. An evolution that adds or renames a tag updates these files in the same change.
+
+**Translations and country variants** (not read by anything yet): a file beside the base one, such as
+`CurbRamp.es.json` or `CurbRamp.new-zealand.json`, overriding text fields per card, keyed the same way. See
+[`docs/internationalization.md`](internationalization.md).
+
 ## Where to go next
 
 - [`docs/dev-environment.md`](dev-environment.md) — get it running locally.

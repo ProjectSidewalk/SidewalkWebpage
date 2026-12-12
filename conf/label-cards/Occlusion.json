@@ -1,0 +1,40 @@
+{
+  "label_type": "Occlusion",
+  "card": {
+    "title": "Can't See the Sidewalk",
+    "headline": "Something blocks the view of the sidewalk",
+    "rule": "Use it only when you can't see the sidewalk or curb ramp from any angle.",
+    "standards": [],
+    "drawing_alt": "Drawing: a parked truck hiding the sidewalk behind it",
+    "photos": [
+      {
+        "alt": "A cargo trailer parked along the curb hides the sidewalk behind it.",
+        "credit": "Image: Google Street View (Washington DC, 2016-11), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=kj_DRhkmz14XcYD_UAUf1Q&heading=46.0625&pitch=-35.0"
+      },
+      {
+        "alt": "Tall weeds on a corner lot hide the sidewalk behind them.",
+        "credit": "Image: Google Street View (Walla Walla, 2023-07), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Lxg7UCtTYVzqSDuRyPAXPA&heading=95.61957405619631&pitch=-20.36930354268876"
+      },
+      {
+        "alt": "A white cargo van parked at the curb hides the sidewalk behind it.",
+        "credit": "Image: Google Street View (Los Angeles, 2022-06), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=7TtH7D0QM4Zc5EJ5H7fKDw&heading=50.938926696777344&pitch=-23.49250030517578"
+      }
+    ]
+  },
+  "tags": [],
+  "tags_without_card": [],
+  "reasons": [],
+  "reasons_without_card": []
+}

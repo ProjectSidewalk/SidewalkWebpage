@@ -50,6 +50,16 @@ class ApiDocsController @Inject() (
   }
 
   /**
+   * Displays API documentation for the label cards.
+   */
+  def labelCards = cc.securityService.UserAwareAction { implicit request =>
+    configService.getCommonPageData(request2Messages.lang).map { commonData =>
+      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_APIDocs_LabelCards")
+      Ok(views.html.apiDocs.labelCards(commonData, request.identity))
+    }
+  }
+
+  /**
    * Displays API documentation for the raw labels.
    */
   def rawLabels = cc.securityService.UserAwareAction { implicit request =>
