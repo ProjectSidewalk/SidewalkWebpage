@@ -381,15 +381,23 @@ import { util } from './utilities.js';
     // it again from inside this call, reporting `blur` instead of `via` (an Escape after Alt+Up, say).
     if (hiding) return;
     hiding = true;
+    let closed;
     try {
-      hideNow(via);
+      closed = hideNow();
     } finally {
       hiding = false;
     }
+    // Reported last, with the card already down and the guard lifted, so a listener that opens (or closes) another
+    // card finds a clean slate.
+    if (closed?.interactive) {
+      closed.trigger.dispatchEvent(new CustomEvent('ps-tooltip:hidden', {
+        detail: { via, durationMs: Date.now() - closed.at },
+      }));
+    }
   };
 
-  /** @param {string} via - As for hide(). */
-  const hideNow = (via) => {
+  /** @returns {?object} What was on screen (`shown`), for hide() to report. */
+  const hideNow = () => {
     unpin();
     cancelLeave();
     focusFromTrigger = false;
@@ -404,14 +412,9 @@ import { util } from './utilities.js';
       activeTrigger = null;
     }
     tooltip?.classList.remove('ps-tooltip--visible');
-    // Reported last, with the card already down, so a listener that opens another card finds a clean slate.
     const closed = shown;
     shown = null;
-    if (closed?.interactive) {
-      closed.trigger.dispatchEvent(new CustomEvent('ps-tooltip:hidden', {
-        detail: { via, durationMs: Date.now() - closed.at },
-      }));
-    }
+    return closed;
   };
 
   /**
