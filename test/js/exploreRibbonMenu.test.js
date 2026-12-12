@@ -241,6 +241,7 @@ describe('RibbonMenu', () => {
   });
 
   describe('label cards (#6125)', () => {
+    let ribbonModes;
     /**
      * Builds a ribbon whose store holds a card for each of `types`.
      * @param {string[]} types
@@ -256,7 +257,8 @@ describe('RibbonMenu', () => {
         loaded: new Promise((resolve) => { release = resolve; }),
         labelTypeCard: (type) => (types.includes(type) ? makeTypeCard(type) : null),
       };
-      new RibbonMenu(new LabelModes(fakeTracker()), keyboardShortcutAlert, tracker, store);
+      ribbonModes = new LabelModes(fakeTracker());
+      new RibbonMenu(ribbonModes, keyboardShortcutAlert, tracker, store);
       // Built before the cards arrive, as on the page: the store fetches once the tool is up.
       expect(buttonFor('CurbRamp').hasAttribute('data-ps-tooltip-interactive')).toBe(false);
       release();
@@ -270,6 +272,22 @@ describe('RibbonMenu', () => {
       html.innerHTML = el.getAttribute('data-ps-tooltip-html');
       return html;
     };
+
+    test('switching mode, by a click or by the key, closes the ribbon\'s open card (provisional, #6148)', async () => {
+      await ribbonWithCards(['CurbRamp', 'Obstacle']);
+      const hides = [];
+      const onHide = (e) => hides.push(e.target);
+      document.addEventListener('ps-tooltip:hide', onHide);
+      try {
+        buttonFor('CurbRamp').click();
+        expect(hides.some((t) => t.contains(buttonFor('CurbRamp')))).toBe(true);
+        hides.length = 0;
+        ribbonModes.switchTo('Obstacle'); // As the O key does.
+        expect(hides.some((t) => t.contains(buttonFor('Obstacle')))).toBe(true);
+      } finally {
+        document.removeEventListener('ps-tooltip:hide', onHide);
+      }
+    });
 
     test('each label type button with a card gets it once the cards arrive, its key moved into the header', async () => {
       await ribbonWithCards(['CurbRamp', 'Obstacle', 'Occlusion', 'Other']);

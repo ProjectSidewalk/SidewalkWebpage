@@ -17,7 +17,9 @@ const CARD = '#ps-tooltip.ps-tooltip--visible .ps-label-card';
  * @param {import('@playwright/test').BrowserContext} context
  */
 async function openTutorialTags(page, context) {
-  await placeTutorialCurbRamp(page, context);
+  const {placed} = await placeTutorialCurbRamp(page, context);
+  // Awaited so a test never ends with the label's save still pending, which Playwright reports as an error.
+  await placed;
   await page.locator('label[for="explore-severity-radio-2"]').click();
   await expect(page.locator(TUTORIAL_TAG)).toBeEnabled();
 }

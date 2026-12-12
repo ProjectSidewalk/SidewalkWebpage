@@ -13,6 +13,7 @@ import { makeCard } from './labelCardFixture.js';
 mockModule('i18next', () => ({
   default: {
     t: (key, opts) => {
+      globalThis.labelCardTCalls?.push([key, opts]);
       const values = { ...opts };
       delete values.interpolation;
       return Object.keys(values).length ? `${key}|${JSON.stringify(values)}` : key;
@@ -190,6 +191,53 @@ describe('labelCardHtml', () => {
     test('carries the Alt+Up hint for reaching the links from the keyboard', () => {
       expect(render(makeCard()).querySelector('.ps-label-card__hint').textContent)
         .toBe('common:label-card.keyboard-hint');
+    });
+  });
+
+  describe('review round 1 (#6148)', () => {
+    /** @returns {DocumentFragment} The raw markup, parsed without the sanitizer, so escaping alone is tested. */
+    const raw = (card, options) => {
+      const t = document.createElement('template');
+      t.innerHTML = labelCardHtml(card, options);
+      return t.content;
+    };
+
+    test('escapes the language, every image address and its alt even before the sanitizer', () => {
+      const evil = '" onerror="window.pwned=1';
+      const card = raw(makeCard({
+        language: evil, drawing_url: `/d.svg${evil}`, drawing_alt: evil,
+        photos: makeCard().photos.map((p) => ({ ...p, url: `/p.webp${evil}`, alt: evil })),
+      }));
+      expect(card.querySelector('[onerror]')).toBeNull();
+      expect(card.querySelector('.ps-label-card').getAttribute('lang')).toBe(evil);
+      expect(card.querySelector('.ps-label-card__drawing img').getAttribute('src')).toBe(`/d.svg${evil}`);
+    });
+
+    test('asks i18next to escape the shortcut key it puts into the header', () => {
+      globalThis.labelCardTCalls = [];
+      try {
+        labelCardHtml(makeCard(), { keyChar: '<b>' });
+        const call = globalThis.labelCardTCalls.find(([key]) => key === 'common:label-card.press-to-add');
+        expect(call[1]).toMatchObject({ key: '<b>', interpolation: { escapeValue: true } });
+      } finally {
+        delete globalThis.labelCardTCalls;
+      }
+    });
+
+    test('a card without a drawing has no empty drawing box', () => {
+      const card = render(makeCard({ drawing_url: null, drawing_alt: null }));
+      expect(card.querySelector('.ps-label-card__drawing')).toBeNull();
+      expect(card.querySelector('img[src=""]')).toBeNull();
+    });
+
+    test('links send no referrer to the sites they open', () => {
+      const card = raw(makeCard());
+      for (const a of card.querySelectorAll('a')) expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    });
+
+    test('the keyboard hint goes once focus is in the card, which says it on the Mac too', () => {
+      const card = render(makeCard());
+      expect(card.querySelector('.ps-label-card__hint').textContent).toBe('common:label-card.keyboard-hint');
     });
   });
 
