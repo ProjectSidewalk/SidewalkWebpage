@@ -1705,16 +1705,30 @@ describe('psTooltip interactive cards (#6125)', () => {
       const trigger = addHtmlTrigger({ left: 400, top: 300, width: 100, height: 30 },
         'Definition <a id="more" href="https://example.org/x">more</a>',
         { role: 'button', tabindex: '0', 'aria-haspopup': 'dialog', 'data-ps-tooltip-pinnable': '' });
-      trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      pointer(trigger, 'pointerdown', 'mouse');
       trigger.focus();
       trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
       expect(card().classList.contains('ps-tooltip--pinned')).toBe(true);
-      card().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); // A press on the card's text,
+      pointer(card(), 'pointerdown', 'mouse'); // A press on the card's text,
       card().focus(); // which focuses the pinned card itself.
       keydown(card(), 'Escape');
 
       expect(isVisible()).toBe(false);
       expect(document.activeElement).toBe(trigger);
+    });
+
+    test('a listener on a card\'s close can open and close another card in the same task', () => {
+      const first = addCardTrigger();
+      const second = addCardTrigger({ left: 400, top: 340, width: 100, height: 30 });
+      first.addEventListener('ps-tooltip:hidden', () => {
+        second.focus(); // Opens the second card...
+        second.blur(); // ...and closes it again, both while the first card's close is being reported.
+      }, { once: true });
+      first.focus();
+      keydown(first, 'Escape');
+
+      expect(isVisible()).toBe(false);
+      expect(second.hasAttribute('aria-describedby')).toBe(false);
     });
 
     describe('a pinned card holding focus reports how it closed, not the blur its unpinning causes', () => {
