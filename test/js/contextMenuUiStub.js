@@ -5,6 +5,7 @@
  */
 function makeContextMenuUi() {
   const holder = document.createElement('div');
+  holder.id = 'context-menu-holder';
   holder.innerHTML = `<img id="context-menu-icon"><span id="context-menu-type"></span>
       <button id="context-menu-share"></button>
       <button id="context-menu-done"></button><button id="context-menu-delete"></button>`;
@@ -24,13 +25,16 @@ function makeContextMenuUi() {
     severityRadioHolder.append(button);
     return radio;
   });
+  // Inside the holder, as on the page, so whatever the menu does to its holder reaches its tags too.
+  const tagHolder = document.createElement('div');
+  holder.append(tagHolder);
   return {
     holder,
     severityMenu: document.createElement('div'),
     severityRadioHolder,
     radioButtons,
     textBox: document.createElement('input'),
-    tagHolder: document.createElement('div'),
+    tagHolder,
     closeButton: document.createElement('button'),
   };
 }

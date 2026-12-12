@@ -7,6 +7,7 @@
 
 import { loadModules, mockModule } from './loader.js';
 import { fakeTracker } from './fakes.js';
+import { makeTypeCard } from './labelCardFixture.js';
 
 mockModule('i18next', () => ({ default: { t: (key, opts) => (opts?.key ? `${key}:${opts.key}` : key) } }));
 
@@ -236,6 +237,105 @@ describe('RibbonMenu', () => {
 
       ribbon.stopBlinking();
       expect(document.querySelectorAll('.onboarding-attention')).toHaveLength(0);
+    });
+  });
+
+  describe('label cards (#6125)', () => {
+    let ribbonModes;
+    /**
+     * Builds a ribbon whose store holds a card for each of `types`.
+     * @param {string[]} types
+     * @returns {Promise<void>} Settles once the ribbon has had the cards.
+     */
+    async function ribbonWithCards(types) {
+      document.body.innerHTML = RIBBON;
+      tracker = fakeTracker();
+      const { LabelModes, RibbonMenu } = await loadModules('frontend/js/explore/menu/LabelModes.js',
+        'frontend/js/explore/menu/RibbonMenu.js');
+      let release;
+      const store = {
+        loaded: new Promise((resolve) => { release = resolve; }),
+        labelTypeCard: (type) => (types.includes(type) ? makeTypeCard(type) : null),
+      };
+      ribbonModes = new LabelModes(fakeTracker());
+      new RibbonMenu(ribbonModes, keyboardShortcutAlert, tracker, store);
+      // Built before the cards arrive, as on the page: the store fetches once the tool is up.
+      expect(buttonFor('CurbRamp').hasAttribute('data-ps-tooltip-interactive')).toBe(false);
+      release();
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+
+    /** @returns {Element} The card markup an element's hover would show, parsed. */
+    const cardOf = (el) => {
+      const html = document.createElement('div');
+      html.innerHTML = el.getAttribute('data-ps-tooltip-html');
+      return html;
+    };
+
+    test('switching mode, by a click or by the key, closes the ribbon\'s open card (provisional, #6148)', async () => {
+      await ribbonWithCards(['CurbRamp', 'Obstacle']);
+      const hides = [];
+      const onHide = (e) => hides.push(e.target);
+      document.addEventListener('ps-tooltip:hide', onHide);
+      try {
+        buttonFor('CurbRamp').click();
+        expect(hides.some((t) => t.contains(buttonFor('CurbRamp')))).toBe(true);
+        hides.length = 0;
+        ribbonModes.switchTo('Obstacle'); // As the O key does.
+        expect(hides.some((t) => t.contains(buttonFor('Obstacle')))).toBe(true);
+      } finally {
+        document.removeEventListener('ps-tooltip:hide', onHide);
+      }
+    });
+
+    test('each label type button with a card gets it once the cards arrive, its key moved into the header', async () => {
+      await ribbonWithCards(['CurbRamp', 'Obstacle', 'Occlusion', 'Other']);
+
+      const button = buttonFor('CurbRamp');
+      expect(button.hasAttribute('data-ps-tooltip-interactive')).toBe(true);
+      expect(button.hasAttribute('data-ps-tooltip-placement')).toBe(false);
+      expect(cardOf(button).querySelector('.ps-label-card__title').textContent).toBe('CurbRamp');
+      expect(cardOf(button).querySelector('.ps-label-card__key').textContent)
+        .toContain(util.misc.getLabelDescriptions('CurbRamp').keyChar);
+    });
+
+    test('the Other and Can\'t See the Sidewalk entries get theirs beside them; Walk and the Other button none', async () => {
+      await ribbonWithCards(['CurbRamp', 'Obstacle', 'Occlusion', 'Other']);
+
+      for (const mode of ['Occlusion', 'Other']) {
+        expect(entryFor(mode).hasAttribute('data-ps-tooltip-interactive')).toBe(true);
+        expect(entryFor(mode).getAttribute('data-ps-tooltip-placement')).toBe('left');
+      }
+      // The Other entry has no shortcut key, so its card has no key line.
+      expect(cardOf(entryFor('Other')).querySelector('.ps-label-card__key')).toBeNull();
+      expect(buttonFor('Walk').hasAttribute('data-ps-tooltip-html')).toBe(false);
+      expect(buttonFor('Other').hasAttribute('data-ps-tooltip-html')).toBe(false);
+    });
+
+    test('a type with no card keeps its plain key tooltip', async () => {
+      await ribbonWithCards(['CurbRamp']);
+
+      expect(buttonFor('Obstacle').hasAttribute('data-ps-tooltip-interactive')).toBe(false);
+      expect(buttonFor('Obstacle').hasAttribute('data-ps-tooltip-html')).toBe(false);
+      expect(buttonFor('Obstacle').getAttribute('data-ps-tooltip')).toContain('top-ui.press-key');
+    });
+
+    test('logs the card opening, closing and a link click', async () => {
+      await ribbonWithCards(['CurbRamp']);
+      const button = buttonFor('CurbRamp');
+      const link = document.createElement('a');
+      link.dataset.labelCardLink = 'photo';
+      button.dispatchEvent(new CustomEvent('ps-tooltip:shown', { detail: { via: 'hover' } }));
+      button.dispatchEvent(new CustomEvent('ps-tooltip:link', { detail: { link } }));
+      button.dispatchEvent(new CustomEvent('ps-tooltip:hidden', { detail: { via: 'leave', durationMs: 900 } }));
+
+      const notes = { kind: 'labelType', labelType: 'CurbRamp' };
+      expect(tracker.push.mock.calls).toEqual([
+        ['LabelCard_Open', { ...notes, via: 'hover' }],
+        ['LabelCard_LinkClick', { ...notes, link: 'photo' }],
+        ['LabelCard_Close', { ...notes, via: 'leave', durationMs: 900 }],
+      ]);
     });
   });
 });

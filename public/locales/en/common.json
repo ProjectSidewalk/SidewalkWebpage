@@ -524,5 +524,14 @@
       "text": "Not sure if there should be a sidewalk here",
       "tooltip": "Sometimes more context is necessary, and it's hard to determine if a sidewalk is necessary from just one image."
     }
+  },
+  "label-card": {
+    "press-to-add": "Press <kbd>{{key}}</kbd> to add",
+    "new-tab": "(opens in a new tab)",
+    "photos": "Photos:",
+    "photo-source": "Source of photo {{n}}",
+    "credits": "Credits",
+    "license": "License",
+    "keyboard-hint": "Press Alt+↑ (Option+↑ on a Mac) to reach the links in this card."
   }
 }

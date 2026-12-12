@@ -5,6 +5,7 @@
 
 import i18next from 'i18next';
 import { ShareWidget } from '../../common/share/ShareWidget.js';
+import { attachLabelCard } from '../../common/label-card/attachLabelCard.js';
 import { util } from '../../common/utilities.js';
 import '../../common/utilitiesSidewalk.js';
 import '../../../css/components/tag-pills.css';
@@ -18,6 +19,7 @@ import '../../../css/components/tag-pills.css';
 /** @typedef {import('../menu/LabelModes.js').LabelModes} LabelModes */
 /** @typedef {import('../navigation/NavigationService.js').NavigationService} NavigationService */
 /** @typedef {import('../data/Tracker.js').Tracker} Tracker */
+/** @typedef {import('../../common/label-card/LabelCardStore.js').LabelCardStore} LabelCardStore */
 
 export class ContextMenu {
   labelTags; // Public: read by Keyboard.js. Populated by fetchLabelTags().
@@ -29,6 +31,7 @@ export class ContextMenu {
   #ratingReminderAlert;
   #form;
   #tracker;
+  #labelCards;
 
   /** @type {Array<() => void>} */
   #changeListeners = [];
@@ -64,9 +67,11 @@ export class ContextMenu {
    * @param {RatingReminderAlert} ratingReminderAlert - Told whether the label was rated when the menu closes.
    * @param {Form} form - Saves the label before it is shared.
    * @param {Tracker} tracker
+   * @param {?LabelCardStore} [labelCards] - Gives a tag with a card that card as its hover (#6125); without it, or for
+   *   a tag with none, the tag keeps its example screenshot.
    */
   constructor(uiContextMenu, config, frame, labelContainer, labelModes, navigationService, ratingReminderAlert, form,
-    tracker) {
+    tracker, labelCards = null) {
     this.#config = config;
     this.#frame = frame;
     this.#labelContainer = labelContainer;
@@ -74,7 +79,10 @@ export class ContextMenu {
     this.#ratingReminderAlert = ratingReminderAlert;
     this.#form = form;
     this.#tracker = tracker;
+    this.#labelCards = labelCards;
     this.#menuWindow = uiContextMenu.holder;
+    // Cards that arrive while a menu is open go onto its tags; later menus pick them up as they are built.
+    labelCards?.loaded.then(() => this.#attachLateCards());
     this.#severityMenu = uiContextMenu.severityMenu;
     this.#severityRadioHolder = uiContextMenu.severityRadioHolder;
     this.#severityRadios = uiContextMenu.radioButtons;
@@ -87,7 +95,7 @@ export class ContextMenu {
     navigationService.onMoveStarted(() => {
       if (this.isOpen()) this.hide();
     });
-    document.addEventListener('mousedown', () => this.#handleMouseDown());
+    document.addEventListener('mousedown', (e) => this.#handleMouseDown(e));
     this.#menuWindow.addEventListener('mousedown', (e) => this.#handleMenuWindowMouseDown(e));
     for (const radio of this.#severityRadios) radio.addEventListener('change', (e) => this.#handleSeverityChange(e));
     this.#descriptionTextBox.addEventListener('change', (e) => this.#handleDescriptionTextBoxChange(e));
@@ -150,9 +158,12 @@ export class ContextMenu {
 
   /**
    * Closes the menu on a click outside it, noting whether the user rated severity. A click inside the menu never
-   * gets here, since the menu stops its own mousedowns from reaching the document.
+   * gets here, since the menu stops its own mousedowns from reaching the document. Nor does one on a tag's card: it
+   * hangs off `<body>`, outside the menu, but a press on its links is part of reading the menu.
+   * @param {MouseEvent} e
    */
-  #handleMouseDown() {
+  #handleMouseDown(e) {
+    if (e.target instanceof Element && e.target.closest('.ps-tooltip')) return;
     if (this.isOpen()) {
       this.#tracker.push('ContextMenu_CloseClickOut', null, this.#status.targetLabel);
       this.handleSeverityPopup();
@@ -374,6 +385,9 @@ export class ContextMenu {
    */
   hide() {
     const wasOpen = this.isOpen();
+    // A tag's card goes with the menu, and first: its close row is filed under this label (see #attachTagCard), so it
+    // must come before ContextMenu_Close lets go of the label, not after (#6148).
+    this.#menuWindow.dispatchEvent(new CustomEvent('ps-tooltip:hide', { bubbles: true }));
     if (wasOpen) {
       // Every close logs a blur row before the close row, focused or not.
       if (document.activeElement === this.#descriptionTextBox) this.#descriptionTextBox.blur();
@@ -499,6 +513,8 @@ export class ContextMenu {
           this.#tagHolder.append(button);
           this.#tags.push(button);
 
+          if (this.#attachTagCard(button, tag, label)) return;
+
           // Add tooltip with tag example if we have an example image to show.
           // If there's a server-specific image, try that first. Get default image as a backup.
           let exampleImage;
@@ -517,6 +533,8 @@ export class ContextMenu {
           }
 
           exampleImage.then((img) => {
+            // The cards arrived while the picture loaded, and this tag got one (#attachLateCards).
+            if (button.hasAttribute('data-ps-tooltip-interactive')) return;
             const underlineClassOffset = 15;
             let keyChar;
             let tooltipHeader;
@@ -543,6 +561,37 @@ export class ContextMenu {
           }).catch(() => {}); // A tag with no example picture simply gets no tooltip.
         }
       });
+    }
+  }
+
+  /**
+   * Gives a tag button its card, if it has one (#6125), docked beside the menu so it never covers the other tags.
+   * @param {HTMLButtonElement} button - The tag's button.
+   * @param {{tag_id: number, label_type: string, tag: string}} tag - The tag.
+   * @param {Label} label - The label being edited, which the card's log rows are filed under.
+   * @returns {boolean} Whether the tag had a card.
+   */
+  #attachTagCard(button, tag, label) {
+    const card = this.#labelCards?.tagCard(tag.label_type, tag.tag) ?? null;
+    if (card === null) return false;
+    attachLabelCard(button, card, {
+      keyChar: util.misc.getLabelDescriptions(tag.label_type).tagInfo[tag.tag]?.keyChar,
+      placement: 'right',
+      dock: `#${this.#menuWindow.id}`,
+      log: (action, notes) => this.#tracker.push(action, notes, label),
+      notes: { tagId: tag.tag_id },
+    });
+    return true;
+  }
+
+  /** Gives the open menu's tags the cards that arrived after it was built (#6148). */
+  #attachLateCards() {
+    const label = this.#status.targetLabel;
+    if (!this.isOpen() || !label) return;
+    for (const button of this.#tags) {
+      if (button.hasAttribute('data-ps-tooltip-interactive')) continue;
+      const tag = this.labelTags?.find((t) => t.tag_id === ContextMenu.#tagIdOf(button));
+      if (tag) this.#attachTagCard(button, tag, label);
     }
   }
 

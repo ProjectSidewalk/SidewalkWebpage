@@ -273,6 +273,15 @@ describe('Explore KeyboardManager', () => {
       expect(labelModes.switchTo).not.toHaveBeenCalled();
     });
 
+    it('leaves a key pressed inside an open label card to the card: Enter there opens a link (#6125)', () => {
+      document.body.insertAdjacentHTML('beforeend', '<div class="ps-tooltip"><a href="#std">PROWAG</a></div>');
+      const link = document.querySelector('.ps-tooltip a');
+      for (const type of ['keydown', 'keyup']) {
+        link.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+      }
+      expect(contextMenu.hide).not.toHaveBeenCalled();
+    });
+
     it('does nothing on Enter while the menu is closed, or while the shortcuts are paused', () => {
       menuOpen = false;
       press('Enter');

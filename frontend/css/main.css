@@ -2647,3 +2647,18 @@ kbd {
 [data-ps-tooltip-pinnable] {
   cursor: pointer;
 }
+
+/* An interactive card (`data-ps-tooltip-interactive`, #6125) holds content a reader uses, so it takes the pointer (WCAG
+   1.4.13) and its content sizes and pads itself; the label card is the one such content (components/label-card.css). */
+.ps-tooltip--interactive {
+  max-width: none;
+  padding: 0;
+  pointer-events: auto;
+}
+
+/* A long-press on an interactive trigger opens its card, so the platform's own long-press callout and text selection
+   stand aside. */
+[data-ps-tooltip-interactive] {
+  -webkit-touch-callout: none;
+  user-select: none;
+}

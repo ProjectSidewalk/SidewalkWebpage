@@ -528,6 +528,92 @@ async function horizontalOverflowReport(page) {
   });
 }
 
+// The tutorial pano, as GsvViewer's custom-pano provider and evolution 360 serve it.
+const TUTORIAL_PANO = {width: 4096, height: 2048, cameraHeading: 50.3866};
+
+// The curb ramp the 'label-attribute-1' step in OnboardingStates.js asks for; its coordinates are 3.25x the pano's.
+const CURB_RAMP_TARGET = {x: 1170 / 3.25, y: 3800 / 3.25};
+
+/**
+ * Takes a fresh user through the Explore tutorial's intro and places its curb ramp, leaving the label's context menu
+ * open on the rating step. The tutorial gives every new user the same pano and POV, and runs on the Maps stub, so
+ * nothing is billed (#5129); the stub draws no pano, but Explore takes clicks on its own layer and projects them
+ * through the POV, which the stub keeps.
+ * @param {import('@playwright/test').Page} page - A page in a context with no session yet.
+ * @param {import('@playwright/test').BrowserContext} context - The page's context.
+ * @param {object} [options]
+ * @param {boolean} [options.readCardFirst] - Rest on the Curb Ramp button until its label card is up, then click it,
+ *   as a labeler reading the card does (#6148).
+ * @returns {Promise<{placed: Promise<import('@playwright/test').Response>, layer: {x: number, y: number,
+ *   width: number, height: number}, target: {x: number, y: number}, pov: object}>} The save of the placed label
+ *   (it is saved as soon as it is placed), and where it was placed.
+ */
+async function placeTutorialCurbRamp(page, context, {readCardFirst = false} = {}) {
+  await stubMapbox(context);
+  await page.goto('/explore');
+  await waitForAppReady(page);
+  await page.locator('#page-loading').waitFor({state: 'hidden'});
+
+  const intro = page.locator('#tutorial-intro-next-btn');
+  await intro.waitFor();
+  for (let i = 0; i < 10 && await intro.isVisible(); i++) await intro.click();
+  await base.expect(intro).toBeHidden();
+  await page.locator('#onboarding-ok-button').click();
+  if (readCardFirst) {
+    await page.locator('#mode-switch-button-curb-ramp').hover();
+    await base.expect(page.locator('#ps-tooltip.ps-tooltip--visible .ps-label-card')).toBeVisible();
+  }
+  await page.locator('#mode-switch-button-curb-ramp').click();
+  if (readCardFirst) {
+    // Closed by the click itself, with the pointer still on the button, not by the pointer moving off later.
+    await base.expect(page.locator('#ps-tooltip.ps-tooltip--visible')).toBeHidden({timeout: 1000});
+  }
+
+  const placed = page.waitForResponse(async (r) => r.request().method() === 'POST' && r.ok()
+    && new URL(r.url()).pathname === '/task' && (await r.json()).label_ids?.length > 0);
+  const drawingLayer = page.locator('#label-drawing-layer');
+  await base.expect(drawingLayer).toBeVisible();
+  const layer = await drawingLayer.boundingBox();
+  const pov = await page.evaluate(() => window.svl.panoManager.getPov());
+  const target = povToCanvas(panoCoordToPov(CURB_RAMP_TARGET), pov, layer.width, layer.height);
+  await page.mouse.click(layer.x + target.x, layer.y + target.y);
+  // Only an accepted click reaches the rating step; a miss asks the user to delete the label.
+  await base.expect(page.locator('#severity-menu'), 'the tutorial rejected the click as off target').toBeVisible();
+  return {placed, layer, target, pov};
+}
+
+/**
+ * Inverts util.pano.povToPanoCoord for the tutorial pano.
+ * @param {{x: number, y: number}} coord - A point on the pano image.
+ * @returns {{heading: number, pitch: number}} The POV that centers it.
+ */
+function panoCoordToPov(coord) {
+  const {width, height, cameraHeading} = TUTORIAL_PANO;
+  return {heading: (cameraHeading - 180 + 360 * coord.x / width + 720) % 360, pitch: 90 * (1 - 2 * coord.y / height)};
+}
+
+/**
+ * Copy of util.pano.centeredPovToCanvasCoord at the zoomToFov field of view, which Explore's 3:2 canvas renders. A
+ * copy because the bundle doesn't expose `util`, and its module can't load outside a browser.
+ * @param {{heading: number, pitch: number}} centered - The POV that centers the point.
+ * @param {{heading: number, pitch: number, zoom: number}} pov - The viewer's current POV.
+ * @param {number} width - Canvas width in CSS px.
+ * @param {number} height - Canvas height in CSS px.
+ * @returns {{x: number, y: number}} Where the point sits on the canvas.
+ */
+function povToCanvas(centered, pov, width, height) {
+  const rad = Math.PI / 180;
+  const fov = (pov.zoom <= 2 ? 126.5 - pov.zoom * 36.75 : 195.93 / Math.pow(1.92, pov.zoom)) * rad;
+  const f = (width / 2) / Math.tan(fov / 2);
+  const [h, p, h0, p0] = [centered.heading * rad, centered.pitch * rad, pov.heading * rad, pov.pitch * rad];
+  const [x, y, z] = [f * Math.cos(p) * Math.sin(h), f * Math.cos(p) * Math.cos(h), f * Math.sin(p)];
+  const [x0, y0, z0] = [f * Math.cos(p0) * Math.sin(h0), f * Math.cos(p0) * Math.cos(h0), f * Math.sin(p0)];
+  const t = (x0 * x0 + y0 * y0 + z0 * z0) / (x0 * x + y0 * y + z0 * z);
+  const du = t * (x * Math.cos(h0) - y * Math.sin(h0));
+  const dv = t * (-x * Math.sin(p0) * Math.sin(h0) - y * Math.sin(p0) * Math.cos(h0) + z * Math.cos(p0));
+  return {x: width / 2 + du, y: height / 2 - dv};
+}
+
 const test = base.test.extend({
   /**
    * Installs the Google Maps stub on every context before any page opens, and fails the test afterwards if a
@@ -596,6 +682,7 @@ module.exports = {
   readLabel,
   withoutMissingBackups,
   horizontalOverflowReport,
+  placeTutorialCurbRamp,
   PHONE_DEVICE,
   STORAGE_STATE,
 };
