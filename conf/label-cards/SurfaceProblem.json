@@ -15,6 +15,7 @@
       {
         "alt": "A concrete sidewalk corner cracked into a web of broken pieces beside a driveway.",
         "credit": "Image: Google Street View (Newberg, 2018-07), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
@@ -23,6 +24,7 @@
       {
         "alt": "Sidewalk slabs tilted and broken into pieces along a planting strip.",
         "credit": "Image: Google Street View (Seattle, 2019-06), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
@@ -31,6 +33,7 @@
       {
         "alt": "A sidewalk slab shattered into a web of wide cracks beside a parking lot.",
         "credit": "Image: Google Street View (Waltham, 2022-09), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
@@ -51,6 +54,7 @@
           {
             "alt": "Asphalt walking path buckled and cracked by roots beside a tree.",
             "credit": "Photo: Famartin, \"2018-04-11 16 14 06 An asphalt walking path buckled and cracked due to the roots of a Red Maple in the Franklin Glen section of Chantilly, Fairfax County, Virginia\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "short_credit": "Famartin",
             "author": "Famartin",
             "license": "CC BY-SA 4.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -59,6 +63,7 @@
           {
             "alt": "Rough, ridged concrete slabs across a walkway at a driveway.",
             "credit": "Image: Google Street View (Seattle, 2019-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -67,6 +72,7 @@
           {
             "alt": "A sidewalk of mismatched asphalt and aggregate patches, rough and uneven.",
             "credit": "Image: Google Street View (Clifton, 2024-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -96,6 +102,7 @@
           {
             "alt": "A sidewalk slab sunk and tilted next to a tree.",
             "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -104,6 +111,7 @@
           {
             "alt": "Sidewalk slabs tilted at different angles by a street tree's roots.",
             "credit": "Image: Google Street View (Oradell, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -112,6 +120,7 @@
           {
             "alt": "Sidewalk slabs sunk and tilted where they meet a driveway.",
             "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -137,6 +146,7 @@
           {
             "alt": "A sidewalk slab split into a web of wide cracks at the curb.",
             "credit": "Image: Google Street View (Waltham, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -145,6 +155,7 @@
           {
             "alt": "Concrete slabs beside a driveway covered in a web of open cracks, still flat.",
             "credit": "Image: Google Street View (Newberg, 2018-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -153,6 +164,7 @@
           {
             "alt": "Cracked sidewalk slabs with grass growing in the open cracks.",
             "credit": "Image: Google Street View (Seattle, 2019-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -173,6 +185,7 @@
           {
             "alt": "Sidewalk slabs almost buried under spreading lawn grass.",
             "credit": "Image: Google Street View (Columbus, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -181,6 +194,7 @@
           {
             "alt": "Grass and weeds filling the gaps between broken sidewalk slabs.",
             "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -189,6 +203,7 @@
           {
             "alt": "A sidewalk overgrown with grass between and over its slabs.",
             "credit": "Image: Google Street View (St. Louis, 2022-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -214,6 +229,7 @@
           {
             "alt": "A very narrow sidewalk hugging a building wall.",
             "credit": "Image: Google Street View (Mexico City, 2019-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -222,6 +238,7 @@
           {
             "alt": "A thin asphalt path barely wider than a person, set in a grass strip.",
             "credit": "Image: Google Street View (Auckland, 2022-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -230,6 +247,7 @@
           {
             "alt": "A narrow asphalt path running between lawns.",
             "credit": "Image: Google Street View (Auckland, 2022-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -255,6 +273,7 @@
           {
             "alt": "A brick sidewalk curving around a corner, with uneven, shifted bricks.",
             "credit": "Image: Google Street View (Oradell, 2021-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -263,6 +282,7 @@
           {
             "alt": "A worn brick sidewalk running between a lawn and the curb strip.",
             "credit": "Image: Google Street View (Mendota, 2023-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -271,6 +291,7 @@
           {
             "alt": "A hexagonal brick-paver sidewalk along a street.",
             "credit": "Image: Google Street View (Tucson, 2025-01), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -296,6 +317,7 @@
           {
             "alt": "A missing section of sidewalk taped off with caution tape and barricades.",
             "credit": "Image: Google Street View (Chicago, 2018-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -304,6 +326,7 @@
           {
             "alt": "A sidewalk ripped out and framed with forms for new concrete, behind a barricade.",
             "credit": "Image: Google Street View (Chicago, 2019-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -312,6 +335,7 @@
           {
             "alt": "A fresh patch in a brick sidewalk between two cones.",
             "credit": "Image: Google Street View (Keelung, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -341,6 +365,7 @@
           {
             "alt": "A sidewalk broken into scattered loose chunks of concrete below a stairway.",
             "credit": "Image: Google Street View (Pittsburgh, 2018-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -349,6 +374,7 @@
           {
             "alt": "A sidewalk corner smashed into rubble where pedestrians are walking.",
             "credit": "Image: Google Street View (Mexico City, 2018-01), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -357,6 +383,7 @@
           {
             "alt": "Sidewalk tiling shattered and missing near a tree, leaving broken rubble.",
             "credit": "Photo: NaBUru38, \"Damaged sidewalk in Montevideo - 01\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "short_credit": "NaBUru38",
             "author": "NaBUru38",
             "license": "CC BY-SA 4.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -382,6 +409,7 @@
           {
             "alt": "Sidewalk beside a tree broken and lifted by roots into an uneven step.",
             "credit": "Photo: Ildar Sagdejev (Specious), \"2008-06-28 Broken sidewalk\", CC BY-SA 3.0, via Wikimedia Commons, cropped",
+            "short_credit": "Ildar Sagdejev",
             "author": "Ildar Sagdejev (Specious)",
             "license": "CC BY-SA 3.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
@@ -390,6 +418,7 @@
           {
             "alt": "Sidewalk slabs heaved up by a tree, leaving a sharp step between them.",
             "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -398,6 +427,7 @@
           {
             "alt": "A sidewalk slab tipped up by a tree's roots, its edge standing proud.",
             "credit": "Image: Google Street View (Oradell, 2018-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -427,6 +457,7 @@
           {
             "alt": "A sidewalk crossing a railway track over worn wooden planks.",
             "credit": "Image: Google Street View (Knox, 2024-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -435,6 +466,7 @@
           {
             "alt": "A sidewalk running across a railway track on concrete crossing panels.",
             "credit": "Image: Google Street View (St. Louis, 2025-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -443,6 +475,7 @@
           {
             "alt": "A railway track crossing a paved walkway with a gap at the rail.",
             "credit": "Image: Google Street View (Chicago, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -468,6 +501,7 @@
           {
             "alt": "A gap in the sidewalk where the slabs are gone and only gravel and dirt remain.",
             "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -476,6 +510,7 @@
           {
             "alt": "A drift of sand covering part of a sidewalk along a fenced lot.",
             "credit": "Image: Google Street View (Tucson, 2025-01), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -484,6 +519,7 @@
           {
             "alt": "Drifted sand covering a sidewalk beside a fence.",
             "credit": "Image: Google Street View (Tucson, 2025-01), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -509,6 +545,7 @@
           {
             "alt": "An open round manhole with no cover at the edge of a sidewalk.",
             "credit": "Image: Google Street View (Mexico City, 2024-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -517,6 +554,7 @@
           {
             "alt": "An open square pit with no cover in a sidewalk corner by a gate.",
             "credit": "Image: Google Street View (Mexico City, 2022-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -525,6 +563,7 @@
           {
             "alt": "An uncovered square pit in a sidewalk at a street corner.",
             "credit": "Image: Google Street View (Mexico City, 2019-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -554,6 +593,7 @@
           {
             "alt": "A utility vault lid sunk below the sidewalk, leaving a step at its edges.",
             "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -562,6 +602,7 @@
           {
             "alt": "A rusty utility cover set in a sidewalk with broken gaps and grass around its rim.",
             "credit": "Image: Google Street View (Waltham, 2025-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -570,6 +611,7 @@
           {
             "alt": "A manhole cover in a sidewalk corner with cracked concrete around it.",
             "credit": "Image: Google Street View (Pittsburgh, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -595,6 +637,7 @@
           {
             "alt": "Fallen leaves and sand almost burying a sidewalk beside a lawn.",
             "credit": "Image: Google Street View (Gainesville, 2026-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -603,6 +646,7 @@
           {
             "alt": "Leaves and mulch covering a sidewalk along a wooden fence.",
             "credit": "Image: Google Street View (Gainesville, 2026-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -611,6 +655,7 @@
           {
             "alt": "Fallen leaves blanketing a sidewalk.",
             "credit": "Image: Google Street View (Gainesville, 2026-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -634,6 +679,7 @@
           {
             "alt": "A railway crossing in the road, where there is no sidewalk.",
             "credit": "Image: Google Street View (Mendota, 2023-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -642,6 +688,7 @@
           {
             "alt": "A cracked street lined with leaves and no sidewalk.",
             "credit": "Image: Google Street View (Oradell, 2022-12), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -650,6 +697,7 @@
           {
             "alt": "Potholes and broken asphalt in a parking lot.",
             "credit": "Image: Google Street View (Chicago, 2019-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -679,6 +727,7 @@
           {
             "alt": "Smooth, new concrete sidewalk slabs with crisp joints between two lawns.",
             "credit": "Image: Google Street View (Chicago, 2018-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -687,6 +736,7 @@
           {
             "alt": "A straight run of tidy concrete slabs between mown lawns.",
             "credit": "Image: Google Street View (Chicago, 2024-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -695,6 +745,7 @@
           {
             "alt": "A wide, intact concrete sidewalk at a bus stop with regular joints.",
             "credit": "Image: Google Street View (Chicago, 2021-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -715,6 +766,7 @@
           {
             "alt": "A little grass growing in the joints of an otherwise sound sidewalk.",
             "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -723,6 +775,7 @@
           {
             "alt": "A little grass and a hairline crack in an otherwise sound sidewalk.",
             "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -731,6 +784,7 @@
           {
             "alt": "Grass in the joints of a sidewalk that is otherwise flat.",
             "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,

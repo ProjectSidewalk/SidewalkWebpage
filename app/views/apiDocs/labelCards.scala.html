@@ -46,7 +46,7 @@
 
   <div class="page-section" id="images-section">
     <h2 class="page-heading" id="images">Images <a href="#images" class="permalink">#</a></h2>
-    <p>Each card's <code>drawing_url</code> and photo <code>url</code> values are stable paths on this site, so you can store them. Drawings are SVG; photos are WebP, at most 720 pixels on their long edge. Most photos are Google Street View imagery from Project Sidewalk's own labels. The rest come from other sources, and each photo's <code>credit</code>, <code>author</code>, <code>license</code> and <code>source_url</code> say where it came from. Show the credit line whenever you show the photo.</p>
+    <p>Each card's <code>drawing_url</code> and photo <code>url</code> values are stable paths on this site, so you can store them. Drawings are SVG; photos are WebP, at most 720 pixels on their long edge. Most photos are Google Street View imagery from Project Sidewalk's own labels. The rest come from other sources, and each photo's <code>credit</code>, <code>author</code>, <code>license</code> and <code>source_url</code> say where it came from. Show the credit line whenever you show the photo. Where there is room for only a name, as on Project Sidewalk's own cards, show each photo's <code>short_credit</code> and link to the card's <code>credits_url</code>, which lists the full credits.</p>
   </div>
 
   <div class="page-section" id="responses-section">
@@ -80,13 +80,15 @@
           "url": "/assets/images/label-cards/CurbRamp/tag-narrow/1.webp",
           "alt": "Blue-painted ramp barely wider than the wheelchair symbol on it, squeezed between yellow curbs.",
           "credit": "Image: Google Street View (San Pedro Garza García, 2019-07), via Project Sidewalk",
+          "short_credit": "Google Street View",
           "author": null,
           "license": null,
           "license_url": null,
           "source_url": "https://www.google.com/maps/@@?api=1&map_action=pano&pano=WIGJlftDGPo0JZ-f7erS8A&heading=190.4375&pitch=-28.4375"
         },
         // ... two more photos
-      ]
+      ],
+      "credits_url": "/labelingGuide/photoCredits#CurbRamp-tag-narrow"
     },
     // ... more cards
   ]
@@ -189,6 +191,11 @@
             <td>The credit line to show with the photo. It says when the photo was cropped.</td>
           </tr>
           <tr>
+            <td><code>label_cards[].photos[].short_credit</code></td>
+            <td><code>string</code></td>
+            <td>The name to credit the photo by where there is room for only a name: its author (e.g., "Famartin"), or its source when the source names nobody (e.g., "Google Street View").</td>
+          </tr>
+          <tr>
             <td><code>label_cards[].photos[].author</code></td>
             <td><code>string | null</code></td>
             <td>Who took or published the photo, when the source names them.</td>
@@ -207,6 +214,11 @@
             <td><code>label_cards[].photos[].source_url</code></td>
             <td><code>string</code></td>
             <td>Where the photo came from: the Street View panorama, the photo's page, or the published document.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].credits_url</code></td>
+            <td><code>string</code></td>
+            <td>Path to this card's section of the labeling guide's Photo Credits page, which lists each photo's full credit, source, and license.</td>
           </tr>
         </tbody>
       </table>

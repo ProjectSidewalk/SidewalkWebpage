@@ -19,6 +19,7 @@
       {
         "alt": "A lit white walking figure on a black corner pole, with the crossing and traffic lights beyond.",
         "credit": "Image: Google Street View (Pittsburgh, 2023-04), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
@@ -27,6 +28,7 @@
       {
         "alt": "A lit white walking figure on a corner pole, with a push button lower down.",
         "credit": "Image: Google Street View (Seattle, 2022-11), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
@@ -35,6 +37,7 @@
       {
         "alt": "A lit orange raised hand above a No Turn on Red sign on a black pole downtown.",
         "credit": "Image: Google Street View (Chicago, 2021-08), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
@@ -64,6 +67,7 @@
           {
             "alt": "A push button on a short dedicated post at waist height on an open corner.",
             "credit": "Image: Google Street View (Walla Walla, 2023-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -72,6 +76,7 @@
           {
             "alt": "A push button with arrow sign at waist height on a gray pole on a sloped corner.",
             "credit": "Image: Google Street View (Seattle, 2021-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -80,6 +85,7 @@
           {
             "alt": "A push button at waist height on a signal pole beside a curb ramp.",
             "credit": "Image: Google Street View (Seattle, 2022-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -109,6 +115,7 @@
           {
             "alt": "A yellow button box with a large arrow button and a crossing instruction sign above it.",
             "credit": "Photo: Reaperexpress, \"Ontario button calls phase\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "short_credit": "Reaperexpress",
             "author": "Reaperexpress",
             "license": "CC BY-SA 4.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -117,6 +124,7 @@
           {
             "alt": "A round button with a raised arrow under a walking-figure sign on a pole.",
             "credit": "Photo: Fluffy89502, \"7T8A0068\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "short_credit": "Fluffy89502",
             "author": "Fluffy89502",
             "license": "CC BY-SA 4.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -125,6 +133,7 @@
           {
             "alt": "An orange button with a raised arrow below a walk-signal instruction sign on a pole.",
             "credit": "Image: Google Street View (Chicago, 2024-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -150,6 +159,7 @@
           {
             "alt": "A single round push button under its arrow sign on a pole at a shop corner.",
             "credit": "Image: Google Street View (Chicago, 2019-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -158,6 +168,7 @@
           {
             "alt": "One push button on a short dedicated post on an open corner by the crosswalk.",
             "credit": "Image: Google Street View (Walla Walla, 2023-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -166,6 +177,7 @@
           {
             "alt": "One push button with an instruction sign on a signal pole at a corner.",
             "credit": "Image: Google Street View (St. Louis, 2022-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -191,6 +203,7 @@
           {
             "alt": "Two orange push buttons side by side on a black pole, arrows pointing opposite ways.",
             "credit": "Image: Google Street View (Burnaby, 2020-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -199,6 +212,7 @@
           {
             "alt": "Two push buttons below two instruction signs on a black pole in a grass strip.",
             "credit": "Image: Google Street View (Gainesville, 2024-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -207,6 +221,7 @@
           {
             "alt": "Two push buttons with opposite arrows on one yellow pole.",
             "credit": "Photo: Grendelkhan, \"Pedestrian call buttons at Winchester and Latimer\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "short_credit": "Grendelkhan",
             "author": "Grendelkhan",
             "license": "CC BY-SA 4.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -240,6 +255,7 @@
           {
             "alt": "Two push buttons on a pole in a dirt island behind a raised curb, away from the walkway.",
             "credit": "Image: Google Street View (Tucson, 2025-02), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -248,6 +264,7 @@
           {
             "alt": "Push buttons on a green pole set in the lawn, off the edge of the sidewalk.",
             "credit": "Image: Google Street View (Burnaby, 2020-12), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -256,6 +273,7 @@
           {
             "alt": "A push button and sign on a lamppost standing in a grass island.",
             "credit": "Image: Google Street View (Maywood, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -276,6 +294,7 @@
           {
             "alt": "Two yellow Swiss push-button boxes on a signal pole at a zebra crossing.",
             "credit": "Photo: Daniel Lobo, \"Cruce (3762656582)\", CC BY 2.0, via Wikimedia Commons, cropped",
+            "short_credit": "Daniel Lobo",
             "author": "Daniel Lobo",
             "license": "CC BY 2.0",
             "license_url": "https://creativecommons.org/licenses/by/2.0/",
@@ -284,6 +303,7 @@
           {
             "alt": "A yellow push-button box on a signal pole beside a crossing.",
             "credit": "Photo: Marseille77, \"Pedestrian signal push button Flensburg\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "short_credit": "Marseille77",
             "author": "Marseille77",
             "license": "CC BY-SA 4.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -292,6 +312,7 @@
           {
             "alt": "A yellow push-button box on a pole facing a crossing.",
             "credit": "Photo: jakob.liew, \"Pedestrian signal button in Germany\", CC BY-SA 2.0, via Wikimedia Commons, cropped",
+            "short_credit": "jakob.liew",
             "author": "jakob.liew",
             "license": "CC BY-SA 2.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
@@ -320,6 +341,7 @@
           {
             "alt": "Two red traffic lights on an arm over a suburban corner, with no walk signal anywhere.",
             "credit": "Image: Google Street View (Chicago, 2024-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -328,6 +350,7 @@
           {
             "alt": "A single red traffic light on a wooden pole at a residential corner, with no walk signal.",
             "credit": "Image: Google Street View (Pittsburgh, 2017-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -336,6 +359,7 @@
           {
             "alt": "A rural intersection with traffic lights hung on wires and no walk signals in view.",
             "credit": "Photo: Ebyabe, \"SR 19 and 40 intersection north01\", CC BY-SA 3.0, via Wikimedia Commons, cropped",
+            "short_credit": "Ebyabe",
             "author": "Ebyabe",
             "license": "CC BY-SA 3.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
@@ -361,6 +385,7 @@
           {
             "alt": "A yellow pedestrian-crossing diamond with a down-arrow plaque at a crosswalk, and no signal head.",
             "credit": "Image: Google Street View (Chicago, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -369,6 +394,7 @@
           {
             "alt": "A big yellow pedestrian-crossing diamond and arrow plaque beside a crosswalk on a waterfront street, no signal.",
             "credit": "Image: Google Street View (Seattle, 2023-02), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -377,6 +403,7 @@
           {
             "alt": "A yellow-green school-crossing sign with arrow plaque on a utility pole at an alley corner.",
             "credit": "Image: Google Street View (Chicago, 2022-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -397,6 +424,7 @@
           {
             "alt": "A wooden utility pole with a street light on a residential sidewalk, carrying no signal.",
             "credit": "Image: Google Street View (Seattle, 2016-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -405,6 +433,7 @@
           {
             "alt": "A lone wooden street-light pole at a grassy corner, carrying no signal.",
             "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -413,6 +442,7 @@
           {
             "alt": "A white-painted utility pole full of cables at a crosswalk corner, with no signal on it.",
             "credit": "Image: Google Street View (São Paulo, 2024-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,

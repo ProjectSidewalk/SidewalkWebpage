@@ -4,7 +4,7 @@ import controllers.base.*
 import controllers.helper.ControllerUtils
 import controllers.helper.ControllerUtils.{isAdmin, parseIntegerSeq, safeLocalPath}
 import models.auth.{DefaultEnv, WithSignedIn}
-import models.label.LabelSource
+import models.label.{LabelCardCatalog, LabelSource}
 import models.user.{SidewalkUserWithRole, UserUtm}
 import models.utils.IpAddress
 import play.api.Configuration
@@ -224,6 +224,25 @@ class ApplicationController @Inject() (
       Ok(
         views.html.labelingGuide
           .labelingGuideOcclusion(commonData, Messages("seo.title.labeling.guide"), request.identity)
+      )
+    }
+  }
+
+  /**
+   * Returns the labeling guide's photo credits: every label card photo with its full credit line, source and license
+   * (#6148). The cards show only a short "Photos: …" line and link here, one section per card.
+   */
+  def labelingGuidePhotoCredits = cc.securityService.UserAwareAction { implicit request =>
+    configService.getCommonPageData(request2Messages.lang).map { commonData =>
+      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_Labeling_Guide_Photo_Credits")
+      // Every card with photos, under its label type's name, in catalog order. Not narrowed to this city's tags: a
+      // card's link has to land on its section wherever the card was seen.
+      val sections = LabelCardCatalog.files.map { file =>
+        file.card.title -> LabelCardCatalog.cards.filter(c => c.labelType == file.labelType && c.content.photos.nonEmpty)
+      }.filter(_._2.nonEmpty)
+      Ok(
+        views.html.labelingGuide
+          .labelingGuidePhotoCredits(commonData, Messages("seo.title.labeling.guide"), request.identity, sections)
       )
     }
   }

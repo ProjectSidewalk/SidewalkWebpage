@@ -15,6 +15,7 @@
       {
         "alt": "A person walks two dogs in the street because the lawn runs right to the curb with no sidewalk.",
         "credit": "Image: Google Street View (Maywood, 2022-03), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
@@ -23,6 +24,7 @@
       {
         "alt": "A mown lawn sweeps right up to the curb of a curving residential street, with no sidewalk.",
         "credit": "Image: Google Street View (Knox, 2023-05), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
@@ -31,6 +33,7 @@
       {
         "alt": "A wide park lawn meets the curb with no sidewalk along the street.",
         "credit": "Image: Google Street View (Chicago, 2022-08), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
@@ -51,6 +54,7 @@
           {
             "alt": "A sidewalk stops at a driveway, with only lawn beside the road beyond it.",
             "credit": "Image: Google Street View (Teaneck, 2023-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -59,6 +63,7 @@
           {
             "alt": "A corner sidewalk stops at a dirt lot behind a red fence.",
             "credit": "Image: Google Street View (Tucson, 2025-01), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -67,6 +72,7 @@
           {
             "alt": "A sidewalk ends at a gravel driveway and mailbox, with dirt beyond.",
             "credit": "Image: Google Street View (Gainesville, 2026-02), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -87,6 +93,7 @@
           {
             "alt": "A sidewalk behind a grass strip on the left; lawn runs up to the curb on the right.",
             "credit": "Image: Google Street View (Oradell, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -95,6 +102,7 @@
           {
             "alt": "A curving road with a sidewalk on the right and only mown grass along the left edge.",
             "credit": "Image: Google Street View (Columbus, 2016-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -103,6 +111,7 @@
           {
             "alt": "A sidewalk and grass strip on the left; the right side is lawn to the curb.",
             "credit": "Image: Google Street View (Oradell, 2018-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -123,6 +132,7 @@
           {
             "alt": "A woman walks her dogs in the roadway because neither side of the street has a sidewalk.",
             "credit": "Image: Google Street View (Maywood, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -131,6 +141,7 @@
           {
             "alt": "Tree-lined suburban street with lawns running straight to the curb on both sides, no sidewalk anywhere.",
             "credit": "Image: Google Street View (Oradell, 2018-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -139,6 +150,7 @@
           {
             "alt": "Long leafy residential street, curbs and lawns on both sides and no sidewalk on either.",
             "credit": "Image: Google Street View (Chicago, 2025-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -164,6 +176,7 @@
           {
             "alt": "A narrow gravel lane beside a white picket fence and a row of trees.",
             "credit": "Image: Google Street View (Maywood, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -172,6 +185,7 @@
           {
             "alt": "A wide gravel strip between a paved road and front lawns where a sidewalk would be.",
             "credit": "Image: Google Street View (Walla Walla, 2023-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -180,6 +194,7 @@
           {
             "alt": "A sandy unpaved residential street under trees, with no sidewalk on either side.",
             "credit": "Photo: Frodar, \"Avenida 5 y Paseo 101, Villa Gesell\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "short_credit": "Frodar",
             "author": "Frodar",
             "license": "CC BY-SA 4.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -200,6 +215,7 @@
           {
             "alt": "A narrow cobblestone street with cafe tables, no curb or sidewalk, shared by people and cars.",
             "credit": "Image: Google Street View (Zurich, 2021-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -208,6 +224,7 @@
           {
             "alt": "A curbless street paved wall to wall where parked cars, cyclists, and pedestrians share one surface.",
             "credit": "Photo: DeFacto, \"New Road, Brighton - shared space\", CC BY-SA 2.5, via Wikimedia Commons, cropped",
+            "short_credit": "DeFacto",
             "author": "DeFacto",
             "license": "CC BY-SA 2.5",
             "license_url": "https://creativecommons.org/licenses/by-sa/2.5/",
@@ -216,6 +233,7 @@
           {
             "alt": "A brick-paved lane shared by scooters, cars, and walkers, with no sidewalk.",
             "credit": "Image: Google Street View (Tainan, 2025-01), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -241,6 +259,7 @@
           {
             "alt": "A green painted walking lane with a pedestrian symbol along a narrow street.",
             "credit": "Image: Google Street View (Taipei, 2023-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -249,6 +268,7 @@
           {
             "alt": "Painted pedestrian symbols in a walking lane marked off from the roadway along a street.",
             "credit": "Photo: Kuba Mędrek, \"Kraków Brodzińskiego (2)\", CC0, via Wikimedia Commons, cropped",
+            "short_credit": "Kuba Mędrek",
             "author": "Kuba Mędrek",
             "license": "CC0",
             "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -257,6 +277,7 @@
           {
             "alt": "Walker symbols in diamonds painted inside a solid lane line on a curbed road with no sidewalk.",
             "credit": "Photo: AITFFan1, \"Stonytown Road Bicycle and Pedestrian Lane Markings, Flower Hill, NY September 2, 2022 A\", CC0, via Wikimedia Commons, cropped",
+            "short_credit": "AITFFan1",
             "author": "AITFFan1",
             "license": "CC0",
             "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -282,6 +303,7 @@
           {
             "alt": "A narrow street with shop awnings and arcades along one side.",
             "credit": "Image: Google Street View (Keelung, 2024-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -290,6 +312,7 @@
           {
             "alt": "An open arcade walkway under a building, framed by pillars, beside the road.",
             "credit": "Image: Google Street View (Kaohsiung, 2024-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -298,6 +321,7 @@
           {
             "alt": "Inside a shop-house arcade: the covered walking route behind a row of columns.",
             "credit": "Photo: AyyanD, \"Seremban 5-foot way\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "short_credit": "AyyanD",
             "author": "AyyanD",
             "license": "CC BY-SA 4.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -319,6 +343,7 @@
           {
             "alt": "People walk single file on a highway's paved shoulder; only the edge line separates them from traffic.",
             "credit": "Photo: Oregon Department of Transportation, \"Pedestrians walk along U.S. 199 shoulder between Kerby and Cave Junction (51337983790)\", CC BY 2.0, via Wikimedia Commons, cropped",
+            "short_credit": "Oregon DOT",
             "author": "Oregon Department of Transportation",
             "license": "CC BY 2.0",
             "license_url": "https://creativecommons.org/licenses/by/2.0/",
@@ -327,6 +352,7 @@
           {
             "alt": "A paved shoulder outside the white edge line, beside a strip of grass and trees.",
             "credit": "Photo: Chi-Hung Lin, \"雲林縣斗南鎮 縱貫公路 - panoramio\", CC BY-SA 3.0, via Wikimedia Commons, cropped",
+            "short_credit": "Chi-Hung Lin",
             "author": "Chi-Hung Lin",
             "license": "CC BY-SA 3.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
@@ -335,6 +361,7 @@
           {
             "alt": "Shopfronts open onto a paved shoulder outside the edge line; no raised sidewalk.",
             "credit": "Photo: Dquai, \"Road in rural Yunlin near Huwei 04\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "short_credit": "Dquai",
             "author": "Dquai",
             "license": "CC BY-SA 4.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -365,6 +392,7 @@
           {
             "alt": "A sidewalk along a wooden fence, behind a wide grass strip from the road.",
             "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -373,6 +401,7 @@
           {
             "alt": "A sidewalk set back behind a grass strip along a rural street.",
             "credit": "Image: Google Street View (Virden, 2013-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -381,6 +410,7 @@
           {
             "alt": "A sidewalk behind a grass strip beside a curving street.",
             "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -406,6 +436,7 @@
           {
             "alt": "A planted median with trees between two busy roadways.",
             "credit": "Image: Google Street View (Mexico City, 2024-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -414,6 +445,7 @@
           {
             "alt": "A narrow raised median with a keep-right sign and lamp between the two directions of a city street.",
             "credit": "Photo: SIG SG 510, \"2017 Jesolo - 20\", CC0, via Wikimedia Commons, cropped",
+            "short_credit": "SIG SG 510",
             "author": "SIG SG 510",
             "license": "CC0",
             "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -422,6 +454,7 @@
           {
             "alt": "A grass median strip between the main roadway and a parallel lane.",
             "credit": "Image: Google Street View (Mexico City, 2021-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -442,6 +475,7 @@
           {
             "alt": "A rural highway edge with grass and pine woods, no buildings nearby.",
             "credit": "Image: Google Street View (Gainesville, 2026-02), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -450,6 +484,7 @@
           {
             "alt": "A narrow rural road through woods with grass strip.",
             "credit": "Image: Google Street View (Gainesville, 2026-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -458,6 +493,7 @@
           {
             "alt": "A highway edge with a guardrail and brush, nowhere a sidewalk would go.",
             "credit": "Image: Google Street View (Paterson, 2025-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,

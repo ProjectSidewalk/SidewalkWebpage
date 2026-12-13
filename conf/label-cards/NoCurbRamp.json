@@ -15,6 +15,7 @@
       {
         "alt": "Sidewalk and crosswalk lines meet a plain curb at the corner, no ramp.",
         "credit": "Image: Google Street View (Mendota, 2022-11), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
@@ -23,6 +24,7 @@
       {
         "alt": "Zebra crossing meets a full curb by bike parking.",
         "credit": "Image: Google Street View (Kaohsiung, 2024-08), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
@@ -31,6 +33,7 @@
       {
         "alt": "Corner sidewalk drops off a continuous full-height curb.",
         "credit": "Image: Google Street View (Seattle, 2023-01), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
@@ -56,6 +59,7 @@
           {
             "alt": "Curb with a drain has no ramp; a ramp serves the corner a few steps along.",
             "credit": "Image: Google Street View (Niagara Falls, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -64,6 +68,7 @@
           {
             "alt": "A marked crosswalk on a tree-lined residential street, meeting the curb beside a utility pole.",
             "credit": "Image: Google Street View (Waltham, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -72,6 +77,7 @@
           {
             "alt": "A corner ramp with a wheelchair symbol serves one crossing; the yellow curb beside it has no ramp.",
             "credit": "Image: Google Street View (Mexico City, 2019-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -97,6 +103,7 @@
           {
             "alt": "Close view of a rounded corner with a full curb all round and no ramp.",
             "credit": "Image: Google Street View (Seattle, 2021-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -105,6 +112,7 @@
           {
             "alt": "Crosswalk lines meet a long full curb with no ramp anywhere along it.",
             "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -113,6 +121,7 @@
           {
             "alt": "Corner at a brick apartment building with a full curb and no ramp.",
             "credit": "Image: Google Street View (Chicago, 2021-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -142,6 +151,7 @@
           {
             "alt": "Sidewalk ends at a full curb at an unmarked T junction.",
             "credit": "Image: Google Street View (Chicago, 2024-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -150,6 +160,7 @@
           {
             "alt": "A side street joins a two-lane road at a grassy corner with no marked crossing.",
             "credit": "Image: Google Street View (Teaneck, 2023-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -158,6 +169,7 @@
           {
             "alt": "People cross a multi-lane avenue at an unmarked side-street intersection.",
             "credit": "Photo: Seattle Department of Transportation, \"Unmarked crosswalk on Madison Ave\", CC BY-NC 2.0, via Flickr, cropped",
+            "short_credit": "Seattle DOT",
             "author": "Seattle Department of Transportation",
             "license": "CC BY-NC 2.0",
             "license_url": "https://creativecommons.org/licenses/by-nc/2.0/",
@@ -181,6 +193,7 @@
           {
             "alt": "Walkway crosses a lawn from the sidewalk toward a shingled house.",
             "credit": "Image: Google Street View (Seattle, 2019-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -189,6 +202,7 @@
           {
             "alt": "Walkway from the curb leads to a duplex's front door steps.",
             "credit": "Image: Google Street View (Mendota, 2022-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -197,6 +211,7 @@
           {
             "alt": "Walkway from the curb crosses the lawn to a house's front door.",
             "credit": "Image: Google Street View (Mendota, 2022-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -217,6 +232,7 @@
           {
             "alt": "Large grass corner behind a curb with no sidewalk.",
             "credit": "Image: Google Street View (Teaneck, 2022-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -225,6 +241,7 @@
           {
             "alt": "Grass corner curves along the curb with no sidewalk.",
             "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -233,6 +250,7 @@
           {
             "alt": "Dry grass and dirt corner; no sidewalk.",
             "credit": "Image: Google Street View (Walla Walla, 2023-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -262,6 +280,7 @@
           {
             "alt": "Mid-block median carrying streetcar tracks between two lanes of traffic; not a crossing.",
             "credit": "Image: Google Street View (Washington DC, 2017-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -270,6 +289,7 @@
           {
             "alt": "'Pedestrians prohibited' sign at the start of a curving freeway ramp beneath an overpass.",
             "credit": "Photo: williac, \"pedestrians prohibited\", CC BY-NC 2.0, via Flickr, cropped",
+            "short_credit": "williac",
             "author": "williac",
             "license": "CC BY-NC 2.0",
             "license_url": "https://creativecommons.org/licenses/by-nc/2.0/",
@@ -278,6 +298,7 @@
           {
             "alt": "Sign with a crossed-out walker and a 'Use crosswalk' arrow at the curb of a wide road.",
             "credit": "Photo: ubrayj02, \"Intersection of Mission and Lincoln Park\", CC BY 2.0, via Flickr, cropped",
+            "short_credit": "ubrayj02",
             "author": "ubrayj02",
             "license": "CC BY 2.0",
             "license_url": "https://creativecommons.org/licenses/by/2.0/",
@@ -298,6 +319,7 @@
           {
             "alt": "Full curb where a quiet side street meets a busier road at a stop sign; no marked crossing.",
             "credit": "Image: Google Street View (Walla Walla, 2023-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -306,6 +328,7 @@
           {
             "alt": "A concrete-slab path slopes gently down to a gravel road, with no curb at all.",
             "credit": "Image: Google Street View (Newberg, 2012-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
@@ -314,6 +337,7 @@
           {
             "alt": "A sidewalk corner with a full curb on a multi-lane road, with no crosswalk on this side.",
             "credit": "Image: Google Street View (Seattle, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,

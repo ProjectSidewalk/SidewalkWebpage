@@ -84,10 +84,28 @@ class LabelCardCatalogSpec extends SidewalkSpec {
             p.alt.trim must not be empty
             p.credit.trim must not be empty
             p.sourceUrl must startWith("https://")
+            // A card prints every photo's short credit on one small line, so each is a name, not a sentence.
+            p.shortCredit.trim must not be empty
+            p.shortCredit.length must be <= 20
             p.licenseUrl.foreach(_ must startWith("https://"))
           }
         }
       }
+    }
+
+    "short-credit our Street View crops to Google Street View, and no other photo to it" in {
+      cards.flatMap(c => c.content.photos.map(c.key -> _)).foreach { case (key, p) =>
+        withClue(s"$key, ${p.sourceUrl}: ") {
+          // Google's attribution has to name Google where the imagery is shown; a card's short line is that place.
+          if (p.isStreetView) p.shortCredit mustBe "Google Street View"
+          else p.shortCredit must not be "Google Street View"
+        }
+      }
+    }
+
+    "give each card a credits section id of its own" in {
+      cards.map(_.creditsAnchor).distinct.size mustBe cards.size
+      cards.find(_.key == "CurbRamp/tag-narrow").get.creditsAnchor mustBe "CurbRamp-tag-narrow"
     }
 
     "give every standard link a label and an https URL" in {
@@ -218,7 +236,7 @@ class LabelCardCatalogSpec extends SidewalkSpec {
     }
 
     "use no key the card files don't define, so a misspelled one isn't read as a missing value" in {
-      val photoKeys  = Set("alt", "credit", "author", "license", "license_url", "source_url")
+      val photoKeys  = Set("alt", "credit", "short_credit", "author", "license", "license_url", "source_url")
       val cardKeys   = Set("title", "headline", "rule", "standards", "drawing_alt", "photos")
       val linkKeys   = Set("label", "url")
       val fileKeys   = Set("label_type", "card", "tags", "tags_without_card", "reasons", "reasons_without_card")
