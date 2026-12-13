@@ -208,6 +208,50 @@ body.filter-sidebar-resizing {
   margin-bottom: 0;
 }
 
+/* ---- The Label Map's two views (#6150) ---- */
+
+/* The switch between them sits a little closer to the panel it governs than two filter sections sit to each other. */
+.filter-sidebar__view {
+  margin-bottom: 12px;
+
+  /* Lets the switch know how much room it has: the panel can be dragged down to 280px, where the longest pair of
+     words ("Beschriftungen | Fortschritt · 19") no longer fits at full size. */
+  container-type: inline-size;
+}
+
+/* A switch never wraps and never spills out of the panel, so in a narrow one it gets smaller instead. The sizes
+   leave room for a three-digit count beside the longest word. */
+@container (width < 264px) {
+  .filter-sidebar__view .ps-segmented__option {
+    gap: var(--space-xxs);
+    padding-inline: 6px;
+    font: var(--text-caption-medium);
+  }
+
+  .filter-sidebar__view .ps-segmented__count {
+    margin-left: 0;
+  }
+}
+
+/* Each view shows only its own sections. `display: none` and not a faded state: the other view's controls must also
+   leave the tab order and the accessibility tree. The admin block filters labels, so it goes with them. */
+.filter-sidebar[data-map-view="progress"] :is([data-map-view-only="labels"], .ps-admin-only),
+.filter-sidebar:not([data-map-view="progress"]) [data-map-view-only="progress"] {
+  display: none;
+}
+
+/* "Zoom in to see streets", under street rows that are checked but held back until the map is close enough to read
+   them. It belongs to the rows, so it folds away with them. */
+.filter-sidebar__streets-note {
+  margin: 4px 0 0;
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-700);
+}
+
+.filter-sidebar__section-body[hidden] + .filter-sidebar__streets-note {
+  display: none;
+}
+
 .filter-sidebar__heading {
   font: var(--text-body-bold);
   color: var(--color-neutral-black);

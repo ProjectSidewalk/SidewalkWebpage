@@ -932,6 +932,24 @@ loaded by the corresponding Twirl view:
   written back by `MapSidebarUrlSync` only when it isn't the default; the low-quality toggle never goes in the URL.
   Downloads can't be narrowed by source, so a non-default source shows the download panel's partial-filter caveat,
   and the low-quality toggle drops `highQualityUserOnly` from the file.
+- **The Label Map has two views** (#6150), Labels and Progress, switched in the sidebar and held in `?view=`. The
+  backend owns what a view is: `LabelMapView` names them, their default street rows and the zoom those defaults are
+  drawn from, and `RegionProgressMeasure` names the two ways the Progress view counts (`explored`, and `uptodate`:
+  explored on the imagery in use now) with the `/regions/completionRates` field each reads (`rate`,
+  `up_to_date_rate`). The sidebar carries both to the browser (`data-map-view`, `data-map-views`, the measure
+  radios' `data-rate-field`), so the frontend declares neither. `ps-map/LabelMapViews.js` coordinates: in Progress it
+  hides the label layers and their filters (the filters keep their state, and stay out of the URL while hidden),
+  holds the label feed (`ViewportLabelLoader.setPaused`; a page that opens on Progress requests no labels at all),
+  and shades each neighborhood on a continuous ramp with its percent as text, with the neighborhoods that most need
+  work as a list of buttons in the sidebar: the list is the keyboard's way to everything a click on a polygon does.
+  "Shade by" is offered only in a city where some explored street needs a re-audit, since the measures are otherwise
+  the same number. In both views a click on an empty part of a neighborhood opens `RegionCard`, with the button into
+  Explore (a note in its place on a phone), and hovering one shows a small tooltip after a pause. Labels and streets
+  are drawn above the neighborhoods and own the pointer wherever they are (`layersAtPoint`), which is what keeps the
+  tooltip out of the way of reading labels. Street rows start as the view's defaults and are drawn only from the
+  view's zoom up while untouched; the first change to a row, or a `streets=` link, is a choice and is drawn at every
+  zoom. `?measure=` and, in the Progress view, `?regionId=` (the selected neighborhood) complete the link; in the
+  Labels view `regionId` keeps its older meaning, a neighborhood to frame.
 - **The Explore minimap is the one map that isn't `ps-map/`** (#5429): MapLibre GL over OpenStreetMap vector tiles that
   we serve ourselves (#5716), so a city on Mapillary or Panoramax imagery loads no Google JavaScript on Explore at all,
   and the minimap talks to no third party. Three rules keep it that way. *The library is named in exactly one file*,

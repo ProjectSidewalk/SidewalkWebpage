@@ -61,6 +61,10 @@ export class ViewportLabelLoader {
   #listeners = { data: [], error: [], state: [] };
   /** @type {() => void} Stable reference so destroy() can unbind it. */
   #onMoveEnd = () => this.#scheduleEvaluate();
+  /** Whether `start()` has run, so a resume before it does not fetch ahead of the page asking for labels. */
+  #started = false;
+  /** Whether fetching is on hold because the page is showing the map without its labels (#6150). */
+  #paused = false;
 
   /**
    * @param {mapboxgl.Map} map - The map whose viewport scopes the feed.
@@ -105,7 +109,20 @@ export class ViewportLabelLoader {
     // the drawer's padding ease, the spotlight's easeTo, the geocoder's flyTo) change the visible bbox and must
     // refetch just like user pans — the opposite policy from MapSidebarUrlSync's URL writes.
     this.#map.on('moveend', this.#onMoveEnd);
+    this.#started = true;
     this.#evaluate();
+  }
+
+  /**
+   * Holds or resumes fetching, for a page that can show the map without its labels (the Label Map's Progress view,
+   * #6150): panning there must not download labels nobody sees. A fetch already in flight still lands. Resuming
+   * evaluates the viewport as it is by then.
+   * @param {boolean} paused - Whether to hold fetching.
+   */
+  setPaused(paused) {
+    if (paused === this.#paused) return;
+    this.#paused = paused;
+    if (!paused && this.#started) this.#evaluate();
   }
 
   /** Forgets the last fetched bbox and fetches the current viewport now. The retry hook for a failed fetch. */
@@ -161,6 +178,7 @@ export class ViewportLabelLoader {
 
   /** Decides, in order: zoom floor, containment skip, busy queue, fetch. */
   #evaluate() {
+    if (this.#paused) return;
     if (this.#floorApplies() && this.#map.getZoom() < this.#minFetchZoom) {
       if (!this.#belowFloor) {
         this.#belowFloor = true;

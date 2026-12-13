@@ -1,0 +1,423 @@
+/**
+ * The neighborhoods on the Label Map (#6150), in both of its views.
+ *
+ * In the Labels view they are outlines under the labels: hovering an empty part of one names it and says how far
+ * along it is, and a click there opens its card. In the Progress view they are the subject: each is shaded by the
+ * share of its streets explored (or explored on current imagery), carries that percent as text, and is listed in the
+ * sidebar. The fill and outline layers are `addRegionsToMap`'s; this class restyles them per view and adds a white
+ * casing and the percent labels.
+ *
+ * Labels and streets are drawn above the neighborhoods and own the pointer wherever they are: the host's `claims`
+ * says when one is under it, and the neighborhood then neither highlights nor opens. That is what keeps the tooltip
+ * from getting in the way of reading labels, the complaint that retired the old one (#4391).
+ */
+
+import * as turf from '@turf/turf';
+import mapboxgl from '../common/mapboxgl.js';
+import { geometryBounds } from '../common/geoBounds.js';
+import '../../css/components/ps-region-progress.css';
+
+/** @typedef {import('./regionProgress.js').ProgressMeasure} ProgressMeasure */
+
+export class RegionProgressLayer {
+  static SOURCE = 'region-polygons';
+  static FILL_LAYER = 'region-polygons';
+  static OUTLINE_LAYER = 'region-polygons-outline';
+  static CASING_LAYER = 'region-polygons-casing';
+  static LABEL_SOURCE = 'region-progress-labels';
+  static LABEL_LAYER = 'region-progress-percent';
+
+  /** How long the pointer rests on a neighborhood before its tooltip shows, so a pass across the map shows none. */
+  static TOOLTIP_DELAY_MS = 250;
+  /**
+   * How solid the shading is, by zoom. Across a city it is the picture; at street level the reader has moved on to
+   * which streets are left, so it thins to a tint that the dashed and unaudited streets read on, even over a
+   * neighborhood that is all but done. The hue is the legend's at every zoom.
+   */
+  static FILL_OPACITY = ['interpolate', ['linear'], ['zoom'], 13, 0.85, 15.5, 0.5];
+  /** The closest a list selection zooms in: a small neighborhood is shown with some of its surroundings. */
+  static FRAME_MAX_ZOOM = 15.5;
+
+  #map;
+  #regions;
+  #measures;
+  #percentText;
+  #measure;
+  #view = 'labels';
+  #claims;
+  #onHover;
+  #onSelect;
+  #tooltipText;
+  #colors;
+  /** The fill and outline paint `addRegionsToMap` set, which the Labels view returns to. */
+  #labelsPaint;
+  /** @type {?number} */
+  #hovered = null;
+  /** @type {?number} */
+  #selected = null;
+  /** @type {Map<number, [number, number]>} Where each neighborhood's percent sits, and its card absent a click. */
+  #anchors = new Map();
+  #tooltip;
+  #tooltipTimer = null;
+  #tooltipShown = false;
+  /** The newest pointer event waiting for the next frame; a fast mouse fires several per frame. */
+  #pendingMove = null;
+  #moveQueued = false;
+
+  /**
+   * @param {mapboxgl.Map} map - The map, with `addRegionsToMap`'s source and layers already on it.
+   * @param {object} options
+   * @param {GeoJSON.FeatureCollection} options.regions - The neighborhoods, completion numbers merged on.
+   * @param {ProgressMeasure[]} options.measures - Every measure the view can shade by.
+   * @param {ProgressMeasure} options.measure - The one the Progress view opens on.
+   * @param {(share: number) => string} options.percentText - A share as the reader's language writes a percent, so
+   *     the map's labels match the list, the card and the tooltip to the character.
+   * @param {(e: mapboxgl.MapMouseEvent) => boolean} [options.claims] - True when something drawn above the
+   *     neighborhoods (a label, a street) is under the pointer and owns the hover and the click.
+   * @param {(regionId: ?number) => void} [options.onHover] - Called when the hovered neighborhood changes.
+   * @param {(regionId: ?number, at: ?mapboxgl.LngLat, cause: 'region'|'claimed'|'map') => void} options.onSelect
+   *     - Called on a click: with the neighborhood and where it was clicked, or with null when the click belonged to
+   *     something above ('claimed') or landed outside every neighborhood ('map').
+   * @param {(regionId: number) => string} options.tooltipText - The hover tooltip's one line for a neighborhood.
+   */
+  constructor(map, {
+    regions, measures, measure, percentText, claims = () => false, onHover = () => {}, onSelect, tooltipText,
+  }) {
+    this.#map = map;
+    this.#regions = new Map(regions.features.map((feature) => [feature.properties.region_id, feature]));
+    this.#measures = measures;
+    this.#percentText = percentText;
+    this.#measure = measure;
+    this.#claims = claims;
+    this.#onHover = onHover;
+    this.#onSelect = onSelect;
+    this.#tooltipText = tooltipText;
+    this.#colors = RegionProgressLayer.#readColors();
+    this.#labelsPaint = {
+      'fill-color': map.getPaintProperty(RegionProgressLayer.FILL_LAYER, 'fill-color'),
+      'fill-opacity': map.getPaintProperty(RegionProgressLayer.FILL_LAYER, 'fill-opacity'),
+      'fill-outline-color': map.getPaintProperty(RegionProgressLayer.FILL_LAYER, 'fill-outline-color'),
+    };
+    // Pointer-transparent (ps-region-progress.css) and off to one side: it must never catch a click meant for
+    // the map, nor cover what the pointer is on.
+    this.#tooltip = new mapboxgl.Popup({
+      closeButton: false, closeOnClick: false, focusAfterOpen: false, className: 'ps-region-tooltip',
+      anchor: 'top-left', offset: [12, 16], maxWidth: '260px',
+    });
+    this.#addLayers(regions);
+    this.#applyView();
+    this.#bind();
+  }
+
+  /**
+   * Switches between the two views' drawing of the neighborhoods.
+   * @param {'labels'|'progress'} view - The view now showing.
+   */
+  setView(view) {
+    if (view === this.#view) return;
+    this.#view = view;
+    this.#applyView();
+  }
+
+  /**
+   * Shades and labels the neighborhoods by another measure.
+   * @param {ProgressMeasure} measure - The measure now in force.
+   */
+  setMeasure(measure) {
+    this.#measure = measure;
+    if (this.#view === 'progress') this.#applyView();
+  }
+
+  /**
+   * Outlines a neighborhood as hovered without a tooltip: the sidebar list's way of pointing at the map.
+   * @param {?number} regionId - The neighborhood, or null for none.
+   */
+  setHovered(regionId) {
+    if (regionId === this.#hovered) return;
+    this.#setState(this.#hovered, { hover: false });
+    this.#hovered = regionId;
+    this.#setState(regionId, { hover: true });
+  }
+
+  /**
+   * Marks a neighborhood as the one whose card is open.
+   * @param {?number} regionId - The neighborhood, or null for none.
+   */
+  setSelected(regionId) {
+    if (regionId === this.#selected) return;
+    this.#setState(this.#selected, { selected: false });
+    this.#selected = regionId;
+    this.#setState(regionId, { selected: true });
+    if (regionId !== null) this.#hideTooltip();
+  }
+
+  /**
+   * @param {number} regionId - A neighborhood.
+   * @returns {?[number, number]} A point inside it, as [lng, lat]: where its percent is drawn.
+   */
+  anchorOf(regionId) {
+    return this.#anchors.get(regionId) ?? null;
+  }
+
+  /**
+   * Brings a neighborhood into view, for a selection made from the list. The map's own padding already keeps it
+   * clear of the sidebar.
+   * @param {number} regionId - The neighborhood to frame.
+   * @param {object} [options]
+   * @param {boolean} [options.animate=true] - Fly there; false jumps, for keyboard use and reduced motion.
+   */
+  frame(regionId, { animate = true } = {}) {
+    const feature = this.#regions.get(regionId);
+    if (!feature) return;
+    this.#map.fitBounds(geometryBounds(feature.geometry), {
+      padding: 56, maxZoom: RegionProgressLayer.FRAME_MAX_ZOOM, animate,
+    });
+  }
+
+  /** Puts the percent labels back above layers added since: the streets and labels arrive after this is built. */
+  raise() {
+    this.#map.moveLayer(RegionProgressLayer.LABEL_LAYER);
+  }
+
+  /** The tokens the layers are painted from, read once: a palette change is then an edit to main.css alone. */
+  static #readColors() {
+    const style = getComputedStyle(document.documentElement);
+    const token = (name) => style.getPropertyValue(name).trim();
+    return {
+      low: token('--color-explored-ramp-low'),
+      high: token('--color-explored-ramp-high'),
+      none: token('--color-neutral-200'),
+      line: token('--color-pine-800'),
+      quiet: token('--color-neutral-600'),
+      strong: token('--color-asphalt-500'),
+      casing: token('--color-neutral-white'),
+    };
+  }
+
+  /**
+   * Adds the casing under the outline and the percent labels on their own point source: a symbol layer on the
+   * polygons would repeat a percent in every tile its neighborhood crosses.
+   * @param {GeoJSON.FeatureCollection} regions - The neighborhoods.
+   */
+  #addLayers(regions) {
+    const selected = ['boolean', ['feature-state', 'selected'], false];
+    this.#map.addLayer({
+      id: RegionProgressLayer.CASING_LAYER,
+      type: 'line',
+      source: RegionProgressLayer.SOURCE,
+      layout: { 'line-join': 'round', 'visibility': 'none' },
+      paint: { 'line-color': this.#colors.casing, 'line-width': ['case', selected, 7, 3] },
+    }, RegionProgressLayer.OUTLINE_LAYER);
+
+    const points = regions.features.filter((feature) => feature.geometry).map((feature) => {
+      const anchor = RegionProgressLayer.#anchorFor(feature);
+      this.#anchors.set(feature.properties.region_id, anchor);
+      // Each measure's percent as text, written here once: an expression could only produce a bare "64%".
+      const labels = Object.fromEntries(this.#measures.map((measure) => (
+        [RegionProgressLayer.#labelField(measure), this.#percentText(feature.properties[measure.rateField])])));
+      return {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: anchor },
+        properties: { ...feature.properties, ...labels },
+      };
+    });
+    this.#map.addSource(RegionProgressLayer.LABEL_SOURCE, {
+      type: 'geojson', data: { type: 'FeatureCollection', features: points },
+    });
+    this.#map.addLayer({
+      id: RegionProgressLayer.LABEL_LAYER,
+      type: 'symbol',
+      source: RegionProgressLayer.LABEL_SOURCE,
+      // A neighborhood without streets has no percent to show.
+      filter: ['>', ['get', 'total_distance_m'], 0],
+      layout: {
+        'visibility': 'none',
+        'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 10, 11, 14, 15],
+        'text-field': ['get', RegionProgressLayer.#labelField(this.#measure)],
+        // Where two percents collide the neighborhood further from done keeps its own: it is the one being looked for.
+        'symbol-sort-key': ['get', this.#measure.rateField],
+      },
+      paint: {
+        'text-color': this.#colors.strong,
+        'text-halo-color': this.#colors.casing,
+        'text-halo-width': 1.5,
+      },
+    });
+  }
+
+  /**
+   * A point inside a neighborhood to hang its percent on: its center of mass where that falls inside it, which is
+   * where the eye expects a label, and otherwise (a crescent, two islands) a point guaranteed to be on it.
+   * @param {GeoJSON.Feature} feature - A neighborhood.
+   * @returns {[number, number]} [lng, lat].
+   */
+  static #anchorFor(feature) {
+    const center = turf.centerOfMass(feature);
+    const inside = turf.booleanPointInPolygon(center, /** @type {any} */ (feature));
+    return /** @type {[number, number]} */ ((inside ? center : turf.pointOnFeature(feature)).geometry.coordinates);
+  }
+
+  /**
+   * @param {ProgressMeasure} measure - A measure.
+   * @returns {string} The label point property holding that measure's percent as text.
+   */
+  static #labelField(measure) {
+    return `label_${measure.rateField}`;
+  }
+
+  /** Paints the neighborhoods for the current view and measure. */
+  #applyView() {
+    const map = this.#map;
+    const progress = this.#view === 'progress';
+    const { FILL_LAYER, OUTLINE_LAYER, CASING_LAYER, LABEL_LAYER } = RegionProgressLayer;
+    const hover = ['boolean', ['feature-state', 'hover'], false];
+    const selected = ['boolean', ['feature-state', 'selected'], false];
+    const marked = ['any', hover, selected];
+
+    if (progress) {
+      // A continuous ramp, not bins: there is then no threshold to declare, and none for the legend to explain.
+      // Beneath the basemap's roads, so the street grid and place names stay legible.
+      map.setPaintProperty(FILL_LAYER, 'fill-color', ['case',
+        ['<=', ['get', 'total_distance_m'], 0], this.#colors.none,
+        ['interpolate', ['linear'], ['get', this.#measure.rateField], 0, this.#colors.low, 1, this.#colors.high]]);
+      map.setPaintProperty(FILL_LAYER, 'fill-opacity', RegionProgressLayer.FILL_OPACITY);
+      map.setPaintProperty(FILL_LAYER, 'fill-outline-color', 'rgba(0, 0, 0, 0)');
+      const below = this.#firstRoadLayer();
+      if (below) map.moveLayer(FILL_LAYER, below);
+      map.setLayoutProperty(LABEL_LAYER, 'text-field', ['get', RegionProgressLayer.#labelField(this.#measure)]);
+      map.setLayoutProperty(LABEL_LAYER, 'symbol-sort-key', ['get', this.#measure.rateField]);
+      this.raise();
+    } else {
+      for (const [property, value] of Object.entries(this.#labelsPaint)) {
+        map.setPaintProperty(FILL_LAYER, property, value);
+      }
+      map.moveLayer(FILL_LAYER, CASING_LAYER);
+    }
+    // A boundary has to read between two dark neighborhoods and around a light one, hence the white casing under a
+    // dark line in the Progress view. Under the labels it stays the faint guide it was until pointed at.
+    map.setPaintProperty(OUTLINE_LAYER, 'line-color',
+      ['case', marked, this.#colors.strong, progress ? this.#colors.line : this.#colors.quiet]);
+    map.setPaintProperty(OUTLINE_LAYER, 'line-width',
+      ['case', selected, 3, hover, progress ? 2 : 2.5, progress ? 1 : 1.5]);
+    map.setPaintProperty(OUTLINE_LAYER, 'line-opacity', progress ? 1 : ['case', marked, 1, 0.25]);
+    map.setLayoutProperty(CASING_LAYER, 'visibility', progress ? 'visible' : 'none');
+    map.setLayoutProperty(LABEL_LAYER, 'visibility', progress ? 'visible' : 'none');
+    this.#hideTooltip();
+  }
+
+  /**
+   * @returns {?string} The id of the basemap's first road layer, or of its first symbol layer in a style with no
+   *     roads; null when the style has neither, and the fill then stays where it is.
+   */
+  #firstRoadLayer() {
+    const layers = this.#map.getStyle()?.layers ?? [];
+    const road = layers.find((layer) => layer['source-layer'] === 'road' && layer.type === 'line');
+    const symbol = layers.find((layer) => layer.type === 'symbol' && layer.id !== RegionProgressLayer.LABEL_LAYER);
+    return (road ?? symbol)?.id ?? null;
+  }
+
+  /** Binds the pointer: one handler each for move, leave and click, so the claim is asked once per event. */
+  #bind() {
+    this.#map.on('mousemove', (e) => {
+      this.#pendingMove = e;
+      if (this.#moveQueued) return;
+      this.#moveQueued = true;
+      requestAnimationFrame(() => {
+        this.#moveQueued = false;
+        this.#onPointerMove(this.#pendingMove);
+      });
+    });
+    // Leaving the canvas for something over it (the sidebar, a control, a popup) fires no further mousemove.
+    this.#map.on('mouseout', () => this.#clearPointer());
+    // A drag or zoom moves the map under a tooltip anchored to where the pointer was.
+    this.#map.on('movestart', () => this.#hideTooltip());
+    this.#map.on('click', (e) => {
+      if (this.#claims(e)) {
+        this.#onSelect(null, null, 'claimed');
+        return;
+      }
+      const regionId = this.#regionAt(e.point);
+      if (regionId === null) this.#onSelect(null, null, 'map');
+      else this.#onSelect(regionId, e.lngLat, 'region');
+    });
+  }
+
+  /**
+   * @param {mapboxgl.Point} point - A point on the canvas.
+   * @returns {?number} The neighborhood drawn there, or null.
+   */
+  #regionAt(point) {
+    const hit = this.#map.queryRenderedFeatures(point, { layers: [RegionProgressLayer.FILL_LAYER] })[0];
+    return hit ? Number(hit.properties.region_id) : null;
+  }
+
+  /**
+   * Follows the pointer: highlights the neighborhood under it and starts or moves its tooltip, unless a label or
+   * street is there, which then keeps the pointer to itself.
+   * @param {mapboxgl.MapMouseEvent} e - The latest mousemove.
+   */
+  #onPointerMove(e) {
+    const regionId = this.#claims(e) ? null : this.#regionAt(e.point);
+    if (regionId === null) {
+      this.#clearPointer({ keepCursor: true });
+      return;
+    }
+    // Set on every pass: the label and street layers blank the cursor as the pointer leaves one of theirs, which
+    // is often onto a neighborhood.
+    this.#map.getCanvas().style.cursor = 'pointer';
+    if (regionId !== this.#hovered) {
+      this.setHovered(regionId);
+      this.#onHover(regionId);
+      // Already showing: carry on to the next neighborhood without the wait, as a menu bar does.
+      if (!this.#tooltipShown) {
+        clearTimeout(this.#tooltipTimer);
+        this.#tooltipTimer = setTimeout(() => this.#showTooltip(), RegionProgressLayer.TOOLTIP_DELAY_MS);
+      }
+    }
+    this.#tooltip.setLngLat(e.lngLat);
+    if (this.#tooltipShown) this.#showTooltip();
+  }
+
+  /**
+   * Drops the hover and its tooltip.
+   * @param {object} [options]
+   * @param {boolean} [options.keepCursor=false] - Leave the cursor alone: a label or street under the pointer has
+   *     set its own.
+   */
+  #clearPointer({ keepCursor = false } = {}) {
+    if (this.#hovered !== null) {
+      this.setHovered(null);
+      this.#onHover(null);
+      if (!keepCursor) this.#map.getCanvas().style.cursor = '';
+    }
+    this.#hideTooltip();
+  }
+
+  /** Shows the hovered neighborhood's tooltip, except over the one whose card is already open. */
+  #showTooltip() {
+    if (this.#hovered === null || this.#hovered === this.#selected) {
+      this.#hideTooltip();
+      return;
+    }
+    this.#tooltip.setText(this.#tooltipText(this.#hovered));
+    if (!this.#tooltipShown) this.#tooltip.addTo(this.#map);
+    this.#tooltipShown = true;
+  }
+
+  #hideTooltip() {
+    clearTimeout(this.#tooltipTimer);
+    this.#tooltipTimer = null;
+    if (this.#tooltipShown) this.#tooltip.remove();
+    this.#tooltipShown = false;
+  }
+
+  /**
+   * @param {?number} regionId - A neighborhood, or null for a no-op.
+   * @param {object} state - The feature state to merge.
+   */
+  #setState(regionId, state) {
+    if (regionId === null) return;
+    this.#map.setFeatureState({ source: RegionProgressLayer.SOURCE, id: regionId }, state);
+  }
+}

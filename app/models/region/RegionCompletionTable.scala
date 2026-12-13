@@ -10,7 +10,29 @@ import javax.inject.{Inject, Singleton}
 import scala.concurrent.ExecutionContext
 
 case class RegionCompletion(regionId: Int, totalDistance: Double, auditedDistance: Double)
-case class NamedRegionCompletion(regionId: Int, name: String, totalDistance: Double, auditedDistance: Double)
+
+/**
+ * A region's audit coverage with its name, as `/regions/completionRates` reports it.
+ *
+ * @param totalDistance   Length of the region's streets, in meters.
+ * @param auditedDistance Length of its streets that have been explored, in meters. A street whose imagery was
+ *                        replaced after it was explored still counts (#4384).
+ */
+case class NamedRegionCompletion(regionId: Int, name: String, totalDistance: Double, auditedDistance: Double) {
+
+  /** The share of the region's street distance explored, from 0 to 1; 1 for a region with no streets. */
+  def rate: Double = if (totalDistance > 0) auditedDistance / totalDistance else 1.0d
+
+  /**
+   * The share explored on the imagery in use now (#6150): [[rate]] without the streets that need a re-audit.
+   *
+   * @param outdatedDistance Length of the region's explored streets whose imagery has since been replaced, in meters.
+   * @return                 A share from 0 to 1; 1 for a region with no streets. Never negative, though the two
+   *                         distances come from separate queries and could disagree by a street between them.
+   */
+  def upToDateRate(outdatedDistance: Double): Double =
+    if (totalDistance > 0) math.max(0.0d, (auditedDistance - outdatedDistance) / totalDistance) else 1.0d
+}
 
 class RegionCompletionTableDef(tag: Tag) extends Table[RegionCompletion](tag, "region_completion") {
   def regionId: Rep[Int]           = column[Int]("region_id", O.PrimaryKey)

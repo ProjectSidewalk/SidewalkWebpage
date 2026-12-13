@@ -1,0 +1,257 @@
+/*
+ * The Label Map's neighborhood progress (#6150): the Progress view's panel in the sidebar (RegionProgressPanel.js),
+ * its legend on the map (RegionProgressLegend.js), the neighborhood hover tooltip (RegionProgressLayer.js) and the
+ * neighborhood card (RegionCard.js). One file because they are one feature and always load together.
+ */
+
+/* ---- Sidebar panel ---- */
+
+.ps-region-progress__measure {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-sm);
+}
+
+/* The words give way before the switch does: the switch never wraps, so a long "Shade by" breaks beside it. */
+.ps-region-progress__measure-label {
+  flex: 0 1 auto;
+  font: var(--text-caption-medium);
+  color: var(--color-neutral-800);
+}
+
+.ps-region-progress__measure .ps-segmented {
+  flex: 1 0 auto;
+}
+
+.ps-region-progress__note {
+  margin: 2px 0 var(--space-xs);
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-700);
+}
+
+.ps-region-progress__list {
+  margin: 0 calc(-1 * var(--space-xs));
+  padding: 0;
+  list-style: none;
+}
+
+/* A row is a button the width of the panel: name, bar, percent. 32px tall, clear of the 24px pointer-target floor
+   (WCAG 2.5.8), and short enough that five rows leave the Streets section in view on a laptop. */
+.ps-region-progress__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(64px * var(--ui-scale, 1)) minmax(calc(36px * var(--ui-scale, 1)), auto);
+  align-items: center;
+  gap: var(--space-xs);
+  width: 100%;
+  min-height: calc(32px * var(--ui-scale, 1));
+  padding: var(--space-xxs) var(--space-xs);
+  border: 0;
+  border-radius: var(--border-radius);
+  background: none;
+  font: var(--text-small-regular);
+  color: var(--color-neutral-900);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ps-region-progress__row:hover,
+.ps-region-progress__row--hover {
+  background: var(--color-neutral-100);
+}
+
+.ps-region-progress__row:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: -2px;
+}
+
+/* The neighborhood whose card is open: a pine bar down the row's edge, the mark the map draws around it. */
+.ps-region-progress__row[aria-current="true"] {
+  background: var(--color-pine-100);
+  box-shadow: inset 3px 0 0 var(--color-pine-700);
+  font: var(--text-small-medium);
+}
+
+.ps-region-progress__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ps-region-progress__track,
+.ps-region-card__track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-neutral-200);
+  overflow: hidden;
+}
+
+/* pine-700 on neutral-200 is 4.1:1, over the 3:1 a meaningful graphic needs (WCAG 1.4.11); pine-500 was 1.5:1. */
+.ps-region-progress__fill,
+.ps-region-card__fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color-pine-700);
+}
+
+.ps-region-progress__percent {
+  font: var(--text-caption-semibold);
+  color: var(--color-pine-800);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ps-region-progress__more {
+  min-height: 24px;
+  margin-top: var(--space-xxs);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: var(--text-caption-medium);
+  color: var(--color-link-200);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ps-region-progress__more:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 2px;
+}
+
+/* ---- Legend ---- */
+
+.ps-region-legend .ps-map-legend__bar {
+  background: linear-gradient(to right, var(--color-explored-ramp-low), var(--color-explored-ramp-high));
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
+/* ---- Hover tooltip ---- */
+
+/* It follows the pointer, so it must never catch the click meant for the neighborhood under it. */
+.ps-region-tooltip,
+.ps-region-tooltip .mapboxgl-popup-content {
+  pointer-events: none;
+}
+
+.ps-region-tooltip .mapboxgl-popup-content {
+  padding: var(--space-xxs) var(--space-xs);
+  border-radius: var(--border-radius);
+  background: var(--color-asphalt-500);
+  box-shadow: var(--box-shadow);
+  font: var(--text-caption-medium);
+  color: var(--color-neutral-white);
+  white-space: nowrap;
+}
+
+/* A tooltip that trails the pointer points at nothing, so it has no tip. */
+.ps-region-tooltip .mapboxgl-popup-tip {
+  display: none;
+}
+
+/* ---- Neighborhood card ---- */
+
+/* Above the hover tooltip and the map's own controls' popups, below the sidebar, which Mapbox's container already
+   sits under. */
+.ps-region-card-popup {
+  z-index: 3;
+}
+
+.ps-region-card {
+  position: relative;
+  width: min(calc(236px * var(--ui-scale, 1)), calc(100vw - 48px));
+}
+
+/* Focus lands on the card itself in the states that have no button; the ring is the popup's edge. */
+.ps-region-card:focus {
+  outline: none;
+}
+
+.ps-region-card:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 8px;
+  border-radius: var(--border-radius);
+}
+
+/* Clear of the close button in the corner. */
+.ps-region-card__name {
+  margin: 0 calc(24px * var(--ui-scale, 1)) var(--space-xxs) 0;
+  font: var(--text-body-bold);
+  line-height: 1.25;
+  color: var(--color-neutral-900);
+  overflow-wrap: anywhere;
+}
+
+.ps-region-card__rates {
+  margin: 0 0 var(--space-xxs);
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-700);
+}
+
+/* The measure the map is shaded by leads; the other stays readable beside it. */
+.ps-region-card__rates strong {
+  font: var(--text-caption-semibold);
+  color: var(--color-pine-800);
+}
+
+.ps-region-card__track {
+  margin-bottom: var(--space-xs);
+}
+
+.ps-region-card__left {
+  margin: 0;
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-800);
+}
+
+/* The dash the map and the Streets rows draw for a street whose imagery has been replaced. */
+.ps-region-card__dash {
+  display: inline-block;
+  width: 16px;
+  margin-right: var(--space-xxs);
+  border-top: 2px dashed var(--color-street-audited);
+  vertical-align: middle;
+}
+
+.ps-region-card__cta {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-top: var(--space-sm);
+}
+
+.ps-region-card__note {
+  margin: var(--space-xs) 0 0;
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-700);
+}
+
+/* Drawn in the corner, last in the DOM: a keyboard reaches the button before the way out. 24px target (WCAG 2.5.8). */
+.ps-region-card__close {
+  position: absolute;
+  top: calc(-4px * var(--ui-scale, 1));
+  right: calc(-6px * var(--ui-scale, 1));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius);
+  background: none;
+  font: var(--text-subtitle-regular);
+  line-height: 1;
+  color: var(--color-neutral-700);
+  cursor: pointer;
+}
+
+.ps-region-card__close:hover {
+  background: var(--color-neutral-100);
+  color: var(--color-neutral-900);
+}
+
+.ps-region-card__close:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 1px;
+}

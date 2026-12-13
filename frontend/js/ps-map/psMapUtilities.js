@@ -176,16 +176,40 @@ export function emphasizeStreetState(map, streetState) {
 }
 
 /**
+ * Whether any of the given layers draws something at, or within a few pixels of, a point on the map. For a layer
+ * beneath them that must stand down wherever they are (#6150): the slack makes a near miss of a small dot count as
+ * the dot, which is what the reader was aiming at.
+ *
+ * Usage: `layersAtPoint(map, [...Object.values(mapData.layerNames), 'streets'], event.point)`.
+ *
+ * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {string[]} layerIds - The layers to ask; ids the map does not have (yet) are skipped.
+ * @param {{x: number, y: number}} point - A point on the canvas, as a Mapbox mouse event's `point`.
+ * @param {number} [slackPx=4] - How far around the point still counts.
+ * @returns {boolean} Whether a visible feature of one of the layers is there.
+ */
+export function layersAtPoint(map, layerIds, point, slackPx = 4) {
+  const layers = layerIds.filter((id) => id && map.getLayer(id));
+  if (layers.length === 0) return false;
+  const box = /** @type {[[number, number], [number, number]]} */ (
+    [[point.x - slackPx, point.y - slackPx], [point.x + slackPx, point.y + slackPx]]);
+  return map.queryRenderedFeatures(box, { layers }).length > 0;
+}
+
+/**
  * Filters the street layer based on the audited/outdated/unaudited street checkboxes.
  *
  * On pages without the outdated checkbox, outdated streets follow the audited checkbox.
  * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {string[]} [heldBack=[]] - Checkbox ids whose streets stay off the map though their row is checked: the
+ *     Label Map's default streets while the map is zoomed too far out for them (#6150).
  */
-export function filterStreetLayer(map) {
+export function filterStreetLayer(map, heldBack = []) {
   const checkbox = (id) => /** @type {?HTMLInputElement} */ (document.getElementById(id));
-  const includeAudited = checkbox('audited-street').checked;
-  const includeOutdated = checkbox('outdated-street')?.checked ?? includeAudited;
-  const includeUnaudited = checkbox('unaudited-street').checked;
+  const shown = (id) => (heldBack.includes(id) ? false : checkbox(id)?.checked);
+  const includeAudited = shown('audited-street');
+  const includeOutdated = checkbox('outdated-street') ? shown('outdated-street') : includeAudited;
+  const includeUnaudited = shown('unaudited-street');
 
   const included = [];
   if (includeAudited) included.push(STREET_STATE_FILTERS.audited);

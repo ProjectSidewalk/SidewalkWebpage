@@ -4,7 +4,8 @@ import controllers.base.*
 import controllers.helper.ControllerUtils
 import controllers.helper.ControllerUtils.{isAdmin, parseIntegerSeq, safeLocalPath}
 import models.auth.{DefaultEnv, WithSignedIn}
-import models.label.LabelSource
+import models.label.{LabelMapView, LabelSource}
+import models.region.RegionProgressMeasure
 import models.user.{SidewalkUserWithRole, UserUtm}
 import models.utils.IpAddress
 import play.api.Configuration
@@ -244,14 +245,20 @@ class ApplicationController @Inject() (
    * Mobile visitors are served the page itself (it is responsive) rather than being redirected to /mobileLanding.
    * The label feed it loads is still the whole city's, unnarrowed by viewport (#5002).
    *
-   * @param source A [[LabelSource]] name (#6105): whose labels the map shows, filtered in the browser. Anyone's link
-   *               may carry it, and only admins get the control; a name the enum doesn't have shows every label.
+   * @param source  A [[LabelSource]] name (#6105): whose labels the map shows, filtered in the browser. Anyone's link
+   *                may carry it, and only admins get the control; a name the enum doesn't have shows every label.
+   * @param view    A [[LabelMapView]] name (#6150): the labels, or each neighborhood's progress. Rendered server-side
+   *                so a shared `?view=progress` link never paints the labels first. A link to one label
+   *                (`?labelId=`) or to routes opens on the labels regardless.
+   * @param measure A [[RegionProgressMeasure]] name (#6150): what the Progress view shades by.
    */
   def labelMap(
       regions: Option[String],
       routes: Option[String],
       aiValidationOptions: Option[String],
-      source: Option[String]
+      source: Option[String],
+      view: Option[String],
+      measure: Option[String]
   ) =
     cc.securityService.UserAwareAction { implicit request =>
       val regionIds: Seq[Int]      = parseIntegerSeq(regions)
@@ -264,7 +271,15 @@ class ApplicationController @Inject() (
       val regionsSuffix: String = if (regionIds.isEmpty) "" else s"_Regions=${regionIds.mkString(",")}"
       val sourceSuffix: String  =
         if (labelSource == LabelSource.Default) "" else s"_Source=${labelSource.name}"
-      val activityStr: String = s"Visit_LabelMap$regionsSuffix$sourceSuffix"
+      val mapView: LabelMapView = LabelMapView.effective(
+        LabelMapView.fromParam(view),
+        hasLabelId = request.getQueryString("labelId").exists(_.nonEmpty),
+        hasRoutes = routeIds.nonEmpty
+      )
+      // The view the visitor got, not the one the link asked for, so the log never claims a Progress visit that
+      // opened on the labels.
+      val viewSuffix: String  = if (mapView == LabelMapView.Default) "" else s"_View=${mapView.name}"
+      val activityStr: String = s"Visit_LabelMap$regionsSuffix$sourceSuffix$viewSuffix"
 
       for {
         commonData <- configService.getCommonPageData(request2Messages.lang)
@@ -281,7 +296,9 @@ class ApplicationController @Inject() (
             routeIds,
             aiValOpts,
             isAdmin(request.identity),
-            labelSource
+            labelSource,
+            mapView,
+            RegionProgressMeasure.fromParam(measure)
           )
         )
       }

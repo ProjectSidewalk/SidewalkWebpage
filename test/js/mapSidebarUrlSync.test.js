@@ -548,6 +548,175 @@ describe('MapSidebarUrlSync', () => {
     });
   });
 
+  // The Label Map's two views (#6150). Each view has its own default street rows, drawn only once the map is zoomed
+  // in while they are untouched; and the Progress view hides the labels, whose filters then stay out of the URL.
+  describe('the Label Map views', () => {
+    const LABELS_VIEW = { defaultStreets: ['unaudited-street'], streetsFromZoom: 15 };
+    const PROGRESS_VIEW = { defaultStreets: ['audited-street', 'unaudited-street'], streetsFromZoom: 13.5 };
+    let zoom;
+
+    /**
+     * Builds the filter with a view's street defaults in force, then the sync, in the page's order.
+     * @param {object} [defaults] - The view's street defaults.
+     * @returns {{filter: object, sync: object}}
+     */
+    function buildView(defaults = LABELS_VIEW) {
+      buildFixture();
+      document.querySelector('.filter-sidebar__list:last-of-type')
+        .insertAdjacentHTML('afterend', '<p class="filter-sidebar__streets-note" hidden></p>');
+      mapData = buildMapData();
+      map.getZoom = () => zoom;
+      const filter = new MapSidebarFilter(map, mapData);
+      filter.useStreetDefaults(defaults);
+      return { filter, sync: new MapSidebarUrlSync(filter, map) };
+    }
+    const heldBack = () => filterStreetLayer.mock.calls.at(-1)[1];
+    const note = () => document.querySelector('.filter-sidebar__streets-note');
+
+    beforeEach(() => {
+      zoom = 12;
+      filterStreetLayer.mockClear();
+      toggleLabelLayer.mockClear();
+    });
+
+    it('checks the view\'s default rows, and holds them back until the map is zoomed in', () => {
+      const { filter } = buildView();
+      expect(checkbox('unaudited-street').checked).toBe(true);
+      expect(checkbox('audited-street').checked).toBe(false);
+      expect(heldBack()).toEqual(['unaudited-street']);
+      expect(note().hidden).toBe(false);
+      expect(filter.streetsChosen()).toBe(false);
+      expect(filter.streetDefaults()).toEqual(['unaudited-street']);
+    });
+
+    it('draws them once the zoom reaches the view\'s threshold, and hides them again below it', () => {
+      buildView();
+      filterStreetLayer.mockClear();
+      zoom = 14.9;
+      mapHandlers.zoom();
+      expect(filterStreetLayer).not.toHaveBeenCalled();
+      zoom = 15;
+      mapHandlers.zoom();
+      expect(heldBack()).toEqual([]);
+      expect(note().hidden).toBe(true);
+      zoom = 14;
+      mapHandlers.zoom();
+      expect(heldBack()).toEqual(['unaudited-street']);
+      expect(note().hidden).toBe(false);
+    });
+
+    it('leaves untouched defaults out of the URL', () => {
+      buildView();
+      sevBtn(0).click();
+      vi.advanceTimersByTime(300);
+      expect(search()).toContain('severities=1,2,3');
+      expect(search()).not.toContain('streets');
+    });
+
+    it('draws a reader\'s choice at every zoom and writes it, even when it equals the defaults', () => {
+      const { filter } = buildView();
+      checkbox('unaudited-street').click();
+      checkbox('unaudited-street').click();
+      vi.advanceTimersByTime(300);
+      expect(filter.streetsChosen()).toBe(true);
+      expect(heldBack()).toEqual([]);
+      expect(note().hidden).toBe(true);
+      expect(new URLSearchParams(search()).get('streets')).toBe('unaudited');
+    });
+
+    it('takes a link\'s streets as a choice, so it reopens ungated', () => {
+      window.history.replaceState({}, '', '/labelMap?streets=audited');
+      const { filter } = buildView();
+      expect(checkbox('audited-street').checked).toBe(true);
+      expect(checkbox('unaudited-street').checked).toBe(false);
+      expect(filter.streetsChosen()).toBe(true);
+      expect(heldBack()).toEqual([]);
+    });
+
+    it('swaps to another view\'s defaults, and comes back to a view as it was left', () => {
+      const { filter } = buildView();
+      checkbox('audited-street').click();
+      const left = filter.streetMemory();
+      expect(left).toEqual({ streets: ['audited-street', 'unaudited-street'], chosen: true });
+
+      filter.useStreetDefaults(PROGRESS_VIEW);
+      expect(filter.streetsChosen()).toBe(false);
+      expect(heldBack()).toEqual(['audited-street', 'unaudited-street']);
+      zoom = 13.5;
+      mapHandlers.zoom();
+      expect(heldBack()).toEqual([]);
+
+      checkbox('audited-street').click();
+      filter.useStreetDefaults(LABELS_VIEW, left);
+      expect(checkbox('audited-street').checked).toBe(true);
+      expect(filter.streetsChosen()).toBe(true);
+    });
+
+    it('never calls streets chosen on a map without per-view defaults', () => {
+      buildFixture();
+      mapData = buildMapData();
+      const filter = new MapSidebarFilter(map, mapData);
+      checkbox('audited-street').click();
+      expect(filter.streetsChosen()).toBe(false);
+      expect(filter.streetDefaults()).toBeNull();
+      expect(mapHandlers.zoom).toBeUndefined();
+    });
+
+    it('takes the label layers off the map and puts back only the ones the filters show', () => {
+      const { filter } = buildView();
+      checkbox('Obstacle-checkbox').click();
+      toggleLabelLayer.mockClear();
+      filter.setLabelLayersHidden(true);
+      filter.setLabelLayersHidden(true);
+      expect(filter.labelLayersHidden()).toBe(true);
+      expect(toggleLabelLayer.mock.calls.map(([type, visible]) => [type, visible])).toEqual([['CurbRamp', false]]);
+
+      toggleLabelLayer.mockClear();
+      checkbox('Obstacle-checkbox').click();
+      expect(toggleLabelLayer).not.toHaveBeenCalled();
+      filter.setLabelLayersHidden(false);
+      expect(toggleLabelLayer.mock.calls.map(([type, visible]) => [type, visible]).sort())
+        .toEqual([['CurbRamp', true], ['Obstacle', true]]);
+    });
+
+    it('leaves the label filters out of the URL while the labels are hidden, and writes them again after', () => {
+      const { filter, sync } = buildView();
+      sevBtn(0).click();
+      checkbox('Obstacle-checkbox').click();
+      checkbox('incorrect').click();
+      tagPill('CurbRamp', 'narrow').click();
+      vi.advanceTimersByTime(300);
+      expect(search()).toContain('severities=');
+
+      filter.setLabelLayersHidden(true);
+      sync.scheduleWrite();
+      vi.advanceTimersByTime(300);
+      const hidden = new URLSearchParams(search());
+      expect(['severities', 'labelTypes', 'validationOptions', 'tags'].filter((name) => hidden.has(name))).toEqual([]);
+      expect(hidden.get('zoom')).toBe('12.00');
+
+      filter.setLabelLayersHidden(false);
+      sync.scheduleWrite();
+      vi.advanceTimersByTime(300);
+      const shown = new URLSearchParams(search());
+      expect(shown.get('severities')).toBe('1,2,3');
+      expect(shown.get('labelTypes')).toBe('CurbRamp');
+      expect(shown.get('tags')).toBe('CurbRamp:narrow');
+    });
+
+    it('leaves a non-default label source out of the URL while the labels are hidden', () => {
+      window.history.replaceState({}, '', '/labelMap?source=human');
+      buildFixture({ source: { ...SOURCE_CONFIG, value: 'human' } });
+      mapData = buildMapData();
+      const filter = new MapSidebarFilter(map, mapData);
+      const sync = new MapSidebarUrlSync(filter, map);
+      filter.setLabelLayersHidden(true);
+      sync.scheduleWrite();
+      vi.advanceTimersByTime(300);
+      expect(search()).not.toContain('source=');
+    });
+  });
+
   describe('composition with LabelDetail.syncUrlLabelId', () => {
     it('the two URL writers compose rather than clobber (#4696)', () => {
       build();

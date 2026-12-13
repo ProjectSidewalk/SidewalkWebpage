@@ -1,0 +1,371 @@
+/**
+ * Tests for the Label Map's neighborhood layer (frontend/js/ps-map/RegionProgressLayer.js, #6150): how the
+ * neighborhoods are drawn in each view, the percent labels, and the pointer — hover, tooltip and click — standing down
+ * wherever a label or street claims it.
+ */
+
+import { loadModules } from './loader.js';
+import {
+  EXPLORED, MEASURES, UP_TO_DATE, mapWithRegions, regionCollection, regionProps, stubMapbox,
+} from './support/regionProgressHarness.js';
+
+describe('RegionProgressLayer', () => {
+  let RegionProgressLayer;
+  let map;
+  let mapbox;
+  let claimed;
+  let hovers;
+  let selects;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', (fn) => { fn(); return 1; });
+    document.body.innerHTML = '';
+    const root = document.documentElement.style;
+    root.setProperty('--color-explored-ramp-low', 'low');
+    root.setProperty('--color-explored-ramp-high', 'high');
+    root.setProperty('--color-neutral-200', 'none');
+    mapbox = stubMapbox();
+    ({ RegionProgressLayer } = await loadModules('frontend/js/ps-map/RegionProgressLayer.js'));
+    map = mapWithRegions();
+    claimed = false;
+    hovers = [];
+    selects = [];
+  });
+
+  /**
+   * @param {object} [options] - Overrides for the constructor's options.
+   * @returns {object} The layer over the fixture neighborhoods.
+   */
+  const build = (options = {}) => new RegionProgressLayer(map, {
+    regions: regionCollection(),
+    measures: MEASURES,
+    measure: EXPLORED,
+    percentText: (share) => `${Math.floor(share * 100)}%`,
+    claims: () => claimed,
+    onHover: (id) => hovers.push(id),
+    onSelect: (id, at, cause) => selects.push([id, at, cause]),
+    tooltipText: (id) => `tip ${id}`,
+    ...options,
+  });
+  /** Points the fake map's hit test at a neighborhood, or at none. */
+  const over = (regionId) => {
+    map.rendered['region-polygons'] = regionId === null ? [] : [{ properties: { region_id: regionId } }];
+  };
+  const move = (regionId, lngLat = [0, 0]) => {
+    over(regionId);
+    return map.fire('mousemove', { point: { x: 5, y: 5 }, lngLat });
+  };
+  const tooltip = () => document.querySelector('.ps-region-tooltip');
+  const paint = (layer, name) => map.paint[`${layer}.${name}`];
+  const layout = (layer, name) => map.layout[`${layer}.${name}`];
+
+  describe('what it adds', () => {
+    it('puts a casing under the outline and percent labels on their own points', () => {
+      build();
+      expect(map.layers['region-polygons-casing'].before).toBe('region-polygons-outline');
+      expect(map.layers['region-polygons-casing'].source).toBe('region-polygons');
+      const points = map.sources['region-progress-labels'].data.features;
+      expect(points.map((f) => f.geometry.type)).toEqual(Array(5).fill('Point'));
+      expect(points[0].geometry.coordinates[0]).toBeCloseTo(1.5);
+      expect(points[0].properties).toMatchObject({ name: 'Cedar Lane', label_rate: '64%', label_up_to_date_rate: '50%' });
+    });
+
+    it('leaves a neighborhood without streets unlabeled', () => {
+      build();
+      expect(map.layers['region-progress-percent'].filter).toEqual(['>', ['get', 'total_distance_m'], 0]);
+    });
+
+    it('anchors inside a neighborhood whose center of mass falls outside it', () => {
+      const crescent = regionCollection([regionProps()[0]]);
+      crescent.features[0].geometry.coordinates = [[[0, 0], [10, 0], [10, 10], [9, 10], [9, 1], [0, 1], [0, 0]]];
+      const layer = build({ regions: crescent });
+      const [lng, lat] = layer.anchorOf(1);
+      expect(lat <= 1 || lng >= 9).toBe(true);
+    });
+
+    it('skips a neighborhood with no geometry and knows no anchor for it', () => {
+      const regions = regionCollection();
+      regions.features[1].geometry = null;
+      const layer = build({ regions });
+      expect(map.sources['region-progress-labels'].data.features).toHaveLength(4);
+      expect(layer.anchorOf(2)).toBeNull();
+      expect(layer.anchorOf(1)).toHaveLength(2);
+    });
+  });
+
+  describe('the Labels view', () => {
+    it('keeps the fill it found and hides the casing and percents', () => {
+      build();
+      expect(paint('region-polygons', 'fill-color')).toBe('grey');
+      expect(paint('region-polygons', 'fill-opacity')).toBe(0.1);
+      expect(layout('region-polygons-casing', 'visibility')).toBe('none');
+      expect(layout('region-progress-percent', 'visibility')).toBe('none');
+    });
+
+    it('draws the outline faint until a neighborhood is pointed at or selected', () => {
+      build();
+      expect(paint('region-polygons-outline', 'line-opacity')[0]).toBe('case');
+      expect(paint('region-polygons-outline', 'line-opacity').slice(-2)).toEqual([1, 0.25]);
+    });
+  });
+
+  describe('the Progress view', () => {
+    it('shades each neighborhood along the ramp by the measure in force', () => {
+      const layer = build();
+      layer.setView('progress');
+      const color = paint('region-polygons', 'fill-color');
+      expect(color[1]).toEqual(['<=', ['get', 'total_distance_m'], 0]);
+      expect(color[2]).toBe('none');
+      expect(color[3]).toEqual(['interpolate', ['linear'], ['get', 'rate'], 0, 'low', 1, 'high']);
+      expect(layout('region-polygons-casing', 'visibility')).toBe('visible');
+      expect(layout('region-progress-percent', 'visibility')).toBe('visible');
+      expect(layout('region-progress-percent', 'text-field')).toEqual(['get', 'label_rate']);
+      expect(paint('region-polygons-outline', 'line-opacity')).toBe(1);
+    });
+
+    it('thins the shading as the map zooms to street level', () => {
+      const layer = build();
+      layer.setView('progress');
+      const opacity = paint('region-polygons', 'fill-opacity');
+      expect(opacity.slice(0, 3)).toEqual(['interpolate', ['linear'], ['zoom']]);
+      expect(opacity[4]).toBeGreaterThan(opacity[6]);
+    });
+
+    it('slides the fill beneath the first road layer, and raises the percents', () => {
+      map.style.layers = [
+        { id: 'land', type: 'fill' },
+        { id: 'road-simple', type: 'line', 'source-layer': 'road' },
+        { id: 'place-label', type: 'symbol' },
+      ];
+      const layer = build();
+      layer.setView('progress');
+      expect(map.moves).toContainEqual({ id: 'region-polygons', before: 'road-simple' });
+      expect(map.moves.at(-1)).toEqual({ id: 'region-progress-percent', before: undefined });
+    });
+
+    it('falls back to the first symbol layer in a style without roads, and stays put in an empty one', () => {
+      map.style.layers = [{ id: 'region-progress-percent', type: 'symbol' }, { id: 'place-label', type: 'symbol' }];
+      build().setView('progress');
+      expect(map.moves).toContainEqual({ id: 'region-polygons', before: 'place-label' });
+
+      map = mapWithRegions();
+      build().setView('progress');
+      expect(map.moves.filter((m) => m.id === 'region-polygons' && m.before !== 'region-polygons-casing')).toEqual([]);
+      map.getStyle = () => undefined;
+      expect(() => build().setView('progress')).not.toThrow();
+    });
+
+    it('switches measure in place', () => {
+      const layer = build();
+      layer.setView('progress');
+      layer.setMeasure(UP_TO_DATE);
+      expect(paint('region-polygons', 'fill-color')[3][2]).toEqual(['get', 'up_to_date_rate']);
+      expect(layout('region-progress-percent', 'text-field')).toEqual(['get', 'label_up_to_date_rate']);
+      expect(layout('region-progress-percent', 'symbol-sort-key')).toEqual(['get', 'up_to_date_rate']);
+    });
+
+    it('remembers a measure chosen while the Labels view is showing', () => {
+      const layer = build();
+      layer.setMeasure(UP_TO_DATE);
+      expect(paint('region-polygons', 'fill-color')).toBe('grey');
+      layer.setView('progress');
+      expect(paint('region-polygons', 'fill-color')[3][2]).toEqual(['get', 'up_to_date_rate']);
+    });
+
+    it('puts the fill back as it was on return to the Labels view', () => {
+      const layer = build();
+      layer.setView('progress');
+      layer.setView('progress');
+      layer.setView('labels');
+      expect(paint('region-polygons', 'fill-color')).toBe('grey');
+      expect(paint('region-polygons', 'fill-opacity')).toBe(0.1);
+      expect(map.moves.at(-1)).toEqual({ id: 'region-polygons', before: 'region-polygons-casing' });
+      expect(layout('region-progress-percent', 'visibility')).toBe('none');
+    });
+  });
+
+  describe('hover', () => {
+    it('outlines the neighborhood under the pointer and reports it once', async () => {
+      build();
+      await move(1);
+      await move(1);
+      expect(hovers).toEqual([1]);
+      expect(map.stateOf(1)).toEqual({ hover: true });
+      expect(map.canvas.style.cursor).toBe('pointer');
+    });
+
+    it('shows the tooltip only after the pointer rests, then follows it', async () => {
+      build();
+      await move(1, [1.2, 0.5]);
+      expect(tooltip()).toBeNull();
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      expect(tooltip().textContent).toBe('tip 1');
+      await move(1, [1.4, 0.6]);
+      expect(mapbox.popups[0].lngLat).toEqual([1.4, 0.6]);
+    });
+
+    it('carries the tooltip to the next neighborhood without the wait', async () => {
+      build();
+      await move(1);
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      await move(2);
+      expect(tooltip().textContent).toBe('tip 2');
+      expect(map.stateOf(1)).toEqual({ hover: false });
+      expect(hovers).toEqual([1, 2]);
+    });
+
+    it('never catches a click: the tooltip is offset and has no close button', () => {
+      build();
+      expect(mapbox.popups[0].options).toMatchObject({ closeButton: false, closeOnClick: false, focusAfterOpen: false });
+      expect(mapbox.popups[0].options.offset).toEqual([12, 16]);
+    });
+
+    it('stands down where a label or street is under the pointer, leaving its cursor alone', async () => {
+      build();
+      await move(1);
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      claimed = true;
+      map.canvas.style.cursor = 'pointer';
+      await move(1);
+      expect(tooltip()).toBeNull();
+      expect(map.stateOf(1)).toEqual({ hover: false });
+      expect(hovers).toEqual([1, null]);
+      expect(map.canvas.style.cursor).toBe('pointer');
+    });
+
+    it('shows no tooltip for a pass across a neighborhood', async () => {
+      build();
+      await move(1);
+      await move(null);
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS * 2);
+      expect(tooltip()).toBeNull();
+      expect(hovers).toEqual([1, null]);
+    });
+
+    it('clears everything when the pointer leaves the map', async () => {
+      build();
+      await move(1);
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      await map.fire('mouseout');
+      expect(tooltip()).toBeNull();
+      expect(map.canvas.style.cursor).toBe('');
+      expect(hovers).toEqual([1, null]);
+      await map.fire('mouseout');
+      expect(hovers).toEqual([1, null]);
+    });
+
+    it('drops the tooltip when the map starts to move', async () => {
+      build();
+      await move(1);
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      await map.fire('movestart');
+      expect(tooltip()).toBeNull();
+    });
+
+    it('handles a burst of moves once per frame, with the latest position', async () => {
+      const frames = [];
+      vi.stubGlobal('requestAnimationFrame', (fn) => { frames.push(fn); return frames.length; });
+      build();
+      await move(1, [1.1, 0]);
+      await move(2, [2.2, 0]);
+      expect(frames).toHaveLength(1);
+      frames[0]();
+      expect(hovers).toEqual([2]);
+      await move(2, [2.3, 0]);
+      expect(frames).toHaveLength(2);
+    });
+
+    it('lets the list point at a neighborhood with no tooltip', () => {
+      const layer = build();
+      layer.setHovered(2);
+      layer.setHovered(2);
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS * 2);
+      expect(map.stateOf(2)).toEqual({ hover: true });
+      expect(tooltip()).toBeNull();
+      expect(hovers).toEqual([]);
+      layer.setHovered(null);
+      expect(map.stateOf(2)).toEqual({ hover: false });
+    });
+  });
+
+  describe('selection', () => {
+    it('marks the selected neighborhood and unmarks the last', () => {
+      const layer = build();
+      layer.setSelected(1);
+      layer.setSelected(1);
+      layer.setSelected(2);
+      layer.setSelected(null);
+      expect(map.featureStates.map((f) => [f.target.id, f.value.selected]))
+        .toEqual([[1, true], [1, false], [2, true], [2, false]]);
+      expect(map.featureStates[0].target.source).toBe('region-polygons');
+    });
+
+    it('shows no tooltip over the neighborhood whose card is open', async () => {
+      const layer = build();
+      await move(1);
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      layer.setSelected(1);
+      expect(tooltip()).toBeNull();
+      await move(1, [1.3, 0.2]);
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      expect(tooltip()).toBeNull();
+      await move(2);
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      expect(tooltip().textContent).toBe('tip 2');
+      // Back onto it from a neighbor whose tooltip was showing: it goes, and none replaces it.
+      await move(1);
+      expect(tooltip()).toBeNull();
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      expect(tooltip()).toBeNull();
+    });
+  });
+
+  describe('click', () => {
+    it('reports the neighborhood and where it was clicked', async () => {
+      build();
+      over(3);
+      await map.fire('click', { point: { x: 1, y: 1 }, lngLat: [3.5, 0.5] });
+      expect(selects).toEqual([[3, [3.5, 0.5], 'region']]);
+    });
+
+    it('reports a click that belonged to a label or street as claimed', async () => {
+      build();
+      over(3);
+      claimed = true;
+      await map.fire('click', { point: { x: 1, y: 1 }, lngLat: [3.5, 0.5] });
+      expect(selects).toEqual([[null, null, 'claimed']]);
+    });
+
+    it('reports a click outside every neighborhood', async () => {
+      build();
+      over(null);
+      await map.fire('click', { point: { x: 1, y: 1 }, lngLat: [9, 9] });
+      expect(selects).toEqual([[null, null, 'map']]);
+    });
+  });
+
+  describe('framing', () => {
+    it('fits the neighborhood, flying unless told to jump', () => {
+      const layer = build();
+      layer.frame(2);
+      layer.frame(2, { animate: false });
+      expect(map.fits[0].bounds).toEqual([[2, 0], [3, 1]]);
+      expect(map.fits[0].options).toMatchObject({ animate: true, maxZoom: RegionProgressLayer.FRAME_MAX_ZOOM });
+      expect(map.fits[1].options.animate).toBe(false);
+    });
+
+    it('ignores a neighborhood it does not know', () => {
+      build().frame(99);
+      expect(map.fits).toEqual([]);
+    });
+  });
+
+  it('works with only the required callbacks', async () => {
+    new RegionProgressLayer(map, {
+      regions: regionCollection(), measures: MEASURES, measure: EXPLORED, percentText: String,
+      onSelect: () => {}, tooltipText: () => '',
+    });
+    await expect(move(1)).resolves.toBeUndefined();
+  });
+});

@@ -52,10 +52,17 @@ import '../../css/components/choropleth.css';
  *     viewports collapse it regardless, since there it covers the map.
  * @param {string} [params.uiSource] - Records the UI used when submitting a validation through the popup.
  * @param {{showLabel: Function}} [params.popupLabelViewer] - Shows a validation popup on labels on the map.
+ * @param {boolean} [params.regionHover=true] - False when the page draws its own region hover (see addRegionsToMap).
+ * @param {boolean} [params.deferLabelLoading=false] - With viewportLabelLoading, build the loader but leave starting
+ *     it to the page (`mapData.labelLoader.start()`), for a page that may open on a view with no labels (#6150).
+ * @param {Function} [params.onRegionsReady] - Called with the map and the region FeatureCollection, its completion
+ *     numbers merged onto each feature, as soon as the regions are on the map: before the streets and labels, which
+ *     can take far longer.
  * @param {Function} [params.onMapReady] - Called with the map as soon as it has loaded, BEFORE the
  *     (potentially large) regions/streets/labels layers render. Use this to mount map-bound UI
  *     early (e.g. the LabelMap search box) instead of waiting on the returned all-loaded promise.
- * @returns {Promise} - Promise that resolves once all components of the map have loaded.
+ * @returns {Promise} - Promise that resolves once all components of the map have loaded, with
+ *     `[map, regions, cities, streetCounts, mapData]`; `regions` is the FeatureCollection `onRegionsReady` got.
  */
 export function createPSMap(params) {
   // Set default parameters.
@@ -137,6 +144,15 @@ export function createPSMap(params) {
     renderRegions = Promise.all([mapLoaded, loadRegions, loadCompletionRates]).then((data) => {
       addRegionsToMap(map, data[1], data[2], params);
       extendLabelDataBounds(data[1]);
+      // Guarded like onMapReady: a failure in the page's callback must not take the streets and labels with it.
+      if (params.onRegionsReady) {
+        try {
+          params.onRegionsReady(map, data[1]);
+        } catch (e) {
+          console.error('onRegionsReady callback failed', e);
+        }
+      }
+      return data[1];
     });
   }
 
@@ -175,7 +191,7 @@ export function createPSMap(params) {
       loader.onData((featureCollection) => setLabelData(map, mapData, featureCollection));
       // The page drives its own UI (loading overlay, counts, retry, zoom hint) off the loader's events.
       mapData.labelLoader = loader;
-      loader.start();
+      if (!params.deferLabelLoading) loader.start();
       return mapData;
     });
   } else if (params.labelsURL) {

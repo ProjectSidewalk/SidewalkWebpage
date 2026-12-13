@@ -1,0 +1,491 @@
+/**
+ * Tests for the Label Map's view coordinator (frontend/js/ps-map/LabelMapViews.js, #6150): switching between Labels
+ * and Progress, the measure, the count on the switch, selecting a neighborhood from the map and from the list, the
+ * card's focus hand-off, the URL, and the activity log. The layer, panel, card and legend are the real ones over a
+ * recording map.
+ */
+
+import { loadModules, useUtil } from './loader.js';
+import {
+  mapWithRegions, region, regionCollection, regionProps, sidebarHtml, stubI18n, stubMapbox,
+} from './support/regionProgressHarness.js';
+
+describe('LabelMapViews', () => {
+  let LabelMapViews;
+  let map;
+  let claimed;
+  let viewChanges;
+  let narrow;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', (fn) => { fn(); return 1; });
+    narrow = false;
+    vi.stubGlobal('matchMedia', (query) => ({ matches: query.includes('600px') ? narrow : false }));
+    window.logWebpageActivity = vi.fn();
+    window.history.replaceState({}, '', '/labelMap');
+    stubI18n();
+    stubMapbox();
+    useUtil({
+      isMobile: () => false, isMetric: () => true,
+      longDistanceToString: (km) => `${km.toFixed(1)} km`, distanceToString: (m) => `${m} m`,
+    });
+    ({ LabelMapViews } = await loadModules('frontend/js/ps-map/LabelMapViews.js'));
+    claimed = false;
+    viewChanges = [];
+  });
+
+  afterEach(() => {
+    delete window.logWebpageActivity;
+  });
+
+  /**
+   * Builds the page's sidebar and the views over it.
+   * @param {object} [options]
+   * @param {string} [options.view='labels'] - The view the server rendered.
+   * @param {string} [options.measure='explored'] - The measure the server rendered checked.
+   * @param {object[]} [options.props] - The neighborhoods.
+   * @param {string} [options.url] - The page address.
+   * @returns {object} The views.
+   */
+  function build({ view = 'labels', measure = 'explored', props = regionProps(), url = null } = {}) {
+    document.body.innerHTML = sidebarHtml({ view, measure });
+    if (url) window.history.replaceState({}, '', url);
+    map = mapWithRegions();
+    return new LabelMapViews(map, {
+      sidebar: document.getElementById('filter-sidebar'),
+      regions: regionCollection(props),
+      mapName: 'labelmap-choropleth',
+      claims: () => claimed,
+      onViewChange: (v) => viewChanges.push(v),
+    });
+  }
+
+  /** A stand-in for MapSidebarFilter that records what the views ask of it. */
+  function fakeFilter() {
+    return {
+      hidden: [],
+      defaults: [],
+      memory: { streets: ['audited-street'], chosen: true },
+      setLabelLayersHidden(hidden) { this.hidden.push(hidden); },
+      useStreetDefaults(defaults, memory) { this.defaults.push([defaults, memory]); },
+      streetMemory() { return this.memory; },
+    };
+  }
+
+  const sidebar = () => document.getElementById('filter-sidebar');
+  const choose = (name, value) => {
+    const radio = document.querySelector(`input[name="${name}"][value="${value}"]`);
+    radio.checked = true;
+    radio.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const rows = () => [...document.querySelectorAll('.ps-region-progress__row')];
+  const card = () => document.querySelector('.ps-region-card');
+  const clickMap = (regionId, lngLat = [0.5, 0.5]) => {
+    map.rendered['region-polygons'] = regionId === null ? [] : [{ properties: { region_id: regionId } }];
+    return map.fire('click', { point: { x: 9, y: 9 }, lngLat });
+  };
+  const logged = () => window.logWebpageActivity.mock.calls.map(([activity]) => activity);
+  const query = () => Object.fromEntries(new URLSearchParams(window.location.search));
+  const status = () => document.getElementById('labelmap-view-status').textContent;
+  const legend = () => document.querySelector('.ps-region-legend');
+
+  describe('opening', () => {
+    it('opens on the view the server rendered', () => {
+      expect(build().view()).toBe('labels');
+      expect(build().isProgress()).toBe(false);
+      expect(legend()).toBeNull();
+      const views = build({ view: 'progress' });
+      expect(views.isProgress()).toBe(true);
+      expect(legend()).not.toBeNull();
+      expect(map.layout['region-progress-percent.visibility']).toBe('visible');
+    });
+
+    it('counts the neighborhoods that need work on the switch, for the eye and for a screen reader', () => {
+      build();
+      const badge = document.getElementById('labelmap-view-count');
+      expect(badge.hidden).toBe(false);
+      expect(badge.querySelector('.ps-segmented__count-number').textContent).toBe('· 2');
+      expect(badge.querySelector('.ps-segmented__count-number').getAttribute('aria-hidden')).toBe('true');
+      expect(badge.querySelector('.sr-only').textContent).toBe('view-count-explored count=2');
+    });
+
+    it('shows no count when nothing needs work', () => {
+      build({ props: [region(1, 'A', 1), region(2, 'B', 1)] });
+      expect(document.getElementById('labelmap-view-count').hidden).toBe(true);
+    });
+
+    it('offers no measure in a city with nothing outdated, and ignores one a link asks for', () => {
+      build({ view: 'progress', measure: 'uptodate', props: [region(1, 'A', 0.4), region(2, 'B', 1)] });
+      expect(document.querySelector('.ps-region-progress__measure').hidden).toBe(true);
+      expect(legend().querySelector('.ps-map-legend__title').textContent).toBe('progress-legend-explored');
+      expect(map.paint['region-polygons.fill-color'][3][2]).toEqual(['get', 'rate']);
+    });
+
+    it('honors the measure a link asks for where the measures differ', () => {
+      build({ view: 'progress', measure: 'uptodate' });
+      expect(legend().querySelector('.ps-map-legend__title').textContent).toBe('progress-legend-uptodate');
+      expect(document.querySelector('#labelmap-view-count .sr-only').textContent).toBe('view-count-uptodate count=3');
+      expect(rows()).toHaveLength(3);
+    });
+  });
+
+  describe('switching views', () => {
+    it('shows the Progress view everywhere at once, logs it and says so', () => {
+      const views = build();
+      choose('labelmap-view', 'progress');
+      expect(views.view()).toBe('progress');
+      expect(sidebar().dataset.mapView).toBe('progress');
+      expect(legend()).not.toBeNull();
+      expect(map.layout['region-polygons-casing.visibility']).toBe('visible');
+      expect(viewChanges).toEqual(['progress']);
+      expect(logged()).toEqual(['Click_module=MapSidebar_View_view=progress']);
+      expect(status()).toBe('view-announce-progress');
+      expect(query()).toEqual({ view: 'progress' });
+    });
+
+    it('returns to Labels with the legend gone and the default left out of the URL', () => {
+      build({ view: 'progress', url: '/labelMap?view=progress&lat=1&lng=2' });
+      choose('labelmap-view', 'labels');
+      expect(sidebar().dataset.mapView).toBe('labels');
+      expect(legend()).toBeNull();
+      expect(status()).toBe('view-announce-labels');
+      expect(query()).toEqual({ lat: '1', lng: '2' });
+    });
+
+    it('does nothing for the view already showing, or a radio being unchecked', () => {
+      build();
+      choose('labelmap-view', 'labels');
+      const radio = document.getElementById('labelmap-view-progress');
+      radio.dispatchEvent(new Event('change', { bubbles: true }));
+      expect(viewChanges).toEqual([]);
+      expect(logged()).toEqual(['Click_module=MapSidebar_View_view=labels']);
+    });
+
+    it('hides the label layers and swaps the street rows through the filter, remembering each view', () => {
+      const views = build();
+      const filter = fakeFilter();
+      const urlSync = { scheduleWrite: vi.fn() };
+      views.attachFilter(filter);
+      views.attachUrlSync(urlSync);
+      expect(filter.hidden).toEqual([false]);
+      expect(filter.defaults).toEqual([[{ defaultStreets: ['unaudited-street'], streetsFromZoom: 15 }, undefined]]);
+      expect(map.moves.at(-1).id).toBe('region-progress-percent');
+
+      choose('labelmap-view', 'progress');
+      expect(filter.hidden).toEqual([false, true]);
+      expect(filter.defaults[1]).toEqual(
+        [{ defaultStreets: ['outdated-street', 'unaudited-street'], streetsFromZoom: 13.5 }, null]);
+      expect(urlSync.scheduleWrite).toHaveBeenCalledTimes(1);
+
+      filter.memory = { streets: [], chosen: true };
+      choose('labelmap-view', 'labels');
+      expect(filter.hidden).toEqual([false, true, false]);
+      expect(filter.defaults[2][1]).toEqual({ streets: ['audited-street'], chosen: true });
+      choose('labelmap-view', 'progress');
+      expect(filter.defaults[3][1]).toEqual({ streets: [], chosen: true });
+    });
+
+    it('applies a Progress link to a filter attached later', () => {
+      const views = build({ view: 'progress' });
+      const filter = fakeFilter();
+      views.attachFilter(filter);
+      expect(filter.hidden).toEqual([true]);
+      expect(filter.defaults[0][0].streetsFromZoom).toBe(13.5);
+    });
+  });
+
+  describe('the measure', () => {
+    it('re-shades, re-sorts, retitles, recounts, logs and joins the URL', () => {
+      build({ view: 'progress' });
+      choose('labelmap-measure', 'uptodate');
+      expect(map.paint['region-polygons.fill-color'][3][2]).toEqual(['get', 'up_to_date_rate']);
+      expect(rows()).toHaveLength(3);
+      expect(legend().querySelector('.ps-map-legend__title').textContent).toBe('progress-legend-uptodate');
+      expect(document.querySelector('#labelmap-view-count .ps-segmented__count-number').textContent).toBe('· 3');
+      expect(logged()).toEqual(['Click_module=LabelMapProgress_Measure_measure=uptodate']);
+      expect(query()).toEqual({ view: 'progress', measure: 'uptodate' });
+    });
+
+    it('leaves the default measure out of the URL, and ignores the one already in force', () => {
+      build({ view: 'progress', measure: 'uptodate', url: '/labelMap?view=progress&measure=uptodate' });
+      choose('labelmap-measure', 'uptodate');
+      expect(logged()).toEqual([]);
+      choose('labelmap-measure', 'explored');
+      expect(query()).toEqual({ view: 'progress' });
+    });
+
+    it('rebuilds an open card in the new measure', async () => {
+      build({ view: 'progress' });
+      await clickMap(1);
+      choose('labelmap-measure', 'uptodate');
+      expect(card().querySelector('strong').textContent).toBe('progress-value-uptodate percent=50%');
+    });
+
+    it('speaks in the default measure in the Labels view, whatever Progress is shaded by', async () => {
+      build({ view: 'progress', measure: 'uptodate' });
+      choose('labelmap-view', 'labels');
+      map.rendered['region-polygons'] = [{ properties: { region_id: 1 } }];
+      await map.fire('mousemove', { point: { x: 1, y: 1 }, lngLat: [1, 1] });
+      vi.advanceTimersByTime(1000);
+      expect(document.querySelector('.ps-region-tooltip').textContent)
+        .toBe('progress-tooltip name=Cedar Lane value=progress-value-explored percent=64%');
+      await clickMap(1);
+      expect(card().querySelector('strong').textContent).toBe('progress-value-explored percent=64%');
+    });
+  });
+
+  describe('a click on the map', () => {
+    it('opens the neighborhood card where it was clicked, without taking focus', async () => {
+      build({ view: 'progress' });
+      await clickMap(1, [1.2, 0.3]);
+      expect(card().querySelector('.ps-region-card__name').textContent).toBe('Cedar Lane');
+      expect(card().contains(document.activeElement)).toBe(false);
+      expect(map.stateOf(1)).toMatchObject({ selected: true });
+      expect(rows()[1].getAttribute('aria-current')).toBe('true');
+      expect(logged()).toEqual(['Click_module=LabelMapProgress_Region_regionId=1_source=map_view=progress']);
+      expect(query()).toEqual({ view: 'progress', regionId: '1' });
+      expect(legend().querySelector('.ps-map-legend__caret').style.left).toBe('64%');
+    });
+
+    it('opens the same card in the Labels view, and keeps regionId out of that view\'s URL', async () => {
+      build();
+      await clickMap(2);
+      expect(card().querySelector('.ps-region-card__cta').getAttribute('href')).toBe('/explore?regionId=2');
+      expect(logged()).toEqual(['Click_module=LabelMapProgress_Region_regionId=2_source=map_view=labels']);
+      expect(query()).toEqual({});
+    });
+
+    it('moves the card to another neighborhood', async () => {
+      build({ view: 'progress' });
+      await clickMap(1);
+      await clickMap(2);
+      expect(document.querySelectorAll('.ps-region-card')).toHaveLength(1);
+      expect(card().querySelector('.ps-region-card__name').textContent).toBe('Argonne Park');
+      expect(map.stateOf(1)).toMatchObject({ selected: false });
+    });
+
+    it('makes way, unlogged, for a click that belonged to a label or street', async () => {
+      build();
+      await clickMap(1);
+      claimed = true;
+      window.logWebpageActivity.mockClear();
+      await clickMap(1);
+      expect(card()).toBeNull();
+      expect(logged()).toEqual([]);
+    });
+
+    it('closes on a click outside every neighborhood, and logs it', async () => {
+      build({ view: 'progress' });
+      await clickMap(1);
+      await clickMap(null);
+      expect(card()).toBeNull();
+      expect(logged().at(-1)).toBe('Click_module=LabelMapProgress_CardClose_regionId=1_via=map');
+      expect(query()).toEqual({ view: 'progress' });
+      window.logWebpageActivity.mockClear();
+      await clickMap(null);
+      expect(logged()).toEqual([]);
+    });
+
+    it('nudges the map when the card would open under the sidebar', async () => {
+      build({ view: 'progress' });
+      sidebar().getBoundingClientRect = () => ({ right: 350 });
+      const realRect = Element.prototype.getBoundingClientRect;
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+        return this.classList.contains('mapboxgl-popup') ? { left: 300 } : realRect.call(this);
+      });
+      await clickMap(1);
+      expect(map.pans).toEqual([{ offset: [-62, 0], options: { duration: 200 } }]);
+    });
+
+    it('leaves the map alone when the card is clear of the sidebar, or the sidebar is closed', async () => {
+      build({ view: 'progress' });
+      sidebar().getBoundingClientRect = () => ({ right: 350 });
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 400 });
+      await clickMap(1);
+      sidebar().classList.add('filter-sidebar--hidden');
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 10 });
+      await clickMap(2);
+      expect(map.pans).toEqual([]);
+    });
+  });
+
+  describe('a row of the list', () => {
+    it('flies to the neighborhood, then opens its card with focus on the button', async () => {
+      build({ view: 'progress' });
+      rows()[1].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      expect(map.fits[0].options.animate).toBe(true);
+      expect(card()).toBeNull();
+      await map.fire('once:moveend');
+      expect(document.activeElement).toBe(card().querySelector('.ps-region-card__cta'));
+      expect(logged()).toEqual(['Click_module=LabelMapProgress_Region_regionId=1_source=list_view=progress']);
+      expect(query()).toEqual({ view: 'progress', regionId: '1' });
+    });
+
+    it('jumps for a keyboard activation and opens at once', () => {
+      build({ view: 'progress' });
+      rows()[0].click();
+      expect(map.fits[0].options.animate).toBe(false);
+      expect(card().querySelector('.ps-region-card__name').textContent).toBe('Argonne Park');
+    });
+
+    it('jumps for a reader who asked for less motion', () => {
+      vi.stubGlobal('matchMedia', (query) => ({ matches: query.includes('reduced-motion') }));
+      build({ view: 'progress' });
+      rows()[0].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      expect(map.fits[0].options.animate).toBe(false);
+      expect(card()).not.toBeNull();
+    });
+
+    it('closes the drawer first on a phone, where it covers the map, and leaves focus alone', () => {
+      narrow = true;
+      build({ view: 'progress' });
+      const close = vi.fn();
+      document.getElementById('filter-sidebar-close').addEventListener('click', close);
+      rows()[0].click();
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(card().contains(document.activeElement)).toBe(false);
+    });
+
+    it('outlines the neighborhood a row is pointing at', () => {
+      build({ view: 'progress' });
+      rows()[0].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      expect(map.stateOf(2)).toEqual({ hover: true });
+    });
+
+    it('logs expanding the list', () => {
+      const props = Array.from({ length: 8 }, (_, i) => region(i + 1, `Area ${i}`, i / 10));
+      build({ view: 'progress', props });
+      document.querySelector('.ps-region-progress__more').click();
+      expect(logged()).toEqual(['Click_module=LabelMapProgress_ShowAll_expanded=true']);
+      expect(status()).toBe('progress-showing-all count=8');
+    });
+  });
+
+  describe('hovering the map', () => {
+    it('marks the list row and the legend for the neighborhood under the pointer', async () => {
+      build({ view: 'progress' });
+      map.rendered['region-polygons'] = [{ properties: { region_id: 2 } }];
+      await map.fire('mousemove', { point: { x: 1, y: 1 }, lngLat: [2, 0] });
+      expect(rows()[0].classList.contains('ps-region-progress__row--hover')).toBe(true);
+      expect(legend().querySelector('.ps-map-legend__caret').style.left).toBe('20%');
+      await map.fire('mouseout');
+      expect(legend().querySelector('.ps-map-legend__caret').hidden).toBe(true);
+    });
+
+    it('leaves the caret off for a neighborhood without streets', async () => {
+      build({ view: 'progress' });
+      map.rendered['region-polygons'] = [{ properties: { region_id: 5 } }];
+      await map.fire('mousemove', { point: { x: 1, y: 1 }, lngLat: [5, 0] });
+      expect(legend().querySelector('.ps-map-legend__caret').hidden).toBe(true);
+    });
+  });
+
+  describe('closing the card', () => {
+    it('returns focus to the row that opened it when closed from inside', () => {
+      build({ view: 'progress' });
+      rows()[1].click();
+      card().querySelector('.ps-region-card__close').click();
+      expect(card()).toBeNull();
+      expect(document.activeElement).toBe(rows()[1]);
+      expect(logged().at(-1)).toBe('Click_module=LabelMapProgress_CardClose_regionId=1_via=button');
+      expect(map.stateOf(1)).toMatchObject({ selected: false });
+    });
+
+    it('answers Escape from inside the card and logs it as a shortcut', () => {
+      build({ view: 'progress' });
+      rows()[1].click();
+      card().querySelector('.ps-region-card__cta')
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(card()).toBeNull();
+      expect(document.activeElement).toBe(rows()[1]);
+      expect(logged().at(-1)).toBe('KeyboardShortcut_module=LabelMapProgress_CardClose_regionId=1');
+    });
+
+    it('sends focus to the map when the row is gone, or the card was opened from the map', async () => {
+      build({ view: 'progress' });
+      await clickMap(4);
+      card().querySelector('.ps-region-card__cta').focus();
+      card().querySelector('.ps-region-card__close').click();
+      expect(map.canvas.focus).toHaveBeenCalledTimes(1);
+    });
+
+    it('never moves focus for a card opened and closed by a pointer', async () => {
+      build({ view: 'progress' });
+      await clickMap(1);
+      card().querySelector('.ps-region-card__close').click();
+      expect(map.canvas.focus).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('answers Escape from anywhere else on the page', async () => {
+      build({ view: 'progress' });
+      await clickMap(1);
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(card()).toBeNull();
+    });
+
+    it('leaves Escape to a text field, an open dialog, a handler that took it, or no card at all', async () => {
+      build({ view: 'progress' });
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(logged()).toEqual([]);
+      await clickMap(1);
+      const input = document.body.appendChild(document.createElement('input'));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      const taken = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      taken.preventDefault();
+      document.body.dispatchEvent(taken);
+      const dialog = document.body.appendChild(document.createElement('dialog'));
+      dialog.setAttribute('open', '');
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(card()).not.toBeNull();
+    });
+  });
+
+  describe('a link to a neighborhood', () => {
+    it('reopens it in the Progress view, framed', () => {
+      build({ view: 'progress', url: '/labelMap?view=progress&regionId=1' });
+      expect(card().querySelector('.ps-region-card__name').textContent).toBe('Cedar Lane');
+      expect(map.fits).toHaveLength(1);
+      expect(map.fits[0].options.animate).toBe(false);
+      expect(card().contains(document.activeElement)).toBe(false);
+      expect(logged()).toEqual([]);
+    });
+
+    it('lets an explicit viewport in the link win over the framing', () => {
+      build({ view: 'progress', url: '/labelMap?view=progress&regionId=1&lat=1&lng=2&zoom=14' });
+      expect(card()).not.toBeNull();
+      expect(map.fits).toEqual([]);
+    });
+
+    it('ignores a neighborhood it does not know, and leaves regionId to the page in the Labels view', () => {
+      build({ view: 'progress', url: '/labelMap?view=progress&regionId=99' });
+      expect(card()).toBeNull();
+      build({ url: '/labelMap?regionId=1' });
+      expect(card()).toBeNull();
+      expect(map.fits).toEqual([]);
+    });
+  });
+
+  it('keeps the selection through a view switch, and drops regionId from the Labels URL', async () => {
+    build({ view: 'progress' });
+    await clickMap(1);
+    choose('labelmap-view', 'labels');
+    expect(card()).not.toBeNull();
+    expect(query()).toEqual({});
+    choose('labelmap-view', 'progress');
+    expect(query()).toEqual({ view: 'progress', regionId: '1' });
+  });
+
+  it('works without a view-change callback or a logger', () => {
+    delete window.logWebpageActivity;
+    document.body.innerHTML = sidebarHtml();
+    map = mapWithRegions();
+    new LabelMapViews(map, {
+      sidebar: document.getElementById('filter-sidebar'), regions: regionCollection(), mapName: 'm', claims: () => false,
+    });
+    expect(() => choose('labelmap-view', 'progress')).not.toThrow();
+    window.logWebpageActivity = vi.fn();
+  });
+});

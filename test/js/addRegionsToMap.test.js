@@ -190,6 +190,13 @@ describe('addRegionsToMap', () => {
     });
   });
 
+  // #6150: the backend's two measures of progress travel on the feature as it reports them, shares from 0 to 1.
+  test('carries the explored and up-to-date shares onto each region', () => {
+    const row = { ...rate(1, { rate: 0.64, outdated: 1400 }), up_to_date_rate: 0.5 };
+    const { geojson } = draw([[regionFeature(1), row]]);
+    expect(geojson.features[0].properties).toMatchObject({ rate: 0.64, up_to_date_rate: 0.5, completionRate: 64 });
+  });
+
   describe('distance left', () => {
     test('is in kilometers for a metric city', () => {
       const { geojson } = draw([[regionFeature(1), rate(1, { rate: 0.5, outdated: 2000 })]]);
@@ -327,6 +334,13 @@ describe('addRegionsToMap', () => {
       hover(map, b);
       expect(map.hover).toEqual({ 7: false, 8: true });
       expect(popups[0].html).toContain('Ballard');
+    });
+
+    // #6150: the Label Map's own layer draws the hover, standing down wherever a label or street is.
+    test('a page that draws its own region hover gets no handlers from here', () => {
+      const { map } = draw([[regionFeature(7), rate(7, { rate: 0.4 })]], { regionHover: false });
+      expect(Object.keys(map.handlers).filter((key) => key.includes('region-polygons'))).toEqual([]);
+      expect(popups).toEqual([]);
     });
 
     test('the maps without a popup still highlight the region under the mouse', () => {

@@ -218,9 +218,10 @@ test.describe('the panel\'s height', () => {
 
   test('/labelMap keeps its controls inside the height budget #6150 set', async ({page, context}) => {
     await loadLabelMap(page, context);
-    // Tool header, search, and the four sections with every drawer closed came to 948px before #6150 and 798px
-    // after it. The budget leaves a row of slack; a change that needs more should fold or trim something first.
+    // Tool header, search, and the four sections with every drawer closed came to 948px before #6150. Its trims took
+    // that to 798px, and its Labels | Progress switch and the streets' "zoom in" line put 70px back: 868px. The budget
+    // leaves a row of slack; a change that needs more should fold or trim something first.
     const contentHeight = await page.locator('#filter-sidebar').evaluate((sidebar) => sidebar.scrollHeight);
-    expect(contentHeight).toBeLessThanOrEqual(826);
+    expect(contentHeight).toBeLessThanOrEqual(896);
   });
 });

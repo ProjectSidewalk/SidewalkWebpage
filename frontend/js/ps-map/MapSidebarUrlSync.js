@@ -19,6 +19,11 @@
  * a value the server didn't recognize. It is read by the server, not here: the page renders the sidebar on it.
  * Anyone's link may carry it, though only admins get the control.
  *
+ * On the Label Map (#6150) the street rows start as a view's defaults, drawn only when zoomed in. `streets` is then
+ * written whenever the reader has chosen, even a choice equal to those defaults, so the link reopens it as a choice.
+ * While the label layers are hidden (the Progress view), the label params are left off: a shared link never applies
+ * filters its sender could not see. The view's own params (`view`, `measure`, `regionId`) are LabelMapViews'.
+ *
  * Sections deliberately left out of the URL: the other admin-only controls (admin-validation, low-quality users),
  * which shouldn't be shareable, so a non-admin opening an admin's link never gets a view they can't undo.
  */
@@ -86,12 +91,12 @@ export class MapSidebarUrlSync {
     this.#defaultSeverities = this.#pressedSeverities();
 
     this.#applyFiltersFromUrl();
-    this.#filter.onChange(() => this.#scheduleWrite());
+    this.#filter.onChange(() => this.scheduleWrite());
     // Only user-initiated moves (originalEvent present) write the URL — programmatic moves like the sidebar's
     // padding ease, setRegionFocus's fitBounds, or the spotlight's jumpTo would otherwise stamp viewport params
     // on page load.
     this.#map.on('moveend', (event) => {
-      if (event.originalEvent) this.#scheduleWrite();
+      if (event.originalEvent) this.scheduleWrite();
     });
   }
 
@@ -121,8 +126,11 @@ export class MapSidebarUrlSync {
     if (Object.keys(state).length > 0) this.#filter.applyState(state);
   }
 
-  /** Debounces URL writes so a burst of filter clicks or a continuous pan produces one replaceState. */
-  #scheduleWrite() {
+  /**
+   * Debounces URL writes so a burst of filter clicks or a continuous pan produces one replaceState. Public for a
+   * host that changes what the URL should say without a filter change, like the Label Map switching views.
+   */
+  scheduleWrite() {
     clearTimeout(this.#writeTimer);
     this.#writeTimer = setTimeout(() => this.#writeUrl(), 300);
   }
@@ -131,18 +139,21 @@ export class MapSidebarUrlSync {
   #writeUrl() {
     const url = new URL(window.location.href);
     const state = this.#filter.getState();
+    const labelsShown = !this.#filter.labelLayersHidden();
 
     const severities = state.severities.map((s) => (s === 0 ? 'null' : s));
     this.#setOrDelete(url, 'severities',
-      this.#sameSet(state.severities, this.#defaultSeverities) ? null : severities.join(','));
+      !labelsShown || this.#sameSet(state.severities, this.#defaultSeverities) ? null : severities.join(','));
 
     const labelTypes = state.sections['label-type'] ?? [];
     this.#setOrDelete(url, 'labelTypes',
-      this.#sameSet(labelTypes, this.#defaultCheckedValues('label-type')) ? null : labelTypes.join(','));
+      !labelsShown || this.#sameSet(labelTypes, this.#defaultCheckedValues('label-type'))
+        ? null
+        : labelTypes.join(','));
 
     const validationOptions = state.sections['label-validations'] ?? [];
     this.#setOrDelete(url, 'validationOptions',
-      this.#sameSet(validationOptions, this.#defaultCheckedValues('label-validations'))
+      !labelsShown || this.#sameSet(validationOptions, this.#defaultCheckedValues('label-validations'))
         ? null
         : validationOptions.join(','));
 
@@ -152,15 +163,17 @@ export class MapSidebarUrlSync {
     // tag names are free-form and one of them contains a comma (#4783); see util.url.setRepeated.
     const tags = Object.entries(state.tags)
       .flatMap(([labelType, tagNames]) => tagNames.map((tag) => `${labelType}:${tag}`));
-    util.url.setRepeated(url.searchParams, 'tags', tags);
+    util.url.setRepeated(url.searchParams, 'tags', labelsShown ? tags : []);
 
     const streetIds = state.sections.streets ?? [];
     const streets = streetIds.map((id) => id.replace('-street', ''));
+    const streetDefaults = this.#filter.streetDefaults() ?? this.#defaultCheckedValues('streets');
     this.#setOrDelete(url, 'streets',
-      this.#sameSet(streetIds, this.#defaultCheckedValues('streets')) ? null : streets.join(','));
+      !this.#filter.streetsChosen() && this.#sameSet(streetIds, streetDefaults) ? null : streets.join(','));
 
     const source = this.#filter.getSource();
-    this.#setOrDelete(url, 'source', source === this.#filter.getDefaultSource() ? null : source);
+    this.#setOrDelete(url, 'source',
+      !labelsShown || source === this.#filter.getDefaultSource() ? null : source);
 
     const center = this.#map.getCenter();
     url.searchParams.set('lat', center.lat.toFixed(5));

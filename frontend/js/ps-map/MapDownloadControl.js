@@ -228,6 +228,17 @@ export class MapDownloadControl {
   }
 
   /** Tears down the control. Called by Mapbox when the control is removed from the map. */
+  /**
+   * Takes the control off screen without removing it, or brings it back: for a view of the map with no labels to
+   * download (the Label Map's Progress view, #6150). An open panel closes with it.
+   * @param {boolean} hidden - Whether the control should be hidden.
+   */
+  setHidden(hidden) {
+    if (!this.#container) return;
+    if (hidden) this.#closePanel(false);
+    this.#container.hidden = hidden;
+  }
+
   onRemove() {
     clearTimeout(this.#outsideClickTimer);
     clearTimeout(this.#busyTimer);

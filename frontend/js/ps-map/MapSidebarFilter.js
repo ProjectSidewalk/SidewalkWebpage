@@ -44,6 +44,18 @@ export class MapSidebarFilter {
   #sourceConfig = null;
   /** @type {?HTMLSelectElement} The admin's "Placed by" (#6105); absent for everyone else. */
   #sourceSelect = null;
+  /** Whether every label layer is off the map whatever the filters say: the Label Map's Progress view (#6150). */
+  #labelLayersHidden = false;
+  /**
+   * The street rows a view starts with and the zoom those untouched defaults are drawn from (#6150); null on a map
+   * whose streets are simply what the rows say.
+   * @type {?{defaultStreets: string[], streetsFromZoom: number}}
+   */
+  #streetDefaults = null;
+  /** Whether the reader, or a link's `streets=`, has chosen the street rows. A choice is drawn at every zoom. */
+  #streetsChosen = false;
+  /** The street rows being held back for zoom right now, so a zoom event that changes nothing repaints nothing. */
+  #streetsHeldBack = [];
 
   /**
    * Initializes the sidebar filter, binding all event handlers and enabling controls.
@@ -80,9 +92,93 @@ export class MapSidebarFilter {
     this.#initSource();
 
     // Sync the streets layer visibility with the initial checkbox state (the streets layer starts hidden).
-    filterStreetLayer(this.#map);
+    this.#applyStreets();
     this.#bindStreetRowEmphasis();
     this.#updateCounts();
+  }
+
+  /**
+   * Takes every label layer off the map, or puts back the ones the filters show. For the Label Map's Progress view
+   * (#6150), which is about neighborhoods: the filters keep their state while hidden and apply again on return.
+   * @param {boolean} hidden - Whether the label layers should be off the map.
+   */
+  setLabelLayersHidden(hidden) {
+    if (hidden === this.#labelLayersHidden) return;
+    this.#labelLayersHidden = hidden;
+    for (const labelType of Object.keys(this.#mapData.layerNames)) {
+      if (!this.#layerVisibility[labelType]) continue;
+      toggleLabelLayer(labelType, !hidden, this.#map, this.#mapData);
+    }
+  }
+
+  /** @returns {boolean} Whether the label layers are off the map whatever the filters say. */
+  labelLayersHidden() {
+    return this.#labelLayersHidden;
+  }
+
+  /**
+   * Puts the street rows in a view's starting state (#6150): its default rows checked, drawn only from its zoom up,
+   * so a city's whole street network does not bury what the view is about. The first change to a street row, or a
+   * `streets=` link, is a choice and is drawn at every zoom from then on.
+   *
+   * @param {{defaultStreets: string[], streetsFromZoom: number}} defaults - The view's street defaults, from the
+   *     backend's `LabelMapView`: checkbox ids, and the zoom their streets appear at.
+   * @param {?{streets: string[], chosen: boolean}} [memory=null] - What `streetMemory()` returned when this view
+   *     was last left, to come back to it as it was; null for a view's first showing.
+   */
+  useStreetDefaults(defaults, memory = null) {
+    // Only a page with per-view defaults has streets that wait on the zoom, so only it listens for one.
+    if (this.#streetDefaults === null) {
+      this.#map.on('zoom', () => this.#applyStreets({ onlyIfHeldBackChanged: true }));
+    }
+    this.#streetDefaults = defaults;
+    this.#streetsChosen = memory?.chosen ?? false;
+    const on = new Set(memory?.streets ?? defaults.defaultStreets);
+    this.#filters.setSection('streets', (value) => on.has(value));
+    this.#applyStreets();
+  }
+
+  /**
+   * @returns {{streets: string[], chosen: boolean}} The street rows as they stand, for `useStreetDefaults` to
+   *     restore when the reader comes back to this view.
+   */
+  streetMemory() {
+    return { streets: this.getState().sections.streets ?? [], chosen: this.#streetsChosen };
+  }
+
+  /**
+   * @returns {?string[]} The checkbox ids of the current view's default street rows, or null on a map with no
+   *     per-view defaults, where the rendered markup is the default.
+   */
+  streetDefaults() {
+    return this.#streetDefaults ? [...this.#streetDefaults.defaultStreets] : null;
+  }
+
+  /**
+   * @returns {boolean} Whether the street rows are a choice, not a view's untouched defaults. Only ever true on a
+   *     map with per-view defaults; a link has to carry a choice even when it equals them, or it would reopen
+   *     zoom-gated.
+   */
+  streetsChosen() {
+    return this.#streetDefaults !== null && this.#streetsChosen;
+  }
+
+  /**
+   * Draws the streets the rows ask for, holding a view's untouched defaults back until the map is zoomed in far
+   * enough, and says so under the rows while it does.
+   * @param {object} [options]
+   * @param {boolean} [options.onlyIfHeldBackChanged=false] - Skip the repaint unless what is held back changed: the
+   *     zoom handler's case, which fires many times a second.
+   */
+  #applyStreets({ onlyIfHeldBackChanged = false } = {}) {
+    const gated = this.#streetDefaults !== null && !this.#streetsChosen
+      && this.#map.getZoom() < this.#streetDefaults.streetsFromZoom;
+    const heldBack = gated ? this.#streetDefaults.defaultStreets : [];
+    if (onlyIfHeldBackChanged && heldBack.length === this.#streetsHeldBack.length) return;
+    this.#streetsHeldBack = heldBack;
+    filterStreetLayer(this.#map, heldBack);
+    const note = this.#sidebar.querySelector('.filter-sidebar__streets-note');
+    if (note) note.hidden = heldBack.length === 0;
   }
 
   /**
@@ -309,7 +405,9 @@ export class MapSidebarFilter {
     if (streets) {
       const on = new Set(streets);
       this.#filters.setSection('streets', (value) => on.has(value));
-      filterStreetLayer(this.#map);
+      // A link that names its streets has chosen them.
+      this.#streetsChosen = true;
+      this.#applyStreets();
     }
 
     // One full pipeline pass regardless of which sections changed — the constructor deliberately skips it (the
@@ -326,7 +424,8 @@ export class MapSidebarFilter {
 
     // Streets are a separate Mapbox layer with its own filter, and they carry no label counts.
     if (change.section === 'streets') {
-      filterStreetLayer(this.#map);
+      this.#streetsChosen = true;
+      this.#applyStreets();
     } else {
       this.#applyFilters();
     }
@@ -390,7 +489,8 @@ export class MapSidebarFilter {
       const visible = shown.has(labelType);
       if (this.#layerVisibility[labelType] === visible) continue;
       this.#layerVisibility[labelType] = visible;
-      toggleLabelLayer(labelType, visible, this.#map, this.#mapData);
+      // Recorded either way, so the layers come back as the filters left them once they are shown again.
+      if (!this.#labelLayersHidden) toggleLabelLayer(labelType, visible, this.#map, this.#mapData);
     }
   }
 

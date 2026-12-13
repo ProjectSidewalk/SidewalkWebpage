@@ -3,6 +3,7 @@ package controllers
 import controllers.base.*
 import controllers.helper.ControllerUtils.{parseIntegerSeq, NoUserId}
 import models.auth.DefaultEnv
+import models.region.RegionProgressMeasure
 import models.utils.MyPostgresProfile.api.given
 import play.api.libs.json.{JsArray, JsObject, Json}
 import play.api.mvc.*
@@ -54,10 +55,12 @@ class RegionController @Inject() (
    *
    * @param regions Comma-separated region IDs to filter by.
    * @return        JSON array of `{region_id, total_distance_m, completed_distance_m, outdated_distance_m, rate,
-   *                name}` objects, where `rate` is `completed_distance_m / total_distance_m`, or 1.0 for a region
-   *                with no street distance. `outdated_distance_m` is the distance of streets needing re-audit
-   *                (audited before, but on since-replaced imagery, #4384) -- those streets stay counted in
-   *                `completed_distance_m`, so this is an annotation, not a subtraction.
+   *                up_to_date_rate, name}` objects, where `rate` is `completed_distance_m / total_distance_m`, or 1.0
+   *                for a region with no street distance. `outdated_distance_m` is the distance of streets needing
+   *                re-audit (audited before, but on since-replaced imagery, #4384) -- those streets stay counted in
+   *                `completed_distance_m`, so this is an annotation, not a subtraction. `up_to_date_rate` is the
+   *                subtraction (#6150): the share explored on the imagery in use now. The two rates are the fields
+   *                [[models.region.RegionProgressMeasure]] names.
    */
   def getRegionCompletionRates(regions: Option[String]) = Action.async {
     val regionIds: Seq[Int] = parseIntegerSeq(regions)
@@ -69,17 +72,15 @@ class RegionController @Inject() (
       outdatedDists <- regionService.getOutdatedDistanceByRegion
     } yield {
       val completionRates: Seq[JsObject] = for (completion <- completions) yield {
-        val completionRate: Double =
-          if (completion.totalDistance > 0) completion.auditedDistance / completion.totalDistance
-          else 1.0d
         val outdatedDistanceM: Double = outdatedDists.getOrElse(completion.regionId, 0.0)
         Json.obj(
-          "region_id"            -> completion.regionId,
-          "total_distance_m"     -> completion.totalDistance,
-          "completed_distance_m" -> completion.auditedDistance,
-          "outdated_distance_m"  -> outdatedDistanceM,
-          "rate"                 -> completionRate,
-          "name"                 -> completion.name
+          "region_id"                              -> completion.regionId,
+          "total_distance_m"                       -> completion.totalDistance,
+          "completed_distance_m"                   -> completion.auditedDistance,
+          "outdated_distance_m"                    -> outdatedDistanceM,
+          RegionProgressMeasure.Explored.rateField -> completion.rate,
+          RegionProgressMeasure.UpToDate.rateField -> completion.upToDateRate(outdatedDistanceM),
+          "name"                                   -> completion.name
         )
       }
       Ok(JsArray(completionRates))
