@@ -32,6 +32,8 @@
   "deselect-all": "Alles deselecteren",
   "select-all": "Alles selecteren",
   "section-summary": "{{count}} van {{total}}",
+  "section-summary-tags_one": "{{count}} tag",
+  "section-summary-tags_other": "{{count}} tags",
   "show-tags": "Tags weergeven",
   "hide-tags": "Tags verbergen",
   "ai-validation": "AI-validatie",

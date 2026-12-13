@@ -32,6 +32,8 @@
   "deselect-all": "Deselect all",
   "select-all": "Select all",
   "section-summary": "{{count}} of {{total}}",
+  "section-summary-tags_one": "{{count}} tag",
+  "section-summary-tags_other": "{{count}} tags",
   "show-tags": "Show tags",
   "hide-tags": "Hide tags",
   "ai-validation": "AI Validation",

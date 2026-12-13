@@ -117,10 +117,21 @@ test.describe('folding sections', () => {
     await sectionParts(page, 'label-validations').toggle.click();
     await expect(sectionParts(page, 'label-validations').body).toBeHidden();
 
-    // Folded as the panel appears, before the label feed lands: a section never folds under the reader's eyes.
+    // Folded as the panel appears: a section never folds under the reader's eyes. The streets feed is held back so
+    // the check runs while the panel is still waiting on its data, before the controller that binds the headings
+    // exists; without the hold the assertion would simply outwait it.
+    let releaseStreets;
+    const streetsHeld = new Promise((resolve) => { releaseStreets = resolve; });
+    await page.route('**/contribution/streets/all**', async (route) => {
+      await streetsHeld;
+      await route.fallback();
+    });
     await page.reload();
-    await expect(page.locator('#filter-sidebar')).toBeVisible();
+    const sidebar = page.locator('#filter-sidebar');
+    await expect(sidebar).toBeVisible();
     await expect(sectionParts(page, 'label-validations').body).toBeHidden();
+    await expect(sidebar).toHaveClass(/filter-sidebar--loading/);
+    releaseStreets();
     await panelReady(page);
     await expect(sectionParts(page, 'label-validations').toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(sectionParts(page, 'label-validations').body).toBeHidden();
@@ -177,6 +188,27 @@ test.describe('the severity "Only" band', () => {
     await only.click();
     await expect(pressed).toHaveCount(1);
     await expect(face).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('/labelMap keeps a face\'s caption while the face holds keyboard focus', async ({page, context}) => {
+    await loadLabelMap(page, context);
+    const cell = page.locator('#filter-sidebar .filter-sidebar__severity-cell').first();
+    const caption = cell.locator('.severity-button__label');
+    const only = cell.locator('.filter-sidebar__only');
+
+    // Tab from the section's action lands on the first face, with the pointer nowhere near the cell.
+    await page.mouse.move(700, 400);
+    await page.locator('.filter-sidebar__deselect-all[data-section="severity"]').focus();
+    await page.keyboard.press('Tab');
+    await expect(cell.locator('.severity-button')).toBeFocused();
+    // The caption is the visible half of the face's name, so "Only" must not replace it here (WCAG 2.5.3).
+    await expect(caption).toBeVisible();
+
+    // "Only" is the next stop, and shows in the caption's place once it is the thing in focus.
+    await page.keyboard.press('Tab');
+    await expect(only).toBeFocused();
+    await expect(only).toBeVisible();
+    await expect(caption).toBeHidden();
   });
 });
 

@@ -32,6 +32,7 @@
   "deselect-all": "取消全選",
   "select-all": "全選",
   "section-summary": "{{count}} / {{total}}",
+  "section-summary-tags_other": "{{count}} 個標籤",
   "show-tags": "顯示標籤",
   "hide-tags": "隱藏標籤",
   "ai-validation": "人工智慧驗證",

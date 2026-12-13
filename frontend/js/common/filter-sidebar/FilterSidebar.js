@@ -50,7 +50,7 @@ import '../../../css/components/filter-sidebar.css';
  * Each section's heading folds it (#6150). Which sections are folded is a reading preference, not a filter: it is
  * kept per browser in localStorage, shared by every page that renders the sidebar, and never reaches `onChange` or
  * the URL, so a shared link opens with the recipient's own layout. A folded section still filters, so its heading
- * says how much of it is selected ("2 of 4") whenever that isn't everything.
+ * says how much of it is selected ("2 of 4") whenever that isn't everything, and how many tags narrow it.
  */
 export class FilterSidebar {
   /** Section name for the severity toggles, which are buttons rather than checkboxes. */
@@ -362,6 +362,7 @@ export class FilterSidebar {
     this.#root.querySelectorAll('.checkbox--partial').forEach((cb) => {
       cb.classList.remove('checkbox--partial');
     });
+    FilterSidebar.#syncSectionSummary(this.#root, 'label-type');
   }
 
   /**
@@ -434,7 +435,8 @@ export class FilterSidebar {
 
   /**
    * Writes how much of a section is selected beside its heading, where a folded section shows it; empty when
-   * everything is on, the state that filters nothing. No-op for sections without a folding heading.
+   * everything is on and no tag narrows it, the state that filters nothing. Tags count too ("2 tags"): they hide
+   * labels of a type whose row is still checked. No-op for sections without a folding heading.
    * @param {HTMLElement} root - The sidebar element.
    * @param {string} section - The section name.
    */
@@ -448,9 +450,13 @@ export class FilterSidebar {
       ? Array.from(root.querySelectorAll('.severity-button'), (btn) => btn.getAttribute('aria-pressed') === 'true')
       : Array.from(options, (cb) => cb.checked);
     const count = states.filter(Boolean).length;
-    summary.textContent = count === states.length
-      ? ''
-      : i18next.t('labelmap:section-summary', { count, total: states.length });
+    // Only pills under a checked type filter anything, and only label types carry pills.
+    const activeTagsUnder = (cb) => cb.closest('.filter-sidebar__item')?.querySelectorAll('.tag-pill--active').length;
+    const tags = Array.from(options).filter((cb) => cb.checked).reduce((n, cb) => n + (activeTagsUnder(cb) ?? 0), 0);
+    summary.textContent = [
+      count === states.length ? '' : i18next.t('labelmap:section-summary', { count, total: states.length }),
+      tags === 0 ? '' : i18next.t('labelmap:section-summary-tags', { count: tags }),
+    ].filter(Boolean).join(' · ');
   }
 
   /** @returns {HTMLElement[]} The heading buttons that fold a section. */
@@ -488,6 +494,7 @@ export class FilterSidebar {
     const cb = this.#checkboxFor(labelType);
     const hasActiveTags = this.#root.querySelector(`.tag-pill--active[data-label-type="${labelType}"]`) !== null;
     cb?.classList.toggle('checkbox--partial', hasActiveTags);
+    FilterSidebar.#syncSectionSummary(this.#root, 'label-type');
   }
 
   /** Applies a severity toggle's on/off state to both its ARIA state and its filled/outline icon. */

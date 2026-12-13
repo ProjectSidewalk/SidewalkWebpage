@@ -678,12 +678,32 @@ describe('FilterSidebar', () => {
       expect(summary('label-type')).toBe('labelmap:section-summary {"count":0,"total":3}');
     });
 
-    it('counts a type that a tag turned back on', () => {
+    it('counts a type that a tag turned back on, and the tag with it', () => {
       build();
       typeBox('Obstacle').click();
       tagPill('Obstacle').click();
 
-      expect(summary('label-type')).toBe('');
+      expect(summary('label-type')).toBe('labelmap:section-summary-tags {"count":1}');
+    });
+
+    it('counts the tags narrowing a section, which a checked row alone would hide', () => {
+      const sidebar = build();
+      tagPill('CurbRamp').click();
+      // Every type is still on, so the tags are the whole of what the folded heading has to say.
+      expect(summary('label-type')).toBe('labelmap:section-summary-tags {"count":1}');
+
+      typeBox('Obstacle').click();
+      expect(summary('label-type'))
+        .toBe('labelmap:section-summary {"count":2,"total":3} · labelmap:section-summary-tags {"count":1}');
+
+      sidebar.clearAllTags();
+      expect(summary('label-type')).toBe('labelmap:section-summary {"count":2,"total":3}');
+
+      sidebar.applyTags([{ labelType: 'CurbRamp', tag: 'curbramp-tag' }]);
+      expect(summary('label-type'))
+        .toBe('labelmap:section-summary {"count":2,"total":3} · labelmap:section-summary-tags {"count":1}');
+      sidebar.clearTags('CurbRamp');
+      expect(summary('label-type')).toBe('labelmap:section-summary {"count":2,"total":3}');
     });
 
     it('keeps the summary current while the section is folded and the host sets it', () => {

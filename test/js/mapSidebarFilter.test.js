@@ -124,6 +124,8 @@ describe('MapSidebarFilter', () => {
   });
 
   beforeEach(() => {
+    // Before any filter is built: it folds the sections storage names as it starts.
+    localStorage.clear();
     window.logWebpageActivity = vi.fn();
     toggleLabelLayer.mockClear();
     filterLabelLayers.mockClear();
@@ -190,7 +192,6 @@ describe('MapSidebarFilter', () => {
     });
 
     test('folding and unfolding a section logs each, and repaints nothing (#6150)', () => {
-      localStorage.clear();
       filterLabelLayers.mockClear();
 
       click('.filter-sidebar__section-toggle');

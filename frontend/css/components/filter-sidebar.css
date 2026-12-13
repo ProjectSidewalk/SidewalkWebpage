@@ -252,8 +252,9 @@ body.filter-sidebar-resizing {
 
 /* The chevron takes the rows' 18px icon column and the words start where the rows' names do, so a heading reads as
    the top of its own list. 24px tall for a pointer (WCAG 2.5.8), with the margin giving the extra height back. One
-   line, unlike the primitive: the summary belongs beside the words, never under the chevron. */
-.filter-sidebar__section-toggle {
+   line, unlike the primitive: the summary belongs beside the words, never under the chevron. Qualified with the
+   primitive's class so these win wherever the bundler happens to put its stylesheet. */
+.ps-disclosure.filter-sidebar__section-toggle {
   flex-wrap: nowrap;
   gap: 9px;
   min-height: 24px;
@@ -773,9 +774,28 @@ body.filter-sidebar-resizing {
     text-align: center;
   }
 
+  /* A translation wider than its cell ("Uniquement") grows toward the row's middle from the two end cells, never
+     past the edge of the panel, which clips in Gallery. */
+  .filter-sidebar__severity-cell:first-child .filter-sidebar__only {
+    left: 0;
+    transform: none;
+  }
+
+  .filter-sidebar__severity-cell:last-child .filter-sidebar__only {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+
+  /* A face that holds keyboard focus keeps its caption, the visible half of its name: "Only" takes the caption's
+     place for a pointer over the cell, or once Tab reaches "Only" itself. */
+  .filter-sidebar__severity-cell:not(:hover):has(.severity-button:focus-visible) .filter-sidebar__only {
+    clip-path: inset(50%);
+  }
+
   /* Hidden, not removed: the caption still holds the cell's width and the button's name. */
   .filter-sidebar__severity-cell:hover .severity-button__label,
-  .filter-sidebar__severity-cell:has(:focus-visible) .severity-button__label {
+  .filter-sidebar__severity-cell:has(.filter-sidebar__only:focus-visible) .severity-button__label {
     visibility: hidden;
   }
 }

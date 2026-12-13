@@ -161,6 +161,8 @@ describe('GalleryFilter', () => {
 
   beforeEach(() => {
     window.history.replaceState({}, '', '/gallery');
+    // Before the filter is built: it folds the sections storage names as it starts.
+    localStorage.clear();
     tracker = fakeTracker();
     onUpdate = vi.fn();
     onRestart = vi.fn();
@@ -384,7 +386,6 @@ describe('GalleryFilter', () => {
     });
 
     it('logs a section folded and unfolded by its heading, without refetching the cards (#6150)', () => {
-      localStorage.clear();
       onUpdate.mockClear();
       const toggle = /** @type {HTMLElement} */ (document.querySelector('.filter-sidebar__section-toggle'));
 
