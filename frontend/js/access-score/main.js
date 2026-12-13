@@ -954,7 +954,7 @@ export const AccessScoreApp = (function () {
   })}</div>
         <h4 class="acs-popup__subtitle">${i18next.t('accessscore:popup-terms-mean')}</h4>
         ${termsTableHtml(terms, i18next.t('accessscore:popup-clusters-mean'))}
-        ${hopLinksHtml(lngLat)}`;
+        ${hopLinksHtml(lngLat, urlSync.reportHref(id))}`;
     }
 
     /** A street's midpoint, from its geometry. */

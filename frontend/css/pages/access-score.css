@@ -335,6 +335,11 @@
   text-align: right;
 }
 
+/* The table is as wide as its content in a narrow card, so nothing else holds adjacent figures apart. */
+.acs-popup__table .acs-popup__num {
+  padding-left: var(--space-sm);
+}
+
 .acs-popup__term--feature {
   color: var(--color-jade-700);
 }
@@ -354,7 +359,9 @@
 
 .acs-popup__links {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--space-xs);
   margin-top: var(--space-sm);
 }
 

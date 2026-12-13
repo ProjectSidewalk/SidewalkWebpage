@@ -103,15 +103,21 @@ export function componentsHtml(s) {
 }
 
 /**
- * The one call to action a card has: go and see the sidewalks there in Explore.
+ * A card's calls to action: go and see the sidewalks there in Explore and, for a neighborhood, read its report.
  * @param {{lat: number, lng: number}} lngLat - Where Explore should open.
- * @returns {string} The link's markup, logged through `data-acs-hop`.
+ * @param {?string} [reportHref=null] - The neighborhood report's address, or null on a card that has no report.
+ * @returns {string} The links' markup, each logged through `data-acs-hop`.
  */
-export function hopLinksHtml(lngLat) {
+export function hopLinksHtml(lngLat, reportHref = null) {
   const lat = lngLat.lat.toFixed(5);
   const lng = lngLat.lng.toFixed(5);
+  const report = reportHref
+    ? `<a href="${util.escapeHTML(reportHref)}" class="button button--small button--secondary"
+       data-acs-hop="SeeReport">${i18next.t('accessscore:see-report')}</a>`
+    : '';
   return `<div class="acs-popup__links">
     <a href="/explore?lat=${lat}&lng=${lng}" class="button button--small button--primary"
        data-acs-hop="ExploreHere">${i18next.t('accessscore:explore-here')}</a>
+    ${report}
   </div>`;
 }

@@ -8,6 +8,28 @@
 import {stubI18next} from './support/accessScoreDockHarness.js';
 import {loadModules} from './loader.js';
 
+describe('AccessScoreText hopLinksHtml', () => {
+  let hopLinksHtml;
+
+  beforeAll(async () => {
+    stubI18next();
+    ({hopLinksHtml} = await loadModules('frontend/js/access-score/AccessScoreText.js'));
+  });
+
+  const hops = (...args) => {
+    const root = document.createElement('div');
+    root.innerHTML = hopLinksHtml(...args);
+    return [...root.querySelectorAll('a')].map((a) => [a.dataset.acsHop, a.getAttribute('href')]);
+  };
+
+  test('offers Explore alone, and the report beside it only on a card that names one (#6046)', () => {
+    const explore = ['ExploreHere', '/explore?lat=40.80000&lng=-74.00000'];
+    expect(hops({lat: 40.8, lng: -74})).toEqual([explore]);
+    expect(hops({lat: 40.8, lng: -74}, '/report/neighborhood/3?w=CurbRamp%3A0&gs=w%3A0'))
+      .toEqual([explore, ['SeeReport', '/report/neighborhood/3?w=CurbRamp%3A0&gs=w%3A0']]);
+  });
+});
+
 describe('AccessScoreText effectText', () => {
   let effectText;
 

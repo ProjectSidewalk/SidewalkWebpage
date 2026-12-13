@@ -85,6 +85,7 @@ describe('AccessScoreUrlSync', () => {
       getZoom: () => 13.5,
     };
     const sync = new AccessScoreUrlSync(model, map);
+    expect(sync.reportHref(3)).toBe('/report/neighborhood/3');
     sync.writeNow();
     let params = new URLSearchParams(window.location.search);
     expect(params.get('regions')).toBe('5');
@@ -111,6 +112,10 @@ describe('AccessScoreUrlSync', () => {
     expect(params.get('b')).toBe('40-60');
     expect(params.get('unit')).toBe('regions');
     expect(params.get('w')).toContain('Obstacle:1.75');
+    // A report link carries the same weights, and none of the map's own state (#6046).
+    const report = new URL(sync.reportHref(3), window.location.origin);
+    expect(report.pathname).toBe('/report/neighborhood/3');
+    expect([...report.searchParams]).toEqual([['w', params.get('w')]]);
     expect(params.get('clusters')).toBe('0');
     expect(params.get('sel')).toBe('7');
     expect(params.get('focus')).toBe('3');

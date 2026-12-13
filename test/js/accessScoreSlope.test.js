@@ -336,6 +336,8 @@ describe('slope in the AccessScore scoring controls', () => {
       model.setState({ slope: { weight: 1.5, statistic: 'mean_grade', barrierEnabled: true } });
       sync.writeNow();
       expect(param()).toBe('w:1.5,s:mean_grade,b:0.125');
+      // A neighborhood's report link carries the slope settings too (#6046).
+      expect(new URL(sync.reportHref(3), window.location.origin).searchParams.get('gs')).toBe(param());
       const back = AccessScoreUrlSync.read(CONFIG, window.location.search).state.slope;
       expect(back).toEqual({ weight: 1.5, statistic: 'mean_grade', barrierEnabled: true, barrierThreshold: 0.125 });
 

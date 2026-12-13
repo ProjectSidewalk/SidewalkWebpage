@@ -380,6 +380,10 @@ test.describe('/accessScore', () => {
       await expect(page.locator('.acs-popup')).toBeVisible();
       await expect.poll(() => urlParam(page, 'sel')).toBe('1');
       await expect.poll(() => page.evaluate(() => window.accessScore.map.getZoom())).not.toBe(zoomBefore);
+      // Its card leads on to Explore and to the neighborhood's report (#6046).
+      const popup = page.locator('.acs-popup');
+      await expect(popup.locator('[data-acs-hop="ExploreHere"]')).toBeVisible();
+      await expect(popup.locator('[data-acs-hop="SeeReport"]')).toHaveAttribute('href', '/report/neighborhood/1');
       // Selection marks; it does not filter: the histogram stays city-wide with a caret at the region's score.
       const caret = page.locator('.acs-histogram__caret--selection');
       await expect(caret).toBeVisible();
