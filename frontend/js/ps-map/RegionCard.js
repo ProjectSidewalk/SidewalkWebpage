@@ -13,7 +13,7 @@
 import i18next from 'i18next';
 import mapboxgl from '../common/mapboxgl.js';
 import { util } from '../common/utilities.js';
-import { hasStreets, percentOf, regionCtaActivity, remainingMeters } from './regionProgress.js';
+import { hasStreets, isWhole, percentOf, regionCtaActivity, remainingMeters } from './regionProgress.js';
 import { distanceText, valueText } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
 
@@ -118,7 +118,7 @@ export class RegionCard {
    */
   #cta(props) {
     if (!hasStreets(props)) return null;
-    if (props[this.#explored.rateField] < 1) return { key: 'explore', primary: true };
+    if (!isWhole(props[this.#explored.rateField])) return { key: 'explore', primary: true };
     return props.outdated_distance_m > 0 ? { key: 'reexplore', primary: true } : { key: 'anyway', primary: false };
   }
 

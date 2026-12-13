@@ -125,7 +125,10 @@ describe('RegionProgressPanel', () => {
       more().click();
       expect(rows()).toHaveLength(5);
       expect(calls.showAll).toEqual([true, false]);
-      expect(calls.announce).toHaveLength(1);
+      // Cleared, so that expanding again changes the status region and is said again.
+      expect(calls.announce).toEqual(['progress-showing-all count=12', '']);
+      more().click();
+      expect(calls.announce.at(-1)).toBe('progress-showing-all count=12');
     });
 
     it('stays expanded through a change of measure', () => {
@@ -170,6 +173,13 @@ describe('RegionProgressPanel', () => {
       expect(panel.focusRow(1)).toBe(true);
       expect(document.activeElement).toBe(rows()[1]);
       expect(panel.focusRow(4)).toBe(false);
+    });
+
+    it('says focus did not land on a row that is listed but not on screen', () => {
+      const panel = build();
+      // What a row in a `display: none` section does with focus(): nothing.
+      rows()[1].focus = () => {};
+      expect(panel.focusRow(1)).toBe(false);
     });
   });
 

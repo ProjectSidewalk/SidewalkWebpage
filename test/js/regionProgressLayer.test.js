@@ -243,6 +243,27 @@ describe('RegionProgressLayer', () => {
       expect(hovers).toEqual([1, null]);
     });
 
+    it('gives the cursor back over bare map, where nothing else will', async () => {
+      build();
+      await move(1);
+      expect(map.canvas.style.cursor).toBe('pointer');
+      await move(null);
+      expect(map.canvas.style.cursor).toBe('');
+    });
+
+    it('lets a move still waiting for its frame go once the pointer has left the map', async () => {
+      const frames = [];
+      vi.stubGlobal('requestAnimationFrame', (fn) => { frames.push(fn); return frames.length; });
+      build();
+      await move(1);
+      await map.fire('mouseout');
+      frames[0]();
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      expect(hovers).toEqual([]);
+      expect(tooltip()).toBeNull();
+      expect(map.canvas.style.cursor).toBe('');
+    });
+
     it('clears everything when the pointer leaves the map', async () => {
       build();
       await move(1);
@@ -355,8 +376,18 @@ describe('RegionProgressLayer', () => {
       expect(map.fits[1].options.animate).toBe(false);
     });
 
-    it('ignores a neighborhood it does not know', () => {
-      build().frame(99);
+    it('says whether it sent the map anywhere', () => {
+      expect(build().frame(2)).toBe(true);
+    });
+
+    it('ignores a neighborhood it does not know, or one with no shape', () => {
+      expect(build().frame(99)).toBe(false);
+      const shapeless = regionCollection();
+      shapeless.features[0].geometry = null;
+      const layer = build({ regions: shapeless });
+      const id = shapeless.features[0].properties.region_id;
+      expect(layer.frame(id)).toBe(false);
+      expect(layer.anchorOf(id)).toBeNull();
       expect(map.fits).toEqual([]);
     });
   });

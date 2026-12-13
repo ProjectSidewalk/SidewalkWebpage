@@ -46,15 +46,23 @@ describe('LabelMapViews', () => {
    * @param {string} [options.measure='explored'] - The measure the server rendered checked.
    * @param {object[]} [options.props] - The neighborhoods.
    * @param {string} [options.url] - The page address.
+   * @param {(regions: object) => void} [options.reshape] - Edits the neighborhoods' GeoJSON before it is used.
+   * @param {(sidebar: HTMLElement) => void} [options.beforeBuild] - Edits the sidebar before the views read it.
    * @returns {object} The views.
    */
-  function build({ view = 'labels', measure = 'explored', props = regionProps(), url = null } = {}) {
+  function build({
+    view = 'labels', measure = 'explored', props = regionProps(), url = null, reshape = () => {},
+    beforeBuild = () => {},
+  } = {}) {
     document.body.innerHTML = sidebarHtml({ view, measure });
     if (url) window.history.replaceState({}, '', url);
     map = mapWithRegions();
+    const regions = regionCollection(props);
+    reshape(regions);
+    beforeBuild(document.getElementById('filter-sidebar'));
     return new LabelMapViews(map, {
       sidebar: document.getElementById('filter-sidebar'),
-      regions: regionCollection(props),
+      regions,
       mapName: 'labelmap-choropleth',
       claims: () => claimed,
       onViewChange: (v) => viewChanges.push(v),
@@ -322,6 +330,33 @@ describe('LabelMapViews', () => {
       expect(query()).toEqual({ view: 'progress', regionId: '1' });
     });
 
+    it('gives way to a neighborhood picked while the map was still flying to this one', async () => {
+      build({ view: 'progress' });
+      rows()[1].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      await clickMap(2);
+      await map.fire('once:moveend');
+      expect(document.querySelectorAll('.ps-region-card')).toHaveLength(1);
+      expect(card().querySelector('.ps-region-card__name').textContent).toBe('Argonne Park');
+    });
+
+    it('opens nothing after a flight if the reader closed the card on the way', async () => {
+      build({ view: 'progress' });
+      await clickMap(2);
+      rows()[1].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      await clickMap(null);
+      await map.fire('once:moveend');
+      expect(card()).toBeNull();
+    });
+
+    it('opens nothing for a neighborhood with no shape to stand a card on', () => {
+      build({ view: 'progress', reshape: (regions) => { regions.features[1].geometry = null; } });
+      expect(rows()[0].textContent).toContain('Argonne Park');
+      rows()[0].click();
+      expect(card()).toBeNull();
+      expect(map.fits).toEqual([]);
+      expect(query()).toEqual({});
+    });
+
     it('jumps for a keyboard activation and opens at once', () => {
       build({ view: 'progress' });
       rows()[0].click();
@@ -459,6 +494,14 @@ describe('LabelMapViews', () => {
       expect(map.fits).toEqual([]);
     });
 
+    it('reads no neighborhood from a link that names none, even where one is numbered 0', () => {
+      const props = [...regionProps(), region(0, 'Zero Acres', 0.5)];
+      build({ view: 'progress', props, url: '/labelMap?view=progress' });
+      expect(card()).toBeNull();
+      build({ view: 'progress', props, url: '/labelMap?view=progress&regionId=' });
+      expect(card()).toBeNull();
+    });
+
     it('ignores a neighborhood it does not know, and leaves regionId to the page in the Labels view', () => {
       build({ view: 'progress', url: '/labelMap?view=progress&regionId=99' });
       expect(card()).toBeNull();
@@ -487,6 +530,29 @@ describe('LabelMapViews', () => {
     // In the Progress view the param is the selection, and there is none.
     choose('labelmap-view', 'progress');
     expect(query()).toEqual({ view: 'progress' });
+  });
+
+  it('takes up a view chosen on the switch before the views existed to hear it', () => {
+    const views = build({
+      beforeBuild: (sidebar) => { sidebar.querySelector('#labelmap-view-progress').checked = true; },
+    });
+    expect(views.view()).toBe('progress');
+    expect(sidebar().dataset.mapView).toBe('progress');
+    expect(viewChanges).toEqual(['progress']);
+    expect(query()).toEqual({ view: 'progress' });
+    expect(logged()).toEqual([]);
+  });
+
+  it('asks the filter\'s URL sync to rewrite only on a view switch, never for a card', async () => {
+    const views = build({ view: 'progress' });
+    const urlSync = { scheduleWrite: vi.fn() };
+    views.attachUrlSync(urlSync);
+    await clickMap(1);
+    await clickMap(null);
+    choose('labelmap-measure', 'uptodate');
+    expect(urlSync.scheduleWrite).not.toHaveBeenCalled();
+    choose('labelmap-view', 'labels');
+    expect(urlSync.scheduleWrite).toHaveBeenCalledTimes(1);
   });
 
   it('works without a view-change callback or a logger', () => {

@@ -278,7 +278,13 @@ window.appManager.ready(async () => {
         statusPill.setState(loaderState);
       }
     };
-    // Null when the views failed to build: the page is then the plain label map, and must still load its labels.
+    if (hasViews && !self.views) {
+      // The views failed to build: the page is then the plain label map, so its sidebar must show the label filters
+      // and no switch that does nothing.
+      const sidebar = document.getElementById('filter-sidebar');
+      delete sidebar.dataset.mapView;
+      /** @type {HTMLElement} */ (sidebar.querySelector('.filter-sidebar__view')).hidden = true;
+    }
     if (hasViews) self.showViewChrome(self.views?.view() ?? null);
 
     // View-scoped counts also change when a pan stays inside already-fetched data (no data event fires), so

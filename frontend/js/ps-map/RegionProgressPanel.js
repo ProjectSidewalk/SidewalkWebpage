@@ -114,12 +114,13 @@ export class RegionProgressPanel {
   /**
    * Sends focus back to a neighborhood's row, for a card closed from the keyboard.
    * @param {number} regionId - The neighborhood.
-   * @returns {boolean} Whether there was a row to focus.
+   * @returns {boolean} Whether focus is now on its row. False when the row is not listed, and when it is listed but
+   *     not on screen (the Labels view, a closed drawer), where `focus()` does nothing.
    */
   focusRow(regionId) {
     const row = this.#rows().find((r) => Number(r.dataset.regionId) === regionId);
     row?.focus();
-    return Boolean(row);
+    return Boolean(row) && document.activeElement === row;
   }
 
   /**
@@ -159,9 +160,10 @@ export class RegionProgressPanel {
       this.#expanded = !this.#expanded;
       this.#render();
       this.#onShowAll(this.#expanded);
-      if (this.#expanded) {
-        this.#announce(i18next.t('labelmap:progress-showing-all', { count: this.#ranked.length }));
-      }
+      // Cleared on the way back, or the same sentence set a second time would change nothing and go unsaid.
+      this.#announce(this.#expanded
+        ? i18next.t('labelmap:progress-showing-all', { count: this.#ranked.length })
+        : '');
     });
   }
 

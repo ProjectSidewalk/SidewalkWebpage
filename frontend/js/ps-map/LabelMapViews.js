@@ -75,6 +75,8 @@ export class LabelMapViews {
   #openedFromList = false;
   /** Whether the URL's `regionId` is this class's selection, and so its to remove, or one the link arrived with. */
   #ownsRegionParam = false;
+  /** Counts selections, so a card waiting on the map's flight knows when something newer has replaced it. */
+  #selectionCount = 0;
 
   /**
    * @param {mapboxgl.Map} map - The map, with the neighborhoods already on it.
@@ -155,6 +157,9 @@ export class LabelMapViews {
     this.#syncCount();
     this.#applyView();
     this.#restoreSelection();
+    // The switch takes a keyboard before this class exists to hear it; the radio then says what the reader chose.
+    const chosen = this.#viewRadios().find((radio) => radio.checked)?.value;
+    if (chosen && chosen !== this.#view) this.#setView(chosen);
   }
 
   /** @returns {string} The view now showing. */
@@ -233,6 +238,8 @@ export class LabelMapViews {
     }
     this.#onViewChange(view);
     this.#writeUrl();
+    // What the filter's own params say depends on the view: the label filters stay out of a Progress link.
+    this.#urlSync?.scheduleWrite();
   }
 
   /** Shows the current view everywhere but the filter: the sidebar's sections, the map's shading, the legend. */
@@ -325,10 +332,14 @@ export class LabelMapViews {
     // On a phone the drawer covers the map the card opens on.
     if (narrow) /** @type {?HTMLElement} */ (this.#sidebar.querySelector('#filter-sidebar-close'))?.click();
     const animate = !keyboard && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.#layer.frame(regionId, { animate });
+    const flying = this.#layer.frame(regionId, { animate }) && animate;
     // Focus goes into the card only where the list it came from is still on screen to come back to.
-    const open = () => this.#select(regionId, null, { focus: !narrow });
-    if (animate) this.#map.once('moveend', open);
+    const asked = ++this.#selectionCount;
+    const open = () => {
+      // The reader picked something else, or closed the card, while the map was still on its way here.
+      if (asked === this.#selectionCount) this.#select(regionId, null, { focus: !narrow });
+    };
+    if (flying) this.#map.once('moveend', open);
     else open();
   }
 
@@ -340,25 +351,17 @@ export class LabelMapViews {
    * @param {boolean} options.focus - Whether focus moves into the card.
    */
   #select(regionId, at, { focus }) {
+    const anchor = at ?? this.#layer.anchorOf(regionId);
+    // A neighborhood with no shape has nowhere on the map for a card to stand.
+    if (!anchor) return;
+    this.#selectionCount += 1;
     this.#selected = regionId;
     this.#layer.setSelected(regionId);
     this.#panel.setSelected(regionId);
     this.#markLegend();
-    this.#openCard(regionId, at, { focus });
-    this.#writeUrl();
-  }
-
-  /**
-   * Opens (or rebuilds) the card for a neighborhood and makes sure the sidebar is not on top of it.
-   * @param {number} regionId - The neighborhood.
-   * @param {?mapboxgl.LngLat} at - Where to anchor it; null for the neighborhood's own anchor.
-   * @param {object} options
-   * @param {boolean} options.focus - Whether focus moves into the card.
-   */
-  #openCard(regionId, at, { focus }) {
-    const anchor = at ?? this.#layer.anchorOf(regionId);
     this.#card.open(this.#regions.get(regionId), anchor, { measure: this.#shownMeasure(), focus });
     this.#uncoverCard();
+    this.#writeUrl();
   }
 
   /**
@@ -375,6 +378,7 @@ export class LabelMapViews {
 
   /** Clears the selection and closes its card. */
   #deselect() {
+    this.#selectionCount += 1;
     this.#selected = null;
     this.#card.close();
     this.#layer.setSelected(null);
@@ -405,15 +409,16 @@ export class LabelMapViews {
    */
   #restoreSelection() {
     if (!this.isProgress()) return;
-    const regionId = Number(new URLSearchParams(window.location.search).get('regionId'));
+    const params = new URLSearchParams(window.location.search);
+    // Read as a number only when there is one: a missing param would otherwise read as neighborhood 0.
+    const regionId = params.get('regionId') ? Number(params.get('regionId')) : NaN;
     if (!this.#regions.has(regionId)) return;
     // An explicit viewport in the link wins over the framing, as it does for every other deep link (#4696).
-    const params = new URLSearchParams(window.location.search);
     if (!params.has('lat') || !params.has('lng')) this.#layer.frame(regionId, { animate: false });
     this.#select(regionId, null, { focus: false });
   }
 
-  /** Rewrites this class's URL params and lets the filter's sync catch up with what the view now shows. */
+  /** Rewrites this class's URL params, and nothing else in the URL. */
   #writeUrl() {
     const url = new URL(window.location.href);
     const set = (name, value) => (value === null ? url.searchParams.delete(name) : url.searchParams.set(name, value));
@@ -424,7 +429,6 @@ export class LabelMapViews {
       set('regionId', this.#ownsRegionParam ? String(this.#selected) : null);
     }
     util.url.replaceQuery(url);
-    this.#urlSync?.scheduleWrite();
   }
 
   /** @param {string} activity - The activity string to log. */

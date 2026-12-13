@@ -152,7 +152,9 @@ async function boot(dataset = {}, view = null) {
   document.body.innerHTML = `
     <div id="page-entry" ${attrs}></div>
     <dialog id="label-modal"></dialog>
-    <div id="filter-sidebar" ${view ? `data-map-view="${view}"` : ''}></div>
+    <div id="filter-sidebar" ${view ? `data-map-view="${view}"` : ''}>
+      ${view ? '<section class="filter-sidebar__view"></section>' : ''}
+    </div>
     <div id="labelmap-choropleth"></div>`;
   await loadModules('frontend/js/pages/labelMap.js');
   await flush();
@@ -512,9 +514,13 @@ describe('the Label Map\'s views', () => {
       try { h.params.onRegionsReady(h.map, REGIONS); } catch { /* createPSMap logs and carries on */ }
       return Promise.resolve([h.map, null, null, null, h.mapData]);
     };
-    await boot({}, 'labels');
+    await boot({}, 'progress');
     expect(loader().start).toHaveBeenCalledTimes(1);
     expect(h.downloadHidden).toEqual([false]);
+    // The sidebar goes back to the label filters, with no switch that does nothing.
+    const sidebar = document.getElementById('filter-sidebar');
+    expect(sidebar.hasAttribute('data-map-view')).toBe(false);
+    expect(sidebar.querySelector('.filter-sidebar__view').hidden).toBe(true);
   });
 });
 

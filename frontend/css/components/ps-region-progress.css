@@ -89,6 +89,8 @@
 /* pine-700 on neutral-200 is 4.1:1, over the 3:1 a meaningful graphic needs (WCAG 1.4.11); pine-500 would be 1.5:1. */
 .ps-region-progress__fill,
 .ps-region-card__fill {
+  /* The list's fill is a span inside a button, where a div may not go; inline, it would take no width. */
+  display: block;
   height: 100%;
   border-radius: 3px;
   background: var(--color-pine-700);

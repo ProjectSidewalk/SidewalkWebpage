@@ -43,6 +43,16 @@ export function percentOf(share) {
 }
 
 /**
+ * Whether a share counts as all of it. Asked through `percentOf`, so "done" and "100%" are one fact: a share a
+ * rounding error short of 1 reads 100%, and must not also be listed as needing work.
+ * @param {number} share - A share from 0 to 1.
+ * @returns {boolean}
+ */
+export function isWhole(share) {
+  return percentOf(share) === 100;
+}
+
+/**
  * @param {RegionProgressProps} props - A region's properties.
  * @returns {boolean} Whether the region has any street to explore. One without is drawn and listed as nothing.
  */
@@ -56,16 +66,17 @@ export function hasStreets(props) {
  * @returns {boolean} Whether any of the region's street distance is still to do under the measure.
  */
 export function needsWork(props, measure) {
-  return hasStreets(props) && props[measure.rateField] < 1;
+  return hasStreets(props) && !isWhole(props[measure.rateField]);
 }
 
 /**
  * The distance still to do under a measure, in meters.
  * @param {RegionProgressProps} props - A region's properties.
  * @param {ProgressMeasure} measure - The measure in force.
- * @returns {number} Meters, never negative.
+ * @returns {number} Meters, never negative, and 0 once the share reads 100%.
  */
 export function remainingMeters(props, measure) {
+  if (isWhole(props[measure.rateField])) return 0;
   return Math.max(0, props.total_distance_m * (1 - props[measure.rateField]));
 }
 

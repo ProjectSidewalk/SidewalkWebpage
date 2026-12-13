@@ -35,6 +35,15 @@ describe('regionProgress', () => {
     });
   });
 
+  it('calls a share whole exactly when it reads 100%, so the two can never disagree', () => {
+    expect(lib.isWhole(1)).toBe(true);
+    expect(lib.isWhole(1.02)).toBe(true);
+    // One rounding error short of all of it, as a quotient of two sums can be.
+    expect(lib.isWhole(1 - Number.EPSILON)).toBe(true);
+    expect(lib.isWhole(0.9999)).toBe(false);
+    expect(lib.isWhole(undefined)).toBe(false);
+  });
+
   it('knows a neighborhood without streets', () => {
     expect(lib.hasStreets(region(1, 'A', 0.5))).toBe(true);
     expect(lib.hasStreets(region(1, 'A', 1, { total: 0 }))).toBe(false);
@@ -44,6 +53,13 @@ describe('regionProgress', () => {
     it('is true while any distance is left under the measure', () => {
       expect(lib.needsWork(region(1, 'A', 0.999), EXPLORED)).toBe(true);
       expect(lib.needsWork(region(1, 'A', 1), EXPLORED)).toBe(false);
+    });
+
+    it('is false for a share that reads 100%, which would otherwise be listed as "100%, 25 m left"', () => {
+      const all = { ...region(1, 'A', 1), rate: 1 - Number.EPSILON };
+      expect(lib.needsWork(all, EXPLORED)).toBe(false);
+      expect(lib.remainingMeters(all, EXPLORED)).toBe(0);
+      expect(lib.rankRegions([all], EXPLORED)).toEqual([]);
     });
 
     it('differs by measure where explored streets are outdated', () => {

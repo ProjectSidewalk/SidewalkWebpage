@@ -169,6 +169,10 @@ test.describe('/labelMap views', () => {
     await expect(page.locator('[data-filter-section="streets"]')).toBeVisible();
     await expect(rows(page).locator('.ps-region-progress__name')).toHaveText(['Alder Row', 'Birch Hill']);
     await expect(rows(page).locator('.ps-region-progress__percent')).toHaveText(['20%', '64%']);
+    // Each row's bar is filled to its share: a fill the layout ignores would leave every bar empty.
+    const bars = await rows(page).locator('.ps-region-progress__track').evaluateAll((tracks) => tracks.map((track) => (
+      Math.round(100 * track.firstElementChild.getBoundingClientRect().width / track.getBoundingClientRect().width))));
+    expect(bars).toEqual([20, 64]);
     await expect(page.locator('.ps-region-legend')).toBeVisible();
     await expect(page.locator('.map-download-control')).toBeHidden();
     await expect(page.locator('#labelmap-view-status')).toHaveText(/progress/i);

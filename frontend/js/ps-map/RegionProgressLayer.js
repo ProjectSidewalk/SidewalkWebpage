@@ -165,13 +165,15 @@ export class RegionProgressLayer {
    * @param {number} regionId - The neighborhood to frame.
    * @param {object} [options]
    * @param {boolean} [options.animate=true] - Fly there; false jumps, for keyboard use and reduced motion.
+   * @returns {boolean} Whether the map was sent anywhere: false for a neighborhood that is unknown or has no shape.
    */
   frame(regionId, { animate = true } = {}) {
     const feature = this.#regions.get(regionId);
-    if (!feature) return;
+    if (!feature?.geometry) return false;
     this.#map.fitBounds(geometryBounds(feature.geometry), {
       padding: 56, maxZoom: RegionProgressLayer.FRAME_MAX_ZOOM, animate,
     });
+    return true;
   }
 
   /** Puts the percent labels back above layers added since: the streets and labels arrive after this is built. */
@@ -325,11 +327,15 @@ export class RegionProgressLayer {
       this.#moveQueued = true;
       requestAnimationFrame(() => {
         this.#moveQueued = false;
-        this.#onPointerMove(this.#pendingMove);
+        if (this.#pendingMove) this.#onPointerMove(this.#pendingMove);
       });
     });
-    // Leaving the canvas for something over it (the sidebar, a control, a popup) fires no further mousemove.
-    this.#map.on('mouseout', () => this.#clearPointer());
+    // Leaving the canvas for something over it (the sidebar, a control, a popup) fires no further mousemove, and a
+    // move still waiting for its frame must not bring the hover back once the pointer has gone.
+    this.#map.on('mouseout', () => {
+      this.#pendingMove = null;
+      this.#clearPointer();
+    });
     // A drag or zoom moves the map under a tooltip anchored to where the pointer was.
     this.#map.on('movestart', () => this.#hideTooltip());
     this.#map.on('click', (e) => {
@@ -358,9 +364,11 @@ export class RegionProgressLayer {
    * @param {mapboxgl.MapMouseEvent} e - The latest mousemove.
    */
   #onPointerMove(e) {
-    const regionId = this.#claims(e) ? null : this.#regionAt(e.point);
+    const claimed = this.#claims(e);
+    const regionId = claimed ? null : this.#regionAt(e.point);
     if (regionId === null) {
-      this.#clearPointer({ keepCursor: true });
+      // Over a label or street the cursor is theirs; over bare map it goes back to the map's own.
+      this.#clearPointer({ keepCursor: claimed });
       return;
     }
     // Set on every pass: the label and street layers blank the cursor as the pointer leaves one of theirs, which
