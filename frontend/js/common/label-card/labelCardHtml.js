@@ -161,8 +161,10 @@ function footHtml(card, showStandards) {
  */
 export function labelCardHtml(card, { keyChar = null, showStandards = true, size = 'full' } = {}) {
   const compact = size === 'compact';
+  // The compact card is 240px wide: "Press S to add" pushed the title onto a second line.
+  const keyText = compact ? 'common:label-card.press-key' : 'common:label-card.press-to-add';
   const key = keyChar
-    ? `<span class="ps-label-card__key">${i18next.t('common:label-card.press-to-add', {
+    ? `<span class="ps-label-card__key">${i18next.t(keyText, {
       key: keyChar, interpolation: { escapeValue: true },
     })}</span>`
     : '';

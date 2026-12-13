@@ -527,6 +527,7 @@
   },
   "label-card": {
     "press-to-add": "Druk op <kbd>{{key}}</kbd> om toe te voegen",
+    "press-key": "Druk op <kbd>{{key}}</kbd>",
     "new-tab": "(opent in een nieuw tabblad)",
     "photos": "Foto's:",
     "credits": "Credits",

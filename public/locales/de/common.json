@@ -527,6 +527,7 @@
   },
   "label-card": {
     "press-to-add": "Drücken Sie <kbd>{{key}}</kbd> zum Hinzufügen",
+    "press-key": "Drücken Sie <kbd>{{key}}</kbd>",
     "new-tab": "(öffnet in einem neuen Tab)",
     "photos": "Fotos:",
     "credits": "Bildnachweise",

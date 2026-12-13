@@ -186,6 +186,11 @@ describe('labelCardHtml', () => {
   });
 
   describe('compact size (#6148)', () => {
+    test('says only "Press S", so the title keeps its line', () => {
+      const key = render(makeCard(), { keyChar: 'S', size: 'compact' }).querySelector('.ps-label-card__key');
+      expect(key.textContent).toBe('common:label-card.press-key|{"key":"S"}');
+    });
+
     const compact = (overrides) => render(makeCard(overrides), { keyChar: 'N', size: 'compact' });
 
     test('shows title, key, drawing and headline; the rule, photos and footer wait in a closed disclosure', () => {

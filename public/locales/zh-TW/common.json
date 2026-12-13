@@ -525,6 +525,7 @@
   },
   "label-card": {
     "press-to-add": "按 <kbd>{{key}}</kbd> 新增",
+    "press-key": "按 <kbd>{{key}}</kbd>",
     "new-tab": "（在新分頁開啟）",
     "photos": "照片：",
     "credits": "來源與授權",
