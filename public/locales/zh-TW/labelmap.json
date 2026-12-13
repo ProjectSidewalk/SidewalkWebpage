@@ -31,6 +31,7 @@
   "not-applicable-abbr": "不適用",
   "deselect-all": "取消全選",
   "select-all": "全選",
+  "section-summary": "{{count}} / {{total}}",
   "show-tags": "顯示標籤",
   "hide-tags": "隱藏標籤",
   "ai-validation": "人工智慧驗證",

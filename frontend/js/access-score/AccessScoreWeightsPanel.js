@@ -18,6 +18,7 @@
 import i18next from 'i18next';
 import { util } from '../common/utilities.js';
 import '../common/utilitiesSidewalk.js';
+import { setFold } from '../common/disclosure.js';
 import '../../css/components/ps-weights.css';
 /** @typedef {import('./AccessScoreModel.js').AccessScoreConfig} AccessScoreConfig */
 
@@ -161,18 +162,15 @@ export class AccessScoreWeightsPanel {
   }
 
   /**
-   * The accordion mechanics a fold shares: the heading button's state, the body, and the chevron.
+   * The accordion mechanics a fold shares (`common/disclosure.js`), kept here for the AccessScore panels that fold
+   * through this class: the heading button's state, the body, and the chevron.
    * @param {HTMLElement} toggle - The heading's button, carrying the chevron's two sources.
    * @param {HTMLElement} body - What it folds.
    * @param {boolean} open
    * @returns {boolean} The state now in force.
    */
   static setFold(toggle, body, open) {
-    toggle.setAttribute('aria-expanded', String(open));
-    body.hidden = !open;
-    const chevron = toggle.querySelector('img');
-    chevron.src = open ? chevron.dataset.upSrc : chevron.dataset.downSrc;
-    return open;
+    return setFold(toggle, body, open);
   }
 
   /** @param {boolean} withGrade - Whether to add the grade row. */

@@ -31,6 +31,7 @@
   "not-applicable-abbr": "NVT",
   "deselect-all": "Alles deselecteren",
   "select-all": "Alles selecteren",
+  "section-summary": "{{count}} van {{total}}",
   "show-tags": "Tags weergeven",
   "hide-tags": "Tags verbergen",
   "ai-validation": "AI-validatie",

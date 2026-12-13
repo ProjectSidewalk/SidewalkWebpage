@@ -10,6 +10,7 @@
  * @property {string[]} allLabelTypes - Every rendered label type.
  */
 import i18next from 'i18next';
+import { setFold } from '../disclosure.js';
 import '../../../css/components/filter-sidebar.css';
 
 /**
@@ -22,6 +23,13 @@ import '../../../css/components/filter-sidebar.css';
  * @property {string} [labelType]
  * @property {string} [tag]
  * @property {boolean} [typeTurnedOn]
+ */
+
+/**
+ * What an onSectionToggle callback is told when a section is folded or unfolded.
+ * @typedef {object} FilterSidebarSectionToggle
+ * @property {string} section - The section name (a `data-filter-type` value, or 'severity').
+ * @property {boolean} expanded - Whether the section ended up open.
  */
 
 /**
@@ -38,25 +46,39 @@ import '../../../css/components/filter-sidebar.css';
  *
  * Sections are discovered from the markup: every `input[data-filter-type="<section>"]` belongs to that section, and
  * the severity toggles form a section of their own ("severity") because they're buttons rather than checkboxes.
+ *
+ * Each section's heading folds it (#6150). Which sections are folded is a reading preference, not a filter: it is
+ * kept per browser in localStorage, shared by every page that renders the sidebar, and never reaches `onChange` or
+ * the URL, so a shared link opens with the recipient's own layout. A folded section still filters, so its heading
+ * says how much of it is selected ("2 of 4") whenever that isn't everything.
  */
 export class FilterSidebar {
   /** Section name for the severity toggles, which are buttons rather than checkboxes. */
   static SEVERITY = 'severity';
 
+  /** The localStorage key holding the names of the folded sections, as a JSON array. */
+  static FOLDED_SECTIONS_KEY = 'ps-filter-sidebar-folded-sections';
+
   /** @type {HTMLElement} */
   #root;
   /** @type {(change: FilterSidebarChange) => void} */
   #onChange;
+  /** @type {?((toggle: FilterSidebarSectionToggle) => void)} */
+  #onSectionToggle;
 
   /**
    * @param {HTMLElement} root - The sidebar element containing the filter controls.
    * @param {object} options - Configuration options.
-   * @param {(change: FilterSidebarChange) => void} options.onChange - Called after every interaction. Read
-   *      `getState()` inside the callback for the resulting filter state.
+   * @param {(change: FilterSidebarChange) => void} options.onChange - Called after every interaction that can
+   *      change the filters. Read `getState()` inside the callback for the resulting filter state.
+   * @param {(toggle: FilterSidebarSectionToggle) => void} [options.onSectionToggle] - Called after a section is
+   *      folded or unfolded by its heading, for the host's log. Kept apart from `onChange` because a fold changes no
+   *      filter, and hosts refetch or repaint on the strength of `onChange`.
    */
-  constructor(root, { onChange }) {
+  constructor(root, { onChange, onSectionToggle = null }) {
     this.#root = root;
     this.#onChange = onChange;
+    this.#onSectionToggle = onSectionToggle;
 
     this.#initSeverityToggles();
     this.#initOptionCheckboxes();
@@ -64,6 +86,7 @@ export class FilterSidebar {
     this.#initOnlyButtons();
     this.#initTagToggles();
     this.#initTagPills();
+    this.#initSectionToggles();
 
     // The markup ships a fixed label, but a section whose defaults aren't all-on (validations, where "incorrect"
     // starts off) already wants "Select all" on arrival.
@@ -347,9 +370,117 @@ export class FilterSidebar {
    * @param {string} section - The section name.
    */
   #syncSectionAction(section) {
+    FilterSidebar.#syncSectionSummary(this.#root, section);
     const btn = this.#root.querySelector(`.filter-sidebar__deselect-all[data-section="${section}"]`);
     if (!btn) return;
     btn.textContent = i18next.t(this.isAllActive(section) ? 'labelmap:deselect-all' : 'labelmap:select-all');
+  }
+
+  /**
+   * Folds the sections this browser left folded, binding nothing. The constructor does this itself; a host that shows
+   * the sidebar before it can build the controller (the map panels wait on their label feed) calls it as the panel
+   * appears, so the sections are already as the reader left them instead of folding under their eyes once the data
+   * arrives. Calling it more than once is harmless.
+   *
+   * Usage: `FilterSidebar.restoreFolds(document.getElementById('filter-sidebar'))`.
+   *
+   * @param {HTMLElement} root - The sidebar element containing the filter controls.
+   */
+  static restoreFolds(root) {
+    const folded = FilterSidebar.#readFoldedSections();
+    /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('.filter-sidebar__section-toggle')).forEach((btn) => {
+      FilterSidebar.#setSectionFold(root, btn, !folded.has(btn.dataset.section));
+    });
+  }
+
+  /**
+   * Binds the section headings that fold their section, and folds the ones this browser left folded. Sections
+   * without a folding heading (search, the admin block) are untouched.
+   */
+  #initSectionToggles() {
+    FilterSidebar.restoreFolds(this.#root);
+    this.#sectionToggles().forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const { section } = btn.dataset;
+        const expanded = FilterSidebar.#setSectionFold(this.#root, btn, btn.getAttribute('aria-expanded') !== 'true');
+        // Read again rather than reuse what the page loaded with: another tab may have folded a section since, and
+        // writing a stale set back would silently undo it.
+        const folded = FilterSidebar.#readFoldedSections();
+        if (expanded) folded.delete(section);
+        else folded.add(section);
+        FilterSidebar.#writeFoldedSections(folded);
+        this.#onSectionToggle?.({ section, expanded });
+      });
+    });
+  }
+
+  /**
+   * Folds or unfolds one section. The section's action ("Deselect all") goes with its body: acting on controls
+   * nobody can see invites a click whose effect is invisible, and its place in the row is where the summary reads.
+   * @param {HTMLElement} root - The sidebar element.
+   * @param {HTMLElement} btn - The section's heading button.
+   * @param {boolean} open - Whether the section should end up showing.
+   * @returns {boolean} The state now in force.
+   */
+  static #setSectionFold(root, btn, open) {
+    const body = /** @type {HTMLElement} */ (root.querySelector(`#${btn.getAttribute('aria-controls')}`));
+    setFold(btn, body, open);
+    const action = /** @type {?HTMLElement} */ (
+      root.querySelector(`.filter-sidebar__deselect-all[data-section="${btn.dataset.section}"]`));
+    if (action) action.hidden = !open;
+    FilterSidebar.#syncSectionSummary(root, btn.dataset.section);
+    return open;
+  }
+
+  /**
+   * Writes how much of a section is selected beside its heading, where a folded section shows it; empty when
+   * everything is on, the state that filters nothing. No-op for sections without a folding heading.
+   * @param {HTMLElement} root - The sidebar element.
+   * @param {string} section - The section name.
+   */
+  static #syncSectionSummary(root, section) {
+    const summary = root.querySelector(
+      `.filter-sidebar__section-toggle[data-section="${section}"] .filter-sidebar__section-summary`);
+    if (!summary) return;
+    /** @type {NodeListOf<HTMLInputElement>} */
+    const options = root.querySelectorAll(`input[data-filter-type="${section}"]`);
+    const states = section === FilterSidebar.SEVERITY
+      ? Array.from(root.querySelectorAll('.severity-button'), (btn) => btn.getAttribute('aria-pressed') === 'true')
+      : Array.from(options, (cb) => cb.checked);
+    const count = states.filter(Boolean).length;
+    summary.textContent = count === states.length
+      ? ''
+      : i18next.t('labelmap:section-summary', { count, total: states.length });
+  }
+
+  /** @returns {HTMLElement[]} The heading buttons that fold a section. */
+  #sectionToggles() {
+    return Array.from(this.#root.querySelectorAll('.filter-sidebar__section-toggle'));
+  }
+
+  /**
+   * @returns {Set<string>} The sections this browser left folded; empty when nothing is stored, the stored value is
+   *     not a list, or storage is unavailable (private browsing, blocked cookies), so every section opens.
+   */
+  static #readFoldedSections() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(FilterSidebar.FOLDED_SECTIONS_KEY) ?? '[]');
+      return new Set(Array.isArray(parsed) ? parsed.filter((name) => typeof name === 'string') : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  /**
+   * Remembers the folded sections for this browser's next visit.
+   * @param {Set<string>} folded - The folded sections' names.
+   */
+  static #writeFoldedSections(folded) {
+    try {
+      localStorage.setItem(FilterSidebar.FOLDED_SECTIONS_KEY, JSON.stringify([...folded]));
+    } catch {
+      // Storage unavailable: the fold still holds for this page load.
+    }
   }
 
   /** Shows the indeterminate glyph on a label type that active tags are narrowing. */

@@ -1,6 +1,7 @@
 import MapboxLanguage from '@mapbox/mapbox-gl-language';
 import mapboxgl from '../common/mapboxgl.js';
 import i18next from 'i18next';
+import { FilterSidebar } from '../common/filter-sidebar/FilterSidebar.js';
 import { featureCollectionBounds } from '../common/geoBounds.js';
 import { util } from '../common/utilities.js';
 import { MapSidebarDrawer } from './MapSidebarDrawer.js';
@@ -86,6 +87,9 @@ export function createPSMap(params) {
     // Also shift the map center to account for the sidebar covering part of the map.
     const sidebar = document.getElementById('filter-sidebar');
     if (sidebar) {
+      // Before it shows: the sections a reader folded (#6150) would otherwise sit open until the label feed lands
+      // and MapSidebarFilter builds the controller, then fold under their eyes.
+      FilterSidebar.restoreFolds(sidebar);
       sidebar.classList.remove('ps-invisible');
       sidebar.classList.add('filter-sidebar--loading');
       // Built here, not alongside MapSidebarFilter: that waits on the label feed, and the drawer's reopen button

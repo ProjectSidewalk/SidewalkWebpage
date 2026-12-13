@@ -68,11 +68,24 @@
   </span>
 }
 
-@* A section's heading, plus the action that flips the whole section on or off. *@
-@sectionHeading(i18nKey: String, text: String, section: String, headingId: String = "") = {
+@* The disclosure inside a section's heading (#6150): the heading is the button that folds the section, with the
+   chevron the AccessScore folds use. The words carry the i18n hook, not the heading, so a translation pass rewrites
+   them without replacing the button; the hint says how much of a folded section is selected, since a filter that
+   is out of sight still applies. *@
+@sectionToggle(i18nKey: String, text: String, section: String) = {
+  <button type="button" class="ps-disclosure filter-sidebar__section-toggle" aria-expanded="true" aria-controls="filter-sidebar-@(section)-body" data-section="@section">
+    <img class="ps-disclosure__chevron" src='@assets.path("images/icons/chevron-down-feather.svg")' alt="" data-down-src='@assets.path("images/icons/chevron-right-feather.svg")' data-up-src='@assets.path("images/icons/chevron-down-feather.svg")'>
+    <span class="filter-sidebar__heading-text" data-i18n="@i18nKey">@text</span>
+    <span class="ps-disclosure__hint filter-sidebar__section-summary"></span>
+  </button>
+}
+
+@* A section's heading row: the heading that folds the section, plus the action that flips the whole section on or
+   off. `section` is the name its controls carry in `data-filter-type` ("severity" for the toggles). *@
+@sectionHeading(i18nKey: String, text: String, section: String, headingId: String = "", actionI18nKey: String = "labelmap:deselect-all", actionText: String = "Deselect all") = {
   <div class="filter-sidebar__heading-row">
-    @common.heading(headingLevel, "filter-sidebar__heading", headingId, i18nKey){@text}
-    <button type="button" class="filter-sidebar__deselect-all" data-section="@section" data-i18n="labelmap:deselect-all">Deselect all</button>
+    @common.heading(headingLevel, "filter-sidebar__heading ps-disclosure__heading", headingId)(sectionToggle(i18nKey, text, section))
+    <button type="button" class="filter-sidebar__deselect-all" data-section="@section" data-i18n="@actionI18nKey">@actionText</button>
   </div>
 }
 
@@ -184,18 +197,20 @@
       case "severity" => {
         <section class="filter-sidebar__section" data-filter-section="severity">
           @sectionHeading("common:severity", Messages("severity"), "severity", "filter-sidebar-severity-heading")
-          <div class="filter-sidebar__severity-toggles" role="group" aria-label="@Messages("severity")" data-i18n-aria-label="common:severity">
-            @severityToggle("0", "sev-0-negative", "labelmap:not-applicable-abbr", "not.applicable.abbr")
-            @severityToggle("1", "sev-1-negative", "common:low", "low")
-            @severityToggle("2", "sev-2-negative", "common:medium", "medium")
-            @severityToggle("3", "sev-3-negative", "common:high", "high")
+          <div class="filter-sidebar__section-body" id="filter-sidebar-severity-body">
+            <div class="filter-sidebar__severity-toggles" role="group" aria-label="@Messages("severity")" data-i18n-aria-label="common:severity">
+              @severityToggle("0", "sev-0-negative", "labelmap:not-applicable-abbr", "not.applicable.abbr")
+              @severityToggle("1", "sev-1-negative", "common:low", "low")
+              @severityToggle("2", "sev-2-negative", "common:medium", "medium")
+              @severityToggle("3", "sev-3-negative", "common:high", "high")
+            </div>
           </div>
         </section>
       }
       case "label-type" => {
         <section class="filter-sidebar__section" data-filter-section="label-type">
           @sectionHeading("labelmap:label-type", Messages("label.type"), "label-type")
-          <ul class="filter-sidebar__list">
+          <ul class="filter-sidebar__list filter-sidebar__section-body" id="filter-sidebar-label-type-body">
             @labelTypeItem("CurbRamp", "common:curb-ramp", "curb.ramp")
             @labelTypeItem("NoCurbRamp", "common:no-curb-ramp", "missing.ramp")
             @labelTypeItem("Obstacle", "common:obstacle", "obstacle")
@@ -211,7 +226,7 @@
       case "validations" => {
         <section class="filter-sidebar__section" data-filter-section="validations">
           @sectionHeading("labelmap:validations", Messages("validations"), "label-validations")
-          <ul class="filter-sidebar__list">
+          <ul class="filter-sidebar__list filter-sidebar__section-body" id="filter-sidebar-label-validations-body">
             @validationItem("correct", "validation/agree-filled.svg", "filter-sidebar__validation-icon", "common:correct", "Validated correct")
             @validationItem("incorrect", "validation/disagree-filled.svg", "filter-sidebar__validation-icon", "common:incorrect", "Validated incorrect")
             @validationItem("unsure", "validation/unsure-filled.svg", "filter-sidebar__validation-icon", "common:unsure", Messages("unsure.caps"))
@@ -239,15 +254,12 @@
       }
       case "streets" => {
         <section class="filter-sidebar__section" data-filter-section="streets">
-          <div class="filter-sidebar__heading-row">
-            @common.heading(headingLevel, "filter-sidebar__heading", i18nKey = "labelmap:streets"){Streets}
-            @if(streetsShownByDefault) {
-              <button type="button" class="filter-sidebar__deselect-all" data-section="streets" data-i18n="labelmap:deselect-all">Deselect all</button>
-            } else {
-              <button type="button" class="filter-sidebar__deselect-all" data-section="streets" data-i18n="labelmap:select-all">Select all</button>
-            }
-          </div>
-          <ul class="filter-sidebar__list">
+          @if(streetsShownByDefault) {
+            @sectionHeading("labelmap:streets", "Streets", "streets")
+          } else {
+            @sectionHeading("labelmap:streets", "Streets", "streets", actionI18nKey = "labelmap:select-all", actionText = "Select all")
+          }
+          <ul class="filter-sidebar__list filter-sidebar__section-body" id="filter-sidebar-streets-body">
             @streetItem("audited-street", "audited", "labelmap:audited-street", "Audited Street")
             @if(showOutdatedStreetFilter) {
               @streetItem("outdated-street", "outdated", "labelmap:outdated-street-name", "Street Needs Re-Audit",

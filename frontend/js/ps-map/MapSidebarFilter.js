@@ -64,7 +64,12 @@ export class MapSidebarFilter {
     this.#sidebar = document.getElementById('filter-sidebar');
     this.#showsCounts = this.#sidebar.querySelector('.filter-sidebar__count') !== null;
 
-    this.#filters = new FilterSidebar(this.#sidebar, { onChange: (change) => this.#onFilterChange(change) });
+    this.#filters = new FilterSidebar(this.#sidebar, {
+      onChange: (change) => this.#onFilterChange(change),
+      onSectionToggle: ({ section, expanded }) => {
+        this.#logActivity(`Click_module=MapSidebar_Section${expanded ? 'Expand' : 'Collapse'}_section=${section}`);
+      },
+    });
 
     for (const labelType of Object.keys(this.#mapData.layerNames)) {
       this.#layerVisibility[labelType] = true;

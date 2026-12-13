@@ -9,10 +9,36 @@
 
 import { loadModules, mockModule } from './loader.js';
 
-mockModule('i18next', () => ({ default: { t: (key) => key, language: 'en' } }));
+// A key comes back as itself, with its interpolation values appended when it has any, so a test can read both.
+mockModule('i18next', () => ({
+  default: { t: (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key), language: 'en' },
+}));
 
 /** Label types the fixture renders, mirroring the real sidebar's ids (`<LabelType>-checkbox`). */
 const LABEL_TYPES = ['CurbRamp', 'NoCurbRamp', 'Obstacle'];
+
+/**
+ * A section's heading row as the Twirl partial emits it: the heading folds the section (#6150), beside the action
+ * that flips the whole section.
+ * @param {string} section - The section name its controls carry.
+ * @param {string} text - The heading's words.
+ * @returns {string} The row's markup.
+ */
+function headingRow(section, text) {
+  return `
+          <div class="filter-sidebar__heading-row">
+            <h2 class="filter-sidebar__heading ps-disclosure__heading">
+              <button type="button" class="ps-disclosure filter-sidebar__section-toggle" aria-expanded="true"
+                      aria-controls="filter-sidebar-${section}-body" data-section="${section}">
+                <img class="ps-disclosure__chevron" src="open.svg" data-down-src="folded.svg" data-up-src="open.svg"
+                     alt="">
+                <span class="filter-sidebar__heading-text">${text}</span>
+                <span class="ps-disclosure__hint filter-sidebar__section-summary"></span>
+              </button>
+            </h2>
+            <button type="button" class="filter-sidebar__deselect-all" data-section="${section}">Deselect all</button>
+          </div>`;
+}
 
 /** Builds sidebar markup with the same hooks the Twirl partial emits. */
 function buildFixture() {
@@ -56,16 +82,20 @@ function buildFixture() {
   document.body.innerHTML = `
       <div id="filter-sidebar" class="filter-sidebar filter-sidebar--loading">
         <section class="filter-sidebar__section">
-          <button type="button" class="filter-sidebar__deselect-all" data-section="severity">Deselect all</button>
-          <div class="filter-sidebar__severity-toggles">${severityCells}</div>
+          ${headingRow('severity', 'Severity')}
+          <div class="filter-sidebar__section-body" id="filter-sidebar-severity-body">
+            <div class="filter-sidebar__severity-toggles">${severityCells}</div>
+          </div>
         </section>
         <section class="filter-sidebar__section">
-          <button type="button" class="filter-sidebar__deselect-all" data-section="label-type">Deselect all</button>
-          <ul class="filter-sidebar__list">${labelTypeRows}</ul>
+          ${headingRow('label-type', 'Label Type')}
+          <ul class="filter-sidebar__list filter-sidebar__section-body" id="filter-sidebar-label-type-body">
+            ${labelTypeRows}
+          </ul>
         </section>
         <section class="filter-sidebar__section">
-          <button type="button" class="filter-sidebar__deselect-all" data-section="label-validations">Deselect all</button>
-          <ul class="filter-sidebar__list">
+          ${headingRow('label-validations', 'Validations')}
+          <ul class="filter-sidebar__list filter-sidebar__section-body" id="filter-sidebar-label-validations-body">
             <li class="filter-sidebar__item">
               <input type="checkbox" id="correct" class="filter-sidebar__checkbox" checked
                      data-filter-type="label-validations" disabled>
@@ -102,6 +132,7 @@ describe('FilterSidebar', () => {
   let FilterSidebar;
   let root;
   let changes;
+  let sectionToggles;
 
   /** @returns {HTMLInputElement} The checkbox for a label type. */
   const typeBox = (type) => root.querySelector(`#${type}-checkbox`);
@@ -121,7 +152,11 @@ describe('FilterSidebar', () => {
      */
   function build({ enable = true } = {}) {
     changes = [];
-    const sidebar = new FilterSidebar(root, { onChange: (change) => changes.push(change) });
+    sectionToggles = [];
+    const sidebar = new FilterSidebar(root, {
+      onChange: (change) => changes.push(change),
+      onSectionToggle: (toggle) => sectionToggles.push(toggle),
+    });
     if (enable) sidebar.enable();
     return sidebar;
   }
@@ -130,6 +165,7 @@ describe('FilterSidebar', () => {
   });
 
   beforeEach(async () => {
+    localStorage.clear();
     root = buildFixture();
     ({ FilterSidebar } = await loadModules('frontend/js/common/filter-sidebar/FilterSidebar.js'));
   });
@@ -452,6 +488,210 @@ describe('FilterSidebar', () => {
 
       expect(root.classList.contains('filter-sidebar--loading')).toBe(false);
       expect(typeBox('CurbRamp').disabled).toBe(false);
+    });
+  });
+
+  describe('folding sections (#6150)', () => {
+    /** @returns {HTMLElement} A section's heading button. */
+    const sectionToggle = (section) => root.querySelector(`.filter-sidebar__section-toggle[data-section="${section}"]`);
+    /** @returns {HTMLElement} What a section's heading folds. */
+    const sectionBody = (section) => root.querySelector(`#filter-sidebar-${section}-body`);
+    /** @returns {string} The words beside a section's heading saying how much of it is selected. */
+    const summary = (section) => sectionToggle(section).querySelector('.filter-sidebar__section-summary').textContent;
+    /** @returns {string[]} The folded sections this browser remembers. */
+    const stored = () => JSON.parse(localStorage.getItem(FilterSidebar.FOLDED_SECTIONS_KEY));
+
+    it('opens every section when the browser remembers nothing', () => {
+      build();
+
+      for (const section of ['severity', 'label-type', 'label-validations']) {
+        expect(sectionToggle(section).getAttribute('aria-expanded')).toBe('true');
+        expect(sectionBody(section).hidden).toBe(false);
+        expect(sectionAction(section).hidden).toBe(false);
+      }
+    });
+
+    it('folds a section from its heading: body and action hidden, chevron turned, state on the button', () => {
+      build();
+      sectionToggle('label-type').click();
+
+      expect(sectionToggle('label-type').getAttribute('aria-expanded')).toBe('false');
+      expect(sectionBody('label-type').hidden).toBe(true);
+      expect(sectionAction('label-type').hidden).toBe(true);
+      expect(sectionToggle('label-type').querySelector('img').getAttribute('src')).toBe('folded.svg');
+      // The others stay as they were.
+      expect(sectionBody('severity').hidden).toBe(false);
+    });
+
+    it('unfolds on a second click', () => {
+      build();
+      sectionToggle('label-type').click();
+      sectionToggle('label-type').click();
+
+      expect(sectionToggle('label-type').getAttribute('aria-expanded')).toBe('true');
+      expect(sectionBody('label-type').hidden).toBe(false);
+      expect(sectionAction('label-type').hidden).toBe(false);
+      expect(sectionToggle('label-type').querySelector('img').getAttribute('src')).toBe('open.svg');
+    });
+
+    it('remembers the folded sections for the next page load', () => {
+      build();
+      sectionToggle('severity').click();
+      sectionToggle('label-validations').click();
+      expect(stored()).toEqual(['severity', 'label-validations']);
+
+      root = buildFixture();
+      build();
+
+      expect(sectionBody('severity').hidden).toBe(true);
+      expect(sectionBody('label-validations').hidden).toBe(true);
+      expect(sectionBody('label-type').hidden).toBe(false);
+    });
+
+    it('forgets a section once it is unfolded', () => {
+      build();
+      sectionToggle('severity').click();
+      sectionToggle('severity').click();
+
+      expect(stored()).toEqual([]);
+    });
+
+    it('keeps a fold made in another tab since this page loaded', () => {
+      build();
+      localStorage.setItem(FilterSidebar.FOLDED_SECTIONS_KEY, JSON.stringify(['streets']));
+      sectionToggle('severity').click();
+
+      expect(stored()).toEqual(['streets', 'severity']);
+    });
+
+    it.each([
+      ['not JSON', '{nope'],
+      ['not a list', '{"severity":true}'],
+      ['a list of the wrong things', '[1,null,{"a":1}]'],
+    ])('opens every section when the stored value is %s', (_name, value) => {
+      localStorage.setItem(FilterSidebar.FOLDED_SECTIONS_KEY, value);
+      build();
+
+      expect(sectionBody('severity').hidden).toBe(false);
+      expect(sectionBody('label-type').hidden).toBe(false);
+    });
+
+    it('still folds for this page load when storage refuses the write', () => {
+      const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('denied', 'SecurityError');
+      });
+      build();
+
+      expect(() => sectionToggle('severity').click()).not.toThrow();
+      expect(sectionBody('severity').hidden).toBe(true);
+      setItem.mockRestore();
+    });
+
+    it('opens every section when storage cannot be read at all', () => {
+      const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new DOMException('denied', 'SecurityError');
+      });
+
+      expect(() => build()).not.toThrow();
+      expect(sectionBody('severity').hidden).toBe(false);
+      getItem.mockRestore();
+    });
+
+    it('can restore the folds before the controller exists, for a host that shows the sidebar first', () => {
+      localStorage.setItem(FilterSidebar.FOLDED_SECTIONS_KEY, JSON.stringify(['label-validations']));
+
+      FilterSidebar.restoreFolds(root);
+
+      expect(sectionToggle('label-validations').getAttribute('aria-expanded')).toBe('false');
+      expect(sectionBody('label-validations').hidden).toBe(true);
+      expect(sectionAction('label-validations').hidden).toBe(true);
+      expect(summary('label-validations')).toBe('labelmap:section-summary {"count":1,"total":2}');
+      expect(sectionBody('label-type').hidden).toBe(false);
+
+      // Nothing is bound yet, and building the controller afterwards leaves the folds as restored.
+      sectionToggle('label-type').click();
+      expect(sectionBody('label-type').hidden).toBe(false);
+      build();
+      expect(sectionBody('label-validations').hidden).toBe(true);
+      expect(sectionBody('label-type').hidden).toBe(false);
+    });
+
+    it('tells the host about a fold, and never as a filter change', () => {
+      build();
+      sectionToggle('label-type').click();
+      sectionToggle('label-type').click();
+
+      expect(sectionToggles).toEqual([
+        { section: 'label-type', expanded: false },
+        { section: 'label-type', expanded: true },
+      ]);
+      expect(changes).toEqual([]);
+    });
+
+    it('works for a host that does not listen for folds', () => {
+      const sidebar = new FilterSidebar(root, { onChange: () => {} });
+      sidebar.enable();
+
+      expect(() => sectionToggle('severity').click()).not.toThrow();
+      expect(sectionBody('severity').hidden).toBe(true);
+    });
+
+    it('leaves the filters as they were', () => {
+      const sidebar = build();
+      typeBox('Obstacle').click();
+      const before = sidebar.getState();
+      sectionToggle('label-type').click();
+
+      expect(sidebar.getState()).toEqual(before);
+    });
+
+    it('says nothing beside a heading whose section is fully selected', () => {
+      build();
+
+      expect(summary('severity')).toBe('');
+      expect(summary('label-type')).toBe('');
+    });
+
+    it('says how much is selected as soon as that is not everything, on arrival too', () => {
+      build();
+
+      // "Validated incorrect" starts off in the fixture, as it does on the map.
+      expect(summary('label-validations')).toBe('labelmap:section-summary {"count":1,"total":2}');
+    });
+
+    it('keeps the summary in step with options, severities, "Only" and the section action', () => {
+      build();
+
+      typeBox('Obstacle').click();
+      expect(summary('label-type')).toBe('labelmap:section-summary {"count":2,"total":3}');
+
+      sevBtn(2).click();
+      expect(summary('severity')).toBe('labelmap:section-summary {"count":3,"total":4}');
+
+      onlyBtn('severity', '1').click();
+      expect(summary('severity')).toBe('labelmap:section-summary {"count":1,"total":4}');
+
+      sectionAction('label-type').click();
+      expect(summary('label-type')).toBe('');
+
+      sectionAction('label-type').click();
+      expect(summary('label-type')).toBe('labelmap:section-summary {"count":0,"total":3}');
+    });
+
+    it('counts a type that a tag turned back on', () => {
+      build();
+      typeBox('Obstacle').click();
+      tagPill('Obstacle').click();
+
+      expect(summary('label-type')).toBe('');
+    });
+
+    it('keeps the summary current while the section is folded and the host sets it', () => {
+      const sidebar = build();
+      sectionToggle('label-type').click();
+      sidebar.setSection('label-type', (type) => type === 'CurbRamp');
+
+      expect(summary('label-type')).toBe('labelmap:section-summary {"count":1,"total":3}');
     });
   });
 

@@ -31,6 +31,7 @@
   "not-applicable-abbr": "k.A.",
   "deselect-all": "Alle abwählen",
   "select-all": "Alle auswählen",
+  "section-summary": "{{count}} von {{total}}",
   "show-tags": "Tags anzeigen",
   "hide-tags": "Tags ausblenden",
   "ai-validation": "KI-Validierung",

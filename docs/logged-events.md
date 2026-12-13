@@ -191,8 +191,10 @@ vocabulary mirrors the Gallery filter events (`SeverityApply`, `TagApply`, `Vali
 `MapSidebar_ValidationOptionApply_option=<correct|incorrect|unsure|unvalidated>`,
 `MapSidebar_TagApply_labelType=<type>_tag=<tag>`, `MapSidebar_StreetApply_street=<audited|unaudited>` (each with an
 `Unapply` twin), `MapSidebar_SelectAll_section=<…>` / `…DeselectAll…`, `MapSidebar_Only_section=<…>_value=<…>`,
-`MapSidebar_NotAdminValidated_checked=<bool>`, and `MapSidebar_Open` / `MapSidebar_Close`. These fire on every page
-that renders the sidebar; use the accompanying page-visit events to segment by page. The admin-only block on the
+`MapSidebar_NotAdminValidated_checked=<bool>`, and `MapSidebar_Open` / `MapSidebar_Close`. Folding a section by its
+heading (#6150) logs `MapSidebar_SectionCollapse_section=<severity|label-type|label-validations|streets>` /
+`MapSidebar_SectionExpand_section=<…>`; only a click logs, not the folds a browser restores from its last visit.
+These fire on every page that renders the sidebar; use the accompanying page-visit events to segment by page. The admin-only block on the
 Label Map and the admin Map tab (#6105) adds `MapSidebar_Source_source=<all|ai|human>` (the "Placed by" select) and
 `MapSidebar_IncludeLowQuality_checked=<bool>`; both are rendered for admin roles only.
 
@@ -263,7 +265,8 @@ under its own names, one `<Section>Apply` / `<Section>Unapply` pair per section 
 `LabelTypeApply` with `Label_Type:<type>`, `SeverityApply` with `Severity:<null|1|2|3>`, `ValidationOptionApply` with
 `ValidationOption:<option>`, and `TagApply` with `Tag:<tag>,Label_Type:<type>`. The batch affordances follow the same
 stems — `LabelTypeOnly` / `SeverityOnly` / `ValidationOptionOnly` (same notes) and `<Section>SelectAll` /
-`<Section>DeselectAll`. Two events appear only in older data: `Filter_LabelType=<type>`, from when Gallery showed
+`<Section>DeselectAll`. Folding a section by its heading (#6150) logs `FilterSectionCollapse` / `FilterSectionExpand`
+with a `Section:<severity|label-type|label-validations>` note. Two events appear only in older data: `Filter_LabelType=<type>`, from when Gallery showed
 one label type at a time, and `Filter_City=<url>`, from before the navbar's city picker.
 The admin-only "Sort by" select below the filters (#2705) logs `SortApply` with a `Sort:<random|newest|oldest|most_severe|least_severe|most_disputed>`
 note on every change; it is rendered for admin roles only, so the event never comes from anyone else. The same
