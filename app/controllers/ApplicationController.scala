@@ -237,9 +237,12 @@ class ApplicationController @Inject() (
       cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_Labeling_Guide_Photo_Credits")
       // Every card with photos, under its label type's name, in catalog order. Not narrowed to this city's tags: a
       // card's link has to land on its section wherever the card was seen.
-      val sections = LabelCardCatalog.files.map { file =>
-        file.card.title -> LabelCardCatalog.cards.filter(c => c.labelType == file.labelType && c.content.photos.nonEmpty)
-      }.filter(_._2.nonEmpty)
+      val sections = LabelCardCatalog.files
+        .map { file =>
+          file.card.title -> LabelCardCatalog.cards
+            .filter(c => c.labelType == file.labelType && c.content.photos.nonEmpty)
+        }
+        .filter(_._2.nonEmpty)
       Ok(
         views.html.labelingGuide
           .labelingGuidePhotoCredits(commonData, Messages("seo.title.labeling.guide"), request.identity, sections)
