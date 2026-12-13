@@ -152,8 +152,10 @@
 }
 
 /* The photo credit (#6148) is required, not read: the smallest type, in the muted asphalt-200 (5.2:1 on the card's
-   asphalt-500, so still AA at this size), so that it never outweighs what the card teaches. */
-.ps-label-card__credit {
+   asphalt-500, so still AA at this size), so that it never outweighs what the card teaches. Qualified by the footer so
+   its auto margin outranks `.ps-label-card p`'s reset, which keeps the line right-aligned when it wraps onto a row of
+   its own under a long list of standards. */
+.ps-label-card__foot .ps-label-card__credit {
   margin-left: auto;
   font: var(--text-tiny-regular);
   color: var(--color-asphalt-200);
@@ -162,7 +164,7 @@
 
 /* "Credits" is the line's one link. It keeps its underline: in the same color as the text around it, the underline is
    all that marks it as a link (WCAG 1.4.1), and the padding gives the small word a larger target. */
-.ps-label-card__credit a {
+.ps-label-card__foot .ps-label-card__credit a {
   display: inline-block;
   padding: calc(4px * var(--ui-scale, 1)) 0;
   margin: calc(-4px * var(--ui-scale, 1)) 0;
