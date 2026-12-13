@@ -84,7 +84,7 @@
           "author": null,
           "license": null,
           "license_url": null,
-          "source_url": "https://www.google.com/maps/@@?api=1&map_action=pano&pano=WIGJlftDGPo0JZ-f7erS8A&heading=190.4375&pitch=-28.4375"
+          "source_url": "https://www.google.com/maps/@@?api=1&map_action=pano&pano=WIGJlftDGPo0JZ-f7erS8A&viewpoint=25.666647,-100.408669&heading=190.4375&pitch=-28.4375"
         },
         // ... two more photos
       ],
@@ -213,7 +213,7 @@
           <tr>
             <td><code>label_cards[].photos[].source_url</code></td>
             <td><code>string</code></td>
-            <td>Where the photo came from: the Street View panorama, the photo's page, or the published document.</td>
+            <td>Where the photo came from: the Street View panorama, the photo's page, or the published document. A Street View link also carries the panorama's location as <code>viewpoint</code>, so Google Maps opens the nearest imagery there once that panorama is gone.</td>
           </tr>
           <tr>
             <td><code>label_cards[].credits_url</code></td>

@@ -103,6 +103,16 @@ class LabelCardCatalogSpec extends SidewalkSpec {
       }
     }
 
+    "give every Street View source link a viewpoint to fall back on" in {
+      val streetView = """.*[?&]map_action=pano&pano=[A-Za-z0-9_-]+&viewpoint=-?\d+\.\d+,-?\d+\.\d+(&.*)?""".r
+      cards.flatMap(c => c.content.photos.map(c.key -> _)).filter(_._2.isStreetView).foreach { case (key, p) =>
+        withClue(s"$key: ") {
+          // Maps shows the nearest pano to `viewpoint` once the pano id is gone; without one it shows a pano-less map.
+          p.sourceUrl must fullyMatch regex streetView
+        }
+      }
+    }
+
     "give each card a credits section id of its own" in {
       cards.map(_.creditsAnchor).distinct.size mustBe cards.size
       cards.find(_.key == "CurbRamp/tag-narrow").get.creditsAnchor mustBe "CurbRamp-tag-narrow"

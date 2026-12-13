@@ -19,7 +19,7 @@
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=nUHPJJB_lcWG7Yt3qGmkfA&heading=292.0625&pitch=-25.625"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=nUHPJJB_lcWG7Yt3qGmkfA&viewpoint=40.901402,-74.067467&heading=292.0625&pitch=-25.625"
       },
       {
         "alt": "A mown lawn sweeps right up to the curb of a curving residential street, with no sidewalk.",
@@ -28,7 +28,7 @@
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=MUisvR5-fjAW6FbbZlOgzw&heading=79.375&pitch=-2.4375"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=MUisvR5-fjAW6FbbZlOgzw&viewpoint=40.383587,-82.442909&heading=79.375&pitch=-2.4375"
       },
       {
         "alt": "A wide park lawn meets the curb with no sidewalk along the street.",
@@ -37,7 +37,7 @@
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=UYuJveYJxBuRpLEA4SSeRg&heading=204.875&pitch=-20.0"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=UYuJveYJxBuRpLEA4SSeRg&viewpoint=41.719513,-87.604828&heading=204.875&pitch=-20.0"
       }
     ]
   },
@@ -58,7 +58,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=P3QR-j90wI5krB64tljVeQ&heading=241.0625&pitch=-23.375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=P3QR-j90wI5krB64tljVeQ&viewpoint=40.895222,-74.015480&heading=241.0625&pitch=-23.375"
           },
           {
             "alt": "A corner sidewalk stops at a dirt lot behind a red fence.",
@@ -67,7 +67,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=yBabt10oH8WbHsAoGfFqoQ&heading=251.425537109375&pitch=-19.25"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=yBabt10oH8WbHsAoGfFqoQ&viewpoint=32.199753,-110.962303&heading=251.425537109375&pitch=-19.25"
           },
           {
             "alt": "A sidewalk ends at a gravel driveway and mailbox, with dirt beyond.",
@@ -76,7 +76,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SPbESRyVMqv2GA9IsJDIPg&heading=297.74906250000004&pitch=-19.3125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SPbESRyVMqv2GA9IsJDIPg&viewpoint=29.630241,-82.334516&heading=297.74906250000004&pitch=-19.3125"
           }
         ]
       }
@@ -97,7 +97,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=s_Gaw7HFn_AvyjmqNqDguQ&heading=165.93499755859375&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=s_Gaw7HFn_AvyjmqNqDguQ&viewpoint=40.958138,-74.034241&heading=165.93499755859375&pitch=-35.0"
           },
           {
             "alt": "A curving road with a sidewalk on the right and only mown grass along the left edge.",
@@ -106,7 +106,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=R5HEdsdYW91T1tpJsx_QpQ&heading=183.58482360839844&pitch=-11.933035850524902"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=R5HEdsdYW91T1tpJsx_QpQ&viewpoint=39.955479,-82.985550&heading=183.58482360839844&pitch=-11.933035850524902"
           },
           {
             "alt": "A sidewalk and grass strip on the left; the right side is lawn to the curb.",
@@ -115,7 +115,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=F_sesLbDcaUyjG7w_nwdzg&heading=261.3035583496094&pitch=-11.125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=F_sesLbDcaUyjG7w_nwdzg&viewpoint=40.944870,-74.031830&heading=261.3035583496094&pitch=-11.125"
           }
         ]
       }
@@ -136,7 +136,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=sSZUKcn0c5tuEkS4mWOZxA&heading=141.875&pitch=-34.8125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=sSZUKcn0c5tuEkS4mWOZxA&viewpoint=40.901466,-74.067413&heading=141.875&pitch=-34.8125"
           },
           {
             "alt": "Tree-lined suburban street with lawns running straight to the curb on both sides, no sidewalk anywhere.",
@@ -145,7 +145,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6mGp7bF-KCi_5yTijPkYuw&heading=182.3125&pitch=-16.375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6mGp7bF-KCi_5yTijPkYuw&viewpoint=40.965034,-74.032860&heading=182.3125&pitch=-16.375"
           },
           {
             "alt": "Long leafy residential street, curbs and lawns on both sides and no sidewalk on either.",
@@ -154,7 +154,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9O_9NCR3wEZwV9ncTNODaQ&heading=352.1875&pitch=-23.5625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9O_9NCR3wEZwV9ncTNODaQ&viewpoint=42.051746,-87.721519&heading=352.1875&pitch=-23.5625"
           }
         ]
       }
@@ -180,7 +180,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hq0L0i15S17zQAu0TxNBHA&heading=126.125&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hq0L0i15S17zQAu0TxNBHA&viewpoint=40.900684,-74.061882&heading=126.125&pitch=-35.0"
           },
           {
             "alt": "A wide gravel strip between a paved road and front lawns where a sidewalk would be.",
@@ -189,7 +189,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=pRmoKgrSMx_Z_muBczKntQ&heading=285.9375&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=pRmoKgrSMx_Z_muBczKntQ&viewpoint=46.049356,-118.399198&heading=285.9375&pitch=-35.0"
           },
           {
             "alt": "A sandy unpaved residential street under trees, with no sidewalk on either side.",
@@ -219,7 +219,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=vbOqRGyV827F4GuAcd0eOw&heading=145.75&pitch=-17.5"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=vbOqRGyV827F4GuAcd0eOw&viewpoint=47.373297,8.544665&heading=145.75&pitch=-17.5"
           },
           {
             "alt": "A curbless street paved wall to wall where parked cars, cyclists, and pedestrians share one surface.",
@@ -237,7 +237,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=RdIDugpxGk6Co7UVjavY3w&heading=109.0&pitch=-8.0625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=RdIDugpxGk6Co7UVjavY3w&viewpoint=22.994715,120.230179&heading=109.0&pitch=-8.0625"
           }
         ]
       }
@@ -263,7 +263,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Ma-CIZe3yL-J_gIgBOIwQQ&heading=349.1875&pitch=-12.0625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Ma-CIZe3yL-J_gIgBOIwQQ&viewpoint=25.107151,121.528595&heading=349.1875&pitch=-12.0625"
           },
           {
             "alt": "Painted pedestrian symbols in a walking lane marked off from the roadway along a street.",
@@ -307,7 +307,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=HOHkcmZwvOhZZUYfZLcJHQ&heading=183.75&pitch=-16.25"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=HOHkcmZwvOhZZUYfZLcJHQ&viewpoint=25.127605,121.750916&heading=183.75&pitch=-16.25"
           },
           {
             "alt": "An open arcade walkway under a building, framed by pillars, beside the road.",
@@ -316,7 +316,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=TfHolAeZOLxRZafWg-7bcg&heading=98.125&pitch=-25.625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=TfHolAeZOLxRZafWg-7bcg&viewpoint=22.629629,120.300888&heading=98.125&pitch=-25.625"
           },
           {
             "alt": "Inside a shop-house arcade: the covered walking route behind a row of columns.",
@@ -396,7 +396,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Ow4OBsKu3NyQAIxJliXEfg&heading=52.09821319580078&pitch=-25.535715103149414"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Ow4OBsKu3NyQAIxJliXEfg&viewpoint=42.123951,-87.965790&heading=52.09821319580078&pitch=-25.535715103149414"
           },
           {
             "alt": "A sidewalk set back behind a grass strip along a rural street.",
@@ -405,7 +405,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4iaUv7VC4ZbU70gCw9sE-Q&heading=259.25&pitch=-17.75"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4iaUv7VC4ZbU70gCw9sE-Q&viewpoint=39.509660,-89.769046&heading=259.25&pitch=-17.75"
           },
           {
             "alt": "A sidewalk behind a grass strip beside a curving street.",
@@ -414,7 +414,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GbwOfR3kwZBfdykeZzdU8A&heading=351.3125&pitch=-31.125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GbwOfR3kwZBfdykeZzdU8A&viewpoint=41.621880,-87.677856&heading=351.3125&pitch=-31.125"
           }
         ]
       }
@@ -440,7 +440,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4l6ueYzcjOJBICcu_yNBWQ&heading=271.8459777832031&pitch=-20.89285659790039"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4l6ueYzcjOJBICcu_yNBWQ&viewpoint=19.372746,-99.190971&heading=271.8459777832031&pitch=-20.89285659790039"
           },
           {
             "alt": "A narrow raised median with a keep-right sign and lamp between the two directions of a city street.",
@@ -458,7 +458,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xIpfatK_IS1-17ynodFkaA&heading=345.0&pitch=-7.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xIpfatK_IS1-17ynodFkaA&viewpoint=19.471184,-99.145309&heading=345.0&pitch=-7.0"
           }
         ]
       }
@@ -479,7 +479,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=lfcEACm41sGDFaeFaYrQbg&heading=204.0&pitch=-18.96875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=lfcEACm41sGDFaeFaYrQbg&viewpoint=29.627602,-82.323494&heading=204.0&pitch=-18.96875"
           },
           {
             "alt": "A narrow rural road through woods with grass strip.",
@@ -488,7 +488,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_NLhVwYtzxtaFFumLLzFUQ&heading=184.9375&pitch=-27.6875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_NLhVwYtzxtaFFumLLzFUQ&viewpoint=29.623053,-82.289168&heading=184.9375&pitch=-27.6875"
           },
           {
             "alt": "A highway edge with a guardrail and brush, nowhere a sidewalk would go.",
@@ -497,7 +497,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WP8m8YljuxjYQLjwf6FJVQ&heading=6.5625&pitch=-21.125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WP8m8YljuxjYQLjwf6FJVQ&viewpoint=40.939232,-74.143669&heading=6.5625&pitch=-21.125"
           }
         ]
       }

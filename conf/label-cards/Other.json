@@ -25,7 +25,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=yq3ZYLj_aB8jLKE2d_NxOA&heading=54.0&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=yq3ZYLj_aB8jLKE2d_NxOA&viewpoint=47.656105,-122.318817&heading=54.0&pitch=-35.0"
           },
           {
             "alt": "A neighborhood intersection with curb ramps on both sides and no crosswalk.",
@@ -34,7 +34,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gXNOv67RAutJ6rP7VWIBPg&heading=82.13392639160156&pitch=-23.75"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gXNOv67RAutJ6rP7VWIBPg&viewpoint=41.626232,-87.646294&heading=82.13392639160156&pitch=-23.75"
           },
           {
             "alt": "A corner with a curb ramp and a pedestrian signal but no painted crosswalk.",
@@ -130,7 +130,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hIkvsfe8mgyLc-c5pHHYYw&heading=354.46875&pitch=-8.616071701049805"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hIkvsfe8mgyLc-c5pHHYYw&viewpoint=41.962265,-87.655418&heading=354.46875&pitch=-8.616071701049805"
           }
         ]
       }
@@ -151,7 +151,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IzkEZpDX_JyZIu7hJSc4GQ&heading=292.1875&pitch=-17.9375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IzkEZpDX_JyZIu7hJSc4GQ&viewpoint=42.036858,-87.879662&heading=292.1875&pitch=-17.9375"
           },
           {
             "alt": "A cycle lane with a bike symbol is marked by plain white lines between parked cars and traffic.",
@@ -160,7 +160,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4Ll5esBmfpzaHe4rE7BoTg&heading=113.29911041259766&pitch=-34.25"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4Ll5esBmfpzaHe4rE7BoTg&viewpoint=41.968845,-87.670944&heading=113.29911041259766&pitch=-34.25"
           },
           {
             "alt": "A cycle lane marked by a single painted line beside a multi-lane road.",
@@ -190,7 +190,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=vnOwYgAS7wVCx2SIBkWZEw&heading=168.4263458251953&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=vnOwYgAS7wVCx2SIBkWZEw&viewpoint=41.968826,-87.672157&heading=168.4263458251953&pitch=-35.0"
           },
           {
             "alt": "Cracks and a worn patch break up the pavement in the cycle lane.",
@@ -199,7 +199,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=v956awBAgAZyhSE6su04aQ&heading=225.75669860839844&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=v956awBAgAZyhSE6su04aQ&viewpoint=41.968834,-87.671501&heading=225.75669860839844&pitch=-35.0"
           },
           {
             "alt": "A long crack splits the pavement and the lane line in the cycle lane.",
@@ -208,7 +208,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=YTv2YQWHTXhOOwF5tYh8_A&heading=153.3125&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=YTv2YQWHTXhOOwF5tYh8_A&viewpoint=41.968826,-87.672279&heading=153.3125&pitch=-35.0"
           }
         ]
       }
@@ -229,7 +229,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=R-mJJctWqHf6rDua-VtUYQ&heading=15.128460166284754&pitch=-30.5"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=R-mJJctWqHf6rDua-VtUYQ&viewpoint=41.875409,-87.799748&heading=15.128460166284754&pitch=-30.5"
           },
           {
             "alt": "The bike symbol beside the lane line is so faded it is barely visible.",
@@ -238,7 +238,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AfxDE9QF6HPfmuNJvKOqTg&heading=227.3125&pitch=-27.589284896850586"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AfxDE9QF6HPfmuNJvKOqTg&viewpoint=42.017090,-87.879883&heading=227.3125&pitch=-27.589284896850586"
           },
           {
             "alt": "A cycle lane marking on cracked pavement is worn and fading.",
@@ -247,7 +247,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=F1dNZH1luUakU3FAA4tAyw&heading=89.48213958740234&pitch=-28.25"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=F1dNZH1luUakU3FAA4tAyw&viewpoint=41.871618,-87.666312&heading=89.48213958740234&pitch=-28.25"
           }
         ]
       }
@@ -346,7 +346,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xZi8rmW5v2xdhPV6DuYf6Q&heading=2.3125&pitch=-19.78125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xZi8rmW5v2xdhPV6DuYf6Q&viewpoint=41.964745,-87.708397&heading=2.3125&pitch=-19.78125"
           },
           {
             "alt": "A green cycle box painted at the stop line of an intersection.",

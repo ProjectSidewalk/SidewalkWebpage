@@ -14,7 +14,7 @@
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=kj_DRhkmz14XcYD_UAUf1Q&heading=46.0625&pitch=-35.0"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=kj_DRhkmz14XcYD_UAUf1Q&viewpoint=38.946285,-77.076225&heading=46.0625&pitch=-35.0"
       },
       {
         "alt": "Tall weeds on a corner lot hide the sidewalk behind them.",
@@ -23,7 +23,7 @@
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Lxg7UCtTYVzqSDuRyPAXPA&heading=95.61957405619631&pitch=-20.36930354268876"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Lxg7UCtTYVzqSDuRyPAXPA&viewpoint=46.067829,-118.332405&heading=95.61957405619631&pitch=-20.36930354268876"
       },
       {
         "alt": "A white cargo van parked at the curb hides the sidewalk behind it.",
@@ -32,7 +32,7 @@
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=7TtH7D0QM4Zc5EJ5H7fKDw&heading=50.938926696777344&pitch=-23.49250030517578"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=7TtH7D0QM4Zc5EJ5H7fKDw&viewpoint=34.092743,-118.289307&heading=50.938926696777344&pitch=-23.49250030517578"
       }
     ]
   },

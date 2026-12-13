@@ -23,7 +23,7 @@
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=c4kPvz6V8F4r8K0YNl0heQ&heading=84.33223736758998&pitch=-12.72030842263196"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=c4kPvz6V8F4r8K0YNl0heQ&viewpoint=40.461292,-79.920921&heading=84.33223736758998&pitch=-12.72030842263196"
       },
       {
         "alt": "A lit white walking figure on a corner pole, with a push button lower down.",
@@ -32,7 +32,7 @@
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=n9TObmUc4h9KpEoY36x-XQ&heading=304.0714416503906&pitch=-18.305803298950195"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=n9TObmUc4h9KpEoY36x-XQ&viewpoint=47.614532,-122.352264&heading=304.0714416503906&pitch=-18.305803298950195"
       },
       {
         "alt": "A lit orange raised hand above a No Turn on Red sign on a black pole downtown.",
@@ -41,7 +41,7 @@
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4MkW5qGJQB_0_5cjVP1Y2Q&heading=151.45535278320312&pitch=0.0"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4MkW5qGJQB_0_5cjVP1Y2Q&viewpoint=41.867298,-87.627586&heading=151.45535278320312&pitch=0.0"
       }
     ]
   },
@@ -71,7 +71,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=XdHGJkWuwnB1KoeDc-vb3Q&heading=290.7589416503906&pitch=-17.58035659790039"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=XdHGJkWuwnB1KoeDc-vb3Q&viewpoint=46.066139,-118.335251&heading=290.7589416503906&pitch=-17.58035659790039"
           },
           {
             "alt": "A push button with arrow sign at waist height on a gray pole on a sloped corner.",
@@ -80,7 +80,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=--vgOneVqsIlFlcNe1QFVQ&heading=72.63392639160156&pitch=-11.446428298950195"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=--vgOneVqsIlFlcNe1QFVQ&viewpoint=47.690628,-122.349907&heading=72.63392639160156&pitch=-11.446428298950195"
           },
           {
             "alt": "A push button at waist height on a signal pole beside a curb ramp.",
@@ -89,7 +89,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=FLkWYUNfyN7HqsJLYuahgQ&heading=256.1970520019531&pitch=-18.519018173217773"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=FLkWYUNfyN7HqsJLYuahgQ&viewpoint=47.617607,-122.351768&heading=256.1970520019531&pitch=-18.519018173217773"
           }
         ]
       }
@@ -137,7 +137,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=F1_YKaf9MwCffB_ajw0jgA&heading=316.9308166503906&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=F1_YKaf9MwCffB_ajw0jgA&viewpoint=42.022888,-87.940704&heading=316.9308166503906&pitch=-35.0"
           }
         ]
       }
@@ -163,7 +163,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4Y3p_OIalv3-LLHJKkdCWw&heading=314.7723083496094&pitch=-26.5625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4Y3p_OIalv3-LLHJKkdCWw&viewpoint=42.083950,-87.981766&heading=314.7723083496094&pitch=-26.5625"
           },
           {
             "alt": "One push button on a short dedicated post on an open corner by the crosswalk.",
@@ -172,7 +172,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=XdHGJkWuwnB1KoeDc-vb3Q&heading=290.7589416503906&pitch=-17.58035659790039"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=XdHGJkWuwnB1KoeDc-vb3Q&viewpoint=46.066139,-118.335251&heading=290.7589416503906&pitch=-17.58035659790039"
           },
           {
             "alt": "One push button with an instruction sign on a signal pole at a corner.",
@@ -181,7 +181,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=HgLkZntOrOLEMErnrrm1Pw&heading=238.46205139160156&pitch=-18.383928298950195"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=HgLkZntOrOLEMErnrrm1Pw&viewpoint=38.580914,-90.244286&heading=238.46205139160156&pitch=-18.383928298950195"
           }
         ]
       }
@@ -207,7 +207,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SCy5mL5Ext-xufa6PhhiCw&heading=322.9151916503906&pitch=-21.5"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SCy5mL5Ext-xufa6PhhiCw&viewpoint=49.218445,-122.951637&heading=322.9151916503906&pitch=-21.5"
           },
           {
             "alt": "Two push buttons below two instruction signs on a black pole in a grass strip.",
@@ -216,7 +216,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Ev_tU992D4JBZVfW430I2A&heading=52.12499999999994&pitch=-22.390625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Ev_tU992D4JBZVfW430I2A&viewpoint=29.639295,-82.350406&heading=52.12499999999994&pitch=-22.390625"
           },
           {
             "alt": "Two push buttons with opposite arrows on one yellow pole.",
@@ -259,7 +259,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=T7bwOsBbsJDfk3ZBdXfFEA&heading=24.78125&pitch=-8.350446701049805"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=T7bwOsBbsJDfk3ZBdXfFEA&viewpoint=32.199585,-110.965324&heading=24.78125&pitch=-8.350446701049805"
           },
           {
             "alt": "Push buttons on a green pole set in the lawn, off the edge of the sidewalk.",
@@ -268,7 +268,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=NY7KL96TGx2BNWCPvXcmRw&heading=332.5915222167969&pitch=-13.415178298950195"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=NY7KL96TGx2BNWCPvXcmRw&viewpoint=49.248806,-123.019905&heading=332.5915222167969&pitch=-13.415178298950195"
           },
           {
             "alt": "A push button and sign on a lamppost standing in a grass island.",
@@ -277,7 +277,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=lQfTNmAiW9h9WqhXHB7Jtg&heading=177.6875&pitch=-26.75"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=lQfTNmAiW9h9WqhXHB7Jtg&viewpoint=40.903595,-74.061295&heading=177.6875&pitch=-26.75"
           }
         ]
       }
@@ -345,7 +345,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=UESUBOJel9U8UUlA8ryh1w&heading=23.890625&pitch=-5.71875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=UESUBOJel9U8UUlA8ryh1w&viewpoint=42.109909,-87.946381&heading=23.890625&pitch=-5.71875"
           },
           {
             "alt": "A single red traffic light on a wooden pole at a residential corner, with no walk signal.",
@@ -354,7 +354,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=auE8Dn-Ic8je_5M7ymdo-g&heading=146.6875&pitch=-15.5"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=auE8Dn-Ic8je_5M7ymdo-g&viewpoint=40.461876,-79.937622&heading=146.6875&pitch=-15.5"
           },
           {
             "alt": "A rural intersection with traffic lights hung on wires and no walk signals in view.",
@@ -389,7 +389,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AsjmrorBcVi_7-jCmQGv8Q&heading=307.68499755859375&pitch=-9.4350004196167"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AsjmrorBcVi_7-jCmQGv8Q&viewpoint=41.974731,-88.110954&heading=307.68499755859375&pitch=-9.4350004196167"
           },
           {
             "alt": "A big yellow pedestrian-crossing diamond and arrow plaque beside a crosswalk on a waterfront street, no signal.",
@@ -398,7 +398,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=vupLkSBivsxJbKx910TzTg&heading=42.10714340209961&pitch=-20.446428298950195"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=vupLkSBivsxJbKx910TzTg&viewpoint=47.580433,-122.407051&heading=42.10714340209961&pitch=-20.446428298950195"
           },
           {
             "alt": "A yellow-green school-crossing sign with arrow plaque on a utility pole at an alley corner.",
@@ -407,7 +407,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9NQjLrM8R54lneQtmY3qOg&heading=129.25162531378987&pitch=-28.80149590296825"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9NQjLrM8R54lneQtmY3qOg&viewpoint=41.810211,-87.634743&heading=129.25162531378987&pitch=-28.80149590296825"
           }
         ]
       }
@@ -428,7 +428,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GZ3g1bYavalUs4CXvogLOw&heading=146.72137898573095&pitch=-17.4935301815659"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GZ3g1bYavalUs4CXvogLOw&viewpoint=47.571206,-122.376091&heading=146.72137898573095&pitch=-17.4935301815659"
           },
           {
             "alt": "A lone wooden street-light pole at a grassy corner, carrying no signal.",
@@ -437,7 +437,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ku-PdYvRMVnkKFcELWdn5A&heading=23.125&pitch=-16.0625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ku-PdYvRMVnkKFcELWdn5A&viewpoint=41.617168,-87.648392&heading=23.125&pitch=-16.0625"
           },
           {
             "alt": "A white-painted utility pole full of cables at a crosswalk corner, with no signal on it.",
@@ -446,7 +446,7 @@
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WYVUqoluXzYVNNWe1zb6Vw&heading=157.21121903838716&pitch=-8.792259257790883"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WYVUqoluXzYVNNWe1zb6Vw&viewpoint=-23.534368,-46.624927&heading=157.21121903838716&pitch=-8.792259257790883"
           }
         ]
       }
