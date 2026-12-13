@@ -245,12 +245,18 @@ elements (`<button>`, `<a>`, `<input>`) with names and keyboard handlers, never 
 - *Dismissible:* Escape closes the card and only the card. psTooltip takes the key in the capture phase and swallows
   its keyup too, so Explore's context menu (which closes on Escape at keyup) stays open; the next Escape is the page's.
 - *Keyboard and screen readers:* focus on the trigger opens the card at once. The trigger's `aria-describedby`
-  names only the card's headline, rule and a hint, not its credits, so a screen reader hears what the tag means without
+  names only the card's headline, rule and a hint, not its photo credit, so a screen reader hears what the tag means without
   the whole card. The hint (visible only on a card focus opened, until focus moves in) says Alt+Up (Option+Up on a Mac) moves
   focus into the card; there it is a
-  dialog named by its title, Tab cycles its links and the Credits disclosure and then returns to the trigger, and
+  dialog named by its title, Tab cycles its links (and a compact card's "Rule and examples" disclosure) and then
+  returns to the trigger, and
   Escape returns focus to the trigger. Explore's shortcuts never act with Alt held. Whether a screen reader
   passes Alt+Up through to the page needs checking with VoiceOver and NVDA, which no automated test can do.
+- *Compact cards* (#6148) keep the rule in a closed `<details>`, and the trigger's description still names it: an
+  `aria-describedby` reference reads hidden text. Whether VoiceOver and NVDA both read it from a closed disclosure
+  needs checking by hand.
+- *Photo credit:* one line in the 10 px type, asphalt-200 on the card's asphalt-500 (5.2:1, so AA at any size), and
+  its one link, Credits, keeps its underline, since its color matches the text around it (WCAG 1.4.1).
 - *Touch:* a long-press (500 ms) opens the card pinned, so its links can be tapped. A tap on a card's trigger still
   does what the trigger does and opens no card: neither the tap's compatibility mouseover nor the focus it gives the
   trigger counts. A tap anywhere else closes an open card, and plain tooltips open on a tap as they always have. The
