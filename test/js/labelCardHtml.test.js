@@ -135,7 +135,7 @@ describe('labelCardHtml', () => {
   test('shows the shortcut key only when the host gives one', () => {
     expect(render(makeCard()).querySelector('.ps-label-card__key')).toBeNull();
     const key = render(makeCard(), { keyChar: 'N' }).querySelector('.ps-label-card__key');
-    expect(key.textContent).toBe('common:label-card.press-to-add|{"key":"N"}');
+    expect(key.textContent).toBe('common:label-card.press-key|{"key":"N"}');
   });
 
   test('leaves the standard links out when the host turns them off', () => {
@@ -186,11 +186,6 @@ describe('labelCardHtml', () => {
   });
 
   describe('compact size (#6148)', () => {
-    test('says only "Press S", so the title keeps its line', () => {
-      const key = render(makeCard(), { keyChar: 'S', size: 'compact' }).querySelector('.ps-label-card__key');
-      expect(key.textContent).toBe('common:label-card.press-key|{"key":"S"}');
-    });
-
     const compact = (overrides) => render(makeCard(overrides), { keyChar: 'N', size: 'compact' });
 
     test('shows title, key, drawing and headline; the rule, photos and footer wait in a closed disclosure', () => {
@@ -273,7 +268,7 @@ describe('labelCardHtml', () => {
       globalThis.labelCardTCalls = [];
       try {
         labelCardHtml(makeCard(), { keyChar: '<b>' });
-        const call = globalThis.labelCardTCalls.find(([key]) => key === 'common:label-card.press-to-add');
+        const call = globalThis.labelCardTCalls.find(([key]) => key === 'common:label-card.press-key');
         expect(call[1]).toMatchObject({ key: '<b>', interpolation: { escapeValue: true } });
       } finally {
         delete globalThis.labelCardTCalls;

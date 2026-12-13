@@ -526,7 +526,6 @@
     }
   },
   "label-card": {
-    "press-to-add": "Pressione <kbd>{{key}}</kbd> para adicionar",
     "press-key": "Pressione <kbd>{{key}}</kbd>",
     "new-tab": "(abre em uma nova aba)",
     "photos": "Fotos:",
