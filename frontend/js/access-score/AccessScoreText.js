@@ -103,7 +103,8 @@ export function componentsHtml(s) {
 }
 
 /**
- * A card's calls to action: go and see the sidewalks there in Explore and, for a neighborhood, read its report.
+ * A card's calls to action: for a neighborhood, read its report; for any card, go and see the sidewalks in Explore.
+ * The report is the primary one where there is one, and comes first because a popup focuses its first link on opening.
  * @param {{lat: number, lng: number}} lngLat - Where Explore should open.
  * @param {?string} [reportHref=null] - The neighborhood report's address, or null on a card that has no report.
  * @returns {string} The links' markup, each logged through `data-acs-hop`.
@@ -112,12 +113,12 @@ export function hopLinksHtml(lngLat, reportHref = null) {
   const lat = lngLat.lat.toFixed(5);
   const lng = lngLat.lng.toFixed(5);
   const report = reportHref
-    ? `<a href="${util.escapeHTML(reportHref)}" class="button button--small button--secondary"
+    ? `<a href="${util.escapeHTML(reportHref)}" class="button button--small button--primary"
        data-acs-hop="SeeReport">${i18next.t('accessscore:see-report')}</a>`
     : '';
   return `<div class="acs-popup__links">
-    <a href="/explore?lat=${lat}&lng=${lng}" class="button button--small button--primary"
-       data-acs-hop="ExploreHere">${i18next.t('accessscore:explore-here')}</a>
     ${report}
+    <a href="/explore?lat=${lat}&lng=${lng}" class="button button--small button--${report ? 'secondary' : 'primary'}"
+       data-acs-hop="ExploreHere">${i18next.t('accessscore:explore-here')}</a>
   </div>`;
 }

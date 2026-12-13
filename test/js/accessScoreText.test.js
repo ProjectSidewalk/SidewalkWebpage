@@ -19,14 +19,15 @@ describe('AccessScoreText hopLinksHtml', () => {
   const hops = (...args) => {
     const root = document.createElement('div');
     root.innerHTML = hopLinksHtml(...args);
-    return [...root.querySelectorAll('a')].map((a) => [a.dataset.acsHop, a.getAttribute('href')]);
+    return [...root.querySelectorAll('a')].map((a) => [a.dataset.acsHop, a.getAttribute('href'),
+      a.classList.contains('button--primary')]);
   };
 
-  test('offers Explore alone, and the report beside it only on a card that names one (#6046)', () => {
+  test('offers Explore alone, or second to the report on a card that names one (#6046)', () => {
     const explore = ['ExploreHere', '/explore?lat=40.80000&lng=-74.00000'];
-    expect(hops({lat: 40.8, lng: -74})).toEqual([explore]);
+    expect(hops({lat: 40.8, lng: -74})).toEqual([[...explore, true]]);
     expect(hops({lat: 40.8, lng: -74}, '/report/neighborhood/3?w=CurbRamp%3A0&gs=w%3A0'))
-      .toEqual([explore, ['SeeReport', '/report/neighborhood/3?w=CurbRamp%3A0&gs=w%3A0']]);
+      .toEqual([['SeeReport', '/report/neighborhood/3?w=CurbRamp%3A0&gs=w%3A0', true], [...explore, false]]);
   });
 });
 
