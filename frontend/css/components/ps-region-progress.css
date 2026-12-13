@@ -86,7 +86,7 @@
   overflow: hidden;
 }
 
-/* pine-700 on neutral-200 is 4.1:1, over the 3:1 a meaningful graphic needs (WCAG 1.4.11); pine-500 was 1.5:1. */
+/* pine-700 on neutral-200 is 4.1:1, over the 3:1 a meaningful graphic needs (WCAG 1.4.11); pine-500 would be 1.5:1. */
 .ps-region-progress__fill,
 .ps-region-card__fill {
   height: 100%;

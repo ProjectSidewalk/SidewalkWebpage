@@ -478,6 +478,17 @@ describe('LabelMapViews', () => {
     expect(query()).toEqual({ view: 'progress', regionId: '1' });
   });
 
+  it('leaves alone a regionId the link brought to the Labels view, where it means "frame this neighborhood"', async () => {
+    build({ url: '/labelMap?regionId=1' });
+    await clickMap(2);
+    expect(query()).toEqual({ regionId: '1' });
+    await clickMap(null);
+    expect(query()).toEqual({ regionId: '1' });
+    // In the Progress view the param is the selection, and there is none.
+    choose('labelmap-view', 'progress');
+    expect(query()).toEqual({ view: 'progress' });
+  });
+
   it('works without a view-change callback or a logger', () => {
     delete window.logWebpageActivity;
     document.body.innerHTML = sidebarHtml();

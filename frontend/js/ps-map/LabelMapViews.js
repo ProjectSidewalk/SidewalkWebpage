@@ -16,7 +16,7 @@
  *
  * URL: `view` and `measure` when they are not the defaults, and `regionId` while a neighborhood is selected in the
  * Progress view, written with `replaceState`. In the Labels view `regionId` keeps its older meaning, a neighborhood
- * to frame on load, and is not written.
+ * to frame on load: one that arrived on the link is left alone there, and none is written.
  */
 
 import i18next from 'i18next';
@@ -73,6 +73,8 @@ export class LabelMapViews {
   #selected = null;
   /** The row to hand focus back to when a card opened from the list is closed from inside it. */
   #openedFromList = false;
+  /** Whether the URL's `regionId` is this class's selection, and so its to remove, or one the link arrived with. */
+  #ownsRegionParam = false;
 
   /**
    * @param {mapboxgl.Map} map - The map, with the neighborhoods already on it.
@@ -417,7 +419,10 @@ export class LabelMapViews {
     const set = (name, value) => (value === null ? url.searchParams.delete(name) : url.searchParams.set(name, value));
     set('view', this.#view === this.#defaultView ? null : this.#view);
     set('measure', this.isProgress() && this.#measure.name !== this.#defaultMeasure.name ? this.#measure.name : null);
-    set('regionId', this.isProgress() && this.#selected !== null ? String(this.#selected) : null);
+    if (this.isProgress() || this.#ownsRegionParam) {
+      this.#ownsRegionParam = this.isProgress() && this.#selected !== null;
+      set('regionId', this.#ownsRegionParam ? String(this.#selected) : null);
+    }
     util.url.replaceQuery(url);
     this.#urlSync?.scheduleWrite();
   }
