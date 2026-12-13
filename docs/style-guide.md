@@ -71,6 +71,15 @@ These apply across every language in the repo.
   a chevron, and a `.ps-disclosure__hint` beside the words says what the fold hides ("Custom" weights, "8 of 9"
   filters). The AccessScore panels and the filter sidebar's sections (#6150) are the two users. A fold is a reading
   preference, not page state: the filter sidebar keeps it in `localStorage`, never in the URL.
+- **A switch between a few views of one thing is a `.ps-segmented`** (`components/ps-segmented.css`): a
+  `role="radiogroup"` of `<label class="ps-segmented__option">`, each wrapping its radio and its words, so arrow keys
+  move between the options and Tab leaves the group. AccessScore's Streets | Regions and the Label Map's
+  Labels | Progress (#6150) are the two users. It never wraps: segments are equal while the words fit and take their
+  words' width once they don't, and a host whose column can get narrower than that shrinks the type with a container
+  query (the Label Map does, at its sidebar's 280px minimum). A count riding on a segment goes in
+  `.ps-segmented__count`, with the number `aria-hidden` and a `.sr-only` sentence saying what it counts, so the
+  radio's accessible name is "Progress, 14 neighborhoods not fully explored" and not "Progress 14".
+  `.ps-segmented--small` is for a secondary switch under a primary one.
 - **Base element styles live at the top of `main.css`** (`box-sizing`, the body type, heading and paragraph
   rhythm, links, form controls inheriting their font). There is no CSS framework underneath: an unstyled element
   looks the way that block says, so add to it rather than re-declaring a default in a page stylesheet.
