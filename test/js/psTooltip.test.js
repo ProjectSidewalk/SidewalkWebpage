@@ -1017,6 +1017,63 @@ describe('psTooltip interactive cards (#6125)', () => {
 
       expect(card().style.top).toBe(`${300 - 120 - TRIGGER_GAP}px`);
     });
+
+    test('reports a disclosure opening or closing on the trigger, for logging (#6148)', () => {
+      const trigger = addCardTrigger();
+      const toggles = [];
+      trigger.addEventListener('ps-tooltip:toggle', (e) => toggles.push([e.detail.details.tagName, e.detail.open]));
+      open(trigger);
+      const details = card().querySelector('details');
+      details.open = true;
+      details.dispatchEvent(new Event('toggle'));
+      details.open = false;
+      details.dispatchEvent(new Event('toggle'));
+
+      expect(toggles).toEqual([['DETAILS', true], ['DETAILS', false]]);
+    });
+  });
+
+  describe('a trigger\'s own open delay (data-ps-tooltip-delay, #6148)', () => {
+    test('replaces the hover delay before its card opens', () => {
+      vi.useFakeTimers();
+      const trigger = addCardTrigger(undefined, { 'data-ps-tooltip-delay': '700' });
+      hover(trigger);
+      vi.advanceTimersByTime(699);
+      expect(isVisible()).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(isVisible()).toBe(true);
+    });
+
+    test('a value that isn\'t a whole number of milliseconds leaves the usual delay', () => {
+      vi.useFakeTimers();
+      for (const bad of ['', 'soon', '-5', '1.5']) {
+        const trigger = addCardTrigger(undefined, { 'data-ps-tooltip-delay': bad });
+        hover(trigger);
+        vi.advanceTimersByTime(HOVER_DELAY);
+        expect(isVisible()).toBe(true);
+        hover(document.body);
+        vi.advanceTimersByTime(LEAVE_GRACE);
+        trigger.remove();
+      }
+    });
+
+    test('keyboard focus still opens the card at once', () => {
+      const trigger = addCardTrigger(undefined, { 'data-ps-tooltip-delay': '700' });
+      open(trigger);
+      expect(isVisible()).toBe(true);
+    });
+
+    test('swapping to it from another open card takes the usual delay: by then the reader is browsing cards', () => {
+      vi.useFakeTimers();
+      const first = addCardTrigger();
+      const second = addCardTrigger({ left: 520, top: 300, width: 100, height: 30 }, { 'data-ps-tooltip-delay': '700' });
+      hover(first);
+      vi.advanceTimersByTime(HOVER_DELAY);
+      hover(second);
+      vi.advanceTimersByTime(HOVER_DELAY);
+      expect(isVisible()).toBe(true);
+      expect(second.hasAttribute('aria-describedby')).toBe(true);
+    });
   });
 
   describe('docked beside a panel', () => {

@@ -300,6 +300,15 @@ describe('RibbonMenu', () => {
         .toContain(util.misc.getLabelDescriptions('CurbRamp').keyChar);
     });
 
+    test('the ribbon gets the compact card, after a longer rest than other tooltips (#6148)', async () => {
+      await ribbonWithCards(['CurbRamp', 'Obstacle', 'Occlusion', 'Other']);
+
+      for (const el of [buttonFor('CurbRamp'), entryFor('Occlusion')]) {
+        expect(cardOf(el).querySelector('.ps-label-card').classList.contains('ps-label-card--compact')).toBe(true);
+        expect(Number(el.getAttribute('data-ps-tooltip-delay'))).toBeGreaterThan(250);
+      }
+    });
+
     test('the Other and Can\'t See the Sidewalk entries get theirs beside them; Walk and the Other button none', async () => {
       await ribbonWithCards(['CurbRamp', 'Obstacle', 'Occlusion', 'Other']);
 
@@ -325,15 +334,15 @@ describe('RibbonMenu', () => {
       await ribbonWithCards(['CurbRamp']);
       const button = buttonFor('CurbRamp');
       const link = document.createElement('a');
-      link.dataset.labelCardLink = 'photo';
+      link.dataset.labelCardLink = 'credits';
       button.dispatchEvent(new CustomEvent('ps-tooltip:shown', { detail: { via: 'hover' } }));
       button.dispatchEvent(new CustomEvent('ps-tooltip:link', { detail: { link } }));
       button.dispatchEvent(new CustomEvent('ps-tooltip:hidden', { detail: { via: 'leave', durationMs: 900 } }));
 
-      const notes = { kind: 'labelType', labelType: 'CurbRamp' };
+      const notes = { kind: 'labelType', labelType: 'CurbRamp', size: 'compact' };
       expect(tracker.push.mock.calls).toEqual([
         ['LabelCard_Open', { ...notes, via: 'hover' }],
-        ['LabelCard_LinkClick', { ...notes, link: 'photo' }],
+        ['LabelCard_LinkClick', { ...notes, link: 'credits' }],
         ['LabelCard_Close', { ...notes, via: 'leave', durationMs: 900 }],
       ]);
     });

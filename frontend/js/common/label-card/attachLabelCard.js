@@ -8,6 +8,8 @@
  *   keyChar: 'A', placement: 'right', dock: '#context-menu-holder',
  *   log: (action, notes) => tracker.push(action, notes, label),
  * });
+ * // A label-type button: the compact card, after a longer rest, since the pointer mostly passes over it to click.
+ * attachLabelCard(ribbonButton, labelCards.labelTypeCard('CurbRamp'), { size: 'compact', delayMs: 700, log });
  */
 
 import { labelCardHtml } from './labelCardHtml.js';
@@ -40,20 +42,25 @@ const LabelCardNotes = {
  * @param {?string} [options.keyChar] - The shortcut key that does what the control does, shown in the card's header.
  * @param {?string} [options.placement] - psTooltip's `data-ps-tooltip-placement`.
  * @param {?string} [options.dock] - psTooltip's `data-ps-tooltip-dock`: the panel to sit beside.
+ * @param {'full'|'compact'} [options.size] - Which card (see labelCardHtml); logged as the rows' `size`.
+ * @param {?number} [options.delayMs] - psTooltip's `data-ps-tooltip-delay`: how long the pointer rests before the
+ *   card opens, for a control the usual hover delay opens it on too readily.
  * @param {?LogRow} [options.log] - Writes one log row.
  * @param {object} [options.notes] - More notes for every row, e.g. the tag's `tagId`.
  */
 export function attachLabelCard(trigger, card, {
-  keyChar = null, placement = null, dock = null, log = null, notes: extraNotes = {},
+  keyChar = null, placement = null, dock = null, size = 'full', delayMs = null, log = null, notes: extraNotes = {},
 } = {}) {
-  trigger.setAttribute('data-ps-tooltip-html', labelCardHtml(card, { keyChar }));
+  trigger.setAttribute('data-ps-tooltip-html', labelCardHtml(card, { keyChar, size }));
   trigger.setAttribute('data-ps-tooltip-interactive', '');
   if (placement) trigger.setAttribute('data-ps-tooltip-placement', placement);
   if (dock) trigger.setAttribute('data-ps-tooltip-dock', dock);
+  if (delayMs !== null) trigger.setAttribute('data-ps-tooltip-delay', String(delayMs));
   if (!log) return;
 
   const notes = {
     ...LabelCardNotes.of(card),
+    size,
     ...extraNotes,
   };
   /**
@@ -68,4 +75,9 @@ export function attachLabelCard(trigger, card, {
   trigger.addEventListener('ps-tooltip:link', withDetail(({ link }) => log('LabelCard_LinkClick', {
     ...notes, link: link.dataset.labelCardLink,
   })));
+  // Opening a compact card's "Rule and examples" is the reader asking for the full card: worth a row, since it says
+  // whether the compact card is enough. Closing it again says nothing new, so it gets none.
+  trigger.addEventListener('ps-tooltip:toggle', withDetail(({ details, open }) => {
+    if (open && details.classList.contains('ps-label-card__more')) log('LabelCard_Expand', notes);
+  }));
 }

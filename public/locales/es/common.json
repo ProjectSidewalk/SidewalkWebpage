@@ -529,9 +529,10 @@
     "press-to-add": "Presiona <kbd>{{key}}</kbd> para agregar",
     "new-tab": "(se abre en una pestaña nueva)",
     "photos": "Fotos:",
-    "photo-source": "Fuente de la foto {{n}}",
     "credits": "Créditos",
-    "license": "Licencia",
+    "credits-label": "Créditos completos de las fotos",
+    "more": "Regla y ejemplos",
+    "more-rule": "Regla",
     "keyboard-hint": "Presiona Alt+↑ (Opción+↑ en una Mac) para llegar a los enlaces de esta tarjeta."
   }
 }

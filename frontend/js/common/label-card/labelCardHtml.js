@@ -1,14 +1,24 @@
 /**
  * Turns a label card, as `GET /v3/api/labelCards` serves it, into the markup of the shared hover card (#6125): title
- * and shortcut key, the padded 2:1 drawing, three example photos with their sources and credits, then the headline,
- * the rule and the standards it cites.
+ * and shortcut key, the padded 2:1 drawing, three example photos, then the headline, the rule, and a footer with the
+ * standards it cites and one small line crediting the photos.
+ *
+ * The photo credit is a line, not a section (#6148): "Photos: Famartin, Google Street View · Credits", in the smallest
+ * type, with "Credits" linking to the card's section of the labeling guide's Photo Credits page, where each photo's
+ * full credit, source and license are. It names Google, and each photographer whose license asks to be named, on the
+ * card itself, so the credit stays beside the imagery without competing with what the card teaches.
+ *
+ * A host short on room asks for `size: 'compact'`: about a third of the full card's area, holding the title, key,
+ * drawing and headline, with the rule, the photos and the footer in a "Rule and examples" disclosure that widens the
+ * card to full size when opened. A closed compact card shows no photos, so it owes no credit; its photos load lazily,
+ * so they aren't fetched until it is opened.
  *
  * The markup is meant for psTooltip's `data-ps-tooltip-html` with `data-ps-tooltip-interactive` (see
- * `attachLabelCard`), so it is built to survive `util.sanitizeHtml`: the Credits disclosure is a `<details>`, since
- * the sanitizer strips `<button>`. Every value from the card is escaped, and only http(s) URLs become links.
+ * `attachLabelCard`), so it is built to survive `util.sanitizeHtml`: the disclosure is a `<details>`, since the
+ * sanitizer strips `<button>`. Every value from the card is escaped, and only http(s) URLs and site paths become links.
  *
  * @example
- * button.setAttribute('data-ps-tooltip-html', labelCardHtml(card, { keyChar: 'N' }));
+ * button.setAttribute('data-ps-tooltip-html', labelCardHtml(card, { keyChar: 'N', size: 'compact' }));
  */
 
 import i18next from 'i18next';
@@ -21,6 +31,7 @@ import '../../../css/components/label-card.css';
  * @property {string} url
  * @property {string} alt
  * @property {string} credit - The full credit line.
+ * @property {string} short_credit - The name to credit it by where there is room for only a name.
  * @property {?string} [author]
  * @property {?string} [license] - E.g. `CC BY-SA 4.0`.
  * @property {?string} [license_url]
@@ -42,6 +53,7 @@ import '../../../css/components/label-card.css';
  * @property {?string} [drawing_url]
  * @property {?string} [drawing_alt]
  * @property {LabelCardPhoto[]} photos
+ * @property {?string} [credits_url] - This card's section of the Photo Credits page.
  */
 
 const esc = util.escapeHTML;
@@ -53,15 +65,17 @@ const PHOTO_SIZE = { width: 114, height: 76 };
 
 /**
  * @param {?string} url
- * @returns {boolean} Whether the URL is one the card may link to: http(s) only, so a bad value can't run script.
+ * @returns {boolean} Whether the URL is one the card may link to: http(s), or a path on this site (the credits page),
+ *   so a bad value can't run script.
  */
-const isWebUrl = (url) => /^https?:\/\//i.test(url ?? '');
+const isSafeUrl = (url) => /^(https?:\/\/|\/(?!\/))/i.test(url ?? '');
 
 /**
- * A link that opens in a new tab and says so to a screen reader.
- * @param {string} url - An http(s) URL.
+ * A link that opens in a new tab and says so to a screen reader. A new tab even for the credits page, which is on this
+ * site: the card is read mid-task, and following a link must not end the labeler's mission.
+ * @param {string} url - An http(s) URL or a site path.
  * @param {string} innerHtml - The link's (already escaped) content.
- * @param {string} kind - What it leads to, for logging: `standard`, `photo` or `license`.
+ * @param {string} kind - What it leads to, for logging: `standard` or `credits`.
  * @param {?string} [ariaLabel] - A full accessible name, for a link whose text alone says too little.
  * @returns {string} Markup.
  */
@@ -74,61 +88,66 @@ function newTabLink(url, innerHtml, kind, ariaLabel = null) {
 }
 
 /**
- * The short name a photo's source goes by in the sources line: the host it came from, plus its license when it has
- * one. Taken from the data rather than from a list of known sites, so a photo from a new source still gets a name.
- * @param {LabelCardPhoto} photo - A card photo.
- * @returns {string} E.g. `commons.wikimedia.org, CC BY-SA 4.0`.
+ * The names a card's photo credit line gives: each photo's short credit, once, in photo order, except that Google
+ * Street View goes last. Most cards are all Street View, so their line is just "Photos: Google Street View"; on a mixed
+ * card the photographers lead, since theirs are the names a reader can't guess.
+ * @param {LabelCardPhoto[]} photos - The card's photos.
+ * @returns {string[]} The names, e.g. `['Famartin', 'Google Street View']`.
  */
-function sourceName(photo) {
-  let host;
-  try {
-    host = new URL(photo.source_url).hostname.replace(/^www\./, '');
-  } catch {
-    host = photo.source_url;
-  }
-  return photo.license ? `${host}, ${photo.license}` : host;
+function creditNames(photos) {
+  const names = [...new Set(photos.map((photo) => photo.short_credit).filter(Boolean))];
+  const streetView = names.filter((name) => name === 'Google Street View');
+  return [...names.filter((name) => name !== 'Google Street View'), ...streetView];
 }
 
 /**
- * The one short sources line under the photos (decision B3): photos from the same source share its name, and each
- * photo's number links to where that photo came from.
- * @param {LabelCardPhoto[]} photos - The card's photos.
- * @returns {string} Markup.
+ * The photo credit line (#6148): the photos' short credits, then "Credits", linked to the card's section of the
+ * Photo Credits page.
+ * @param {LabelCard} card - The card.
+ * @returns {string} Markup, or '' for a card with no photos.
  */
-function sourcesHtml(photos) {
-  /** @type {Map<string, number[]>} */
-  const groups = new Map();
-  photos.forEach((photo, i) => {
-    const name = sourceName(photo);
-    if (!groups.has(name)) groups.set(name, []);
-    groups.get(name).push(i);
-  });
-  const parts = [...groups].map(([name, indexes]) => {
-    const numbers = indexes.map((i) => {
-      const n = i + 1;
-      const url = photos[i].source_url;
-      const label = i18next.t('common:label-card.photo-source', { n });
-      return isWebUrl(url) ? newTabLink(url, String(n), 'photo', label) : String(n);
-    });
-    return `${esc(name)} (${numbers.join(', ')})`;
-  });
-  return `<p class="ps-label-card__sources">${esc(i18next.t('common:label-card.photos'))} ${parts.join(' · ')}</p>`;
+function creditLineHtml(card) {
+  if (card.photos.length === 0) return '';
+  const names = esc(`${i18next.t('common:label-card.photos')} ${creditNames(card.photos).join(', ')}`);
+  const link = isSafeUrl(card.credits_url)
+    ? ` · ${newTabLink(card.credits_url, esc(i18next.t('common:label-card.credits')), 'credits',
+      i18next.t('common:label-card.credits-label'))}`
+    : '';
+  return `<p class="ps-label-card__credit">${names}${link}</p>`;
 }
 
 /**
- * The Credits disclosure: each photo's full credit line, numbered to match the sources line, with its license linked.
- * @param {LabelCardPhoto[]} photos - The card's photos.
- * @returns {string} Markup.
+ * @param {LabelCard} card - The card.
+ * @param {boolean} lazy - Whether the photos may wait to load until they are on screen (a compact card's, which sit
+ *   in its closed disclosure).
+ * @returns {string} The photo row's markup, or '' for a card with no photos.
  */
-function creditsHtml(photos) {
-  const items = photos.map((photo) => {
-    const license = isWebUrl(photo.license_url)
-      ? ` ${newTabLink(photo.license_url, esc(i18next.t('common:label-card.license')), 'license')}`
-      : '';
-    return `<li>${esc(photo.credit)}${license}</li>`;
-  });
-  return `<details class="ps-label-card__credits"><summary>${esc(i18next.t('common:label-card.credits'))}</summary>`
-    + `<ol class="ps-label-card__credit-list">${items.join('')}</ol></details>`;
+function photosHtml(card, lazy) {
+  if (card.photos.length === 0) return '';
+  const loading = lazy ? ' loading="lazy"' : '';
+  return `<div class="ps-label-card__photos">${card.photos.map((photo) => (
+    `<img class="ps-label-card__img ps-label-card__photo" src="${esc(photo.url)}" alt="${esc(photo.alt)}"`
+    + ` width="${PHOTO_SIZE.width}" height="${PHOTO_SIZE.height}"${loading}>`
+  )).join('')}</div>`;
+}
+
+/**
+ * The card's last row: the standards its rule cites on the left, the photo credit on the right. Sharing a row keeps
+ * the credit from adding a line to most cards.
+ * @param {LabelCard} card - The card.
+ * @param {boolean} showStandards - False to leave out the standard links.
+ * @returns {string} Markup, or '' when there is neither.
+ */
+function footHtml(card, showStandards) {
+  const standards = showStandards && card.standard_links.length > 0
+    ? `<p class="ps-label-card__standards">${card.standard_links.map((s) => (
+      isSafeUrl(s.url) && !s.url.startsWith('/')
+        ? newTabLink(s.url, `${esc(s.label)} <span aria-hidden="true">↗</span>`, 'standard')
+        : esc(s.label)
+    )).join(' ')}</p>`
+    : '';
+  const credit = creditLineHtml(card);
+  return standards || credit ? `<div class="ps-label-card__foot">${standards}${credit}</div>` : '';
 }
 
 /**
@@ -137,9 +156,11 @@ function creditsHtml(photos) {
  * @param {?string} [options.keyChar] - The shortcut key that adds this tag or label type, for a host that has one
  *   (Explore); the card shows none without it.
  * @param {boolean} [options.showStandards] - False to leave out the standard links.
+ * @param {'full'|'compact'} [options.size] - `compact` for a host short on room (see the header).
  * @returns {string} The card's markup, every value escaped.
  */
-export function labelCardHtml(card, { keyChar = null, showStandards = true } = {}) {
+export function labelCardHtml(card, { keyChar = null, showStandards = true, size = 'full' } = {}) {
+  const compact = size === 'compact';
   const key = keyChar
     ? `<span class="ps-label-card__key">${i18next.t('common:label-card.press-to-add', {
       key: keyChar, interpolation: { escapeValue: true },
@@ -154,27 +175,20 @@ export function labelCardHtml(card, { keyChar = null, showStandards = true } = {
     ? `<div class="ps-label-card__drawing"><img class="ps-label-card__img" src="${esc(card.drawing_url)}"`
     + ` alt="${esc(card.drawing_alt ?? '')}" width="${DRAWING_SIZE.width}" height="${DRAWING_SIZE.height}"></div>`
     : '';
+  const headline = `<p class="ps-label-card__headline" data-ps-tooltip-describe>${esc(card.headline)}</p>`;
+  const rule = `<p class="ps-label-card__rule" data-ps-tooltip-describe>${esc(card.rule)}</p>`;
+  const photos = photosHtml(card, compact);
+  const foot = footHtml(card, showStandards);
+  const hint = `<p class="ps-label-card__hint" data-ps-tooltip-describe>${
+    esc(i18next.t('common:label-card.keyboard-hint'))}</p>`;
+  const open = `<div class="ps-label-card${compact ? ' ps-label-card--compact' : ''}" lang="${esc(card.language)}">`;
 
-  const photoImgs = card.photos.map((photo) => (
-    `<img class="ps-label-card__img ps-label-card__photo" src="${esc(photo.url)}" alt="${esc(photo.alt)}"`
-    + ` width="${PHOTO_SIZE.width}" height="${PHOTO_SIZE.height}">`
-  )).join('');
-  const photos = card.photos.length === 0
-    ? ''
-    : `<div class="ps-label-card__photos">${photoImgs}</div>${sourcesHtml(card.photos)}${creditsHtml(card.photos)}`;
-
-  const standards = showStandards && card.standard_links.length > 0
-    ? `<p class="ps-label-card__standards">${card.standard_links.map((s) => (
-      isWebUrl(s.url)
-        ? newTabLink(s.url, `${esc(s.label)} <span aria-hidden="true">↗</span>`, 'standard')
-        : esc(s.label)
-    )).join(' ')}</p>`
-    : '';
-
-  return `<div class="ps-label-card" lang="${esc(card.language)}">${head}${drawing}${photos}`
-    + '<div class="ps-label-card__text">'
-    + `<p class="ps-label-card__headline" data-ps-tooltip-describe>${esc(card.headline)}</p>`
-    + `<p class="ps-label-card__rule" data-ps-tooltip-describe>${esc(card.rule)}</p>${standards}</div>`
-    + `<p class="ps-label-card__hint" data-ps-tooltip-describe>${esc(i18next.t('common:label-card.keyboard-hint'))}</p>`
-    + '</div>';
+  if (compact) {
+    const summary = i18next.t(card.photos.length > 0 ? 'common:label-card.more' : 'common:label-card.more-rule');
+    return `${open}${head}${drawing}<div class="ps-label-card__text">${headline}</div>`
+      + `<details class="ps-label-card__more"><summary>${esc(summary)}</summary>`
+      + `<div class="ps-label-card__more-body">${rule}${photos}${foot}</div></details>${hint}</div>`;
+  }
+  const text = `<div class="ps-label-card__text">${headline}${rule}</div>`;
+  return `${open}${head}${drawing}${photos}${text}${foot}${hint}</div>`;
 }

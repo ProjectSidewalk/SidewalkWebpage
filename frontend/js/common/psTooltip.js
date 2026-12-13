@@ -39,13 +39,16 @@
  * - closes when its host dispatches `ps-tooltip:hide` on any element containing the trigger (a menu closing, a
  *   button just used), and stays shut until the pointer has left the trigger;
  * - re-places itself when an image in it loads or a `<details>` in it toggles, rather than re-rendering under a
- *   focused link;
+ *   focused link, and reports the toggle as `ps-tooltip:toggle` (`detail.details`, `detail.open`) on its trigger;
  * - fires `ps-tooltip:shown` (`detail.via`: hover, focus, touch, click, keyboard or event) and `ps-tooltip:hidden`
  *   (`detail.via`: leave, blur, escape, outside, removed, scroll, replaced, toggle or closed, plus
  *   `detail.durationMs`) on its trigger, and `ps-tooltip:link` (`detail.link`) when a link in it is clicked or
  *   middle-clicked, for logging.
  * `data-ps-tooltip-dock="<selector>"` with a left/right placement puts the card beside the trigger's closest ancestor
- * matching the selector (a menu panel) instead of beside the trigger, level with the trigger. Triggers without these
+ * matching the selector (a menu panel) instead of beside the trigger, level with the trigger.
+ * `data-ps-tooltip-delay="<ms>"` replaces the hover delay before the trigger's card opens, for a trigger the pointer
+ * mostly passes over on its way to a click (Explore's label-type buttons, #6148). Swapping to it from another open card
+ * still takes the usual delay, since by then the reader is browsing cards. Triggers without these
  * attributes keep every behavior described above them.
  *
  * Loaded globally from main.scala.html (like i18nDom.js); no per-app setup needed — listeners are delegated on the
@@ -120,6 +123,17 @@ import { util } from './utilities.js';
   /** @returns {boolean} True when `el` still carries either tooltip attribute. */
   const hasTip = (el) => el.hasAttribute(TEXT_ATTR) || el.hasAttribute(HTML_ATTR);
 
+  /**
+   * @param {Element} trigger - A tooltip trigger.
+   * @returns {number} How long the pointer has to rest on it before its card opens: its `data-ps-tooltip-delay`, or
+   *   the usual delay when it has none (or a value that isn't a whole number of milliseconds).
+   */
+  const showDelayOf = (trigger) => {
+    const raw = trigger.getAttribute('data-ps-tooltip-delay');
+    const ms = raw === null ? NaN : Number(raw);
+    return Number.isInteger(ms) && ms >= 0 ? ms : SHOW_DELAY_MS;
+  };
+
   /** @returns {boolean} True when `el` asks for an interactive card (see the header). */
   const isInteractive = (el) => el?.hasAttribute(INTERACTIVE_ATTR) ?? false;
 
@@ -154,10 +168,14 @@ import { util } from './utilities.js';
       tooltip.id = 'ps-tooltip';
       tooltip.className = 'ps-tooltip';
       tooltip.setAttribute('role', 'tooltip');
-      // A disclosure opening inside an interactive card (the label card's Credits) changes its height. `toggle`
-      // doesn't bubble, so it is caught on the way down.
-      tooltip.addEventListener('toggle', () => {
-        if (interactiveOpen()) place(tooltip, activeTrigger);
+      // A disclosure opening inside an interactive card (the compact label card's "Rule and examples") changes its
+      // size. `toggle` doesn't bubble, so it is caught on the way down, and passed on to the trigger for logging.
+      tooltip.addEventListener('toggle', (event) => {
+        if (!interactiveOpen() || !(event.target instanceof HTMLDetailsElement)) return;
+        place(tooltip, activeTrigger);
+        activeTrigger.dispatchEvent(new CustomEvent('ps-tooltip:toggle', {
+          detail: { details: event.target, open: event.target.open },
+        }));
       }, true);
       document.body.appendChild(tooltip);
     }
@@ -577,7 +595,7 @@ import { util } from './utilities.js';
         showTimer = setTimeout(() => {
           showTimer = null;
           show(trigger, 'hover');
-        }, SHOW_DELAY_MS);
+        }, showDelayOf(trigger));
       }
     }
   };

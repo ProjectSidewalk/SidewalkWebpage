@@ -45,6 +45,10 @@ test('a tag\'s card opens on hover, holds the pointer, and Escape closes it but 
   await expect(card.locator('.ps-label-card__photos img')).toHaveCount(3);
   await expect.poll(() => cardImagesLoaded(page), 'the drawing and three photos load').toBe(true);
   await expect(card.locator('.ps-label-card__key kbd')).not.toBeEmpty();
+  // The photos' credit is one small line at the foot, linking to the card's section of the Photo Credits page (#6148).
+  const credits = card.locator('.ps-label-card__foot .ps-label-card__credit a');
+  await expect(credits).toHaveCount(1);
+  await expect(credits).toHaveAttribute('href', /^\/labelingGuide\/photoCredits#CurbRamp-tag-/);
 
   // Onto the card, crossing the gap between them: it must stay (WCAG 1.4.13).
   const box = await card.boundingBox();
@@ -78,14 +82,34 @@ test('keyboard focus on a tag opens its card at once, and the open card passes a
   expect(consoleErrors).toEqual([]);
 });
 
-test('a ribbon button shows its label type\'s card', async ({page, context, consoleErrors}) => {
+test('a ribbon button shows its label type\'s compact card, only once the pointer rests on it (#6148)', async ({
+  page, context, consoleErrors}) => {
   await openTutorialTags(page, context);
   await page.keyboard.press('Escape');
   await page.locator('#mode-switch-button-curb-ramp').hover();
   const card = page.locator(CARD);
+  // Crossing the ribbon on the way to a click opens nothing: the card waits out a longer rest than other tooltips.
+  await page.waitForTimeout(400);
+  await expect(card).toHaveCount(0);
   await expect(card).toBeVisible();
+  await expect(card).toHaveClass(/ps-label-card--compact/);
   await expect(card.locator('.ps-label-card__title')).toHaveText('Curb Ramp');
-  await expect.poll(() => cardImagesLoaded(page)).toBe(true);
+  await expect.poll(() => card.locator('.ps-label-card__drawing img')
+    .evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+
+  // Its rule, photos and credit wait in a disclosure, which opens the full-width card.
+  const narrow = (await card.boundingBox()).width;
+  await expect(card.locator('.ps-label-card__photos')).toBeHidden();
+  await card.locator('.ps-label-card__more summary').click();
+  await expect(card.locator('.ps-label-card__photos img')).toHaveCount(3);
+  await expect.poll(() => cardImagesLoaded(page), 'the photos load once shown').toBe(true);
+  expect((await card.boundingBox()).width).toBeGreaterThan(narrow * 1.4);
+  await expect(card.locator('.ps-label-card__credit a')).toHaveAttribute('href',
+    '/labelingGuide/photoCredits#CurbRamp-type');
+
+  const results = await new AxeBuilder({page}).include('#ps-tooltip')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(results.violations).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
 

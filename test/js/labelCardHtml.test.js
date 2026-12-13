@@ -70,7 +70,7 @@ describe('labelCardHtml', () => {
       rule: evil,
       drawing_alt: evil,
       standard_links: [{ label: evil, url: 'https://example.org/?q=" onmouseover="window.pwned=1' }],
-      photos: makeCard().photos.map((p) => ({ ...p, alt: evil, credit: evil, author: evil, license: evil })),
+      photos: makeCard().photos.map((p) => ({ ...p, alt: evil, short_credit: evil })),
     }));
     expect(card.querySelector('.ps-label-card__title').textContent).toBe(evil);
     expect(card.querySelector('.ps-label-card__headline').textContent).toBe(evil);
@@ -81,7 +81,7 @@ describe('labelCardHtml', () => {
       .toBe('https://example.org/?q=" onmouseover="window.pwned=1');
     expect(card.querySelector('[onmouseover]')).toBeNull();
     for (const img of card.querySelectorAll('.ps-label-card__photos img')) expect(img.getAttribute('alt')).toBe(evil);
-    expect(card.querySelector('.ps-label-card__credit-list li').textContent).toContain(evil);
+    expect(card.querySelector('.ps-label-card__credit').textContent).toContain(evil);
     // Only the images the card means to draw: one drawing, three photos.
     expect(card.querySelectorAll('img')).toHaveLength(4);
     expect(card.querySelector('script')).toBeNull();
@@ -122,15 +122,13 @@ describe('labelCardHtml', () => {
   test('tags each link with what it leads to, for logging', () => {
     const card = render(makeCard());
     expect(card.querySelector('.ps-label-card__standards a').dataset.labelCardLink).toBe('standard');
-    expect(card.querySelector('.ps-label-card__sources a').dataset.labelCardLink).toBe('photo');
-    expect(card.querySelector('.ps-label-card__credit-list a').dataset.labelCardLink).toBe('license');
+    expect(card.querySelector('.ps-label-card__credit a').dataset.labelCardLink).toBe('credits');
   });
 
-  test('a card with no photos has no photo row, no sources line and no credits', () => {
+  test('a card with no photos has no photo row and no credit line', () => {
     const card = render(makeCard({ photos: [] }));
     expect(card.querySelector('.ps-label-card__photos')).toBeNull();
-    expect(card.querySelector('.ps-label-card__sources')).toBeNull();
-    expect(card.querySelector('.ps-label-card__credits')).toBeNull();
+    expect(card.querySelector('.ps-label-card__credit')).toBeNull();
     expect(card.querySelector('.ps-label-card__drawing img')).not.toBeNull();
   });
 
@@ -150,31 +148,84 @@ describe('labelCardHtml', () => {
     expect(render(makeCard({ standard_links: [] })).querySelector('.ps-label-card__standards')).toBeNull();
   });
 
-  describe('photo credits (B3)', () => {
-    test('one short sources line under the photos, grouped by source, each photo linked to where it came from', () => {
-      const sources = render(makeCard()).querySelector('.ps-label-card__sources');
-      expect(sources.textContent.replace(/\s+/g, ' ').trim()).toBe(
-        'common:label-card.photos google.com (1, 2) · commons.wikimedia.org, CC BY-SA 4.0 (3)',
+  describe('photo credits (#6148)', () => {
+    test('one small line in the footer names the photos\' credits, photographers first, then links the full ones', () => {
+      const credit = render(makeCard()).querySelector('.ps-label-card__foot .ps-label-card__credit');
+      expect(credit.textContent.replace(/\s+/g, ' ').trim()).toBe(
+        'common:label-card.photos Reaperexpress, Google Street View · common:label-card.credits',
       );
-      const links = [...sources.querySelectorAll('a')];
-      expect(links.map((a) => a.getAttribute('href'))).toEqual(makeCard().photos.map((p) => p.source_url));
-      expect(links.map((a) => a.getAttribute('aria-label'))).toEqual([1, 2, 3].map(
-        (n) => `common:label-card.photo-source|{"n":${n}} common:label-card.new-tab`,
-      ));
+      const links = [...credit.querySelectorAll('a')];
+      expect(links).toHaveLength(1);
+      expect(links[0].getAttribute('href')).toBe('/labelingGuide/photoCredits#CurbRamp-tag-narrow');
+      expect(links[0].getAttribute('aria-label'))
+        .toBe('common:label-card.credits-label common:label-card.new-tab');
     });
 
-    test('a Credits disclosure holds every photo\'s full credit line and links its license', () => {
-      const credits = render(makeCard()).querySelector('details.ps-label-card__credits');
-      expect(credits.hasAttribute('open')).toBe(false);
-      expect(credits.querySelector('summary').textContent).toBe('common:label-card.credits');
-      const items = [...credits.querySelectorAll('li')];
-      expect(items.map((li) => li.textContent)).toEqual([
-        expect.stringContaining('Google Street View (Chicago, 2021-06)'),
-        expect.stringContaining('Google Street View (Seattle, 2022-08)'),
-        expect.stringContaining('Reaperexpress, "Wide ramp", CC BY-SA 4.0'),
+    test('an all-Street-View card names Google once', () => {
+      const photos = makeCard().photos.slice(0, 2);
+      const credit = render(makeCard({ photos: [...photos, photos[0]] })).querySelector('.ps-label-card__credit');
+      expect(credit.textContent).toContain('common:label-card.photos Google Street View ·');
+    });
+
+    test('shares the footer row with the standards, after them', () => {
+      const foot = render(makeCard()).querySelector('.ps-label-card__foot');
+      expect([...foot.children].map((el) => el.className))
+        .toEqual(['ps-label-card__standards', 'ps-label-card__credit']);
+    });
+
+    test('names the photos without a link when the card has no credits page to link to', () => {
+      const credit = render(makeCard({ credits_url: 'javascript:alert(1)' })).querySelector('.ps-label-card__credit');
+      expect(credit.querySelector('a')).toBeNull();
+      expect(credit.textContent).toContain('Reaperexpress');
+    });
+
+    test('no longer lists per-photo sources or a Credits disclosure on the card', () => {
+      const card = render(makeCard());
+      expect(card.querySelector('.ps-label-card__sources, .ps-label-card__credits, details')).toBeNull();
+    });
+  });
+
+  describe('compact size (#6148)', () => {
+    const compact = (overrides) => render(makeCard(overrides), { keyChar: 'N', size: 'compact' });
+
+    test('shows title, key, drawing and headline; the rule, photos and footer wait in a closed disclosure', () => {
+      const card = compact();
+      expect(card.querySelector('.ps-label-card').classList.contains('ps-label-card--compact')).toBe(true);
+      expect(card.querySelector('.ps-label-card__key')).not.toBeNull();
+      expect(card.querySelector('.ps-label-card__drawing img')).not.toBeNull();
+      expect(card.querySelector('.ps-label-card__headline').closest('details')).toBeNull();
+      const more = card.querySelector('details.ps-label-card__more');
+      expect(more.hasAttribute('open')).toBe(false);
+      expect(more.querySelector(':scope > summary').textContent).toBe('common:label-card.more');
+      for (const part of ['__rule', '__photos', '__foot', '__credit']) {
+        expect(card.querySelector(`.ps-label-card${part}`).closest('details')).toBe(more);
+      }
+    });
+
+    test('its photos wait to load until the disclosure shows them', () => {
+      const photos = [...compact().querySelectorAll('.ps-label-card__photos img')];
+      expect(photos).toHaveLength(3);
+      for (const img of photos) expect(img.getAttribute('loading')).toBe('lazy');
+      // The full card shows its photos at once, so they load at once.
+      for (const img of render(makeCard()).querySelectorAll('img')) expect(img.hasAttribute('loading')).toBe(false);
+    });
+
+    test('a card with no photos offers just the rule', () => {
+      expect(compact({ photos: [] }).querySelector('summary').textContent).toBe('common:label-card.more-rule');
+    });
+
+    test('still describes its trigger by headline, rule and hint', () => {
+      const described = [...compact().querySelectorAll('[data-ps-tooltip-describe]')];
+      expect(described.map((el) => el.className)).toEqual([
+        'ps-label-card__headline', 'ps-label-card__rule', 'ps-label-card__hint',
       ]);
-      expect(items[0].querySelector('a')).toBeNull();
-      expect(items[2].querySelector('a').getAttribute('href')).toBe('https://creativecommons.org/licenses/by-sa/4.0/');
+    });
+
+    test('widens to the full card when opened, so the photos and rule get the full width', async () => {
+      const { readFileSync } = await import('node:fs');
+      const css = readFileSync('frontend/css/components/label-card.css', 'utf8').replace(/\s+/g, ' ');
+      expect(css).toContain('.ps-label-card--compact { width: calc(240px * var(--ui-scale, 1));');
+      expect(css).toContain('.ps-label-card--compact:has(.ps-label-card__more[open]) { width: calc(380px');
     });
   });
 

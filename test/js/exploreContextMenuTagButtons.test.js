@@ -152,7 +152,7 @@ describe('ContextMenu tag buttons', () => {
       button.dispatchEvent(new CustomEvent('ps-tooltip:link', { detail: { link } }));
       button.dispatchEvent(new CustomEvent('ps-tooltip:hidden', { detail: { via: 'escape', durationMs: 1234 } }));
 
-      const notes = { kind: 'tag', labelType: 'CurbRamp', tag: 'narrow', tagId: 4 };
+      const notes = { kind: 'tag', labelType: 'CurbRamp', tag: 'narrow', size: 'full', tagId: 4 };
       const cardRows = tracker.push.mock.calls.filter(([action]) => action.startsWith('LabelCard_'));
       expect(cardRows).toEqual([
         ['LabelCard_Open', { ...notes, via: 'hover' }, label],

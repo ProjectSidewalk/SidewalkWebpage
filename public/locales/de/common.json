@@ -529,9 +529,10 @@
     "press-to-add": "Drücken Sie <kbd>{{key}}</kbd> zum Hinzufügen",
     "new-tab": "(öffnet in einem neuen Tab)",
     "photos": "Fotos:",
-    "photo-source": "Quelle von Foto {{n}}",
     "credits": "Bildnachweise",
-    "license": "Lizenz",
+    "credits-label": "Alle Bildnachweise",
+    "more": "Regel und Beispiele",
+    "more-rule": "Regel",
     "keyboard-hint": "Drücken Sie Alt+↑ (Wahltaste+↑ auf einem Mac), um zu den Links dieser Karte zu gelangen."
   }
 }

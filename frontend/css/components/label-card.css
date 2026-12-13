@@ -1,5 +1,6 @@
 /* The shared label card (js/common/label-card/labelCardHtml.js, #6125), as settled on the design canvas: name and key,
-   padded 2:1 drawing, three photos with their sources, then headline, rule and the standards it cites. It sits inside
+   padded 2:1 drawing, three photos, then headline and rule, and a footer row with the standards it cites and the photo
+   credit line (#6148). It sits inside
    psTooltip's card (`.ps-tooltip--interactive`), whose asphalt-500 fill is the card's ground, so nothing here paints
    a background of its own. Every size follows --ui-scale, so in Explore and Validate it keeps its proportion to the
    pano like the other tool overlays (decision B6). */
@@ -115,40 +116,6 @@
   object-fit: cover;
 }
 
-/* The sources line and the credits sit tight under the photos they belong to. */
-.ps-label-card__sources {
-  margin-top: calc(-6px * var(--ui-scale, 1));
-  font: var(--text-caption-regular);
-  line-height: calc(16px * var(--ui-scale, 1));
-  color: var(--color-asphalt-100);
-}
-
-/* The photo numbers are one character wide, so each gets a box of its own to hit. */
-.ps-label-card__sources a {
-  display: inline-block;
-  min-width: calc(16px * var(--ui-scale, 1));
-  padding: calc(2px * var(--ui-scale, 1)) 0;
-  text-align: center;
-}
-
-.ps-label-card__credits {
-  margin-top: calc(-8px * var(--ui-scale, 1));
-  font: var(--text-caption-regular);
-  line-height: calc(16px * var(--ui-scale, 1));
-  color: var(--color-asphalt-100);
-}
-
-.ps-label-card__credits summary {
-  width: max-content;
-  font: var(--text-caption-semibold);
-  cursor: pointer;
-}
-
-.ps-label-card__credit-list {
-  margin: var(--space-xxs) 0 0;
-  padding-left: calc(18px * var(--ui-scale, 1));
-}
-
 .ps-label-card__text {
   display: flex;
   flex-direction: column;
@@ -172,6 +139,65 @@
   font-family: var(--font-mono);
   line-height: calc(16px * var(--ui-scale, 1));
   color: var(--color-asphalt-100);
+}
+
+/* The card's last row: the standards on the left, the photo credit pushed right. Sharing the row keeps the credit from
+   adding a line to most cards; a long credit wraps onto a line of its own. */
+.ps-label-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(2px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+}
+
+/* The photo credit (#6148) is required, not read: the smallest type, in the muted asphalt-200 (5.2:1 on the card's
+   asphalt-500, so still AA at this size), so that it never outweighs what the card teaches. */
+.ps-label-card__credit {
+  margin-left: auto;
+  font: var(--text-tiny-regular);
+  color: var(--color-asphalt-200);
+  text-align: right;
+}
+
+/* "Credits" is the line's one link. It keeps its underline: in the same color as the text around it, the underline is
+   all that marks it as a link (WCAG 1.4.1), and the padding gives the small word a larger target. */
+.ps-label-card__credit a {
+  display: inline-block;
+  padding: calc(4px * var(--ui-scale, 1)) 0;
+  margin: calc(-4px * var(--ui-scale, 1)) 0;
+}
+
+/* The compact card (`size: 'compact'`): a third of the full card's area, for a host short on room, the ribbon most of
+   all. Its drawing and headline say what the type is; the rule, photos and footer wait in a disclosure, which widens
+   the card to full size when opened, since the photos and the rule need the full width to be read. */
+.ps-label-card--compact {
+  width: calc(240px * var(--ui-scale, 1));
+  gap: calc(8px * var(--ui-scale, 1));
+  padding: calc(8px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+}
+
+.ps-label-card--compact:has(.ps-label-card__more[open]) {
+  width: calc(380px * var(--ui-scale, 1));
+}
+
+.ps-label-card--compact .ps-label-card__headline {
+  font: var(--text-small-bold);
+  font-weight: 800;
+}
+
+.ps-label-card__more summary {
+  width: max-content;
+  font: var(--text-caption-semibold);
+  color: var(--color-asphalt-100);
+  cursor: pointer;
+}
+
+.ps-label-card__more-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--ui-scale, 1));
+  margin-top: calc(8px * var(--ui-scale, 1));
 }
 
 /* How to reach the links from the keyboard. Shown only on a card that keyboard focus opened; always part of the

@@ -529,9 +529,10 @@
     "press-to-add": "Druk op <kbd>{{key}}</kbd> om toe te voegen",
     "new-tab": "(opent in een nieuw tabblad)",
     "photos": "Foto's:",
-    "photo-source": "Bron van foto {{n}}",
     "credits": "Credits",
-    "license": "Licentie",
+    "credits-label": "Alle fotocredits",
+    "more": "Regel en voorbeelden",
+    "more-rule": "Regel",
     "keyboard-hint": "Druk op Alt+↑ (Option+↑ op een Mac) om bij de links in deze kaart te komen."
   }
 }
