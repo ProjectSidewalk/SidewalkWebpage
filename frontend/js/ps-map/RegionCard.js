@@ -24,6 +24,7 @@ export class RegionCard {
   // One card per page, so one pair of ids is enough for the dialog's name and description.
   static #NAME_ID = 'ps-region-card-name';
   static #STATS_ID = 'ps-region-card-stats';
+  static #NOTE_ID = 'ps-region-card-note';
 
   #map;
   #mapName;
@@ -182,6 +183,9 @@ export class RegionCard {
     if (mobile) {
       note.hidden = false;
       note.textContent = i18next.t('labelmap:progress-mobile-note');
+      // Part of what the card says, now that no button says it.
+      note.id = RegionCard.#NOTE_ID;
+      card.setAttribute('aria-describedby', `${RegionCard.#STATS_ID} ${RegionCard.#NOTE_ID}`);
       return;
     }
     button.hidden = false;

@@ -213,6 +213,15 @@ describe('LabelMapViews', () => {
       expect(document.querySelector('#labelmap-view-count .ps-segmented__count-number').textContent).toBe('· 3');
       expect(logged()).toEqual(['Click_module=LabelMapProgress_Measure_measure=uptodate']);
       expect(query()).toEqual({ view: 'progress', measure: 'uptodate' });
+      // The list changed away from where a screen reader's attention is, so it is told the new count.
+      expect(status()).toBe('view-count-uptodate count=3');
+    });
+
+    it('says so when a measure leaves nothing to do', () => {
+      build({ view: 'progress', measure: 'uptodate', props: [region(1, 'A', 1, { outdated: 100 }), region(2, 'B', 1)] });
+      choose('labelmap-measure', 'explored');
+      expect(rows()).toHaveLength(0);
+      expect(status()).toBe('progress-none-explored');
     });
 
     it('leaves the default measure out of the URL, and ignores the one already in force', () => {
@@ -372,14 +381,22 @@ describe('LabelMapViews', () => {
       expect(card()).not.toBeNull();
     });
 
-    it('closes the drawer first on a phone, where it covers the map, and leaves focus alone', () => {
+    it('closes the drawer first on a phone, where it covers the map, and leaves focus alone for a tap', async () => {
       narrow = true;
       build({ view: 'progress' });
       const close = vi.fn();
       document.getElementById('filter-sidebar-close').addEventListener('click', close);
-      rows()[0].click();
+      rows()[0].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      await map.fire('once:moveend');
       expect(close).toHaveBeenCalledTimes(1);
       expect(card().contains(document.activeElement)).toBe(false);
+    });
+
+    it('takes a keyboard\'s focus into the card in a narrow window, where the drawer just hid its row', () => {
+      narrow = true;
+      build({ view: 'progress' });
+      rows()[0].click();
+      expect(document.activeElement).toBe(card().querySelector('.ps-region-card__cta'));
     });
 
     it('outlines the neighborhood a row is pointing at', () => {
@@ -467,6 +484,15 @@ describe('LabelMapViews', () => {
       await clickMap(1);
       const input = document.body.appendChild(document.createElement('input'));
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      // Controls with their own use for the key: a select, the address search's suggestions, the download panel.
+      document.body.insertAdjacentHTML('beforeend', `
+        <select id="a-select"></select>
+        <div id="labelmap-search-box"><button id="a-suggestion"></button></div>
+        <div class="map-download-control"><button id="a-format"></button></div>`);
+      for (const id of ['a-select', 'a-suggestion', 'a-format']) {
+        document.getElementById(id).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      }
+      expect(card()).not.toBeNull();
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       const taken = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
       taken.preventDefault();

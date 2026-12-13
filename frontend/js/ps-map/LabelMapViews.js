@@ -150,7 +150,7 @@ export class LabelMapViews {
     // Escape with focus anywhere but inside the card, which answers its own: the map, a list row, the page.
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || this.#selected === null || event.defaultPrevented) return;
-      if (document.querySelector('dialog[open]') || this.#inTextField(event.target)) return;
+      if (document.querySelector('dialog[open]') || this.#keepsEscape(event.target)) return;
       this.#closeCard('keyboard');
     });
 
@@ -216,10 +216,12 @@ export class LabelMapViews {
 
   /**
    * @param {EventTarget} target - Where a key was pressed.
-   * @returns {boolean} Whether it is a field with its own use for Escape, such as the address search.
+   * @returns {boolean} Whether it is somewhere with its own use for Escape: a field, a select, the address search
+   *     and its suggestions, the download panel.
    */
-  #inTextField(target) {
-    return target instanceof HTMLElement && target.matches('input:not([type="radio"], [type="checkbox"]), textarea');
+  #keepsEscape(target) {
+    return target instanceof Element && Boolean(target.closest(
+      'input:not([type="radio"], [type="checkbox"]), textarea, select, #labelmap-search-box, .map-download-control'));
   }
 
   /**
@@ -268,6 +270,11 @@ export class LabelMapViews {
     this.#markLegend();
     this.#card.update(measure);
     this.#writeUrl();
+    // The list was re-sorted and may have changed length, away from where a screen reader's attention is.
+    const count = this.#panel.count();
+    this.#announce(count === 0
+      ? i18next.t(`labelmap:progress-none-${measure.name}`)
+      : i18next.t(`labelmap:view-count-${measure.name}`, { count }));
   }
 
   /**
@@ -333,11 +340,12 @@ export class LabelMapViews {
     if (narrow) /** @type {?HTMLElement} */ (this.#sidebar.querySelector('#filter-sidebar-close'))?.click();
     const animate = !keyboard && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const flying = this.#layer.frame(regionId, { animate }) && animate;
-    // Focus goes into the card only where the list it came from is still on screen to come back to.
+    // Focus follows a keyboard into the card always, since closing the drawer has just hidden the row it was on;
+    // a pointer's only where the list it came from is still on screen to come back to.
     const asked = ++this.#selectionCount;
     const open = () => {
       // The reader picked something else, or closed the card, while the map was still on its way here.
-      if (asked === this.#selectionCount) this.#select(regionId, null, { focus: !narrow });
+      if (asked === this.#selectionCount) this.#select(regionId, null, { focus: keyboard || !narrow });
     };
     if (flying) this.#map.once('moveend', open);
     else open();

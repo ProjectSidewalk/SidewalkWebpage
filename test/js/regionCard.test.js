@@ -115,6 +115,10 @@ describe('RegionCard', () => {
     expect(cta()).toBeNull();
     expect(text('.ps-region-card__note')).toEqual(['progress-mobile-note']);
     expect(el().querySelector('.ps-region-card__note').hidden).toBe(false);
+    // With no button to say it, the note is part of what the card is described by.
+    const described = el().getAttribute('aria-describedby').split(' ').map((id) => document.getElementById(id));
+    expect(described).toContain(el().querySelector('.ps-region-card__note'));
+    expect(described).toHaveLength(2);
   });
 
   it('writes the name as text, whatever it holds', () => {

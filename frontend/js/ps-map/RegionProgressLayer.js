@@ -29,6 +29,15 @@ export class RegionProgressLayer {
 
   /** How long the pointer rests on a neighborhood before its tooltip shows, so a pass across the map shows none. */
   static TOOLTIP_DELAY_MS = 250;
+  /** The widest the tooltip gets before a long neighborhood name wraps; also the room it needs to the right. */
+  static TOOLTIP_MAX_WIDTH_PX = 260;
+  /** The room a two-line tooltip needs below the pointer. */
+  static TOOLTIP_ROOM_BELOW_PX = 48;
+  /** How far the tooltip's near corner stands off the pointer, for each corner it can hang from. */
+  static #TOOLTIP_OFFSETS = /** @type {Record<string, [number, number]>} */ ({
+    'top-left': [12, 16], 'top-right': [-12, 16], 'bottom-left': [12, -12], 'bottom-right': [-12, -12],
+  });
+
   /**
    * How solid the shading is, by zoom. Across a city it is the picture; at street level the reader has moved on to
    * which streets are left, so it thins to a tint that the dashed and unaudited streets read on, even over a
@@ -57,7 +66,12 @@ export class RegionProgressLayer {
   #selected = null;
   /** @type {Map<number, [number, number]>} Where each neighborhood's percent sits, and its card absent a click. */
   #anchors = new Map();
+  /** The tooltip in use: one of `#tooltips`, by where on the map the pointer is. */
   #tooltip;
+  /** @type {Map<string, mapboxgl.Popup>} A tooltip per corner it can hang from; a popup's anchor is fixed for life. */
+  #tooltips = new Map();
+  /** Whether the device's pointer can hover at all. A touch screen's taps arrive as a mousemove with no mouseout. */
+  #hovers;
   #tooltipTimer = null;
   #tooltipShown = false;
   /** The newest pointer event waiting for the next frame; a fast mouse fires several per frame. */
@@ -98,12 +112,8 @@ export class RegionProgressLayer {
       'fill-opacity': map.getPaintProperty(RegionProgressLayer.FILL_LAYER, 'fill-opacity'),
       'fill-outline-color': map.getPaintProperty(RegionProgressLayer.FILL_LAYER, 'fill-outline-color'),
     };
-    // Pointer-transparent (ps-region-progress.css) and off to one side: it must never catch a click meant for
-    // the map, nor cover what the pointer is on.
-    this.#tooltip = new mapboxgl.Popup({
-      closeButton: false, closeOnClick: false, focusAfterOpen: false, className: 'ps-region-tooltip',
-      anchor: 'top-left', offset: [12, 16], maxWidth: '260px',
-    });
+    this.#hovers = !window.matchMedia('(hover: none)').matches;
+    this.#tooltip = this.#tooltipHungFrom('top-left');
     this.#addLayers(regions);
     this.#applyView();
     this.#bind();
@@ -319,9 +329,52 @@ export class RegionProgressLayer {
     return (road ?? symbol)?.id ?? null;
   }
 
+  /**
+   * The tooltip that hangs from a given corner, made on first use. Pointer-transparent (ps-region-progress.css) and
+   * off to one side of the pointer: it must never catch a click meant for the map, nor cover what the pointer is on.
+   * @param {'top-left'|'top-right'|'bottom-left'|'bottom-right'} corner - The tooltip's corner nearest the pointer.
+   * @returns {mapboxgl.Popup}
+   */
+  #tooltipHungFrom(corner) {
+    if (!this.#tooltips.has(corner)) {
+      this.#tooltips.set(corner, new mapboxgl.Popup({
+        closeButton: false,
+        closeOnClick: false,
+        focusAfterOpen: false,
+        className: 'ps-region-tooltip',
+        anchor: corner,
+        offset: RegionProgressLayer.#TOOLTIP_OFFSETS[corner],
+        maxWidth: `${RegionProgressLayer.TOOLTIP_MAX_WIDTH_PX}px`,
+      }));
+    }
+    return this.#tooltips.get(corner);
+  }
+
+  /**
+   * Hangs the tooltip below and right of the pointer, turning it to the other side near the map's right or bottom
+   * edge, where it would otherwise be cut off. Carries an open tooltip over to the new corner.
+   * @param {mapboxgl.MapMouseEvent} e - The pointer's latest move.
+   */
+  #aimTooltip({ point, lngLat }) {
+    const { clientWidth, clientHeight } = this.#map.getContainer();
+    const [dx, dy] = RegionProgressLayer.#TOOLTIP_OFFSETS['top-left'];
+    const right = point.x + dx + RegionProgressLayer.TOOLTIP_MAX_WIDTH_PX > clientWidth;
+    const bottom = point.y + dy + RegionProgressLayer.TOOLTIP_ROOM_BELOW_PX > clientHeight;
+    const corner = /** @type {'top-left'} */ (`${bottom ? 'bottom' : 'top'}-${right ? 'right' : 'left'}`);
+    const next = this.#tooltipHungFrom(corner);
+    if (next === this.#tooltip) return;
+    const carry = this.#tooltipShown;
+    this.#hideTooltip({ keepTimer: true });
+    this.#tooltip = next.setLngLat(lngLat);
+    if (carry) this.#showTooltip();
+  }
+
   /** Binds the pointer: one handler each for move, leave and click, so the claim is asked once per event. */
   #bind() {
     this.#map.on('mousemove', (e) => {
+      // A finger does not hover: its tap arrives as one mousemove and no mouseout, which would leave the tapped
+      // neighborhood lit for good. A drag or a flight moves the map under a pointer that is not pointing at it.
+      if (!this.#hovers || this.#map.isMoving()) return;
       this.#pendingMove = e;
       if (this.#moveQueued) return;
       this.#moveQueued = true;
@@ -374,17 +427,19 @@ export class RegionProgressLayer {
     // Set on every pass: the label and street layers blank the cursor as the pointer leaves one of theirs, which
     // is often onto a neighborhood.
     this.#map.getCanvas().style.cursor = 'pointer';
-    if (regionId !== this.#hovered) {
-      this.setHovered(regionId);
-      this.#onHover(regionId);
-      // Already showing: carry on to the next neighborhood without the wait, as a menu bar does.
-      if (!this.#tooltipShown) {
-        clearTimeout(this.#tooltipTimer);
-        this.#tooltipTimer = setTimeout(() => this.#showTooltip(), RegionProgressLayer.TOOLTIP_DELAY_MS);
-      }
-    }
+    this.#aimTooltip(e);
     this.#tooltip.setLngLat(e.lngLat);
-    if (this.#tooltipShown) this.#showTooltip();
+    if (regionId === this.#hovered) return;
+    this.setHovered(regionId);
+    this.#onHover(regionId);
+    // Already showing: carry on to the next neighborhood without the wait, as a menu bar does. Its words change
+    // here and only here, not on every frame the pointer spends inside one neighborhood.
+    if (this.#tooltipShown) {
+      this.#showTooltip();
+    } else {
+      clearTimeout(this.#tooltipTimer);
+      this.#tooltipTimer = setTimeout(() => this.#showTooltip(), RegionProgressLayer.TOOLTIP_DELAY_MS);
+    }
   }
 
   /**
@@ -413,9 +468,17 @@ export class RegionProgressLayer {
     this.#tooltipShown = true;
   }
 
-  #hideTooltip() {
-    clearTimeout(this.#tooltipTimer);
-    this.#tooltipTimer = null;
+  /**
+   * Takes the tooltip down.
+   * @param {object} [options]
+   * @param {boolean} [options.keepTimer=false] - Leave a tooltip that is still waiting to appear waiting: only the
+   *     corner it will hang from is changing.
+   */
+  #hideTooltip({ keepTimer = false } = {}) {
+    if (!keepTimer) {
+      clearTimeout(this.#tooltipTimer);
+      this.#tooltipTimer = null;
+    }
     if (this.#tooltipShown) this.#tooltip.remove();
     this.#tooltipShown = false;
   }

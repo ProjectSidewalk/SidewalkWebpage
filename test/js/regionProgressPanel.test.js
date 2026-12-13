@@ -122,6 +122,8 @@ describe('RegionProgressPanel', () => {
       expect(more().textContent).toBe('progress-show-fewer');
       expect(calls.showAll).toEqual([true]);
       expect(calls.announce).toEqual(['progress-showing-all count=12']);
+      // Focus lands on the first row that was not there before, not below all of them.
+      expect(document.activeElement).toBe(rows()[5]);
       more().click();
       expect(rows()).toHaveLength(5);
       expect(calls.showAll).toEqual([true, false]);

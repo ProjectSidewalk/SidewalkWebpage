@@ -172,7 +172,14 @@ export class ProgressMap extends FakeMap {
     /** What `queryRenderedFeatures` answers, per layer id. */
     this.rendered = {};
     this.canvas.focus = vi.fn();
+    /** Whether a drag or a flight is under way. */
+    this.moving = false;
+    // jsdom lays nothing out, and the tooltip turns around near the map's edges.
+    Object.defineProperty(this.container, 'clientWidth', { value: 1000, configurable: true });
+    Object.defineProperty(this.container, 'clientHeight', { value: 600, configurable: true });
   }
+
+  isMoving() { return this.moving; }
 
   getZoom() { return this.zoom; }
 

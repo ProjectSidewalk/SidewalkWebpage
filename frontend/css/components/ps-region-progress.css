@@ -80,8 +80,8 @@
 
 .ps-region-progress__track,
 .ps-region-card__track {
-  height: 6px;
-  border-radius: 3px;
+  height: calc(6px * var(--ui-scale, 1));
+  border-radius: calc(3px * var(--ui-scale, 1));
   background: var(--color-neutral-200);
   overflow: hidden;
 }
@@ -92,7 +92,7 @@
   /* The list's fill is a span inside a button, where a div may not go; inline, it would take no width. */
   display: block;
   height: 100%;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--ui-scale, 1));
   background: var(--color-pine-700);
 }
 
@@ -105,7 +105,7 @@
 }
 
 .ps-region-progress__more {
-  min-height: 24px;
+  min-height: calc(24px * var(--ui-scale, 1));
   margin-top: var(--space-xxs);
   padding: 0;
   border: 0;
@@ -114,6 +114,11 @@
   color: var(--color-link-200);
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* Already underlined, as a link in running text is; pointing at it thickens the line. */
+.ps-region-progress__more:hover {
+  text-decoration-thickness: calc(2px * var(--ui-scale, 1));
 }
 
 .ps-region-progress__more:focus-visible {
@@ -136,6 +141,12 @@
   pointer-events: none;
 }
 
+/* Level with the map's controls, which it then covers by coming later in the page: a tooltip that slid under the
+   legend would be half a tooltip. Under the neighborhood card (3). */
+.ps-region-tooltip {
+  z-index: 2;
+}
+
 .ps-region-tooltip .mapboxgl-popup-content {
   padding: var(--space-xxs) var(--space-xs);
   border-radius: var(--border-radius);
@@ -143,7 +154,10 @@
   box-shadow: var(--box-shadow);
   font: var(--text-caption-medium);
   color: var(--color-neutral-white);
-  white-space: nowrap;
+
+  /* One line for most names; a long one wraps inside the popup's max-width, where one line would run out of its
+     dark ground. */
+  overflow-wrap: anywhere;
 }
 
 /* A tooltip that trails the pointer points at nothing, so it has no tip. */
@@ -209,7 +223,7 @@
 /* The dash the map and the Streets rows draw for a street whose imagery has been replaced. */
 .ps-region-card__dash {
   display: inline-block;
-  width: 16px;
+  width: calc(16px * var(--ui-scale, 1));
   margin-right: var(--space-xxs);
   border-top: 2px dashed var(--color-street-audited);
   vertical-align: middle;
@@ -236,8 +250,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: calc(24px * var(--ui-scale, 1));
+  height: calc(24px * var(--ui-scale, 1));
   padding: 0;
   border: 0;
   border-radius: var(--border-radius);
@@ -256,4 +270,25 @@
 .ps-region-card__close:focus-visible {
   outline: 2px solid var(--color-asphalt-400);
   outline-offset: 1px;
+}
+
+/* ---- Forced colors ---- */
+
+/* Backgrounds and shadows are dropped there, which is all the bars and the selected row are made of. Borders and
+   system colors are kept as written. */
+@media (forced-colors: active) {
+  .ps-region-progress__track,
+  .ps-region-card__track {
+    border: 1px solid CanvasText;
+  }
+
+  .ps-region-progress__fill,
+  .ps-region-card__fill {
+    background: Highlight;
+  }
+
+  .ps-region-progress__row[aria-current="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }

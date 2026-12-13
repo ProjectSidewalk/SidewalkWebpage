@@ -33,6 +33,8 @@ export class RegionProgressPanel {
   #more;
   #note;
   #expanded = false;
+  /** @type {?Element} The row marked as the one the map's pointer is over. */
+  #hoveredRow = null;
   /** @type {?number} */
   #selected = null;
   /** @type {RegionProgressProps[]} */
@@ -106,9 +108,12 @@ export class RegionProgressPanel {
    * @param {?number} regionId - The neighborhood, or null for none.
    */
   setHovered(regionId) {
-    this.#rows().forEach((row) => {
-      row.classList.toggle('ps-region-progress__row--hover', Number(row.dataset.regionId) === regionId);
-    });
+    // One row out, one row in: the map reports a hover at every boundary the pointer crosses, list open or not.
+    this.#hoveredRow?.classList.remove('ps-region-progress__row--hover');
+    this.#hoveredRow = regionId === null
+      ? null
+      : this.#list.querySelector(`.ps-region-progress__row[data-region-id="${Number(regionId)}"]`);
+    this.#hoveredRow?.classList.add('ps-region-progress__row--hover');
   }
 
   /**
@@ -160,6 +165,9 @@ export class RegionProgressPanel {
       this.#expanded = !this.#expanded;
       this.#render();
       this.#onShowAll(this.#expanded);
+      // The rows appear above the button; focus goes to the first of them, or a keyboard would have to walk back
+      // up through all of them to reach it.
+      if (this.#expanded) this.#rows()[RegionProgressPanel.COLLAPSED_ROWS]?.focus();
       // Cleared on the way back, or the same sentence set a second time would change nothing and go unsaid.
       this.#announce(this.#expanded
         ? i18next.t('labelmap:progress-showing-all', { count: this.#ranked.length })

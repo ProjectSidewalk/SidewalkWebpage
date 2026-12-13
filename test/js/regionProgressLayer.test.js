@@ -20,6 +20,7 @@ describe('RegionProgressLayer', () => {
   beforeEach(async () => {
     vi.useFakeTimers();
     vi.stubGlobal('requestAnimationFrame', (fn) => { fn(); return 1; });
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
     document.body.innerHTML = '';
     const root = document.documentElement.style;
     root.setProperty('--color-explored-ramp-low', 'low');
@@ -52,9 +53,9 @@ describe('RegionProgressLayer', () => {
   const over = (regionId) => {
     map.rendered['region-polygons'] = regionId === null ? [] : [{ properties: { region_id: regionId } }];
   };
-  const move = (regionId, lngLat = [0, 0]) => {
+  const move = (regionId, lngLat = [0, 0], point = { x: 5, y: 5 }) => {
     over(regionId);
-    return map.fire('mousemove', { point: { x: 5, y: 5 }, lngLat });
+    return map.fire('mousemove', { point, lngLat });
   };
   const tooltip = () => document.querySelector('.ps-region-tooltip');
   const paint = (layer, name) => map.paint[`${layer}.${name}`];
@@ -203,6 +204,62 @@ describe('RegionProgressLayer', () => {
       expect(tooltip().textContent).toBe('tip 1');
       await move(1, [1.4, 0.6]);
       expect(mapbox.popups[0].lngLat).toEqual([1.4, 0.6]);
+    });
+
+    it('writes the tooltip\'s words once per neighborhood, not once per frame inside it', async () => {
+      build();
+      await move(1);
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      const setText = vi.spyOn(mapbox.popups[0], 'setText');
+      await move(1, [1.1, 0.1]);
+      await move(1, [1.2, 0.2]);
+      expect(setText).not.toHaveBeenCalled();
+      await move(2, [2.1, 0.1]);
+      expect(setText).toHaveBeenCalledTimes(1);
+    });
+
+    it('turns the tooltip around near the map\'s right and bottom edges, where it would be cut off', async () => {
+      build();
+      // The map is 1000 by 600. Still waiting to appear when the pointer reaches the edge: it appears turned.
+      await move(1, [1.1, 0.1], { x: 900, y: 5 });
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      expect(tooltip().textContent).toBe('tip 1');
+      const shown = () => mapbox.popups.filter((popup) => popup.open).map((popup) => popup.options.anchor);
+      expect(shown()).toEqual(['top-right']);
+      expect(mapbox.popups.find((popup) => popup.open).options.offset).toEqual([-12, 16]);
+      // Already showing when it crosses into the bottom corner: carried over, words and place with it.
+      await move(1, [1.3, 0.3], { x: 900, y: 590 });
+      expect(shown()).toEqual(['bottom-right']);
+      expect(mapbox.popups.find((popup) => popup.open).lngLat).toEqual([1.3, 0.3]);
+      expect(tooltip().textContent).toBe('tip 1');
+      await move(1, [1.4, 0.4], { x: 5, y: 590 });
+      expect(shown()).toEqual(['bottom-left']);
+      await move(1, [1.5, 0.5], { x: 5, y: 5 });
+      expect(shown()).toEqual(['top-left']);
+    });
+
+    it('ignores the pointer while the map is being dragged or is flying', async () => {
+      build();
+      map.moving = true;
+      await move(1);
+      expect(hovers).toEqual([]);
+      map.moving = false;
+      await move(1);
+      expect(hovers).toEqual([1]);
+    });
+
+    it('has no hover on a touch screen, whose tap arrives as a mousemove that nothing ever ends', async () => {
+      vi.stubGlobal('matchMedia', (query) => ({ matches: query === '(hover: none)' }));
+      build();
+      await move(1);
+      vi.advanceTimersByTime(RegionProgressLayer.TOOLTIP_DELAY_MS);
+      expect(hovers).toEqual([]);
+      expect(tooltip()).toBeNull();
+      expect(map.stateOf(1).hover).toBeUndefined();
+      // The tap itself still selects.
+      over(1);
+      await map.fire('click', { point: { x: 1, y: 1 }, lngLat: [1.5, 0.5] });
+      expect(selects).toEqual([[1, [1.5, 0.5], 'region']]);
     });
 
     it('carries the tooltip to the next neighborhood without the wait', async () => {

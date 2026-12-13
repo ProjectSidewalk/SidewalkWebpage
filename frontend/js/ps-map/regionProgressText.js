@@ -17,14 +17,22 @@ const SMALL_UNIT_BELOW = 0.1;
 /** The smallest step the short-distance format has, in each system's own unit. */
 const SMALLEST_STEP_M = { metric: 25, imperial: 25 * 0.3048 };
 
+/** @type {Map<string, Intl.NumberFormat>} */
+const percentFormats = new Map();
+
 /**
  * A share as this language writes a percent: "64%", "64 %".
  * @param {number} share - A share from 0 to 1.
  * @returns {string} The whole percent, floored as `percentOf` floors it.
  */
 export function percentText(share) {
-  return new Intl.NumberFormat(i18next.language, { style: 'percent', maximumFractionDigits: 0 })
-    .format(percentOf(share) / 100);
+  // Built once per language: a big city asks for a thousand of these at a time (every neighborhood, each measure).
+  let format = percentFormats.get(i18next.language);
+  if (!format) {
+    format = new Intl.NumberFormat(i18next.language, { style: 'percent', maximumFractionDigits: 0 });
+    percentFormats.set(i18next.language, format);
+  }
+  return format.format(percentOf(share) / 100);
 }
 
 /**
