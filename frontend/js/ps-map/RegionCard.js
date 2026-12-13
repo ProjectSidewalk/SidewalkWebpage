@@ -104,10 +104,14 @@ export class RegionCard {
     this.#popup.remove();
   }
 
-  /** Moves focus to the card's button, or to the card itself in the states that have none. */
+  /**
+   * Moves focus to the card's button, or to the card itself in the states that have none. Without scrolling: a
+   * popup can stand partly outside the map's clipped container, and a browser scrolling that container to show the
+   * focused element would slide the canvas out from under every pointer position.
+   */
   #focusInside() {
     const card = this.element();
-    /** @type {?HTMLElement} */ (card?.querySelector('.ps-region-card__cta') ?? card)?.focus();
+    /** @type {?HTMLElement} */ (card?.querySelector('.ps-region-card__cta') ?? card)?.focus({ preventScroll: true });
   }
 
   /**

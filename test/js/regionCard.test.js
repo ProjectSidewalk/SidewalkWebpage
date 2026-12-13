@@ -145,6 +145,12 @@ describe('RegionCard', () => {
       expect(card.hasFocus()).toBe(true);
     });
 
+    it('moves focus without letting the browser scroll the map\'s clipped container to show it', () => {
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      build().open(region(2, 'Argonne Park', 0.2), [0, 0], { measure: EXPLORED, focus: true });
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+
     it('moves to the card itself in a state with no button', () => {
       build().open(region(5, 'The Reservoir', 1, { total: 0 }), [0, 0], { measure: EXPLORED, focus: true });
       expect(document.activeElement).toBe(el());
