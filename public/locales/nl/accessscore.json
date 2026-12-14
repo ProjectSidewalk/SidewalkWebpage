@@ -220,6 +220,7 @@
   "panel-updated": "beoordeeld op {{date}}",
   "panel-verdict-unaudited": "Niemand heeft dit blok nog verkend, dus het heeft geen score.",
   "panel-block": "Blok",
+  "panel-neighborhood-report": "Buurtrapport",
   "panel-start-crossing": "Oversteek aan het begin",
   "panel-end-crossing": "Oversteek aan het einde",
   "panel-no-score": "niet beoordeeld",

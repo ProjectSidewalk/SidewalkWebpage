@@ -220,6 +220,7 @@
   "panel-updated": "pontuado em {{date}}",
   "panel-verdict-unaudited": "Ninguém explorou este quarteirão ainda, então ele não tem pontuação.",
   "panel-block": "Quarteirão",
+  "panel-neighborhood-report": "Relatório do bairro",
   "panel-start-crossing": "Travessia inicial",
   "panel-end-crossing": "Travessia final",
   "panel-no-score": "não pontuada",

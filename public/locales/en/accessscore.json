@@ -220,6 +220,7 @@
   "panel-updated": "scored {{date}}",
   "panel-verdict-unaudited": "Nobody has explored this block yet, so it has no score.",
   "panel-block": "Block",
+  "panel-neighborhood-report": "Neighborhood Report",
   "panel-start-crossing": "Start crossing",
   "panel-end-crossing": "End crossing",
   "panel-no-score": "not scored",

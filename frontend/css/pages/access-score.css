@@ -1387,6 +1387,11 @@
   border-radius: 50%;
   background: none;
   cursor: pointer;
+/* Underlined, since the link blue alone is too close to the gray around it to tell them apart. */
+.acs-panel__meta a {
+  text-decoration: underline;
+}
+
 }
 
 .acs-panel__close:hover {

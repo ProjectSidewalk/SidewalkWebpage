@@ -220,6 +220,7 @@
   "panel-updated": "noté le {{date}}",
   "panel-verdict-unaudited": "Personne n'a encore exploré ce tronçon, il n'a donc pas de score.",
   "panel-block": "Tronçon",
+  "panel-neighborhood-report": "Rapport de quartier",
   "panel-start-crossing": "Traversée de départ",
   "panel-end-crossing": "Traversée d'arrivée",
   "panel-no-score": "non noté",

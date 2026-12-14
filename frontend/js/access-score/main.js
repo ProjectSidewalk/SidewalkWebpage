@@ -17,7 +17,9 @@ import { AccessScoreModel } from './AccessScoreModel.js';
 import { AccessScorePlacesLayer } from './AccessScorePlacesLayer.js';
 import { AccessScoreSidebar } from './AccessScoreSidebar.js';
 import { AccessScoreStreetPanel } from './AccessScoreStreetPanel.js';
-import { componentsHtml, effectText, formatScore, hopLinksHtml, signed, streetTitle } from './AccessScoreText.js';
+import {
+  componentsHtml, effectText, formatScore, hopLinksHtml, signed, streetTitle, syncCityReportLinks,
+} from './AccessScoreText.js';
 import { AccessScoreUrlSync } from './AccessScoreUrlSync.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
 import { featureCollectionBounds } from '../common/geoBounds.js';
@@ -288,6 +290,7 @@ export const AccessScoreApp = (function () {
       gradeSources,
       streetCenter,
       streetLine,
+      reportHref: (regionId) => urlSync.reportHref(regionId),
       // A reader's close is a deselect: the street or the place, whichever the panel is headed by.
       onClose: () => {
         if (places?.selected) places.select(null);

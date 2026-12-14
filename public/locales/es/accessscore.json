@@ -220,6 +220,7 @@
   "panel-updated": "puntuado el {{date}}",
   "panel-verdict-unaudited": "Nadie ha explorado esta cuadra todavía, así que no tiene puntuación.",
   "panel-block": "Cuadra",
+  "panel-neighborhood-report": "Informe del barrio",
   "panel-start-crossing": "Cruce inicial",
   "panel-end-crossing": "Cruce final",
   "panel-no-score": "sin puntuar",

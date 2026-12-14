@@ -220,6 +220,7 @@
   "panel-updated": "bewertet am {{date}}",
   "panel-verdict-unaudited": "Dieser Block wurde noch nicht erkundet, daher hat er keine Bewertung.",
   "panel-block": "Block",
+  "panel-neighborhood-report": "Nachbarschaftsbericht",
   "panel-start-crossing": "Kreuzung am Anfang",
   "panel-end-crossing": "Kreuzung am Ende",
   "panel-no-score": "nicht bewertet",

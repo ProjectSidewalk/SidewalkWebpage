@@ -207,6 +207,7 @@
   "panel-updated": "{{date}} 評分",
   "panel-verdict-unaudited": "還沒有人探索這個街段，所以它沒有分數。",
   "panel-block": "街段",
+  "panel-neighborhood-report": "社區報告",
   "panel-start-crossing": "起點路口",
   "panel-end-crossing": "終點路口",
   "panel-no-score": "未評分",
