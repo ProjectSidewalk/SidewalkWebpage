@@ -104,7 +104,9 @@ identical in both environments. `/labelMap` and `/accessScore` get it too, for M
 
 The full-page maps built by `createPSMap` (`/`, `/about`, `/cities`, `/labelMap`, `/accessScore`, `/label/<id>`,
 the dashboard's contribution map) are MapLibre maps on the city's own tile archives (#6164) and need no stub. CI's
-app has no archive, so they draw over a plain background there; a local app draws its real tiles.
+app has no archive, so they draw over a plain background there; a local app draws its real tiles. One spec,
+`basemap-tiles.spec.js`, hands `/labelMap` a two-tile archive from `fixtures/basemap/`, so a map drawn from real
+tiles is checked in CI too.
 
 ### Makeability Lab API stub
 
@@ -301,6 +303,8 @@ things about it shape this suite:
 | `fixtures/google-maps-stub.js` | The fake `google.maps` every context gets in place of Google's API (#5129); `../js/googleMapsStub.test.js` pins its contract |
 | `labelmap-viewport-fetch.spec.js` | `/labelMap`'s viewport-scoped label feed: fetches by bbox, refetches only when the view leaves the fetched area (#5002) |
 | `label-card-drag.spec.js` | A drag on the label card's imagery ends when let go off the imagery (#5295) |
+| `basemap-tiles.spec.js` | A full-page map draws streets, water and names from a real tile archive, with every font and icon file served and no errors for tiles the archive lacks (#6164) |
+| `fixtures/basemap/` | That spec's two-tile archive of Seattle's waterfront, and how it was cut |
 | `map-attribution.spec.js` | Map credit links open in a new tab, on a MapLibre map and a Mapbox one (#5856) |
 | `labelmap-feed-failure.spec.js` | What `/labelMap` shows when its label feed fails (intercepted, so DB-independent) |
 | `access-score.spec.js` | The AccessScore tool's behavior against a stubbed three-street fixture (#5217) |
