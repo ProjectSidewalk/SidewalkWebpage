@@ -16,8 +16,8 @@ updates:
       interval: monthly
     open-pull-requests-limit: 5
     groups:
-      # The imagery viewers (proj4 is only Infra3d's) and the minimap's map library (#5734): CI drives no pano and only
-      # the minimap's street lines, so a broken minor could be green, and these need trying in a city that uses each.
+      # The imagery viewers (proj4 is only Infra3d's) and the maps on our own tiles (#5734, #6164): CI drives no pano
+      # and draws no basemap tiles, so a broken minor could be green. Try these in a city that uses each.
       # Dependabot takes the first group that matches.
       npm-imagery:
         patterns:
@@ -27,6 +27,7 @@ updates:
           - "@photo-sphere-viewer/*"
           - "maplibre-gl"
           - "pmtiles"
+          - "@protomaps/basemaps"
           - "proj4"
       # A group covers version updates only unless it says so, so this one groups the same packages' security updates.
       npm-imagery-security:
@@ -39,6 +40,7 @@ updates:
           - "three"
           - "maplibre-gl"
           - "pmtiles"
+          - "@protomaps/basemaps"
           - "proj4"
       npm-patch-minor:
         patterns: ["*"]
