@@ -62,7 +62,7 @@ export class AccessScoreSidebar {
   constructor(root, config, slopeImpact = () => null, { regionGradeBreaks = null } = {}) {
     this.#root = root;
     this.#config = config;
-    this.#regionGradeBreaks = regionGradeBreaks;
+    this.#regionGradeBreaks = regionGradeBreaks && regionGradeBreaks.length > 0 ? regionGradeBreaks : null;
     this.#weights = new AccessScoreWeightsPanel(root, config);
     this.#weights.onChange((partial, meta) => this.#emit(partial, meta));
     this.#render();

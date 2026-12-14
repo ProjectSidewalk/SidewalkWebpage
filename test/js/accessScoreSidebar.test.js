@@ -61,8 +61,8 @@ describe('AccessScoreSidebar, the grade option', () => {
     expect(changes.at(-1).meta.value).toBe('false_unit=regions');
   });
 
-  test('steps aside in neighborhoods where no neighborhood can be colored, and returns with streets', () => {
-    mount({ unit: 'regions', regionGradeBreaks: null });
+  test.each([[null], [[]]])('steps aside in neighborhoods with classes %j, and returns with streets', (breaks) => {
+    mount({ unit: 'regions', regionGradeBreaks: breaks });
     expect(optionHidden()).toBe(true);
     pick('streets');
     expect(optionHidden()).toBe(false);

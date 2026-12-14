@@ -490,6 +490,10 @@ describe('street slope in the AccessScore tool', () => {
       probe.style.background = '#000005';
       expect(/** @type {HTMLElement} */ (shown()[0].querySelector('.ps-map-legend__class-swatch')).style.background)
         .toBe(probe.style.background);
+      legend.setDark(true);
+      probe.style.background = '#fffff5';
+      expect(/** @type {HTMLElement} */ (shown()[0].querySelector('.ps-map-legend__class-swatch')).style.background)
+        .toBe(probe.style.background);
       // A key is not a brush: a selection the dock reports leaves its rows alone, and waits for the street classes.
       legend.setSelection([2]);
       expect(shown().some((r) => r.hasAttribute('aria-pressed') || r.className.includes('--out'))).toBe(false);
