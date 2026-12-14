@@ -424,13 +424,14 @@ archives (`BasemapArchive`) out of Protomaps' daily world file:
 
 A full-page map opens far wider than the city archive reaches, so it reads all three as one map, most detailed first
 (see `ps-map/` below). The world archive goes in `basemap-world/` beside the cities' folders, where the first city due
-cuts it and the rest find it; a city that can't write there keeps its own copy. No package manager ships the tool, so
-the app downloads it itself, pinned to one version and checksum-checked. The nightly tick cuts whichever archive has
-not been cut since the latest January, April, July or October 1st, so a failed refresh retries the next night, and a
-city missing any archive cuts it within an hour of startup. `BasemapController` serves an archive by range request
-under a new name per cut, so browsers can cache it for good. The label fonts and map icons are Protomaps' Noto Sans
-glyphs and sprites in `public/vendor/basemap-glyphs/` and `public/vendor/basemap-sprites/`. Admin > Management can
-rebuild the city's two archives on demand, say after a region change; the world archive is only rebuilt when due.
+cuts it and the rest find it; a `.cutting` marker there keeps cities ticking at the same moment from each downloading
+it. A city that can't write there keeps its own copy. No package manager ships the tool, so the app downloads it itself,
+pinned to one version and checksum-checked. The nightly tick cuts whichever archive has not been cut since the latest
+January, April, July or October 1st, so a failed refresh retries the next night, and a city missing any archive cuts it
+within an hour of startup. `BasemapController` serves an archive by range request under a new name per cut, so browsers
+can cache it for good. The label fonts and map icons are Protomaps' Noto Sans glyphs and sprites in
+`public/vendor/basemap-glyphs/` and `public/vendor/basemap-sprites/`. Admin > Management can rebuild the city's two
+archives on demand, say after a region change; the world archive is only rebuilt when due.
 
 The **places refresh** (#5311) keeps the per-city `place` table current from OpenStreetMap: one Overpass query per
 run over the city's bounds for every tag in the `PlaceCategory` catalog (schools, health care, libraries, grocery,
@@ -939,25 +940,25 @@ loaded by the corresponding Twirl view:
 - **`ps-map/`** — the shared full-page map (`createPSMap`) behind LabelMap, the admin Map tab, Access Score,
   `/label/<id>`, Home, `/cities`, About, the API docs' cities map and the dashboard's contribution map. It is MapLibre
   GL on our own tiles (#6164), so loading one costs no Mapbox map load. *The basemap is code*, `BasemapStyle.js`:
-  Protomaps' own layer list (`@protomaps/basemaps`, written for the same schema as the tiles), drawn in grays from
-  the `main.css` tokens for the light map, so the data is the only color on it, and in the package's dark flavor for
-  Access Score's dark one, with place names in the UI language. `BasemapArchives.js` lets one MapLibre source read the city, surroundings and world
-  archives as a single map: a tile comes from the most detailed archive that has it, and a tile none has is answered
-  as missing, which MapLibre fills by stretching the nearest zoomed-out tile, so zooming far into another city shows
-  little street detail but never a blank square. The archive URLs reach the page in `/cityMapParams` (`basemap`). A
-  city with no archive yet gets a plain background, and every data layer still draws. Bounds are plain
-  `[[west, south], [east, north]]` arrays (`common/geoBounds.js`), which both map libraries accept. *Still on
-  Mapbox:* the admin maps other than the Map tab, Across Cities, the dashboard's cross-city map, RouteBuilder, the
-  API docs' preview maps, Explore's mission-complete map, and LabelMap's place search (Mapbox Search JS, which only
-  needs a map object to fly). On the public Label Map and the admin Map tab,
-  admins get a marked `.ps-admin-only` block in the filter sidebar (#6105): "Placed by", "Include low-quality users",
-  and, on the admin tab only, "Not validated by an admin" (only that tab's feed says whether an admin validated a
-  label). Unlike Gallery, the map filters by source in the browser, on the feed's `ai_generated` (the labeler's role):
-  the sidebar's `data-label-source` carries the current `LabelSource`, the default, and each value's `aiPlaced`, so
-  the frontend declares no source names. `?source=` is read by the server for anyone, logged on `Visit_LabelMap`, and
-  written back by `MapSidebarUrlSync` only when it isn't the default; the low-quality toggle never goes in the URL.
-  Downloads can't be narrowed by source, so a non-default source shows the download panel's partial-filter caveat,
-  and the low-quality toggle drops `highQualityUserOnly` from the file.
+  Protomaps' own layer list (`@protomaps/basemaps`, written for the same schema as the tiles), drawn in grays from the
+  `main.css` tokens for the light map, so the data is the only color on it, and in the package's dark flavor for Access
+  Score's dark one, with place names in the UI language. `BasemapArchives.js` lets one MapLibre source read the city,
+  surroundings and world archives as a single map: a tile comes from the most detailed archive that has it, and a tile
+  none has is answered as missing, which MapLibre fills by stretching the nearest zoomed-out tile, so zooming far into
+  another city shows little street detail but never a blank square. The archive URLs reach the page in `/cityMapParams`
+  (`basemap`). A city with no archive yet gets a plain background, and every data layer still draws. Bounds are plain
+  `[[west, south], [east, north]]` arrays (`common/geoBounds.js`), which both map libraries accept. *Still on Mapbox:*
+  the admin maps other than the Map tab, Across Cities, the dashboard's cross-city map, RouteBuilder, the API docs'
+  preview maps, Explore's mission-complete map, and LabelMap's place search (Mapbox Search JS, which only needs a map
+  object to fly). On the public Label Map and the admin Map tab, admins get a marked `.ps-admin-only` block in the
+  filter sidebar (#6105): "Placed by", "Include low-quality users", and, on the admin tab only, "Not validated by an
+  admin" (only that tab's feed says whether an admin validated a label). Unlike Gallery, the map filters by source in
+  the browser, on the feed's `ai_generated` (the labeler's role): the sidebar's `data-label-source` carries the current
+  `LabelSource`, the default, and each value's `aiPlaced`, so the frontend declares no source names. `?source=` is read
+  by the server for anyone, logged on `Visit_LabelMap`, and written back by `MapSidebarUrlSync` only when it isn't the
+  default; the low-quality toggle never goes in the URL. Downloads can't be narrowed by source, so a non-default source
+  shows the download panel's partial-filter caveat, and the low-quality toggle drops `highQualityUserOnly` from the
+  file.
 - **The Explore minimap is its own map, not `ps-map/`** (#5429): MapLibre GL over the city archive (#5716), so a city
   on Mapillary or Panoramax imagery loads no Google JavaScript on Explore at all, and the minimap talks to no third
   party. Three rules keep it that way. *The library is named in exactly one file*,

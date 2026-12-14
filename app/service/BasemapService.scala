@@ -125,6 +125,32 @@ object BasemapService {
   /** A cut takes seconds; this only stops a hung download. */
   val ExtractTimeout: FiniteDuration = 15.minutes
 
+  /** The file a city leaves in a shared folder while it cuts into it. Hidden, so it is never taken for an archive. */
+  val CuttingMarker: String = ".cutting"
+
+  /**
+   * Runs a cut unless another city is already cutting into the same folder, so cities ticking at the same moment
+   * don't each download the archive they share.
+   *
+   * @param dir        The folder being cut into; it must exist.
+   * @param staleAfter A marker older than this is from a cut that died, and is taken over.
+   * @return           What the cut made, or None when another city is at it.
+   */
+  def unlessBeingCut[A](dir: File, staleAfter: FiniteDuration)(cut: => A): Option[A] = {
+    val marker = File(dir, CuttingMarker)
+    if (marker.isFile && marker.lastModified < System.currentTimeMillis - staleAfter.toMillis) {
+      val _ = marker.delete()
+    }
+    // Creating the file fails when it's already there, in one step, so two cities can't both get it.
+    if (!marker.createNewFile()) None
+    else {
+      try Some(cut)
+      finally {
+        val _ = marker.delete()
+      }
+    }
+  }
+
   /** The scheduler's time zone, so "the 1st" means the same day to both. */
   val ScheduleZone: ZoneId = ZoneId.of("America/Los_Angeles")
 
@@ -239,7 +265,7 @@ class BasemapServiceImpl @Inject() (
       // Future.delegate so a synchronous throw still releases the guard.
       Future
         .delegate {
-          val due = BasemapArchive.values.toSeq.filter(archive => isDue(archive) || (force && !shared(archive)))
+          val due = BasemapArchive.values.toSeq.filter(archive => needsCut(archive) || (force && !shared(archive)))
           if (due.isEmpty) Future.successful(skipped)
           else {
             db.run(regionTable.regionsExtent).flatMap { extent =>
@@ -273,14 +299,16 @@ class BasemapServiceImpl @Inject() (
   /** The folders an archive can be in, the one it is written to first. */
   private def folders(archive: BasemapArchive): Seq[File] = if (shared(archive)) worldDirs else Seq(basemapDir)
 
+  /** @return The file name of the newest archive of a kind on disk, or None before its first cut. */
   private def newest(archive: BasemapArchive): Option[String] = {
     val names = folders(archive).flatMap(dir => Option(dir.list()).toSeq.flatten)
     newestFirst(names, archive).headOption
   }
 
-  private def isDue(archive: BasemapArchive): Boolean = {
+  /** @return Whether an archive is missing, or a refresh date has passed since the one on disk was cut. */
+  private def needsCut(archive: BasemapArchive): Boolean = {
     val cutOn = newest(archive).flatMap(cutAt).map(LocalDate.ofInstant(_, ScheduleZone))
-    BasemapService.isDue(cutOn, LocalDate.now(ScheduleZone))
+    isDue(cutOn, LocalDate.now(ScheduleZone))
   }
 
   /** Cuts each archive, to its box (None for the whole world), out of the newest readable build. */
@@ -297,9 +325,16 @@ class BasemapServiceImpl @Inject() (
       }
       cli  <- ensureCli()
       made <- Future(blocking {
-        // Another city may have cut the world archive since this run started.
-        cuts.filter((archive, _) => !shared(archive) || isDue(archive)).map { (archive, box) =>
-          extract(cli, build, archive, box)
+        cuts.flatMap { (archive, box) =>
+          if (!shared(archive)) Some(extract(cli, build, archive, box))
+          else {
+            val dir = folders(archive).head
+            Files.createDirectories(dir.toPath)
+            // Checked again once the folder is ours: another city may have cut the archive since this run started.
+            unlessBeingCut(dir, ExtractTimeout)(
+              Option.when(needsCut(archive))(extract(cli, build, archive, box))
+            ).flatten
+          }
         }
       })(using cpuEc)
     } yield BasemapRefreshResult(currentArchive, Some(build), made)

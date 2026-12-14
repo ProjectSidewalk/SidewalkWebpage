@@ -5,7 +5,10 @@ import org.scalatest.OptionValues
 import play.api.libs.json.{JsNull, JsObject, Json}
 import util.SidewalkSpec
 
+import java.io.File
+import java.nio.file.Files
 import java.time.{Instant, LocalDate}
+import scala.concurrent.duration.*
 
 /** The basemap refresh's pure logic (#5716, #6164): when to build, which build, archive names. No app or network. */
 class BasemapServiceSpec extends SidewalkSpec with OptionValues {
@@ -138,6 +141,46 @@ class BasemapServiceSpec extends SidewalkSpec with OptionValues {
       fresh.skipped mustBe true
       (fresh.runDetails \ "skipped").as[Boolean] mustBe true
       (fresh.runDetails \ "cut").as[JsObject] mustBe Json.obj()
+    }
+  }
+
+  "a cut into a folder cities share" should {
+    def sharedDir(): File = {
+      val dir = Files.createTempDirectory("basemap-world").toFile
+      dir.deleteOnExit()
+      dir
+    }
+    def marker(dir: File) = File(dir, BasemapService.CuttingMarker)
+
+    "run, and leave no marker behind" in {
+      val dir = sharedDir()
+      BasemapService.unlessBeingCut(dir, 15.minutes)(marker(dir).isFile) mustBe Some(true)
+      marker(dir).exists mustBe false
+    }
+
+    "be left to a city that is already at it" in {
+      val dir = sharedDir()
+      marker(dir).createNewFile() mustBe true
+      var ran = false
+      BasemapService.unlessBeingCut(dir, 15.minutes) { ran = true } mustBe None
+      ran mustBe false
+      marker(dir).exists mustBe true
+      marker(dir).delete()
+    }
+
+    "take over from a cut that died and left its marker" in {
+      val dir = sharedDir()
+      marker(dir).createNewFile() mustBe true
+      marker(dir).setLastModified(System.currentTimeMillis - 20.minutes.toMillis) mustBe true
+      BasemapService.unlessBeingCut(dir, 15.minutes)("cut") mustBe Some("cut")
+      marker(dir).exists mustBe false
+    }
+
+    "clear its marker when the cut fails, so the next city can try" in {
+      val dir = sharedDir()
+      an[IllegalStateException] must be thrownBy
+        BasemapService.unlessBeingCut(dir, 15.minutes)(throw IllegalStateException("download failed"))
+      marker(dir).exists mustBe false
     }
   }
 
