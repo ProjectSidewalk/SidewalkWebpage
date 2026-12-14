@@ -92,10 +92,10 @@ describe('regionProgress', () => {
 
   describe('listRegions', () => {
     it('lists the ranked neighborhoods, then the ones with nothing left by name, and none without streets', () => {
-      const listed = lib.listRegions([...regionProps(), region(6, 'Ålesund', 1), region(7, 'Zenith', 1)]);
+      const listed = lib.listRegions([...regionProps(), region(6, 'Alder', 1), region(7, 'Zenith', 1)]);
       expect(listed.map(({ props, need }) => `${props.name}:${need}`)).toEqual([
         'Argonne Park:explore', 'Cedar Lane:explore', 'Phelps Park:recheck',
-        'Ålesund:null', 'Windsor Park:null', 'Zenith:null',
+        'Alder:null', 'Windsor Park:null', 'Zenith:null',
       ]);
     });
 
@@ -144,7 +144,9 @@ describe('regionProgress', () => {
 
     it('is nothing without one, or for anything that is not a path on this site', () => {
       expect(lib.reportUrl(region(7, 'A', 0.5, { report: false }))).toBeNull();
-      for (const bad of ['//elsewhere.example/x', 'https://elsewhere.example/x', 'javascript:alert(1)', '', 7, null]) {
+      const elsewhere = ['//elsewhere.example/x', '/\\elsewhere.example/x', '/\t/elsewhere.example/x', '/a\\b',
+        'https://elsewhere.example/x', 'javascript:alert(1)', '', 7, null];
+      for (const bad of elsewhere) {
         expect(lib.reportUrl({ ...region(7, 'A', 0.5), report_url: bad })).toBeNull();
       }
     });

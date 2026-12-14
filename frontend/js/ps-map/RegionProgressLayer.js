@@ -3,8 +3,9 @@
  *
  * In the Labels view they are outlines under the labels: hovering an empty part of one names it and says how far
  * along it is, and a click there opens its card. In the Progress view they are the subject: each is shaded by the
- * percent of its streets explored, carries that percent as text, and is listed in the sidebar. The fill and outline
- * layers are `addRegionsToMap`'s; this class restyles them per view and adds a white casing and the percent labels.
+ * percent of its streets explored, carries its name and that percent as a label (`regionLabels.js`), and is listed
+ * in the sidebar. The fill and outline layers are `addRegionsToMap`'s; this class restyles them per view and adds a
+ * white casing and the labels. The basemap's own neighborhood names are hidden while ours are showing.
  *
  * The Progress view's shading is for comparing neighborhoods across the city. Zooming in hands the map over to the
  * streets (`HANDOFF_ZOOM`): the fill thins to a faint tint and the percents fade out, the outlines stay, and the
@@ -19,6 +20,9 @@ import * as turf from '@turf/turf';
 import mapboxgl from '../common/mapboxgl.js';
 import { geometryBounds } from '../common/geoBounds.js';
 import { HANDOFF_ZOOM } from './regionProgress.js';
+import {
+  MARKED_LAYER, NAME_LAYER, PERCENT_LAYER, basemapNameLayers, labelAnchor, labelLayers, labelPoint, markedFilter,
+} from './regionLabels.js';
 import '../../css/components/ps-region-progress.css';
 
 export class RegionProgressLayer {
@@ -27,9 +31,9 @@ export class RegionProgressLayer {
   static OUTLINE_LAYER = 'region-polygons-outline';
   static CASING_LAYER = 'region-polygons-casing';
   static LABEL_SOURCE = 'region-progress-labels';
-  static LABEL_LAYER = 'region-progress-percent';
-  /** The label point property holding a neighborhood's percent as text. */
-  static #LABEL_FIELD = 'label_percent';
+  static LABEL_LAYER = PERCENT_LAYER;
+  /** Bottom to top, the order `raise` must keep: a higher layer's labels are placed first. */
+  static LABEL_LAYERS = [PERCENT_LAYER, NAME_LAYER, MARKED_LAYER];
 
   /** How long the pointer rests on a neighborhood before its tooltip shows, so a pass across the map shows none. */
   static TOOLTIP_DELAY_MS = 250;
@@ -75,8 +79,10 @@ export class RegionProgressLayer {
   #hovered = null;
   /** @type {?number} */
   #selected = null;
-  /** @type {Map<number, [number, number]>} Where each neighborhood's percent sits, and its card absent a click. */
+  /** @type {Map<number, [number, number]>} Where each neighborhood's label sits, and its card absent a click. */
   #anchors = new Map();
+  /** @type {Map<string, string>} The basemap name layers hidden for the Progress view, and what to restore. */
+  #basemapNames = new Map();
   /** The tooltip in use: one of `#tooltips`, by where on the map the pointer is. */
   #tooltip;
   /** @type {Map<string, mapboxgl.Popup>} A tooltip per corner it can hang from; a popup's anchor is fixed for life. */
@@ -143,6 +149,7 @@ export class RegionProgressLayer {
     this.#setState(this.#hovered, { hover: false });
     this.#hovered = regionId;
     this.#setState(regionId, { hover: true });
+    this.#markLabels();
   }
 
   /**
@@ -154,12 +161,13 @@ export class RegionProgressLayer {
     this.#setState(this.#selected, { selected: false });
     this.#selected = regionId;
     this.#setState(regionId, { selected: true });
+    this.#markLabels();
     if (regionId !== null) this.#hideTooltip();
   }
 
   /**
    * @param {number} regionId - A neighborhood.
-   * @returns {?[number, number]} A point inside it, as [lng, lat]: where its percent is drawn.
+   * @returns {?[number, number]} A point inside it, as [lng, lat]: where its label is drawn.
    */
   anchorOf(regionId) {
     return this.#anchors.get(regionId) ?? null;
@@ -182,9 +190,15 @@ export class RegionProgressLayer {
     return true;
   }
 
-  /** Puts the percent labels back above layers added since: the streets and labels arrive after this is built. */
+  /** Puts the labels back above layers added since: the streets and labels arrive after this is built. */
   raise() {
-    this.#map.moveLayer(RegionProgressLayer.LABEL_LAYER);
+    for (const id of RegionProgressLayer.LABEL_LAYERS) this.#map.moveLayer(id);
+  }
+
+  /** Hands the hovered and the selected neighborhood to the layer that draws a label in full. */
+  #markLabels() {
+    const marked = [...new Set([this.#hovered, this.#selected])].filter((regionId) => regionId !== null);
+    this.#map.setFilter(MARKED_LAYER, markedFilter(marked));
   }
 
   /** The tokens the layers are painted from, read once: a palette change is then an edit to main.css alone. */
@@ -197,14 +211,15 @@ export class RegionProgressLayer {
       none: token('--color-neutral-200'),
       line: token('--color-pine-800'),
       quiet: token('--color-neutral-600'),
+      name: token('--color-neutral-800'),
       strong: token('--color-asphalt-500'),
       casing: token('--color-neutral-white'),
     };
   }
 
   /**
-   * Adds the casing under the outline and the percent labels on their own point source: a symbol layer on the
-   * polygons would repeat a percent in every tile its neighborhood crosses.
+   * Adds the casing under the outline and the labels on their own point source: a symbol layer on the polygons
+   * would repeat a label in every tile its neighborhood crosses.
    * @param {GeoJSON.FeatureCollection} regions - The neighborhoods.
    */
   #addLayers(regions) {
@@ -218,50 +233,28 @@ export class RegionProgressLayer {
     }, RegionProgressLayer.OUTLINE_LAYER);
 
     const points = regions.features.filter((feature) => feature.geometry).map((feature) => {
-      const anchor = RegionProgressLayer.#anchorFor(feature);
-      this.#anchors.set(feature.properties.region_id, anchor);
-      return {
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: anchor },
-        // The percent as text, written here once: an expression could only produce a bare "64%", in no language.
-        properties: {
-          ...feature.properties,
-          [RegionProgressLayer.#LABEL_FIELD]: this.#percentText(feature.properties.explored_percent),
-        },
-      };
+      const props = /** @type {import('./regionProgress.js').RegionProgressProps} */ (feature.properties);
+      const anchor = labelAnchor(props) ?? RegionProgressLayer.#anchorFor(feature);
+      this.#anchors.set(props.region_id, anchor);
+      return labelPoint(props, anchor, this.#percentText(props.explored_percent));
     });
     this.#map.addSource(RegionProgressLayer.LABEL_SOURCE, {
       type: 'geojson', data: { type: 'FeatureCollection', features: points },
     });
-    this.#map.addLayer({
-      id: RegionProgressLayer.LABEL_LAYER,
-      type: 'symbol',
+    const layers = labelLayers({
       source: RegionProgressLayer.LABEL_SOURCE,
+      colors: { strong: this.#colors.strong, quiet: this.#colors.name, halo: this.#colors.casing },
+      opacity: RegionProgressLayer.LABEL_OPACITY,
       // Gone, not just transparent, once faded out: a symbol at opacity 0 still claims its place in the map's
       // collision index, and would hide the street and place names under it at the zooms where they matter most.
       maxzoom: HANDOFF_ZOOM.to,
-      // A neighborhood without streets has no percent to show.
-      filter: ['>', ['get', 'total_distance_m'], 0],
-      layout: {
-        'visibility': 'none',
-        'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 10, 11, 14, 15],
-        'text-field': ['get', RegionProgressLayer.#LABEL_FIELD],
-        // Where two percents collide the neighborhood further from done keeps its own: it is the one being looked for.
-        'symbol-sort-key': ['get', 'explored_percent'],
-      },
-      paint: {
-        'text-color': this.#colors.strong,
-        'text-halo-color': this.#colors.casing,
-        'text-halo-width': 1.5,
-        'text-opacity': RegionProgressLayer.LABEL_OPACITY,
-      },
     });
+    for (const layer of layers) this.#map.addLayer(layer);
   }
 
   /**
-   * A point inside a neighborhood to hang its percent on: its center of mass where that falls inside it, which is
-   * where the eye expects a label, and otherwise (a crescent, two islands) a point guaranteed to be on it.
+   * A point inside a neighborhood to hang its label on when the feed sent none: its center of mass where that falls
+   * inside it, and otherwise (a crescent, two islands) a point guaranteed to be on it.
    * @param {GeoJSON.Feature} feature - A neighborhood.
    * @returns {[number, number]} [lng, lat].
    */
@@ -271,11 +264,29 @@ export class RegionProgressLayer {
     return /** @type {[number, number]} */ ((inside ? center : turf.pointOnFeature(feature)).geometry.coordinates);
   }
 
+  /**
+   * Hides the basemap's neighborhood and place names while the Progress view shows ours, and puts them back as
+   * they were for the Labels view.
+   * @param {boolean} hide - Whether the Progress view is showing.
+   */
+  #hideBasemapNames(hide) {
+    const map = this.#map;
+    if (hide) {
+      for (const id of basemapNameLayers(map.getStyle()?.layers ?? [])) {
+        this.#basemapNames.set(id, map.getLayoutProperty(id, 'visibility') ?? 'visible');
+        map.setLayoutProperty(id, 'visibility', 'none');
+      }
+    } else {
+      for (const [id, visibility] of this.#basemapNames) map.setLayoutProperty(id, 'visibility', visibility);
+      this.#basemapNames.clear();
+    }
+  }
+
   /** Paints the neighborhoods for the current view. */
   #applyView() {
     const map = this.#map;
     const progress = this.#view === 'progress';
-    const { FILL_LAYER, OUTLINE_LAYER, CASING_LAYER, LABEL_LAYER } = RegionProgressLayer;
+    const { FILL_LAYER, OUTLINE_LAYER, CASING_LAYER, LABEL_LAYERS } = RegionProgressLayer;
     const hover = ['boolean', ['feature-state', 'hover'], false];
     const selected = ['boolean', ['feature-state', 'selected'], false];
     const marked = ['any', hover, selected];
@@ -305,7 +316,8 @@ export class RegionProgressLayer {
       ['case', selected, 3, hover, progress ? 2 : 2.5, progress ? 1 : 1.5]);
     map.setPaintProperty(OUTLINE_LAYER, 'line-opacity', progress ? 1 : ['case', marked, 1, 0.25]);
     map.setLayoutProperty(CASING_LAYER, 'visibility', progress ? 'visible' : 'none');
-    map.setLayoutProperty(LABEL_LAYER, 'visibility', progress ? 'visible' : 'none');
+    for (const id of LABEL_LAYERS) map.setLayoutProperty(id, 'visibility', progress ? 'visible' : 'none');
+    this.#hideBasemapNames(progress);
     this.#hideTooltip();
   }
 
@@ -316,7 +328,8 @@ export class RegionProgressLayer {
   #firstRoadLayer() {
     const layers = this.#map.getStyle()?.layers ?? [];
     const road = layers.find((layer) => layer['source-layer'] === 'road' && layer.type === 'line');
-    const symbol = layers.find((layer) => layer.type === 'symbol' && layer.id !== RegionProgressLayer.LABEL_LAYER);
+    const ours = RegionProgressLayer.LABEL_LAYERS;
+    const symbol = layers.find((layer) => layer.type === 'symbol' && !ours.includes(layer.id));
     return (road ?? symbol)?.id ?? null;
   }
 

@@ -70,6 +70,30 @@ describe('RegionProgressLayer', () => {
       expect(points[0].properties).toMatchObject({ name: 'Cedar Lane', label_percent: '64%' });
     });
 
+    it('hangs a label on the backend\'s point where the feed sent one, and on a point of its own otherwise', () => {
+      const regions = regionCollection();
+      regions.features[0].properties.label_point = [1.2, 0.3];
+      const layer = build({ regions });
+      expect(layer.anchorOf(1)).toEqual([1.2, 0.3]);
+      expect(layer.anchorOf(2)[0]).toBeCloseTo(2.5);
+      const points = map.sources['region-progress-labels'].data.features;
+      expect(points[0].geometry.coordinates).toEqual([1.2, 0.3]);
+    });
+
+    it('draws the label of the neighborhood pointed at, and of the selected one, in full', () => {
+      const layer = build();
+      const marked = () => map.filters['region-progress-marked'].at(-1).at(-1).at(-1);
+      layer.setHovered(2);
+      expect(marked()).toEqual([2]);
+      layer.setSelected(1);
+      expect(marked()).toEqual([2, 1]);
+      layer.setHovered(1);
+      expect(marked()).toEqual([1]);
+      layer.setHovered(null);
+      layer.setSelected(null);
+      expect(marked()).toEqual([]);
+    });
+
     it('leaves a neighborhood without streets unlabeled', () => {
       build();
       expect(map.layers['region-progress-percent'].filter).toEqual(['>', ['get', 'total_distance_m'], 0]);
@@ -149,7 +173,7 @@ describe('RegionProgressLayer', () => {
       expect(paint('region-polygons-outline', 'line-opacity')).toBe(1);
     });
 
-    it('slides the fill beneath the first road layer, and raises the percents', () => {
+    it('slides the fill beneath the first road layer, and raises the labels in their order', () => {
       map.style.layers = [
         { id: 'land', type: 'fill' },
         { id: 'road-simple', type: 'line', 'source-layer': 'road' },
@@ -158,7 +182,36 @@ describe('RegionProgressLayer', () => {
       const layer = build();
       layer.setView('progress');
       expect(map.moves).toContainEqual({ id: 'region-polygons', before: 'road-simple' });
-      expect(map.moves.at(-1)).toEqual({ id: 'region-progress-percent', before: undefined });
+      expect(map.moves.slice(-3).map((move) => move.id))
+        .toEqual(['region-progress-percent', 'region-progress-name', 'region-progress-marked']);
+    });
+
+    it('hides the basemap\'s neighborhood and place names, and puts them back as they were for the Labels view', () => {
+      map.style.layers = [
+        { id: 'settlement-subdivision-label', type: 'symbol', 'source-layer': 'place_label' },
+        { id: 'poi-label', type: 'symbol', 'source-layer': 'poi_label' },
+        { id: 'settlement-major-label', type: 'symbol', 'source-layer': 'place_label' },
+      ];
+      map.layout['poi-label.visibility'] = 'none';
+      const layer = build();
+      layer.setView('progress');
+      expect(layout('settlement-subdivision-label', 'visibility')).toBe('none');
+      expect(layout('settlement-major-label', 'visibility')).toBeUndefined();
+      layer.setView('labels');
+      expect(layout('settlement-subdivision-label', 'visibility')).toBe('visible');
+      // Hidden before the view was: it stays hidden.
+      expect(layout('poi-label', 'visibility')).toBe('none');
+      layer.setView('progress');
+      layer.setView('labels');
+      expect(layout('settlement-subdivision-label', 'visibility')).toBe('visible');
+    });
+
+    it('shows every label layer with the view, and none without it', () => {
+      const layer = build();
+      const shown = () => RegionProgressLayer.LABEL_LAYERS.map((id) => layout(id, 'visibility'));
+      expect(shown()).toEqual(['none', 'none', 'none']);
+      layer.setView('progress');
+      expect(shown()).toEqual(['visible', 'visible', 'visible']);
     });
 
     it('falls back to the first symbol layer in a style without roads, and stays put in an empty one', () => {

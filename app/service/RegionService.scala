@@ -3,10 +3,15 @@ package service
 import com.google.inject.ImplementedBy
 import models.region.*
 import models.utils.{MyPostgresProfile, SqlFragments}
+import play.api.cache.AsyncCacheApi
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 
 import javax.inject.*
+import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future}
+
+/** Where a region's map label belongs: the point inside it furthest from its boundary. */
+case class RegionLabelAnchor(lng: Double, lat: Double)
 
 @ImplementedBy(classOf[RegionServiceImpl])
 trait RegionService {
@@ -16,6 +21,7 @@ trait RegionService {
   def getRegionsWithUserCompletion(userId: String, regionIds: Seq[Int]): Future[Seq[(Region, Boolean)]]
   def getRegionCompletions(regionIds: Seq[Int]): Future[Seq[NamedRegionCompletion]]
   def getOutdatedDistanceByRegion: Future[Map[Int, Double]]
+  def getRegionLabelAnchors: Future[Map[Int, RegionLabelAnchor]]
   def rebuildRegionCompletionTable: Future[Int]
   def rebuildRegionCompletionTableIfEmpty: Future[Int]
 }
@@ -23,6 +29,7 @@ trait RegionService {
 @Singleton
 class RegionServiceImpl @Inject() (
     protected val dbConfigProvider: DatabaseConfigProvider,
+    cacheApi: AsyncCacheApi,
     regionTable: RegionTable,
     regionCompletionTable: RegionCompletionTable
 )(using ec: ExecutionContext)
@@ -44,6 +51,16 @@ class RegionServiceImpl @Inject() (
   /** Distance (meters) of streets needing re-audit per region (#4384); regions with none are absent from the map. */
   def getOutdatedDistanceByRegion: Future[Map[Int, Double]] =
     db.run(regionTable.outdatedDistanceByRegion).map(_.toMap)
+
+  /**
+   * Cached for a day: the anchors follow from the regions' shapes alone, which change only when a city's
+   * neighborhoods are redrawn, and computing them is the costliest part of the completion feed.
+   */
+  def getRegionLabelAnchors: Future[Map[Int, RegionLabelAnchor]] =
+    cacheApi.getOrElseUpdate[Map[Int, RegionLabelAnchor]]("regionLabelAnchors", 24.hours) {
+      db.run(regionTable.labelAnchors)
+        .map(_.map { case (regionId, lng, lat) => regionId -> RegionLabelAnchor(lng, lat) }.toMap)
+    }
 
   def rebuildRegionCompletionTable: Future[Int] =
     db.run(SqlFragments.withoutTimeLimit(regionCompletionTable.rebuild))

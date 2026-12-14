@@ -297,4 +297,19 @@ class RegionTable @Inject() (
       GROUP BY street_edge_region.region_id
     """.as[(Int, Double)]
   }
+
+  /**
+   * Each region's pole of inaccessibility: the center of the largest circle that fits inside it. Not the centroid,
+   * which lands on or outside the boundary of a crescent or L-shaped region, where a map label reads as the
+   * neighbor's.
+   *
+   * @return (region_id, longitude, latitude) for every region that is not deleted.
+   */
+  def labelAnchors: DBIO[Seq[(Int, Double, Double)]] = {
+    sql"""
+      SELECT region.region_id, ST_X(circle.center), ST_Y(circle.center)
+      FROM region, LATERAL ST_MaximumInscribedCircle(region.geom) AS circle
+      WHERE region.deleted = FALSE AND circle.center IS NOT NULL
+    """.as[(Int, Double, Double)]
+  }
 }

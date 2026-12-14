@@ -941,8 +941,14 @@ loaded by the corresponding Twirl view:
   cannot disagree about a neighborhood, and no page rounds or decides "done" for itself.
   `ps-map/LabelMapViews.js` coordinates: in Progress it hides the label layers and their filters (the filters keep
   their state, and stay out of the URL while hidden), holds the label feed (`ViewportLabelLoader.setPaused`; a page
-  that opens on Progress requests no labels at all), and shades each neighborhood on a continuous ramp with its
-  percent as text. The sidebar lists the neighborhoods that most need help as buttons, which is the keyboard's way to
+  that opens on Progress requests no labels at all), and shades each neighborhood on a continuous ramp, labeled
+  with its name over its percent (`ps-map/regionLabels.js`). The label hangs on `label_point`, which
+  `/regions/completionRates` sends with each neighborhood: the point inside it furthest from its boundary (PostGIS
+  `ST_MaximumInscribedCircle`, cached for a day), since a centroid lands on the edge of a concave neighborhood and
+  the label reads as the neighbor's. A bare percent sits under every named label, so a crowded map, or a name too
+  long for two lines, falls back to the percent alone; the basemap's own neighborhood and point-of-interest names
+  are hidden while the view shows. The sidebar lists the neighborhoods that most need help as buttons, which is the
+  keyboard's way to
   everything a click on a polygon does: first those with streets left to explore, then explored ones with streets on
   imagery that has since been replaced, worded as a distance "to re-check" (there is one way of counting progress,
   and re-audits are information beside it, never a second percent). The list is sized for a city of a hundred

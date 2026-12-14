@@ -165,6 +165,8 @@ export class RegionProgressPanel {
     this.#list.addEventListener('focusout', () => this.#onHover(null));
     this.#list.addEventListener('keydown', (event) => this.#stepRows(event));
     this.#list.addEventListener('scroll', () => this.#markScroll(), { passive: true });
+    // A list hidden with its view comes back scrolled to the top, and no scroll event says so.
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => this.#markScroll()).observe(this.#list);
     this.#more.addEventListener('click', () => {
       this.#expanded = !this.#expanded;
       this.#render();
@@ -179,6 +181,8 @@ export class RegionProgressPanel {
     });
     this.#input.addEventListener('input', () => this.#search(this.#input.value));
     this.#input.addEventListener('keydown', (event) => {
+      // An input method uses these keys to pick or cancel a candidate, and a modifier makes them the caret's.
+      if (event.isComposing || RegionProgressPanel.#modified(event)) return;
       if (event.key === 'Escape' && this.#input.value !== '') {
         // This press empties the field and nothing else: it must not also close the card that is open on the map.
         event.preventDefault();
@@ -204,7 +208,8 @@ export class RegionProgressPanel {
   #stepRows(event) {
     const rows = this.#rows();
     const at = rows.indexOf(/** @type {HTMLButtonElement} */ (this.#rowOf(event)));
-    if (at === -1) return;
+    // With a modifier these keys are the browser's (Alt+Home, Ctrl+End).
+    if (at === -1 || RegionProgressPanel.#modified(event)) return;
     // Up from the first row is the field the reader came down from, when there is one.
     const above = at === 0 ? (this.#find.hidden ? null : this.#input) : rows[at - 1];
     const targets = new Map([
@@ -302,8 +307,18 @@ export class RegionProgressPanel {
   #reveal(row) {
     const box = this.#list.getBoundingClientRect();
     const at = row.getBoundingClientRect();
-    if (at.top < box.top) this.#list.scrollTop -= box.top - at.top;
-    else if (at.bottom > box.bottom) this.#list.scrollTop += at.bottom - box.bottom;
+    // A row's height further than needed, so the row clears the fade at the edge it was scrolled in from.
+    const clear = at.bottom - at.top;
+    if (at.top < box.top) this.#list.scrollTop -= box.top - at.top + clear;
+    else if (at.bottom > box.bottom) this.#list.scrollTop += at.bottom - box.bottom + clear;
+  }
+
+  /**
+   * @param {KeyboardEvent} event - A key press.
+   * @returns {boolean} Whether a modifier key is held with it.
+   */
+  static #modified(event) {
+    return event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
   }
 
   /**

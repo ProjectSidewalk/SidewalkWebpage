@@ -19,6 +19,8 @@
  * @property {number} explored_percent - Whole percent explored, 0 to 100, as the backend gives it.
  * @property {boolean} needs_exploring - Whether that percent is short of 100.
  * @property {string} [report_url] - The neighborhood's report, as the backend addresses it.
+ * @property {[number, number]} [label_point] - [lng, lat] of the point inside the neighborhood furthest from its
+ *     boundary, where a map label belongs.
  * @property {number} completionRate - Percent explored, 0 to 100, unrounded, as the older region popup uses.
  * @property {number} dist_remaining_converted - Distance left in the reader's unit (miles or kilometers).
  */
@@ -179,7 +181,9 @@ export function findRegions(listed, query) {
  */
 export function reportUrl(props) {
   const url = props.report_url;
-  return typeof url === 'string' && url.startsWith('/') && !url.startsWith('//') ? url : null;
+  // A browser reads a backslash as "/" and drops tabs and newlines before parsing, so a path that starts with "/"
+  // and a backslash, or has a tab in it, can leave the site as surely as "//host" does.
+  return typeof url === 'string' && /^\/(?![/\\])[^\\\s]*$/.test(url) ? url : null;
 }
 
 /**

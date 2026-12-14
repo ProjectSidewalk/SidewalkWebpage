@@ -224,6 +224,13 @@ describe('addRegionsToMap', () => {
       expect(geojson.features[0].properties.report_url).toBe('/report/neighborhood/1');
       expect('report_url' in geojson.features[1].properties).toBe(false);
     });
+
+    test('carries where the backend says the label belongs', () => {
+      const placed = { ...rate(1, { rate: 0.5 }), label_point: [1.2, 0.4] };
+      const { geojson } = draw([[regionFeature(1), placed], [regionFeature(2), rate(2, { rate: 0.5 })]]);
+      expect(geojson.features[0].properties).toMatchObject({ label_point: [1.2, 0.4] });
+      expect('label_point' in geojson.features[1].properties).toBe(false);
+    });
   });
 
   describe('the returned promise', () => {

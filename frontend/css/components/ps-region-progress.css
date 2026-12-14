@@ -26,6 +26,9 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+
+  /* A row scrolled to by focus stops short of the fade at either edge, not under it. */
+  scroll-padding-block: calc(40px * var(--ui-scale, 1));
 }
 
 /* The sign that there is more: the rows fade out at an edge that has rows beyond it (RegionProgressPanel says

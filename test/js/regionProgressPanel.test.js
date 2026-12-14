@@ -235,20 +235,24 @@ describe('RegionProgressPanel', () => {
       // jsdom has no scrollIntoView; one is planted to show that the panel never reaches for it.
       const into = vi.fn();
       Element.prototype.scrollIntoView = into;
-      list().getBoundingClientRect = () => ({ top: 100, bottom: 420 });
-      // Below the box by 60px, then above it by 40px, then inside it.
-      rows()[9].getBoundingClientRect = () => ({ top: 448, bottom: 480 });
-      rows()[1].getBoundingClientRect = () => ({ top: 60, bottom: 92 });
-      rows()[4].getBoundingClientRect = () => ({ top: 200, bottom: 232 });
-      list().scrollTop = 100;
-      panel.setSelected(10);
-      expect(list().scrollTop).toBe(160);
-      panel.setSelected(2);
-      expect(list().scrollTop).toBe(120);
-      panel.setSelected(5);
-      expect(list().scrollTop).toBe(120);
-      expect(into).not.toHaveBeenCalled();
-      delete Element.prototype.scrollIntoView;
+      try {
+        list().getBoundingClientRect = () => ({ top: 100, bottom: 420 });
+        // Below the box by 60px, then above it by 40px, then inside it; each time a row's height (32px) further,
+        // so the row clears the fade at that edge.
+        rows()[9].getBoundingClientRect = () => ({ top: 448, bottom: 480 });
+        rows()[1].getBoundingClientRect = () => ({ top: 60, bottom: 92 });
+        rows()[4].getBoundingClientRect = () => ({ top: 200, bottom: 232 });
+        list().scrollTop = 100;
+        panel.setSelected(10);
+        expect(list().scrollTop).toBe(192);
+        panel.setSelected(2);
+        expect(list().scrollTop).toBe(120);
+        panel.setSelected(5);
+        expect(list().scrollTop).toBe(120);
+        expect(into).not.toHaveBeenCalled();
+      } finally {
+        delete Element.prototype.scrollIntoView;
+      }
     });
 
     describe('from the keyboard', () => {
@@ -282,6 +286,18 @@ describe('RegionProgressPanel', () => {
         rows()[0].focus();
         expect(press(rows()[0], 'ArrowUp')).toBe(true);
         expect(document.activeElement).toBe(rows()[0]);
+      });
+
+      it('leaves the keys to the browser when a modifier is held', () => {
+        build({ regions: many() });
+        more().click();
+        rows()[2].focus();
+        for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
+          const event = new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true, [modifier]: true });
+          rows()[2].dispatchEvent(event);
+          expect(event.defaultPrevented).toBe(false);
+        }
+        expect(document.activeElement).toBe(rows()[2]);
       });
 
       it('leaves every other key alone, and a key pressed between rows', () => {
@@ -440,6 +456,42 @@ describe('RegionProgressPanel', () => {
       expect(second.defaultPrevented).toBe(false);
       expect(outer).toHaveBeenCalledTimes(1);
       document.removeEventListener('keydown', outer);
+    });
+
+    it('leaves the field\'s keys alone while an input method is composing, or a modifier is held', () => {
+      build({ regions: city() });
+      type('cote');
+      input().focus();
+      for (const init of [{ key: 'ArrowDown', isComposing: true }, { key: 'Escape', isComposing: true },
+        { key: 'ArrowDown', shiftKey: true }, { key: 'Escape', altKey: true }]) {
+        const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+        input().dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+      }
+      expect(input().value).toBe('cote');
+      expect(document.activeElement).toBe(input());
+    });
+
+    it('marks the fades again when the list changes size, as it does when its view comes back', () => {
+      const observed = [];
+      globalThis.ResizeObserver = class {
+        constructor(callback) { this.callback = callback; }
+
+        observe(target) { observed.push([this.callback, target]); }
+      };
+      try {
+        document.body.innerHTML = sidebarHtml({ view: 'progress' });
+        build({ regions: city() });
+        more().click();
+        Object.defineProperty(list(), 'clientHeight', { configurable: true, value: 320 });
+        Object.defineProperty(list(), 'scrollHeight', { configurable: true, value: 576 });
+        expect(list().hasAttribute('data-more-below')).toBe(false);
+        expect(observed.map(([, target]) => target)).toEqual([list()]);
+        observed[0][0]();
+        expect(list().hasAttribute('data-more-below')).toBe(true);
+      } finally {
+        delete globalThis.ResizeObserver;
+      }
     });
 
     it('steps from the field down into the rows and back up', () => {

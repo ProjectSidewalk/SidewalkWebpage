@@ -39,6 +39,7 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
     region.properties.needs_exploring = compRate.needs_exploring;
     // The neighborhood's report, addressed by the backend (#6150); absent from a feed that does not offer one.
     if (compRate.report_url) region.properties.report_url = compRate.report_url;
+    if (compRate.label_point) region.properties.label_point = compRate.label_point;
     region.properties.completed_distance_m = compRate.completed_distance_m;
     region.properties.total_distance_m = compRate.total_distance_m;
     region.properties.outdated_distance_m = compRate.outdated_distance_m || 0;

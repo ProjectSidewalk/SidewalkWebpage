@@ -166,7 +166,8 @@ describe('LabelMapViews', () => {
       views.attachUrlSync(urlSync);
       expect(filter.hidden).toEqual([false]);
       expect(filter.defaults).toEqual([[{ defaultStreets: ['unaudited-street'], streetsFromZoom: 15 }, undefined]]);
-      expect(map.moves.at(-1).id).toBe('region-progress-percent');
+      expect(map.moves.slice(-3).map((move) => move.id))
+        .toEqual(['region-progress-percent', 'region-progress-name', 'region-progress-marked']);
 
       choose('labelmap-view', 'progress');
       expect(filter.hidden).toEqual([false, true]);
@@ -380,17 +381,20 @@ describe('LabelMapViews', () => {
 
     it('logs a search of a big city\'s neighborhoods once, without what was typed, and says how many match', () => {
       vi.useFakeTimers();
-      const props = Array.from({ length: 20 }, (_, i) => region(i + 1, `Area ${i}`, i / 25));
-      build({ view: 'progress', props });
-      const input = document.querySelector('.ps-region-progress__find-input');
-      for (const value of ['a', 'area 1']) {
-        input.value = value;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
+      try {
+        const props = Array.from({ length: 20 }, (_, i) => region(i + 1, `Area ${i}`, i / 25));
+        build({ view: 'progress', props });
+        const input = document.querySelector('.ps-region-progress__find-input');
+        for (const value of ['a', 'area 1']) {
+          input.value = value;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        expect(logged()).toEqual(['LabelMapProgress_Find']);
+        vi.advanceTimersByTime(1000);
+        expect(status()).toBe('progress-find-count count=11');
+      } finally {
+        vi.useRealTimers();
       }
-      expect(logged()).toEqual(['LabelMapProgress_Find']);
-      vi.advanceTimersByTime(1000);
-      expect(status()).toBe('progress-find-count count=11');
-      vi.useRealTimers();
     });
   });
 

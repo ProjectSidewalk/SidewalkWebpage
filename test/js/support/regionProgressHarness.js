@@ -187,6 +187,8 @@ export class ProgressMap extends FakeMap {
 
   moveLayer(id, before) { this.moves.push({ id, before }); }
 
+  getLayoutProperty(layer, name) { return this.layout[`${layer}.${name}`] ?? this.layers[layer]?.layout?.[name]; }
+
   removeControl(control) { this.removed.push(control); control.onRemove?.(); }
 
   addControl(control, position) { super.addControl(control, position); document.body.append(control.onAdd(this)); }
