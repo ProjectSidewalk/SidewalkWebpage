@@ -133,21 +133,25 @@ class ApplicationController @Inject() (
   }
 
   /**
-   * Updates user language preference cookie, returns to current page.
+   * Updates user language preference cookie, returns to current page. Takes a form POST (`url`, `language`,
+   * `clickLocation`) so a link-following crawler can't ask for every page once per language (#6163).
    */
-  def changeLanguage(url: String, newLang: String, clickLocation: Option[String]) = cc.securityService.UserAwareAction {
-    implicit request =>
-      // Build logger string.
-      val oldLang: String  = messagesApi.preferred(request).lang.code
-      val clickLoc: String = clickLocation.getOrElse("Unknown")
-      val logText: String = s"Click_module=ChangeLanguage_from=${oldLang}_to=${newLang}_location=${clickLoc}_route=$url"
+  def changeLanguage = cc.securityService.UserAwareAction { implicit request =>
+    val form: Map[String, Seq[String]]      = request.body.asFormUrlEncoded.getOrElse(Map.empty)
+    def field(name: String): Option[String] = form.get(name).flatMap(_.headOption)
+    val url: String                         = field("url").getOrElse("/")
+    val newLang: String                     = field("language").getOrElse("")
 
-      // Log the interaction. Moved the logging here from navbar.scala.html b/c the redirect was happening too fast.
-      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, logText)
+    val oldLang: String  = messagesApi.preferred(request).lang.code
+    val clickLoc: String = field("clickLocation").getOrElse("Unknown")
+    val logText: String  = s"Click_module=ChangeLanguage_from=${oldLang}_to=${newLang}_location=${clickLoc}_route=$url"
 
-      // Lang.get returns None for a malformed tag, which Lang() would throw on; an unsupported one is ignored too.
-      val redirect = Redirect(safeLocalPath(url))
-      Future.successful(Lang.get(newLang).filter(cc.langs.availables.contains).fold(redirect)(redirect.withLang))
+    // Logged here, not by the page's script: the redirect would beat a log call sent from the browser.
+    cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, logText)
+
+    // Lang.get returns None for a malformed tag, which Lang() would throw on; an unsupported one is ignored too.
+    val redirect = Redirect(safeLocalPath(url))
+    Future.successful(Lang.get(newLang).filter(cc.langs.availables.contains).fold(redirect)(redirect.withLang))
   }
 
   /**
