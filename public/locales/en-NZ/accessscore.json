@@ -7,7 +7,7 @@
   "scope-brush-grade": "gradient {{classes}}",
   "type-short-no-sidewalk": "No footpath",
   "show-grade": "Color by gradient",
-  "show-grade-help": "Colors the map by how steep it is instead of by AccessScore: each street by its own gradient, each neighborhood by how much of its street length is steep. Gradient comes from an elevation model, not from labels, so unaudited streets have it too. While this is on, every street with a gradient is drawn, so “Show unaudited streets” has no effect.",
+  "show-grade-help": "Colors the map by how steep it is instead of by AccessScore: each street by its own gradient, each neighborhood by how much of its street length is steep. Gradient comes from an elevation model, not from labels, so unexplored streets have it too. While this is on, every street with a gradient is drawn, so “Show unexplored streets” has no effect.",
   "grade-legend-title": "Street gradient",
   "grade-legend-title-by": "Street gradient · {{statistic}}",
   "grade-legend-none": "No gradient data",
@@ -32,5 +32,6 @@
   "slope-approximate-include": "Include approximate gradients",
   "slope-approximate-include-help": "Some gradients are only a straight line between a street's two ends: where a city has only a coarse elevation model, or where the model looked unreliable. Turn this on to let those gradients count too.",
   "slope-coarse-note": "This city's gradients come from a coarse elevation model, so they are approximate. They count toward the score only when approximate gradients are included below.",
-  "panel-neighborhood-report": "Neighbourhood Report"
+  "panel-neighborhood-report": "Neighbourhood Report",
+  "card-grade-measured": "Gradient measured on"
 }

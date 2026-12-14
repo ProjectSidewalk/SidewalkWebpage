@@ -869,6 +869,10 @@ loaded by the corresponding Twirl view:
   rather than borrowing a headline from its crossings),
   the map view (streets and a neighborhood choropleth colored from feature-state, or by grade from the sources' own
   properties (`docs/street-gradient.md`), with a ramp legend beside the zoom buttons, `AccessScoreMapLegend.js`), the
+  neighborhood card (`AccessScoreRegionCard.js` over the pure `AccessScoreRegionProfile.js`, #6152: label and value
+  pairs rather than model units, with the score's rank, a strip of every scored neighborhood against their median, what
+  lowers and raises it most with grade among the drivers, and the share explored; shown on hover and for a ranked row
+  under the pointer or keyboard focus, where the neighborhoods not scored yet are listed last), the
   cluster evidence layer
   (`AccessScoreClusterLayer.js`, fed by `/v3/api/labelClusters` — the clusters the engine actually scores, not the
   raw labels), the places layer (`AccessScorePlacesLayer.js`, fed by `/v3/api/places`: one symbol layer per category,

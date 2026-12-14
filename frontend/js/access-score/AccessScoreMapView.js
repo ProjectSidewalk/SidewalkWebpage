@@ -352,6 +352,26 @@ export class AccessScoreMapView {
   }
 
   /**
+   * Shows a neighborhood's hover card without the pointer on the map: for a ranked row under the pointer or keyboard
+   * focus (#6152). The card sits at the neighborhood's center, pulled into the part of the map the drawer and the
+   * dock leave visible, so a neighborhood half under the dock still gets a card a reader can see.
+   * @param {?number} regionId - The neighborhood, or null to take the card down.
+   */
+  showRegionCard(regionId) {
+    this.#tooltip.remove();
+    if (regionId === null || regionId === undefined) return;
+    const bounds = this.#regionBounds.get(regionId);
+    const html = bounds ? this.#tooltipHtml({ unit: 'regions', id: regionId }) : null;
+    if (!html) return;
+    const [[x0, y0], [x1, y1]] = this.#visibleBox();
+    const inset = 8;
+    const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+    const center = this.#map.project(bounds.getCenter());
+    const at = this.#map.unproject([clamp(center.x, x0 + inset, x1 - inset), clamp(center.y, y0 + inset, y1 - inset)]);
+    this.#tooltip.setLngLat(at).setHTML(html).addTo(this.#map);
+  }
+
+  /**
    * Fits the map to a region's polygon.
    * @param {number} regionId - The region to frame.
    */
