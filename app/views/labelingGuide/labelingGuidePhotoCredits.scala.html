@@ -1,0 +1,48 @@
+@import models.label.LabelCard
+@import models.user.SidewalkUserWithRole
+@import play.api.Configuration
+@import service.CommonPageData
+@*
+* The full credits for the example photos on the label cards (#6148). A card shows only a short "Photos: …" line, so
+* that the credits don't outweigh the card's lesson, and links to its own section here (`LabelCard.creditsAnchor`).
+* Like the rest of the labeling guide, and like the card text itself, this page is in English.
+*
+* @param sections Each label type's name and its cards that have photos, in catalog order
+*@
+@(commonData: CommonPageData, title: String, user: Option[SidewalkUserWithRole], sections: Seq[(String, Seq[LabelCard])]
+)(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
+
+@layout(commonData, title, user, "photo-credits") {
+  <div class="page-section">
+    <h1 class="page-heading">Photo Credits</h1>
+    <p>The label cards in Explore and Validate show example photos of each label type, tag, and reason. Most are Google Street View imagery from Project Sidewalk's own labels; the rest come from other photographers and publications. Here is the full credit for each photo, with its source and license. Photos we cropped say so. Developers can get the same credits from the <a href="@routes.ApiDocsController.labelCards">Label Cards API</a>.</p>
+  </div>
+
+  @for((labelTypeName, cards) <- sections) {
+    <div class="page-section">
+      <h2 class="page-heading">@labelTypeName</h2>
+      @for(card <- cards) {
+        <section class="photo-credits" id="@card.creditsAnchor" aria-labelledby="@{card.creditsAnchor}-title">
+          <h3 id="@{card.creditsAnchor}-title" class="photo-credits__title">@card.content.title</h3>
+          <ol class="photo-credits__list">
+            @for((photo, path) <- card.content.photos.zip(card.photoPaths)) {
+              <li class="photo-credits__item">
+                <img class="photo-credits__img" src='@assets.path(path)' alt="@photo.alt" width="120" height="80"
+                     loading="lazy">
+                <p class="photo-credits__text">
+                  @photo.credit
+                  <span class="photo-credits__links">
+                    <a href="@photo.sourceUrl" target="_blank" rel="noopener noreferrer">Source<span class="sr-only"> (opens in a new tab)</span></a>
+                    @for(url <- photo.licenseUrl; name <- photo.license) {
+                      · <a href="@url" target="_blank" rel="noopener noreferrer">@name<span class="sr-only"> license (opens in a new tab)</span></a>
+                    }
+                  </span>
+                </p>
+              </li>
+            }
+          </ol>
+        </section>
+      }
+    </div>
+  }
+}

@@ -6,9 +6,16 @@
 import i18next from 'i18next';
 import { util } from '../../common/utilities.js';
 import '../../common/utilitiesSidewalk.js';
+import { attachLabelCard } from '../../common/label-card/attachLabelCard.js';
+
+// How long the pointer rests on a label-type button before its card opens (#6148): long enough that crossing the
+// ribbon to click a button doesn't open one, short enough that a labeler unsure of a type still finds it. A first
+// value, to tune from LabelCard_Close's durationMs (docs/logged-events.md).
+const RIBBON_CARD_DELAY_MS = 700;
 /** @typedef {import('../alert/KeyboardShortcutAlert.js').KeyboardShortcutAlert} KeyboardShortcutAlert */
 /** @typedef {import('./LabelModes.js').LabelModes} LabelModes */
 /** @typedef {import('../data/Tracker.js').Tracker} Tracker */
+/** @typedef {import('../../common/label-card/LabelCardStore.js').LabelCardStore} LabelCardStore */
 
 export class RibbonMenu {
   static #DEFAULT_BORDER_COLOR = 'transparent';
@@ -22,8 +29,10 @@ export class RibbonMenu {
    * @param {LabelModes} labelModes - What the buttons switch, and whose availability they show.
    * @param {KeyboardShortcutAlert} keyboardShortcutAlert - Told of button clicks, so it can suggest the key.
    * @param {Tracker} tracker - Logs the clicks.
+   * @param {?LabelCardStore} [labelCards] - Once its cards arrive, each label type with a card shows it on hover
+   *   (#6125); a type without one keeps its plain shortcut-key tooltip.
    */
-  constructor(labelModes, keyboardShortcutAlert, tracker) {
+  constructor(labelModes, keyboardShortcutAlert, tracker, labelCards = null) {
     this.#labelModes = labelModes;
     this.#keyboardShortcutAlert = keyboardShortcutAlert;
     this.#tracker = tracker;
@@ -35,6 +44,7 @@ export class RibbonMenu {
       subcategories: Array.from(document.querySelectorAll('.ribbon-menu-other-subcategory')),
     };
     this.#init();
+    labelCards?.loaded.then(() => this.#attachLabelCards(labelCards));
     labelModes.onModeChanged((mode) => this.#showMode(mode));
     labelModes.onAvailabilityChanged(() => this.#showAvailability());
   }
@@ -55,6 +65,36 @@ export class RibbonMenu {
     this.#uiRibbonMenu.buttons.forEach((el) => setKeyTooltip(el, null));
     // Beside the Other types, which stack in a column: a card above one would cover the one above it.
     this.#uiRibbonMenu.subcategories.forEach((el) => setKeyTooltip(el, 'left'));
+  }
+
+  /**
+   * Gives each label-type button, and each entry in the Other menu, its label type's card, with the shortcut key
+   * moved into the card's header. Walk has no card, and the ribbon's Other button opens a menu whose entries carry
+   * theirs.
+   *
+   * These are the compact card, after a longer rest than other tooltips (#6148). A labeler mostly crosses these buttons
+   * on the way to a click, already knowing the type they want, and the card opens over the pano they are about to
+   * label: a full card on the usual 250 ms hover covered it on nearly every pass. Someone unsure of a type rests on
+   * its button anyway, and the compact card's "Rule and examples" opens the full card.
+   * @param {LabelCardStore} labelCards - Loaded.
+   */
+  #attachLabelCards(labelCards) {
+    const attach = (el, placement) => {
+      const labelType = el.getAttribute('val');
+      const card = labelCards.labelTypeCard(labelType);
+      if (card === null) return;
+      attachLabelCard(el, card, {
+        keyChar: util.misc.getLabelDescriptions(labelType)?.keyChar,
+        placement,
+        size: 'compact',
+        delayMs: RIBBON_CARD_DELAY_MS,
+        log: (action, notes) => this.#tracker.push(action, notes),
+      });
+    };
+    this.#uiRibbonMenu.buttons.filter((el) => !['Walk', 'Other'].includes(el.getAttribute('val')))
+      .forEach((el) => attach(el, null));
+    // Beside the Other types, as their key tooltips are: a card above one would cover the one above it.
+    this.#uiRibbonMenu.subcategories.forEach((el) => attach(el, 'left'));
   }
 
   #init() {
@@ -84,6 +124,11 @@ export class RibbonMenu {
    * @param {string} mode - 'Walk' or a label type.
    */
   #showMode(mode) {
+    // A label type's card would sit over the pano just as the labeler goes to place the label, and catch that click,
+    // so switching mode (a click on the button or its key) closes it (provisional, #6148).
+    for (const el of [this.#uiRibbonMenu.holder, this.#uiRibbonMenu.subcategoryHolder]) {
+      el?.dispatchEvent(new CustomEvent('ps-tooltip:hide', { bubbles: true }));
+    }
     // Lets a toast over the pano go click-through while a label type is armed (svl-canvas.css, #5496).
     document.body.classList.toggle('explore-labeling', mode !== 'Walk');
     this.#setLabelTypeButtonBorderColors(mode);

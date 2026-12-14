@@ -135,7 +135,9 @@ export class KeyboardManager {
    * @param {KeyboardEvent} e
    */
   #documentKeyUp = (e) => {
-    if (this.#keyboardLock.isHeld()) return;
+    // A key pressed inside an open label card (#6125) is the card's: Enter there opens a link, it doesn't close the
+    // menu. psTooltip already keeps the card's Escape from reaching here.
+    if (this.#keyboardLock.isHeld() || (e.target instanceof Element && e.target.closest('.ps-tooltip'))) return;
     if (this.#contextMenu.isOpen() && KeyboardShortcuts.run(this.#closeMenuShortcuts, e)) return;
 
     // Ctrl/Alt/Cmd combos belong to the browser. Shift is ours (Shift+Z).

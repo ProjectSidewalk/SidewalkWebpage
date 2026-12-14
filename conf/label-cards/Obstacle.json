@@ -19,26 +19,29 @@
       {
         "alt": "Utility pole standing in the sidewalk, taking most of its width.",
         "credit": "Image: Google Street View (Walla Walla, 2023-08), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=RUcfblQWPiMxMovOS7_xXA&heading=327.75&pitch=-30.875"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=RUcfblQWPiMxMovOS7_xXA&viewpoint=46.045738,-118.388935&heading=327.75&pitch=-30.875"
       },
       {
         "alt": "Two wheeled trash bins left on a residential sidewalk.",
         "credit": "Image: Google Street View (Chicago, 2024-08), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=B2Av2F1RkJSo0JBbXuotmA&heading=90.39508819580078&pitch=-35.0"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=B2Av2F1RkJSo0JBbXuotmA&viewpoint=41.998447,-87.744659&heading=90.39508819580078&pitch=-35.0"
       },
       {
         "alt": "SUV parked in a driveway across the whole sidewalk.",
         "credit": "Image: Google Street View (Teaneck, 2020-11), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=B4B1BQup0jkb8UAFFp3_6w&heading=133.4120063060443&pitch=-24.253716718374296"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=B4B1BQup0jkb8UAFFp3_6w&viewpoint=40.880871,-74.008263&heading=133.4120063060443&pitch=-24.253716718374296"
       }
     ]
   },
@@ -60,26 +63,29 @@
           {
             "alt": "Trash and recycling bins left on a narrow sidewalk beside parked cars.",
             "credit": "Image: Google Street View (Waltham, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=3yoThqh5hPIi28awG_fKZw&heading=91.57718750000004&pitch=-17.75"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=3yoThqh5hPIi28awG_fKZw&viewpoint=42.377197,-71.238028&heading=91.57718750000004&pitch=-17.75"
           },
           {
             "alt": "Two trash carts sitting on a narrow sidewalk.",
             "credit": "Image: Google Street View (Chicago, 2024-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=R43Dk6sDALHA3HtPcUqJvw&heading=358.84820556640625&pitch=-24.125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=R43Dk6sDALHA3HtPcUqJvw&viewpoint=41.999081,-87.742828&heading=358.84820556640625&pitch=-24.125"
           },
           {
             "alt": "Two large trash carts standing on the sidewalk.",
             "credit": "Image: Google Street View (Chicago, 2024-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=B2Av2F1RkJSo0JBbXuotmA&heading=90.39508819580078&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=B2Av2F1RkJSo0JBbXuotmA&viewpoint=41.998447,-87.744659&heading=90.39508819580078&pitch=-35.0"
           }
         ]
       }
@@ -101,26 +107,29 @@
           {
             "alt": "A red hydrant standing on a narrow sidewalk.",
             "credit": "Image: Google Street View (Pittsburgh, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=vBMYlMkuF7Zfa9MbGTuxyw&heading=137.375&pitch=-30.25"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=vBMYlMkuF7Zfa9MbGTuxyw&viewpoint=40.440445,-79.951935&heading=137.375&pitch=-30.25"
           },
           {
             "alt": "A hydrant on a curving corner sidewalk.",
             "credit": "Image: Google Street View (Cliffside Park, 2023-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6ebjvk9kweI4jUYh-WgD7w&heading=79.85267639160156&pitch=-11.964285850524902"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6ebjvk9kweI4jUYh-WgD7w&viewpoint=40.832382,-73.987022&heading=79.85267639160156&pitch=-11.964285850524902"
           },
           {
             "alt": "A red fire hydrant standing on the sidewalk.",
             "credit": "Image: Google Street View (Chicago, 2022-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AYOcumfBBs3qYPQe5IrKeg&heading=322.47436425810713&pitch=-13.437088176682"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AYOcumfBBs3qYPQe5IrKeg&viewpoint=41.796307,-87.640434&heading=322.47436425810713&pitch=-13.437088176682"
           }
         ]
       }
@@ -142,26 +151,29 @@
           {
             "alt": "A light pole standing in a brick sidewalk beside a park.",
             "credit": "Image: Google Street View (Amsterdam, 2021-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IJ_g28U1hgbM4u4HCzhF3A&heading=129.6875&pitch=-32.5"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IJ_g28U1hgbM4u4HCzhF3A&viewpoint=52.373692,4.864614&heading=129.6875&pitch=-32.5"
           },
           {
             "alt": "A utility pole standing in a narrow sidewalk by a stone wall.",
             "credit": "Image: Google Street View (St. Louis, 2025-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=f_MR9_y27YdrXagxxKcSMg&heading=227.77232360839844&pitch=-21.901784896850586"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=f_MR9_y27YdrXagxxKcSMg&viewpoint=38.578835,-90.235481&heading=227.77232360839844&pitch=-21.901784896850586"
           },
           {
             "alt": "A utility pole in a narrow sidewalk against a stone wall.",
             "credit": "Image: Google Street View (Waltham, 2025-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9iKpc_UZ2BFaoNlxuiCWtw&heading=202.5&pitch=-16.625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9iKpc_UZ2BFaoNlxuiCWtw&viewpoint=42.373981,-71.228366&heading=202.5&pitch=-16.625"
           }
         ]
       }
@@ -183,26 +195,29 @@
           {
             "alt": "A tree trunk in a narrow sidewalk along an ivy-covered wall.",
             "credit": "Image: Google Street View (Seattle, 2018-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xcKsb5JdpSNd2iVpxU1goA&heading=354.77008056640625&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xcKsb5JdpSNd2iVpxU1goA&viewpoint=47.724094,-122.312737&heading=354.77008056640625&pitch=-35.0"
           },
           {
             "alt": "A thick tree trunk standing in the middle of the sidewalk.",
             "credit": "Image: Google Street View (Mexico City, 2019-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=yBEslolyiNdc7195DbYEAQ&heading=28.578125&pitch=-19.151784896850586"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=yBEslolyiNdc7195DbYEAQ&viewpoint=19.476622,-99.164116&heading=28.578125&pitch=-19.151784896850586"
           },
           {
             "alt": "A young tree growing in the middle of a sidewalk.",
             "credit": "Image: Google Street View (Chicago, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=51S9GUHqZ8KLTz3-jt5VqQ&heading=50.0&pitch=-10.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=51S9GUHqZ8KLTz3-jt5VqQ&viewpoint=41.952187,-87.729759&heading=50.0&pitch=-10.0"
           }
         ]
       }
@@ -228,26 +243,29 @@
           {
             "alt": "An overgrown hedge spilling across the sidewalk.",
             "credit": "Image: Google Street View (Seattle, 2022-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AzcBvkhL_HEAv09e4HYHcg&heading=79.08928680419922&pitch=-28.82589340209961"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AzcBvkhL_HEAv09e4HYHcg&viewpoint=47.693542,-122.360649&heading=79.08928680419922&pitch=-28.82589340209961"
           },
           {
             "alt": "Spiky yucca plants spreading over a corner sidewalk.",
             "credit": "Image: Google Street View (San Pedro Garza García, 2019-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=USo9Dvm4lZbFvtAUrRN2yA&heading=81.83036041259766&pitch=-17.785715103149414"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=USo9Dvm4lZbFvtAUrRN2yA&viewpoint=25.665625,-100.367577&heading=81.83036041259766&pitch=-17.785715103149414"
           },
           {
             "alt": "Tall weeds grown over a sidewalk by a road.",
             "credit": "Image: Google Street View (Chicago, 2024-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=TDWKarABl88LlFZJZMz9qw&heading=159.875&pitch=-16.625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=TDWKarABl88LlFZJZMz9qw&viewpoint=41.623322,-87.660789&heading=159.875&pitch=-16.625"
           }
         ]
       }
@@ -269,26 +287,29 @@
           {
             "alt": "A white car parked on the sidewalk along a row of houses.",
             "credit": "Image: Google Street View (Mexico City, 2019-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=be6Ow7H0faZeiDLFStscjA&heading=296.265625&pitch=-16.09375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=be6Ow7H0faZeiDLFStscjA&viewpoint=19.476095,-99.164352&heading=296.265625&pitch=-16.09375"
           },
           {
             "alt": "An old pickup parked across the sidewalk.",
             "credit": "Image: Google Street View (Walla Walla, 2012-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=TAr58UNoXUeqeC9EBVZVVw&heading=314.7517395019531&pitch=-23.25169563293457"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=TAr58UNoXUeqeC9EBVZVVw&viewpoint=46.059402,-118.328110&heading=314.7517395019531&pitch=-23.25169563293457"
           },
           {
             "alt": "An SUV parked in a driveway across the whole sidewalk.",
             "credit": "Image: Google Street View (Teaneck, 2020-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=B4B1BQup0jkb8UAFFp3_6w&heading=133.4120063060443&pitch=-24.253716718374296"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=B4B1BQup0jkb8UAFFp3_6w&viewpoint=40.880871,-74.008263&heading=133.4120063060443&pitch=-24.253716718374296"
           }
         ]
       }
@@ -310,26 +331,29 @@
           {
             "alt": "A red share bike parked across a walkway by stairs.",
             "credit": "Image: Google Street View (Seattle, 2019-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_pISowpD6X6nfF-PK3SI3Q&heading=324.9464416503906&pitch=-20.540178298950195"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_pISowpD6X6nfF-PK3SI3Q&viewpoint=47.629234,-122.351448&heading=324.9464416503906&pitch=-20.540178298950195"
           },
           {
             "alt": "Two bikes left lying across a residential sidewalk.",
             "credit": "Image: Google Street View (Oradell, 2018-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=K6hc2Otz62oJn7LYULgr3A&heading=95.05999755859375&pitch=-27.684999465942383"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=K6hc2Otz62oJn7LYULgr3A&viewpoint=40.945042,-74.031746&heading=95.05999755859375&pitch=-27.684999465942383"
           },
           {
             "alt": "A fallen bike lying across a canal-side sidewalk.",
             "credit": "Image: Google Street View (Amsterdam, 2021-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GhA1uylyBfJZDbTBaWY9vw&heading=301.625&pitch=-28.366071701049805"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GhA1uylyBfJZDbTBaWY9vw&viewpoint=52.366268,4.883010&heading=301.625&pitch=-28.366071701049805"
           }
         ]
       }
@@ -351,26 +375,29 @@
           {
             "alt": "Sidewalk Closed signs and a line of cones across the sidewalk.",
             "credit": "Image: Google Street View (Seattle, 2018-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=BOq5JF5HHSzx-B1mJJJXFQ&heading=125.25&pitch=-18.25"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=BOq5JF5HHSzx-B1mJJJXFQ&viewpoint=47.672810,-122.260284&heading=125.25&pitch=-18.25"
           },
           {
             "alt": "Workers digging a trench through the sidewalk with cones around it.",
             "credit": "Image: Google Street View (Seattle, 2019-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=nDhFI3HFOFBC9LoW1CkZrA&heading=260.3928527832031&pitch=-21.988840103149414"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=nDhFI3HFOFBC9LoW1CkZrA&viewpoint=47.674034,-122.272797&heading=260.3928527832031&pitch=-21.988840103149414"
           },
           {
             "alt": "Concrete forms, cones, and a portable toilet on a torn-up sidewalk.",
             "credit": "Image: Google Street View (Seattle, 2018-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=F13IcDgFjFkaD1BLrQxwkA&heading=217.5&pitch=-24.625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=F13IcDgFjFkaD1BLrQxwkA&viewpoint=47.672810,-122.259888&heading=217.5&pitch=-24.625"
           }
         ]
       }
@@ -396,26 +423,29 @@
           {
             "alt": "A stop sign post in a narrow sidewalk along a hedge.",
             "credit": "Image: Google Street View (San Pedro Garza García, 2017-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=LnEtzYx277wo8AOYkV9lnQ&heading=237.29464721679688&pitch=-20.5625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=LnEtzYx277wo8AOYkV9lnQ&viewpoint=25.658314,-100.399284&heading=237.29464721679688&pitch=-20.5625"
           },
           {
             "alt": "A sandwich-board sign left on a sidewalk by a parking lot.",
             "credit": "Image: Google Street View (Seattle, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ZtjI_HzyL8PlzgRJpljIUg&heading=261.96875&pitch=-25.25"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ZtjI_HzyL8PlzgRJpljIUg&viewpoint=47.537262,-122.278061&heading=261.96875&pitch=-25.25"
           },
           {
             "alt": "A no-parking sign post on a sidewalk along a fence.",
             "credit": "Image: Google Street View (Mexico City, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=JJ_qMA64AfbBVupXnUEaPw&heading=235.1607208251953&pitch=-16.696428298950195"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=JJ_qMA64AfbBVupXnUEaPw&viewpoint=19.489508,-99.173706&heading=235.1607208251953&pitch=-16.696428298950195"
           }
         ]
       }
@@ -441,26 +471,29 @@
           {
             "alt": "A driveway ramp cutting across the sidewalk to a gate.",
             "credit": "Image: Google Street View (San Pedro Garza García, 2019-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Oq5BbWRo0KNxLE2cdeGi_g&heading=194.2388458251953&pitch=-23.308034896850586"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Oq5BbWRo0KNxLE2cdeGi_g&viewpoint=25.662479,-100.366852&heading=194.2388458251953&pitch=-23.308034896850586"
           },
           {
             "alt": "A garage ramp sloping across a narrow sidewalk.",
             "credit": "Image: Google Street View (La Piedad, 2024-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hwIrF-qDxY6Sp032D_bFpg&heading=39.5&pitch=-12.875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hwIrF-qDxY6Sp032D_bFpg&viewpoint=20.338242,-102.036072&heading=39.5&pitch=-12.875"
           },
           {
             "alt": "A driveway ramp across the sidewalk into a carport.",
             "credit": "Image: Google Street View (San Pedro Garza García, 2019-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hzPcXU1Uj_HH48oHGVZfrA&heading=192.7544708251953&pitch=-20.5625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hzPcXU1Uj_HH48oHGVZfrA&viewpoint=25.666107,-100.365547&heading=192.7544708251953&pitch=-20.5625"
           }
         ]
       }
@@ -482,26 +515,29 @@
           {
             "alt": "Steps built into a corner sidewalk.",
             "credit": "Image: Google Street View (San Pedro Garza García, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=MV37uRX_b5Qo7OflBhCDog&heading=76.73213958740234&pitch=-14.482142448425293"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=MV37uRX_b5Qo7OflBhCDog&viewpoint=25.655714,-100.402504&heading=76.73213958740234&pitch=-14.482142448425293"
           },
           {
             "alt": "A few steps breaking a residential sidewalk.",
             "credit": "Image: Google Street View (Mendota, 2022-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=LutUVChY4EqXzgfZUKMs8w&heading=27.5&pitch=-21.5"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=LutUVChY4EqXzgfZUKMs8w&viewpoint=41.558788,-89.118164&heading=27.5&pitch=-21.5"
           },
           {
             "alt": "A flight of stone steps on a walled path.",
             "credit": "Image: Google Street View (Zurich, 2021-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hc-fiA3GwpwpQvgbvuccbw&heading=171.6199951171875&pitch=-18.9375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hc-fiA3GwpwpQvgbvuccbw&viewpoint=47.373367,8.540704&heading=171.6199951171875&pitch=-18.9375"
           }
         ]
       }
@@ -523,26 +559,29 @@
           {
             "alt": "Vendors under a blue tarp, seated with tables across the sidewalk.",
             "credit": "Image: Google Street View (Mexico City, 2019-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=S6SmdOPjXMLDU-CdBmmDjQ&heading=245.546875&pitch=-25.26785659790039"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=S6SmdOPjXMLDU-CdBmmDjQ&viewpoint=19.475103,-99.163521&heading=245.546875&pitch=-25.26785659790039"
           },
           {
             "alt": "Snack stall with a red umbrella on the corner sidewalk, people crowded around.",
             "credit": "Image: Google Street View (Mexico City, 2024-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=PZ_RsrD9ibzFJQ6VxKOs9Q&heading=191.1825714111328&pitch=-22.410715103149414"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=PZ_RsrD9ibzFJQ6VxKOs9Q&viewpoint=19.376152,-99.186501&heading=191.1825714111328&pitch=-22.410715103149414"
           },
           {
             "alt": "White vendor tents with racks of goods set up on the sidewalk.",
             "credit": "Image: Google Street View (Rancagua, 2025-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=fovzfXaqWJMQifXx79PHmw&heading=293.5&pitch=-14.375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=fovzfXaqWJMQifXx79PHmw&viewpoint=-34.169910,-70.742088&heading=293.5&pitch=-14.375"
           }
         ]
       }
@@ -564,26 +603,29 @@
           {
             "alt": "Raised concrete slab making a step up in the middle of the sidewalk.",
             "credit": "Image: Google Street View (San Pedro Garza García, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=DYe-48ES5_oaBIMAB8zcEg&heading=191.0625&pitch=-16.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=DYe-48ES5_oaBIMAB8zcEg&viewpoint=25.658379,-100.408188&heading=191.0625&pitch=-16.0"
           },
           {
             "alt": "Sidewalk ramps steeply up to a raised step in front of a doorway.",
             "credit": "Image: Google Street View (San Pedro Garza García, 2019-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=UcQ2w1AswWoPOfrNPF0L0A&heading=48.875&pitch=-27.45535659790039"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=UcQ2w1AswWoPOfrNPF0L0A&viewpoint=25.660660,-100.363983&heading=48.875&pitch=-27.45535659790039"
           },
           {
             "alt": "Concrete ledge stepping down along the sidewalk beside a building.",
             "credit": "Image: Google Street View (Tucson, 2025-01), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=24WwDPqjy2KVOTVPyd25uw&heading=71.16071319580078&pitch=-32.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=24WwDPqjy2KVOTVPyd25uw&viewpoint=32.188751,-110.968781&heading=71.16071319580078&pitch=-32.0"
           }
         ]
       }
@@ -609,26 +651,29 @@
           {
             "alt": "Overgrown bushes spilling across and narrowing the sidewalk.",
             "credit": "Image: Google Street View (Chicago, 2022-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=e-5j02FG0kH16C7RG-Z3Eg&heading=258.18304443359375&pitch=-20.1875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=e-5j02FG0kH16C7RG-Z3Eg&viewpoint=41.797005,-87.640442&heading=258.18304443359375&pitch=-20.1875"
           },
           {
             "alt": "Rocks and a hedge spilling over, narrowing the sidewalk.",
             "credit": "Image: Google Street View (Seattle, 2019-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6C8zMJQd88Jlv34EbzzZbA&heading=283.91741943359375&pitch=-24.15848159790039"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6C8zMJQd88Jlv34EbzzZbA&viewpoint=47.607059,-122.285118&heading=283.91741943359375&pitch=-24.15848159790039"
           },
           {
             "alt": "Thin sidewalk along a fence with a pole leaving almost no room.",
             "credit": "Image: Google Street View (Mexico City, 2015-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ddrk0cbZNixfVP3Z3o0GEw&heading=42.13616180419922&pitch=-21.08035659790039"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ddrk0cbZNixfVP3Z3o0GEw&viewpoint=19.490101,-99.173447&heading=42.13616180419922&pitch=-21.08035659790039"
           }
         ]
       }
@@ -650,26 +695,29 @@
           {
             "alt": "Dumped sofa and furniture piled across the sidewalk.",
             "credit": "Image: Google Street View (Niagara Falls, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hp8bL5IaNFda1SJhM20dBA&heading=355.4129333496094&pitch=-34.8125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hp8bL5IaNFda1SJhM20dBA&viewpoint=43.098335,-79.057777&heading=355.4129333496094&pitch=-34.8125"
           },
           {
             "alt": "Dumped couch cushions lying on a residential sidewalk.",
             "credit": "Image: Google Street View (Columbus, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=dSFXNl8u8mB4rez9sDBklw&heading=14.129464149475098&pitch=-20.917409896850586"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=dSFXNl8u8mB4rez9sDBklw&viewpoint=40.040386,-82.983299&heading=14.129464149475098&pitch=-20.917409896850586"
           },
           {
             "alt": "Old tires and buckets left on the sidewalk outside a building.",
             "credit": "Image: Google Street View (San Pedro Garza García, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gKFPOuNxsZVYmsvCihkbgg&heading=164.10044860839844&pitch=-25.10714340209961"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gKFPOuNxsZVYmsvCihkbgg&viewpoint=25.659538,-100.408195&heading=164.10044860839844&pitch=-25.10714340209961"
           }
         ]
       }
@@ -691,26 +739,29 @@
           {
             "alt": "Shared e-scooter lying across a corner sidewalk.",
             "credit": "Image: Google Street View (Seattle, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gD39RaXr3SmulrmTiPoKlw&heading=338.8883972167969&pitch=-34.375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gD39RaXr3SmulrmTiPoKlw&viewpoint=47.549839,-122.290604&heading=338.8883972167969&pitch=-34.375"
           },
           {
             "alt": "Moped parked on the brick sidewalk by a bike rack.",
             "credit": "Image: Google Street View (Amsterdam, 2021-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=fP5we7M-UbACFe0r8rZJWQ&heading=30.885356903076172&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=fP5we7M-UbACFe0r8rZJWQ&viewpoint=52.368797,4.886521&heading=30.885356903076172&pitch=-35.0"
           },
           {
             "alt": "E-scooter standing on a brick sidewalk at a corner.",
             "credit": "Image: Google Street View (Gainesville, 2024-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=aAyElwQirUEerRHCQbrDVg&heading=350.6875&pitch=-28.0625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=aAyElwQirUEerRHCQbrDVg&viewpoint=29.647437,-82.338743&heading=350.6875&pitch=-28.0625"
           }
         ]
       }
@@ -732,26 +783,29 @@
           {
             "alt": "Wooden table and benches set across the sidewalk outside a hotel.",
             "credit": "Image: Google Street View (Zurich, 2021-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=-XDz7ZJnhAtdPLCqpyRtzQ&heading=304.8125&pitch=-11.5625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=-XDz7ZJnhAtdPLCqpyRtzQ&viewpoint=47.372475,8.540016&heading=304.8125&pitch=-11.5625"
           },
           {
             "alt": "Cafe chairs and a table placed on the sidewalk outside a shopfront.",
             "credit": "Image: Google Street View (Zurich, 2022-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=CAoSLEFGMVFpcE4wQ1dSMGQ2MmdJdU9KTDNMRnAxMV80NzgwT0pwV2hvNks2aFlw&heading=248.5&pitch=-16.625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=CAoSLEFGMVFpcE4wQ1dSMGQ2MmdJdU9KTDNMRnAxMV80NzgwT0pwV2hvNks2aFlw&viewpoint=47.374550,8.544648&heading=248.5&pitch=-16.625"
           },
           {
             "alt": "Patio tables and chairs taking over a corner sidewalk.",
             "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6NWj09_eVjZnf0eUizTXKA&heading=314.640625&pitch=-13.979910850524902"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6NWj09_eVjZnf0eUizTXKA&viewpoint=38.593548,-90.228897&heading=314.640625&pitch=-13.979910850524902"
           }
         ]
       }
@@ -773,26 +827,29 @@
           {
             "alt": "Postal box narrowing a corner sidewalk against a fence.",
             "credit": "Image: Google Street View (Pittsburgh, 2024-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WDNTYlGJWE3-jbSz0lgBgQ&heading=150.625&pitch=-31.4375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WDNTYlGJWE3-jbSz0lgBgQ&viewpoint=40.426640,-79.986458&heading=150.625&pitch=-31.4375"
           },
           {
             "alt": "Mailboxes on a post standing at the edge of the sidewalk.",
             "credit": "Image: Google Street View (Walla Walla, 2023-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=egDT-MMQ4XdrrgBqDdfR_w&heading=107.609375&pitch=-16.140625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=egDT-MMQ4XdrrgBqDdfR_w&viewpoint=46.042690,-118.365845&heading=107.609375&pitch=-16.140625"
           },
           {
             "alt": "Blue postal box on a narrow sidewalk beside a retaining wall.",
             "credit": "Image: Google Street View (Waltham, 2022-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ju9mUENDFI45V6cbRM5bYw&heading=266.5771875&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ju9mUENDFI45V6cbRM5bYw&viewpoint=42.380955,-71.246610&heading=266.5771875&pitch=-35.0"
           }
         ]
       }
@@ -814,26 +871,29 @@
           {
             "alt": "Green utility cabinet standing in the sidewalk among poles.",
             "credit": "Image: Google Street View (Kaohsiung, 2024-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=yMPBleIiRH0THCwDomECjw&heading=259.9375&pitch=-14.9375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=yMPBleIiRH0THCwDomECjw&viewpoint=22.585178,120.320114&heading=259.9375&pitch=-14.9375"
           },
           {
             "alt": "Gray utility cabinets on the sidewalk outside a store.",
             "credit": "Image: Google Street View (Taichung, 2024-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=G5DVBSe_n0Gd-nhAVRZ36Q&heading=59.625&pitch=-24.0625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=G5DVBSe_n0Gd-nhAVRZ36Q&viewpoint=24.149513,120.684059&heading=59.625&pitch=-24.0625"
           },
           {
             "alt": "Two utility cabinets on the sidewalk in front of a shop.",
             "credit": "Image: Google Street View (Taichung, 2024-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=a38PNLcc_efovbgwzI2b7Q&heading=116.375&pitch=-30.6875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=a38PNLcc_efovbgwzI2b7Q&viewpoint=24.148739,120.683731&heading=116.375&pitch=-30.6875"
           }
         ]
       }
@@ -855,6 +915,7 @@
           {
             "alt": "Shopping cart left in the middle of a residential sidewalk.",
             "credit": "Photo: Alan Stanton, \"3.43 pm. 71 Winchelsea Road\", CC BY-SA 2.0, via Wikimedia Commons, cropped",
+            "short_credit": "Alan Stanton",
             "author": "Alan Stanton",
             "license": "CC BY-SA 2.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
@@ -863,6 +924,7 @@
           {
             "alt": "Shopping cart left in the middle of a fenced walkway.",
             "credit": "Photo: JThomas, \"Another abandoned shopping trolley, Duke's Park - geograph.org.uk - 7430066\", CC BY-SA 2.0, via Wikimedia Commons, cropped",
+            "short_credit": "JThomas",
             "author": "JThomas",
             "license": "CC BY-SA 2.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
@@ -871,10 +933,11 @@
           {
             "alt": "Wooden hand carts and bicycles parked along a wall, taking up the walkway.",
             "credit": "Image: Google Street View (Chandigarh, 2022-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=tko7WhHKgY2MAxIDSOngrA&heading=176.0&pitch=-11.3125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=tko7WhHKgY2MAxIDSOngrA&viewpoint=30.707785,76.764107&heading=176.0&pitch=-11.3125"
           }
         ]
       }
@@ -900,26 +963,29 @@
           {
             "alt": "Drain grate sunk into a brick sidewalk at the curb.",
             "credit": "Image: Google Street View (Chandigarh, 2022-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=O3_-tp7W5kYtxapD-nL_VQ&heading=295.125&pitch=-31.68526840209961"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=O3_-tp7W5kYtxapD-nL_VQ&viewpoint=30.705908,76.838020&heading=295.125&pitch=-31.68526840209961"
           },
           {
             "alt": "Broken drain channel interrupting a brick sidewalk.",
             "credit": "Image: Google Street View (Chandigarh, 2022-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=5RgQhy-b8HjBJhTXxZTz5w&heading=260.0535583496094&pitch=-27.589284896850586"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=5RgQhy-b8HjBJhTXxZTz5w&viewpoint=30.706419,76.837845&heading=260.0535583496094&pitch=-27.589284896850586"
           },
           {
             "alt": "Drain crossing cutting a gap in a paved path.",
             "credit": "Image: Google Street View (Chandigarh, 2022-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GDQc3I99qJxJBOF0ssG03g&heading=71.1875&pitch=-4.1875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GDQc3I99qJxJBOF0ssG03g&viewpoint=30.710943,76.735710&heading=71.1875&pitch=-4.1875"
           }
         ]
       }
@@ -975,26 +1041,29 @@
           {
             "alt": "Pickup parked in the street with the sidewalk clear behind it.",
             "credit": "Image: Google Street View (Seattle, 2019-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IdeGa-je-JjtnLVp0d3n8w&heading=200.1875&pitch=-21.4375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IdeGa-je-JjtnLVp0d3n8w&viewpoint=47.558540,-122.299393&heading=200.1875&pitch=-21.4375"
           },
           {
             "alt": "Bin and hydrant in the planting strip, not on the sidewalk.",
             "credit": "Image: Google Street View (Seattle, 2019-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WdSgLHfpU-w9yr7atyjQ4g&heading=146.6830291748047&pitch=-26.9375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WdSgLHfpU-w9yr7atyjQ4g&viewpoint=47.689903,-122.367287&heading=146.6830291748047&pitch=-26.9375"
           },
           {
             "alt": "Hydrant in the dry planting strip beside the sidewalk.",
             "credit": "Image: Google Street View (Walla Walla, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9d4d1aX3imwQzNL_BmUEqA&heading=318.125&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9d4d1aX3imwQzNL_BmUEqA&viewpoint=46.072998,-118.301353&heading=318.125&pitch=-35.0"
           }
         ]
       }
@@ -1016,26 +1085,29 @@
           {
             "alt": "Hydrant and sign post on a wide sidewalk.",
             "credit": "Image: Google Street View (Cliffside Park, 2023-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=J3WsGs-CYqmbN2f89OYgPw&heading=133.0625&pitch=-1.875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=J3WsGs-CYqmbN2f89OYgPw&viewpoint=40.812130,-73.992500&heading=133.0625&pitch=-1.875"
           },
           {
             "alt": "Mailbox post at the curb of a wide sidewalk.",
             "credit": "Image: Google Street View (Tucson, 2025-02), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4BxzIPmsdn-XAZWVIdG5QA&heading=184.52455139160156&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4BxzIPmsdn-XAZWVIdG5QA&viewpoint=32.199554,-110.964287&heading=184.52455139160156&pitch=-35.0"
           },
           {
             "alt": "Lamp post at the edge of a wide sidewalk.",
             "credit": "Image: Google Street View (Chicago, 2021-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=3sR1Qu_BAPd6SJgRPpnGuQ&heading=279.5758972167969&pitch=-18.48214340209961"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=3sR1Qu_BAPd6SJgRPpnGuQ&viewpoint=41.869640,-87.649261&heading=279.5758972167969&pitch=-18.48214340209961"
           }
         ]
       }
@@ -1052,26 +1124,29 @@
           {
             "alt": "Lamp post on the sidewalk, path beside it looks just wide enough.",
             "credit": "Image: Google Street View (Chicago, 2022-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=G0_LK88V_0p8Wz1p5nN7Kw&heading=33.875&pitch=-15.375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=G0_LK88V_0p8Wz1p5nN7Kw&viewpoint=41.820148,-87.624107&heading=33.875&pitch=-15.375"
           },
           {
             "alt": "Light pole on a sidewalk beside a fence, gap looks borderline.",
             "credit": "Image: Google Street View (Chicago, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_CimXcomhssOvK8DVrwn2w&heading=76.3125&pitch=-29.1875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_CimXcomhssOvK8DVrwn2w&viewpoint=41.950277,-87.656687&heading=76.3125&pitch=-29.1875"
           },
           {
             "alt": "Wooden pole planted in a narrow sidewalk.",
             "credit": "Image: Google Street View (Pittsburgh, 2021-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=0KHBjwnXoMPRChbBf49sLg&heading=243.875&pitch=-29.1875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=0KHBjwnXoMPRChbBf49sLg&viewpoint=40.415943,-79.877121&heading=243.875&pitch=-29.1875"
           }
         ]
       }

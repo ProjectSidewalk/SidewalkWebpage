@@ -873,6 +873,8 @@
     "user": {"username": @jsonForScript(user.username), "role": "@user.role.name", "userId": "@user.userId"},
     "tutorialStreetId": @tutorialStreetId,
     "language": "@messages.lang.code",
+    @* The languages label cards are written in (#6125): a page in another keeps its old hovers and never fetches them. *@
+    "labelCardLanguages": @jsonForScript(Seq(models.label.LabelCardCatalog.Language)),
     "countryId": "@currentCity.countryId",
     "mapboxApiKey": "@commonData.mapboxApiKey",
     "makeCrops": @makeCrops,

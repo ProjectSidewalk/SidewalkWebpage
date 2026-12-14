@@ -237,6 +237,39 @@ rather than the markup.
 When you touch tool UI in the meantime, the going-forward rule is the ordinary one: new controls are real semantic
 elements (`<button>`, `<a>`, `<input>`) with names and keyboard handlers, never a `div` with a click listener.
 
+**Label cards** (#6125) are the one hover card in the tools that holds links, so psTooltip has an opt-in
+*interactive* mode for them (`data-ps-tooltip-interactive`), built to WCAG 1.4.13 (content on hover or focus):
+
+- *Hoverable:* the card takes the pointer and stays up while the pointer crosses to it; it closes 200 ms after the
+  pointer has left both card and trigger, and passing over another trigger on the way doesn't swap it.
+- *Dismissible:* Escape closes the card and only the card. psTooltip takes the key in the capture phase and swallows
+  its keyup too, so Explore's context menu (which closes on Escape at keyup) stays open; the next Escape is the page's.
+- *Keyboard and screen readers:* focus on the trigger opens the card at once. The trigger's `aria-describedby`
+  names only the card's headline, rule and a hint, not its photo credit, so a screen reader hears what the tag means without
+  the whole card. The hint (visible only on a card focus opened, until focus moves in) says Alt+Up (Option+Up on a Mac) moves
+  focus into the card; there it is a
+  dialog named by its title, Tab cycles its links (and a compact card's "Rule and examples" disclosure) and then
+  returns to the trigger, and
+  Escape returns focus to the trigger. Explore's shortcuts never act with Alt held. Whether a screen reader
+  passes Alt+Up through to the page needs checking with VoiceOver and NVDA, which no automated test can do.
+- *Compact cards* (#6148) keep the rule in a closed `<details>`, and the trigger's description still names it: an
+  `aria-describedby` reference reads hidden text. Whether VoiceOver and NVDA both read it from a closed disclosure
+  needs checking by hand.
+- *Photo credit:* one line in the 10 px type, asphalt-200 on the card's asphalt-500 (5.2:1, so AA at any size), and
+  its one link, Credits, keeps its underline, since its color matches the text around it (WCAG 1.4.1).
+- *Touch:* a long-press (500 ms) opens the card pinned, so its links can be tapped. A tap on a card's trigger still
+  does what the trigger does and opens no card: neither the tap's compatibility mouseover nor the focus it gives the
+  trigger counts. A tap anywhere else closes an open card, and plain tooltips open on a tap as they always have. The
+  browser's long-press callout is turned off on card triggers.
+- *Out of the way:* a card closes with whatever it belongs to. Closing Explore's context menu closes its tag's card,
+  and using a ribbon button (a click or its key) closes that button's card, which would otherwise sit over the pano
+  just as the labeler goes to place the label (provisional, #6148).
+- *Known gap:* the ribbon's label-type buttons and Other-menu entries can't take focus (they never could), so their
+  whole card, not just its links, is out of keyboard and screen-reader reach, as the key tooltip it replaces was. It
+  opens only by pointer or long-press. Making the ribbon keyboard-operable is
+  [#4233](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4233).
+- Links say they open a new tab, to screen readers; images carry alt text.
+
 Immersive mode (Explore #5085, Validate #5560) moves controls on screen but not in the DOM, so the tab order and
 the shortcuts are the boxed page's; the toggle button carries the state in its name ("Enter" / "Exit immersive
 mode") and a one-time toast names the <kbd>F</kbd> key that leaves it. Everything floating over imagery sits on the

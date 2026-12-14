@@ -19,26 +19,29 @@
       {
         "alt": "Thick white bars across a residential intersection, paint crisp.",
         "credit": "Image: Google Street View (Pittsburgh, 2022-06), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GGMXFftIzoRSSwmtfwoEqg&heading=248.2700958251953&pitch=-35.0"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GGMXFftIzoRSSwmtfwoEqg&viewpoint=40.437756,-80.018219&heading=248.2700958251953&pitch=-35.0"
       },
       {
         "alt": "Two parallel white lines crossing a residential street.",
         "credit": "Image: Google Street View (Madison, 2025-07), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=wByxkaXWYIsjp7FHNimGhA&heading=6.598214149475098&pitch=-27.3125"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=wByxkaXWYIsjp7FHNimGhA&viewpoint=43.139530,-89.383128&heading=6.598214149475098&pitch=-27.3125"
       },
       {
         "alt": "Red brick-pattern crossing with white bars and edge lines.",
         "credit": "Image: Google Street View (St. Louis, 2022-10), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=HPqRxkLr3Q6OMG2oVCVBKQ&heading=49.08258819580078&pitch=-23.48214340209961"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=HPqRxkLr3Q6OMG2oVCVBKQ&viewpoint=38.566349,-90.250191&heading=49.08258819580078&pitch=-23.48214340209961"
       }
     ]
   },
@@ -60,26 +63,29 @@
           {
             "alt": "Paired bars with large chunks of paint worn away to bare asphalt.",
             "credit": "Image: Google Street View (Seattle, 2023-02), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=jfGitwb9TJ79Cw5Sh1VQrQ&heading=346.75445556640625&pitch=-22.589284896850586"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=jfGitwb9TJ79Cw5Sh1VQrQ&viewpoint=47.566471,-122.385574&heading=346.75445556640625&pitch=-22.589284896850586"
           },
           {
             "alt": "Ladder bars faded to faint gray across a downtown street.",
             "credit": "Image: Google Street View (Chicago, 2022-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=zLjWvFdGa1JDE9FmSE1brw&heading=231.19642639160156&pitch=-27.6875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=zLjWvFdGa1JDE9FmSE1brw&viewpoint=41.953499,-87.732422&heading=231.19642639160156&pitch=-27.6875"
           },
           {
             "alt": "Ladder crosswalk with bars crumbling and patchy, much paint gone.",
             "credit": "Image: Google Street View (Teaneck, 2023-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ZJlrR-j9x0Ps2mt3bQjbTQ&heading=196.23660278320312&pitch=-22.5"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ZJlrR-j9x0Ps2mt3bQjbTQ&viewpoint=40.910404,-73.993080&heading=196.23660278320312&pitch=-22.5"
           }
         ]
       }
@@ -101,26 +107,29 @@
           {
             "alt": "Pothole broken open right on the crosswalk line.",
             "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gB0zLAjs9GlKBRUktmorDA&heading=264.71429443359375&pitch=-26.9375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gB0zLAjs9GlKBRUktmorDA&viewpoint=38.579239,-90.237755&heading=264.71429443359375&pitch=-26.9375"
           },
           {
             "alt": "Wide open cracks splitting the asphalt across the zebra bars.",
             "credit": "Image: Google Street View (Los Angeles, 2025-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=8Oa3eMva5PqYefSg0e1P-w&heading=110.97818822972218&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=8Oa3eMva5PqYefSg0e1P-w&viewpoint=34.095052,-118.305771&heading=110.97818822972218&pitch=-35.0"
           },
           {
             "alt": "Asphalt crumbling and cracked open between the crosswalk lines.",
             "credit": "Image: Google Street View (Walla Walla, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Y2qzUCOvhLcNuwqLcvuKEQ&heading=133.1607208251953&pitch=-22.59598159790039"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Y2qzUCOvhLcNuwqLcvuKEQ&viewpoint=46.064819,-118.344696&heading=133.1607208251953&pitch=-22.59598159790039"
           }
         ]
       }
@@ -142,26 +151,29 @@
           {
             "alt": "Sunken dark trench patch running across the crossing.",
             "credit": "Image: Google Street View (Cliffside Park, 2022-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=i6xzdi_bebA81OfdOhsjIA&heading=45.55356979370117&pitch=-21.037946701049805"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=i6xzdi_bebA81OfdOhsjIA&viewpoint=40.826714,-73.989738&heading=45.55356979370117&pitch=-21.037946701049805"
           },
           {
             "alt": "Asphalt patch edge stepping down from concrete inside the crossing.",
             "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_Pk3ImTWp6-_OZ4V_oirJw&heading=96.5&pitch=-34.8125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_Pk3ImTWp6-_OZ4V_oirJw&viewpoint=40.887486,-74.008209&heading=96.5&pitch=-34.8125"
           },
           {
             "alt": "Cracked, lifted ridge across a yellow-and-white crossing.",
             "credit": "Image: Google Street View (Mexico City, 2022-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=EgSDPKFuSOw8TaiueLWJdA&heading=158.125&pitch=-27.9375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=EgSDPKFuSOw8TaiueLWJdA&viewpoint=19.331993,-99.189499&heading=158.125&pitch=-27.9375"
           }
         ]
       }
@@ -183,26 +195,29 @@
           {
             "alt": "Gray square pavers between two white lines.",
             "credit": "Image: Google Street View (Seattle, 2018-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xIB89prpMH-jTJrRdc-jSg&heading=285.25447747275575&pitch=-18.476807025324995"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xIB89prpMH-jTJrRdc-jSg&viewpoint=47.706280,-122.323296&heading=285.25447747275575&pitch=-18.476807025324995"
           },
           {
             "alt": "Zebra bars painted over a red-brick Dutch street, a cyclist crossing.",
             "credit": "Image: Google Street View (Amsterdam, 2021-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=rOf7eaDsA8MoBI0b-UcNSw&heading=74.25&pitch=-5.0625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=rOf7eaDsA8MoBI0b-UcNSw&viewpoint=52.355560,4.907452&heading=74.25&pitch=-5.0625"
           },
           {
             "alt": "A curved band of red brick pavers across the street.",
             "credit": "Image: Google Street View (Chicago, 2021-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=RToDU43354TJaqeZc_mSCg&heading=228.6875&pitch=-0.5625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=RToDU43354TJaqeZc_mSCg&viewpoint=41.774040,-88.149475&heading=228.6875&pitch=-0.5625"
           }
         ]
       }
@@ -224,26 +239,29 @@
           {
             "alt": "Alligator cracking across every yellow and white crossing bar.",
             "credit": "Image: Google Street View (Mexico City, 2019-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=E6QSaHUo1--8_lkGnGZI7g&heading=274.5&pitch=-17.3125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=E6QSaHUo1--8_lkGnGZI7g&viewpoint=19.316906,-99.180534&heading=274.5&pitch=-17.3125"
           },
           {
             "alt": "Zebra bars on asphalt crazed with alligator cracking.",
             "credit": "Image: Google Street View (St. Louis, 2019-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=KiG1nqTA3QsQvIor5CPpgA&heading=99.64955139160156&pitch=-26.305803298950195"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=KiG1nqTA3QsQvIor5CPpgA&viewpoint=38.622622,-90.239722&heading=99.64955139160156&pitch=-26.305803298950195"
           },
           {
             "alt": "Web of sealed alligator cracks across the crossing.",
             "credit": "Image: Google Street View (Knox, 2023-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=d99tLuTTO-i-sxPQNXhaiQ&heading=203.14730834960938&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=d99tLuTTO-i-sxPQNXhaiQ&viewpoint=40.398232,-82.481117&heading=203.14730834960938&pitch=-35.0"
           }
         ]
       }
@@ -270,26 +288,29 @@
           {
             "alt": "Heavy alligator cracking and broken asphalt fill the crossing between its two white lines.",
             "credit": "Image: Google Street View (Walla Walla, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Y2qzUCOvhLcNuwqLcvuKEQ&heading=133.1607208251953&pitch=-22.59598159790039"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Y2qzUCOvhLcNuwqLcvuKEQ&viewpoint=46.064819,-118.344696&heading=133.1607208251953&pitch=-22.59598159790039"
           },
           {
             "alt": "Crumbling, patched asphalt with open cracks and missing pieces across a faint crossing.",
             "credit": "Image: Google Street View (Detroit, 2024-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SQQydHiuOOW-cN3pXfnuVA&heading=184.125&pitch=-2.875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SQQydHiuOOW-cN3pXfnuVA&viewpoint=42.245705,-83.185188&heading=184.125&pitch=-2.875"
           },
           {
             "alt": "A pothole breaks through the white edge line of a crosswalk.",
             "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gB0zLAjs9GlKBRUktmorDA&heading=264.71429443359375&pitch=-26.9375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gB0zLAjs9GlKBRUktmorDA&viewpoint=38.579239,-90.237755&heading=264.71429443359375&pitch=-26.9375"
           }
         ]
       }
@@ -315,26 +336,29 @@
           {
             "alt": "Curving rails cross a zebra of block pavers on a cobbled street.",
             "credit": "Image: Google Street View (Amsterdam, 2022-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=D52N5MAJJ5yAGWKTwLsfEQ&heading=79.85267639160156&pitch=-11.674107551574707"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=D52N5MAJJ5yAGWKTwLsfEQ&viewpoint=52.372635,4.890683&heading=79.85267639160156&pitch=-11.674107551574707"
           },
           {
             "alt": "A tram passes behind a zebra crossed by its rails.",
             "credit": "Image: Google Street View (Amsterdam, 2022-02), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=iZKElsFd3V8GgopgXrcfPQ&heading=193.375&pitch=-33.6875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=iZKElsFd3V8GgopgXrcfPQ&viewpoint=52.357487,4.909943&heading=193.375&pitch=-33.6875"
           },
           {
             "alt": "Streetcar rails cross a crosswalk at a fenced platform with a tram sign.",
             "credit": "Image: Google Street View (Seattle, 2021-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=36jru-CuBo6aZmKzUqO69g&heading=252.4375&pitch=-25.6875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=36jru-CuBo6aZmKzUqO69g&viewpoint=47.548073,-122.286423&heading=252.4375&pitch=-25.6875"
           }
         ]
       }
@@ -351,26 +375,29 @@
           {
             "alt": "Two rows of short white dashes mark a crossing, no zebra bars between.",
             "credit": "Image: Google Street View (Amsterdam, 2020-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IOfRWw2ai6DcdBt42qdLAQ&heading=271.75&pitch=-18.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IOfRWw2ai6DcdBt42qdLAQ&viewpoint=52.292004,4.970754&heading=271.75&pitch=-18.0"
           },
           {
             "alt": "Two dashed lines cross the road between paved islands, nothing between them.",
             "credit": "Image: Google Street View (Amsterdam, 2021-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=RUqRjvef7F89fCiHTRI6Fg&heading=265.328125&pitch=-13.453125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=RUqRjvef7F89fCiHTRI6Fg&viewpoint=52.382889,4.808997&heading=265.328125&pitch=-13.453125"
           },
           {
             "alt": "Two curved rows of dashes mark a crossing over a quiet street.",
             "credit": "Image: Google Street View (Amsterdam, 2021-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=lq4eBLByPoNHcv_g-jHqGg&heading=120.38169860839844&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=lq4eBLByPoNHcv_g-jHqGg&viewpoint=52.355602,5.003599&heading=120.38169860839844&pitch=-35.0"
           }
         ]
       }
@@ -396,26 +423,29 @@
           {
             "alt": "A zebra crosses a wide downtown street with several lanes.",
             "credit": "Image: Google Street View (Waltham, 2023-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=5tplYvIpCfx3jvAQqM2lXw&heading=294.25&pitch=-22.6875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=5tplYvIpCfx3jvAQqM2lXw&viewpoint=42.376134,-71.237118&heading=294.25&pitch=-22.6875"
           },
           {
             "alt": "A zebra recedes a long way across a wide intersection.",
             "credit": "Image: Google Street View (Taipei, 2022-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=YevMIcX3n5UR3bqWToxCrQ&heading=99.89286041259766&pitch=-17.321428298950195"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=YevMIcX3n5UR3bqWToxCrQ&viewpoint=25.049652,121.569565&heading=99.89286041259766&pitch=-17.321428298950195"
           },
           {
             "alt": "A long zebra crosses a wide avenue to a pedestrian far on the other side.",
             "credit": "Image: Google Street View (Mexico City, 2022-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=2zF1cWFuzh9EXf_olYVfig&heading=331.1875&pitch=-28.25"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=2zF1cWFuzh9EXf_olYVfig&viewpoint=19.312042,-99.170906&heading=331.1875&pitch=-28.25"
           }
         ]
       }
@@ -437,26 +467,29 @@
           {
             "alt": "Raised crossing between bollards at sidewalk height, white triangle markings on its ramp.",
             "credit": "Image: Google Street View (Amsterdam, 2022-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=LaEkTQPZPkAWT_Mmzxl6qA&heading=359.0178527832031&pitch=-19.66964340209961"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=LaEkTQPZPkAWT_Mmzxl6qA&viewpoint=52.293697,4.981139&heading=359.0178527832031&pitch=-19.66964340209961"
           },
           {
             "alt": "Raised crossing with white triangle markings under trees, level with both sidewalks.",
             "credit": "Image: Google Street View (Amsterdam, 2022-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SENNrBGbVM7Ws_afbotEjQ&heading=6.5625&pitch=-30.125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SENNrBGbVM7Ws_afbotEjQ&viewpoint=52.293855,4.978620&heading=6.5625&pitch=-30.125"
           },
           {
             "alt": "Red brick crossing between two tiled sidewalks, all one level.",
             "credit": "Image: Google Street View (Amsterdam, 2022-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=dYMrnDNBdRzKcdx9iTdhbQ&heading=154.5625&pitch=-33.6875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=dYMrnDNBdRzKcdx9iTdhbQ&viewpoint=52.315216,4.966013&heading=154.5625&pitch=-33.6875"
           }
         ]
       }
@@ -473,26 +506,29 @@
           {
             "alt": "Scooters heading straight for a corner crossing next to a yellow box junction.",
             "credit": "Image: Google Street View (New Taipei, 2022-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=2Vuji7DG9-6QJ3s_apEiPA&heading=65.125&pitch=-21.89285659790039"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=2Vuji7DG9-6QJ3s_apEiPA&viewpoint=24.993322,121.507607&heading=65.125&pitch=-21.89285659790039"
           },
           {
             "alt": "Scooter turning through a corner zebra crossing that starts right at the intersection edge.",
             "credit": "Image: Google Street View (Kaohsiung, 2024-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Q41zbpLoK6-K5TSIw9cqRA&heading=39.625&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Q41zbpLoK6-K5TSIw9cqRA&viewpoint=22.627707,120.307022&heading=39.625&pitch=-35.0"
           },
           {
             "alt": "Taxi and scooter drive over a zebra crossing at the mouth of a junction under a viaduct.",
             "credit": "Image: Google Street View (New Taipei, 2022-12), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=7oUvm1LgKz54pE1D8apFEQ&heading=195.0&pitch=-9.25"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=7oUvm1LgKz54pE1D8apFEQ&viewpoint=24.993773,121.505020&heading=195.0&pitch=-9.25"
           }
         ]
       }
@@ -512,26 +548,29 @@
           {
             "alt": "Residential intersection with curb corners and no crosswalk on the road.",
             "credit": "Image: Google Street View (Hackensack, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9kkabmYcm0-poXpG-kCRew&heading=185.75&pitch=-24.875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9kkabmYcm0-poXpG-kCRew&viewpoint=40.863518,-74.040131&heading=185.75&pitch=-24.875"
           },
           {
             "alt": "Quiet intersection with curbed corners and an unmarked asphalt crossing.",
             "credit": "Image: Google Street View (Mendota, 2022-11), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=G7pS6_FzLCJP1CkGqlgcuQ&heading=236.6875&pitch=-21.5"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=G7pS6_FzLCJP1CkGqlgcuQ&viewpoint=41.545162,-89.122894&heading=236.6875&pitch=-21.5"
           },
           {
             "alt": "T-intersection with sidewalks meeting the curb and no crosswalk on the concrete road.",
             "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4kKYiuCnu8XxGO2mFc8SJw&heading=273.4919738769531&pitch=-7.770982265472412"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4kKYiuCnu8XxGO2mFc8SJw&viewpoint=41.620815,-87.677719&heading=273.4919738769531&pitch=-7.770982265472412"
           }
         ]
       }
@@ -553,26 +592,29 @@
           {
             "alt": "Single stop line across the approach lane up to the yellow center line.",
             "credit": "Image: Google Street View (Hackensack, 2020-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=YwZyGRyLcObc0eaT2hF75Q&heading=335.9075012207031&pitch=-32.537498474121094"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=YwZyGRyLcObc0eaT2hF75Q&viewpoint=40.862881,-74.037003&heading=335.9075012207031&pitch=-32.537498474121094"
           },
           {
             "alt": "Single stop line at a quiet residential corner, sign post beside it.",
             "credit": "Image: Google Street View (Chicago, 2024-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=nI2g7-dIzA5pYnqn4QJHxg&heading=276.875&pitch=0.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=nI2g7-dIzA5pYnqn4QJHxg&viewpoint=41.626906,-87.950369&heading=276.875&pitch=0.0"
           },
           {
             "alt": "Single white stop line at a corner, a STOP sign post standing at it.",
             "credit": "Image: Google Street View (Seattle, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=p7_TgWKolo1eObEjMcLUTA&heading=264.7678527832031&pitch=-19.446428298950195"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=p7_TgWKolo1eObEjMcLUTA&viewpoint=47.527870,-122.283409&heading=264.7678527832031&pitch=-19.446428298950195"
           }
         ]
       }
@@ -594,6 +636,7 @@
           {
             "alt": "Two black rubber speed cushions with white edge bars sit in a city lane beside a bike rack.",
             "credit": "Photo: philip.mallis, \"Speed cushions on Little Bourke Street, Melbourne\", CC BY-SA 2.0, via Flickr, cropped",
+            "short_credit": "philip.mallis",
             "author": "philip.mallis",
             "license": "CC BY-SA 2.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
@@ -602,6 +645,7 @@
           {
             "alt": "A newly paved asphalt speed hump with large white chevrons spans a straight residential street.",
             "credit": "Photo: Dwernertl, \"Asphalt Speed Hump\", Public domain, via Wikimedia Commons, cropped",
+            "short_credit": "Dwernertl",
             "author": "Dwernertl",
             "license": "Public domain",
             "license_url": null,
@@ -610,6 +654,7 @@
           {
             "alt": "A yellow-painted asphalt speed hump crosses a quiet residential street at a corner.",
             "credit": "Photo: Thisisbossi, \"2008 03 20 - Old Lantern Way near Moonshine Hollow - Speed hump\", CC BY-SA 2.5, via Wikimedia Commons, cropped",
+            "short_credit": "Thisisbossi",
             "author": "Thisisbossi",
             "license": "CC BY-SA 2.5",
             "license_url": "https://creativecommons.org/licenses/by-sa/2.5/",

@@ -524,5 +524,15 @@
       "text": "Ich bin mir nicht sicher, ob hier ein Trottoir sein sollte.",
       "tooltip": "Manchmal ist mehr Kontext erforderlich, und es ist schwierig, anhand eines einzelnen Bildes zu beurteilen, ob ein Trottoir notwendig ist."
     }
+  },
+  "label-card": {
+    "press-key": "Drücken Sie <kbd>{{key}}</kbd>",
+    "new-tab": "(öffnet in einem neuen Tab)",
+    "photos": "Fotos:",
+    "credits": "Bildnachweise",
+    "credits-label": "Alle Bildnachweise",
+    "more": "Regel und Beispiele",
+    "more-rule": "Regel",
+    "keyboard-hint": "Drücken Sie Alt+↑ (Wahltaste+↑ auf einem Mac), um zu den Links dieser Karte zu gelangen."
   }
 }

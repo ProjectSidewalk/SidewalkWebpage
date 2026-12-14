@@ -2557,7 +2557,11 @@ kbd {
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.12s ease;
+
+  /* Fades out as it fades in, rather than snapping away (#6148): `visibility` waits for the fade to finish before it
+     takes the card out of the page, and comes back at once when the card opens (`.ps-tooltip--visible`). Opacity
+     only, so nothing moves under reduced motion. */
+  transition: opacity 0.1s ease-in, visibility 0s linear 0.1s;
   z-index: calc(var(--navbar-z-index) + 70);
 }
 
@@ -2614,6 +2618,7 @@ kbd {
 .ps-tooltip--visible {
   opacity: 1;
   visibility: visible;
+  transition: opacity 0.15s ease-out, visibility 0s;
 }
 
 /* Light variant (data-ps-tooltip-theme="light"), for content drawn for a light ground. */
@@ -2646,4 +2651,24 @@ kbd {
 
 [data-ps-tooltip-pinnable] {
   cursor: pointer;
+}
+
+/* An interactive card (`data-ps-tooltip-interactive`, #6125) holds content a reader uses, so it takes the pointer (WCAG
+   1.4.13) and its content sizes and pads itself; the label card is the one such content (components/label-card.css). */
+.ps-tooltip--interactive {
+  max-width: none;
+  padding: 0;
+  pointer-events: auto;
+}
+
+/* A closing card is still on screen while it fades, and must not catch the click the labeler makes through it. */
+.ps-tooltip--interactive:not(.ps-tooltip--visible) {
+  pointer-events: none;
+}
+
+/* A long-press on an interactive trigger opens its card, so the platform's own long-press callout and text selection
+   stand aside. */
+[data-ps-tooltip-interactive] {
+  -webkit-touch-callout: none;
+  user-select: none;
 }

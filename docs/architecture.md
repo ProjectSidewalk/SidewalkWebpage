@@ -1199,8 +1199,10 @@ without a card. Cards are content, kept as data, not code:
   tag cards (`tags`), its reason cards (`reasons`), and the tags and reasons it knowingly leaves without a card
   (`tags_without_card`, `reasons_without_card`, so a gap is written down rather than overlooked). The English text
   is kept verbatim, not in `conf/messages`, whose `MessageFormat` drops every apostrophe that isn't doubled. Each
-  photo carries its own `credit` line, `source_url`, and, where the source names them, `author`, `license` and
-  `license_url`.
+  photo carries its own `credit` line, `short_credit`, `source_url`, and, where the source names them, `author`,
+  `license` and `license_url`. `short_credit` is the name a card credits the photo by on its one small credit line:
+  the author, shortened to the name they go by (`Oregon DOT`, `Payton Chung`), or `Google Street View` for our own
+  crops, which `LabelCardCatalogSpec` holds them to.
 - **Images** live under `public/images/label-cards/<LabelType>/<folder>/`: `drawing.svg` and `1.webp` to `3.webp`.
   The folder is `type`, `tag-<slug>` or `reason-<id>`. Paths are derived from label type, kind and key and never
   stored in the JSON, so a card can't point at another card's files.
@@ -1215,7 +1217,10 @@ the current city offers (`LabelService.getTagsForCurrentCity`, joined on label t
 card, as a flat `label_cards` list. Image URLs are the plain `/assets/...` paths, like `icon_url`, so a consumer can
 store one across deploys. Each card has a `language`: the text is English today, and the API returns the best text
 it has, saying which language it is in, rather than leaving a reader of another language with nothing. A tag card
-written before its tag exists is marked `awaiting_tag` and served once an evolution adds the tag.
+written before its tag exists is marked `awaiting_tag` and served once an evolution adds the tag. Each card's
+`credits_url` is its section of the labeling guide's **Photo Credits** page (`/labelingGuide/photoCredits`, anchor
+`LabelCard.creditsAnchor`, e.g. `#CurbRamp-tag-narrow`), which lists every card photo's full credit, source and
+license, for every card rather than the city's, so a card's link lands wherever the card was seen.
 
 Three specs hold it together. `LabelCardCatalogSpec` checks every file loads, every reason a type offers in
 `ValidationReason.catalog` has a card or is listed without one, every image a card implies exists and no stray file
@@ -1228,6 +1233,33 @@ View crops also needs its row in `docs/image-credits.md`, with the same credit l
 number of cards and a few strings of card text (and `LabelCardsApiSpec` the CurbRamp `narrow` card), so a new card or a
 copy edit to one of those updates the spec in the same change. Photos are WebP, quality 80, at most 720 px on the long
 edge, never upscaled. An evolution that adds or renames a tag updates these files in the same change.
+
+**On the page** (`frontend/js/common/label-card/`), three pieces any tool can reuse:
+
+- `LabelCardStore` fetches the endpoint once, at idle after the tool has started, and looks a card up by label type,
+  tag or reason. A card shows only when its `language` matches the page's on the primary subtag (`en-US` pages show
+  `en` cards); the page passes the languages cards exist in (`LabelCardCatalog.Language`, Explore's
+  `labelCardLanguages`), so a page in any other language never fetches and every control keeps the hover it had
+  before. A failed fetch does the same.
+- `labelCardHtml(card, {keyChar, showStandards, size})` builds the card's markup (`css/components/label-card.css`):
+  escaped throughout, only http(s) links (and the credits page's site path), every image with its size so the card
+  doesn't grow as images arrive. The photo credit is one line in the smallest type at the foot, beside the standards
+  (#6148): "Photos: Famartin, Google Street View · Credits", the photos' short credits with Google Street View last,
+  and Credits linking to `credits_url`. It keeps Google, and each photographer whose license asks to be named, on the
+  card beside the imagery (Google's attribution rules don't allow moving it to a separate page) without letting the
+  credit outweigh the lesson. `size: 'compact'` is a card a third the area, for a host short on room: title, key,
+  drawing and headline, with the rule, the photos (loaded lazily) and the footer in a "Rule and examples" `<details>`
+  that widens the card to full size when opened. A closed compact card shows no photos, so it owes no credit.
+- `attachLabelCard(trigger, card, {keyChar, placement, dock, size, delayMs, log})` hands that markup to psTooltip as an
+  **interactive** card (`data-ps-tooltip-interactive`: it takes the pointer, Alt+Up moves focus into it, a touch
+  long-press opens it; see `psTooltip.js`'s header and [accessibility](accessibility.md#tool-uis-explore-and-validate))
+  and turns its open, close and link events into the `LabelCard_*` log rows ([logged events](logged-events.md)).
+
+Explore uses them on the context menu's tag buttons (the full card, docked beside the menu, so a card never covers
+the other tags) and on the ribbon's label-type buttons and Other-menu entries. Those get the compact card, opened
+after a 700 ms rest (`data-ps-tooltip-delay`) rather than the usual 250 ms: the pointer mostly crosses the ribbon on
+its way to a click, and the card opens over the pano about to be labeled (#6148). A tag or type without a card keeps its old hover: the
+example screenshot for a tag, the shortcut-key tooltip for a type.
 
 **Translations and country variants** (not read by anything yet): a file beside the base one, such as
 `CurbRamp.es.json` or `CurbRamp.new-zealand.json`, overriding text fields per card, keyed the same way. See

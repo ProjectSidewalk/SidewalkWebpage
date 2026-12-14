@@ -17,6 +17,7 @@ case class StandardLinkForApi(label: String, url: String)
  * @param url The photo's plain `/assets/...` URL
  * @param alt What the photo shows
  * @param credit The ready-to-show credit line
+ * @param shortCredit The name to credit the photo by where there is room for only a name (an author, or the source)
  * @param author Who took or published the photo; `null` when the source names nobody (our Street View crops)
  * @param license The photo's license; `null` when none applies
  * @param licenseUrl Where the license can be read; `null` when there is none to link
@@ -26,6 +27,7 @@ case class LabelCardPhotoForApi(
     url: String,
     alt: String,
     credit: String,
+    shortCredit: String,
     author: Option[String],
     license: Option[String],
     licenseUrl: Option[String],
@@ -47,6 +49,7 @@ case class LabelCardPhotoForApi(
  * @param drawingUrl The drawing's plain `/assets/...` URL
  * @param drawingAlt What the drawing shows
  * @param photos Three example photos, or none
+ * @param creditsUrl The plain URL of this card's section on the credits page, which lists each photo's full credit
  */
 case class LabelCardForApi(
     kind: String,
@@ -60,7 +63,8 @@ case class LabelCardForApi(
     standardLinks: Seq[StandardLinkForApi],
     drawingUrl: String,
     drawingAlt: String,
-    photos: Seq[LabelCardPhotoForApi]
+    photos: Seq[LabelCardPhotoForApi],
+    creditsUrl: String
 )
 
 object LabelCardForApi {
@@ -89,7 +93,8 @@ object LabelCardForApi {
     drawingUrl = card.drawingUrl,
     drawingAlt = card.content.drawingAlt,
     photos = card.content.photos.zip(card.photoUrls).map { (p, url) =>
-      LabelCardPhotoForApi(url, p.alt, p.credit, p.author, p.license, p.licenseUrl, p.sourceUrl)
-    }
+      LabelCardPhotoForApi(url, p.alt, p.credit, p.shortCredit, p.author, p.license, p.licenseUrl, p.sourceUrl)
+    },
+    creditsUrl = s"${controllers.routes.ApplicationController.labelingGuidePhotoCredits.url}#${card.creditsAnchor}"
   )
 }

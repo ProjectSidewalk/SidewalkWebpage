@@ -76,12 +76,13 @@ class LabelCardsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
         .get
 
       narrow.keys mustBe Set("kind", "label_type", "tag", "validation_reason", "language", "title", "headline", "rule",
-        "standard_links", "drawing_url", "drawing_alt", "photos")
+        "standard_links", "drawing_url", "drawing_alt", "photos", "credits_url")
       (narrow \ "validation_reason").get mustBe JsNull
       (narrow \ "language").as[String] mustBe "en"
       (narrow \ "title").as[String] mustBe "Narrow"
       (narrow \ "headline").as[String] mustBe "Too narrow to roll down"
       (narrow \ "drawing_url").as[String] mustBe "/assets/images/label-cards/CurbRamp/tag-narrow/drawing.svg"
+      (narrow \ "credits_url").as[String] mustBe "/labelingGuide/photoCredits#CurbRamp-tag-narrow"
 
       val link = (narrow \ "standard_links" \ 0).as[JsObject]
       link.keys mustBe Set("label", "url")
@@ -91,7 +92,7 @@ class LabelCardsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       photos.map(p => (p \ "url").as[String]) mustBe
         (1 to 3).map(n => s"/assets/images/label-cards/CurbRamp/tag-narrow/$n.webp")
       photos.foreach { p =>
-        p.keys mustBe Set("url", "alt", "credit", "author", "license", "license_url", "source_url")
+        p.keys mustBe Set("url", "alt", "credit", "short_credit", "author", "license", "license_url", "source_url")
       }
     }
 
@@ -112,15 +113,17 @@ class LabelCardsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
         "drawing_alt"       -> c.content.drawingAlt,
         "photos"            -> c.content.photos.zip(c.photoUrls).map { (p, url) =>
           Json.obj(
-            "url"         -> url,
-            "alt"         -> p.alt,
-            "credit"      -> p.credit,
-            "author"      -> p.author,
-            "license"     -> p.license,
-            "license_url" -> p.licenseUrl,
-            "source_url"  -> p.sourceUrl
+            "url"          -> url,
+            "alt"          -> p.alt,
+            "credit"       -> p.credit,
+            "short_credit" -> p.shortCredit,
+            "author"       -> p.author,
+            "license"      -> p.license,
+            "license_url"  -> p.licenseUrl,
+            "source_url"   -> p.sourceUrl
           )
-        }
+        },
+        "credits_url" -> s"/labelingGuide/photoCredits#${c.creditsAnchor}"
       )
       val expectedItems = LabelCardCatalog.forCity(cityTags.map((lt, t) => LabelType.withName(lt) -> t)).map(expected)
       items mustBe expectedItems

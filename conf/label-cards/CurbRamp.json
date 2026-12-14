@@ -15,26 +15,29 @@
       {
         "alt": "City-street ramp beside a crosswalk, with a bright yellow dome panel where it meets the street.",
         "credit": "Image: Google Street View (Seattle, 2019-05), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ih4s35lVCZGmFWThF1rrUQ&heading=27.26785659790039&pitch=-18.571428298950195"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ih4s35lVCZGmFWThF1rrUQ&viewpoint=47.612999,-122.322083&heading=27.26785659790039&pitch=-18.571428298950195"
       },
       {
         "alt": "Ramp facing the camera at a corner: wide red dome panel and a flush edge at the street.",
         "credit": "Image: Google Street View (Oradell, 2021-10), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=n2vo_Jhx298ZiRKpF1z47A&heading=188.734375&pitch=-12.828125"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=n2vo_Jhx298ZiRKpF1z47A&viewpoint=40.952892,-74.017960&heading=188.734375&pitch=-12.828125"
       },
       {
         "alt": "Red dome ramp facing the camera, crosswalk lines meeting it at street level.",
         "credit": "Image: Google Street View (Teaneck, 2022-06), via Project Sidewalk",
+        "short_credit": "Google Street View",
         "author": null,
         "license": null,
         "license_url": null,
-        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=BQlSaksCgK3rrXqHQal6kw&heading=276.203125&pitch=-30.6875"
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=BQlSaksCgK3rrXqHQal6kw&viewpoint=40.914356,-74.024727&heading=276.203125&pitch=-30.6875"
       }
     ]
   },
@@ -56,14 +59,16 @@
           {
             "alt": "Blue-painted ramp barely wider than the wheelchair symbol on it, squeezed between yellow curbs.",
             "credit": "Image: Google Street View (San Pedro Garza García, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WIGJlftDGPo0JZ-f7erS8A&heading=190.4375&pitch=-28.4375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WIGJlftDGPo0JZ-f7erS8A&viewpoint=25.666647,-100.408669&heading=190.4375&pitch=-28.4375"
           },
           {
             "alt": "Narrow ramp squeezed between two red-painted curbs, a handrail, and a utility pole.",
             "credit": "Photo: City of San Diego, Engineering and Capital Projects Department, Curb Ramp Design Guidelines (2020), p. 81, cropped",
+            "short_credit": "City of San Diego",
             "author": "City of San Diego, Engineering and Capital Projects Department",
             "license": null,
             "license_url": null,
@@ -72,10 +77,11 @@
           {
             "alt": "Ramp squeezed between two raised curbs, no wider than its dome panel.",
             "credit": "Image: Google Street View (Chicago, 2021-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=BBNHcO362FDPQp6YULCgCQ&heading=336.625&pitch=-22.75"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=BBNHcO362FDPQp6YULCgCQ&viewpoint=41.818398,-87.619980&heading=336.625&pitch=-22.75"
           }
         ]
       }
@@ -97,26 +103,29 @@
           {
             "alt": "Short ramp up to a raised sidewalk; the triangle on its side shows how sharply it climbs.",
             "credit": "Image: Google Street View (New Taipei, 2022-12), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=PhlJXBU_Rgg_G5mTajYt3Q&heading=84.8125&pitch=-5.5"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=PhlJXBU_Rgg_G5mTajYt3Q&viewpoint=25.000103,121.508789&heading=84.8125&pitch=-5.5"
           },
           {
             "alt": "Yellow wedge added onto a tall curb, rising its full height in less than a stride.",
             "credit": "Image: Google Street View (Mexico City, 2019-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=tg0EoulBT2w6UO4WyiokxQ&heading=198.375&pitch=-24.875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=tg0EoulBT2w6UO4WyiokxQ&viewpoint=19.508034,-99.195396&heading=198.375&pitch=-24.875"
           },
           {
             "alt": "Short concrete wedge climbs steeply from the crosswalk to a raised storefront, beside steps.",
             "credit": "Image: Google Street View (New Taipei, 2022-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gHawBnpByuKcM8FVZBn4WA&heading=96.86607360839844&pitch=-6.5089287757873535"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gHawBnpByuKcM8FVZBn4WA&viewpoint=24.997169,121.497597&heading=96.86607360839844&pitch=-6.5089287757873535"
           }
         ]
       }
@@ -138,26 +147,29 @@
           {
             "alt": "The ramp ends against a tiled building corner, with almost no level space to turn at the top.",
             "credit": "Image: Google Street View (Mexico City, 2019-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=iBZeYCIMFVmjIXPXa3YWVw&heading=225.25&pitch=-25.125"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=iBZeYCIMFVmjIXPXa3YWVw&viewpoint=19.485437,-99.186417&heading=225.25&pitch=-25.125"
           },
           {
             "alt": "Ramp fills a narrow sidewalk; above it is grass, not a flat square to turn on.",
             "credit": "Image: Google Street View (Teaneck, 2022-12), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6xdNRycsSPntSV7m26SEdw&heading=320.296875&pitch=-14.890625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6xdNRycsSPntSV7m26SEdw&viewpoint=40.874065,-74.012413&heading=320.296875&pitch=-14.890625"
           },
           {
             "alt": "A small ramp at the corner runs into a dense hedge and a stop-sign post.",
             "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SE0T0heI-G12hg-7mYQwcA&heading=236.70901489257812&pitch=-13.238036155700684"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SE0T0heI-G12hg-7mYQwcA&viewpoint=38.586697,-90.230324&heading=236.70901489257812&pitch=-13.238036155700684"
           }
         ]
       }
@@ -187,26 +199,29 @@
           {
             "alt": "One ramp on the corner between two crosswalks, pointing between them into the intersection.",
             "credit": "Image: Google Street View (Maywood, 2022-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=roVcLxn9h3UwsnlnqN1L0A&heading=330.5625&pitch=-22.1875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=roVcLxn9h3UwsnlnqN1L0A&viewpoint=40.896748,-74.065125&heading=330.5625&pitch=-22.1875"
           },
           {
             "alt": "Single ramp at the tip of the corner, its yellow domes aimed into the middle of the intersection.",
             "credit": "Image: Google Street View (Seattle, 2021-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=VaeXKGg3Js8Vyxtftoa_Tg&heading=216.6875&pitch=-9.4375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=VaeXKGg3Js8Vyxtftoa_Tg&viewpoint=47.705997,-122.333771&heading=216.6875&pitch=-9.4375"
           },
           {
             "alt": "Red dome panel at the corner tip faces the intersection, not either crosswalk.",
             "credit": "Image: Google Street View (Chicago, 2019-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AMpgM56Pjv1jZDcxYRr0Ow&heading=129.625&pitch=-27.4375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AMpgM56Pjv1jZDcxYRr0Ow&viewpoint=42.084755,-87.982887&heading=129.625&pitch=-27.4375"
           }
         ]
       }
@@ -228,26 +243,29 @@
           {
             "alt": "Close, head-on view of a plain concrete ramp ending at the street with no dome panel.",
             "credit": "Image: Google Street View (Oradell, 2018-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=rJyvkHzA8QSraVzOFWVM9w&heading=228.1763458251953&pitch=-12.138392448425293"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=rJyvkHzA8QSraVzOFWVM9w&viewpoint=40.954739,-74.040977&heading=228.1763458251953&pitch=-12.138392448425293"
           },
           {
             "alt": "Rounded concrete corner ramp in Mexico City meets the street with no raised domes at all.",
             "credit": "Image: Google Street View (Mexico City, 2019-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=HGoSRMd8QA5sxHCkERzT-Q&heading=272.25&pitch=-26.875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=HGoSRMd8QA5sxHCkERzT-Q&viewpoint=19.495712,-99.193474&heading=272.25&pitch=-26.875"
           },
           {
             "alt": "A flared concrete curb ramp meets the street with plain concrete at its foot, no domes.",
             "credit": "Image: Google Street View (Seattle, 2019-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xvdl_qDKevBGJVlzPdfNHQ&heading=232.94419860839844&pitch=-12.40625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xvdl_qDKevBGJVlzPdfNHQ&viewpoint=47.555267,-122.303345&heading=232.94419860839844&pitch=-12.40625"
           }
         ]
       }
@@ -269,6 +287,7 @@
           {
             "alt": "A red dome panel across the full width of a ramp, seen from the street.",
             "credit": "Photo: CUUATS / Champaign County Regional Planning Commission, Sidewalk Network Inventory and Assessment for the Champaign Urbana Urbanized Area (2016), p. 126, cropped",
+            "short_credit": "CUUATS",
             "author": "CUUATS / Champaign County Regional Planning Commission",
             "license": null,
             "license_url": null,
@@ -277,18 +296,20 @@
           {
             "alt": "Red dome ramp facing the camera, crosswalk lines meeting it at street level.",
             "credit": "Image: Google Street View (Teaneck, 2022-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=BQlSaksCgK3rrXqHQal6kw&heading=276.203125&pitch=-30.6875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=BQlSaksCgK3rrXqHQal6kw&viewpoint=40.914356,-74.024727&heading=276.203125&pitch=-30.6875"
           },
           {
             "alt": "City-street ramp beside a crosswalk, with a bright yellow dome panel where it meets the street.",
             "credit": "Image: Google Street View (Seattle, 2019-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ih4s35lVCZGmFWThF1rrUQ&heading=27.26785659790039&pitch=-18.571428298950195"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ih4s35lVCZGmFWThF1rrUQ&viewpoint=47.612999,-122.322083&heading=27.26785659790039&pitch=-18.571428298950195"
           }
         ]
       }
@@ -310,26 +331,29 @@
           {
             "alt": "The ramp's front edge sits a visible step above the repaved street, casting a shadow line.",
             "credit": "Image: Google Street View (Pittsburgh, 2021-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=G0Zh9xxkTrdBNwwc1hA92Q&heading=334.5625&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=G0Zh9xxkTrdBNwwc1hA92Q&viewpoint=40.435425,-79.930535&heading=334.5625&pitch=-35.0"
           },
           {
             "alt": "Close-up of a raised concrete lip between the bumpy warning strip and the crosswalk pavement.",
             "credit": "Image: Google Street View (St. Louis, 2022-10), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xe9TNs8gJ-QePK_wOUg0IA&heading=187.875&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xe9TNs8gJ-QePK_wOUg0IA&viewpoint=38.580219,-90.238602&heading=187.875&pitch=-35.0"
           },
           {
             "alt": "A ramp marked with a wheelchair symbol ends at a low lip, weeds growing in the gap.",
             "credit": "Image: Google Street View (Mexico City, 2019-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=dw2p8quy9AyPVrMzdlwsSg&heading=250.41964721679688&pitch=-17.511159896850586"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=dw2p8quy9AyPVrMzdlwsSg&viewpoint=19.459997,-99.180542&heading=250.41964721679688&pitch=-17.511159896850586"
           }
         ]
       }
@@ -351,6 +375,7 @@
           {
             "alt": "A broken red dome panel with a missing section full of dirt and weeds, cracked concrete around it.",
             "credit": "Photo: North Carolina Department of Transportation, Office of Civil Rights, ADA Program training slides (2020), slide 19, cropped",
+            "short_credit": "NCDOT",
             "author": "North Carolina Department of Transportation, Office of Civil Rights",
             "license": null,
             "license_url": null,
@@ -359,18 +384,20 @@
           {
             "alt": "The corner ramp is broken into many small slabs with weeds in the cracks.",
             "credit": "Image: Google Street View (St. Louis, 2025-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=-3hIm5HE-6-PXWg1k-7zzg&heading=79.0625&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=-3hIm5HE-6-PXWg1k-7zzg&viewpoint=38.614597,-90.242746&heading=79.0625&pitch=-35.0"
           },
           {
             "alt": "The ramp and its dome panel are shattered into loose, cracked pieces.",
             "credit": "Image: Google Street View (Niagara Falls, 2022-08), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=PZ6Y187Hfbcp6s-KxqpRnA&heading=187.05357360839844&pitch=-34.82143020629883"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=PZ6Y187Hfbcp6s-KxqpRnA&viewpoint=43.092812,-79.057510&heading=187.05357360839844&pitch=-34.82143020629883"
           }
         ]
       }
@@ -392,26 +419,29 @@
           {
             "alt": "A clear puddle sits right at the ramp's foot beside its yellow dome panel.",
             "credit": "Image: Google Street View (Pittsburgh, 2019-06), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SVLKEDVDmq5skpkDIVBe_Q&heading=226.0&pitch=-10.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SVLKEDVDmq5skpkDIVBe_Q&viewpoint=40.451759,-79.928665&heading=226.0&pitch=-10.0"
           },
           {
             "alt": "Dirt, pine cones, and weeds pile up along the ramp's foot.",
             "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=y8gz3TPK_2KgCFE7ixL4VQ&heading=276.5602722167969&pitch=-19.515625"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=y8gz3TPK_2KgCFE7ixL4VQ&viewpoint=38.577950,-90.234489&heading=276.5602722167969&pitch=-19.515625"
           },
           {
             "alt": "A wet, leaf-filled puddle sits right at the bottom of the ramp.",
             "credit": "Image: Google Street View (Pittsburgh, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=coQxQYJZK5UXj1Zw-kwJuw&heading=1.2767857313156128&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=coQxQYJZK5UXj1Zw-kwJuw&viewpoint=40.470688,-79.926712&heading=1.2767857313156128&pitch=-35.0"
           }
         ]
       }
@@ -434,6 +464,7 @@
           {
             "alt": "A wooden utility pole at the top of the curb ramp, beside the yellow tactile warning.",
             "credit": "Image: Mapillary (Juneau, 2024-05), CC BY-SA 4.0, via Project Sidewalk, cropped",
+            "short_credit": "Mapillary",
             "author": null,
             "license": "CC BY-SA 4.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -442,18 +473,20 @@
           {
             "alt": "Pole, trash can, and concrete planter crowd the top of the ramp.",
             "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=pTPCGZgqTIWLNVAnUX_5JA&heading=262.79241943359375&pitch=-19.026784896850586"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=pTPCGZgqTIWLNVAnUX_5JA&viewpoint=38.586510,-90.229179&heading=262.79241943359375&pitch=-19.026784896850586"
           },
           {
             "alt": "A concrete utility pole and a metal post stand in the curb ramp, blocking anyone rolling up.",
             "credit": "Image: Google Street View (Mexico City, 2019-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=f967NzrmSPdIdwcO6gs4Qg&heading=232.44642639160156&pitch=-6.8348212242126465"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=f967NzrmSPdIdwcO6gs4Qg&viewpoint=19.495441,-99.192574&heading=232.44642639160156&pitch=-6.8348212242126465"
           }
         ]
       }
@@ -475,14 +508,16 @@
           {
             "alt": "Straight grooves are cut across the whole ramp; there are no raised domes.",
             "credit": "Image: Google Street View (Burnaby, 2020-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=-p6nzitoZB3QPt83d4egGA&heading=6.065922669164138&pitch=-34.817666799025176"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=-p6nzitoZB3QPt83d4egGA&viewpoint=49.223877,-123.000809&heading=6.065922669164138&pitch=-34.817666799025176"
           },
           {
             "alt": "A ramp with flat edges whose whole surface is scored with parallel grooves.",
             "credit": "Photo: CUUATS / Champaign County Regional Planning Commission, Sidewalk Network Inventory and Assessment for the Champaign Urbana Urbanized Area (2016), p. 29, cropped",
+            "short_credit": "CUUATS",
             "author": "CUUATS / Champaign County Regional Planning Commission",
             "license": null,
             "license_url": null,
@@ -491,10 +526,11 @@
           {
             "alt": "Grooved panel runs down the corner ramp to the crosswalk, with no domes.",
             "credit": "Image: Google Street View (Burnaby, 2022-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=p-NGrm_Ex-b3B-LuDg4G0g&heading=154.3125&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=p-NGrm_Ex-b3B-LuDg4G0g&viewpoint=49.232773,-123.012451&heading=154.3125&pitch=-35.0"
           }
         ]
       }
@@ -520,26 +556,29 @@
           {
             "alt": "The crosswalk ends at two utility boxes on the curb; the lowered curb is off to the side.",
             "credit": "Image: Google Street View (Taichung, 2023-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=O_mHNNW0QNO4g_MkzTFCBQ&heading=95.58258819580078&pitch=-16.901784896850586"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=O_mHNNW0QNO4g_MkzTFCBQ&viewpoint=24.147150,120.697182&heading=95.58258819580078&pitch=-16.901784896850586"
           },
           {
             "alt": "Crosswalk stripes end at a plain curb; the sloped ramp sits just left of them.",
             "credit": "Image: Google Street View (Kaohsiung, 2024-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=QRy1cbHs14GrP_sJ8qWGJQ&heading=126.875&pitch=-26.848215103149414"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=QRy1cbHs14GrP_sJ8qWGJQ&viewpoint=22.656218,120.306076&heading=126.875&pitch=-26.848215103149414"
           },
           {
             "alt": "The ramp and its yellow domes sit left of the crosswalk, outside its painted lines.",
             "credit": "Image: Google Street View (Seattle, 2022-09), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=oIsoVUtBsCGQXvg_ubBfDA&heading=266.125&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=oIsoVUtBsCGQXvg_ubBfDA&viewpoint=47.701225,-122.323158&heading=266.125&pitch=-35.0"
           }
         ]
       }
@@ -561,26 +600,29 @@
           {
             "alt": "A concrete driveway apron crosses the planting strip toward a garage at the top.",
             "credit": "Image: Google Street View (Seattle, 2019-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xUeZO0YxEt1EWmS9M_isoA&heading=211.0625&pitch=-27.5"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xUeZO0YxEt1EWmS9M_isoA&viewpoint=47.683914,-122.380013&heading=211.0625&pitch=-27.5"
           },
           {
             "alt": "An SUV is parked on the driveway this curb cut leads to.",
             "credit": "Image: Google Street View (Washington DC, 2014-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AKEwe9hwqojn7Yp3PxvDpw&heading=87.10534726241528&pitch=-42.781931483890936"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AKEwe9hwqojn7Yp3PxvDpw&viewpoint=38.980633,-77.024452&heading=87.10534726241528&pitch=-42.781931483890936"
           },
           {
             "alt": "Long straight driveway running beside a house to a garage behind.",
             "credit": "Image: Google Street View (Chicago, 2024-07), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4T7XdHswwLmrLXsiWazFPg&heading=267.6875&pitch=-17.375"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4T7XdHswwLmrLXsiWazFPg&viewpoint=41.660175,-87.558083&heading=267.6875&pitch=-17.375"
           }
         ]
       }
@@ -597,26 +639,29 @@
           {
             "alt": "The sidewalk dips flat across the entrance to an office parking lot.",
             "credit": "Image: Google Street View (Chicago, 2024-04), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IukyyhGHmVa0IjTbavAmEw&heading=269.0446472167969&pitch=-35.0"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IukyyhGHmVa0IjTbavAmEw&viewpoint=41.797104,-88.200638&heading=269.0446472167969&pitch=-35.0"
           },
           {
             "alt": "The sidewalk slopes down to a driveway apron at the street edge, beside a stone wall.",
             "credit": "Image: Google Street View (Washington DC, 2014-05), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=W6cy2vf1Fv4ABYCdxYEwtw&heading=260.13181017538045&pitch=-41.96109542847175"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=W6cy2vf1Fv4ABYCdxYEwtw&viewpoint=38.940823,-77.037170&heading=260.13181017538045&pitch=-41.96109542847175"
           },
           {
             "alt": "The sidewalk runs across the concrete apron where an alley meets the street.",
             "credit": "Image: Google Street View (Chicago, 2025-03), via Project Sidewalk",
+            "short_credit": "Google Street View",
             "author": null,
             "license": null,
             "license_url": null,
-            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=8FpXKi7NlI57tgS8xv8JZA&heading=66.203125&pitch=-12.046875"
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=8FpXKi7NlI57tgS8xv8JZA&viewpoint=41.973512,-87.686652&heading=66.203125&pitch=-12.046875"
           }
         ]
       }

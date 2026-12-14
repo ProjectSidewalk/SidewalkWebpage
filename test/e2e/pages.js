@@ -40,6 +40,8 @@ const PAGES = [
   {path: '/labelingGuide/obstacles'},
   {path: '/labelingGuide/noSidewalk'},
   {path: '/labelingGuide/occlusion'},
+  // Every label card photo, 339 lazy thumbnails, with its full credit (#6148).
+  {path: '/labelingGuide/photoCredits'},
   {path: '/api'},
   {path: '/v3/api-docs'},
   {path: '/v3/api-docs/dataset'},

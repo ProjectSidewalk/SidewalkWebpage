@@ -524,5 +524,15 @@
       "text": "Não tenho certeza se deveria haver uma calçada aqui",
       "tooltip": "Às vezes é necessário mais contexto e pode ser difícil determinar isso a partir de apenas uma imagem."
     }
+  },
+  "label-card": {
+    "press-key": "Pressione <kbd>{{key}}</kbd>",
+    "new-tab": "(abre em uma nova aba)",
+    "photos": "Fotos:",
+    "credits": "Créditos",
+    "credits-label": "Créditos completos das fotos",
+    "more": "Regra e exemplos",
+    "more-rule": "Regra",
+    "keyboard-hint": "Pressione Alt+↑ (Option+↑ no Mac) para chegar aos links deste cartão."
   }
 }
