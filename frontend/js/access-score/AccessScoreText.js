@@ -103,15 +103,35 @@ export function componentsHtml(s) {
 }
 
 /**
- * The one call to action a card has: go and see the sidewalks there in Explore.
+ * A card's calls to action: for a neighborhood, read its report; for any card, go and see the sidewalks in Explore.
+ * The report is the primary one where there is one, and comes first because a popup focuses its first link on opening.
  * @param {{lat: number, lng: number}} lngLat - Where Explore should open.
- * @returns {string} The link's markup, logged through `data-acs-hop`.
+ * @param {?string} [reportHref=null] - The neighborhood report's address, or null on a card that has no report.
+ * @returns {string} The links' markup, each logged through `data-acs-hop`.
  */
-export function hopLinksHtml(lngLat) {
+export function hopLinksHtml(lngLat, reportHref = null) {
   const lat = lngLat.lat.toFixed(5);
   const lng = lngLat.lng.toFixed(5);
+  const report = reportHref
+    ? `<a href="${util.escapeHTML(reportHref)}" class="button button--small button--primary"
+       data-acs-hop="OpenReport_value=popup">${i18next.t('accessscore:open-report')}</a>`
+    : '';
   return `<div class="acs-popup__links">
-    <a href="/explore?lat=${lat}&lng=${lng}" class="button button--small button--primary"
+    ${report}
+    <a href="/explore?lat=${lat}&lng=${lng}" class="button button--small button--${report ? 'secondary' : 'primary'}"
        data-acs-hop="ExploreHere">${i18next.t('accessscore:explore-here')}</a>
   </div>`;
+}
+
+/**
+ * Updates every City Report link for the weights in force, worded "standard weights" where that page ignores some.
+ * @param {ParentNode} root - Where to look for `[data-acs-city-report]` links, whose value is the locale key of
+ *   the link's everyday wording.
+ * @param {{search: string, standard: boolean}} params - From `AccessScoreUrlSync#cityReportParams`.
+ */
+export function syncCityReportLinks(root, { search, standard }) {
+  for (const link of /** @type {NodeListOf<HTMLAnchorElement>} */ (root.querySelectorAll('a[data-acs-city-report]'))) {
+    link.search = search;
+    link.textContent = i18next.t(`accessscore:${standard ? 'city-report-standard' : link.dataset.acsCityReport}`);
+  }
 }

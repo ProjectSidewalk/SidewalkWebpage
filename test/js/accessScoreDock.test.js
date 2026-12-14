@@ -676,6 +676,19 @@ describe('AccessScoreDock', () => {
       .toBe('photos-from scope=popup-street-named name=Cedar Lane id=1');
   });
 
+  test('the City Report line sits over the neighborhoods list, not the street leaderboard (#6046)', () => {
+    const caption = document.querySelector('.acs-dock__panel--rank .acs-rank__caption');
+    expect(caption.hidden).toBe(true);
+    model.setState({unit: 'regions'});
+    dock.applyChange({kind: 'Unit', final: true});
+    flush();
+    expect(caption.hidden).toBe(false);
+    model.setState({unit: 'streets'});
+    dock.applyChange({kind: 'Unit', final: true});
+    flush();
+    expect(caption.hidden).toBe(true);
+  });
+
   test('a city with one neighborhood ranks its streets but drops the neighborhoods list', async () => {
     const oneRegion = [REGIONS[0]];
     const features = FIXTURE.streets.map((c, i) => feature(c, i, {region_id: 1}));

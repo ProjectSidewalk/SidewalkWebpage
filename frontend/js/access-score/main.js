@@ -17,7 +17,9 @@ import { AccessScoreModel } from './AccessScoreModel.js';
 import { AccessScorePlacesLayer } from './AccessScorePlacesLayer.js';
 import { AccessScoreSidebar } from './AccessScoreSidebar.js';
 import { AccessScoreStreetPanel } from './AccessScoreStreetPanel.js';
-import { componentsHtml, effectText, formatScore, hopLinksHtml, signed, streetTitle } from './AccessScoreText.js';
+import {
+  componentsHtml, effectText, formatScore, hopLinksHtml, signed, streetTitle, syncCityReportLinks,
+} from './AccessScoreText.js';
 import { AccessScoreUrlSync } from './AccessScoreUrlSync.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
 import { featureCollectionBounds } from '../common/geoBounds.js';
@@ -211,6 +213,12 @@ export const AccessScoreApp = (function () {
           className: 'acs-popup', maxWidth: '360px', focusAfterOpen: !fromUrl, closeOnClick: false,
         })
           .setLngLat(selection.lngLat).setHTML(html).addTo(map);
+        // Safari scrolls by key only what is itself focused, so the card is a tab stop. Set after `addTo`, which
+        // focuses the first tab stop it finds: that must stay the report link.
+        const card = /** @type {HTMLElement} */ (popup.getElement().querySelector('.mapboxgl-popup-content'));
+        card.tabIndex = 0;
+        card.setAttribute('role', 'group');
+        card.setAttribute('aria-labelledby', 'acs-popup-title');
         popup.on('close', () => {
           if (!popup) return;
           popup = null;
@@ -288,6 +296,7 @@ export const AccessScoreApp = (function () {
       gradeSources,
       streetCenter,
       streetLine,
+      reportHref: (regionId) => urlSync.reportHref(regionId),
       // A reader's close is a deselect: the street or the place, whichever the panel is headed by.
       onClose: () => {
         if (places?.selected) places.select(null);
@@ -338,6 +347,7 @@ export const AccessScoreApp = (function () {
       // stay open across a reweighting and re-read their effects, as the markers' discs do.
       if (popup) select(null);
       panel.refresh();
+      syncCityReportLinks(document, urlSync.cityReportParams());
       places?.layer.rescore();
       dock.applyChange(meta);
       // The count is against the last settled state, so a drag reports what the whole drag moved.
@@ -362,6 +372,7 @@ export const AccessScoreApp = (function () {
 
     sidebar.setState(model.state);
     sidebar.setContributions(model.contributions().means);
+    syncCityReportLinks(document, urlSync.cityReportParams());
     // A link that carries custom weights, or places, opens that fold, so what it shares is in view rather than a
     // hint beside a heading.
     if (!model.weightsAreDefault) sidebar.setWeightsOpen(true);
@@ -416,6 +427,7 @@ export const AccessScoreApp = (function () {
       places?.layer.rescore();
       sidebar.setState(state);
       sidebar.setContributions(model.contributions().means);
+      syncCityReportLinks(document, urlSync.cityReportParams());
       dock.setBrush(null, { log: false });
       dock.setOpen(true, { log: false });
       dock.applyChange({ kind: 'ResetAll', final: true });
@@ -945,7 +957,7 @@ export const AccessScoreApp = (function () {
       const terms = Object.fromEntries(config.scored_types.map((type) => [type, {
         clusterCount: clusterMeans[type], term: means[type],
       }]));
-      return `<h3 class="acs-popup__title">${util.escapeHTML(r.name)}</h3>
+      return `<h3 class="acs-popup__title" id="acs-popup-title">${util.escapeHTML(r.name)}</h3>
         <div class="acs-popup__score">${score}</div>
         <div class="acs-popup__meta">${i18next.t('accessscore:completion', {
     percent, interpolation: { escapeValue: true },
@@ -954,7 +966,7 @@ export const AccessScoreApp = (function () {
   })}</div>
         <h4 class="acs-popup__subtitle">${i18next.t('accessscore:popup-terms-mean')}</h4>
         ${termsTableHtml(terms, i18next.t('accessscore:popup-clusters-mean'))}
-        ${hopLinksHtml(lngLat)}`;
+        ${hopLinksHtml(lngLat, urlSync.reportHref(id))}`;
     }
 
     /** A street's midpoint, from its geometry. */

@@ -183,6 +183,58 @@ const dimOf = (page, source, id) => page.evaluate(([src, fid]) => new Promise((r
     resolve(window.accessScore.map.getFeatureState({source: src, id: fid}).dim === true)));
 }), [source, id]);
 
+/** Every City Report link as [path and query, text], in page order: the sidebar's, then the dock's. */
+const cityReportLinks = (page) => page.locator('[data-acs-city-report]')
+  .evaluateAll((links) => links.map((a) => [a.pathname + a.search, a.textContent]));
+
+/**
+ * Moves the map so the open neighborhood popup's point sits at a height within the map above the dock, then measures
+ * the card. The move is also what makes Mapbox re-anchor the popup around a change in its size.
+ * @param {import('@playwright/test').Page} page - A page with region 1 selected.
+ * @param {number} fraction - How far down the uncovered map to put the point, 0 to 1.
+ * @returns {Promise<{height: number, overflows: boolean, buttonsClearDock: boolean, buttonsInCard: boolean}>}
+ */
+const popupWithPointAt = (page, fraction) => page.evaluate(async (f) => {
+  const map = window.accessScore.map;
+  const dockTop = () => document.getElementById('acs-dock').getBoundingClientRect().top;
+  const mapTop = map.getContainer().getBoundingClientRect().top;
+  map.stop();
+  // The fixture region's center, which is where its popup is anchored.
+  map.panBy([0, map.project([-74.01, 40.88]).y - (dockTop() - mapTop) * f], {animate: false});
+  // Mapbox writes the popup's position on a frame of its own.
+  await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
+  const card = document.querySelector('.acs-popup .mapboxgl-popup-content');
+  const box = card.getBoundingClientRect();
+  const buttons = [...card.querySelectorAll('.acs-popup__links a')].map((a) => a.getBoundingClientRect());
+  return {
+    height: box.height,
+    overflows: card.scrollHeight > card.clientHeight,
+    buttonsClearDock: buttons.length === 2 && buttons.every((b) => b.bottom <= dockTop() + 0.5),
+    buttonsInCard: buttons.length === 2 && buttons.every((b) => b.top >= box.top - 0.5 && b.bottom <= box.bottom + 0.5),
+  };
+}, fraction);
+
+/**
+ * Reads colors off one whole-window screenshot. Not clipped ones: Chromium repaints for a small clip, which hides a
+ * canvas it had left unpainted.
+ * @param {import('@playwright/test').Page} page - The page.
+ * @param {Array<[number, number]>} points - Viewport points.
+ * @returns {Promise<string[]>} One "r,g,b" per point.
+ */
+const colorsAt = async (page, points) => {
+  const png = (await page.screenshot({scale: 'css'})).toString('base64');
+  return page.evaluate(async ([data, pts]) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [image.width, image.height];
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    return pts.map(([x, y]) => [...context.getImageData(x, y, 1, 1).data].slice(0, 3).join());
+  }, [png, points]);
+};
+
 const urlParam = (page, name) => page.evaluate((n) => new URL(window.location.href).searchParams.get(n), name);
 
 /**
@@ -380,6 +432,12 @@ test.describe('/accessScore', () => {
       await expect(page.locator('.acs-popup')).toBeVisible();
       await expect.poll(() => urlParam(page, 'sel')).toBe('1');
       await expect.poll(() => page.evaluate(() => window.accessScore.map.getZoom())).not.toBe(zoomBefore);
+      const popup = page.locator('.acs-popup');
+      await expect(popup.locator('[data-acs-hop="ExploreHere"]')).toBeVisible();
+      const report = popup.locator('[data-acs-hop="OpenReport_value=popup"]');
+      await expect(report).toHaveText('Open report');
+      await expect(report).toHaveAttribute('href', '/report/neighborhood/1');
+      await expect(report).toBeFocused();
       // Selection marks; it does not filter: the histogram stays city-wide with a caret at the region's score.
       const caret = page.locator('.acs-histogram__caret--selection');
       await expect(caret).toBeVisible();
@@ -389,6 +447,167 @@ test.describe('/accessScore', () => {
       await expect(page.locator('#acs-panel')).toBeHidden();
       // The second region carries no streets, so nothing is left to fade against the selected one.
       expect(await dimOf(page, 'acs-regions', 1)).toBe(false);
+    });
+
+  test('the neighborhood popup stays clear of the dock, its buttons pinned while the card scrolls (#6046)',
+    async ({page}) => {
+      await page.setViewportSize({width: 1440, height: 900});
+      await page.goto('/accessScore?unit=regions&sel=1&lat=40.88&lng=-74.01&zoom=15');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      await expect(page.locator('.acs-popup')).toBeVisible();
+      // The fixture's two rows fit anywhere; a real neighborhood has one per label type.
+      await page.evaluate(() => {
+        const row = document.querySelector('.acs-popup__table tbody tr');
+        for (let i = 0; i < 20; i++) row.after(row.cloneNode(true));
+      });
+
+      // Just above the middle is the tightest spot for a popup opening below its point, and the foot for one above.
+      const expectClear = async () => {
+        for (const fraction of [0.1, 0.48, 0.95]) {
+          await expect.poll(() => popupWithPointAt(page, fraction), {message: `point at ${fraction}`})
+            .toMatchObject({overflows: true, buttonsClearDock: true, buttonsInCard: true});
+        }
+      };
+      await expectClear();
+
+      const card = page.locator('.acs-popup .mapboxgl-popup-content');
+      await card.locator('[data-acs-hop="OpenReport_value=popup"]').focus();
+      expect(await card.evaluate((el) => el.scrollTop)).toBe(0);
+      await page.keyboard.press('ArrowDown');
+      await expect.poll(() => card.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      await page.keyboard.press('Shift+Tab');
+      await expect(card).toBeFocused();
+      await expect(card).toHaveAccessibleName('Fixture');
+
+      // The cap follows the dock, so folding it gives the card the room.
+      const heightNow = async () => (await popupWithPointAt(page, 0.48)).height;
+      const open = await heightNow();
+      const toggle = page.locator('#acs-dock-toggle');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect.poll(heightNow).toBeGreaterThan(open + 20);
+      await expectClear();
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect.poll(async () => Math.abs(await heightNow() - open)).toBeLessThan(2);
+
+      await page.setViewportSize({width: 1280, height: 720});
+      await expect.poll(heightNow).toBeLessThan(open - 20);
+      await expectClear();
+    });
+
+  test('the map is painted right up to a scrolling popup, whichever side of its point it opens on (#6046)',
+    async ({page}) => {
+      await page.setViewportSize({width: 1440, height: 900});
+      // No dots: the region's flat fill is then all there is around the popup.
+      await page.goto('/accessScore?unit=regions&sel=1&clusters=0&lat=40.88&lng=-74.01&zoom=15');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      await expect(page.locator('.acs-popup')).toBeVisible();
+      await page.evaluate(() => {
+        const row = document.querySelector('.acs-popup__table tbody tr');
+        for (let i = 0; i < 20; i++) row.after(row.cloneNode(true));
+      });
+      await page.mouse.move(5, 5);
+      // Chromium leaves the canvas unpainted in a band as wide as the card and about 40px deep, on the tip's side.
+      for (const [side, fraction] of [['top', 0.48], ['bottom', 0.8]]) {
+        await expect.poll(async () => {
+          const {overflows} = await popupWithPointAt(page, fraction);
+          const box = await page.locator('.acs-popup .mapboxgl-popup-content').boundingBox();
+          const y = Math.round(side === 'top' ? box.y - 25 : box.y + box.height + 25);
+          const [beside, open] = await colorsAt(page, [[Math.round(box.x + 30), y], [Math.round(box.x - 50), y]]);
+          const anchored = await page.locator(`.acs-popup.mapboxgl-popup-anchor-${side}`).count();
+          return {overflows, anchored, painted: beside === open};
+        }, {message: `popup opening from its ${side}`}).toEqual({overflows: true, anchored: 1, painted: true});
+      }
+    });
+
+  test('the popup\'s and the street panel\'s report links carry the map\'s weights (#6046)', async ({page}) => {
+    const report = (weight) => new RegExp(`^/report/neighborhood/1\\?w=(.*%2C)?CurbRamp%3A${weight}(%2C|$)`);
+    await page.goto('/accessScore?unit=regions&sel=1&w=CurbRamp:0');
+    await waitForAppReady(page);
+    await waitForTool(page);
+    await expect(page.locator('[data-acs-hop="OpenReport_value=popup"]')).toHaveAttribute('href', report('0'));
+
+    await page.goto('/accessScore?sel=1&w=CurbRamp:0');
+    await waitForAppReady(page);
+    await waitForTool(page);
+    const link = page.locator('[data-acs-hop="OpenReport_value=panel"]');
+    await expect(link).toHaveAttribute('href', report('0'));
+    await page.locator('#acs-weight-CurbRamp').fill('0.5');
+    await expect(link).toHaveAttribute('href', report('0.5'));
+  });
+
+  test('an unscored neighborhood\'s popup keeps its buttons in the card and clear of the dock (#6046)',
+    async ({page}) => {
+      await page.setViewportSize({width: 1280, height: 720});
+      await page.route((url) => url.pathname === '/regions/completionRates', (route) => route.fulfill({
+        json: [{...COMPLETION[0], rate: 0.05, completed_distance_m: 15}],
+      }));
+      await page.goto('/accessScore?unit=regions&sel=1&lat=40.88&lng=-74.01&zoom=15');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      await expect(page.locator('.acs-popup .acs-popup__score')).toContainText('Not enough data');
+      for (const fraction of [0.1, 0.48, 0.95]) {
+        await expect.poll(() => popupWithPointAt(page, fraction), {message: `point at ${fraction}`})
+          .toMatchObject({buttonsClearDock: true, buttonsInCard: true});
+      }
+    });
+
+  test('the City Report links name standard weights when that page can\'t show the map\'s, and log the click (#6046)',
+    async ({page, context}) => {
+      await stubTwoRegions(page);
+      await stubGradient(context);
+      await page.goto('/accessScore?unit=regions');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      expect(await cityReportLinks(page)).toEqual([['/reports', 'City Report'], ['/reports', 'Compare in the City Report']]);
+
+      const sidebarLink = page.locator('.acs-actions [data-acs-city-report]');
+      const docsLink = page.locator('.acs-actions a[href*="#scoring-model"]');
+      await sidebarLink.scrollIntoViewIfNeeded();
+      const [city, docs] = [await sidebarLink.boundingBox(), await docsLink.boundingBox()];
+      expect(city.y + city.height).toBeLessThanOrEqual(docs.y + 0.5);
+
+      const caption = page.locator('.acs-rank__caption');
+      await expect(caption).toBeVisible();
+      const [line, panel, photos] = [await caption.locator('a').boundingBox(),
+        await page.locator('.acs-dock__panel--rank').boundingBox(), await page.locator('#acs-dock-photos-title').boundingBox()];
+      expect(line.x).toBeGreaterThanOrEqual(panel.x - 0.5);
+      expect(line.x + line.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+      expect(line.y).toBeGreaterThanOrEqual(panel.y - 0.5);
+      expect(line.y + line.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
+      const apart = line.x + line.width <= photos.x || photos.x + photos.width <= line.x
+        || line.y + line.height <= photos.y || photos.y + photos.height <= line.y;
+      expect(apart, 'the caption runs into the Photos heading').toBe(true);
+      const title = await page.locator('#acs-dock-rank-title').boundingBox();
+      expect(line.y).toBeGreaterThanOrEqual(title.y + title.height - 0.5);
+
+      // The streets unit ranks streets, which that report doesn't.
+      await page.locator('input[name="acs-unit"][value="streets"]').check();
+      await expect(caption).toBeHidden();
+
+      for (const [query, href, names] of [
+        ['w=CurbRamp:0', '/reports', ['City Report · standard weights', 'City Report · standard weights']],
+        ['gs=w:0', '/reports?gs=w%3A0', ['City Report', 'Compare in the City Report']],
+      ]) {
+        await page.goto(`/accessScore?unit=regions&${query}`);
+        await waitForAppReady(page);
+        await waitForTool(page);
+        expect(await cityReportLinks(page), query).toEqual(names.map((name) => [href, name]));
+      }
+
+      const activities = [];
+      page.on('request', (request) => {
+        if (request.url().endsWith('/userapi/logWebpageActivity')) activities.push(JSON.parse(request.postData()));
+      });
+      // The report itself is another suite's to test, and an empty city's server has none to show.
+      await page.route((url) => url.pathname === '/reports',
+        (route) => route.fulfill({contentType: 'text/html', body: '<!DOCTYPE html><title>City Report</title>'}));
+      await sidebarLink.click();
+      await page.waitForURL((url) => url.pathname === '/reports' && url.searchParams.get('gs') === 'w:0');
+      await expect.poll(() => activities).toContain('Click_module=AccessScore_OpenCityReport_value=sidebar');
     });
 
   test('a city mapped as one neighborhood drops the rank panel in that unit, keeping the leaderboard (#5419)',
@@ -505,6 +724,8 @@ test.describe('/accessScore', () => {
       await expect(panel).toBeVisible();
       await expect(panel.locator('#acs-panel-title')).toHaveText('Cedar Lane · Street 1');
       await expect(panel.locator('.acs-panel__score')).toHaveText('81.8/ 100');
+      await expect(panel.locator('#acs-panel-meta [data-acs-hop="OpenReport_value=panel"]'))
+        .toHaveAttribute('href', '/report/neighborhood/1');
       // No prose: the explanation is the "i" beside the score, which is also its name for a screen reader.
       await expect(panel.locator('.acs-panel__sentence')).toHaveCount(0);
       await expect(panel.locator('.acs-panel__headline .acs-info')).toHaveAttribute('aria-label', /averaged with/);
@@ -942,10 +1163,19 @@ test.describe('/accessScore', () => {
     await expect(page.locator('#label-modal')).toBeVisible();
   });
 
-  test('reset everything returns the weights, the selection, the brush and the URL to the opening state', async ({page}) => {
+  test('reset everything returns the weights, the selection, the brush and the URL to the opening state', async ({page, context}) => {
+    // A city with slopes, so the grade weight is there to turn off.
+    await stubGradient(context);
     await page.goto('/accessScore');
     await waitForAppReady(page);
     await waitForTool(page);
+    const openingScore = await scoreOf(page, 1);
+    const openingLinks = [['/reports', 'City Report'], ['/reports', 'Compare in the City Report']];
+    expect(await cityReportLinks(page)).toEqual(openingLinks);
+    await page.locator('#acs-slope-toggle').click();
+    await page.locator('#acs-slope-weight').fill('0');
+    await page.locator('#acs-slope-weight').dispatchEvent('change');
+    await expect.poll(() => cityReportLinks(page)).toEqual(openingLinks.map(([, name]) => ['/reports?gs=w%3A0', name]));
     await page.locator('#acs-weights-toggle').click();
     await page.locator('#acs-weight-CurbRamp').fill('0');
     await page.locator('#acs-weight-CurbRamp').dispatchEvent('input');
@@ -957,8 +1187,12 @@ test.describe('/accessScore', () => {
     await expect(page.locator('.ps-search-pin')).toHaveCount(1);
     await expect.poll(() => urlParam(page, 'w')).toContain('CurbRamp:0');
     await expect.poll(() => urlParam(page, 'b')).toBe('10-20');
+    const standard = ['/reports?gs=w%3A0', 'City Report · standard weights'];
+    expect(await cityReportLinks(page)).toEqual([standard, standard]);
     await page.locator('#acs-reset-all').click();
-    expect(await scoreOf(page, 1)).toBeCloseTo(0.8176, 3);
+    expect(await scoreOf(page, 1)).toBeCloseTo(openingScore, 6);
+    // This handler has a path of its own, so the City Report links are told separately (#6046).
+    expect(await cityReportLinks(page)).toEqual(openingLinks);
     await expect(page.locator('#acs-reset')).toBeHidden();
     await expect(page.locator('.acs-popup')).toHaveCount(0);
     await expect(page.locator('#acs-panel')).toBeHidden();
@@ -966,7 +1200,7 @@ test.describe('/accessScore', () => {
     // The searched place is part of "everything" (#5321).
     await expect(page.locator('.ps-search-pin')).toHaveCount(0);
     await expect(page.locator('#labelmap-search-box input[role="combobox"]')).toHaveValue('');
-    for (const name of ['w', 'sel', 'b', 'unit', 'dock']) {
+    for (const name of ['w', 'gs', 'sel', 'b', 'unit', 'dock']) {
       await expect.poll(() => urlParam(page, name)).toBeNull();
     }
   });
@@ -1199,7 +1433,7 @@ test.describe('/accessScore', () => {
       await page.evaluate(() => window.accessScore.selectPlace(1));
       const card = page.locator('#acs-panel');
       await expect(card.locator('#acs-panel-title')).toHaveText('Fixture High School');
-      await expect(card.locator('#acs-panel-meta')).toHaveText('Schools · Fixture');
+      await expect(card.locator('#acs-panel-meta')).toHaveText('Schools · Fixture · Neighborhood Report');
       // The street panel's shape, headed by the place: the street, the score, and what drives it (#5748).
       await expect(card.locator('.acs-panel__place-street')).toContainText('Nearest street · Cedar Lane · Street 1 ·');
       await expect(card.locator('.acs-panel__score')).toHaveText('81.8/ 100');
@@ -1220,7 +1454,7 @@ test.describe('/accessScore', () => {
       // street has no score and nothing to explain.
       await page.evaluate(() => window.accessScore.selectPlace(3));
       await expect(card.locator('#acs-panel-title')).toHaveText('Transit stops');
-      await expect(card.locator('#acs-panel-meta')).toHaveText('Fixture');
+      await expect(card.locator('#acs-panel-meta')).toHaveText('Fixture · Neighborhood Report');
       await expect(card.locator('.acs-panel__score')).toHaveText('Not yet audited');
       await expect(card.locator('.acs-row')).toHaveCount(0);
       await page.evaluate(() => window.accessScore.selectPlace(2));

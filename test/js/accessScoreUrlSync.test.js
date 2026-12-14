@@ -85,6 +85,7 @@ describe('AccessScoreUrlSync', () => {
       getZoom: () => 13.5,
     };
     const sync = new AccessScoreUrlSync(model, map);
+    expect(sync.reportHref(3)).toBe('/report/neighborhood/3');
     sync.writeNow();
     let params = new URLSearchParams(window.location.search);
     expect(params.get('regions')).toBe('5');
@@ -111,6 +112,10 @@ describe('AccessScoreUrlSync', () => {
     expect(params.get('b')).toBe('40-60');
     expect(params.get('unit')).toBe('regions');
     expect(params.get('w')).toContain('Obstacle:1.75');
+    // A report link carries the same weights, and none of the map's own state (#6046).
+    const report = new URL(sync.reportHref(3), window.location.origin);
+    expect(report.pathname).toBe('/report/neighborhood/3');
+    expect([...report.searchParams]).toEqual([['w', params.get('w')]]);
     expect(params.get('clusters')).toBe('0');
     expect(params.get('sel')).toBe('7');
     expect(params.get('focus')).toBe('3');
@@ -144,5 +149,23 @@ describe('AccessScoreUrlSync', () => {
     expect(new URLSearchParams(window.location.search).has('place')).toBe(false);
     expect(back.dark).toBe(true);
     expect(back.dock).toEqual({ open: false, brush: { kind: 'score', from: 4, to: 6 }, focus: 3 });
+  });
+
+  // The City Report takes grade on or off and nothing else, so a link to it says when it shows other weights (#6046).
+  test.each([
+    ['the defaults', {}, '', false],
+    ['grade off', {slope: {weight: 0}}, '?gs=w%3A0', false],
+    ['one type custom', {weights: {CurbRamp: 0}}, '', true],
+    ['grade at half weight', {slope: {weight: 0.5}}, '', true],
+    ['grade off with the barrier on', {slope: {weight: 0, barrierEnabled: true}}, '?gs=w%3A0', true],
+    ['grade off with its other settings changed', {slope: {weight: 0, statistic: 'mean_grade', includeApproximate: true}},
+      '?gs=w%3A0', false],
+    ['one type custom and grade off', {weights: {CurbRamp: 0}, slope: {weight: 0}}, '?gs=w%3A0', true],
+  ])('the City Report link under %s', (_, state, search, standard) => {
+    const empty = { type: 'FeatureCollection', features: [] };
+    const model = new AccessScoreModel(config, empty, empty, []);
+    model.setState(state);
+    const sync = new AccessScoreUrlSync(model, { on: () => {} });
+    expect(sync.cityReportParams()).toEqual({ search, standard });
   });
 });
