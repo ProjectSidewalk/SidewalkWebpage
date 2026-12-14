@@ -1,20 +1,10 @@
 package views
 
-import controllers.AssetsFinder
 import formats.json.UserFormats.given
 import models.user.{Role, SidewalkUserWithRole, UserStat}
-import org.scalatestplus.play.guice.GuiceOneAppPerSuite
-import play.api.i18n.{Lang, Messages, MessagesApi}
-import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.{JsObject, Json}
-import play.api.mvc.RequestHeader
-import play.api.test.FakeRequest
-import play.api.{Application, Configuration}
-import service.{AdminUserProfileData, CityHours, CommonPageData, ConfigService, CrossCityHours}
+import service.{AdminUserProfileData, CityHours, CrossCityHours}
 import util.SidewalkSpec
-
-import scala.concurrent.Await
-import scala.concurrent.duration.DurationInt
 
 /**
  * The hours the Manage user page reports (#4986).
@@ -25,25 +15,12 @@ import scala.concurrent.duration.DurationInt
  * pinned between that payload and what the volunteer's page displays, and separately that the page ships the ids and
  * URL its script needs. What the script does with the payload is `test/js/adminUserHours.test.js`.
  */
-class AdminUserViewSpec extends SidewalkSpec with GuiceOneAppPerSuite {
-
-  override def fakeApplication(): Application =
-    GuiceApplicationBuilder().disable[modules.ActorModule].build()
-
-  private given request: RequestHeader = FakeRequest()
-  private given messages: Messages     = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
-  private given assets: AssetsFinder   = app.injector.instanceOf[AssetsFinder]
-  private given config: Configuration  = app.injector.instanceOf[Configuration]
-
-  private val commonData: CommonPageData =
-    Await.result(app.injector.instanceOf[ConfigService].getCommonPageData(Lang("en")), 60.seconds)
+class AdminUserViewSpec extends SidewalkSpec with ViewSpecFixtures {
 
   private val admin =
     SidewalkUserWithRole("admin-user", "testadmin", "admin@example.com", Role.Administrator, communityService = false,
       infra3dAccess = false, measurementSystem = None)
-  private val subject =
-    SidewalkUserWithRole("test-user", "testmapper", "test@example.com", Role.Registered, communityService = false,
-      infra3dAccess = false, measurementSystem = None)
+  private val subject = user
 
   private val userStats = UserStat(1, subject.userId, 0d, None, highQuality = true, None, 0, None, excluded = false,
     onLeaderboard = true, publicProfile = true, validationsGraded = 0, validationsMatched = 0,
