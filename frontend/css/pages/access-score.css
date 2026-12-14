@@ -229,10 +229,10 @@
   margin: var(--space-sm) 0 0;
 }
 
-/* ---- Tooltip and selection popup (Mapbox popups) ---- */
+/* ---- Tooltip and selection popup (map popups) ---- */
 
-.acs-tooltip .mapboxgl-popup-content,
-.acs-popup .mapboxgl-popup-content {
+.acs-tooltip .maplibregl-popup-content,
+.acs-popup .maplibregl-popup-content {
   font: var(--text-small-regular);
   color: var(--color-neutral-900);
   border-radius: var(--border-radius);
@@ -242,7 +242,7 @@
 
 /* The hover tooltip follows the pointer, so it must never catch the click meant for the feature under it. */
 .acs-tooltip,
-.acs-tooltip .mapboxgl-popup-content {
+.acs-tooltip .maplibregl-popup-content {
   pointer-events: none;
 }
 
@@ -450,9 +450,9 @@
 
 /* ---- Map legend: a card beside the zoom buttons ---- */
 
-/* Mapbox floats its corner controls into a column; a reversed flex row puts the legend beside the zoom buttons
+/* MapLibre floats its corner controls into a column; a reversed flex row puts the legend beside the zoom buttons
    (the navigation control is added first, so it stays at the corner). */
-#acs-map .mapboxgl-ctrl-top-right {
+#acs-map .maplibregl-ctrl-top-right {
   right: var(--acs-panel-width, 0);
   display: flex;
   flex-direction: row-reverse;
@@ -462,7 +462,7 @@
 /* ---- Insights dock: a band along the bottom of the map ---- */
 
 /* From the drawer's edge to the window's edge. Between the drawer's resize handle (11) and the status pill (15);
-   the loading overlay (20) covers it. Mapbox's attribution and logo lift above it (below). */
+   the loading overlay (20) covers it. The map's attribution lifts above it (below). */
 .acs-dock {
   position: absolute;
 
@@ -484,10 +484,10 @@
   left: var(--filter-sidebar-width, 350px);
 }
 
-/* The band covers the map's bottom edge, where Mapbox keeps its attribution and logo; the dock publishes its
+/* The band covers the map's bottom edge, where MapLibre keeps its attribution; the dock publishes its
    height on the holder and the controls ride up by it. */
-#acs-map .mapboxgl-ctrl-bottom-left,
-#acs-map .mapboxgl-ctrl-bottom-right {
+#acs-map .maplibregl-ctrl-bottom-left,
+#acs-map .maplibregl-ctrl-bottom-right {
   bottom: var(--acs-dock-height, 0);
 }
 
@@ -2014,8 +2014,8 @@ button.acs-row {
 
 /* The band, the legend card and the popups stay light; only the chrome drawn on the map itself changes, and the
    ramp swaps through ScoreRamp. A light popup needs a deeper shadow to lift off near-black land. */
-.acs-map-holder--dark .acs-tooltip .mapboxgl-popup-content,
-.acs-map-holder--dark .acs-popup .mapboxgl-popup-content {
+.acs-map-holder--dark .acs-tooltip .maplibregl-popup-content,
+.acs-map-holder--dark .acs-popup .maplibregl-popup-content {
   box-shadow: 0 2px 8px rgb(0 0 0 / 45%);
 }
 
@@ -2038,7 +2038,7 @@ button.acs-row {
   }
 
   .acs-dock,
-  #acs-map .mapboxgl-ctrl-top-right {
+  #acs-map .maplibregl-ctrl-top-right {
     right: 0;
   }
 

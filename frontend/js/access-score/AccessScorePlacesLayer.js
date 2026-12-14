@@ -1,6 +1,6 @@
 /**
  * The places the AccessScore map shows beside the scores (#5311): schools, health care, libraries, grocery stores,
- * transit stops, parks, community centers, and government offices, one Mapbox symbol layer per category, fed by
+ * transit stops, parks, community centers, and government offices, one MapLibre symbol layer per category, fed by
  * `/v3/api/places`.
  *
  * The categories come from the backend (`place_categories` on `/v3/api/accessScoreConfig`); what this class holds
@@ -10,16 +10,17 @@
  * are drawn once per score bin (the histogram's, so a marker matches the bar it would fall under) and each place
  * carries its bin as a property; a reweighting restamps the bins and re-uploads the points. The glyph is white or
  * the marker ink, whichever contrasts better with the disc: the ramp's yellow middle would swallow a white glyph.
- * Mapbox's own collision detection thins the markers where they crowd (a big city has thousands of bus stops),
+ * MapLibre's own collision detection thins the markers where they crowd (a big city has thousands of bus stops),
  * which is why these are symbols rather than circles.
  *
  * Presentation only: it takes a FeatureCollection and a `binOf` callback and hands hover and click back to the
  * page, which owns the model and the place card.
  */
 
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import { PlaceCategoryIcons } from '../common/PlaceCategoryIcons.js';
 import { PlaceMarkerColors } from '../common/PlaceMarkerColors.js';
+import { BasemapStyle } from '../ps-map/BasemapStyle.js';
 import { util } from '../common/utilities.js';
 
 export class AccessScorePlacesLayer {
@@ -85,7 +86,7 @@ export class AccessScorePlacesLayer {
   ready;
 
   /**
-   * @param {mapboxgl.Map} map - A loaded Mapbox map.
+   * @param {maplibregl.Map} map - A loaded map.
    * @param {object} options - Data and callbacks.
    * @param {Array<string>} options.categories - The category ids, in the backend's order.
    * @param {Function} options.tooltipHtml - Called with a place's `properties`; returns tooltip HTML or null.
@@ -103,7 +104,7 @@ export class AccessScorePlacesLayer {
     this.#dark = dark;
     this.#tooltipHtml = tooltipHtml;
     this.#onSelect = onSelect;
-    this.#tooltip = new mapboxgl.Popup({
+    this.#tooltip = new maplibregl.Popup({
       closeButton: false, closeOnClick: false, focusAfterOpen: false, className: 'acs-tooltip', maxWidth: '280px',
     });
     this.ready = this.#mount();
@@ -169,7 +170,7 @@ export class AccessScorePlacesLayer {
     ctx.strokeStyle = colors.halo;
     ctx.stroke();
     ctx.drawImage(ink, 0, 0);
-    // ImageData rather than the canvas itself: Mapbox reads `data` off what it is given and a canvas has none.
+    // ImageData rather than the canvas itself: MapLibre reads `data` off what it is given and a canvas has none.
     return ctx.getImageData(0, 0, size, size);
   }
 
@@ -309,7 +310,7 @@ export class AccessScorePlacesLayer {
   /**
    * Whether a place sits under a pointer event — the map's street/region tooltip yields to this one, and a click
    * on a marker must not also select the street beneath it.
-   * @param {mapboxgl.MapMouseEvent} e - A Mapbox pointer event.
+   * @param {maplibregl.MapMouseEvent} e - A map pointer event.
    * @returns {boolean} True when a visible place is under the pointer.
    */
   claims(e) {
@@ -380,7 +381,7 @@ export class AccessScorePlacesLayer {
         // inside it is what gets thinned, not the other way round.
         'symbol-sort-key': AccessScorePlacesLayer.SORT_KEY,
         'text-field': ['step', ['zoom'], '', AccessScorePlacesLayer.#NAME_ZOOM, ['coalesce', ['get', 'name'], '']],
-        'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'],
+        'text-font': BasemapStyle.TEXT_FONT,
         'text-size': 11,
         'text-anchor': 'top',
         'text-offset': [0, 1.1],

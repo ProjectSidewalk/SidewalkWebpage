@@ -491,7 +491,7 @@ export class AboutPage {
   /**
    * Arms the deployment map to build itself once its section comes within about a screen of the viewport.
    *
-   * mapbox-gl and the ps-map bundle together outweigh everything else this page loads, and the map sits several
+   * maplibre-gl and the ps-map bundle together outweigh everything else this page loads, and the map sits several
    * sections down, so fetching them up front would charge every reader for a section many never scroll to.
    */
   #initDeploymentMap() {
@@ -513,7 +513,7 @@ export class AboutPage {
   /**
    * Builds the map of every deployment, pulling the mapping code in as a chunk of its own.
    *
-   * @param {HTMLElement} holder - The map container, carrying the Mapbox key as a data attribute.
+   * @param {HTMLElement} holder - The map container.
    * @returns {Promise<void>} Resolves once the map and its city layer have loaded.
    */
   async #loadDeploymentMap(holder) {
@@ -521,9 +521,6 @@ export class AboutPage {
 
     await createPSMap({
       mapName: holder.id,
-      mapStyle: 'mapbox://styles/mapbox/light-v11?optimize=true',
-      mapboxApiKey: holder.dataset.mapboxApiKey,
-      mapboxLogoLocation: 'bottom-left',
       // This map sits mid-page, so wheel-zoom would swallow the scroll of anyone passing through; the map's own
       // zoom controls, and pinch on touch, still work.
       scrollWheelZoom: false,

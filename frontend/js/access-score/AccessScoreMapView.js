@@ -14,14 +14,15 @@
  *
  * A dark basemap takes a second chrome palette and the ramp's dark stepping. A basemap swap is `map.setStyle`,
  * which drops every source, layer, image and feature-state the tool added, so `remount` rebuilds them from the
- * kept inputs; the pointer handlers survive because Mapbox keys them by layer id, not by layer object.
+ * kept inputs; the pointer handlers survive because MapLibre keys them by layer id, not by layer object.
  */
 
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import { ScoreRamp } from '../common/scoreRamp.js';
 import { AccessScoreMapLegend } from './AccessScoreMapLegend.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
 import { geometryBounds } from '../common/geoBounds.js';
+import { BasemapStyle } from '../ps-map/BasemapStyle.js';
 /** @typedef {import('./AccessScoreModel.js').AccessScoreModel} AccessScoreModel */
 
 export class AccessScoreMapView {
@@ -71,7 +72,7 @@ export class AccessScoreMapView {
   #gradeAttribution;
 
   /**
-   * @param {mapboxgl.Map} map - A loaded Mapbox map.
+   * @param {maplibregl.Map} map - A loaded map.
    * @param {object} options - Data and callbacks.
    * @param {AccessScoreModel} options.model - The scoring model.
    * @param {object} options.streets - The API's street FeatureCollection (geometry + `street_edge_id`, `region_id`,
@@ -81,9 +82,9 @@ export class AccessScoreMapView {
    * @param {Function} [options.onHover] - Called with `{unit, id, score}` as the pointer enters a feature (score
    *                                       null where it has none), and with `null` as it leaves.
    * @param {Function} options.tooltipHtml - Called with `{unit, id}`; returns the hover tooltip's HTML or null.
-   * @param {Function} [options.clickClaimed] - Called with the Mapbox click event; return true when something
+   * @param {Function} [options.clickClaimed] - Called with the map's click event; return true when something
    *                                            drawn above these layers (a cluster dot) owns the click.
-   * @param {Function} [options.hoverClaimed] - Called with the Mapbox mousemove event; return true when something
+   * @param {Function} [options.hoverClaimed] - Called with the map's mousemove event; return true when something
    *                                            drawn above these layers owns the hover, so its tooltip is the
    *                                            only one showing.
    * @param {boolean} [options.dark=false] - True on a dark basemap.
@@ -92,7 +93,7 @@ export class AccessScoreMapView {
    * @param {boolean} [options.gradeCoarse=false] - True where the city's grades come from a coarse elevation model,
    *                                       which the legend then says beside its classes.
    * @param {string} [options.gradeAttribution=''] - The elevation models' credit, as markup. It rides on the street
-   *                                       source, so Mapbox's own attribution control shows it and a basemap swap
+   *                                       source, so MapLibre's own attribution control shows it and a basemap swap
    *                                       cannot lose it.
    * @param {Function} [options.onGradeClasses] - Called with an array of slope-class indices when the legend's
    *                                       classes are clicked (empty to clear), so the owner can brush on them.
@@ -115,7 +116,7 @@ export class AccessScoreMapView {
     this.#showGrade = model.state.showGrade && this.#gradeBreaks !== null;
     this.#unit = model.state.unit;
     this.#applyPalette(dark);
-    this.#tooltip = new mapboxgl.Popup({
+    this.#tooltip = new maplibregl.Popup({
       closeButton: false, closeOnClick: false, focusAfterOpen: false, className: 'acs-tooltip', maxWidth: '280px',
     });
     this.#addHatchImage();
@@ -342,7 +343,7 @@ export class AccessScoreMapView {
   /**
    * A region's bounds, for ranking the regions in view by their distance from the map center.
    * @param {number} regionId - The region.
-   * @returns {?mapboxgl.LngLatBounds} Its bounds, or null for an unknown id.
+   * @returns {?import('../common/geoBounds.js').Bounds} Its bounds, or null for an unknown id.
    */
   regionBoundsOf(regionId) {
     return this.#regionBounds.get(regionId) ?? null;
@@ -359,7 +360,7 @@ export class AccessScoreMapView {
     const ne = this.#map.unproject([x1, y0]);
     const out = new Set();
     for (const [id, b] of this.#regionBounds) {
-      if (b.getWest() <= ne.lng && b.getEast() >= sw.lng && b.getSouth() <= ne.lat && b.getNorth() >= sw.lat) {
+      if (b[0][0] <= ne.lng && b[1][0] >= sw.lng && b[0][1] <= ne.lat && b[1][1] >= sw.lat) {
         out.add(id);
       }
     }
@@ -445,7 +446,7 @@ export class AccessScoreMapView {
       layout: {
         'text-field': ['get', 'name'],
         'text-size': 12,
-        'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'],
+        'text-font': BasemapStyle.TEXT_FONT,
         'text-allow-overlap': false,
       },
       paint: {
@@ -509,7 +510,7 @@ export class AccessScoreMapView {
   /**
    * The streets the current coloring has nothing to say about, drawn thin and faint: unaudited ones under the score,
    * ones with no usable grade under the slope.
-   * @returns {Array} A boolean Mapbox expression.
+   * @returns {Array} A boolean style expression.
    */
   #streetIsBlank() {
     return this.#showGrade ? ['<', this.#gradeExpr(), 0] : ['==', ['get', 'audited'], 0];
@@ -597,10 +598,10 @@ export class AccessScoreMapView {
     };
     bind(AccessScoreMapView.STREET_LAYER, AccessScoreMapView.STREET_SOURCE, 'streets');
     bind(AccessScoreMapView.REGION_FILL_LAYER, AccessScoreMapView.REGION_SOURCE, 'regions');
-    // A click on bare map clears the selection. Mapbox marks a layer click with defaultPrevented, but only once
-    // that layer's handler has run, and the cluster and place layers are mounted after this view, so their clicks
-    // reach here unmarked: they are asked directly, or a click on a cluster dot would close the street panel under
-    // the sheet it opens (#5748).
+    // A click on bare map clears the selection. A layer's handler marks its click with defaultPrevented, but only
+    // once it has run, and the cluster and place layers are mounted after this view, so their clicks reach here
+    // unmarked: they are asked directly, or a click on a cluster dot would close the street panel under the sheet
+    // it opens (#5748).
     this.#map.on('click', (e) => {
       if (e.defaultPrevented || this.#selected.id === null || this.#clickClaimed(e)) return;
       this.#onSelect(null);

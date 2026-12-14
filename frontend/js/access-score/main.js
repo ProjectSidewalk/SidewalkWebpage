@@ -5,7 +5,7 @@
  * after load is an event flowing sidebar → model → map/dock/panel/URL, or dock → map.
  */
 
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import i18next from 'i18next';
 import { AccessScoreClusterFeed } from './AccessScoreClusterFeed.js';
 import { AccessScoreClusterLayer } from './AccessScoreClusterLayer.js';
@@ -20,7 +20,7 @@ import { AccessScoreStreetPanel } from './AccessScoreStreetPanel.js';
 import { componentsHtml, effectText, formatScore, hopLinksHtml, signed, streetTitle } from './AccessScoreText.js';
 import { AccessScoreUrlSync } from './AccessScoreUrlSync.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
-import { featureCollectionBounds } from '../common/geoBounds.js';
+import { boundsCenter, featureCollectionBounds, geometryBounds } from '../common/geoBounds.js';
 import { LabelPopup } from '../common/label-detail/LabelPopup.js';
 import { util } from '../common/utilities.js';
 import { initLabelMapLocationSearch } from '../labelMapLocationSearch.js';
@@ -31,16 +31,12 @@ import { createLabelSpotlight } from '../ps-map/labelSpotlight.js';
 import { createNearbyLabelNavigator } from '../ps-map/nearbyLabelNavigator.js';
 import { paddingTarget } from '../ps-map/mapPadding.js';
 import { ViewportLabelLoader } from '../ps-map/ViewportLabelLoader.js';
-import { createPSMap } from '../ps-map/createPSMap.js';
+import { basemapStyle, createPSMap } from '../ps-map/createPSMap.js';
 import { PanoViewer } from '../common/pano-viewer/PanoViewer.js';
 import '../common/utilitiesSidewalk.js';
 /** @typedef {import('./AccessScoreModel.js').AccessScoreConfig} AccessScoreConfig */
 
 export const AccessScoreApp = (function () {
-  const MAP_STYLES = {
-    light: 'mapbox://styles/mapbox/light-v11?optimize=true',
-    dark: 'mapbox://styles/mapbox/dark-v11?optimize=true',
-  };
   const SCORE_ENDPOINT = '/v3/api/accessScoreStreets';
   const INTERSECTIONS_ENDPOINT = '/v3/api/accessScoreIntersections';
   const PLACES_ENDPOINT = '/v3/api/places';
@@ -88,11 +84,11 @@ export const AccessScoreApp = (function () {
    * Starts the page.
    *
    * @param {object} options - Page options.
-   * @param {string} options.mapboxApiKey - The Mapbox access token.
+   * @param {string} options.mapboxApiKey - The Mapbox access token, for the place search.
    * @param {typeof PanoViewer} options.viewerType - The pano viewer class for the city's imagery, for the label card.
    * @param {string} options.imageryAccessToken - The imagery provider's token.
    * @param {?string} [options.username] - The signed-in user's name, or null.
-   * @returns {Promise<{map: mapboxgl.Map, model: AccessScoreModel, mapView: AccessScoreMapView,
+   * @returns {Promise<{map: maplibregl.Map, model: AccessScoreModel, mapView: AccessScoreMapView,
    *   sidebar: AccessScoreSidebar, dock: AccessScoreDock, config: AccessScoreConfig,
    *   streets: GeoJSON.FeatureCollection, regions: GeoJSON.FeatureCollection, clusterLoader: ViewportLabelLoader,
    *   clusterLayer: AccessScoreClusterLayer, panel: AccessScoreStreetPanel, placeSearch: ?{clear: () => boolean}}>}
@@ -102,7 +98,7 @@ export const AccessScoreApp = (function () {
   async function start({ mapboxApiKey, viewerType, imageryAccessToken, username = null }) {
     const overlay = new MapLoadingOverlay({ onRetry: () => window.location.reload() });
     const sidebarEl = document.getElementById('filter-sidebar');
-    /** @type {mapboxgl.Map} */
+    /** @type {maplibregl.Map} */
     let map = null;
 
     const dataPromise = Promise.all([
@@ -131,9 +127,7 @@ export const AccessScoreApp = (function () {
     let placeSearch = null;
     const mapPromise = createPSMap({
       mapName: 'acs-map',
-      mapStyle: dark ? MAP_STYLES.dark : MAP_STYLES.light,
-      mapboxApiKey,
-      mapboxLogoLocation: 'bottom-right',
+      dark,
       navigationControlPosition: 'top-right',
       onMapReady: (readyMap) => {
         map = readyMap;
@@ -167,7 +161,7 @@ export const AccessScoreApp = (function () {
     const model = new AccessScoreModel(config, streets, intersections, completion, urlState.state);
     const sidebar = new AccessScoreSidebar(sidebarEl, config, () => model.slopeImpact());
     const urlSync = new AccessScoreUrlSync(model, map);
-    /** The region popup; a street opens the panel instead (#5748). @type {?mapboxgl.Popup} */
+    /** The region popup; a street opens the panel instead (#5748). @type {?maplibregl.Popup} */
     let popup = null;
     /** @type {?AccessScoreDock} */
     let dock = null;
@@ -177,7 +171,7 @@ export const AccessScoreApp = (function () {
     const feed = new AccessScoreClusterFeed({ types: config.scored_types });
 
     const select = (selection, { fromUrl = false } = {}) => {
-      // Mapbox fires `close` synchronously from `remove()`, so the reference is dropped first: the close handler
+      // The popup fires `close` synchronously from `remove()`, so the reference is dropped first: the close handler
       // below sees no popup and stays out, rather than deselecting everything under a selection in progress.
       const previous = popup;
       popup = null;
@@ -205,9 +199,9 @@ export const AccessScoreApp = (function () {
         dock?.setFolded(false);
         const html = regionPopupHtml(selection.id);
         if (!html) return;
-        // Not closeOnClick: the popup is opened from a map click, and Mapbox would close it on that same click. A
+        // Not closeOnClick: the popup is opened from a map click, which would close it on that same click. A
         // click on bare map deselects through the map view instead.
-        popup = new mapboxgl.Popup({
+        popup = new maplibregl.Popup({
           className: 'acs-popup', maxWidth: '360px', focusAfterOpen: !fromUrl, closeOnClick: false,
         })
           .setLngLat(selection.lngLat).setHTML(html).addTo(map);
@@ -302,7 +296,7 @@ export const AccessScoreApp = (function () {
         if (where === 'block') flyToStreet(lngLat);
         else map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), CROSSING_ZOOM), padding: paddingTarget(map) });
       },
-      cardStyleUrl: MAP_STYLES.light,
+      cardStyle: basemapStyle(map),
       continuation: streetContinuation,
       onHoverStreet: (id) => mapView.hoverStreet(id),
       // The next segment is selected as a click on it would be, and flown to as a rank row is.
@@ -382,7 +376,7 @@ export const AccessScoreApp = (function () {
         places?.layer.remount();
       });
       // Never a diffed swap: a diff would strip the tool's layers without ever firing `style.load`.
-      map.setStyle(next ? MAP_STYLES.dark : MAP_STYLES.light, { diff: false });
+      map.setStyle(basemapStyle(map, { dark: next }), { diff: false });
       urlSync.setDark(next);
     };
     if (darkInput) {
@@ -519,7 +513,7 @@ export const AccessScoreApp = (function () {
         dialog: sheet.dialog,
         getMap: () => map,
         getMapData: () => null,
-        getCoords: (id) => clusterDots.get(id)?.coordinates ?? null,
+        getCoords: (id) => /** @type {?[number, number]} */ (clusterDots.get(id)?.coordinates ?? null),
         getLabelType: (id) => clusterDots.get(id)?.type ?? null,
         // The part of the map the drawer and the street panel leave uncovered, which they publish as insets.
         getFreeBox: () => {
@@ -998,8 +992,8 @@ export const AccessScoreApp = (function () {
     function regionCenter(id) {
       const f = regions.features.find((feature) => feature.properties.region_id === id);
       if (!f) return null;
-      const bounds = featureCollectionBounds({ type: 'FeatureCollection', features: [f] });
-      return bounds.isEmpty() ? null : bounds.getCenter();
+      const bounds = geometryBounds(f.geometry);
+      return bounds ? boundsCenter(bounds) : null;
     }
   }
 

@@ -159,7 +159,7 @@ export class AccessScoreStreetPanel {
    * @param {object} options - Data and callbacks.
    * @param {AccessScoreModel} options.model - The scoring model.
    * @param {AccessScoreConfig} options.config - The engine config.
-   * @param {mapboxgl.Map} options.map - The map, for its padding and for keeping the street in view.
+   * @param {maplibregl.Map} options.map - The map, for its padding and for keeping the street in view.
    * @param {AccessScoreClusterFeed} options.feed - The page's cluster cache.
    * @param {Array<{dem_source: string, credit: string}>} [options.gradeSources] - The city's elevation models.
    * @param {(id: number) => ?{lng: number, lat: number}} options.streetCenter - A street's midpoint, for the hop.
@@ -175,7 +175,7 @@ export class AccessScoreStreetPanel {
    *   hovered: its clusters, for the map to light together; null as the pointer leaves.
    * @param {(lngLat: {lng: number, lat: number}, where: string) => void} [options.onFlyTo] - A dot or the block
    *   pressed: where the map should fly, and 'start', 'end' or 'block'.
-   * @param {string} [options.cardStyleUrl] - The basemap style for the crossing card's inset.
+   * @param {maplibregl.StyleSpecification} [options.cardStyle] - The basemap style for the crossing card's inset.
    * @param {(id: number, end: 'start'|'end') => ?{next: ?number, others: number}} [options.continuation] - What
    *   is at an end of this street where there is no crossing: the one street that carries on from it as `next`,
    *   and how many other streets meet there; null, or none, for a dead end.
@@ -185,7 +185,7 @@ export class AccessScoreStreetPanel {
    */
   constructor(root, {
     model, config, map, feed, gradeSources = [], streetCenter, streetLine = () => null, onClose, onOpenLabel,
-    onOpenSheet, onHoverCluster = () => {}, onHoverGroup = () => {}, onFlyTo = () => {}, cardStyleUrl = '',
+    onOpenSheet, onHoverCluster = () => {}, onHoverGroup = () => {}, onFlyTo = () => {}, cardStyle,
     continuation = () => null, onHoverStreet = () => {}, onSelectStreet = () => {}, log = () => {},
   }) {
     this.#root = root;
@@ -214,7 +214,7 @@ export class AccessScoreStreetPanel {
     // Resting on the card keeps it open, as resting on a tooltip does.
     this.#cardEl.addEventListener('mouseenter', () => this.#cancelEndTimer());
     this.#cardEl.addEventListener('mouseleave', () => this.#leaveEnd());
-    this.#card = new AccessScoreCrossingCard(this.#cardEl, { feed, types: model.types, styleUrl: cardStyleUrl });
+    this.#card = new AccessScoreCrossingCard(this.#cardEl, { feed, types: model.types, style: cardStyle });
     this.#els.close.addEventListener('click', () => this.#requestClose('button'));
     root.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;

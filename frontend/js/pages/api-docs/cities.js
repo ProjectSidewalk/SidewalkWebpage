@@ -6,14 +6,10 @@ import '../../../css/pages/api-docs/cities.css';
 
 // apiDocs.js reads these for the download buttons.
 Object.assign(document.documentElement.dataset, { apiBaseUrl: '/v3/api', apiEndpoint: 'cities' });
-const data = document.getElementById('page-entry').dataset;
 // The same world map of deployment cities the landing page, /about, and /cities draw.
 window.appManager.ready(() => {
   createPSMap({
     mapName: 'cities-preview',
-    mapStyle: 'mapbox://styles/mapbox/light-v11?optimize=true',
-    mapboxApiKey: data.mapboxApiKey,
-    mapboxLogoLocation: 'bottom-left',
     scrollWheelZoom: false,
     cooperativeGestures: true,
     loadCities: true,

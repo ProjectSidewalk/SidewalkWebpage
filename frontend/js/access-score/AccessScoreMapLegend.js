@@ -1,5 +1,5 @@
 /**
- * The AccessScore map's own legend (#5217), a Mapbox control beside the zoom buttons: the ramp between its numeric
+ * The AccessScore map's own legend (#5217), a MapLibre control beside the zoom buttons: the ramp between its numeric
  * ends, the pole words, the no-score swatch for the active unit, and a caret at the hovered or selected score.
  * The dock's histogram is the fuller legend; this one keeps the ramp's meaning on screen when the dock is collapsed
  * or scrolled off a phone's viewport.
@@ -67,13 +67,13 @@ export class AccessScoreMapLegend {
   }
 
   /**
-   * Mapbox `IControl` hook: builds the legend's DOM.
-   * @returns {HTMLElement} The control's root, which Mapbox places in the chosen corner.
+   * MapLibre `IControl` hook: builds the legend's DOM.
+   * @returns {HTMLElement} The control's root, which MapLibre places in the chosen corner.
    */
   onAdd() {
     const root = document.createElement('div');
     // Both libraries' control class, so it sits in either one's corner the same way.
-    root.className = 'mapboxgl-ctrl maplibregl-ctrl ps-map-legend';
+    root.className = 'maplibregl-ctrl ps-map-legend';
     root.innerHTML = `
       <div class="ps-map-legend__score" role="img" aria-label="${i18next.t('accessscore:legend')}">
         <div class="ps-map-legend__row">

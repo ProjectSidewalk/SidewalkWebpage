@@ -13,18 +13,15 @@ import { MapSidebarFilter } from '../ps-map/MapSidebarFilter.js';
  * expose `window.udLabelPopupReady`, a Promise resolving to its LabelPopup instance (or null if its init failed, which
  * leaves clicks as harmless no-ops).
  *
- * @param {{mapId: string, mapboxApiKey: string, streetsURL: string, labelsURL: string}} opts
+ * @param {{mapId: string, streetsURL: string, labelsURL: string}} opts
  * @returns {Promise<?object>} The map, or null if it failed to load, so an awaiting section is never left hanging.
  */
-export function loadContributionMap({ mapId, mapboxApiKey, streetsURL, labelsURL }) {
+export function loadContributionMap({ mapId, streetsURL, labelsURL }) {
   return new Promise((resolve) => {
     window.appManager.ready(async () => {
       const params = {
         mapName: mapId,
-        mapStyle: 'mapbox://styles/mapbox/light-v11?optimize=true',
-        mapboxApiKey,
         zoomCorrection: -0.5,
-        mapboxLogoLocation: 'bottom-right',
         regionsURL: '/regions',
         completionRatesURL: '/regions/completionRates',
         streetsURL,

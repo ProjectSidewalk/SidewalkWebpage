@@ -7,7 +7,7 @@
  *
  * The card is interactive, so it follows the search pin's hover contract (labelMapLocationSearch.js) rather than the
  * region popup's: leaving the street hands off to a short grace period that checks whether the pointer landed
- * in the card, and Escape dismisses it (WCAG 1.4.13 hoverable/dismissible). A Mapbox line layer has no focusable DOM
+ * in the card, and Escape dismisses it (WCAG 1.4.13 hoverable/dismissible). A MapLibre line layer has no focusable DOM
  * node, so there is no keyboard path *to* a street; the same information is keyboard-reachable on the dashboard's
  * re-audit list.
  *
@@ -15,7 +15,7 @@
  * payload, and per-street label breakdowns for every street in it would be megabytes nobody hovers.
  */
 
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import i18next from 'i18next';
 import { util } from '../common/utilities.js';
 import '../common/utilitiesSidewalk.js';
@@ -40,7 +40,7 @@ export class StreetReauditCard {
   #cache = new Map();
 
   /**
-   * @param {mapboxgl.Map} map - The Mapbox map the card attaches to.
+   * @param {maplibregl.Map} map - The map the card attaches to.
    * @param {object} options - Card options.
    * @param {string} options.mapName - HTML id of the map container, used in logged event names.
    * @param {boolean} [options.logClicks=true] - Whether to log clicks on the card's Explore link.
@@ -71,7 +71,7 @@ export class StreetReauditCard {
    * no-op, so sliding along one street doesn't restart its timer or refetch it.
    *
    * @param {number} streetEdgeId - The street being hovered.
-   * @param {mapboxgl.LngLatLike} lngLat - Mapbox LngLat the card should point at.
+   * @param {maplibregl.LngLatLike} lngLat - Where the card should point at.
    */
   scheduleFor(streetEdgeId, lngLat) {
     if (this.#shownStreetId === streetEdgeId || this.#pendingStreetId === streetEdgeId) {
@@ -131,7 +131,7 @@ export class StreetReauditCard {
   /**
    * Fetches the street's summary if needed, then opens the card — unless the pointer moved on while it was in flight.
    * @param {number} streetEdgeId - The street to describe.
-   * @param {mapboxgl.LngLatLike} lngLat - Where to anchor the card.
+   * @param {maplibregl.LngLatLike} lngLat - Where to anchor the card.
    */
   async #open(streetEdgeId, lngLat) {
     let summary = this.#cache.get(streetEdgeId);
@@ -150,7 +150,7 @@ export class StreetReauditCard {
 
     this.#pendingStreetId = null;
     this.#shownStreetId = streetEdgeId;
-    this.#popup = new mapboxgl.Popup({
+    this.#popup = new maplibregl.Popup({
       offset: 12,
       closeButton: false,
       closeOnClick: false,

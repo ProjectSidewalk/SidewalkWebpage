@@ -563,9 +563,11 @@ pre > code.language-csv {
   color: var(--color-neutral-700);
 }
 
-/* Mapbox's two-finger gesture overlay ships a system font stack. Its font-size is inline, set by the library from
-   the map's width, so that part isn't ours to change. */
-.map-container .mapboxgl-touch-pan-blocker {
+/* The two-finger gesture overlay ships a system font stack, on the Mapbox previews and on the cities page's MapLibre
+   map alike. Mapbox's font-size is inline, set by the library from the map's width, so that part isn't ours to
+   change. */
+.map-container .mapboxgl-touch-pan-blocker,
+.map-container .maplibregl-cooperative-gesture-screen {
   font-family: var(--font-primary);
 }
 
