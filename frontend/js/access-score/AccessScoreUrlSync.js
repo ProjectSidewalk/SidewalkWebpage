@@ -262,8 +262,11 @@ export class AccessScoreUrlSync {
   cityReportParams() {
     const { w, gs } = this.#weightParams();
     const gradeOff = 'w:0';
-    const search = gs.split(',').includes(gradeOff) ? `?${new URLSearchParams({ gs: gradeOff })}` : '';
-    return { search, standard: w !== '' || (gs !== '' && gs !== gradeOff) };
+    const tokens = gs.split(',').filter((token) => token !== '');
+    const off = tokens.includes(gradeOff);
+    // With grade off, the other slope settings change nothing but the barrier, which that page can't take.
+    const ignored = off ? tokens.filter((token) => token.startsWith('b:')) : tokens;
+    return { search: off ? `?${new URLSearchParams({ gs: gradeOff })}` : '', standard: w !== '' || ignored.length > 0 };
   }
 
   /**

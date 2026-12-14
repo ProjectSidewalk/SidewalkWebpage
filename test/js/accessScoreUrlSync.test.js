@@ -158,6 +158,8 @@ describe('AccessScoreUrlSync', () => {
     ['one type custom', {weights: {CurbRamp: 0}}, '', true],
     ['grade at half weight', {slope: {weight: 0.5}}, '', true],
     ['grade off with the barrier on', {slope: {weight: 0, barrierEnabled: true}}, '?gs=w%3A0', true],
+    ['grade off with its other settings changed', {slope: {weight: 0, statistic: 'mean_grade', includeApproximate: true}},
+      '?gs=w%3A0', false],
     ['one type custom and grade off', {weights: {CurbRamp: 0}, slope: {weight: 0}}, '?gs=w%3A0', true],
   ])('the City Report link under %s', (_, state, search, standard) => {
     const empty = { type: 'FeatureCollection', features: [] };
