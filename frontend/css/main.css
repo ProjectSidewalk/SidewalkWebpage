@@ -7,6 +7,7 @@
 :root {
   /* Project Sidewalk primary color pallete. */
   --color-asphalt-100: #D5D3E4;
+  --color-asphalt-150: #BAB8CB;
   --color-asphalt-200: #9F9DB1;
   --color-asphalt-300: #615E78;
   --color-asphalt-400: #424055;
@@ -193,6 +194,25 @@
   --color-grade-ramp-dark-3: var(--color-blue-400);
   --color-grade-ramp-dark-4: var(--color-blue-300);
   --color-grade-ramp-dark-5: var(--color-neutral-white);
+
+  /* Share of a neighborhood's street length steeper than 5%, least → most (#6151), read through AccessScoreGradeRamp.
+     Slate, the grade family, only darkening: apart from the score ramp it replaces and from every label color, whose
+     dots sit on these fills. At the map's 0.7 fill opacity the steps are 1.8, 3.0, 4.1, 5.6 and 6.7:1 on light-v11's
+     land (#F6F5F3). The first recedes on purpose and the last two are close, so every share also travels as text
+     (legend rows, tooltip, popup). Passes the dataviz validator's ordinal checks. */
+  --color-grade-share-ramp-1: var(--color-asphalt-200);
+  --color-grade-share-ramp-2: var(--color-asphalt-300);
+  --color-grade-share-ramp-3: var(--color-asphalt-400);
+  --color-grade-share-ramp-4: var(--color-asphalt-600);
+  --color-grade-share-ramp-5: var(--color-asphalt-800);
+
+  /* The same classes on the dark basemap (land #292929), where more has to mean lighter: 2.1, 4.4, 5.9, 7.6 and
+     10.9:1 at its 0.85 fill opacity. Same checks, but for the single-hue one, which white has no hue to pass. */
+  --color-grade-share-ramp-dark-1: var(--color-asphalt-300);
+  --color-grade-share-ramp-dark-2: var(--color-asphalt-200);
+  --color-grade-share-ramp-dark-3: var(--color-asphalt-150);
+  --color-grade-share-ramp-dark-4: var(--color-asphalt-100);
+  --color-grade-share-ramp-dark-5: var(--color-neutral-white);
 
   /* Street audit-state colors. The map layer and the legend swatch both read these, so a swatch can't drift from
      the line it stands for. Unaudited is warm rather than grey: the greys it used to sit in are already spoken for

@@ -153,6 +153,7 @@ async function stubGradient(context) {
     const config = await (await route.fetch()).json();
     config.grade = {
       walking_surface_limit: 0.05, ramp_limit: 1 / 12, map_class_breaks: [1 / 48, 0.05, 1 / 12, 0.125],
+      region_steep_share_class_breaks: [0.05, 0.15, 0.3, 0.5], region_min_grade_coverage: 0.5,
       sources: [{dem_source: 'fixture-dem', title: 'Fixture DEM', credit: 'Elevation: Fixture Survey',
         licence: 'Public domain', url: 'https://example.org/dem', street_count: 1}],
     };
@@ -171,6 +172,85 @@ async function stubGradient(context) {
     street_edge_id: 1, profile: {spacing_meters: 50, elevations_meters: [100, 105, 110]},
   }}));
 }
+
+/**
+ * A city whose neighborhoods can be colored by grade (#6151): 1 'Fixture' is graded in full (70 of its 300 m steep) and
+ * explored, 2 'Second' is explored with nothing graded, and 3 'Third' is graded in full (60 of 100 m) but barely
+ * explored. Overrides the feeds `stubFeeds` set.
+ * @param {import('@playwright/test').BrowserContext} context - The test's context, whose routes are added to.
+ * @param {{regionFields?: boolean, coarse?: boolean}} [options] - `regionFields` false for a config from before the two
+ *   neighborhood fields; `coarse` for a city whose streets carry an end-to-end grade and nothing else.
+ * @returns {Promise<void>}
+ */
+async function stubRegionGrades(context, {regionFields = true, coarse = false} = {}) {
+  await context.route('**/v3/api/accessScoreConfig', async (route) => {
+    const config = await (await route.fetch()).json();
+    config.grade = {
+      walking_surface_limit: 0.05, ramp_limit: 1 / 12, map_class_breaks: [1 / 48, 0.05, 1 / 12, 0.125],
+      ...(regionFields ? {region_steep_share_class_breaks: [0.05, 0.15, 0.3, 0.5], region_min_grade_coverage: 0.5} : {}),
+      sources: [{dem_source: 'fixture-dem', title: 'Fixture DEM', credit: 'Elevation: Fixture Survey',
+        licence: 'Public domain', url: 'https://example.org/dem', street_count: 4,
+        confidence: coarse ? 'low' : 'high'}],
+      approximate: coarse,
+    };
+    return route.fulfill({json: config});
+  });
+  const graded = (over5, over8, max) => ({
+    mean_grade: coarse ? null : 0.04, max_grade: coarse ? null : max, net_grade: 0.06,
+    total_climb_meters: coarse ? null : 4, total_descent_meters: coarse ? null : 0,
+    meters_over_5pct: coarse ? null : over5, meters_over_8pct: coarse ? null : over8,
+    grade_confidence: coarse ? 'low' : 'high', grade_quality: 'measured', dem_source: 'fixture-dem',
+  });
+  await context.route('**/v3/api/accessScoreStreets*', (route) => {
+    const streets = streetsFixture();
+    const [first, second, third] = streets.features;
+    Object.assign(first.properties, graded(50, 15, 0.12));
+    Object.assign(second.properties, graded(20, 0, 0.07));
+    Object.assign(third.properties, graded(0, 0, 0.01));
+    const extra = (id, region, slope) => ({
+      ...first, properties: {...streetsFixture().features[0].properties, street_edge_id: id, region_id: region, ...slope},
+    });
+    streets.features.push(extra(4, 2, {}), extra(5, 3, graded(60, 0, 0.08)));
+    return route.fulfill({json: streets});
+  });
+  const names = {1: 'Fixture', 2: 'Second', 3: 'Third'};
+  await context.route((url) => url.pathname === '/regions', (route) => route.fulfill({json: {
+    type: 'FeatureCollection',
+    features: [1, 2, 3].map((id) => {
+      const west = -74.02 + (id - 1) * 0.02;
+      const ring = [[west, 40.87], [west + 0.02, 40.87], [west + 0.02, 40.89], [west, 40.89], [west, 40.87]];
+      return {type: 'Feature', geometry: {type: 'MultiPolygon', coordinates: [[ring]]},
+        properties: {region_id: id, name: names[id]}};
+    }),
+  }}));
+  await context.route((url) => url.pathname === '/regions/completionRates', (route) => route.fulfill({
+    json: [[1, 1], [2, 1], [3, 0.1]].map(([id, rate]) => ({region_id: id, name: names[id], rate, total_distance_m: 300,
+      completed_distance_m: 300 * rate, outdated_distance_m: 0})),
+  }));
+}
+
+/** What the neighborhoods are painted by: the fill expression as text, and the ids under the hatch. */
+const regionPaint = (page) => page.evaluate(() => {
+  const {map} = window.accessScore;
+  return {
+    fill: JSON.stringify(map.getPaintProperty('acs-regions-fill', 'fill-color')),
+    hatched: map.getFilter('acs-regions-hatch')[2][1],
+  };
+});
+
+/**
+ * Hovers a neighborhood. The stubbed style draws nothing hit-testable, so the map is told what lies under the pointer
+ * and handed the event Mapbox would raise.
+ */
+const hoverRegion = (page, id) => page.evaluate((regionId) => {
+  const {map} = window.accessScore;
+  map.queryRenderedFeatures = (_point, options) => {
+    const layers = [options?.layers ?? options?.target ?? []].flat();
+    return layers.includes('acs-regions-fill') ? [{id: regionId, properties: {region_id: regionId}}] : [];
+  };
+  const lngLat = map.getCenter();
+  map.fire('mousemove', {lngLat, point: map.project(lngLat)});
+}, id);
 
 const scoreOf = (page, id) => page.evaluate((streetId) => {
   const s = window.accessScore.model.explainStreet(streetId);
@@ -682,6 +762,7 @@ test.describe('/accessScore', () => {
         const config = await (await route.fetch()).json();
         config.grade = {
           walking_surface_limit: 0.05, ramp_limit: 1 / 12, map_class_breaks: [1 / 48, 0.05, 1 / 12, 0.125],
+          region_steep_share_class_breaks: [0.05, 0.15, 0.3, 0.5], region_min_grade_coverage: 0.5,
           sources: [{dem_source: 'fixture-dem', title: 'Fixture DEM', credit: 'Elevation: Fixture Survey',
             licence: 'Public domain', url: 'https://example.org/dem', street_count: 2}],
         };
@@ -727,12 +808,12 @@ test.describe('/accessScore', () => {
       // The credit rides on the street source, so Mapbox's own attribution control carries it.
       await expect(page.locator('.mapboxgl-ctrl-attrib')).toContainText('Elevation: Fixture Survey');
 
-      // Regions have no slope: the ramp comes back with the unit, and the toggle leaves with it.
+      // The choice holds in Neighborhoods, under classes of its own: shares of street length, not grades.
       await page.locator('label[for="acs-unit-regions"]').click();
-      await expect(page.locator('.ps-map-legend__score')).toBeVisible();
-      await expect(page.locator('#acs-grade-option')).toBeHidden();
+      await expect(page.locator('#acs-grade-option')).toBeVisible();
+      await expect(page.locator('.ps-map-legend__title')).toHaveText('Street length steeper than 5%');
       await page.locator('label[for="acs-unit-streets"]').click();
-      await expect(page.locator('.ps-map-legend__grade')).toBeVisible();
+      await expect(page.locator('.ps-map-legend__title')).toHaveText('Street grade · Steepest stretch');
 
       // A shared link opens on the slope coloring with the street's card up, profile and credit included.
       await page.goto('/accessScore?grade=1&sel=1');
@@ -891,6 +972,109 @@ test.describe('/accessScore', () => {
       await expect.poll(() => urlParam(page, 'b')).toBe('80-90');
       expect(consoleErrors).toEqual([]);
     });
+
+  test('coloring neighborhoods by grade paints the steep share, hatches the unmeasured, and rides in the URL (#6151)',
+    async ({page, context, consoleErrors}) => {
+      await stubRegionGrades(context);
+      await page.goto('/accessScore?unit=regions');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      // On the score, the hatch is the barely explored neighborhood.
+      await expect.poll(async () => (await regionPaint(page)).hatched).toEqual([3]);
+      expect((await regionPaint(page)).fill).toContain('interpolate');
+      await expect(page.locator('.ps-map-legend__grade')).toBeHidden();
+
+      await page.locator('#acs-show-grade').check();
+      const byGrade = await regionPaint(page);
+      expect(byGrade.fill).toContain('step');
+      expect(byGrade.fill).toContain('grade_share');
+      // By grade it is the unmeasured one, and the barely explored one wears its color.
+      expect(byGrade.hatched).toEqual([2]);
+      await expect(page.locator('.ps-map-legend__title')).toHaveText('Street length steeper than 5%');
+      const rows = page.getByRole('group', {name: 'Street length steeper than 5%'}).getByRole('listitem');
+      await expect(rows).toHaveText(['Over 50%', '30% – 50%', '15% – 30%', '5% – 15%', 'Under 5%',
+        'Not enough grade data']);
+      await expect(page.locator('.ps-map-legend__grade button')).toHaveCount(0);
+      await expect.poll(() => urlParam(page, 'grade')).toBe('1');
+
+      // Streets take their own classes under the same box, and hand the choice back.
+      await page.locator('label[for="acs-unit-streets"]').click();
+      await expect(page.locator('#acs-show-grade')).toBeChecked();
+      await expect(page.locator('.ps-map-legend__grade button')).toHaveCount(6);
+      await page.locator('label[for="acs-unit-regions"]').click();
+      await expect(page.locator('#acs-show-grade')).toBeChecked();
+      expect((await regionPaint(page)).fill).toContain('grade_share');
+
+      // Hover: the share, and the legend's row for it. The explored-too-little neighborhood has its grade all the same.
+      const tooltip = page.locator('.acs-tooltip');
+      const marked = page.locator('.ps-map-legend__class--here');
+      await hoverRegion(page, 1);
+      await expect(tooltip).toContainText('23.3% of street length steeper than 5%');
+      await expect(marked).toHaveText(['15% – 30%']);
+      await hoverRegion(page, 3);
+      await expect(tooltip).toContainText('Not enough data (10% explored)');
+      await expect(tooltip).toContainText('60% of street length steeper than 5%');
+      await expect(marked).toHaveText(['Over 50%']);
+      await hoverRegion(page, 2);
+      await expect(tooltip).toContainText('Not enough grade data (0% of street length measured)');
+      await expect(marked).toHaveText(['Not enough grade data']);
+
+      // A shared link opens on it, with the popup's grade facts and the elevation credit up.
+      await page.goto('/accessScore?unit=regions&grade=1&sel=1');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      expect((await regionPaint(page)).fill).toContain('grade_share');
+      const popup = page.locator('.acs-popup');
+      await expect(popup).toContainText('Steeper than 5%: 23.3% of street length');
+      await expect(popup).toContainText('Steeper than 8.3%: 5% of street length');
+      await expect(popup).toContainText('Steepest street: 12%');
+      // Measured in full, so there is nothing to say about coverage.
+      await expect(popup).not.toContainText('Grade measured on');
+      await expect(marked).toHaveText(['15% – 30%']);
+      await expect(page.locator('.mapboxgl-ctrl-attrib')).toContainText('Elevation: Fixture Survey');
+      await page.reload();
+      await waitForAppReady(page);
+      await waitForTool(page);
+      expect([await urlParam(page, 'unit'), await urlParam(page, 'grade')]).toEqual(['regions', '1']);
+      await expect(page.locator('#acs-show-grade')).toBeChecked();
+
+      await page.locator('#acs-show-grade').uncheck();
+      const byScore = await regionPaint(page);
+      expect(byScore.fill).toContain('interpolate');
+      expect(byScore.hatched).toEqual([3]);
+      await expect.poll(() => urlParam(page, 'grade')).toBeNull();
+      expect(consoleErrors).toEqual([]);
+    });
+
+  for (const {city, options} of [
+    {city: 'a city on a coarse elevation model', options: {coarse: true}},
+    {city: 'a config without the neighborhood classes', options: {regionFields: false}},
+  ]) {
+    test(`${city} keeps its neighborhoods on the score, by link and by unit switch (#6151)`,
+      async ({page, context, consoleErrors}) => {
+        await stubRegionGrades(context, options);
+        const onScore = async () => {
+          await expect(page.locator('#acs-grade-option')).toBeHidden();
+          await expect(page.locator('.ps-map-legend__score')).toBeVisible();
+          await expect(page.locator('.ps-map-legend__grade')).toBeHidden();
+          // The hatch is the completion floor's, never the whole city for want of a measured neighborhood.
+          await expect.poll(async () => (await regionPaint(page)).hatched).toEqual([3]);
+          expect((await regionPaint(page)).fill).toContain('interpolate');
+        };
+        await page.goto('/accessScore?unit=regions&grade=1');
+        await waitForAppReady(page);
+        await waitForTool(page);
+        await onScore();
+
+        // Its streets still have grades to color by, so the option is there for them.
+        await page.locator('label[for="acs-unit-streets"]').click();
+        await expect(page.locator('#acs-show-grade')).toBeChecked();
+        await expect(page.locator('.ps-map-legend__grade')).toBeVisible();
+        await page.locator('label[for="acs-unit-regions"]').click();
+        await onScore();
+        expect(consoleErrors).toEqual([]);
+      });
+  }
 
   test('what\'s here counts the whole city, and the photo strip shows the worst clusters of the scope', async ({page}) => {
     await page.goto('/accessScore');

@@ -6,19 +6,19 @@
  * on both maps.
  *
  * Params: `unit` (streets|regions), `w` (per-type magnitudes, `CurbRamp:0.75,…`, present only when they differ from the
- * engine's defaults), `unaudited` (0|1), `clusters` (0|1, the evidence layer), `grade` (1 while the streets are colored
- * by slope, #5223; dropped on reading in a city whose streets have not been sampled), `sel` (selected street or region
- * id, read with `unit`), `dark` (1 for the dark basemap); and the insights dock's `dock` (0 when collapsed, 1 to open
- * it on a narrow window, where it otherwise starts collapsed) `b` (the brushed score range as `from-to` in whole
- * percent, on the histogram's 10-point bin edges), `gc` (the brushed slope classes as comma-separated indices from
- * the map's legend, gentlest first, `n` for "no slope data"; mutually exclusive with `b`, since one brush is in
- * force at a time) and `focus` (the region a rank-list click scoped the band to). The
- * places layer (#5311) adds `pc` (the enabled category ids, or `all`; absent when none are on, the default), and the
- * selected place as `place` (`lat,lng`) with `placeName` — the same pair the searched place will use (#5340), so a link
- * means one thing by "place". The grade scoring settings (#5223) ride in `gs` (`grade` is taken by the grade layer)
- * as `key:value` tokens, each present only where it differs from the engine's default: `w` (weight), `s` (statistic
- * id), `lo` / `hi` (the thresholds, as fractions), `b` (the barrier threshold, whose presence is what turns the
- * barrier on) and `ap` (1 to admit approximate grades).
+ * engine's defaults), `unaudited` (0|1), `clusters` (0|1, the evidence layer), `grade` (1 while the active unit is
+ * colored by grade, #5223; dropped on reading in a city whose streets have not been sampled), `sel` (selected street or
+ * region id, read with `unit`), `dark` (1 for the dark basemap); and the insights dock's `dock` (0 when collapsed, 1 to
+ * open it on a narrow window, where it otherwise starts collapsed) `b` (the brushed score range as `from-to` in whole
+ * percent, on the histogram's 10-point bin edges), `gc` (the brushed slope classes as comma-separated indices from the
+ * map's legend, gentlest first, `n` for "no slope data"; read in the streets unit only, as neighborhoods have classes
+ * of their own and no brush on them; mutually exclusive with `b`, since one brush is in force at a time) and `focus`
+ * (the region a rank-list click scoped the band to). The places layer (#5311) adds `pc` (the enabled category ids, or
+ * `all`; absent when none are on, the default), and the selected place as `place` (`lat,lng`) with `placeName` — the
+ * same pair the searched place will use (#5340), so a link means one thing by "place". The grade scoring settings
+ * (#5223) ride in `gs` (`grade` is taken by the grade layer) as `key:value` tokens, each present only where it differs
+ * from the engine's default: `w` (weight), `s` (statistic id), `lo` / `hi` (the thresholds, as fractions), `b` (the
+ * barrier threshold, whose presence is what turns the barrier on) and `ap` (1 to admit approximate grades).
  */
 
 import { AccessScoreModel } from './AccessScoreModel.js';
@@ -137,7 +137,7 @@ export class AccessScoreUrlSync {
     }
     // A slope-class brush (#5223) rides only where a score range did not: one thing is brushed at a time, and a
     // link carrying both was not written by this page.
-    if (!dock.brush) {
+    if (!dock.brush && state.unit !== 'regions') {
       const classes = AccessScoreUrlSync.#readGradeClasses(config, params.get('gc'));
       if (classes) dock.brush = { kind: 'grade', classes };
     }
