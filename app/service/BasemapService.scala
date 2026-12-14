@@ -25,27 +25,50 @@ import scala.concurrent.{blocking, ExecutionContext, Future}
 import scala.util.Try
 
 /**
- * What a run of the basemap refresh did (#5716).
- *
- * @param skipped True when nothing was built (archive fresh enough, or no regions yet).
- * @param archive The archive the minimap reads afterwards, if any.
- * @param build   The Protomaps build date it was cut from, when this run built one.
- * @param bytes   The new archive's size, when this run built one.
+ * One of the tile files the maps are drawn from (#5716, #6164). A full-page map reads all three as one map, most
+ * detailed first; the minimap and the report maps read only [[City]]. A zoom of None keeps every level that way.
  */
-case class BasemapRefreshResult(skipped: Boolean, archive: Option[String], build: Option[String], bytes: Option[Long]) {
+enum BasemapArchive(val prefix: String, val minZoom: Option[Int], val maxZoom: Option[Int]) {
 
-  /** @return The run's `details` for its `background_job_run` row. */
-  def runDetails: JsObject = Json.obj("skipped" -> skipped, "archive" -> archive, "build" -> build, "bytes" -> bytes)
+  /** The regions plus [[BasemapService.MarginM]], at every zoom. */
+  case City extends BasemapArchive("basemap", None, None)
+
+  /** The area around the city ([[BasemapService.SurroundingsMarginM]]) at the zooms between the other two. */
+  case Surroundings extends BasemapArchive("surroundings", Some(7), Some(11))
+
+  /** The whole world at low zooms. Every city on the server reads the same copy. */
+  case World extends BasemapArchive("world", None, Some(6))
 }
 
-/** Builds and finds the city's minimap basemap archive (#5716). */
+/**
+ * What a run of the basemap refresh did (#5716).
+ *
+ * @param archive The archive the minimap reads afterwards, if any.
+ * @param build   The Protomaps build date it was cut from, when this run built anything.
+ * @param cut     Each archive this run built, with its size in bytes. Empty when every archive was fresh enough.
+ */
+case class BasemapRefreshResult(archive: Option[String], build: Option[String], cut: Seq[(String, Long)]) {
+
+  def skipped: Boolean = cut.isEmpty
+
+  /** @return The run's `details` for its `background_job_run` row. */
+  def runDetails: JsObject = Json.obj(
+    "skipped" -> skipped,
+    "archive" -> archive,
+    "build"   -> build,
+    "cut"     -> JsObject(cut.map { case (name, bytes) => name -> Json.toJson(bytes) })
+  )
+}
+
+/** Builds and finds the city's basemap archives (#5716, #6164). */
 @ImplementedBy(classOf[BasemapServiceImpl])
 trait BasemapService {
 
   /**
-   * Cuts the city out of the newest Protomaps world build. One run at a time; a second call fails.
+   * Cuts the archives out of the newest Protomaps world build. One run at a time; a second call fails.
    *
-   * @param force True to build regardless of the archive's age; false builds only when [[BasemapService.isDue]].
+   * @param force True to rebuild the city's own archives regardless of age; false builds only those that
+   *              [[BasemapService.isDue]]. The shared world archive is only ever built when due.
    * @return      What the run did.
    */
   def refresh(force: Boolean): Future[BasemapRefreshResult]
@@ -53,8 +76,11 @@ trait BasemapService {
   /** Whether a refresh is in flight. */
   def isRunning: Boolean
 
-  /** The newest archive's file name (also its URL), or None before the first build. */
+  /** The newest city archive's file name (also its URL), or None before the first build. */
   def currentArchive: Option[String]
+
+  /** The newest archive of each kind that exists, most detailed first: what a full-page map reads (#6164). */
+  def currentArchives: Seq[String]
 
   /**
    * @param name An archive file name, possibly an older one a page loaded before the last refresh.
@@ -86,10 +112,13 @@ object BasemapService {
   /** If our schema's newest build is older than this, Protomaps has moved on and the style needs updating. */
   val StaleBuildDays: Long = 100
 
-  /** How far past the regions the archive reaches; at a region's edge the minimap shows ~600 m beyond it. */
+  /** How far past the regions the city archive reaches; at a region's edge the minimap shows ~600 m beyond it. */
   val MarginM: Double = 2000
 
-  /** Archives kept: the newest two, plus any cut in the last day, since an open Explore tab may still read them. */
+  /** How far past the regions the surroundings reach: about what a full-page map shows when it opens on a big city. */
+  val SurroundingsMarginM: Double = 80000
+
+  /** Kept, of each kind: the newest two, plus any cut in the last day, since an open tab may still read them. */
   val KeptArchives: Int             = 2
   val KeepRecentFor: FiniteDuration = 1.day
 
@@ -101,25 +130,30 @@ object BasemapService {
 
   private val BuildDate = DateTimeFormatter.BASIC_ISO_DATE
 
-  /** `basemap-<build date>-<cut time>.pmtiles`: a new name per cut, so a cached copy is never stale. */
-  private val ArchiveName = """basemap-(\d{8})-(\d+)\.pmtiles""".r
+  /** `<prefix>-<build date>-<cut time>.pmtiles`: a new name per cut, so a cached copy is never stale. */
+  private val ArchiveName = """([a-z]+)-(\d{8})-(\d+)\.pmtiles""".r
 
-  def archiveName(build: String, now: Instant): String = s"basemap-$build-${now.getEpochSecond}.pmtiles"
+  def archiveName(archive: BasemapArchive, build: String, now: Instant): String =
+    s"${archive.prefix}-$build-${now.getEpochSecond}.pmtiles"
 
-  /** Archive file names, newest cut first, dropping anything else. */
-  def newestFirst(names: Seq[String]): Seq[String] =
+  /** One kind of archive's file names, newest cut first, dropping anything else. */
+  def newestFirst(names: Seq[String], archive: BasemapArchive): Seq[String] =
     names
+      .filter(archiveOf(_).contains(archive))
       .flatMap(name => cutAt(name).map(_ -> name))
       .sortBy(_._1)
       .reverse
       .map(_._2)
 
-  /** Whether a name is an archive's, so a request can't reach any other file. */
-  def isArchiveName(name: String): Boolean = ArchiveName.matches(name)
+  /** Which archive a file name is, or None for any other file, so a request can't reach one. */
+  def archiveOf(name: String): Option[BasemapArchive] = name match {
+    case ArchiveName(prefix, _, _) => BasemapArchive.values.find(_.prefix == prefix)
+    case _                         => None
+  }
 
   def cutAt(name: String): Option[Instant] = name match {
-    case ArchiveName(_, seconds) => seconds.toLongOption.map(Instant.ofEpochSecond)
-    case _                       => None
+    case ArchiveName(_, _, seconds) => seconds.toLongOption.map(Instant.ofEpochSecond)
+    case _                          => None
   }
 
   def buildDate(build: String): Option[LocalDate] = Try(LocalDate.parse(build, BuildDate)).toOption
@@ -163,8 +197,9 @@ object BasemapService {
 }
 
 /**
- * Keeps the city's own copy of the minimap's map tiles (#5716): the `pmtiles` tool copies the city's area (3–64 MB)
- * out of Protomaps' daily world file into the crop directory's `basemap/` folder, which deploys leave alone.
+ * Keeps the server's own copies of the map tiles (#5716, #6164): the `pmtiles` tool copies each [[BasemapArchive]] out
+ * of Protomaps' daily world file. The city's two go in the crop directory's `basemap/` folder, which deploys leave
+ * alone, and the world's in a folder every city shares.
  */
 @Singleton
 class BasemapServiceImpl @Inject() (
@@ -185,12 +220,17 @@ class BasemapServiceImpl @Inject() (
   private val cityDir: File    = MediaDirs.cityDir(config, environment, "cropped.image.directory")
   private val basemapDir: File = File(cityDir, "basemap")
 
+  /** Where the world archive goes when this city may write there; a city that can't keeps its own in `basemapDir`. */
+  private val sharedDir: File = File(MediaDirs.baseDir(config, environment, "cropped.image.directory"), "basemap-world")
+
   def isRunning: Boolean = running.get()
 
-  def currentArchive: Option[String] = archivesNewestFirst.headOption
+  def currentArchive: Option[String] = newest(BasemapArchive.City)
+
+  def currentArchives: Seq[String] = BasemapArchive.values.toSeq.flatMap(newest)
 
   def archiveFile(name: String): Option[File] =
-    Option.when(isArchiveName(name))(File(basemapDir, name)).filter(_.isFile)
+    archiveOf(name).toSeq.flatMap(folders).map(File(_, name)).find(_.isFile)
 
   def refresh(force: Boolean): Future[BasemapRefreshResult] = {
     if (!running.compareAndSet(false, true)) {
@@ -199,15 +239,18 @@ class BasemapServiceImpl @Inject() (
       // Future.delegate so a synchronous throw still releases the guard.
       Future
         .delegate {
-          val today = LocalDate.now(ScheduleZone)
-          val cutOn = currentArchive.flatMap(cutAt).map(LocalDate.ofInstant(_, ScheduleZone))
-          if (!force && !isDue(cutOn, today)) Future.successful(skipped)
+          val due = BasemapArchive.values.toSeq.filter(archive => isDue(archive) || (force && !shared(archive)))
+          if (due.isEmpty) Future.successful(skipped)
           else {
-            db.run(regionTable.regionsExtent).flatMap {
-              case None =>
-                logger.warn("Basemap refresh skipped: the city has no regions, so there is no area to cut.")
-                Future.successful(skipped)
-              case Some(extent) => build(extent.padded(MarginM))
+            db.run(regionTable.regionsExtent).flatMap { extent =>
+              if (extent.isEmpty) logger.warn("The city has no regions, so there is no area to cut a basemap for.")
+              val cuts = due.flatMap {
+                case BasemapArchive.City         => extent.map(box => BasemapArchive.City -> Some(box.padded(MarginM)))
+                case BasemapArchive.Surroundings =>
+                  extent.map(box => BasemapArchive.Surroundings -> Some(box.padded(SurroundingsMarginM)))
+                case BasemapArchive.World => Some(BasemapArchive.World -> None)
+              }
+              if (cuts.isEmpty) Future.successful(skipped) else build(cuts)
             }
           }
         }
@@ -215,16 +258,33 @@ class BasemapServiceImpl @Inject() (
     }
   }
 
-  private def skipped: BasemapRefreshResult = BasemapRefreshResult(skipped = true, currentArchive, None, None)
+  private def skipped: BasemapRefreshResult = BasemapRefreshResult(currentArchive, None, Seq.empty)
 
-  private def archivesNewestFirst: Seq[String] =
-    newestFirst(Option(basemapDir.list()).map(_.toSeq).getOrElse(Seq.empty))
+  /** Every city reads the one world archive, so one city's forced rebuild leaves it alone. */
+  private def shared(archive: BasemapArchive): Boolean = archive == BasemapArchive.World
 
-  /**
-   * @param bbox The regions' extent, padded by [[MarginM]].
-   * @return     The run's result, after cutting the box out of the newest readable build.
-   */
-  private def build(bbox: LatLngBBox): Future[BasemapRefreshResult] = {
+  /** The world archive's folders, the one this city writes to first: the shared one, or its own if it can't. */
+  private lazy val worldDirs: Seq[File] = {
+    // Create first: on a fresh server the folder doesn't exist, so "is it writable?" would always say no.
+    val writable = Try(Files.createDirectories(sharedDir.toPath)).isSuccess && Files.isWritable(sharedDir.toPath)
+    if (writable) Seq(sharedDir, basemapDir) else Seq(basemapDir, sharedDir)
+  }
+
+  /** The folders an archive can be in, the one it is written to first. */
+  private def folders(archive: BasemapArchive): Seq[File] = if (shared(archive)) worldDirs else Seq(basemapDir)
+
+  private def newest(archive: BasemapArchive): Option[String] = {
+    val names = folders(archive).flatMap(dir => Option(dir.list()).toSeq.flatten)
+    newestFirst(names, archive).headOption
+  }
+
+  private def isDue(archive: BasemapArchive): Boolean = {
+    val cutOn = newest(archive).flatMap(cutAt).map(LocalDate.ofInstant(_, ScheduleZone))
+    BasemapService.isDue(cutOn, LocalDate.now(ScheduleZone))
+  }
+
+  /** Cuts each archive, to its box (None for the whole world), out of the newest readable build. */
+  private def build(cuts: Seq[(BasemapArchive, Option[LatLngBBox])]): Future[BasemapRefreshResult] = {
     for {
       build <- ws.url(BuildsUrl).withRequestTimeout(1.minute).get().map { response =>
         if (response.status != 200) throw RuntimeException(s"Protomaps build list answered ${response.status}.")
@@ -235,33 +295,48 @@ class BasemapServiceImpl @Inject() (
       _ = buildDate(build).filter(_.isBefore(LocalDate.now(ScheduleZone).minusDays(StaleBuildDays))).foreach { date =>
         logger.warn(s"The newest schema-$SchemaMajorVersion Protomaps build is from $date; the style needs updating.")
       }
-      cli    <- ensureCli()
-      result <- Future(blocking(extract(cli, build, bbox)))(using cpuEc)
-    } yield result
+      cli  <- ensureCli()
+      made <- Future(blocking {
+        // Another city may have cut the world archive since this run started.
+        cuts.filter((archive, _) => !shared(archive) || isDue(archive)).map { (archive, box) =>
+          extract(cli, build, archive, box)
+        }
+      })(using cpuEc)
+    } yield BasemapRefreshResult(currentArchive, Some(build), made)
   }
 
-  /** Cuts into a temp file and then moves it into place, so a failed cut never replaces a good archive. */
-  private def extract(cli: File, build: String, bbox: LatLngBBox): BasemapRefreshResult = {
-    Files.createDirectories(basemapDir.toPath)
-    deleteStale(basemapDir, ExtractTimeout)
-    val name   = archiveName(build, Instant.now)
-    val tmp    = File(basemapDir, s".$name.part")
-    val box    = s"${bbox.minLng},${bbox.minLat},${bbox.maxLng},${bbox.maxLat}"
+  /**
+   * Cuts into a temp file and then moves it into place, so a failed cut never replaces a good archive.
+   *
+   * @return The new archive's name and size in bytes.
+   */
+  private def extract(cli: File, build: String, archive: BasemapArchive, bbox: Option[LatLngBBox]): (String, Long) = {
+    val dir = folders(archive).head
+    Files.createDirectories(dir.toPath)
+    deleteStale(dir, ExtractTimeout)
+    val name = archiveName(archive, build, Instant.now)
+    // The process id keeps two cities cutting the shared archive in the same second out of each other's file.
+    val tmp    = File(dir, s".$name.${ProcessHandle.current.pid}.part")
+    val box    = bbox.map(b => s"--bbox=${b.minLng},${b.minLat},${b.maxLng},${b.maxLat}")
+    val zooms  = archive.minZoom.map(zoom => s"--minzoom=$zoom") ++ archive.maxZoom.map(zoom => s"--maxzoom=$zoom")
     val source = s"$BuildBaseUrl$build.pmtiles"
     try {
-      run(Seq(cli.getAbsolutePath, "extract", source, tmp.getAbsolutePath, s"--bbox=$box"), ExtractTimeout)
+      run(Seq(cli.getAbsolutePath, "extract", source, tmp.getAbsolutePath) ++ box ++ zooms, ExtractTimeout)
       if (!tmp.isFile || tmp.length == 0) throw RuntimeException("pmtiles extract wrote no archive.")
-      Files.move(tmp.toPath, File(basemapDir, name).toPath, StandardCopyOption.ATOMIC_MOVE)
+      Files.move(tmp.toPath, File(dir, name).toPath, StandardCopyOption.ATOMIC_MOVE)
     } finally {
       val _ = tmp.delete()
     }
     val keepAfter = Instant.now.minusMillis(KeepRecentFor.toMillis)
-    archivesNewestFirst.drop(KeptArchives).filter(cutAt(_).forall(_.isBefore(keepAfter))).foreach { old =>
-      if (!File(basemapDir, old).delete()) logger.warn(s"Could not delete the old basemap archive $old.")
+    val inDir     = newestFirst(Option(dir.list()).toSeq.flatten, archive)
+    inDir.drop(KeptArchives).filter(cutAt(_).forall(_.isBefore(keepAfter))).foreach { old =>
+      if (!File(dir, old).delete()) logger.warn(s"Could not delete the old basemap archive $old.")
     }
-    val bytes = File(basemapDir, name).length
-    logger.info(s"Basemap archive $name cut from Protomaps build $build over $box: $bytes bytes.")
-    BasemapRefreshResult(skipped = false, Some(name), Some(build), Some(bytes))
+    val bytes = File(dir, name).length
+    logger.info(
+      s"Basemap archive $name cut from Protomaps build $build over ${box.getOrElse("the world")}: $bytes bytes."
+    )
+    name -> bytes
   }
 
   /**
