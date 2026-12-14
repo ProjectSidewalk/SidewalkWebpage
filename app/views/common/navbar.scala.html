@@ -2,6 +2,7 @@
 @import models.user.{Role, SidewalkUserWithRole}
 @import play.api.Configuration
 @import service.CommonPageData
+@import views.html.helper.CSRF
 @* renderAuthDialog: a page whose body carries the full-page auth forms (signIn/signUp views, whatever path they
    render from) passes false so the dialog's identical form ids aren't duplicated (see authDialog.scala.html). *@
 @(commonData: CommonPageData, user: Option[SidewalkUserWithRole] = None, renderAuthDialog: Boolean = true
@@ -238,11 +239,18 @@
           @for(language <- config.get[Seq[String]]("play.i18n.langs")) {
             @if(language != messages.lang.code) {
               <li>
-                <a class="navbar-language-btn" href='@routes.ApplicationController.changeLanguage(request.uri, language, Some("Navbar"))'>@Messages(s"lang.name.$language")</a>
+                <button type="submit" form="language-form" name="language" value="@language" class="navbar-language-btn">@Messages(s"lang.name.$language")</button>
               </li>
             }
           }
           </ul>
+          @* Buttons posting this form, not links, so a crawler has no per-language URL to follow (#6163). The form
+             sits outside the list so the menu stays a plain <ul>. *@
+          <form id="language-form" method="post" action="@routes.ApplicationController.changeLanguage()" hidden>
+            @CSRF.formField
+            <input type="hidden" name="url" value="@request.uri">
+            <input type="hidden" name="clickLocation" value="Navbar">
+          </form>
         </li>
       </ul>
     </div>

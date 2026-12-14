@@ -284,6 +284,7 @@ things about it shape this suite:
 | `stat-bands.spec.js` | The `/about` and `/leaderboard` stat bands across viewport widths, with worst-case values swapped in: no stat's value or caption collides with its neighbour (#5151, #5175) |
 | `label-page.spec.js` | `/label/:id` at 390px and 320px: the map and legend stack under the card at full width, the map stays landscape, the legend is one column with its names in their boxes, the card's title wraps to two lines at most, a Dutch call to action stays in its panel, no overflow or console errors; on a desktop, two columns down to 769px (German legend names kept in their boxes there) and stacked at 768px (#6095) |
 | `dashboard.spec.js` | Registered-user pages |
+| `language-menu.spec.js` | The navbar's language menu holds buttons, not links, and picking a language by mouse or keyboard reloads the same page in it; with unsaved settings it asks first (#6163) |
 | `admin-pages.spec.js` | Every admin page but the two Owner-only ones, signed in as the admin: no uncaught errors (#4276) |
 | `pano-info.spec.js` | The Details (info) button's popover on Explore and on Gallery's open card (#4504, #4464) |
 | `explore-validate.spec.js` | Phase-2 Explore/Validate/mobile-Validate specs, against the Google Maps stub |

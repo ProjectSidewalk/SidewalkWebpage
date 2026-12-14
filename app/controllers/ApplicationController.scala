@@ -27,7 +27,8 @@ class ApplicationController @Inject() (
     userService: UserService,
     streetService: StreetService,
     labelService: LabelService,
-    partnerService: PartnerService
+    partnerService: PartnerService,
+    rateLimiter: RateLimiter
 )(using ec: ExecutionContext, assets: AssetsFinder)
     extends CustomBaseController(cc) {
   given Configuration = config
@@ -133,22 +134,33 @@ class ApplicationController @Inject() (
   }
 
   /**
-   * Updates user language preference cookie, returns to current page.
+   * Updates user language preference cookie, returns to current page. Takes a form POST (`url`, `language`,
+   * `clickLocation`) so a link-following crawler can't ask for every page once per language (#6163).
    */
-  def changeLanguage(url: String, newLang: String, clickLocation: Option[String]) = cc.securityService.UserAwareAction {
-    implicit request =>
-      // Build logger string.
-      val oldLang: String  = messagesApi.preferred(request).lang.code
-      val clickLoc: String = clickLocation.getOrElse("Unknown")
-      val logText: String = s"Click_module=ChangeLanguage_from=${oldLang}_to=${newLang}_location=${clickLoc}_route=$url"
+  def changeLanguage =
+    cc.securityService.UserAwareAction(parse.formUrlEncoded(ApplicationController.LanguageFormMaxBytes)) {
+      implicit request =>
+        def field(name: String): Option[String] = request.body.get(name).flatMap(_.headOption)
+        val target: String                      = safeLocalPath(field("url").getOrElse("/"))
+        val newLang: String                     = field("language").getOrElse("")
+        val userId: Option[String]              = request.identity.map(_.userId)
 
-      // Log the interaction. Moved the logging here from navbar.scala.html b/c the redirect was happening too fast.
-      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, logText)
+        // Anyone can post this form, so its row is held to the limits a page's own log calls get. Logged here, not by
+        // the page's script: the redirect would beat a log call sent from the browser.
+        val limitKey = UserController.activityLimitKey(userId, request.ipAddress)
+        if (rateLimiter.allow(limitKey, rateLimiter.limit("webpage-activity"))) {
+          val oldLang: String  = messagesApi.preferred(request).lang.code
+          val clickLoc: String = field("clickLocation").getOrElse("Unknown")
+          // The page's path only: its query string can hold a password-reset or unsubscribe token.
+          val route: String = target.takeWhile(_ != '?')
+          val logText = s"Click_module=ChangeLanguage_from=${oldLang}_to=${newLang}_location=${clickLoc}_route=$route"
+          val _ = cc.loggingService.insert(userId, request.ipAddress, logText.take(UserController.ActivityMaxChars))
+        }
 
-      // Lang.get returns None for a malformed tag, which Lang() would throw on; an unsupported one is ignored too.
-      val redirect = Redirect(safeLocalPath(url))
-      Future.successful(Lang.get(newLang).filter(cc.langs.availables.contains).fold(redirect)(redirect.withLang))
-  }
+        // Lang.get returns None for a malformed tag, which Lang() would throw on; an unsupported one is ignored too.
+        val redirect = Redirect(target)
+        Future.successful(Lang.get(newLang).filter(cc.langs.availables.contains).fold(redirect)(redirect.withLang))
+    }
 
   /**
    * Returns the About page.
@@ -375,4 +387,10 @@ class ApplicationController @Inject() (
       Ok(views.html.deploymentSitesDashboard(Messages("seo.title.cities"), commonData, request.identity))
     }
   }
+}
+
+object ApplicationController {
+
+  /** Largest language form `POST /changeLanguage` reads: 32 KB, room for the longest page address (8 KB), escaped. */
+  val LanguageFormMaxBytes: Long = 32L * 1024
 }

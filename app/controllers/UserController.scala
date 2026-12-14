@@ -211,8 +211,7 @@ class UserController @Inject() (
    */
   def logWebpageActivity() = cc.securityService.UserAwareAction(parse.json(maxLength = ActivityMaxBytes)) {
     implicit request =>
-      val caller   = request.identity.fold(s"ip:${request.ipAddress}")(user => s"user:${user.userId}")
-      val limitKey = s"webpage-activity:$caller"
+      val limitKey = activityLimitKey(request.identity.map(_.userId), request.ipAddress)
       val limit    = rateLimiter.limit("webpage-activity")
       val result   =
         if (!rateLimiter.allow(limitKey, limit)) {
@@ -817,4 +816,8 @@ object UserController {
 
   /** Largest body that route reads: 8 KB, room for [[ActivityMaxChars]] escaped characters. */
   val ActivityMaxBytes: Long = 8L * 1024
+
+  /** @return The `rate-limit.webpage-activity` key for a caller: their account, or their address with no session. */
+  def activityLimitKey(userId: Option[String], ipAddress: IpAddress): String =
+    s"webpage-activity:${userId.fold(s"ip:$ipAddress")(id => s"user:$id")}"
 }
