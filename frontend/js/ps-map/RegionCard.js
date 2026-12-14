@@ -1,7 +1,8 @@
 /**
  * The Label Map's neighborhood card (#6150): a small popup on the map with the neighborhood's name, how much of it is
- * explored, how much is left, and a button that starts exploring it. A click on a neighborhood opens it in either
- * view, and so does a row of the Progress view's list.
+ * explored, what is left to do in plain words (streets to explore, streets on older imagery worth a re-check), and a
+ * button that starts on it. A click on a neighborhood opens it in either view, and so does a row of the Progress
+ * view's list.
  *
  * A non-modal dialog. Opened by a pointer it takes no focus; opened from the list it takes focus on its button, and
  * closing it from inside hands focus back to whoever asked for it. Reading order is name, numbers, button, close, so
@@ -13,11 +14,10 @@
 import i18next from 'i18next';
 import mapboxgl from '../common/mapboxgl.js';
 import { util } from '../common/utilities.js';
-import { hasStreets, isWhole, percentOf, regionCtaActivity, remainingMeters } from './regionProgress.js';
-import { distanceText, valueText } from './regionProgressText.js';
+import { hasOlderImagery, hasStreets, needOf, regionCtaActivity, unexploredMeters } from './regionProgress.js';
+import { distanceText, exploredText } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
 
-/** @typedef {import('./regionProgress.js').ProgressMeasure} ProgressMeasure */
 /** @typedef {import('./regionProgress.js').RegionProgressProps} RegionProgressProps */
 
 export class RegionCard {
@@ -28,8 +28,6 @@ export class RegionCard {
 
   #map;
   #mapName;
-  #explored;
-  #measures;
   #onClose;
   #popup;
   /** @type {?RegionProgressProps} */
@@ -39,17 +37,11 @@ export class RegionCard {
    * @param {mapboxgl.Map} map - The map the card opens on.
    * @param {object} options
    * @param {string} options.mapName - The map's HTML id, which names the module in the button's log entry.
-   * @param {ProgressMeasure} options.explored - The default measure: the one "left to explore" and the button's
-   *     wording are about, whatever the map is shaded by.
-   * @param {ProgressMeasure[]} options.measures - The measures whose numbers the card shows: all of them where they
-   *     can differ, otherwise just the default.
    * @param {(regionId: number, via: 'button'|'keyboard') => void} options.onClose - The reader closed the card.
    */
-  constructor(map, { mapName, explored, measures, onClose }) {
+  constructor(map, { mapName, onClose }) {
     this.#map = map;
     this.#mapName = mapName;
-    this.#explored = explored;
-    this.#measures = measures;
     this.#onClose = onClose;
     // The page owns closing: Mapbox's close-on-click would shut the card on the very click that moves it to
     // another neighborhood, and its own close button would come first in the tab order.
@@ -78,25 +70,13 @@ export class RegionCard {
    * Opens the card for a neighborhood, replacing the one already open.
    * @param {RegionProgressProps} props - The neighborhood's properties.
    * @param {mapboxgl.LngLatLike} at - Where to anchor it: the click, or the neighborhood's own anchor.
-   * @param {object} options
-   * @param {ProgressMeasure} options.measure - The measure in force, which the bar shows and the numbers lead with.
+   * @param {object} [options]
    * @param {boolean} [options.focus=false] - Move focus into the card: true when it was opened from the keyboard.
    */
-  open(props, at, { measure, focus = false }) {
+  open(props, at, { focus = false } = {}) {
     this.#props = props;
-    this.#popup.setLngLat(at).setDOMContent(this.#build(props, measure)).addTo(this.#map);
+    this.#popup.setLngLat(at).setDOMContent(this.#build(props)).addTo(this.#map);
     if (focus) this.#focusInside();
-  }
-
-  /**
-   * Rebuilds the open card for another measure, where it stands, keeping focus inside it if it was there.
-   * @param {ProgressMeasure} measure - The measure now in force.
-   */
-  update(measure) {
-    if (!this.#props) return;
-    const hadFocus = this.hasFocus();
-    this.#popup.setDOMContent(this.#build(this.#props, measure));
-    if (hadFocus) this.#focusInside();
   }
 
   /** Closes the card without telling the host: for a close the host itself decided on. */
@@ -123,17 +103,17 @@ export class RegionCard {
    */
   #cta(props) {
     if (!hasStreets(props)) return null;
-    if (!isWhole(props[this.#explored.rateField])) return { key: 'explore', primary: true };
-    return props.outdated_distance_m > 0 ? { key: 'reexplore', primary: true } : { key: 'anyway', primary: false };
+    const need = needOf(props);
+    if (need === 'explore') return { key: 'explore', primary: true };
+    return need === 'recheck' ? { key: 'reexplore', primary: true } : { key: 'anyway', primary: false };
   }
 
   /**
    * Builds the card's content.
    * @param {RegionProgressProps} props - The neighborhood.
-   * @param {ProgressMeasure} measure - The measure in force.
    * @returns {HTMLElement}
    */
-  #build(props, measure) {
+  #build(props) {
     const cta = this.#cta(props);
     const card = document.createElement('div');
     card.className = 'ps-region-card';
@@ -152,7 +132,7 @@ export class RegionCard {
     this.#fillAction(card, props, cta);
     card.querySelector('.ps-region-card__close').setAttribute('aria-label', i18next.t('common:close'));
     card.querySelector('.ps-region-card__name').textContent = props.name;
-    card.querySelector('.ps-region-card__stats').append(...this.#stats(props, measure));
+    card.querySelector('.ps-region-card__stats').append(...this.#stats(props));
 
     card.querySelector('.ps-region-card__close')
       .addEventListener('click', () => this.#onClose(props.region_id, 'button'));
@@ -198,12 +178,12 @@ export class RegionCard {
   }
 
   /**
-   * The card's numbers, as elements: each measure's percent, a bar for the measure in force, then what is left.
+   * The card's numbers, as elements: the percent explored over its bar, then what is left in plain words. A
+   * neighborhood can have both kinds of work, and then says both.
    * @param {RegionProgressProps} props - The neighborhood.
-   * @param {ProgressMeasure} measure - The measure in force.
    * @returns {HTMLElement[]}
    */
-  #stats(props, measure) {
+  #stats(props) {
     const line = (className, text) => {
       const p = document.createElement('p');
       p.className = className;
@@ -212,37 +192,27 @@ export class RegionCard {
     };
     if (!hasStreets(props)) return [line('ps-region-card__left', i18next.t('labelmap:progress-no-streets'))];
 
-    const rates = document.createElement('p');
-    rates.className = 'ps-region-card__rates';
-    this.#measures.forEach((m, i) => {
-      if (i > 0) rates.append(' · ');
-      const value = document.createElement(m.name === measure.name ? 'strong' : 'span');
-      value.textContent = valueText(props, m);
-      rates.append(value);
-    });
-
     const track = document.createElement('div');
     track.className = 'ps-region-card__track';
     const fill = document.createElement('div');
     fill.className = 'ps-region-card__fill';
-    fill.style.width = `${percentOf(props[measure.rateField])}%`;
+    fill.style.width = `${Number(props.explored_percent)}%`;
     track.append(fill);
 
-    const stats = [rates, track];
-    const unexplored = remainingMeters(props, this.#explored);
+    const stats = [line('ps-region-card__rate', exploredText(props)), track];
+    const unexplored = unexploredMeters(props);
     if (unexplored > 0) {
       stats.push(line('ps-region-card__left',
         i18next.t('labelmap:progress-left', { distance: distanceText(unexplored) })));
     }
-    if (props.outdated_distance_m > 0) {
-      const reaudit = line('ps-region-card__left ps-region-card__left--reaudit',
-        i18next.t('labelmap:progress-reaudit', { distance: distanceText(props.outdated_distance_m) }));
-      reaudit.prepend(Object.assign(document.createElement('span'), { className: 'ps-region-card__dash' }));
-      stats.push(reaudit);
+    if (hasOlderImagery(props)) {
+      const recheck = line('ps-region-card__left ps-region-card__left--recheck',
+        i18next.t('labelmap:progress-older-imagery', { distance: distanceText(props.outdated_distance_m) }));
+      // The dash the map draws along those streets, so the line reads as their key.
+      recheck.prepend(Object.assign(document.createElement('span'), { className: 'ps-region-progress__dash' }));
+      stats.push(recheck);
     }
-    if (unexplored === 0 && !(props.outdated_distance_m > 0)) {
-      stats.push(line('ps-region-card__left', i18next.t('labelmap:progress-done')));
-    }
+    if (needOf(props) === null) stats.push(line('ps-region-card__left', i18next.t('labelmap:progress-done')));
     return stats;
   }
 }

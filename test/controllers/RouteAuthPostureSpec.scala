@@ -57,8 +57,8 @@ class RouteAuthPostureSpec extends SidewalkSpec with GuiceOneAppPerSuite {
 
   /** Every key `/regions/completionRates` publishes per region. */
   private val CompletionRateKeys: Set[String] =
-    Set("region_id", "total_distance_m", "completed_distance_m", "outdated_distance_m", "rate", "up_to_date_rate",
-      "name")
+    Set("region_id", "total_distance_m", "completed_distance_m", "outdated_distance_m", "rate", "explored_percent",
+      "needs_exploring", "name")
 
   /**
    * /adminapi/ routes that still answer anonymously, exempted from the namespace check below.
@@ -261,8 +261,10 @@ class RouteAuthPostureSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       rates.foreach { rate =>
         rate.keys mustBe CompletionRateKeys
         (rate \ "rate").as[Double] must be >= 0.0
-        // Up to date is explored minus what needs a re-audit (#6150), so it can never be the larger of the two.
-        (rate \ "up_to_date_rate").as[Double] must (be >= 0.0 and be <= (rate \ "rate").as[Double])
+        // The percent shown and whether work is left are one fact (#6150): done exactly when it reads 100.
+        val percent = (rate \ "explored_percent").as[Int]
+        percent must (be >= 0 and be <= 100)
+        if ((rate \ "needs_exploring").as[Boolean]) percent must be < 100
       }
       succeed
     }

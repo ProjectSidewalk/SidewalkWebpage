@@ -6,24 +6,6 @@
 
 /* ---- Sidebar panel ---- */
 
-.ps-region-progress__measure {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  margin-bottom: var(--space-sm);
-}
-
-/* The words give way before the switch does: the switch never wraps, so a long "Shade by" breaks beside it. */
-.ps-region-progress__measure-label {
-  flex: 0 1 auto;
-  font: var(--text-caption-medium);
-  color: var(--color-neutral-800);
-}
-
-.ps-region-progress__measure .ps-segmented {
-  flex: 1 0 auto;
-}
-
 .ps-region-progress__note {
   margin: 2px 0 var(--space-xs);
   font: var(--text-caption-regular);
@@ -104,6 +86,37 @@
   white-space: nowrap;
 }
 
+/* The second kind of row: an explored neighborhood with streets on older imagery. No bar, since its percent is
+   100; the distance to re-check sits where the bar and percent would, behind the dash the map draws on those
+   streets. The words keep their line and the name gives way, as in the first kind. */
+.ps-region-progress__row--recheck {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.ps-region-progress__recheck {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xxs);
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-800);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The dash the map and the Streets rows draw for a street whose imagery has been replaced. */
+.ps-region-progress__dash {
+  display: inline-block;
+  flex: none;
+  width: calc(16px * var(--ui-scale, 1));
+  margin-right: var(--space-xxs);
+  border-top: 2px dashed var(--color-street-audited);
+  vertical-align: middle;
+}
+
+.ps-region-progress__recheck .ps-region-progress__dash {
+  margin-right: 0;
+}
+
 .ps-region-progress__more {
   min-height: calc(24px * var(--ui-scale, 1));
   margin-top: var(--space-xxs);
@@ -128,9 +141,27 @@
 
 /* ---- Legend ---- */
 
+/* The ramp is drawn on a layer of its own so it can thin with the map's shading (`--region-handoff`, 0 across the
+   city to 1 once the streets have taken over, set by RegionProgressLegend) while the bar's edge and the caret keep
+   their full strength. The two opacities are RegionProgressLayer's FILL_OPACITY_FAR and _NEAR as shares of the
+   first: 1 and 0.14 / 0.8. */
 .ps-region-legend .ps-map-legend__bar {
-  background: linear-gradient(to right, var(--color-explored-ramp-low), var(--color-explored-ramp-high));
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
+.ps-region-legend .ps-map-legend__bar::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(to right, var(--color-progress-ramp-low), var(--color-progress-ramp-high));
+  opacity: calc(1 - 0.825 * var(--region-handoff, 0));
+  content: "";
+}
+
+.ps-region-legend__note {
+  margin-top: 2px;
+  font: var(--text-tiny-regular);
+  color: var(--color-neutral-700);
 }
 
 /* ---- Hover tooltip ---- */
@@ -198,14 +229,8 @@
   overflow-wrap: anywhere;
 }
 
-.ps-region-card__rates {
+.ps-region-card__rate {
   margin: 0 0 var(--space-xxs);
-  font: var(--text-caption-regular);
-  color: var(--color-neutral-700);
-}
-
-/* The measure the map is shaded by leads; the other stays readable beside it. */
-.ps-region-card__rates strong {
   font: var(--text-caption-semibold);
   color: var(--color-pine-800);
 }
@@ -218,15 +243,6 @@
   margin: 0;
   font: var(--text-caption-regular);
   color: var(--color-neutral-800);
-}
-
-/* The dash the map and the Streets rows draw for a street whose imagery has been replaced. */
-.ps-region-card__dash {
-  display: inline-block;
-  width: calc(16px * var(--ui-scale, 1));
-  margin-right: var(--space-xxs);
-  border-top: 2px dashed var(--color-street-audited);
-  vertical-align: middle;
 }
 
 .ps-region-card__cta {

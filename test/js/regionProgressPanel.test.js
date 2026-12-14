@@ -1,12 +1,10 @@
 /**
  * Tests for the Progress view's sidebar panel (frontend/js/ps-map/RegionProgressPanel.js, #6150): the list of
- * neighborhoods that need work, its "Show all" disclosure, the measure switch, and what it reports to its host.
+ * neighborhoods that need help in its two kinds of row, its "Show all" disclosure, and what it reports to its host.
  */
 
 import { loadModules, useUtil } from './loader.js';
-import {
-  EXPLORED, MEASURES, UP_TO_DATE, region, regionProps, sidebarHtml, stubI18n,
-} from './support/regionProgressHarness.js';
+import { region, regionProps, sidebarHtml, stubI18n } from './support/regionProgressHarness.js';
 
 describe('RegionProgressPanel', () => {
   let RegionProgressPanel;
@@ -17,7 +15,7 @@ describe('RegionProgressPanel', () => {
     useUtil({ isMetric: () => true, longDistanceToString: (km) => `${km.toFixed(1)} km`, distanceToString: (m) => `${m} m` });
     ({ RegionProgressPanel } = await loadModules('frontend/js/ps-map/RegionProgressPanel.js'));
     document.body.innerHTML = sidebarHtml({ view: 'progress' });
-    calls = { select: [], hover: [], measure: [], showAll: [], announce: [] };
+    calls = { select: [], hover: [], showAll: [], announce: [] };
   });
 
   /**
@@ -28,12 +26,8 @@ describe('RegionProgressPanel', () => {
   function build(options = {}) {
     return new RegionProgressPanel(document.querySelector('.ps-region-progress'), {
       regions: regionProps(),
-      measures: MEASURES,
-      measure: EXPLORED,
-      showMeasures: true,
       onSelect: (id, how) => calls.select.push([id, how]),
       onHover: (id) => calls.hover.push(id),
-      onMeasure: (m) => calls.measure.push(m.name),
       onShowAll: (expanded) => calls.showAll.push(expanded),
       announce: (message) => calls.announce.push(message),
       ...options,
@@ -47,21 +41,34 @@ describe('RegionProgressPanel', () => {
   /** Twelve neighborhoods, each a little further along than the last. */
   const many = () => Array.from({ length: 12 }, (_, i) => region(i + 1, `Area ${String(i).padStart(2, '0')}`, i / 20));
 
-  it('lists the neighborhoods that need work, furthest from done first', () => {
-    const panel = build();
-    expect(names()).toEqual(['Argonne Park', 'Cedar Lane']);
-    expect(panel.count()).toBe(2);
+  it('lists what is left to explore first, then the explored neighborhoods worth a re-check', () => {
+    build();
+    expect(names()).toEqual(['Argonne Park', 'Cedar Lane', 'Phelps Park']);
+    expect(rows().map((row) => row.className.match(/row--(\w+)/)[1])).toEqual(['explore', 'explore', 'recheck']);
     expect(note()).toBe('progress-pick');
   });
 
-  it('gives each row a bar, a percent and a full accessible name', () => {
+  it('gives a neighborhood to explore a bar, a percent and a full accessible name', () => {
     build();
     const cedar = rows()[1];
     expect(cedar.querySelector('.ps-region-progress__fill').style.width).toBe('64%');
     expect(cedar.querySelector('.ps-region-progress__percent').textContent).toBe('64%');
     expect(cedar.querySelector('.ps-region-progress__track').getAttribute('aria-hidden')).toBe('true');
+    expect(cedar.querySelector('.ps-region-progress__recheck')).toBeNull();
     expect(cedar.getAttribute('aria-label'))
-      .toBe('progress-row name=Cedar Lane value=progress-value-explored percent=64% distance=3.6 km');
+      .toBe('progress-row name=Cedar Lane value=progress-explored percent=64% distance=3.6 km');
+  });
+
+  it('gives a neighborhood to re-check the distance in words, and no bar to read as unfinished', () => {
+    build();
+    const phelps = rows()[2];
+    expect(phelps.querySelector('.ps-region-progress__recheck-text').textContent)
+      .toBe('progress-recheck distance=5.0 km');
+    expect(phelps.querySelector('.ps-region-progress__dash').getAttribute('aria-hidden')).toBe('true');
+    expect(phelps.querySelector('.ps-region-progress__track')).toBeNull();
+    expect(phelps.querySelector('.ps-region-progress__percent')).toBeNull();
+    expect(phelps.getAttribute('aria-label'))
+      .toBe('progress-row-recheck name=Phelps Park value=progress-recheck distance=5.0 km');
   });
 
   it('writes a name as text, whatever it holds', () => {
@@ -70,39 +77,18 @@ describe('RegionProgressPanel', () => {
     expect(names()).toEqual(['<img src=x onerror=alert(1)>']);
   });
 
-  it('offers the measure switch only where the measures can differ', () => {
-    build({ showMeasures: false });
-    expect(document.querySelector('.ps-region-progress__measure').hidden).toBe(true);
-    build({ showMeasures: true });
-    expect(document.querySelector('.ps-region-progress__measure').hidden).toBe(false);
+  it('invites a re-check where every neighborhood is already explored', () => {
+    build({ regions: [region(1, 'A', 1, { outdated: 100 }), region(2, 'B', 1)] });
+    expect(names()).toEqual(['A']);
+    expect(note()).toBe('progress-pick-recheck');
   });
 
-  it('reports a measure chosen on the switch', () => {
-    build();
-    const radio = document.getElementById('labelmap-measure-uptodate');
-    radio.checked = true;
-    radio.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(calls.measure).toEqual(['uptodate']);
-  });
-
-  it('re-sorts and re-counts under another measure, and sets the switch to match', () => {
-    const panel = build();
-    panel.setMeasure(UP_TO_DATE);
-    expect(names()).toEqual(['Argonne Park', 'Cedar Lane', 'Phelps Park']);
-    expect(panel.count()).toBe(3);
-    expect(document.getElementById('labelmap-measure-uptodate').checked).toBe(true);
-    expect(rows()[1].getAttribute('aria-label')).toContain('progress-value-uptodate percent=50%');
-  });
-
-  it('says so when nothing is left under the measure', () => {
-    const panel = build({ regions: [region(1, 'A', 1, { outdated: 100 }), region(2, 'B', 1)] });
+  it('says so when nothing is left to do', () => {
+    build({ regions: [region(1, 'A', 1), region(2, 'B', 1), region(3, 'C', 0, { total: 0 })] });
     expect(rows()).toHaveLength(0);
     expect(document.querySelector('.ps-region-progress__list').hidden).toBe(true);
-    expect(note()).toBe('progress-none-explored');
+    expect(note()).toBe('progress-none');
     expect(more().hidden).toBe(true);
-    panel.setMeasure(UP_TO_DATE);
-    expect(names()).toEqual(['A']);
-    expect(note()).toBe('progress-pick');
   });
 
   describe('with more neighborhoods than fit', () => {
@@ -133,11 +119,13 @@ describe('RegionProgressPanel', () => {
       expect(calls.announce.at(-1)).toBe('progress-showing-all count=12');
     });
 
-    it('stays expanded through a change of measure', () => {
+    it('keeps the selected row marked through expanding and collapsing', () => {
       const panel = build({ regions: many() });
+      panel.setSelected(1);
       more().click();
-      panel.setMeasure(UP_TO_DATE);
-      expect(rows()).toHaveLength(12);
+      expect(rows()[0].getAttribute('aria-current')).toBe('true');
+      more().click();
+      expect(rows()[0].getAttribute('aria-current')).toBe('true');
     });
   });
 
@@ -160,11 +148,9 @@ describe('RegionProgressPanel', () => {
       expect(calls.select).toEqual([]);
     });
 
-    it('marks the selected row, and keeps the mark through a re-render', () => {
+    it('marks the selected row', () => {
       const panel = build();
       panel.setSelected(1);
-      expect(rows().map((row) => row.getAttribute('aria-current'))).toEqual([null, 'true']);
-      panel.setMeasure(UP_TO_DATE);
       expect(rows().map((row) => row.getAttribute('aria-current'))).toEqual([null, 'true', null]);
       panel.setSelected(null);
       expect(rows().every((row) => !row.hasAttribute('aria-current'))).toBe(true);
@@ -200,7 +186,7 @@ describe('RegionProgressPanel', () => {
     it('marks the row of the neighborhood the pointer is on in the map', () => {
       const panel = build();
       panel.setHovered(1);
-      expect(rows().map((row) => row.classList.contains('ps-region-progress__row--hover'))).toEqual([false, true]);
+      expect(rows().map((row) => row.classList.contains('ps-region-progress__row--hover'))).toEqual([false, true, false]);
       panel.setHovered(null);
       expect(document.querySelector('.ps-region-progress__row--hover')).toBeNull();
     });
@@ -209,8 +195,7 @@ describe('RegionProgressPanel', () => {
   it('works without the optional callbacks', () => {
     document.body.innerHTML = sidebarHtml({ view: 'progress' });
     new RegionProgressPanel(document.querySelector('.ps-region-progress'), {
-      regions: many(), measures: MEASURES, measure: EXPLORED, showMeasures: true,
-      onSelect: () => {}, onHover: () => {}, onMeasure: () => {},
+      regions: many(), onSelect: () => {}, onHover: () => {},
     });
     expect(() => more().click()).not.toThrow();
   });

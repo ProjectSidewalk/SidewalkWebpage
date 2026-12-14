@@ -1,32 +1,28 @@
 /**
- * The Progress view's panel in the Label Map's sidebar (#6150): the "Shade by" measure switch, and the neighborhoods
- * that most need work as a list of buttons. The list is the keyboard's way to everything a click on the map does,
- * since a polygon on a canvas cannot take focus, so every neighborhood with work left is reachable from it.
+ * The Progress view's panel in the Label Map's sidebar (#6150): the neighborhoods that most need help, as a list of
+ * buttons. Two kinds of row, in that order: a neighborhood with streets left to explore (name, bar, percent), then
+ * one that is explored but has streets on older imagery ("3.2 mi to re-check"). The list is the keyboard's way to
+ * everything a click on the map does, since a polygon on a canvas cannot take focus, so every neighborhood with
+ * work left is reachable from it.
  *
  * The markup is server-rendered by `filterSidebar.scala.html` (the "progress" section); this class fills the list and
  * reports what the reader does. It holds no map.
  */
 
 import i18next from 'i18next';
-import { percentOf, rankRegions } from './regionProgress.js';
-import { percentText, rowName } from './regionProgressText.js';
-import '../../css/components/ps-segmented.css';
+import { rankRegions } from './regionProgress.js';
+import { percentText, recheckText, rowName } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
 
-/** @typedef {import('./regionProgress.js').ProgressMeasure} ProgressMeasure */
+/** @typedef {import('./regionProgress.js').RankedRegion} RankedRegion */
 /** @typedef {import('./regionProgress.js').RegionProgressProps} RegionProgressProps */
 
 export class RegionProgressPanel {
   /** How many rows show before "Show all": enough to choose from, few enough to leave the Streets rows in view. */
   static COLLAPSED_ROWS = 5;
 
-  #root;
-  #regions;
-  #measures;
-  #measure;
   #onSelect;
   #onHover;
-  #onMeasure;
   #onShowAll;
   #announce;
   #list;
@@ -37,58 +33,30 @@ export class RegionProgressPanel {
   #hoveredRow = null;
   /** @type {?number} */
   #selected = null;
-  /** @type {RegionProgressProps[]} */
-  #ranked = [];
+  /** @type {RankedRegion[]} */
+  #ranked;
 
   /**
    * @param {HTMLElement} root - The server-rendered `.ps-region-progress` section.
    * @param {object} options
    * @param {RegionProgressProps[]} options.regions - Every neighborhood's properties.
-   * @param {ProgressMeasure[]} options.measures - The measures the switch offers.
-   * @param {ProgressMeasure} options.measure - The measure in force.
-   * @param {boolean} options.showMeasures - Whether to offer the switch: false where the measures cannot differ.
    * @param {(regionId: number, how: {keyboard: boolean}) => void} options.onSelect - A row was activated.
    * @param {(regionId: ?number) => void} options.onHover - The pointer or focus is on a row, or left the list.
-   * @param {(measure: ProgressMeasure) => void} options.onMeasure - The reader chose another measure.
    * @param {(expanded: boolean) => void} [options.onShowAll] - The list was expanded or collapsed.
    * @param {(message: string) => void} [options.announce] - Says a sentence to a screen reader. The host's, since
    *     its live region has to sit outside this panel, which is hidden in the other view.
    */
-  constructor(root, {
-    regions, measures, measure, showMeasures, onSelect, onHover, onMeasure, onShowAll = () => {}, announce = () => {},
-  }) {
-    this.#root = root;
-    this.#regions = regions;
-    this.#measures = measures;
-    this.#measure = measure;
+  constructor(root, { regions, onSelect, onHover, onShowAll = () => {}, announce = () => {} }) {
+    this.#ranked = rankRegions(regions);
     this.#onSelect = onSelect;
     this.#onHover = onHover;
-    this.#onMeasure = onMeasure;
     this.#onShowAll = onShowAll;
     this.#announce = announce;
     this.#list = root.querySelector('.ps-region-progress__list');
     this.#more = root.querySelector('.ps-region-progress__more');
     this.#note = root.querySelector('.ps-region-progress__note');
-    root.querySelector('.ps-region-progress__measure').hidden = !showMeasures;
     this.#bind();
     this.#render();
-  }
-
-  /**
-   * Re-sorts the list by another measure. The switch's radio is set to match, for a measure that came from the URL.
-   * @param {ProgressMeasure} measure - The measure now in force.
-   */
-  setMeasure(measure) {
-    this.#measure = measure;
-    const radio = /** @type {?HTMLInputElement} */ (
-      this.#root.querySelector(`input[name="labelmap-measure"][value="${measure.name}"]`));
-    if (radio) radio.checked = true;
-    this.#render();
-  }
-
-  /** @returns {number} How many neighborhoods still need work under the measure in force: the list's full length. */
-  count() {
-    return this.#ranked.length;
   }
 
   /**
@@ -141,13 +109,8 @@ export class RegionProgressPanel {
     return Array.from(this.#list.querySelectorAll('.ps-region-progress__row'));
   }
 
+  /** Binds the list and its "Show all" button. Delegated, since the rows come and go. */
   #bind() {
-    this.#root.querySelectorAll('input[name="labelmap-measure"]').forEach((radio) => {
-      radio.addEventListener('change', () => {
-        const measure = this.#measures.find((m) => m.name === /** @type {HTMLInputElement} */ (radio).value);
-        if (measure) this.#onMeasure(measure);
-      });
-    });
     this.#list.addEventListener('click', (event) => {
       const row = this.#rowOf(event);
       // A click with no pointer behind it is Enter or Space: the map then jumps instead of flying.
@@ -175,15 +138,21 @@ export class RegionProgressPanel {
     });
   }
 
-  /** Rebuilds the list for the measure in force. */
+  /**
+   * @returns {string} The translation key of the line under the heading: an invitation to explore, to re-check
+   *     where every neighborhood is already explored, or the news that nothing is left.
+   */
+  #noteKey() {
+    if (this.#ranked.length === 0) return 'labelmap:progress-none';
+    return this.#ranked[0].need === 'explore' ? 'labelmap:progress-pick' : 'labelmap:progress-pick-recheck';
+  }
+
+  /** Builds the list: the first few rows, or all of them once expanded. */
   #render() {
-    this.#ranked = rankRegions(this.#regions, this.#measure);
     const shown = this.#expanded ? this.#ranked : this.#ranked.slice(0, RegionProgressPanel.COLLAPSED_ROWS);
-    this.#list.replaceChildren(...shown.map((props) => this.#row(props)));
+    this.#list.replaceChildren(...shown.map((ranked) => this.#row(ranked)));
     this.#list.hidden = this.#ranked.length === 0;
-    this.#note.textContent = i18next.t(this.#ranked.length === 0
-      ? `labelmap:progress-none-${this.#measure.name}`
-      : 'labelmap:progress-pick');
+    this.#note.textContent = i18next.t(this.#noteKey());
 
     const extra = this.#ranked.length > RegionProgressPanel.COLLAPSED_ROWS;
     this.#more.hidden = !extra;
@@ -195,23 +164,39 @@ export class RegionProgressPanel {
   }
 
   /**
-   * One neighborhood as a row: its name, a bar, and its percent. The name is set as text, since it is data.
-   * @param {RegionProgressProps} props - The neighborhood.
+   * One neighborhood as a row: its name, then a bar and its percent, or how much of it is worth a re-check. The
+   * name is set as text, since it is data.
+   * @param {RankedRegion} ranked - The neighborhood, and why it is listed.
    * @returns {HTMLLIElement}
    */
-  #row(props) {
-    const share = props[this.#measure.rateField];
+  #row({ props, need }) {
     const item = document.createElement('li');
-    item.innerHTML = `
-      <button type="button" class="ps-region-progress__row" data-region-id="${Number(props.region_id)}">
+    item.innerHTML = need === 'explore'
+      ? `
+      <button type="button" class="ps-region-progress__row ps-region-progress__row--explore">
         <span class="ps-region-progress__name"></span>
         <span class="ps-region-progress__track" aria-hidden="true"><span class="ps-region-progress__fill"></span></span>
         <span class="ps-region-progress__percent"></span>
+      </button>`
+      : `
+      <button type="button" class="ps-region-progress__row ps-region-progress__row--recheck">
+        <span class="ps-region-progress__name"></span>
+        <span class="ps-region-progress__recheck">
+          <span class="ps-region-progress__dash" aria-hidden="true"></span>
+          <span class="ps-region-progress__recheck-text"></span>
+        </span>
       </button>`;
+    const row = item.querySelector('button');
+    row.dataset.regionId = String(Number(props.region_id));
     item.querySelector('.ps-region-progress__name').textContent = props.name;
-    /** @type {HTMLElement} */ (item.querySelector('.ps-region-progress__fill')).style.width = `${percentOf(share)}%`;
-    item.querySelector('.ps-region-progress__percent').textContent = percentText(share);
-    item.querySelector('button').setAttribute('aria-label', rowName(props, this.#measure));
+    if (need === 'explore') {
+      const fill = /** @type {HTMLElement} */ (item.querySelector('.ps-region-progress__fill'));
+      fill.style.width = `${Number(props.explored_percent)}%`;
+      item.querySelector('.ps-region-progress__percent').textContent = percentText(props.explored_percent);
+    } else {
+      item.querySelector('.ps-region-progress__recheck-text').textContent = recheckText(props);
+    }
+    row.setAttribute('aria-label', rowName(props, need));
     return item;
   }
 }

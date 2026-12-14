@@ -84,21 +84,6 @@
   height: calc(16px * var(--ui-scale, 1));
 }
 
-/* A count riding on a segment ("Progress · 14"): part of the same line, a step quieter than the words. Quieter by
-   weight and not by opacity: faded white on the selected segment's pine falls under 4.5:1. */
-.ps-segmented__count {
-  margin-left: calc(-1 * var(--space-xxs));
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-
-/* A secondary switch that sits under a primary one and must not compete with it. */
-.ps-segmented--small .ps-segmented__option {
-  min-height: calc(26px * var(--ui-scale, 1));
-  padding: var(--space-xxs) var(--space-xs);
-  font: var(--text-caption-medium);
-}
-
 /* Forced colors drop backgrounds, which is all that marks the selection; a system color pair is kept as written. */
 @media (forced-colors: active) {
   .ps-segmented__option:has(input:checked) {

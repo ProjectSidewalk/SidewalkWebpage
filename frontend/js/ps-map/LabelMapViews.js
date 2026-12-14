@@ -3,20 +3,21 @@
  *
  * **Labels** is the map as it has always been, with neighborhoods as outlines: hovering an empty part of one names
  * it, and a click there opens its card. **Progress** hides the labels and their filters and shades each neighborhood
- * by how much of it is explored; the sidebar lists the neighborhoods that most need work, and "Shade by" switches
- * between explored ever and explored on the imagery in use now.
+ * by how much of it is explored; the sidebar lists the neighborhoods that most need help: those with streets left to
+ * explore, then those with streets on older imagery worth a re-check.
  *
- * This class owns the view, the measure and the selected neighborhood, and keeps the pieces in step: the switch and
- * its count, `RegionProgressLayer` (the map), `RegionProgressPanel` (the list), `RegionCard` and the legend. It is
- * built as soon as the neighborhoods load, which is long before a big city's streets and labels do; `attachFilter`
- * then hands it the sidebar's filter, through which it hides the label layers and swaps each view's street rows.
+ * This class owns the view and the selected neighborhood, and keeps the pieces in step: the switch,
+ * `RegionProgressLayer` (the map), `RegionProgressPanel` (the list), `RegionCard` and the legend. It is built as soon
+ * as the neighborhoods load, which is long before a big city's streets and labels do; `attachFilter` then hands it
+ * the sidebar's filter, through which it hides the label layers and swaps each view's street rows.
  *
- * The views, their street defaults and the measures all come from the server-rendered sidebar (`LabelMapView` and
- * `RegionProgressMeasure` on the backend), so none is declared here.
+ * The views and their street defaults come from the server-rendered sidebar (`LabelMapView` on the backend), and
+ * each neighborhood's percent and whether it needs exploring from `/regions/completionRates`, so none is declared
+ * here.
  *
- * URL: `view` and `measure` when they are not the defaults, and `regionId` while a neighborhood is selected in the
- * Progress view, written with `replaceState`. In the Labels view `regionId` keeps its older meaning, a neighborhood
- * to frame on load: one that arrived on the link is left alone there, and none is written.
+ * URL: `view` when it is not the default, and `regionId` while a neighborhood is selected in the Progress view,
+ * written with `replaceState`. In the Labels view `regionId` keeps its older meaning, a neighborhood to frame on
+ * load: one that arrived on the link is left alone there, and none is written.
  */
 
 import i18next from 'i18next';
@@ -26,11 +27,10 @@ import { RegionCard } from './RegionCard.js';
 import { RegionProgressLayer } from './RegionProgressLayer.js';
 import { RegionProgressLegend } from './RegionProgressLegend.js';
 import { RegionProgressPanel } from './RegionProgressPanel.js';
-import { anyOutdated, hasStreets } from './regionProgress.js';
+import { hasStreets } from './regionProgress.js';
 import { percentText, tooltipText } from './regionProgressText.js';
 import '../../css/components/ps-segmented.css';
 
-/** @typedef {import('./regionProgress.js').ProgressMeasure} ProgressMeasure */
 /** @typedef {import('./regionProgress.js').RegionProgressProps} RegionProgressProps */
 /** @typedef {import('./MapSidebarFilter.js').MapSidebarFilter} MapSidebarFilter */
 /** @typedef {import('./MapSidebarUrlSync.js').MapSidebarUrlSync} MapSidebarUrlSync */
@@ -50,12 +50,6 @@ export class LabelMapViews {
   #viewDefaults;
   #view;
   #defaultView;
-  /** @type {ProgressMeasure[]} */
-  #measures;
-  /** @type {ProgressMeasure} */
-  #measure;
-  /** @type {ProgressMeasure} */
-  #defaultMeasure;
   /** @type {Map<number, RegionProgressProps>} */
   #regions;
   #layer;
@@ -99,45 +93,23 @@ export class LabelMapViews {
     this.#regions = new Map(regions.features.map((f) => (
       [f.properties.region_id, /** @type {RegionProgressProps} */ (f.properties)])));
 
-    const measureRadios = /** @type {HTMLInputElement[]} */ (
-      Array.from(sidebar.querySelectorAll('input[name="labelmap-measure"]')));
-    const allMeasures = measureRadios.map((radio) => ({ name: radio.value, rateField: radio.dataset.rateField }));
-    this.#defaultMeasure = allMeasures[measureRadios.findIndex((radio) => radio.dataset.default === 'true')];
-    // Where no explored street needs a re-audit the measures are one number: no switch, and the default throughout.
-    const props = [...this.#regions.values()];
-    const measuresDiffer = anyOutdated(props);
-    this.#measures = measuresDiffer ? allMeasures : [this.#defaultMeasure];
-    const checked = allMeasures[measureRadios.findIndex((radio) => radio.checked)];
-    this.#measure = measuresDiffer ? checked : this.#defaultMeasure;
-
     this.#layer = new RegionProgressLayer(map, {
       regions,
-      measures: allMeasures,
-      measure: this.#measure,
       percentText,
       claims,
       onHover: (regionId) => this.#onMapHover(regionId),
       onSelect: (regionId, at, cause) => this.#onMapClick(regionId, at, cause),
-      tooltipText: (regionId) => tooltipText(this.#regions.get(regionId), this.#shownMeasure()),
+      tooltipText: (regionId) => tooltipText(this.#regions.get(regionId)),
     });
     this.#panel = new RegionProgressPanel(sidebar.querySelector('.ps-region-progress'), {
-      regions: props,
-      measures: allMeasures,
-      measure: this.#measure,
-      showMeasures: measuresDiffer,
+      regions: [...this.#regions.values()],
       onSelect: (regionId, { keyboard }) => this.#selectFromList(regionId, keyboard),
       onHover: (regionId) => this.#layer.setHovered(regionId),
-      onMeasure: (measure) => this.#setMeasure(measure),
       onShowAll: (expanded) => this.#log(`Click_module=LabelMapProgress_ShowAll_expanded=${expanded}`),
       announce: (message) => this.#announce(message),
     });
-    this.#card = new RegionCard(map, {
-      mapName,
-      explored: this.#defaultMeasure,
-      measures: this.#measures,
-      onClose: (regionId, via) => this.#closeCard(via),
-    });
-    this.#legend = new RegionProgressLegend(this.#measure);
+    this.#card = new RegionCard(map, { mapName, onClose: (regionId, via) => this.#closeCard(via) });
+    this.#legend = new RegionProgressLegend();
 
     this.#viewRadios().forEach((radio) => {
       radio.addEventListener('change', () => {
@@ -154,7 +126,6 @@ export class LabelMapViews {
       this.#closeCard('keyboard');
     });
 
-    this.#syncCount();
     this.#applyView();
     this.#restoreSelection();
     // The switch takes a keyboard before this class exists to hear it; the radio then says what the reader chose.
@@ -170,14 +141,6 @@ export class LabelMapViews {
   /** @returns {boolean} Whether the Progress view is showing. */
   isProgress() {
     return this.#view === LabelMapViews.PROGRESS;
-  }
-
-  /**
-   * @returns {ProgressMeasure} The measure the tooltip and the card speak in: the one the map is shaded by, and in
-   *     the Labels view, where nothing is shaded, the default.
-   */
-  #shownMeasure() {
-    return this.isProgress() ? this.#measure : this.#defaultMeasure;
   }
 
   /**
@@ -233,7 +196,6 @@ export class LabelMapViews {
     if (this.#filter) this.#streetMemory[this.#view] = this.#filter.streetMemory();
     this.#view = view;
     this.#applyView();
-    this.#card.update(this.#shownMeasure());
     if (this.#filter) {
       this.#filter.setLabelLayersHidden(this.isProgress());
       this.#filter.useStreetDefaults(this.#viewDefaults[view], this.#streetMemory[view] ?? null);
@@ -256,48 +218,12 @@ export class LabelMapViews {
   }
 
   /**
-   * Shades, sorts and titles by another measure.
-   * @param {ProgressMeasure} measure - The measure the reader chose.
-   */
-  #setMeasure(measure) {
-    if (measure.name === this.#measure.name) return;
-    this.#measure = measure;
-    this.#log(`Click_module=LabelMapProgress_Measure_measure=${measure.name}`);
-    this.#layer.setMeasure(measure);
-    this.#panel.setMeasure(measure);
-    this.#legend.setMeasure(measure);
-    this.#syncCount();
-    this.#markLegend();
-    this.#card.update(measure);
-    this.#writeUrl();
-    // The list was re-sorted and may have changed length, away from where a screen reader's attention is.
-    const count = this.#panel.count();
-    this.#announce(count === 0
-      ? i18next.t(`labelmap:progress-none-${measure.name}`)
-      : i18next.t(`labelmap:view-count-${measure.name}`, { count }));
-  }
-
-  /**
-   * Writes the count on the switch: how many neighborhoods still need work under the measure in force, which is the
-   * list's length. The number is for the eye; the sentence is what the radio's accessible name ends with.
-   */
-  #syncCount() {
-    const badge = this.#sidebar.querySelector('#labelmap-view-count');
-    if (!badge) return;
-    const count = this.#panel.count();
-    badge.hidden = count === 0;
-    const number = new Intl.NumberFormat(i18next.language).format(count);
-    badge.querySelector('.ps-segmented__count-number').textContent = `· ${number}`;
-    badge.querySelector('.sr-only').textContent = i18next.t(`labelmap:view-count-${this.#measure.name}`, { count });
-  }
-
-  /**
    * Puts the legend's caret at a neighborhood's value: the hovered one, else the selected one, else nowhere.
    * @param {?number} [hovered=null] - The neighborhood under the pointer, if any.
    */
   #markLegend(hovered = null) {
     const props = this.#regions.get(hovered ?? this.#selected);
-    this.#legend.mark(props && hasStreets(props) ? props[this.#measure.rateField] : null);
+    this.#legend.mark(props && hasStreets(props) ? props.explored_percent : null);
   }
 
   /**
@@ -367,7 +293,7 @@ export class LabelMapViews {
     this.#layer.setSelected(regionId);
     this.#panel.setSelected(regionId);
     this.#markLegend();
-    this.#card.open(this.#regions.get(regionId), anchor, { measure: this.#shownMeasure(), focus });
+    this.#card.open(this.#regions.get(regionId), anchor, { focus });
     this.#uncoverCard();
     this.#writeUrl();
   }
@@ -431,7 +357,6 @@ export class LabelMapViews {
     const url = new URL(window.location.href);
     const set = (name, value) => (value === null ? url.searchParams.delete(name) : url.searchParams.set(name, value));
     set('view', this.#view === this.#defaultView ? null : this.#view);
-    set('measure', this.isProgress() && this.#measure.name !== this.#defaultMeasure.name ? this.#measure.name : null);
     if (this.isProgress() || this.#ownsRegionParam) {
       this.#ownsRegionParam = this.isProgress() && this.#selected !== null;
       set('regionId', this.#ownsRegionParam ? String(this.#selected) : null);

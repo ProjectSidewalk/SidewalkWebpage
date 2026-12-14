@@ -34,9 +34,9 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
       return r.region_id === region.properties.region_id;
     });
     region.properties.completionRate = Math.min(100, 100.0 * compRate.rate);
-    // The backend's two measures of progress (RegionProgressMeasure, #6150), as it reports them: shares from 0 to 1.
-    region.properties.rate = compRate.rate;
-    region.properties.up_to_date_rate = compRate.up_to_date_rate;
+    // The percent to show and whether work is left, as the backend decides both (#6150): no page rounds for itself.
+    region.properties.explored_percent = compRate.explored_percent;
+    region.properties.needs_exploring = compRate.needs_exploring;
     region.properties.completed_distance_m = compRate.completed_distance_m;
     region.properties.total_distance_m = compRate.total_distance_m;
     region.properties.outdated_distance_m = compRate.outdated_distance_m || 0;

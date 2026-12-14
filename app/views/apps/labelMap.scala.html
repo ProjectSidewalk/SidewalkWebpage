@@ -1,5 +1,4 @@
 @import models.label.{LabelMapView, LabelSource, Tag}
-@import models.region.RegionProgressMeasure
 @import models.user.{Role, SidewalkUserWithRole}
 @import play.api.Configuration
 @import service.CommonPageData
@@ -9,11 +8,10 @@
  * @param view    The view the page opens on (#6150), already resolved by the controller. A routes link gets neither
  *                the views nor their street defaults: it has no neighborhoods to show progress for, and its streets
  *                are the route's.
- * @param measure What the Progress view shades by (#6150).
  *@
 @(commonData: CommonPageData, title: String, user: Option[SidewalkUserWithRole], tags: Seq[Tag] = Seq.empty, regionIds: Seq[Int],
   routeIds: Seq[Int], aiValidationOptions: Seq[String], isAdmin: Boolean = false, source: LabelSource = LabelSource.Default,
-  view: LabelMapView = LabelMapView.Default, measure: RegionProgressMeasure = RegionProgressMeasure.Default
+  view: LabelMapView = LabelMapView.Default
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 
 @currentCity = @{commonData.allCityInfo.filter(_.cityId == commonData.cityId).head}
@@ -30,7 +28,7 @@
          the page's only <h1> would go with it. Ahead of the map, so it is read before the map's own controls. *@
       <h1 class="sr-only">@views.ToolLockup.name("labelmap")</h1>
       <div id="labelmap-choropleth" class="choropleth"></div>
-      @common.filterSidebar(headingLevel = 2, tags = tags, sections = Seq("search") ++ (if(routeIds.isEmpty) Seq("view", "progress") else Seq.empty) ++ Seq("severity", "label-type", "validations", "streets") ++ (if(isAdmin) Seq("admin") else Seq.empty), showOutdatedStreetFilter = true, showCounts = true, toolHeader = Some("labelmap"), labelSource = source, mapView = if(routeIds.isEmpty) Some(view) else None, progressMeasure = measure)
+      @common.filterSidebar(headingLevel = 2, tags = tags, sections = Seq("search") ++ (if(routeIds.isEmpty) Seq("view", "progress") else Seq.empty) ++ Seq("severity", "label-type", "validations", "streets") ++ (if(isAdmin) Seq("admin") else Seq.empty), showOutdatedStreetFilter = true, showCounts = true, toolHeader = Some("labelmap"), labelSource = source, mapView = if(routeIds.isEmpty) Some(view) else None)
       @common.mapLoadingOverlay()
     </div>
   </div>

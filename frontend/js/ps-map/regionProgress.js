@@ -1,17 +1,11 @@
 /**
  * What the Label Map's Progress view (#6150) says about a neighborhood, as plain functions over the properties
  * `addRegionsToMap` merges onto each region feature from `/regions/completionRates`. Nothing here touches the map or
- * the page, so the list, the card, the tooltip and the map's shading all derive their numbers the same way.
+ * the page, so the list, the card, the tooltip and the map's shading all derive their answers the same way.
  *
- * A measure is one of the backend's `RegionProgressMeasure` values: its `name` and the `rateField` holding its share
- * (0 to 1) on a region. The page reads both from the server-rendered switch, so no measure is declared here.
- */
-
-/**
- * A way of counting progress, as the server-rendered measure switch describes it.
- * @typedef {object} ProgressMeasure
- * @property {string} name - The measure's name in the URL and in translation keys ('explored', 'uptodate').
- * @property {string} rateField - The region property holding this measure's share, from 0 to 1.
+ * The percent a neighborhood shows and whether it still needs exploring are the backend's (`explored_percent`,
+ * `needs_exploring`): nothing here rounds a share or compares one with 1, so no two parts of the page can disagree
+ * about a neighborhood a few meters short of done.
  */
 
 /**
@@ -20,36 +14,45 @@
  * @property {number} region_id
  * @property {string} name
  * @property {number} total_distance_m - Length of the region's streets.
- * @property {number} completed_distance_m - Length explored, streets needing a re-audit included.
+ * @property {number} completed_distance_m - Length explored, streets on older imagery included.
  * @property {number} outdated_distance_m - Length explored on imagery that has since been replaced.
- * @property {number} rate - Share explored, 0 to 1.
- * @property {number} up_to_date_rate - Share explored on the imagery in use now, 0 to 1.
- * @property {number} completionRate - Percent explored, 0 to 100, as the older region popup and its log entry use.
+ * @property {number} explored_percent - Whole percent explored, 0 to 100, as the backend rounds it.
+ * @property {boolean} needs_exploring - Whether that percent is short of 100.
+ * @property {number} completionRate - Percent explored, 0 to 100, unrounded, as the older region popup uses.
  * @property {number} dist_remaining_converted - Distance left in the reader's unit (miles or kilometers).
  */
 
 /**
- * A share as the whole percent to show. Floored, so a neighborhood at 99.6% never reads "100%" beside a button that
- * says there is still work; the nudge keeps a share like 0.29, which is 28.999… as a product, from losing a point.
- *
- * Usage: `percentOf(0.996)` is 99; `percentOf(1)` is 100; `percentOf(undefined)` is 0.
- *
- * @param {number} share - A share from 0 to 1.
- * @returns {number} A whole percent from 0 to 100.
+ * What a neighborhood needs: exploring, or, once explored, a second look at streets whose imagery has been replaced.
+ * @typedef {'explore'|'recheck'} RegionNeed
  */
-export function percentOf(share) {
-  if (!Number.isFinite(share)) return 0;
-  return Math.min(100, Math.max(0, Math.floor(share * 100 + 1e-9)));
-}
 
 /**
- * Whether a share counts as all of it. Asked through `percentOf`, so "done" and "100%" are one fact: a share a
- * rounding error short of 1 reads 100%, and must not also be listed as needing work.
- * @param {number} share - A share from 0 to 1.
- * @returns {boolean}
+ * A neighborhood in the "Needs help most" list, with the reason it is there.
+ * @typedef {object} RankedRegion
+ * @property {RegionProgressProps} props
+ * @property {RegionNeed} need
  */
-export function isWhole(share) {
-  return percentOf(share) === 100;
+
+/**
+ * The zoom span over which the Progress view hands the map over from the neighborhoods' shading to the streets
+ * themselves. Out past `from` a neighborhood is a block of color with its percent on it; in past `to` it is an
+ * outline and a faint tint, and the streets say what is left in the Streets rows' own colors, on a ground light
+ * enough to read them against.
+ */
+export const HANDOFF_ZOOM = Object.freeze({ from: 13, to: 14.5 });
+
+/**
+ * How far along the handoff a zoom is.
+ *
+ * Usage: `handoffAt(12)` is 0, `handoffAt(13.75)` is 0.5, `handoffAt(16)` is 1.
+ *
+ * @param {number} zoom - The map's zoom.
+ * @returns {number} From 0, the neighborhoods fully shaded, to 1, handed over to the streets.
+ */
+export function handoffAt(zoom) {
+  const { from, to } = HANDOFF_ZOOM;
+  return Math.min(1, Math.max(0, (zoom - from) / (to - from)));
 }
 
 /**
@@ -62,45 +65,55 @@ export function hasStreets(props) {
 
 /**
  * @param {RegionProgressProps} props - A region's properties.
- * @param {ProgressMeasure} measure - The measure in force.
- * @returns {boolean} Whether any of the region's street distance is still to do under the measure.
+ * @returns {boolean} Whether any of the region's explored streets is on imagery that has since been replaced.
  */
-export function needsWork(props, measure) {
-  return hasStreets(props) && !isWhole(props[measure.rateField]);
+export function hasOlderImagery(props) {
+  return props.outdated_distance_m > 0;
 }
 
 /**
- * The distance still to do under a measure, in meters.
+ * What a neighborhood needs most, if anything. Exploring comes first: a neighborhood with streets nobody has seen
+ * is listed for those, whatever else is true of it.
  * @param {RegionProgressProps} props - A region's properties.
- * @param {ProgressMeasure} measure - The measure in force.
- * @returns {number} Meters, never negative, and 0 once the share reads 100%.
+ * @returns {?RegionNeed} The need, or null for a neighborhood that is done or has no streets.
  */
-export function remainingMeters(props, measure) {
-  if (isWhole(props[measure.rateField])) return 0;
-  return Math.max(0, props.total_distance_m * (1 - props[measure.rateField]));
+export function needOf(props) {
+  if (!hasStreets(props)) return null;
+  if (props.needs_exploring) return 'explore';
+  return hasOlderImagery(props) ? 'recheck' : null;
 }
 
 /**
- * The neighborhoods that still need work under a measure, the one furthest from done first. Ties go by name, so the
+ * The distance still to explore, in meters.
+ * @param {RegionProgressProps} props - A region's properties.
+ * @returns {number} Meters, never negative, and 0 for a neighborhood the backend counts as explored.
+ */
+export function unexploredMeters(props) {
+  if (!hasStreets(props) || !props.needs_exploring) return 0;
+  return Math.max(0, props.total_distance_m - props.completed_distance_m);
+}
+
+/**
+ * The neighborhoods that need help, the one needing it most first: those with streets left to explore, least
+ * explored first, then the explored ones with streets to re-check, most to re-check first. Ties go by name, so the
  * order is the same on every load.
  *
  * @param {RegionProgressProps[]} regions - Every region's properties.
- * @param {ProgressMeasure} measure - The measure in force.
- * @returns {RegionProgressProps[]} A new array; regions without streets or already done are left out.
+ * @returns {RankedRegion[]} A new array; regions that are done or have no streets are left out.
  */
-export function rankRegions(regions, measure) {
-  return regions
-    .filter((props) => needsWork(props, measure))
-    .sort((a, b) => a[measure.rateField] - b[measure.rateField] || a.name.localeCompare(b.name));
-}
-
-/**
- * @param {RegionProgressProps[]} regions - Every region's properties.
- * @returns {boolean} Whether any explored street in the city needs a re-audit. Where none does, the two measures are
- *     the same number and the page offers no choice between them.
- */
-export function anyOutdated(regions) {
-  return regions.some((props) => props.outdated_distance_m > 0);
+export function rankRegions(regions) {
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const explore = regions
+    .filter((props) => needOf(props) === 'explore')
+    .sort((a, b) => (
+      a.explored_percent - b.explored_percent || unexploredMeters(b) - unexploredMeters(a) || byName(a, b)));
+  const recheck = regions
+    .filter((props) => needOf(props) === 'recheck')
+    .sort((a, b) => b.outdated_distance_m - a.outdated_distance_m || byName(a, b));
+  return [
+    ...explore.map((props) => ({ props, need: /** @type {RegionNeed} */ ('explore') })),
+    ...recheck.map((props) => ({ props, need: /** @type {RegionNeed} */ ('recheck') })),
+  ];
 }
 
 /**

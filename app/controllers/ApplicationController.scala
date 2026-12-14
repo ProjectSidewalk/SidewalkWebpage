@@ -5,7 +5,6 @@ import controllers.helper.ControllerUtils
 import controllers.helper.ControllerUtils.{isAdmin, parseIntegerSeq, safeLocalPath}
 import models.auth.{DefaultEnv, WithSignedIn}
 import models.label.{LabelMapView, LabelSource}
-import models.region.RegionProgressMeasure
 import models.user.{SidewalkUserWithRole, UserUtm}
 import models.utils.IpAddress
 import play.api.Configuration
@@ -250,15 +249,13 @@ class ApplicationController @Inject() (
    * @param view    A [[LabelMapView]] name (#6150): the labels, or each neighborhood's progress. Rendered server-side
    *                so a shared `?view=progress` link never paints the labels first. A link to one label
    *                (`?labelId=`) or to routes opens on the labels regardless.
-   * @param measure A [[RegionProgressMeasure]] name (#6150): what the Progress view shades by.
    */
   def labelMap(
       regions: Option[String],
       routes: Option[String],
       aiValidationOptions: Option[String],
       source: Option[String],
-      view: Option[String],
-      measure: Option[String]
+      view: Option[String]
   ) =
     cc.securityService.UserAwareAction { implicit request =>
       val regionIds: Seq[Int]      = parseIntegerSeq(regions)
@@ -297,8 +294,7 @@ class ApplicationController @Inject() (
             aiValOpts,
             isAdmin(request.identity),
             labelSource,
-            mapView,
-            RegionProgressMeasure.fromParam(measure)
+            mapView
           )
         )
       }

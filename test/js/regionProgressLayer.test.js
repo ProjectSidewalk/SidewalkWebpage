@@ -5,12 +5,11 @@
  */
 
 import { loadModules } from './loader.js';
-import {
-  EXPLORED, MEASURES, UP_TO_DATE, mapWithRegions, regionCollection, regionProps, stubMapbox,
-} from './support/regionProgressHarness.js';
+import { mapWithRegions, regionCollection, regionProps, stubMapbox } from './support/regionProgressHarness.js';
 
 describe('RegionProgressLayer', () => {
   let RegionProgressLayer;
+  let HANDOFF_ZOOM;
   let map;
   let mapbox;
   let claimed;
@@ -23,11 +22,12 @@ describe('RegionProgressLayer', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     document.body.innerHTML = '';
     const root = document.documentElement.style;
-    root.setProperty('--color-explored-ramp-low', 'low');
-    root.setProperty('--color-explored-ramp-high', 'high');
+    root.setProperty('--color-progress-ramp-low', 'low');
+    root.setProperty('--color-progress-ramp-high', 'high');
     root.setProperty('--color-neutral-200', 'none');
     mapbox = stubMapbox();
     ({ RegionProgressLayer } = await loadModules('frontend/js/ps-map/RegionProgressLayer.js'));
+    ({ HANDOFF_ZOOM } = await loadModules('frontend/js/ps-map/regionProgress.js'));
     map = mapWithRegions();
     claimed = false;
     hovers = [];
@@ -40,9 +40,7 @@ describe('RegionProgressLayer', () => {
    */
   const build = (options = {}) => new RegionProgressLayer(map, {
     regions: regionCollection(),
-    measures: MEASURES,
-    measure: EXPLORED,
-    percentText: (share) => `${Math.floor(share * 100)}%`,
+    percentText: (percent) => `${percent}%`,
     claims: () => claimed,
     onHover: (id) => hovers.push(id),
     onSelect: (id, at, cause) => selects.push([id, at, cause]),
@@ -69,7 +67,7 @@ describe('RegionProgressLayer', () => {
       const points = map.sources['region-progress-labels'].data.features;
       expect(points.map((f) => f.geometry.type)).toEqual(Array(5).fill('Point'));
       expect(points[0].geometry.coordinates[0]).toBeCloseTo(1.5);
-      expect(points[0].properties).toMatchObject({ name: 'Cedar Lane', label_rate: '64%', label_up_to_date_rate: '50%' });
+      expect(points[0].properties).toMatchObject({ name: 'Cedar Lane', label_percent: '64%' });
     });
 
     it('leaves a neighborhood without streets unlabeled', () => {
@@ -112,25 +110,41 @@ describe('RegionProgressLayer', () => {
   });
 
   describe('the Progress view', () => {
-    it('shades each neighborhood along the ramp by the measure in force', () => {
+    it('shades each neighborhood along the ramp by the percent the backend reports', () => {
       const layer = build();
       layer.setView('progress');
       const color = paint('region-polygons', 'fill-color');
       expect(color[1]).toEqual(['<=', ['get', 'total_distance_m'], 0]);
       expect(color[2]).toBe('none');
-      expect(color[3]).toEqual(['interpolate', ['linear'], ['get', 'rate'], 0, 'low', 1, 'high']);
+      expect(color[3]).toEqual(['interpolate', ['linear'], ['get', 'explored_percent'], 0, 'low', 100, 'high']);
       expect(layout('region-polygons-casing', 'visibility')).toBe('visible');
       expect(layout('region-progress-percent', 'visibility')).toBe('visible');
-      expect(layout('region-progress-percent', 'text-field')).toEqual(['get', 'label_rate']);
+      expect(map.layers['region-progress-percent'].layout['text-field']).toEqual(['get', 'label_percent']);
+      expect(map.layers['region-progress-percent'].layout['symbol-sort-key']).toEqual(['get', 'explored_percent']);
       expect(paint('region-polygons-outline', 'line-opacity')).toBe(1);
     });
 
-    it('thins the shading as the map zooms to street level', () => {
+    it('hands the map over to the streets across the zoom handoff: a solid fill out, a faint tint in', () => {
       const layer = build();
       layer.setView('progress');
-      const opacity = paint('region-polygons', 'fill-opacity');
+      expect(paint('region-polygons', 'fill-opacity')).toEqual(['interpolate', ['linear'], ['zoom'],
+        HANDOFF_ZOOM.from, RegionProgressLayer.FILL_OPACITY_FAR, HANDOFF_ZOOM.to, RegionProgressLayer.FILL_OPACITY_NEAR]);
+      // Solid enough to compare neighborhoods by, then faint enough for street colors to read on.
+      expect(RegionProgressLayer.FILL_OPACITY_FAR).toBeGreaterThanOrEqual(0.7);
+      expect(RegionProgressLayer.FILL_OPACITY_NEAR).toBeLessThanOrEqual(0.2);
+      expect(RegionProgressLayer.FILL_OPACITY_NEAR).toBeGreaterThan(0);
+    });
+
+    it('fades the percents out with the shading they summarize, and keeps the outlines', () => {
+      const layer = build();
+      layer.setView('progress');
+      const opacity = map.layers['region-progress-percent'].paint['text-opacity'];
       expect(opacity.slice(0, 3)).toEqual(['interpolate', ['linear'], ['zoom']]);
-      expect(opacity[4]).toBeGreaterThan(opacity[6]);
+      const [fromZoom, fromOpacity, toZoom, toOpacity] = opacity.slice(3);
+      expect([fromOpacity, toOpacity]).toEqual([1, 0]);
+      expect(fromZoom).toBeGreaterThan(HANDOFF_ZOOM.from);
+      expect(toZoom).toBeGreaterThanOrEqual(HANDOFF_ZOOM.to);
+      expect(paint('region-polygons-outline', 'line-opacity')).toBe(1);
     });
 
     it('slides the fill beneath the first road layer, and raises the percents', () => {
@@ -155,23 +169,6 @@ describe('RegionProgressLayer', () => {
       expect(map.moves.filter((m) => m.id === 'region-polygons' && m.before !== 'region-polygons-casing')).toEqual([]);
       map.getStyle = () => undefined;
       expect(() => build().setView('progress')).not.toThrow();
-    });
-
-    it('switches measure in place', () => {
-      const layer = build();
-      layer.setView('progress');
-      layer.setMeasure(UP_TO_DATE);
-      expect(paint('region-polygons', 'fill-color')[3][2]).toEqual(['get', 'up_to_date_rate']);
-      expect(layout('region-progress-percent', 'text-field')).toEqual(['get', 'label_up_to_date_rate']);
-      expect(layout('region-progress-percent', 'symbol-sort-key')).toEqual(['get', 'up_to_date_rate']);
-    });
-
-    it('remembers a measure chosen while the Labels view is showing', () => {
-      const layer = build();
-      layer.setMeasure(UP_TO_DATE);
-      expect(paint('region-polygons', 'fill-color')).toBe('grey');
-      layer.setView('progress');
-      expect(paint('region-polygons', 'fill-color')[3][2]).toEqual(['get', 'up_to_date_rate']);
     });
 
     it('puts the fill back as it was on return to the Labels view', () => {
@@ -451,8 +448,7 @@ describe('RegionProgressLayer', () => {
 
   it('works with only the required callbacks', async () => {
     new RegionProgressLayer(map, {
-      regions: regionCollection(), measures: MEASURES, measure: EXPLORED, percentText: String,
-      onSelect: () => {}, tooltipText: () => '',
+      regions: regionCollection(), percentText: String, onSelect: () => {}, tooltipText: () => '',
     });
     await expect(move(1)).resolves.toBeUndefined();
   });

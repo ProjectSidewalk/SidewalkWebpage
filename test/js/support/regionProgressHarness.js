@@ -1,6 +1,6 @@
 /**
- * Shared fixtures for the Label Map's neighborhood-progress suites (#6150): the two measures, a handful of
- * neighborhoods, the sidebar markup `filterSidebar.scala.html` renders for the views, and a `mapboxgl` stand-in whose
+ * Shared fixtures for the Label Map's neighborhood-progress suites (#6150): a handful of neighborhoods, the sidebar
+ * markup `filterSidebar.scala.html` renders for the views, and a `mapboxgl` stand-in whose
  * popups land in the document, so a suite can read and press what a reader would.
  */
 
@@ -9,12 +9,9 @@ import { mockModule } from '../loader.js';
 import { FakeLngLatBounds } from '../lngLatBoundsStub.js';
 import { FakeMap } from './psMapHarness.js';
 
-export const EXPLORED = { name: 'explored', rateField: 'rate' };
-export const UP_TO_DATE = { name: 'uptodate', rateField: 'up_to_date_rate' };
-export const MEASURES = [EXPLORED, UP_TO_DATE];
-
 /**
- * A neighborhood's properties as `addRegionsToMap` leaves them.
+ * A neighborhood's properties as `addRegionsToMap` leaves them, with the percent and the flag as the backend derives
+ * them: the share rounded to a whole percent, and work left only while that reads under 100.
  * @param {number} id - The region id.
  * @param {string} name - Its name.
  * @param {number} rate - Share explored, 0 to 1.
@@ -25,21 +22,23 @@ export const MEASURES = [EXPLORED, UP_TO_DATE];
  */
 export function region(id, name, rate, { total = 10000, outdated = 0 } = {}) {
   const completed = total * rate;
+  const percent = Math.round(rate * 100);
   return {
     region_id: id,
     name,
     total_distance_m: total,
     completed_distance_m: completed,
     outdated_distance_m: outdated,
-    rate,
-    up_to_date_rate: total > 0 ? Math.max(0, completed - outdated) / total : 1,
-    completionRate: Math.round(rate * 100),
+    explored_percent: percent,
+    needs_exploring: total > 0 && percent < 100,
+    completionRate: rate * 100,
     dist_remaining_converted: (total - completed) / 1000,
   };
 }
 
 /**
- * Five neighborhoods: two part explored, one done but half outdated, one done and current, one with no streets.
+ * Five neighborhoods: two part explored, one explored with half of it on older imagery, one done, one with no
+ * streets.
  * @returns {object[]} Their properties.
  */
 export function regionProps() {
@@ -91,10 +90,9 @@ export function stubI18n() {
  * The sidebar markup for the two views, as the Twirl template renders it.
  * @param {object} [options]
  * @param {string} [options.view='labels'] - The view the page opened on.
- * @param {string} [options.measure='explored'] - The measure whose radio is checked.
  * @returns {string} HTML for `document.body`.
  */
-export function sidebarHtml({ view = 'labels', measure = 'explored' } = {}) {
+export function sidebarHtml({ view = 'labels' } = {}) {
   const views = {
     labels: { defaultStreets: ['unaudited-street'], streetsFromZoom: 15 },
     progress: { defaultStreets: ['outdated-street', 'unaudited-street'], streetsFromZoom: 13.5 },
@@ -104,14 +102,6 @@ export function sidebarHtml({ view = 'labels', measure = 'explored' } = {}) {
           <input type="radio" name="labelmap-view" id="labelmap-view-${name}" value="${name}"
                  data-default="${name === 'labels'}" ${name === view ? 'checked' : ''}>
           <span class="ps-segmented__text">${name}</span>
-          ${name === 'progress' ? `<span class="ps-segmented__count" id="labelmap-view-count" hidden><span
-            class="ps-segmented__count-number" aria-hidden="true"></span><span class="sr-only"></span></span>` : ''}
-        </label>`;
-  const measureRadio = (m) => `
-        <label class="ps-segmented__option" for="labelmap-measure-${m.name}">
-          <input type="radio" name="labelmap-measure" id="labelmap-measure-${m.name}" value="${m.name}"
-                 data-rate-field="${m.rateField}" ${m.name === measure ? 'checked' : ''}
-                 data-default="${m.name === 'explored'}">
         </label>`;
   return `
     <div id="filter-sidebar" class="filter-sidebar" data-map-view="${view}" data-map-views='${JSON.stringify(views)}'>
@@ -121,9 +111,6 @@ export function sidebarHtml({ view = 'labels', measure = 'explored' } = {}) {
         <p class="sr-only" id="labelmap-view-status" role="status"></p>
       </section>
       <section class="filter-sidebar__section ps-region-progress" data-map-view-only="progress">
-        <div class="ps-region-progress__measure" hidden>
-          <div class="ps-segmented ps-segmented--small" role="radiogroup">${MEASURES.map(measureRadio).join('')}</div>
-        </div>
         <h2 id="labelmap-progress-heading">Needs help most</h2>
         <p class="ps-region-progress__note"></p>
         <ol class="ps-region-progress__list"></ol>
@@ -198,6 +185,8 @@ export class ProgressMap extends FakeMap {
   panBy(offset, options) { this.pans.push({ offset, options }); }
 
   once(event, handler) { (this.handlers[`once:${event}`] ??= []).push(handler); }
+
+  off(event, handler) { this.handlers[event] = (this.handlers[event] ?? []).filter((fn) => fn !== handler); }
 
   queryRenderedFeatures(_at, { layers }) {
     return layers.flatMap((id) => this.rendered[id] ?? []);

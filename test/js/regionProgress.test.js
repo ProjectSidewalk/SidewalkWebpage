@@ -1,11 +1,11 @@
 /**
- * Tests for the Label Map's neighborhood-progress helpers (frontend/js/ps-map/regionProgress.js, #6150): the percent
- * a share is shown as, which neighborhoods still need work and in what order, and the activity a neighborhood's
+ * Tests for the Label Map's neighborhood-progress helpers (frontend/js/ps-map/regionProgress.js, #6150): what a
+ * neighborhood needs, which ones are listed and in what order, the zoom handoff, and the activity a neighborhood's
  * call to action logs.
  */
 
 import { loadModules } from './loader.js';
-import { EXPLORED, UP_TO_DATE, region, regionProps } from './support/regionProgressHarness.js';
+import { region, regionProps } from './support/regionProgressHarness.js';
 
 describe('regionProgress', () => {
   let lib;
@@ -14,34 +14,14 @@ describe('regionProgress', () => {
     lib = await loadModules('frontend/js/ps-map/regionProgress.js');
   });
 
-  describe('percentOf', () => {
-    it('floors, so a neighborhood short of done never reads 100', () => {
-      expect(lib.percentOf(0.996)).toBe(99);
-      expect(lib.percentOf(0.9999)).toBe(99);
-      expect(lib.percentOf(1)).toBe(100);
-    });
-
-    it('does not lose a point to floating-point products', () => {
-      expect(0.29 * 100).toBeLessThan(29);
-      expect(lib.percentOf(0.29)).toBe(29);
-      expect(lib.percentOf(0.57)).toBe(57);
-    });
-
-    it('clamps and treats a missing share as none', () => {
-      expect(lib.percentOf(-0.2)).toBe(0);
-      expect(lib.percentOf(1.3)).toBe(100);
-      expect(lib.percentOf(undefined)).toBe(0);
-      expect(lib.percentOf(NaN)).toBe(0);
-    });
-  });
-
-  it('calls a share whole exactly when it reads 100%, so the two can never disagree', () => {
-    expect(lib.isWhole(1)).toBe(true);
-    expect(lib.isWhole(1.02)).toBe(true);
-    // One rounding error short of all of it, as a quotient of two sums can be.
-    expect(lib.isWhole(1 - Number.EPSILON)).toBe(true);
-    expect(lib.isWhole(0.9999)).toBe(false);
-    expect(lib.isWhole(undefined)).toBe(false);
+  it('says how far along the zoom handoff from shading to streets a zoom is', () => {
+    const { from, to } = lib.HANDOFF_ZOOM;
+    expect(from).toBeLessThan(to);
+    expect(lib.handoffAt(from - 3)).toBe(0);
+    expect(lib.handoffAt(from)).toBe(0);
+    expect(lib.handoffAt((from + to) / 2)).toBeCloseTo(0.5);
+    expect(lib.handoffAt(to)).toBe(1);
+    expect(lib.handoffAt(to + 4)).toBe(1);
   });
 
   it('knows a neighborhood without streets', () => {
@@ -49,56 +29,65 @@ describe('regionProgress', () => {
     expect(lib.hasStreets(region(1, 'A', 1, { total: 0 }))).toBe(false);
   });
 
-  describe('needsWork', () => {
-    it('is true while any distance is left under the measure', () => {
-      expect(lib.needsWork(region(1, 'A', 0.999), EXPLORED)).toBe(true);
-      expect(lib.needsWork(region(1, 'A', 1), EXPLORED)).toBe(false);
+  it('knows a neighborhood with streets on older imagery', () => {
+    expect(lib.hasOlderImagery(region(1, 'A', 1, { outdated: 30 }))).toBe(true);
+    expect(lib.hasOlderImagery(region(1, 'A', 1))).toBe(false);
+  });
+
+  describe('needOf', () => {
+    it('is exploring while the backend says streets are left, whatever else is true', () => {
+      expect(lib.needOf(region(1, 'A', 0.64))).toBe('explore');
+      expect(lib.needOf(region(1, 'A', 0.64, { outdated: 900 }))).toBe('explore');
     });
 
-    it('is false for a share that reads 100%, which would otherwise be listed as "100%, 25 m left"', () => {
-      const all = { ...region(1, 'A', 1), rate: 1 - Number.EPSILON };
-      expect(lib.needsWork(all, EXPLORED)).toBe(false);
-      expect(lib.remainingMeters(all, EXPLORED)).toBe(0);
-      expect(lib.rankRegions([all], EXPLORED)).toEqual([]);
+    it('is a re-check for an explored neighborhood with streets on older imagery', () => {
+      expect(lib.needOf(region(1, 'A', 1, { outdated: 900 }))).toBe('recheck');
     });
 
-    it('differs by measure where explored streets are outdated', () => {
-      const done = region(1, 'A', 1, { outdated: 2000 });
-      expect(lib.needsWork(done, EXPLORED)).toBe(false);
-      expect(lib.needsWork(done, UP_TO_DATE)).toBe(true);
+    it('is nothing for a neighborhood that is done, or has no streets', () => {
+      expect(lib.needOf(region(1, 'A', 1))).toBeNull();
+      expect(lib.needOf(region(1, 'A', 0, { total: 0, outdated: 5 }))).toBeNull();
     });
 
-    it('is false for a neighborhood without streets', () => {
-      expect(lib.needsWork(region(1, 'A', 0, { total: 0 }), EXPLORED)).toBe(false);
+    it('takes the backend\'s word for it, and never compares distances itself', () => {
+      // 2 m short of 10 km: the backend shows 100% and says nothing is left, so nothing here may say otherwise.
+      const sagamore = region(13, 'Sagamore Park', 0.9998);
+      expect(sagamore.completed_distance_m).toBeLessThan(sagamore.total_distance_m);
+      expect(lib.needOf(sagamore)).toBeNull();
+      expect(lib.unexploredMeters(sagamore)).toBe(0);
+      expect(lib.rankRegions([sagamore])).toEqual([]);
     });
   });
 
-  it('measures what is left in meters, never below zero', () => {
-    expect(lib.remainingMeters(region(1, 'A', 0.64), EXPLORED)).toBeCloseTo(3600);
-    expect(lib.remainingMeters(region(1, 'A', 1, { outdated: 2500 }), UP_TO_DATE)).toBeCloseTo(2500);
-    expect(lib.remainingMeters({ ...region(1, 'A', 1), rate: 1.02 }, EXPLORED)).toBe(0);
+  it('measures what is left to explore in meters, never below zero', () => {
+    expect(lib.unexploredMeters(region(1, 'A', 0.64))).toBeCloseTo(3600);
+    expect(lib.unexploredMeters(region(1, 'A', 1, { outdated: 2500 }))).toBe(0);
+    expect(lib.unexploredMeters({ ...region(1, 'A', 0.5), completed_distance_m: 12000 })).toBe(0);
+    expect(lib.unexploredMeters(region(1, 'A', 0, { total: 0 }))).toBe(0);
   });
 
   describe('rankRegions', () => {
-    it('lists the furthest from done first and leaves out the done and the streetless', () => {
-      expect(lib.rankRegions(regionProps(), EXPLORED).map((p) => p.name)).toEqual(['Argonne Park', 'Cedar Lane']);
+    const names = (ranked) => ranked.map(({ props, need }) => `${props.name}:${need}`);
+
+    it('lists what is left to explore first, least explored first, then what is worth a re-check', () => {
+      expect(names(lib.rankRegions(regionProps())))
+        .toEqual(['Argonne Park:explore', 'Cedar Lane:explore', 'Phelps Park:recheck']);
     });
 
-    it('re-sorts by the measure in force', () => {
-      expect(lib.rankRegions(regionProps(), UP_TO_DATE).map((p) => p.name))
-        .toEqual(['Argonne Park', 'Cedar Lane', 'Phelps Park']);
+    it('puts the neighborhood with the most to re-check first among the explored', () => {
+      const input = [region(1, 'Small', 1, { outdated: 200 }), region(2, 'Large', 1, { outdated: 7000 })];
+      expect(names(lib.rankRegions(input))).toEqual(['Large:recheck', 'Small:recheck']);
     });
 
-    it('breaks ties by name and leaves its input alone', () => {
-      const input = [region(1, 'Zed', 0.5), region(2, 'Alder', 0.5)];
-      expect(lib.rankRegions(input, EXPLORED).map((p) => p.name)).toEqual(['Alder', 'Zed']);
-      expect(input.map((p) => p.name)).toEqual(['Zed', 'Alder']);
+    it('breaks a tie in the percent by the distance left, then by name, and leaves its input alone', () => {
+      const input = [
+        region(1, 'Zed', 0.5), region(2, 'Alder', 0.5), region(3, 'Big', 0.5, { total: 40000 }),
+        region(4, 'Yew', 1, { outdated: 80 }), region(5, 'Birch', 1, { outdated: 80 }),
+      ];
+      expect(names(lib.rankRegions(input)))
+        .toEqual(['Big:explore', 'Alder:explore', 'Zed:explore', 'Birch:recheck', 'Yew:recheck']);
+      expect(input.map((p) => p.name)).toEqual(['Zed', 'Alder', 'Big', 'Yew', 'Birch']);
     });
-  });
-
-  it('says whether the two measures can differ in this city', () => {
-    expect(lib.anyOutdated(regionProps())).toBe(true);
-    expect(lib.anyOutdated([region(1, 'A', 0.4), region(2, 'B', 1)])).toBe(false);
   });
 
   it('buckets the distance left as the older popup always has', () => {

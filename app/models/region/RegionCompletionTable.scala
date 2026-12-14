@@ -24,14 +24,16 @@ case class NamedRegionCompletion(regionId: Int, name: String, totalDistance: Dou
   def rate: Double = if (totalDistance > 0) auditedDistance / totalDistance else 1.0d
 
   /**
-   * The share explored on the imagery in use now (#6150): [[rate]] without the streets that need a re-audit.
+   * The whole percent explored, as a page shows it (#6150): [[rate]] rounded to the nearest percent.
    *
-   * @param outdatedDistance Length of the region's explored streets whose imagery has since been replaced, in meters.
-   * @return                 A share from 0 to 1; 1 for a region with no streets. Never negative, though the two
-   *                         distances come from separate queries and could disagree by a street between them.
+   * The one place the rounding is done, so a neighborhood's number and whether it [[needsExploring]] can never
+   * disagree: a region a few meters short of its total reads 100% and is done, not "100%" in one place and
+   * unfinished in another.
    */
-  def upToDateRate(outdatedDistance: Double): Double =
-    if (totalDistance > 0) math.max(0.0d, (auditedDistance - outdatedDistance) / totalDistance) else 1.0d
+  def exploredPercent: Int = math.min(100, math.max(0, math.round(rate * 100).toInt))
+
+  /** Whether the region still has streets to explore, by the number shown: one that reads 100% does not. */
+  def needsExploring: Boolean = totalDistance > 0 && exploredPercent < 100
 }
 
 class RegionCompletionTableDef(tag: Tag) extends Table[RegionCompletion](tag, "region_completion") {

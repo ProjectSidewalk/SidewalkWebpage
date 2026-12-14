@@ -204,7 +204,6 @@ The Label Map's two views (#6150, `ps-map/LabelMapViews.js`) log the switch betw
 
 | Activity | When |
 |---|---|
-| `Click_module=LabelMapProgress_Measure_measure=<explored\|uptodate>` | "Shade by" changed in the Progress view. |
 | `Click_module=LabelMapProgress_Region_regionId=<id>_source=<map\|list>_view=<labels\|progress>` | A neighborhood's card was opened, by a click on an empty part of the neighborhood on the map or from a row of the "Needs help most" list. A click that lands on a label or a street is that feature's own event, never this one. |
 | `Click_module=LabelMapProgress_CardClose_regionId=<id>_via=<button\|map>` | The card was closed by its ✕, or by a click on the map outside every neighborhood. A card that makes way for a label or street popup logs nothing of its own. |
 | `KeyboardShortcut_module=LabelMapProgress_CardClose_regionId=<id>` | The card was closed with Escape. |

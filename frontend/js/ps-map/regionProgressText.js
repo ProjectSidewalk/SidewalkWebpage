@@ -7,9 +7,9 @@
 import i18next from 'i18next';
 import { util } from '../common/utilities.js';
 import { kmsToMiles } from '../common/utilitiesMath.js';
-import { percentOf, remainingMeters } from './regionProgress.js';
+import { hasStreets, unexploredMeters } from './regionProgress.js';
 
-/** @typedef {import('./regionProgress.js').ProgressMeasure} ProgressMeasure */
+/** @typedef {import('./regionProgress.js').RegionNeed} RegionNeed */
 /** @typedef {import('./regionProgress.js').RegionProgressProps} RegionProgressProps */
 
 /** Under a tenth of a mile or kilometer, a distance reads better in feet or meters than as "0.0". */
@@ -21,18 +21,18 @@ const SMALLEST_STEP_M = { metric: 25, imperial: 25 * 0.3048 };
 const percentFormats = new Map();
 
 /**
- * A share as this language writes a percent: "64%", "64 %".
- * @param {number} share - A share from 0 to 1.
- * @returns {string} The whole percent, floored as `percentOf` floors it.
+ * A whole percent as this language writes one: "64%", "64 %".
+ * @param {number} percent - A whole percent from 0 to 100, as the backend's `explored_percent` is.
+ * @returns {string}
  */
-export function percentText(share) {
-  // Built once per language: a big city asks for a thousand of these at a time (every neighborhood, each measure).
+export function percentText(percent) {
+  // Built once per language: a big city asks for hundreds of these at a time.
   let format = percentFormats.get(i18next.language);
   if (!format) {
     format = new Intl.NumberFormat(i18next.language, { style: 'percent', maximumFractionDigits: 0 });
     percentFormats.set(i18next.language, format);
   }
-  return format.format(percentOf(share) / 100);
+  return format.format(Number.isFinite(percent) ? percent / 100 : 0);
 }
 
 /**
@@ -50,39 +50,52 @@ export function distanceText(meters) {
 }
 
 /**
- * A neighborhood's progress under a measure: "64% explored", "45% up to date".
+ * How much of a neighborhood is explored: "64% explored".
  * @param {RegionProgressProps} props - A region's properties.
- * @param {ProgressMeasure} measure - The measure to read.
  * @returns {string}
  */
-export function valueText(props, measure) {
-  return i18next.t(`labelmap:progress-value-${measure.name}`, { percent: percentText(props[measure.rateField]) });
+export function exploredText(props) {
+  return i18next.t('labelmap:progress-explored', { percent: percentText(props.explored_percent) });
+}
+
+/**
+ * How much of an explored neighborhood is worth a second look: "3.2 mi to re-check".
+ * @param {RegionProgressProps} props - A region's properties.
+ * @returns {string}
+ */
+export function recheckText(props) {
+  return i18next.t('labelmap:progress-recheck', { distance: distanceText(props.outdated_distance_m) });
 }
 
 /**
  * The hover tooltip's one line: "Cedar Lane · 64% explored".
  * @param {RegionProgressProps} props - A region's properties.
- * @param {ProgressMeasure} measure - The measure in force.
  * @returns {string} Plain text; the caller sets it as text, never as markup.
  */
-export function tooltipText(props, measure) {
-  if (!(props.total_distance_m > 0)) return props.name;
+export function tooltipText(props) {
+  if (!hasStreets(props)) return props.name;
   return i18next.t('labelmap:progress-tooltip', {
-    name: props.name, value: valueText(props, measure), interpolation: { escapeValue: false },
+    name: props.name, value: exploredText(props), interpolation: { escapeValue: false },
   });
 }
 
 /**
- * A list row's accessible name: "Cedar Lane, 64% explored, 3.6 mi left".
+ * A list row's accessible name: "Cedar Lane, 64% explored, 3.6 mi left" for a neighborhood with streets to explore,
+ * "Sagamore Park, 3.2 mi to re-check" for an explored one with streets on older imagery.
  * @param {RegionProgressProps} props - A region's properties.
- * @param {ProgressMeasure} measure - The measure in force.
+ * @param {RegionNeed} need - Why the neighborhood is listed.
  * @returns {string} Plain text for an `aria-label`.
  */
-export function rowName(props, measure) {
+export function rowName(props, need) {
+  if (need === 'recheck') {
+    return i18next.t('labelmap:progress-row-recheck', {
+      name: props.name, value: recheckText(props), interpolation: { escapeValue: false },
+    });
+  }
   return i18next.t('labelmap:progress-row', {
     name: props.name,
-    value: valueText(props, measure),
-    distance: distanceText(remainingMeters(props, measure)),
+    value: exploredText(props),
+    distance: distanceText(unexploredMeters(props)),
     interpolation: { escapeValue: false },
   });
 }

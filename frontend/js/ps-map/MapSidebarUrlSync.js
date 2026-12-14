@@ -22,7 +22,7 @@
  * On the Label Map (#6150) the street rows start as a view's defaults, drawn only when zoomed in. `streets` is then
  * written whenever the reader has chosen, even a choice equal to those defaults, so the link reopens it as a choice.
  * While the label layers are hidden (the Progress view), the label params are left off: a shared link never applies
- * filters its sender could not see. The view's own params (`view`, `measure`, `regionId`) are LabelMapViews'.
+ * filters its sender could not see. The view's own params (`view`, `regionId`) are LabelMapViews'.
  *
  * Sections deliberately left out of the URL: the other admin-only controls (admin-validation, low-quality users),
  * which shouldn't be shareable, so a non-admin opening an admin's link never gets a view they can't undo.

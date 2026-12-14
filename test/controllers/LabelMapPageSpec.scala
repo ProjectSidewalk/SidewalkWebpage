@@ -135,13 +135,18 @@ class LabelMapPageSpec
       checkedStreets(html) mustBe Seq("unaudited-street")
     }
 
-    "open on Progress for ?view=progress, with that view's streets and the measure the link names (#6150)" in {
-      val html = page("/labelMap?view=Progress&measure=uptodate")
+    "open on Progress for ?view=progress, with that view's streets (#6150)" in {
+      val html = page("/labelMap?view=Progress")
       mapView(html) mustBe "progress"
       html must include("""id="labelmap-view-progress" value="progress" data-default="false" checked>""")
-      html must include("""value="uptodate" data-rate-field="up_to_date_rate" data-default="false" checked>""")
-      html must include regex """value="explored" data-rate-field="rate" data-default="true"\s*>"""
       checkedStreets(html) mustBe Seq("outdated-street", "unaudited-street")
+    }
+
+    // Progress is counted one way. A parameter the page does not know must not keep a shared link from opening.
+    "ignore a measure an older link carries (#6150)" in {
+      val html = page("/labelMap?view=progress&measure=uptodate")
+      mapView(html) mustBe "progress"
+      html must not include "labelmap-measure"
     }
 
     "tell the browser every view's street defaults, so it declares none itself (#6150)" in {

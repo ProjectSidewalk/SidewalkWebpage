@@ -215,21 +215,15 @@ body.filter-sidebar-resizing {
   margin-bottom: 12px;
 
   /* Lets the switch know how much room it has: the panel can be dragged down to 280px, where the longest pair of
-     words ("Beschriftungen | Fortschritt · 19") no longer fits at full size. */
+     words ("Beschriftungen | Fortschritt") is a tight fit at full size. */
   container-type: inline-size;
 }
 
-/* A switch never wraps and never spills out of the panel, so in a narrow one it gets smaller instead. The sizes
-   leave room for a three-digit count beside the longest word. */
+/* A switch never wraps and never spills out of the panel, so in a narrow one it gets smaller instead. */
 @container (width < 264px) {
   .filter-sidebar__view .ps-segmented__option {
-    gap: var(--space-xxs);
     padding-inline: 6px;
     font: var(--text-caption-medium);
-  }
-
-  .filter-sidebar__view .ps-segmented__count {
-    margin-left: 0;
   }
 }
 

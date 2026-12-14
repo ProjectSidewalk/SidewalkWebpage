@@ -4,9 +4,10 @@
  * What only a browser can say: that the Progress view takes the label filters out of the panel and asks for no
  * labels, that the list is a keyboard's way to a neighborhood's card and hands focus back, that an empty part of a
  * neighborhood answers the pointer in the Labels view while a street drawn over it keeps the pointer to itself, that
- * a view's default streets wait for the zoom, and that the switch never wraps or spills in a narrow panel.
+ * a view's default streets wait for the zoom, that zooming in hands the map from the shading to the streets, and that
+ * the switch never wraps or spills in a narrow panel.
  *
- * Every case serves its own three neighborhoods and its own (empty) label feed, so none reads the database: they
+ * Every case serves its own four neighborhoods and its own (empty) label feed, so none reads the database: they
  * behave the same against a seeded dev schema and CI's. The card's button leads to Explore, which builds a billable
  * panorama, so no case ever clicks it; its address is read instead.
  */
@@ -20,13 +21,15 @@ const SIDE = 0.01;
 const ZOOM = 13;
 
 /**
- * Three neighborhoods in a row, the middle one on the city's center. Under "explored" two need work (Alder Row, then
- * Birch Hill); under "up to date" all three do, Cedar Flats being fully explored but half outdated.
+ * Four neighborhoods in a row, the second on the city's center. Two have streets left to explore (Alder Row, then
+ * Birch Hill); Cedar Flats is explored but half of it is on older imagery; Dogwood Court is two meters short of its
+ * total, which the backend shows as 100% and counts as done.
  */
 const NEIGHBORHOODS = [
   {region_id: 101, name: 'Alder Row', offset: -1.2, rate: 0.2, outdated: 0},
   {region_id: 102, name: 'Birch Hill', offset: 0, rate: 0.64, outdated: 1400},
   {region_id: 103, name: 'Cedar Flats', offset: 1.2, rate: 1, outdated: 5000},
+  {region_id: 104, name: 'Dogwood Court', offset: 2.4, rate: 0.9998, outdated: 0},
 ];
 const TOTAL_M = 10000;
 
@@ -43,10 +46,9 @@ const middleOf = (center, neighborhood) => [center.lng + neighborhood.offset * S
  * @param {{lat: number, lng: number}} center - The city's center.
  * @param {object} [options]
  * @param {object[]} [options.streets=[]] - Street features for `/contribution/streets/all`.
- * @param {boolean} [options.outdated=true] - Whether any explored street needs a re-audit.
  * @returns {Promise<URL[]>} The label feed requests made so far, growing as the page makes more.
  */
-async function serveCity(context, center, {streets = [], outdated = true} = {}) {
+async function serveCity(context, center, {streets = []} = {}) {
   const half = SIDE / 2;
   const regions = NEIGHBORHOODS.map((n) => {
     const [lng, lat] = middleOf(center, n);
@@ -60,12 +62,12 @@ async function serveCity(context, center, {streets = [], outdated = true} = {}) 
       },
     };
   });
+  // The percent and the flag as RegionCompletionTable derives them: the share rounded, work left while under 100.
   const rates = NEIGHBORHOODS.map((n) => {
-    const completed = TOTAL_M * n.rate;
-    const old = outdated ? n.outdated : 0;
+    const percent = Math.round(n.rate * 100);
     return {
-      region_id: n.region_id, name: n.name, total_distance_m: TOTAL_M, completed_distance_m: completed,
-      outdated_distance_m: old, rate: n.rate, up_to_date_rate: (completed - old) / TOTAL_M,
+      region_id: n.region_id, name: n.name, total_distance_m: TOTAL_M, completed_distance_m: TOTAL_M * n.rate,
+      outdated_distance_m: n.outdated, rate: n.rate, explored_percent: percent, needs_exploring: percent < 100,
     };
   });
   const feed = [];
@@ -139,7 +141,7 @@ test.describe('/labelMap views', () => {
     center = (await (await page.request.get('/cityMapParams')).json()).city_center;
   });
 
-  test('opens on Labels, with a switch that counts the neighborhoods still needing work', async ({
+  test('opens on Labels, with a switch that says only which view is which', async ({
     page, context, consoleErrors,
   }) => {
     await serveCity(context, center);
@@ -147,15 +149,14 @@ test.describe('/labelMap views', () => {
 
     await expect(viewRadio(page, 'labels')).toBeChecked();
     await expect(page.locator('#filter-sidebar')).toHaveAttribute('data-map-view', 'labels');
-    await expect(page.locator('#labelmap-view-count .ps-segmented__count-number')).toHaveText('· 2');
-    // The number is for the eye; the radio's name says what it counts.
-    await expect(page.getByRole('radio', {name: /^Progress\s+2 neighborhoods not fully explored$/})).toBeVisible();
+    await expect(page.getByRole('radio', {name: 'Labels', exact: true})).toBeVisible();
+    await expect(page.getByRole('radio', {name: 'Progress', exact: true})).toBeVisible();
     await expect(page.locator('.ps-region-progress')).toBeHidden();
     await expect(page.locator('[data-filter-section="severity"]')).toBeVisible();
     expect(consoleErrors).toEqual([]);
   });
 
-  test('Progress swaps the label filters for the neighborhoods needing work, and Labels brings them back', async ({
+  test('Progress swaps the label filters for the neighborhoods needing help, and Labels brings them back', async ({
     page, context, consoleErrors,
   }) => {
     await serveCity(context, center);
@@ -167,8 +168,11 @@ test.describe('/labelMap views', () => {
       await expect(page.locator(`[data-filter-section="${section}"]`)).toBeHidden();
     }
     await expect(page.locator('[data-filter-section="streets"]')).toBeVisible();
-    await expect(rows(page).locator('.ps-region-progress__name')).toHaveText(['Alder Row', 'Birch Hill']);
+    // What is left to explore first, then the explored neighborhood with streets on older imagery.
+    await expect(rows(page).locator('.ps-region-progress__name'))
+      .toHaveText(['Alder Row', 'Birch Hill', 'Cedar Flats']);
     await expect(rows(page).locator('.ps-region-progress__percent')).toHaveText(['20%', '64%']);
+    await expect(rows(page).nth(2).locator('.ps-region-progress__recheck')).toHaveText(/^\d.* to re-check$/);
     // Each row's bar is filled to its share: a fill the layout ignores would leave every bar empty.
     const bars = await rows(page).locator('.ps-region-progress__track').evaluateAll((tracks) => tracks.map((track) => (
       Math.round(100 * track.firstElementChild.getBoundingClientRect().width / track.getBoundingClientRect().width))));
@@ -209,32 +213,68 @@ test.describe('/labelMap views', () => {
     expect(feed).toHaveLength(1);
   });
 
-  test('"Shade by" re-sorts the list, recounts the switch and joins the link', async ({page, context}) => {
+  test('a neighborhood a few meters short of done reads 100% everywhere, and is not listed', async ({
+    page, context,
+  }) => {
     await serveCity(context, center);
-    await openLabelMap(page, center, 'view=progress');
+    const dogwood = NEIGHBORHOODS[3];
+    await openLabelMap(page, {lng: middleOf(center, dogwood)[0], lat: center.lat}, 'view=progress');
 
-    await page.locator('label[for="labelmap-measure-uptodate"]').click();
-    await expect(page).toHaveURL(/[?&]measure=uptodate/);
-    await expect(rows(page).locator('.ps-region-progress__name'))
-      .toHaveText(['Alder Row', 'Birch Hill', 'Cedar Flats']);
-    await expect(rows(page).locator('.ps-region-progress__percent')).toHaveText(['20%', '50%', '50%']);
-    await expect(page.locator('#labelmap-view-count .ps-segmented__count-number')).toHaveText('· 3');
-    await expect(page.locator('.ps-region-legend .ps-map-legend__title')).toHaveText('Streets up to date');
-
-    // The link reopens it as it was left.
-    await page.reload();
-    await waitForAppReady(page);
-    await expect(page.locator('#labelmap-measure-uptodate')).toBeChecked();
     await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page).filter({hasText: 'Dogwood Court'})).toHaveCount(0);
+    const {x, y} = await restPointerOn(page, middleOf(center, dogwood));
+    await expect(tooltip(page)).toHaveText('Dogwood Court · 100% explored');
+    await page.mouse.click(x, y);
+    await expect(card(page).locator('.ps-region-card__rate')).toHaveText('100% explored');
+    await expect(card(page).locator('.ps-region-card__left')).toHaveText('Every street here is explored.');
+    await expect(card(page).locator('.ps-region-card__cta')).toHaveText('Explore it anyway');
   });
 
-  test('a city with nothing outdated is offered no measure to choose', async ({page, context}) => {
-    await serveCity(context, center, {outdated: false});
+  test('an explored neighborhood on older imagery asks for a re-check in plain words', async ({page, context}) => {
+    await serveCity(context, center);
+    // A `measure` an older link carries changes nothing: progress is counted one way.
     await openLabelMap(page, center, 'view=progress&measure=uptodate');
 
-    await expect(page.locator('.ps-region-progress__measure')).toBeHidden();
     await expect(page.locator('.ps-region-legend .ps-map-legend__title')).toHaveText('Streets explored');
-    await expect(rows(page)).toHaveCount(2);
+    await expect(page.locator('input[name="labelmap-measure"]')).toHaveCount(0);
+    const cedar = rows(page).nth(2);
+    await expect(cedar).toHaveAccessibleName(/^Cedar Flats, \d.* to re-check$/);
+    await cedar.click();
+    await expect(card(page).locator('.ps-region-card__rate')).toHaveText('100% explored');
+    await expect(card(page).locator('.ps-region-card__left')).toHaveText(/on older imagery to re-check$/);
+    await expect(card(page).locator('.ps-region-card__cta')).toHaveText('Re-explore this neighborhood');
+    await expect(page.locator('.ps-region-progress')).not.toContainText(/up to date|outdated/i);
+    await expect(card(page)).not.toContainText(/up to date|outdated/i);
+  });
+
+  test('zooming in hands the map over from the shading to the streets, and the key says so', async ({
+    page, context,
+  }) => {
+    await serveCity(context, center);
+    await openLabelMap(page, center, 'view=progress', 12.5);
+    const legend = page.locator('.ps-region-legend');
+    const handoff = () => legend.evaluate((el) => el.style.getPropertyValue('--region-handoff'));
+    /** The fill's opacity at the map's zoom, read off the paint expression's stops. */
+    const fillOpacity = () => page.evaluate(() => {
+      const map = window.map.map;
+      const [, , , fromZoom, far, toZoom, near] = map.getPaintProperty('region-polygons', 'fill-opacity');
+      const t = Math.min(1, Math.max(0, (map.getZoom() - fromZoom) / (toZoom - fromZoom)));
+      return far + t * (near - far);
+    });
+
+    expect(await fillOpacity()).toBeGreaterThanOrEqual(0.7);
+    expect(await handoff()).toBe('0.00');
+    await expect(legend.locator('.ps-region-legend__note')).toBeHidden();
+
+    await page.evaluate(() => window.map.map.jumpTo({zoom: 15.5}));
+    expect(await fillOpacity()).toBeLessThanOrEqual(0.2);
+    await expect(legend.locator('.ps-region-legend__note')).toHaveText('Zoomed in: the streets show what is left.');
+    expect(await handoff()).toBe('1.00');
+    // The outlines stay, so a neighborhood can still be told from its neighbor and pointed at.
+    expect(await page.evaluate(() => window.map.map.getLayoutProperty('region-polygons-outline', 'visibility')))
+      .not.toBe('none');
+    await restPointerOn(page, middleOf(center, NEIGHBORHOODS[1]));
+    await expect(tooltip(page)).toHaveText('Birch Hill · 64% explored');
   });
 
   test('the list is the keyboard\'s way to a neighborhood: Enter opens its card, Escape hands focus back', async ({
@@ -249,7 +289,7 @@ test.describe('/labelMap views', () => {
     await expect(card(page)).toBeVisible();
     await expect(card(page)).toHaveAttribute('role', 'dialog');
     await expect(card(page).locator('.ps-region-card__name')).toHaveText('Birch Hill');
-    await expect(card(page).locator('.ps-region-card__rates')).toHaveText('64% explored · 50% up to date');
+    await expect(card(page).locator('.ps-region-card__rate')).toHaveText('64% explored');
     await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
     await expect(page).toHaveURL(/[?&]regionId=102/);
     // Focus is on the way into Explore, whose address is read and never followed (it would build a panorama).
@@ -278,7 +318,7 @@ test.describe('/labelMap views', () => {
     await waitForAppReady(page);
 
     await expect(card(page).locator('.ps-region-card__name')).toHaveText('Cedar Flats');
-    // Fully explored, half of it on imagery since replaced: the invitation is to go round again.
+    // Fully explored, half of it on older imagery: the invitation is to go round again.
     await expect(card(page).locator('.ps-region-card__cta')).toHaveText('Re-explore this neighborhood');
     await expect(card(page).locator('.ps-region-card__cta')).toHaveAttribute('href', '/explore?regionId=103');
   });

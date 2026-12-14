@@ -1,5 +1,4 @@
 @import models.label.{LabelMapView, LabelSource, Tag}
-@import models.region.RegionProgressMeasure
 @import play.api.libs.json.{JsBoolean, JsNull, JsObject, Json}
 @*
  * The shared filter sidebar (#4585): the same controls on the map pages and in Gallery, driven by the
@@ -34,7 +33,6 @@
  * @param mapView             The view the Label Map opens on (#6150), or None on every other host. The panel carries
  *                            it, and each view's street defaults, as attributes, so the browser hides the other
  *                            view's sections before first paint and declares no view itself.
- * @param progressMeasure     What the Progress view shades by (#6150); the "progress" section's switch starts on it.
  *@
 @(headingLevel: Int,
   tags: Seq[Tag] = Seq.empty,
@@ -50,8 +48,7 @@
   toolHeader: Option[String] = None,
   labelSource: LabelSource = LabelSource.Default,
   showNotAdminValidated: Boolean = false,
-  mapView: Option[LabelMapView] = None,
-  progressMeasure: RegionProgressMeasure = RegionProgressMeasure.Default
+  mapView: Option[LabelMapView] = None
 )(using messages: Messages, assets: AssetsFinder)
 
 @tagsByLabelType = @{tags.groupBy(_.labelType.name)}
@@ -79,12 +76,6 @@
   view match {
     case LabelMapView.Labels   => "Labels"
     case LabelMapView.Progress => "Progress"
-  }
-}
-@measureText(measure: RegionProgressMeasure) = @{
-  measure match {
-    case RegionProgressMeasure.Explored => "Explored"
-    case RegionProgressMeasure.UpToDate => "Up to date"
   }
 }
 
@@ -231,10 +222,8 @@
         </section>
       }
       case "view" => {
-        @* Labels | Progress (#6150): two radios drawn as one segmented control, rendered from the backend enum. The
-           count beside "Progress" is filled in once the neighborhoods load: its dot and number are for the eye, and
-           the sentence after them is what a screen reader hears as part of the radio's name. `data-default` marks
-           the value a URL leaves out. *@
+        @* Labels | Progress (#6150): two radios drawn as one segmented control, rendered from the backend enum.
+           `data-default` marks the value a URL leaves out. *@
         @for(view <- mapView) {
           <section class="filter-sidebar__section filter-sidebar__view">
             <div class="ps-segmented" role="radiogroup" aria-label="Map view" data-i18n-aria-label="labelmap:view-label">
@@ -242,9 +231,6 @@
                 <label class="ps-segmented__option" for="labelmap-view-@v.name">
                   <input type="radio" name="labelmap-view" id="labelmap-view-@v.name" value="@v.name" data-default="@(v == LabelMapView.Default)" @if(v==view){checked}>
                   <span class="ps-segmented__text" data-i18n="labelmap:view-@v.name">@viewText(v)</span>
-                  @if(v == LabelMapView.Progress) {
-                    <span class="ps-segmented__count" id="labelmap-view-count" hidden><span class="ps-segmented__count-number" aria-hidden="true"></span><span class="sr-only"></span></span>
-                  }
                 </label>
               }
             </div>
@@ -255,23 +241,10 @@
         }
       }
       case "progress" => {
-        @* The Progress view's own panel (#6150): what to shade by, and the neighborhoods that most need exploring as
-           a list of buttons, which is also the keyboard's way to what a click on the map does. RegionProgressPanel
-           fills the list; the measure switch stays hidden in a city where no explored street needs a re-audit, since
-           its two measures are then the same number. *@
+        @* The Progress view's own panel (#6150): the neighborhoods that most need help as a list of buttons, which
+           is also the keyboard's way to what a click on the map does. RegionProgressPanel fills the list. *@
         @if(mapView.nonEmpty) {
           <section class="filter-sidebar__section ps-region-progress" data-map-view-only="progress">
-            <div class="ps-region-progress__measure" hidden>
-              <span class="ps-region-progress__measure-label" id="labelmap-measure-label" data-i18n="labelmap:measure-label">Shade by</span>
-              <div class="ps-segmented ps-segmented--small" role="radiogroup" aria-labelledby="labelmap-measure-label">
-                @for(m <-RegionProgressMeasure.values) {
-                  <label class="ps-segmented__option" for="labelmap-measure-@m.name">
-                    <input type="radio" name="labelmap-measure" id="labelmap-measure-@m.name" value="@m.name" data-rate-field="@m.rateField" data-default="@(m == RegionProgressMeasure.Default)" @if(m==progressMeasure){checked}>
-                    <span class="ps-segmented__text" data-i18n="labelmap:measure-@m.name">@measureText(m)</span>
-                  </label>
-                }
-              </div>
-            </div>
             <div class="filter-sidebar__heading-row">
               @common.heading(headingLevel, "filter-sidebar__heading", "labelmap-progress-heading"){<span data-i18n="labelmap:progress-heading">Needs help most</span>}
             </div>

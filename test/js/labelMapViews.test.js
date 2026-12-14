@@ -1,6 +1,6 @@
 /**
  * Tests for the Label Map's view coordinator (frontend/js/ps-map/LabelMapViews.js, #6150): switching between Labels
- * and Progress, the measure, the count on the switch, selecting a neighborhood from the map and from the list, the
+ * and Progress, selecting a neighborhood from the map and from the list, the
  * card's focus hand-off, the URL, and the activity log. The layer, panel, card and legend are the real ones over a
  * recording map.
  */
@@ -43,7 +43,6 @@ describe('LabelMapViews', () => {
    * Builds the page's sidebar and the views over it.
    * @param {object} [options]
    * @param {string} [options.view='labels'] - The view the server rendered.
-   * @param {string} [options.measure='explored'] - The measure the server rendered checked.
    * @param {object[]} [options.props] - The neighborhoods.
    * @param {string} [options.url] - The page address.
    * @param {(regions: object) => void} [options.reshape] - Edits the neighborhoods' GeoJSON before it is used.
@@ -51,10 +50,9 @@ describe('LabelMapViews', () => {
    * @returns {object} The views.
    */
   function build({
-    view = 'labels', measure = 'explored', props = regionProps(), url = null, reshape = () => {},
-    beforeBuild = () => {},
+    view = 'labels', props = regionProps(), url = null, reshape = () => {}, beforeBuild = () => {},
   } = {}) {
-    document.body.innerHTML = sidebarHtml({ view, measure });
+    document.body.innerHTML = sidebarHtml({ view });
     if (url) window.history.replaceState({}, '', url);
     map = mapWithRegions();
     const regions = regionCollection(props);
@@ -109,32 +107,22 @@ describe('LabelMapViews', () => {
       expect(map.layout['region-progress-percent.visibility']).toBe('visible');
     });
 
-    it('counts the neighborhoods that need work on the switch, for the eye and for a screen reader', () => {
+    it('puts no count on the switch: the list says what needs help', () => {
       build();
-      const badge = document.getElementById('labelmap-view-count');
-      expect(badge.hidden).toBe(false);
-      expect(badge.querySelector('.ps-segmented__count-number').textContent).toBe('· 2');
-      expect(badge.querySelector('.ps-segmented__count-number').getAttribute('aria-hidden')).toBe('true');
-      expect(badge.querySelector('.sr-only').textContent).toBe('view-count-explored count=2');
+      expect(document.querySelector('#labelmap-view-progress').closest('label').textContent.trim()).toBe('progress');
     });
 
-    it('shows no count when nothing needs work', () => {
-      build({ props: [region(1, 'A', 1), region(2, 'B', 1)] });
-      expect(document.getElementById('labelmap-view-count').hidden).toBe(true);
+    it('shades and lists by the percent the backend reports, with one legend', () => {
+      build({ view: 'progress' });
+      expect(legend().querySelector('.ps-map-legend__title').textContent).toBe('progress-legend');
+      expect(map.paint['region-polygons.fill-color'][3][2]).toEqual(['get', 'explored_percent']);
+      expect(rows().map((row) => row.querySelector('.ps-region-progress__name').textContent))
+        .toEqual(['Argonne Park', 'Cedar Lane', 'Phelps Park']);
     });
 
-    it('offers no measure in a city with nothing outdated, and ignores one a link asks for', () => {
-      build({ view: 'progress', measure: 'uptodate', props: [region(1, 'A', 0.4), region(2, 'B', 1)] });
-      expect(document.querySelector('.ps-region-progress__measure').hidden).toBe(true);
-      expect(legend().querySelector('.ps-map-legend__title').textContent).toBe('progress-legend-explored');
-      expect(map.paint['region-polygons.fill-color'][3][2]).toEqual(['get', 'rate']);
-    });
-
-    it('honors the measure a link asks for where the measures differ', () => {
-      build({ view: 'progress', measure: 'uptodate' });
-      expect(legend().querySelector('.ps-map-legend__title').textContent).toBe('progress-legend-uptodate');
-      expect(document.querySelector('#labelmap-view-count .sr-only').textContent).toBe('view-count-uptodate count=3');
-      expect(rows()).toHaveLength(3);
+    it('ignores a measure an older link carries, and leaves it where it is', () => {
+      build({ view: 'progress', url: '/labelMap?view=progress&measure=uptodate' });
+      expect(map.paint['region-polygons.fill-color'][3][2]).toEqual(['get', 'explored_percent']);
     });
   });
 
@@ -203,52 +191,27 @@ describe('LabelMapViews', () => {
     });
   });
 
-  describe('the measure', () => {
-    it('re-shades, re-sorts, retitles, recounts, logs and joins the URL', () => {
+  describe('a neighborhood that is explored but has streets on older imagery', () => {
+    it('is listed after the ones to explore, and opens a card that says what to re-check', () => {
       build({ view: 'progress' });
-      choose('labelmap-measure', 'uptodate');
-      expect(map.paint['region-polygons.fill-color'][3][2]).toEqual(['get', 'up_to_date_rate']);
-      expect(rows()).toHaveLength(3);
-      expect(legend().querySelector('.ps-map-legend__title').textContent).toBe('progress-legend-uptodate');
-      expect(document.querySelector('#labelmap-view-count .ps-segmented__count-number').textContent).toBe('· 3');
-      expect(logged()).toEqual(['Click_module=LabelMapProgress_Measure_measure=uptodate']);
-      expect(query()).toEqual({ view: 'progress', measure: 'uptodate' });
-      // The list changed away from where a screen reader's attention is, so it is told the new count.
-      expect(status()).toBe('view-count-uptodate count=3');
+      const phelps = rows()[2];
+      expect(phelps.getAttribute('aria-label')).toContain('progress-row-recheck name=Phelps Park');
+      phelps.click();
+      expect(card().querySelector('.ps-region-card__rate').textContent).toBe('progress-explored percent=100%');
+      expect(card().querySelector('.ps-region-card__left--recheck').textContent)
+        .toBe('progress-older-imagery distance=5.0 km');
+      expect(card().querySelector('.ps-region-card__cta').textContent).toBe('progress-cta-reexplore');
     });
 
-    it('says so when a measure leaves nothing to do', () => {
-      build({ view: 'progress', measure: 'uptodate', props: [region(1, 'A', 1, { outdated: 100 }), region(2, 'B', 1)] });
-      choose('labelmap-measure', 'explored');
-      expect(rows()).toHaveLength(0);
-      expect(status()).toBe('progress-none-explored');
-    });
-
-    it('leaves the default measure out of the URL, and ignores the one already in force', () => {
-      build({ view: 'progress', measure: 'uptodate', url: '/labelMap?view=progress&measure=uptodate' });
-      choose('labelmap-measure', 'uptodate');
-      expect(logged()).toEqual([]);
-      choose('labelmap-measure', 'explored');
-      expect(query()).toEqual({ view: 'progress' });
-    });
-
-    it('rebuilds an open card in the new measure', async () => {
-      build({ view: 'progress' });
-      await clickMap(1);
-      choose('labelmap-measure', 'uptodate');
-      expect(card().querySelector('strong').textContent).toBe('progress-value-uptodate percent=50%');
-    });
-
-    it('speaks in the default measure in the Labels view, whatever Progress is shaded by', async () => {
-      build({ view: 'progress', measure: 'uptodate' });
-      choose('labelmap-view', 'labels');
-      map.rendered['region-polygons'] = [{ properties: { region_id: 1 } }];
-      await map.fire('mousemove', { point: { x: 1, y: 1 }, lngLat: [1, 1] });
+    it('reads the same in the Labels view\'s tooltip and card', async () => {
+      build();
+      map.rendered['region-polygons'] = [{ properties: { region_id: 3 } }];
+      await map.fire('mousemove', { point: { x: 1, y: 1 }, lngLat: [3, 1] });
       vi.advanceTimersByTime(1000);
       expect(document.querySelector('.ps-region-tooltip').textContent)
-        .toBe('progress-tooltip name=Cedar Lane value=progress-value-explored percent=64%');
-      await clickMap(1);
-      expect(card().querySelector('strong').textContent).toBe('progress-value-explored percent=64%');
+        .toBe('progress-tooltip name=Phelps Park value=progress-explored percent=100%');
+      await clickMap(3);
+      expect(card().querySelector('.ps-region-card__rate').textContent).toBe('progress-explored percent=100%');
     });
   });
 
@@ -575,7 +538,6 @@ describe('LabelMapViews', () => {
     views.attachUrlSync(urlSync);
     await clickMap(1);
     await clickMap(null);
-    choose('labelmap-measure', 'uptodate');
     expect(urlSync.scheduleWrite).not.toHaveBeenCalled();
     choose('labelmap-view', 'labels');
     expect(urlSync.scheduleWrite).toHaveBeenCalledTimes(1);

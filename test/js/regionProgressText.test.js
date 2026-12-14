@@ -4,7 +4,7 @@
  */
 
 import { loadModules, useUtil } from './loader.js';
-import { EXPLORED, UP_TO_DATE, region, stubI18n } from './support/regionProgressHarness.js';
+import { region, stubI18n } from './support/regionProgressHarness.js';
 
 describe('regionProgressText', () => {
   let text;
@@ -21,10 +21,10 @@ describe('regionProgressText', () => {
     text = await loadModules('frontend/js/ps-map/regionProgressText.js');
   });
 
-  it('writes a floored whole percent in the page language', () => {
-    expect(text.percentText(0.64)).toBe('64%');
-    expect(text.percentText(0.996)).toBe('99%');
-    expect(text.percentText(1)).toBe('100%');
+  it('writes the backend\'s whole percent in the page language, and rounds nothing itself', () => {
+    expect(text.percentText(64)).toBe('64%');
+    expect(text.percentText(100)).toBe('100%');
+    expect(text.percentText(0)).toBe('0%');
     expect(text.percentText(undefined)).toBe('0%');
   });
 
@@ -48,23 +48,28 @@ describe('regionProgressText', () => {
     });
   });
 
-  it('says a value under either measure', () => {
+  it('says how much is explored, and how much is worth a re-check', () => {
     const cedar = region(1, 'Cedar Lane', 0.64, { outdated: 1400 });
-    expect(text.valueText(cedar, EXPLORED)).toBe('progress-value-explored percent=64%');
-    expect(text.valueText(cedar, UP_TO_DATE)).toBe('progress-value-uptodate percent=50%');
+    expect(text.exploredText(cedar)).toBe('progress-explored percent=64%');
+    expect(text.recheckText(cedar)).toBe('progress-recheck distance=long(1.400,1)');
   });
 
-  it('names the neighborhood and its value in the tooltip', () => {
-    expect(text.tooltipText(region(1, 'Cedar Lane', 0.64), EXPLORED))
-      .toBe('progress-tooltip name=Cedar Lane value=progress-value-explored percent=64%');
+  it('names the neighborhood and how much of it is explored in the tooltip', () => {
+    expect(text.tooltipText(region(1, 'Cedar Lane', 0.64)))
+      .toBe('progress-tooltip name=Cedar Lane value=progress-explored percent=64%');
   });
 
   it('gives a neighborhood without streets only its name', () => {
-    expect(text.tooltipText(region(5, 'The Reservoir', 1, { total: 0 }), EXPLORED)).toBe('The Reservoir');
+    expect(text.tooltipText(region(5, 'The Reservoir', 1, { total: 0 }))).toBe('The Reservoir');
   });
 
-  it('builds a row name from the value and the distance left under the measure', () => {
-    expect(text.rowName(region(1, 'Cedar Lane', 0.64), EXPLORED))
-      .toBe('progress-row name=Cedar Lane value=progress-value-explored percent=64% distance=long(3.600,1)');
+  it('builds an explore row\'s name from the percent and the distance left', () => {
+    expect(text.rowName(region(1, 'Cedar Lane', 0.64), 'explore'))
+      .toBe('progress-row name=Cedar Lane value=progress-explored percent=64% distance=long(3.600,1)');
+  });
+
+  it('builds a re-check row\'s name from the distance on older imagery, with no percent to mislead', () => {
+    expect(text.rowName(region(3, 'Phelps Park', 1, { outdated: 5000 }), 'recheck'))
+      .toBe('progress-row-recheck name=Phelps Park value=progress-recheck distance=long(5.000,1)');
   });
 });

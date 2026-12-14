@@ -171,6 +171,15 @@
   --color-explored-ramp-low: var(--color-pine-100);
   --color-explored-ramp-high: var(--color-pine-800);
 
+  /* The Label Map's Progress view (#6150): a neighborhood's explored share, none to all, interpolated between these
+     two. The same quantity as the lens above, on a map whose job is finding where to help: the unexplored end is
+     warm, so it draws the eye, and the explored end stops at a mid green, so a finished city is calm and not the
+     heaviest thing on the map. Yellow to green differs along the axis every common color-vision deficiency keeps,
+     and darkens as it goes; the percent is also text on every neighborhood. Both ends are light enough for the
+     street grid and the audit-state street colors to read on top. */
+  --color-progress-ramp-low: var(--color-banana-500);
+  --color-progress-ramp-high: var(--color-pine-500);
+
   /* Street slope classes, gentlest → steepest (#5223), read through AccessScoreGradeRamp. A single blue hue that only
      darkens, so it cannot be taken for the score ramp it replaces on the map, and so the order survives any color
      vision deficiency on lightness alone. Step 1 is 2.1:1 on the basemap on purpose: a level street should recede.
