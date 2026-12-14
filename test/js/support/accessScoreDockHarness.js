@@ -87,6 +87,9 @@ const DOCK_HTML = `
             <button type="button" class="acs-info" aria-label="More information">i</button>
             <button type="button" id="acs-rank-order" hidden>Show worst 20</button>
           </div>
+          <p class="acs-rank__caption" hidden>
+            <a href="/reports" data-acs-city-report="rank-city-report">Compare in the City Report</a>
+          </p>
           <div id="acs-rank-bars"></div>
         </section>
         <section class="acs-dock__panel acs-dock__panel--photos"><div id="acs-photos"></div></section>

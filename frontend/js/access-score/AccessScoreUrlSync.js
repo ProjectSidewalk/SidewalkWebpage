@@ -255,6 +255,19 @@ export class AccessScoreUrlSync {
   }
 
   /**
+   * What a link to the City Report can say about the weights in force. That page leaves grade out of its scores on
+   * `gs=w:0` and knows no other setting, so under anything else its scores are the engine's standard ones.
+   * @returns {{search: string, standard: boolean}} `search` is the link's query string, '' for none; `standard` is
+   *   whether the report will show standard weights where this map does not.
+   */
+  cityReportParams() {
+    const { w, gs } = this.#weightParams();
+    const gradeOff = 'w:0';
+    const search = gs.split(',').includes(gradeOff) ? `?${new URLSearchParams({ gs: gradeOff })}` : '';
+    return { search, standard: w !== '' || (gs !== '' && gs !== gradeOff) };
+  }
+
+  /**
    * The `w` and `gs` params for the weights in force, each empty where it matches the engine's defaults. `gs` is also
    * empty for a barrier grade edited while the barrier is off, which a link cannot say.
    * @returns {{w: string, gs: string}}

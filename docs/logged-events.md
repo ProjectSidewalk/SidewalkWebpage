@@ -238,8 +238,11 @@ crossing's dot or the block pressed, which flies the map there),
 `AccessScore_SelectCluster_labelType_value=<type>` (a click on a cluster dot, which opens the cluster sheet) and
 `AccessScore_SheetPage_value=<prev|next>` (the sheet's arrows or arrow keys stepping to the nearest cluster not yet
 visited, or back along the trail), `AccessScore_SheetOpenLabel_labelId_value=<id>` (a card in that sheet opening the full label card), `AccessScore_ClearVote_result=<Agree|Disagree|Unsure>_labelId=<id>` (a vote cleared from a mini-card's chips in the sheet, the photo strip or the panel — casting one lands in `label_validation` with `source = 'AccessScoreSheet'`, `'AccessScoreStrip'` or `'AccessScorePanel'` and is not logged here, the label card's rule),
-the panel's and popup's hop `AccessScore_ExploreHere`, and the neighborhood popup's link to that neighborhood's report,
-`AccessScore_SeeReport` (#6046). The places layer (#5311) adds
+the panel's and popup's hop `AccessScore_ExploreHere`, the links to a neighborhood's report (#6046)
+`AccessScore_OpenReport_value=<popup|panel>` (the neighborhood popup's button, or the street panel's link to the report
+of the neighborhood its street or place is in), and the links to the City Report
+`AccessScore_OpenCityReport_value=<sidebar|dock>` (the sidebar's, or the line over the neighborhoods rank list). The
+places layer (#5311) adds
 `AccessScore_PlaceCategory_value=<category>_value=<bool>` (one category's row),
 `AccessScore_PlaceCategoryOnly_value=<category>` (a row's hover-revealed "Only") and
 `AccessScore_PlaceCategorySelectAll` / `AccessScore_PlaceCategoryDeselectAll` (the heading's section action, the

@@ -341,6 +341,7 @@ export const AccessScoreApp = (function () {
       // stay open across a reweighting and re-read their effects, as the markers' discs do.
       if (popup) select(null);
       panel.refresh();
+      syncCityReportLinks(document, urlSync.cityReportParams());
       places?.layer.rescore();
       dock.applyChange(meta);
       // The count is against the last settled state, so a drag reports what the whole drag moved.
@@ -365,6 +366,7 @@ export const AccessScoreApp = (function () {
 
     sidebar.setState(model.state);
     sidebar.setContributions(model.contributions().means);
+    syncCityReportLinks(document, urlSync.cityReportParams());
     // A link that carries custom weights, or places, opens that fold, so what it shares is in view rather than a
     // hint beside a heading.
     if (!model.weightsAreDefault) sidebar.setWeightsOpen(true);
@@ -419,6 +421,7 @@ export const AccessScoreApp = (function () {
       places?.layer.rescore();
       sidebar.setState(state);
       sidebar.setContributions(model.contributions().means);
+      syncCityReportLinks(document, urlSync.cityReportParams());
       dock.setBrush(null, { log: false });
       dock.setOpen(true, { log: false });
       dock.applyChange({ kind: 'ResetAll', final: true });

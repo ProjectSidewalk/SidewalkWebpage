@@ -122,3 +122,17 @@ export function hopLinksHtml(lngLat, reportHref = null) {
        data-acs-hop="ExploreHere">${i18next.t('accessscore:explore-here')}</a>
   </div>`;
 }
+
+/**
+ * Points every City Report link at the weights in force, as far as that page can take them, and says "standard
+ * weights" where it can't: its scores will not be the ones on this map. The path stays the view's own.
+ * @param {ParentNode} root - Where to look for `[data-acs-city-report]` links, whose value is the locale key of
+ *   the link's everyday wording.
+ * @param {{search: string, standard: boolean}} params - From `AccessScoreUrlSync#cityReportParams`.
+ */
+export function syncCityReportLinks(root, { search, standard }) {
+  for (const link of /** @type {NodeListOf<HTMLAnchorElement>} */ (root.querySelectorAll('a[data-acs-city-report]'))) {
+    link.search = search;
+    link.textContent = i18next.t(`accessscore:${standard ? 'city-report-standard' : link.dataset.acsCityReport}`);
+  }
+}

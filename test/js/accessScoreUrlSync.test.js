@@ -150,4 +150,20 @@ describe('AccessScoreUrlSync', () => {
     expect(back.dark).toBe(true);
     expect(back.dock).toEqual({ open: false, brush: { kind: 'score', from: 4, to: 6 }, focus: 3 });
   });
+
+  // The City Report takes grade on or off and nothing else, so a link to it says when it shows other weights (#6046).
+  test.each([
+    ['the defaults', {}, '', false],
+    ['grade off', {slope: {weight: 0}}, '?gs=w%3A0', false],
+    ['one type custom', {weights: {CurbRamp: 0}}, '', true],
+    ['grade at half weight', {slope: {weight: 0.5}}, '', true],
+    ['grade off with the barrier on', {slope: {weight: 0, barrierEnabled: true}}, '?gs=w%3A0', true],
+    ['one type custom and grade off', {weights: {CurbRamp: 0}, slope: {weight: 0}}, '?gs=w%3A0', true],
+  ])('the City Report link under %s', (_, state, search, standard) => {
+    const empty = { type: 'FeatureCollection', features: [] };
+    const model = new AccessScoreModel(config, empty, empty, []);
+    model.setState(state);
+    const sync = new AccessScoreUrlSync(model, { on: () => {} });
+    expect(sync.cityReportParams()).toEqual({ search, standard });
+  });
 });
