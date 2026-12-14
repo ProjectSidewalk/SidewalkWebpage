@@ -287,7 +287,9 @@ export class AccessScoreMapView {
     this.#repaintStreets();
     this.#repaintRegions();
     this.#legend.setGrade(this.#showGrade, this.#model.displayGradeStatistic);
-    this.#markSelectionOnLegend();
+    // The box can be ticked from the keyboard with the pointer resting on the map, under a card about the old coloring.
+    this.#clearHover();
+    this.#tooltip.remove();
   }
 
   /**

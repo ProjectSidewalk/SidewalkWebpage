@@ -11,12 +11,13 @@ import { loadModules, mockModule, REPO_ROOT } from './loader.js';
 mockModule('i18next', () => ({ default: {
   language: 'en', exists: () => true, t: (key, { limit = '' } = {}) => `${key}${limit && ` limit=${limit}`}`,
 } }));
+const tooltipRemoved = vi.fn();
 mockModule('frontend/js/common/mapboxgl.js', () => {
   class LngLatBounds {
     extend() { return this; }
   }
   class Popup {
-    remove() { return this; }
+    remove() { tooltipRemoved(); return this; }
     setLngLat() { return this; }
     setHTML() { return this; }
     addTo() { return this; }
@@ -212,6 +213,28 @@ describe('AccessScoreMapView, neighborhoods by steep share', () => {
     view.setUnit('regions');
     expect(caret.hidden).toBe(false);
   });
+
+  test.each([
+    ['regions', 'acs-regions-fill', 3], ['streets', 'acs-streets', 1],
+  ])('switching the option under a resting pointer drops the hover in %s, and the next move builds it afresh',
+    (unit, layer, selected) => {
+      const onHover = vi.fn();
+      const tooltipHtml = vi.fn(() => '<p>card</p>');
+      mount({ unit }, { onHover, tooltipHtml });
+      const hover = () => map.fire('mousemove', layer, { features: [{ id: 1 }], lngLat: {} });
+      view.setSelection({ unit, id: selected });
+      hover();
+      tooltipRemoved.mockClear();
+
+      view.setShowGrade(true);
+      expect(tooltipRemoved).toHaveBeenCalled();
+      expect(onHover).toHaveBeenLastCalledWith(null);
+      // The legend falls back to the selection, in the classes now showing.
+      expect(marked()).toEqual(unit === 'regions' ? ['4'] : []);
+      hover();
+      expect(tooltipHtml).toHaveBeenCalledTimes(2);
+      expect(marked()).toEqual(unit === 'regions' ? ['2'] : []);
+    });
 
   test('hover and selection mark the share\'s class, the hatch row for too little data, and nothing at rest', () => {
     mount({ showGrade: true });
