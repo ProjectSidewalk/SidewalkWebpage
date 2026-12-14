@@ -46,20 +46,20 @@ describe('regionLabels', () => {
   });
 
   describe('labelPoint', () => {
-    it('carries the percent as written, the neighborhood\'s numbers, and whether its name goes on the map', () => {
-      const point = lib.labelPoint(region(1, 'Cedar Lane', 0.64), [-90.2, 38.6], '64 %');
+    it('carries the percent it was given, as a number and as written, and whether its name goes on the map', () => {
+      const point = lib.labelPoint(region(1, 'Cedar Lane', 0.64), [-90.2, 38.6], 50, '50 %');
       expect(point.geometry).toEqual({ type: 'Point', coordinates: [-90.2, 38.6] });
       expect(point.properties).toEqual({
-        region_id: 1, name: 'Cedar Lane', explored_percent: 64, total_distance_m: 10000,
-        label_percent: '64 %', name_fits: true,
+        region_id: 1, name: 'Cedar Lane', percent: 50, total_distance_m: 10000,
+        label_percent: '50 %', name_fits: true,
       });
     });
 
     it('keeps a name off the map that would take more lines than a label has, or that is missing', () => {
       const long = region(1, 'The Greater Northwest Riverfront Industrial District', 0.64);
-      expect(lib.labelPoint(long, [0, 0], '64%').properties.name_fits).toBe(false);
+      expect(lib.labelPoint(long, [0, 0], 64, '64%').properties.name_fits).toBe(false);
       const unnamed = { ...region(1, 'Cedar Lane', 0.64), name: undefined };
-      expect(lib.labelPoint(unnamed, [0, 0], '64%').properties.name_fits).toBe(true);
+      expect(lib.labelPoint(unnamed, [0, 0], 64, '64%').properties.name_fits).toBe(true);
     });
   });
 
@@ -92,7 +92,7 @@ describe('regionLabels', () => {
       for (const layer of layers) {
         expect(layer).toMatchObject({ type: 'symbol', source: 'points', maxzoom: 14.5 });
         expect(layer.layout.visibility).toBe('none');
-        expect(layer.layout['symbol-sort-key']).toEqual(['get', 'explored_percent']);
+        expect(layer.layout['symbol-sort-key']).toEqual(['get', 'percent']);
         expect(layer.layout['text-size']).toEqual(percent().layout['text-size']);
         expect(layer.paint).toMatchObject({ 'text-opacity': ['opacity'], 'text-color': '#111111', 'text-halo-color': '#FFFFFF' });
         expect(layer.paint['text-halo-width']).toBeGreaterThanOrEqual(2);

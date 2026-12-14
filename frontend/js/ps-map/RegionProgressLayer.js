@@ -19,7 +19,7 @@
 import * as turf from '@turf/turf';
 import mapboxgl from '../common/mapboxgl.js';
 import { geometryBounds } from '../common/geoBounds.js';
-import { HANDOFF_ZOOM } from './regionProgress.js';
+import { HANDOFF_ZOOM, percentOf } from './regionProgress.js';
 import {
   MARKED_LAYER, NAME_LAYER, PERCENT_LAYER, basemapNameLayers, labelAnchor, labelLayers, labelPoint, markedFilter,
 } from './regionLabels.js';
@@ -64,10 +64,15 @@ export class RegionProgressLayer {
   /** The closest a list selection zooms in: a small neighborhood is shown with some of its surroundings. */
   static FRAME_MAX_ZOOM = 15.5;
 
+  /** The feature property the shading reads for each measure, as `/regions/completionRates` names them. */
+  static #PERCENT_PROPERTY = Object.freeze({ explored: 'explored_percent', current: 'current_imagery_percent' });
+
   #map;
   #regions;
   #percentText;
   #view = 'labels';
+  /** @type {import('./regionProgress.js').RegionMeasure} */
+  #measure;
   #claims;
   #onHover;
   #onSelect;
@@ -108,9 +113,14 @@ export class RegionProgressLayer {
    *     - Called on a click: with the neighborhood and where it was clicked, or with null when the click belonged to
    *     something above ('claimed') or landed outside every neighborhood ('map').
    * @param {(regionId: number) => string} options.tooltipText - The hover tooltip's one line for a neighborhood.
+   * @param {import('./regionProgress.js').RegionMeasure} [options.measure='explored'] - Which streets the
+   *     shading and the labels count.
    */
-  constructor(map, { regions, percentText, claims = () => false, onHover = () => {}, onSelect, tooltipText }) {
+  constructor(map, {
+    regions, percentText, claims = () => false, onHover = () => {}, onSelect, tooltipText, measure = 'explored',
+  }) {
     this.#map = map;
+    this.#measure = measure;
     this.#regions = new Map(regions.features.map((feature) => [feature.properties.region_id, feature]));
     this.#percentText = percentText;
     this.#claims = claims;
@@ -125,9 +135,21 @@ export class RegionProgressLayer {
     };
     this.#hovers = !window.matchMedia('(hover: none)').matches;
     this.#tooltip = this.#tooltipHungFrom('top-left');
-    this.#addLayers(regions);
+    this.#addLayers();
     this.#applyView();
     this.#bind();
+  }
+
+  /**
+   * Switches what the shading and the labels count: every explored street, or only those on current imagery.
+   * @param {import('./regionProgress.js').RegionMeasure} measure - The measure now in force.
+   */
+  setMeasure(measure) {
+    if (measure === this.#measure) return;
+    this.#measure = measure;
+    /** @type {mapboxgl.GeoJSONSource} */ (this.#map.getSource(RegionProgressLayer.LABEL_SOURCE))
+      .setData(this.#labelPoints());
+    this.#applyView();
   }
 
   /**
@@ -220,9 +242,8 @@ export class RegionProgressLayer {
   /**
    * Adds the casing under the outline and the labels on their own point source: a symbol layer on the polygons
    * would repeat a label in every tile its neighborhood crosses.
-   * @param {GeoJSON.FeatureCollection} regions - The neighborhoods.
    */
-  #addLayers(regions) {
+  #addLayers() {
     const selected = ['boolean', ['feature-state', 'selected'], false];
     this.#map.addLayer({
       id: RegionProgressLayer.CASING_LAYER,
@@ -232,15 +253,12 @@ export class RegionProgressLayer {
       paint: { 'line-color': this.#colors.casing, 'line-width': ['case', selected, 7, 3] },
     }, RegionProgressLayer.OUTLINE_LAYER);
 
-    const points = regions.features.filter((feature) => feature.geometry).map((feature) => {
+    for (const feature of this.#regions.values()) {
+      if (!feature.geometry) continue;
       const props = /** @type {import('./regionProgress.js').RegionProgressProps} */ (feature.properties);
-      const anchor = labelAnchor(props) ?? RegionProgressLayer.#anchorFor(feature);
-      this.#anchors.set(props.region_id, anchor);
-      return labelPoint(props, anchor, this.#percentText(props.explored_percent));
-    });
-    this.#map.addSource(RegionProgressLayer.LABEL_SOURCE, {
-      type: 'geojson', data: { type: 'FeatureCollection', features: points },
-    });
+      this.#anchors.set(props.region_id, labelAnchor(props) ?? RegionProgressLayer.#anchorFor(feature));
+    }
+    this.#map.addSource(RegionProgressLayer.LABEL_SOURCE, { type: 'geojson', data: this.#labelPoints() });
     const layers = labelLayers({
       source: RegionProgressLayer.LABEL_SOURCE,
       colors: { strong: this.#colors.strong, quiet: this.#colors.name, halo: this.#colors.casing },
@@ -250,6 +268,20 @@ export class RegionProgressLayer {
       maxzoom: HANDOFF_ZOOM.to,
     });
     for (const layer of layers) this.#map.addLayer(layer);
+  }
+
+  /**
+   * @returns {GeoJSON.FeatureCollection<GeoJSON.Point>} A label point per neighborhood with a shape, carrying its
+   *     percent by the measure in force.
+   */
+  #labelPoints() {
+    const features = [...this.#anchors].map(([regionId, anchor]) => {
+      const props = /** @type {import('./regionProgress.js').RegionProgressProps} */ (
+        this.#regions.get(regionId).properties);
+      const percent = percentOf(props, this.#measure);
+      return labelPoint(props, anchor, percent, this.#percentText(percent));
+    });
+    return { type: 'FeatureCollection', features };
   }
 
   /**
@@ -296,7 +328,8 @@ export class RegionProgressLayer {
       // Beneath the basemap's roads, so the street grid and place names stay legible.
       map.setPaintProperty(FILL_LAYER, 'fill-color', ['case',
         ['<=', ['get', 'total_distance_m'], 0], this.#colors.none,
-        ['interpolate', ['linear'], ['get', 'explored_percent'], 0, this.#colors.low, 100, this.#colors.high]]);
+        ['interpolate', ['linear'], ['get', RegionProgressLayer.#PERCENT_PROPERTY[this.#measure]],
+          0, this.#colors.low, 100, this.#colors.high]]);
       map.setPaintProperty(FILL_LAYER, 'fill-opacity', RegionProgressLayer.FILL_OPACITY);
       map.setPaintProperty(FILL_LAYER, 'fill-outline-color', 'rgba(0, 0, 0, 0)');
       const below = this.#firstRoadLayer();

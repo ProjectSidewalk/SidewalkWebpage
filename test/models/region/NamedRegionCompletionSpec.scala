@@ -72,4 +72,76 @@ class NamedRegionCompletionSpec extends SidewalkSpec {
       region(total = 0, audited = 0).needsExploring mustBe false
     }
   }
+
+  "currentImageryDistance" should {
+    "be the explored length less the part on replaced imagery" in {
+      region(total = 10000, audited = 2600).currentImageryDistance(2200) mustBe 400.0
+      region(total = 10000, audited = 2600).currentImageryDistance(0) mustBe 2600.0
+    }
+
+    "stay within 0 and the explored length when the two were computed a moment apart" in {
+      region(total = 10000, audited = 2600).currentImageryDistance(2700) mustBe 0.0
+      region(total = 10000, audited = 2600).currentImageryDistance(-50) mustBe 2600.0
+    }
+  }
+
+  "currentImageryPercent" should {
+    "round the share explored on current imagery by the same rule as the explored percent" in {
+      region(total = 97600, audited = 25400).currentImageryPercent(21600) mustBe 4
+      region(total = 97600, audited = 25400).exploredPercent mustBe 26
+    }
+
+    "equal the explored percent when no imagery was replaced" in {
+      for (audited <- Seq(0.0, 644.0, 989.0, 995.0, 1000.0)) {
+        val completion = region(total = 1000, audited = audited)
+        completion.currentImageryPercent(0) mustBe completion.exploredPercent
+      }
+    }
+
+    "never read 100 for an explored region with blocks on replaced imagery" in {
+      val explored = region(total = 100000, audited = 100000)
+      explored.exploredPercent mustBe 100
+      explored.currentImageryPercent(450) mustBe 99
+      explored.currentImageryPercent(100000) mustBe 0
+    }
+
+    "read 100 when what is on replaced imagery is under the tolerance" in {
+      region(total = 10000, audited = 10000).currentImageryPercent(9.5) mustBe 100
+      region(total = 10000, audited = 10000).currentImageryPercent(10) mustBe 99
+    }
+
+    "never read above the explored percent" in {
+      for {
+        audited  <- Seq(0.0, 250.0, 9894.0, 9950.0, 9991.0, 10000.0, 10200.0)
+        outdated <- Seq(0.0, 5.0, 12.0, 400.0, 20000.0)
+      } {
+        val completion = region(total = 10000, audited = audited)
+        completion.currentImageryPercent(outdated) must be <= completion.exploredPercent
+      }
+    }
+
+    "read 100 for a region with no streets" in {
+      region(total = 0, audited = 0).currentImageryPercent(0) mustBe 100
+    }
+  }
+
+  "needsCurrentImagery" should {
+    "agree with the percent shown: done exactly when it reads 100" in {
+      for {
+        audited  <- Seq(0.0, 9950.0, 9991.0, 10000.0)
+        outdated <- Seq(0.0, 5.0, 10.0, 400.0)
+      } {
+        val completion = region(total = 10000, audited = audited)
+        completion.needsCurrentImagery(outdated) mustBe (completion.currentImageryPercent(outdated) < 100)
+      }
+    }
+
+    "be true wherever streets are left to explore at all" in {
+      region(total = 10000, audited = 5000).needsCurrentImagery(0) mustBe true
+    }
+
+    "be false for a region with no streets" in {
+      region(total = 0, audited = 0).needsCurrentImagery(0) mustBe false
+    }
+  }
 }

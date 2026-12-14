@@ -199,6 +199,17 @@ describe('addRegionsToMap', () => {
     expect(geojson.features[0].properties.completionRate).toBeCloseTo(99.98);
   });
 
+  test('carries the same pair counting only current imagery, and that length, untouched', () => {
+    const row = {
+      ...rate(1, { rate: 1, outdated: 2000 }),
+      current_imagery_percent: 73, needs_current_imagery: true, current_imagery_distance_m: 8123.4,
+    };
+    const { geojson } = draw([[regionFeature(1), row]]);
+    expect(geojson.features[0].properties).toMatchObject({
+      current_imagery_percent: 73, needs_current_imagery: true, current_imagery_distance_m: 8123.4,
+    });
+  });
+
   describe('distance left', () => {
     test('is in kilometers for a metric city', () => {
       const { geojson } = draw([[regionFeature(1), rate(1, { rate: 0.5, outdated: 2000 })]]);

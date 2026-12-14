@@ -65,7 +65,7 @@ describe('RegionProgressPanel', () => {
     const phelps = rows()[2];
     expect(phelps.querySelector('.ps-region-progress__recheck-text').textContent)
       .toBe('progress-recheck distance=5.0 km');
-    // The hatch the card's bar draws for the same streets.
+    // The explored green, hatched: explored, with something more to say.
     expect(phelps.querySelector('.ps-swatch.ps-swatch--newer-imagery').getAttribute('aria-hidden')).toBe('true');
     expect(phelps.querySelector('.ps-region-progress__track')).toBeNull();
     expect(phelps.querySelector('.ps-region-progress__percent')).toBeNull();
@@ -91,6 +91,81 @@ describe('RegionProgressPanel', () => {
     expect(document.querySelector('.ps-region-progress__list').hidden).toBe(true);
     expect(note()).toBe('progress-none');
     expect(more().hidden).toBe(true);
+  });
+
+  describe('when only current imagery counts', () => {
+    const percents = () => rows().map((row) => row.querySelector('.ps-region-progress__percent')?.textContent);
+
+    it('re-ranks by the percent on current imagery, every row a bar and none a re-check', () => {
+      const panel = build({ regions: [region(1, 'Half', 0.5), region(2, 'Stale', 1, { outdated: 9000 }), region(3, 'Done', 1)] });
+      expect(names()).toEqual(['Half', 'Stale']);
+      expect(rows()[1].className).toContain('row--recheck');
+      panel.setMeasure('current');
+      expect(names()).toEqual(['Stale', 'Half']);
+      expect(rows().map((row) => row.className.match(/row--(\w+)/)[1])).toEqual(['explore', 'explore']);
+      expect(percents()).toEqual(['10%', '50%']);
+      expect(rows()[0].querySelector('.ps-region-progress__fill').style.width).toBe('10%');
+      expect(rows()[0].getAttribute('aria-label'))
+        .toBe('progress-row name=Stale value=progress-explored-current percent=10% distance=9.0 km');
+      expect(note()).toBe('progress-pick');
+    });
+
+    it('goes back to counting every explored street when asked', () => {
+      const panel = build();
+      const before = [names(), rows().map((row) => row.getAttribute('aria-label'))];
+      panel.setMeasure('current');
+      expect(names()).toEqual(['Argonne Park', 'Cedar Lane', 'Phelps Park']);
+      expect(percents()).toEqual(['20%', '50%', '50%']);
+      panel.setMeasure('explored');
+      expect([names(), rows().map((row) => row.getAttribute('aria-label'))]).toEqual(before);
+    });
+
+    it('can start that way', () => {
+      build({ measure: 'current' });
+      expect(percents()).toEqual(['20%', '50%', '50%']);
+    });
+
+    it('drops a neighborhood that is done by that measure, and says so when all of them are', () => {
+      const panel = build({ regions: [region(1, 'A', 1), region(2, 'B', 1, { outdated: 4 })] });
+      panel.setMeasure('current');
+      expect(rows()).toHaveLength(0);
+      expect(note()).toBe('progress-none-current');
+      panel.setMeasure('explored');
+      expect(note()).toBe('progress-none');
+    });
+
+    it('keeps the list as open, as selected and as searched as it was, back at its top', () => {
+      const panel = build({ regions: [...many(), region(40, 'Stale', 1, { outdated: 9900 })] });
+      more().click();
+      panel.setSelected(40);
+      const list = document.querySelector('.ps-region-progress__list');
+      list.scrollTop = 120;
+      panel.setMeasure('current');
+      expect(more().getAttribute('aria-expanded')).toBe('true');
+      expect(rows()).toHaveLength(13);
+      expect(names().slice(0, 2)).toEqual(['Area 00', 'Stale']);
+      expect(rows()[1].getAttribute('aria-current')).toBe('true');
+      expect(list.scrollTop).toBe(0);
+    });
+
+    it('re-renders nothing for the measure it already has', () => {
+      const panel = build();
+      const first = rows()[0];
+      panel.setMeasure('explored');
+      expect(rows()[0]).toBe(first);
+    });
+
+    it('lists what a search finds with its percent by that measure', () => {
+      const regions = [...Array.from({ length: 16 }, (_, i) => region(i + 1, `Area ${i}`, 0.5)),
+        region(30, 'Elm Hill', 1, { outdated: 2500 })];
+      const panel = build({ regions });
+      panel.setMeasure('current');
+      const input = document.querySelector('.ps-region-progress__find-input');
+      input.value = 'elm';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(names()).toEqual(['Elm Hill']);
+      expect(percents()).toEqual(['75%']);
+    });
   });
 
   describe('with more neighborhoods than fit', () => {

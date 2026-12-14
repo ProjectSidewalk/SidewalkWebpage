@@ -4,8 +4,8 @@
  * the page, so the list, the card, the tooltip and the map's shading all derive their answers the same way.
  *
  * The percent a neighborhood shows and whether it still needs exploring are the backend's (`explored_percent`,
- * `needs_exploring`): nothing here rounds a share or compares one with 1, so no two parts of the page can disagree
- * about a neighborhood a few meters short of done.
+ * `needs_exploring`, and the same pair counting only current imagery): nothing here rounds a share or compares one
+ * with 1, so no two parts of the page can disagree about a neighborhood a few meters short of done.
  */
 
 /**
@@ -16,8 +16,11 @@
  * @property {number} total_distance_m - Length of the region's streets.
  * @property {number} completed_distance_m - Length explored, streets on older imagery included.
  * @property {number} outdated_distance_m - Length explored on imagery that has since been replaced.
+ * @property {number} current_imagery_distance_m - Length explored on the imagery the streets have today.
  * @property {number} explored_percent - Whole percent explored, 0 to 100, as the backend gives it.
  * @property {boolean} needs_exploring - Whether that percent is short of 100.
+ * @property {number} current_imagery_percent - Whole percent explored on today's imagery, by the same rule.
+ * @property {boolean} needs_current_imagery - Whether that percent is short of 100.
  * @property {string} [report_url] - The neighborhood's report, as the backend addresses it.
  * @property {[number, number]} [label_point] - [lng, lat] of the point inside the neighborhood furthest from its
  *     boundary, where a map label belongs.
@@ -26,7 +29,15 @@
  */
 
 /**
+ * Which streets count as covered: every explored one, or only those explored on the imagery they have today. The
+ * Progress view's "Only count current imagery" checkbox switches the map, the list and the card from the first to
+ * the second.
+ * @typedef {'explored'|'current'} RegionMeasure
+ */
+
+/**
  * What a neighborhood needs: exploring, or, once explored, a second look at streets whose imagery has been replaced.
+ * Counting only current imagery there is one need, exploring, since a street on older imagery then counts as left.
  * @typedef {'explore'|'recheck'} RegionNeed
  */
 
@@ -52,14 +63,6 @@
  * @property {boolean} primary - Whether it is the filled button; otherwise the outlined one.
  * @property {'explore'|'reexplore'|'anyway'} [cta] - For Explore, the `_cta` its click logs: what the
  *     neighborhood needed when it was pressed.
- */
-
-/**
- * A neighborhood's streets split three ways, in meters that sum to `total_distance_m`.
- * @typedef {object} StreetSplit
- * @property {number} current - Explored on today's imagery.
- * @property {number} newer - Explored on imagery that has since been replaced.
- * @property {number} left - Not explored.
  */
 
 /**
@@ -93,65 +96,65 @@ export function hasStreets(props) {
 
 /**
  * @param {RegionProgressProps} props - A region's properties.
- * @returns {boolean} Whether any of the region's explored streets is on imagery that has since been replaced.
+ * @param {RegionMeasure} [measure='explored'] - Which streets count.
+ * @returns {number} The whole percent of the region covered by that measure, 0 to 100, as the backend gives it.
  */
-export function hasOlderImagery(props) {
-  return props.outdated_distance_m > 0;
+export function percentOf(props, measure = 'explored') {
+  return measure === 'current' ? props.current_imagery_percent : props.explored_percent;
+}
+
+/**
+ * @param {RegionProgressProps} props - A region's properties.
+ * @param {RegionMeasure} [measure='explored'] - Which streets count.
+ * @returns {number} The length of the region's streets covered by that measure, in meters.
+ */
+export function coveredMeters(props, measure = 'explored') {
+  return measure === 'current' ? props.current_imagery_distance_m : props.completed_distance_m;
 }
 
 /**
  * What a neighborhood needs most, if anything. Exploring comes first: a neighborhood with streets nobody has seen
  * is listed for those, whatever else is true of it.
  * @param {RegionProgressProps} props - A region's properties.
+ * @param {RegionMeasure} [measure='explored'] - Which streets count as covered.
  * @returns {?RegionNeed} The need, or null for a neighborhood that is done or has no streets.
  */
-export function needOf(props) {
+export function needOf(props, measure = 'explored') {
   if (!hasStreets(props)) return null;
+  if (measure === 'current') return props.needs_current_imagery ? 'explore' : null;
   if (props.needs_exploring) return 'explore';
-  return hasOlderImagery(props) ? 'recheck' : null;
+  return props.needs_current_imagery ? 'recheck' : null;
 }
 
 /**
- * The distance still to explore, in meters.
+ * The distance still to cover, in meters.
  * @param {RegionProgressProps} props - A region's properties.
- * @returns {number} Meters, never negative, and 0 for a neighborhood the backend counts as explored.
+ * @param {RegionMeasure} [measure='explored'] - Which streets count as covered.
+ * @returns {number} Meters, never negative, and 0 for a neighborhood the backend counts as done by that measure.
  */
-export function unexploredMeters(props) {
-  if (!hasStreets(props) || !props.needs_exploring) return 0;
-  return Math.max(0, props.total_distance_m - props.completed_distance_m);
-}
-
-/**
- * How a neighborhood's streets divide, for a bar that shows all three parts on one scale. Streets on replaced
- * imagery are a part of the explored ones (the backend counts them in `completed_distance_m`), never a fourth
- * kind, and are capped at the explored length in case the two numbers were computed a moment apart.
- * @param {RegionProgressProps} props - A region's properties.
- * @returns {StreetSplit} All zeros for a neighborhood without streets.
- */
-export function streetSplit(props) {
-  if (!hasStreets(props)) return { current: 0, newer: 0, left: 0 };
-  const left = unexploredMeters(props);
-  const explored = props.total_distance_m - left;
-  const newer = Math.min(Math.max(0, Number(props.outdated_distance_m) || 0), explored);
-  return { current: explored - newer, newer, left };
+export function leftMeters(props, measure = 'explored') {
+  if (needOf(props, measure) !== 'explore') return 0;
+  return Math.max(0, props.total_distance_m - coveredMeters(props, measure));
 }
 
 /**
  * The neighborhoods that need help, the one needing it most first: those with streets left to explore, least
  * explored first, then the explored ones with streets to re-check, most to re-check first. Ties go by name, so the
- * order is the same on every load.
+ * order is the same on every load. Counting only current imagery, the second group joins the first: a street on
+ * older imagery is then a street left.
  *
  * @param {RegionProgressProps[]} regions - Every region's properties.
+ * @param {RegionMeasure} [measure='explored'] - Which streets count as covered.
  * @returns {RankedRegion[]} A new array; regions that are done or have no streets are left out.
  */
-export function rankRegions(regions) {
+export function rankRegions(regions, measure = 'explored') {
   const byName = (a, b) => a.name.localeCompare(b.name);
   const explore = regions
-    .filter((props) => needOf(props) === 'explore')
-    .sort((a, b) => (
-      a.explored_percent - b.explored_percent || unexploredMeters(b) - unexploredMeters(a) || byName(a, b)));
+    .filter((props) => needOf(props, measure) === 'explore')
+    .sort((a, b) => (percentOf(a, measure) - percentOf(b, measure)
+      || leftMeters(b, measure) - leftMeters(a, measure) || byName(a, b)));
   const recheck = regions
-    .filter((props) => needOf(props) === 'recheck')
+    .filter((props) => needOf(props, measure) === 'recheck')
     .sort((a, b) => b.outdated_distance_m - a.outdated_distance_m || byName(a, b));
   return [
     ...explore.map((props) => ({ props, need: /** @type {RegionNeed} */ ('explore') })),
@@ -164,13 +167,14 @@ export function rankRegions(regions) {
  * to do, by name. A region without streets is left out, as it is from the map's shading.
  *
  * @param {RegionProgressProps[]} regions - Every region's properties.
+ * @param {RegionMeasure} [measure='explored'] - Which streets count as covered.
  * @returns {ListedRegion[]} A new array.
  */
-export function listRegions(regions) {
+export function listRegions(regions, measure = 'explored') {
   const done = regions
-    .filter((props) => hasStreets(props) && needOf(props) === null)
+    .filter((props) => hasStreets(props) && needOf(props, measure) === null)
     .sort((a, b) => a.name.localeCompare(b.name));
-  return [...rankRegions(regions), ...done.map((props) => ({ props, need: null }))];
+  return [...rankRegions(regions, measure), ...done.map((props) => ({ props, need: null }))];
 }
 
 /**
@@ -212,9 +216,10 @@ export function reportUrl(props) {
 
 /**
  * The neighborhood card's buttons, in the order they are drawn: Explore, then the report. The order never changes,
- * so a button is where it was on the last card; which one is filled does. Exploring leads while streets are left,
- * and the report once the neighborhood reads 100%, when it is what there is to see. Explore is a desktop tool, so
- * on a phone the card has no way into it and says so (`mobileNote`); the report works everywhere.
+ * so a button is where it was on the last card; which one is filled does. Exploring leads while streets are left
+ * by the measure in force, and the report once the neighborhood reads 100% by it, when it is what there is to see.
+ * Explore is a desktop tool, so on a phone the card has no way into it and says so (`mobileNote`); the report works
+ * everywhere.
  *
  * Usage: for a neighborhood at 64% on a computer, `cardActions(props).actions` is
  * `[{ kind: 'explore', primary: true, cta: 'explore' }, { kind: 'report', primary: false }]`.
@@ -222,19 +227,23 @@ export function reportUrl(props) {
  * @param {RegionProgressProps} props - The neighborhood.
  * @param {object} [options]
  * @param {boolean} [options.mobile=false] - Whether the reader is on a phone.
+ * @param {RegionMeasure} [options.measure='explored'] - Which streets count as covered, which decides the filled
+ *     button. The `cta` logged stays what the neighborhood needs with every explored street counted, so the log
+ *     reads the same whichever way the reader was counting.
  * @returns {{actions: CardAction[], mobileNote: boolean}} The buttons, and whether to say that exploring happens
  *     on a computer. A neighborhood without streets gets neither.
  */
-export function cardActions(props, { mobile = false } = {}) {
+export function cardActions(props, { mobile = false, measure = 'explored' } = {}) {
   if (!hasStreets(props)) return { actions: [], mobileNote: false };
   const need = needOf(props);
+  const exploringLeads = needOf(props, measure) === 'explore';
   /** @type {CardAction[]} */
   const actions = [];
   if (!mobile) {
     const cta = need === 'explore' ? 'explore' : (need === 'recheck' ? 'reexplore' : 'anyway');
-    actions.push({ kind: 'explore', primary: need === 'explore', cta });
+    actions.push({ kind: 'explore', primary: exploringLeads, cta });
   }
-  if (reportUrl(props)) actions.push({ kind: 'report', primary: mobile || need !== 'explore' });
+  if (reportUrl(props)) actions.push({ kind: 'report', primary: mobile || !exploringLeads });
   return { actions, mobileNote: mobile };
 }
 

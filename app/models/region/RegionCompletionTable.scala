@@ -23,9 +23,6 @@ case class NamedRegionCompletion(regionId: Int, name: String, totalDistance: Dou
   /** The share of the region's street distance explored, from 0 to 1; 1 for a region with no streets. */
   def rate: Double = if (totalDistance > 0) auditedDistance / totalDistance else 1.0d
 
-  /** The length of the region's streets not yet explored, in meters. */
-  def remainingDistance: Double = math.max(0.0, totalDistance - auditedDistance)
-
   /**
    * Whether the region still has streets to explore (#6150): at least [[NamedRegionCompletion.DoneToleranceMeters]]
    * of them, or all of them in a region with less street than that.
@@ -33,8 +30,7 @@ case class NamedRegionCompletion(regionId: Int, name: String, totalDistance: Dou
    * The one place "done" is decided. The list, the card, the map's number and the search popup all read this and
    * [[exploredPercent]], so a neighborhood can never read 100% in one place and unfinished in another.
    */
-  def needsExploring: Boolean =
-    totalDistance > 0 && remainingDistance >= math.min(NamedRegionCompletion.DoneToleranceMeters, totalDistance)
+  def needsExploring: Boolean = NamedRegionCompletion.hasLeft(totalDistance, auditedDistance)
 
   /**
    * The whole percent explored, as a page shows it (#6150): 100 exactly when the region is done, and otherwise
@@ -43,10 +39,35 @@ case class NamedRegionCompletion(regionId: Int, name: String, totalDistance: Dou
    * Rounding alone would show 100% for a large neighborhood with several blocks left (99.5% of 50 km leaves 250 m)
    * and drop it from the list of places needing help. The cap keeps "100%" meaning nothing is left to do.
    */
-  def exploredPercent: Int =
-    if (!needsExploring) 100
-    // Clamped as a Double: a share far out of range would overflow the Int it is narrowed to.
-    else math.round(math.min(99.0, math.max(0.0, rate * 100))).toInt
+  def exploredPercent: Int = NamedRegionCompletion.wholePercent(totalDistance, auditedDistance)
+
+  /**
+   * The length of the region's streets explored on the imagery they have today, in meters (#6150): the explored
+   * length less the part explored on imagery that has since been replaced.
+   *
+   * @param outdatedDistance Length of the region's explored streets whose imagery was replaced afterwards (#4384),
+   *                         in meters. Capped at the explored length, since the two are computed a moment apart.
+   */
+  def currentImageryDistance(outdatedDistance: Double): Double =
+    math.max(0.0, auditedDistance - math.max(0.0, outdatedDistance))
+
+  /**
+   * Whether the region has streets not yet explored on today's imagery, by the same tolerance as
+   * [[needsExploring]]. Never false while [[needsExploring]] is true, since those streets are a part of these.
+   *
+   * @param outdatedDistance As for [[currentImageryDistance]].
+   */
+  def needsCurrentImagery(outdatedDistance: Double): Boolean =
+    NamedRegionCompletion.hasLeft(totalDistance, currentImageryDistance(outdatedDistance))
+
+  /**
+   * The whole percent of the region explored on today's imagery, by the same rule as [[exploredPercent]]: 100
+   * exactly when [[needsCurrentImagery]] is false, at most 99 otherwise. Never above [[exploredPercent]].
+   *
+   * @param outdatedDistance As for [[currentImageryDistance]].
+   */
+  def currentImageryPercent(outdatedDistance: Double): Int =
+    NamedRegionCompletion.wholePercent(totalDistance, currentImageryDistance(outdatedDistance))
 }
 
 object NamedRegionCompletion {
@@ -59,6 +80,28 @@ object NamedRegionCompletion {
    * sit at "99%, 2 m left" for good because of it. Ten meters is about one such step.
    */
   val DoneToleranceMeters: Double = 10.0
+
+  /**
+   * Whether a region has street left to cover: at least [[DoneToleranceMeters]] of it, or all of it in a region
+   * with less street than that.
+   *
+   * @param total   Length of the region's streets, in meters.
+   * @param covered Length of them counted as covered, in meters.
+   */
+  def hasLeft(total: Double, covered: Double): Boolean =
+    total > 0 && math.max(0.0, total - covered) >= math.min(DoneToleranceMeters, total)
+
+  /**
+   * The covered share of a region's streets as the whole percent a page shows: 100 exactly when [[hasLeft]] is
+   * false, and otherwise the share rounded to the nearest percent but never above 99.
+   *
+   * @param total   Length of the region's streets, in meters.
+   * @param covered Length of them counted as covered, in meters.
+   */
+  def wholePercent(total: Double, covered: Double): Int =
+    if (!hasLeft(total, covered)) 100
+    // Clamped as a Double: a share far out of range would overflow the Int it is narrowed to.
+    else math.round(math.min(99.0, math.max(0.0, covered / total * 100))).toInt
 }
 
 class RegionCompletionTableDef(tag: Tag) extends Table[RegionCompletion](tag, "region_completion") {

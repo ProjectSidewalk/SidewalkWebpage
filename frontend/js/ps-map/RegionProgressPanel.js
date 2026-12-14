@@ -15,11 +15,12 @@
  */
 
 import i18next from 'i18next';
-import { findRegions, foldName, listRegions } from './regionProgress.js';
+import { findRegions, foldName, listRegions, percentOf } from './regionProgress.js';
 import { percentText, recheckText, rowName } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
 
 /** @typedef {import('./regionProgress.js').ListedRegion} ListedRegion */
+/** @typedef {import('./regionProgress.js').RegionMeasure} RegionMeasure */
 /** @typedef {import('./regionProgress.js').RegionProgressProps} RegionProgressProps */
 
 export class RegionProgressPanel {
@@ -54,6 +55,10 @@ export class RegionProgressPanel {
   #hoveredRow = null;
   /** @type {?number} */
   #selected = null;
+  /** @type {RegionProgressProps[]} */
+  #regions;
+  /** @type {RegionMeasure} */
+  #measure;
   /** @type {ListedRegion[]} Every neighborhood with streets: the ranked ones, then those with nothing left. */
   #all;
   /** @type {ListedRegion[]} The neighborhoods that need help, the one needing it most first. */
@@ -69,10 +74,14 @@ export class RegionProgressPanel {
    * @param {() => void} [options.onFind] - The reader began looking a neighborhood up by name.
    * @param {(message: string) => void} [options.announce] - Says a sentence to a screen reader. The host's, since
    *     its live region has to sit outside this panel, which is hidden in the other view.
+   * @param {RegionMeasure} [options.measure='explored'] - Which streets count as covered, which ranks the list.
    */
-  constructor(root, { regions, onSelect, onHover, onShowAll = () => {}, onFind = () => {}, announce = () => {} }) {
-    this.#all = listRegions(regions);
-    this.#ranked = this.#all.filter(({ need }) => need !== null);
+  constructor(root, {
+    regions, onSelect, onHover, onShowAll = () => {}, onFind = () => {}, announce = () => {}, measure = 'explored',
+  }) {
+    this.#regions = regions;
+    this.#measure = measure;
+    this.#rank();
     this.#onSelect = onSelect;
     this.#onHover = onHover;
     this.#onShowAll = onShowAll;
@@ -87,6 +96,26 @@ export class RegionProgressPanel {
     this.#empty = root.querySelector('.ps-region-progress__empty');
     this.#bind();
     this.#render();
+  }
+
+  /**
+   * Re-ranks the list by another measure. The list stays as open, as searched and as selected as it was, and goes
+   * back to its top: the rows that were in view may be anywhere in the new order.
+   * @param {RegionMeasure} measure - Which streets count as covered from now on.
+   */
+  setMeasure(measure) {
+    if (measure === this.#measure) return;
+    this.#measure = measure;
+    this.#rank();
+    this.#render();
+    this.#list.scrollTop = 0;
+    this.#markScroll();
+  }
+
+  /** Orders the neighborhoods by the measure in force. */
+  #rank() {
+    this.#all = listRegions(this.#regions, this.#measure);
+    this.#ranked = this.#all.filter(({ need }) => need !== null);
   }
 
   /**
@@ -253,10 +282,12 @@ export class RegionProgressPanel {
 
   /**
    * @returns {string} The translation key of the line under the heading: an invitation to explore, to re-check
-   *     where every neighborhood is already explored, or the news that nothing is left.
+   *     where every neighborhood is already explored, or the news that nothing is left by the measure in force.
    */
   #noteKey() {
-    if (this.#ranked.length === 0) return 'labelmap:progress-none';
+    if (this.#ranked.length === 0) {
+      return this.#measure === 'current' ? 'labelmap:progress-none-current' : 'labelmap:progress-none';
+    }
     return this.#ranked[0].need === 'explore' ? 'labelmap:progress-pick' : 'labelmap:progress-pick-recheck';
   }
 
@@ -352,10 +383,11 @@ export class RegionProgressPanel {
       item.querySelector('.ps-region-progress__recheck-text').textContent = recheckText(props);
     } else {
       const fill = /** @type {HTMLElement} */ (item.querySelector('.ps-region-progress__fill'));
-      fill.style.width = `${Number(props.explored_percent)}%`;
-      item.querySelector('.ps-region-progress__percent').textContent = percentText(props.explored_percent);
+      const percent = Number(percentOf(props, this.#measure));
+      fill.style.width = `${percent}%`;
+      item.querySelector('.ps-region-progress__percent').textContent = percentText(percent);
     }
-    row.setAttribute('aria-label', rowName(props, need));
+    row.setAttribute('aria-label', rowName(props, need, this.#measure));
     return item;
   }
 }

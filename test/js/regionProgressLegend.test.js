@@ -1,6 +1,7 @@
 /**
  * Tests for the Progress view's legend control (frontend/js/ps-map/RegionProgressLegend.js, #6150): its title and
- * accessible name, the caret that marks a neighborhood's value, and how it follows the map through the zoom handoff.
+ * accessible name, the caret that marks a neighborhood's value, how it follows the map through the zoom handoff,
+ * and its "Only count current imagery" checkbox with the explanation beside it.
  */
 
 import { loadModules } from './loader.js';
@@ -27,13 +28,95 @@ describe('RegionProgressLegend', () => {
     };
   });
 
-  it('is one named picture: a title and a ramp between 0% and 100%', () => {
+  const key = (root) => root.querySelector('.ps-region-legend__key');
+  const check = (root) => root.querySelector('input[type="checkbox"]');
+  const title = (root) => root.querySelector('.ps-map-legend__title').textContent;
+
+  it('draws its ramp as one named picture: a title and a ramp between 0% and 100%', () => {
     const root = new RegionProgressLegend().onAdd(map);
-    expect(root.getAttribute('role')).toBe('img');
-    expect(root.getAttribute('aria-label')).toBe('progress-legend-description');
-    expect(root.querySelector('.ps-map-legend__title').textContent).toBe('progress-legend');
+    expect(key(root).getAttribute('role')).toBe('img');
+    expect(key(root).getAttribute('aria-label')).toBe('progress-legend-description');
+    expect(title(root)).toBe('progress-legend');
     expect([...root.querySelectorAll('.ps-map-legend__end')].map((end) => end.textContent)).toEqual(['0%', '100%']);
     expect(root.classList.contains('mapboxgl-ctrl')).toBe(true);
+    // The control itself is no picture: one would hide the checkbox inside it from a screen reader.
+    expect(root.hasAttribute('role')).toBe(false);
+    expect(key(root).contains(check(root))).toBe(false);
+  });
+
+  describe('the "Only count current imagery" checkbox', () => {
+    /** Puts a legend on the page as Mapbox would: a checkbox off the page reports no change when pressed. */
+    const add = (legend) => {
+      const root = legend.onAdd(map);
+      document.body.append(root);
+      return root;
+    };
+
+    afterEach(() => {
+      document.body.innerHTML = '';
+    });
+
+    it('is a labelled checkbox under the ramp, clear until the reader ticks it', () => {
+      const root = add(new RegionProgressLegend());
+      expect(check(root).checked).toBe(false);
+      expect(root.querySelector(`label[for="${check(root).id}"]`).textContent).toBe('progress-current-only');
+      expect(key(root).compareDocumentPosition(check(root)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('tells its host and rewords the key when ticked, and again when cleared', () => {
+      const said = [];
+      const root = add(new RegionProgressLegend({ onMeasure: (measure) => said.push(measure) }));
+      check(root).click();
+      expect(said).toEqual(['current']);
+      expect(title(root)).toBe('progress-legend-current');
+      expect(key(root).getAttribute('aria-label')).toBe('progress-legend-description-current');
+      check(root).click();
+      expect(said).toEqual(['current', 'explored']);
+      expect(title(root)).toBe('progress-legend');
+      expect(key(root).getAttribute('aria-label')).toBe('progress-legend-description');
+    });
+
+    it('opens ticked when the page arrived counting only current imagery, and tells nobody', () => {
+      const said = [];
+      const root = new RegionProgressLegend({ measure: 'current', onMeasure: (m) => said.push(m) }).onAdd(map);
+      expect(check(root).checked).toBe(true);
+      expect(title(root)).toBe('progress-legend-current');
+      expect(said).toEqual([]);
+    });
+
+    it('keeps the reader\'s choice while it is off the map', () => {
+      const legend = new RegionProgressLegend();
+      check(add(legend)).click();
+      legend.onRemove();
+      const again = add(legend);
+      expect(check(again).checked).toBe(true);
+      expect(title(again)).toBe('progress-legend-current');
+    });
+
+    it('keeps its wording through the zoom handoff', () => {
+      const root = new RegionProgressLegend({ measure: 'current' }).onAdd(map);
+      map.zoomTo(HANDOFF_ZOOM.to + 1);
+      expect(key(root).getAttribute('aria-label'))
+        .toBe('progress-legend-description-current progress-legend-zoomed');
+    });
+
+    it('has the explanation beside it as a button of its own, outside the label it would otherwise tick', () => {
+      const root = new RegionProgressLegend().onAdd(map);
+      const info = root.querySelector('.info-button');
+      expect(info.getAttribute('role')).toBe('button');
+      expect(info.tabIndex).toBe(0);
+      expect(info.getAttribute('aria-label')).toBe('progress-current-info-name');
+      expect(info.getAttribute('data-ps-tooltip')).toBe('progress-current-info');
+      // Downward: above it are the title, the ramp and the checkbox being explained.
+      expect(info.getAttribute('data-ps-tooltip-placement')).toBe('bottom');
+      expect(info.hasAttribute('data-ps-tooltip-pinnable')).toBe(true);
+      expect(info.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(info.getAttribute('aria-expanded')).toBe('false');
+      expect(info.closest('label')).toBeNull();
+      const said = [];
+      add(new RegionProgressLegend({ onMeasure: (m) => said.push(m) })).querySelector('.info-button').click();
+      expect(said).toEqual([]);
+    });
   });
 
   it('moves the caret to a percent and hides it for none', () => {
@@ -77,10 +160,12 @@ describe('RegionProgressLegend', () => {
       expect(handoff(root)).toBe('1.00');
       expect(note(root).hidden).toBe(false);
       expect(note(root).textContent).toBe('progress-legend-zoomed');
-      expect(root.getAttribute('aria-label')).toBe('progress-legend-description progress-legend-zoomed');
+      // The key's name says it, so the line itself is for the eye only.
+      expect(note(root).getAttribute('aria-hidden')).toBe('true');
+      expect(key(root).getAttribute('aria-label')).toBe('progress-legend-description progress-legend-zoomed');
       map.zoomTo(HANDOFF_ZOOM.from);
       expect(note(root).hidden).toBe(true);
-      expect(root.getAttribute('aria-label')).toBe('progress-legend-description');
+      expect(key(root).getAttribute('aria-label')).toBe('progress-legend-description');
     });
 
     it('opens in step with a map that is already zoomed in', () => {

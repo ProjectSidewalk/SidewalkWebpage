@@ -37,6 +37,9 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
     // The percent to show and whether work is left, as the backend decides both (#6150): no page rounds for itself.
     region.properties.explored_percent = compRate.explored_percent;
     region.properties.needs_exploring = compRate.needs_exploring;
+    region.properties.current_imagery_percent = compRate.current_imagery_percent;
+    region.properties.needs_current_imagery = compRate.needs_current_imagery;
+    region.properties.current_imagery_distance_m = compRate.current_imagery_distance_m;
     // The neighborhood's report, addressed by the backend (#6150); absent from a feed that does not offer one.
     if (compRate.report_url) region.properties.report_url = compRate.report_url;
     if (compRate.label_point) region.properties.label_point = compRate.label_point;

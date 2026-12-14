@@ -54,20 +54,21 @@ export function nameLines(name) {
 /**
  * @param {RegionProgressProps} props - The neighborhood's properties.
  * @param {[number, number]} anchor - Where its label sits, as [lng, lat].
- * @param {string} percent - Its percent as the reader's language writes one ("64 %"): a style expression could
- *     only produce a bare "64%".
+ * @param {number} percent - The whole percent the label shows, by whichever measure the map is counting.
+ * @param {string} percentText - That percent as the reader's language writes one ("64 %"): a style expression
+ *     could only produce a bare "64%".
  * @returns {GeoJSON.Feature<GeoJSON.Point>} The label point; `name_fits` says whether the name goes on the map.
  */
-export function labelPoint(props, anchor, percent) {
+export function labelPoint(props, anchor, percent, percentText) {
   return {
     type: 'Feature',
     geometry: { type: 'Point', coordinates: anchor },
     properties: {
       region_id: props.region_id,
       name: props.name,
-      explored_percent: props.explored_percent,
+      percent,
       total_distance_m: props.total_distance_m,
-      label_percent: percent,
+      label_percent: percentText,
       name_fits: nameLines(String(props.name ?? '')) <= NAME_MAX_LINES,
     },
   };
@@ -119,7 +120,7 @@ export function labelLayers({ source, colors, opacity, maxzoom }) {
   const layout = {
     'visibility': 'none',
     // Where two labels collide the neighborhood further from done keeps its own: it is the one being looked for.
-    'symbol-sort-key': ['get', 'explored_percent'],
+    'symbol-sort-key': ['get', 'percent'],
     'text-font': BOLD,
     'text-size': ['interpolate', ['linear'], ['zoom'], 10, 14, 14, 19],
   };

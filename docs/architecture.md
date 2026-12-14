@@ -938,7 +938,10 @@ loaded by the corresponding Twirl view:
   "explored" means: `/regions/completionRates` gives each neighborhood's `needs_exploring` (streets are left, past
   a few meters' tolerance for the stubs every street network has) and `explored_percent` (the whole percent to show:
   100 exactly when nothing is left, at most 99 otherwise), so the list, the card, the tooltip and the map's labels
-  cannot disagree about a neighborhood, and no page rounds or decides "done" for itself.
+  cannot disagree about a neighborhood, and no page rounds or decides "done" for itself. The same feed counts a
+  second way, by the same rule: `current_imagery_distance_m`, `current_imagery_percent` and
+  `needs_current_imagery` leave out the explored streets whose imagery has since been replaced
+  (`outdated_distance_m`, a part of `completed_distance_m`), so the browser never subtracts one from the other.
   `ps-map/LabelMapViews.js` coordinates: in Progress it hides the label layers and their filters (the filters keep
   their state, and stay out of the URL while hidden), holds the label feed (`ViewportLabelLoader.setPaused`; a page
   that opens on Progress requests no labels at all), and shades each neighborhood on a continuous ramp, labeled
@@ -950,28 +953,35 @@ loaded by the corresponding Twirl view:
   are hidden while the view shows. The sidebar lists the neighborhoods that most need help as buttons, which is the
   keyboard's way to everything a click on a polygon does: first those with streets left to explore, then explored
   ones with streets on imagery that has since been replaced, worded as a distance "with newer imagery" behind a
-  hatched swatch (there is one way of counting progress, and re-audits are information beside it, never a second
-  percent). The list is sized for a city of a hundred
+  hatched swatch (`--pattern-newer-imagery` and `.ps-swatch--newer-imagery` in `main.css`, the pattern meant for
+  that state wherever it is shown). The legend holds one checkbox, "Only count current imagery", off by default
+  and kept in `?current=1`: ticked, the view counts by the second measure (`RegionMeasure` in
+  `ps-map/regionProgress.js`: `'explored'` or `'current'`), and `LabelMapViews` hands that to the shading, the
+  map's labels, the list's ranking, the tooltip and the open card at once, so no two of them count differently.
+  The words are plain on purpose: a reader is never told a street is "outdated" or needs a "re-audit" here, only
+  what "current imagery" means, by an "i" button beside the phrase (`ps-map/currentImageryInfo.js`, the site's
+  `data-ps-tooltip-pinnable` tooltip, so hover, focus, a press and a tap all reach it). The list is sized for a
+  city of a hundred
   neighborhoods: five rows, then "Show all" opens the rest in a box about ten rows tall that scrolls, and a city
   with more than fifteen neighborhoods gets a "Find a neighborhood" field that looks any of them up by name, case
   and accents aside, including the ones with nothing left, which the ranked list leaves out. The shading is for
   comparing neighborhoods across the city; zooming in hands the map over to the streets (`HANDOFF_ZOOM` in
   `ps-map/regionProgress.js`): the fill thins to a faint tint, the labels fade out, the outlines stay, and the
   streets carry what is left in the Streets rows' own colors, with the legend thinning in step and saying so. In
-  both views a click on an empty part of a neighborhood opens `RegionCard`, and hovering one shows a small tooltip after a pause. Under its percent the
-  card draws the neighborhood's streets as one bar in up to three parts (`streetSplit`): explored on current
-  imagery, explored with newer imagery available (the same green, hatched: `--pattern-newer-imagery` and
-  `.ps-swatch--newer-imagery` in `main.css`, the pattern meant for that state wherever it is shown), and not
-  explored, with a key under it that says each part in words behind the part's own swatch. `outdated_distance_m`
-  is a part of `completed_distance_m`, so the parts sum to the neighborhood's length. The card has two buttons side
-  by side, Explore and "View report", always in that order, and the neighborhood's state says which is filled
-  (`cardActions`): Explore while streets are left, the Neighborhood Report once every street is explored. A phone
-  gets a note where Explore would be, and the report as its one button. The report's address comes with the
+  both views a click on an empty part of a neighborhood opens `RegionCard`, and hovering one shows a small tooltip
+  after a pause. The card draws two bars on one scale, "Explored" and "On current imagery", each with its percent
+  and its distance over the neighborhood's whole length ("26% · 25.4 / 97.6 mi", in the city's units), so the
+  two read against the same total; the measure in force is the upper, heavier bar. The card has two buttons side
+  by side, Explore and "View report", always in that order, and the neighborhood's state by the measure in force
+  says which is filled (`cardActions`): Explore while streets are left, the Neighborhood Report once none is. A
+  phone gets a note where Explore would be, and the report as its one button. The report's address comes with the
   neighborhood on `/regions/completionRates` (`report_url`, from `ReportLinks`), so the frontend assembles no
-  report URL. Labels and streets are drawn above the neighborhoods and own the pointer wherever they are (`layersAtPoint`), which is what keeps the tooltip out of the way of reading labels. Street rows
+  report URL. Labels and streets are drawn above the neighborhoods and own the pointer wherever they are
+  (`layersAtPoint`), which is what keeps the tooltip out of the way of reading labels. Street rows
   start as the view's defaults and are drawn only from the view's zoom up while untouched; the first change to a
   row, or a `streets=` link, is a choice and is drawn at every zoom. In the Progress view `?regionId=` (the selected
-  neighborhood) completes the link; in the Labels view `regionId` keeps its older meaning, a neighborhood to frame.
+  neighborhood) and `?current=1` complete the link; in the Labels view `regionId` keeps its older meaning, a
+  neighborhood to frame, and every neighborhood is counted by what is explored.
 - **The Explore minimap is the one map that isn't `ps-map/`** (#5429): MapLibre GL over OpenStreetMap vector tiles that
   we serve ourselves (#5716), so a city on Mapillary or Panoramax imagery loads no Google JavaScript on Explore at all,
   and the minimap talks to no third party. Three rules keep it that way. *The library is named in exactly one file*,

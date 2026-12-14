@@ -67,7 +67,7 @@ describe('RegionProgressLayer', () => {
       const points = map.sources['region-progress-labels'].data.features;
       expect(points.map((f) => f.geometry.type)).toEqual(Array(5).fill('Point'));
       expect(points[0].geometry.coordinates[0]).toBeCloseTo(1.5);
-      expect(points[0].properties).toMatchObject({ name: 'Cedar Lane', label_percent: '64%' });
+      expect(points[0].properties).toMatchObject({ name: 'Cedar Lane', percent: 64, label_percent: '64%' });
     });
 
     it('hangs a label on the backend\'s point where the feed sent one, and on a point of its own otherwise', () => {
@@ -144,8 +144,52 @@ describe('RegionProgressLayer', () => {
       expect(layout('region-polygons-casing', 'visibility')).toBe('visible');
       expect(layout('region-progress-percent', 'visibility')).toBe('visible');
       expect(map.layers['region-progress-percent'].layout['text-field']).toEqual(['get', 'label_percent']);
-      expect(map.layers['region-progress-percent'].layout['symbol-sort-key']).toEqual(['get', 'explored_percent']);
+      expect(map.layers['region-progress-percent'].layout['symbol-sort-key']).toEqual(['get', 'percent']);
       expect(paint('region-polygons-outline', 'line-opacity')).toBe(1);
+    });
+
+    describe('when only current imagery counts', () => {
+      const labels = () => Object.fromEntries(map.sources['region-progress-labels'].data.features
+        .map((f) => [f.properties.name, [f.properties.percent, f.properties.label_percent]]));
+
+      it('shades by the backend\'s current-imagery percent, and writes that percent on the map', () => {
+        const layer = build();
+        layer.setView('progress');
+        layer.setMeasure('current');
+        expect(paint('region-polygons', 'fill-color')[3])
+          .toEqual(['interpolate', ['linear'], ['get', 'current_imagery_percent'], 0, 'low', 100, 'high']);
+        expect(labels()).toMatchObject({
+          'Cedar Lane': [50, '50%'], 'Argonne Park': [20, '20%'], 'Phelps Park': [50, '50%'], 'Windsor Park': [100, '100%'],
+        });
+      });
+
+      it('goes back to every explored street when the measure does, labels where they were', () => {
+        const layer = build();
+        layer.setView('progress');
+        const before = map.sources['region-progress-labels'].data.features.map((f) => f.geometry.coordinates);
+        layer.setMeasure('current');
+        layer.setMeasure('explored');
+        expect(paint('region-polygons', 'fill-color')[3][2]).toEqual(['get', 'explored_percent']);
+        expect(labels()).toMatchObject({ 'Cedar Lane': [64, '64%'], 'Phelps Park': [100, '100%'] });
+        expect(map.sources['region-progress-labels'].data.features.map((f) => f.geometry.coordinates)).toEqual(before);
+      });
+
+      it('can start that way, and repaints nothing for a measure it already has', () => {
+        const layer = build({ measure: 'current' });
+        layer.setView('progress');
+        expect(labels()['Cedar Lane']).toEqual([50, '50%']);
+        const data = map.sources['region-progress-labels'].data;
+        layer.setMeasure('current');
+        expect(map.sources['region-progress-labels'].data).toBe(data);
+      });
+
+      it('leaves the Labels view as it was: the measure waits for the Progress view', () => {
+        const layer = build();
+        const fill = paint('region-polygons', 'fill-color');
+        layer.setMeasure('current');
+        expect(paint('region-polygons', 'fill-color')).toEqual(fill);
+        expect(layout('region-progress-percent', 'visibility')).toBe('none');
+      });
     });
 
     it('hands the map over to the streets across the zoom handoff: a solid fill out, a faint tint in', () => {

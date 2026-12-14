@@ -12,7 +12,8 @@ import { FakeMap } from './psMapHarness.js';
 /**
  * A neighborhood's properties as `addRegionsToMap` leaves them, with the flag and the percent shaped as the backend
  * reports them (`NamedRegionCompletion`): work is left from ten meters up, and the percent reads 100 exactly when
- * none is, 99 at most otherwise. The pages only read the two fields, so this is a fixture's stand-in, not a rule.
+ * none is, 99 at most otherwise; the same pair again counting only the length on current imagery. The pages only
+ * read the fields, so this is a fixture's stand-in, not a rule.
  * @param {number} id - The region id.
  * @param {string} name - Its name.
  * @param {number} rate - Share explored, 0 to 1.
@@ -25,14 +26,19 @@ import { FakeMap } from './psMapHarness.js';
 export function region(id, name, rate, { total = 10000, outdated = 0, report = true } = {}) {
   const completed = total * rate;
   const needsExploring = total > 0 && total - completed >= 10;
+  const current = Math.max(0, completed - Math.max(0, outdated));
+  const needsCurrent = total > 0 && total - current >= 10;
   return {
     region_id: id,
     name,
     total_distance_m: total,
     completed_distance_m: completed,
     outdated_distance_m: outdated,
+    current_imagery_distance_m: current,
     explored_percent: needsExploring ? Math.min(99, Math.round(rate * 100)) : 100,
     needs_exploring: needsExploring,
+    current_imagery_percent: needsCurrent ? Math.min(99, Math.round((100 * current) / total)) : 100,
+    needs_current_imagery: needsCurrent,
     completionRate: rate * 100,
     dist_remaining_converted: (total - completed) / 1000,
     ...(report ? { report_url: `/report/neighborhood/${id}` } : {}),
@@ -75,10 +81,14 @@ export function regionCollection(props = regionProps()) {
   };
 }
 
-/** Stubs i18next with a `t` that echoes the key and its arguments, so a test reads what was asked for. */
-export function stubI18n() {
+/**
+ * Stubs i18next with a `t` that echoes the key and its arguments, so a test reads what was asked for.
+ * @param {object} [more] - Anything else of i18next's the code under test reaches for.
+ */
+export function stubI18n(more = {}) {
   mockModule('i18next', () => ({
     default: {
+      ...more,
       language: 'en',
       t: (key, opts) => {
         const bare = key.replace(/^[a-z]+:/, '');
@@ -180,6 +190,11 @@ export class ProgressMap extends FakeMap {
   getZoom() { return this.zoom; }
 
   getStyle() { return this.style; }
+
+  getSource(id) {
+    const source = this.sources[id];
+    return source && { setData: (data) => { source.data = data; } };
+  }
 
   getPaintProperty(layer, name) { return this.paint[`${layer}.${name}`] ?? this.layers[layer]?.paint?.[name]; }
 

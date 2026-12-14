@@ -7,8 +7,9 @@
 import i18next from 'i18next';
 import { util } from '../common/utilities.js';
 import { kmsToMiles } from '../common/utilitiesMath.js';
-import { hasStreets, streetSplit, unexploredMeters } from './regionProgress.js';
+import { coveredMeters, hasStreets, leftMeters, percentOf } from './regionProgress.js';
 
+/** @typedef {import('./regionProgress.js').RegionMeasure} RegionMeasure */
 /** @typedef {import('./regionProgress.js').RegionNeed} RegionNeed */
 /** @typedef {import('./regionProgress.js').RegionProgressProps} RegionProgressProps */
 
@@ -50,26 +51,38 @@ export function distanceText(meters) {
 }
 
 /**
- * How much of a neighborhood is explored: "64% explored".
+ * How much of a neighborhood is covered: "64% explored", or "12% explored on current imagery".
  * @param {RegionProgressProps} props - A region's properties.
+ * @param {RegionMeasure} [measure='explored'] - Which streets count.
  * @returns {string}
  */
-export function exploredText(props) {
-  return i18next.t('labelmap:progress-explored', { percent: percentText(props.explored_percent) });
+export function coverageText(props, measure = 'explored') {
+  const key = measure === 'current' ? 'labelmap:progress-explored-current' : 'labelmap:progress-explored';
+  return i18next.t(key, { percent: percentText(percentOf(props, measure)) });
 }
 
 /**
- * The card's key to its bar: one line per part of the neighborhood's streets that is not empty, in the bar's
- * order. "3.8 mi explored, up to date", "21.6 mi explored, newer imagery available", "72.2 mi left to explore".
+ * What one of the card's bars shows, in numbers: "26% · 25.4 / 97.6 mi". Both lengths are in one unit, named once,
+ * and the second is the whole neighborhood's, so two bars of one card read against the same total. A neighborhood
+ * too small for a decimal of a mile or kilometer to say anything gets both in feet or meters, to the foot or meter:
+ * rounded to the short format's steps, two lengths this close would no longer agree with their percent.
  * @param {RegionProgressProps} props - A region's properties.
- * @returns {{part: 'current'|'newer'|'left', text: string}[]}
+ * @param {RegionMeasure} measure - Which streets the bar counts.
+ * @returns {string}
  */
-export function streetKey(props) {
-  const split = streetSplit(props);
-  const keys = { current: 'progress-key-current', newer: 'progress-key-newer', left: 'progress-left' };
-  return /** @type {('current'|'newer'|'left')[]} */ (['current', 'newer', 'left'])
-    .filter((part) => split[part] > 0)
-    .map((part) => ({ part, text: i18next.t(`labelmap:${keys[part]}`, { distance: distanceText(split[part]) }) }));
+export function barText(props, measure) {
+  const total = props.total_distance_m;
+  const small = (util.isMetric() ? total / 1000 : kmsToMiles(total / 1000)) < SMALL_UNIT_BELOW;
+  const smallFormat = (withUnit) => `distance(style: fine; precision: 0${withUnit ? '' : '; unit: false'})`;
+  const length = (meters, withUnit) => (small
+    ? i18next.services.formatter.format(meters, smallFormat(withUnit), i18next.language, {})
+    : util.longDistanceToString(meters / 1000, 1, withUnit));
+  return i18next.t('labelmap:progress-bar-value', {
+    percent: percentText(percentOf(props, measure)),
+    // Never past the total, which a covered length computed a moment after it can be.
+    covered: length(Math.min(Math.max(0, coveredMeters(props, measure)), total), false),
+    total: length(total, true),
+  });
 }
 
 /**
@@ -84,12 +97,13 @@ export function recheckText(props) {
 /**
  * The hover tooltip's one line: "Cedar Lane · 64% explored".
  * @param {RegionProgressProps} props - A region's properties.
+ * @param {RegionMeasure} [measure='explored'] - Which streets count.
  * @returns {string} Plain text; the caller sets it as text, never as markup.
  */
-export function tooltipText(props) {
+export function tooltipText(props, measure = 'explored') {
   if (!hasStreets(props)) return props.name;
   return i18next.t('labelmap:progress-tooltip', {
-    name: props.name, value: exploredText(props), interpolation: { escapeValue: false },
+    name: props.name, value: coverageText(props, measure), interpolation: { escapeValue: false },
   });
 }
 
@@ -99,12 +113,13 @@ export function tooltipText(props) {
  * nothing left, which is listed only when the reader looks it up by name.
  * @param {RegionProgressProps} props - A region's properties.
  * @param {?RegionNeed} need - Why the neighborhood is listed, or null for one with nothing left to do.
+ * @param {RegionMeasure} [measure='explored'] - Which streets count as covered.
  * @returns {string} Plain text for an `aria-label`.
  */
-export function rowName(props, need) {
+export function rowName(props, need, measure = 'explored') {
   if (need === null) {
     return i18next.t('labelmap:progress-row-done', {
-      name: props.name, value: exploredText(props), interpolation: { escapeValue: false },
+      name: props.name, value: coverageText(props, measure), interpolation: { escapeValue: false },
     });
   }
   if (need === 'recheck') {
@@ -114,8 +129,8 @@ export function rowName(props, need) {
   }
   return i18next.t('labelmap:progress-row', {
     name: props.name,
-    value: exploredText(props),
-    distance: distanceText(unexploredMeters(props)),
+    value: coverageText(props, measure),
+    distance: distanceText(leftMeters(props, measure)),
     interpolation: { escapeValue: false },
   });
 }

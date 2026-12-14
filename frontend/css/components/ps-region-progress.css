@@ -277,6 +277,40 @@
   z-index: 1;
 }
 
+/* The one choice about what the ramp counts, under the ramp it changes. The label wraps in the legend's width;
+   the box and the "i" keep to its first line. A native box: the sidebar's drawn one is tied to its rows. */
+.ps-region-legend__option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xxs);
+  margin-top: var(--space-xs);
+  font: var(--text-tiny-regular);
+  color: var(--color-neutral-800);
+}
+
+.ps-region-legend__check {
+  flex: none;
+  width: calc(14px * var(--ui-scale, 1));
+  height: calc(14px * var(--ui-scale, 1));
+  margin: 0;
+  /* stylelint-disable-next-line plugin/use-baseline -- a browser without it ticks the box in its own color */
+  accent-color: var(--color-asphalt-500);
+  cursor: pointer;
+}
+
+.ps-region-legend__check:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 2px;
+}
+
+/* Bootstrap's own label is bold with a margin under it. */
+.ps-region-legend__check-label {
+  flex: 1;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
 /* Two lines in every language, the height held open for it above. */
 .ps-region-legend__note {
   min-height: calc(24px * var(--ui-scale, 1));
@@ -325,9 +359,13 @@
   z-index: 3;
 }
 
+/* As wide as its widest line asks, within limits: wide enough to set a bar's numbers beside its label where the
+   language allows, never so wide it reads as a panel. Past the limit the numbers drop under the label. */
 .ps-region-card {
   position: relative;
-  width: min(calc(236px * var(--ui-scale, 1)), calc(100vw - 48px));
+  width: max-content;
+  min-width: min(calc(236px * var(--ui-scale, 1)), calc(100vw - 48px));
+  max-width: min(calc(288px * var(--ui-scale, 1)), calc(100vw - 48px));
 }
 
 /* Focus lands on the card itself in the states that have no button; the ring is the popup's edge. */
@@ -350,35 +388,59 @@
   overflow-wrap: anywhere;
 }
 
-.ps-region-card__rate {
+/* What a bar measures, then its numbers. The two share a line where both fit, and the numbers drop under the label
+   where they do not, whole: a percent or a length is never cut short. Either way the numbers keep to the right
+   edge, so the two bars' numbers line up. */
+.ps-region-card__caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--space-xs);
   margin: 0 0 var(--space-xxs);
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-800);
+}
+
+/* The card's first bar is its headline: the measure the map beside it is shaded by. */
+.ps-region-card__caption--lead {
   font: var(--text-caption-semibold);
   color: var(--color-pine-800);
 }
 
-/* The neighborhood's streets on one scale, a part per kind. Taller than the list's bars: a hatch needs the room to
-   read as one. A part too short to see at its true share still gets a sliver, since it has a row in the key. */
+.ps-region-card__measure {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ps-region-card__value {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Both bars are the neighborhood's whole length of street, so one can be read against the other. */
 .ps-region-card__bar {
   display: flex;
   gap: 1px;
-  height: calc(10px * var(--ui-scale, 1));
+  height: calc(6px * var(--ui-scale, 1));
   margin-bottom: var(--space-xs);
   border-radius: calc(3px * var(--ui-scale, 1));
   overflow: hidden;
 }
 
+.ps-region-card__bar--lead {
+  height: calc(10px * var(--ui-scale, 1));
+}
+
+/* A share too short to see at its true width still gets a sliver, since its caption gives it a number. */
 .ps-region-card__part {
   flex-basis: 0;
   min-width: calc(3px * var(--ui-scale, 1));
 }
 
-/* A part of the bar and its swatch in the key share a class, so the two cannot come apart. */
-.ps-region-card__part--current {
+.ps-region-card__part--covered {
   background: var(--color-pine-700);
-}
-
-.ps-region-card__part--newer {
-  background: var(--pattern-newer-imagery);
 }
 
 /* Edged: neutral-200 alone is 1.3:1 on the card's white, and an empty part must still be seen to be there. */
@@ -388,47 +450,10 @@
   background: var(--color-neutral-200);
 }
 
-.ps-region-card__key {
-  display: grid;
-  gap: calc(2px * var(--ui-scale, 1));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* The swatch keeps to the first line when a row wraps. */
-.ps-region-card__key-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-xs);
-  font: var(--text-caption-regular);
-  color: var(--color-neutral-800);
-}
-
 .ps-region-card__left {
   margin: var(--space-xxs) 0 0;
   font: var(--text-caption-regular);
   color: var(--color-neutral-800);
-}
-
-/* TODO(#6150): remove before the PR, with RegionCard's two-bar trial (`?cardBar=two`). */
-.ps-region-card__caption {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-xs);
-  margin: 0 0 var(--space-xxs);
-  font: var(--text-caption-semibold);
-  color: var(--color-pine-800);
-  font-variant-numeric: tabular-nums;
-}
-
-.ps-region-card__caption--current {
-  font: var(--text-caption-regular);
-  color: var(--color-neutral-800);
-}
-
-.ps-region-card__bar--current {
-  height: calc(6px * var(--ui-scale, 1));
 }
 
 /* The two buttons share a row in equal halves, and take a row each in a language whose words do not fit one. */
@@ -496,15 +521,9 @@
     background: Highlight;
   }
 
-  /* A system color is kept as written there, so solid, hatched and empty stay three different things. */
-  .ps-region-card__part--current {
+  /* A system color is kept as written there, so the covered part and the empty one stay two different things. */
+  .ps-region-card__part--covered {
     background: CanvasText;
-  }
-
-  .ps-region-card__part--newer {
-    background: repeating-linear-gradient(135deg, CanvasText 0 2px, Canvas 2px 4px);
-    /* stylelint-disable-next-line plugin/use-baseline -- only the browsers that have forced colors need it */
-    forced-color-adjust: none;
   }
 
   .ps-region-card__part--left {

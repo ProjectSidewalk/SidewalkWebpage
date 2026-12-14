@@ -29,9 +29,15 @@ describe('regionProgress', () => {
     expect(lib.hasStreets(region(1, 'A', 1, { total: 0 }))).toBe(false);
   });
 
-  it('knows a neighborhood with streets on older imagery', () => {
-    expect(lib.hasOlderImagery(region(1, 'A', 1, { outdated: 30 }))).toBe(true);
-    expect(lib.hasOlderImagery(region(1, 'A', 1))).toBe(false);
+  it('reads a neighborhood\'s percent and covered length by either measure, as the backend sent them', () => {
+    const cedar = region(1, 'Cedar Lane', 0.64, { outdated: 1400 });
+    expect(lib.percentOf(cedar)).toBe(64);
+    expect(lib.percentOf(cedar, 'explored')).toBe(64);
+    expect(lib.percentOf(cedar, 'current')).toBe(50);
+    expect(lib.coveredMeters(cedar)).toBe(6400);
+    expect(lib.coveredMeters(cedar, 'current')).toBe(5000);
+    // Read, never worked out here: a feed that says otherwise is believed.
+    expect(lib.percentOf({ ...cedar, current_imagery_percent: 7 }, 'current')).toBe(7);
   });
 
   describe('needOf', () => {
@@ -47,6 +53,16 @@ describe('regionProgress', () => {
     it('is nothing for a neighborhood that is done, or has no streets', () => {
       expect(lib.needOf(region(1, 'A', 1))).toBeNull();
       expect(lib.needOf(region(1, 'A', 0, { total: 0, outdated: 5 }))).toBeNull();
+      // A stub on older imagery, under the backend's tolerance, is no reason to send anyone back.
+      expect(lib.needOf(region(1, 'A', 1, { outdated: 4 }))).toBeNull();
+    });
+
+    it('is only ever exploring when only current imagery counts: a street on older imagery is a street left', () => {
+      expect(lib.needOf(region(1, 'A', 0.64), 'current')).toBe('explore');
+      expect(lib.needOf(region(1, 'A', 1, { outdated: 900 }), 'current')).toBe('explore');
+      expect(lib.needOf(region(1, 'A', 1), 'current')).toBeNull();
+      expect(lib.needOf(region(1, 'A', 1, { outdated: 4 }), 'current')).toBeNull();
+      expect(lib.needOf(region(1, 'A', 0, { total: 0 }), 'current')).toBeNull();
     });
 
     it('takes the backend\'s word for it, and never compares distances itself', () => {
@@ -54,16 +70,26 @@ describe('regionProgress', () => {
       const sagamore = region(13, 'Sagamore Park', 0.9998);
       expect(sagamore.completed_distance_m).toBeLessThan(sagamore.total_distance_m);
       expect(lib.needOf(sagamore)).toBeNull();
-      expect(lib.unexploredMeters(sagamore)).toBe(0);
+      expect(lib.leftMeters(sagamore)).toBe(0);
       expect(lib.rankRegions([sagamore])).toEqual([]);
+      expect(lib.needOf(sagamore, 'current')).toBeNull();
+      expect(lib.leftMeters(sagamore, 'current')).toBe(0);
+      expect(lib.rankRegions([sagamore], 'current')).toEqual([]);
     });
   });
 
   it('measures what is left to explore in meters, never below zero', () => {
-    expect(lib.unexploredMeters(region(1, 'A', 0.64))).toBeCloseTo(3600);
-    expect(lib.unexploredMeters(region(1, 'A', 1, { outdated: 2500 }))).toBe(0);
-    expect(lib.unexploredMeters({ ...region(1, 'A', 0.5), completed_distance_m: 12000 })).toBe(0);
-    expect(lib.unexploredMeters(region(1, 'A', 0, { total: 0 }))).toBe(0);
+    expect(lib.leftMeters(region(1, 'A', 0.64))).toBeCloseTo(3600);
+    expect(lib.leftMeters(region(1, 'A', 1, { outdated: 2500 }))).toBe(0);
+    expect(lib.leftMeters({ ...region(1, 'A', 0.5), completed_distance_m: 12000 })).toBe(0);
+    expect(lib.leftMeters(region(1, 'A', 0, { total: 0 }))).toBe(0);
+  });
+
+  it('counts streets on older imagery as left when only current imagery counts', () => {
+    expect(lib.leftMeters(region(1, 'A', 0.64, { outdated: 1400 }), 'current')).toBeCloseTo(5000);
+    expect(lib.leftMeters(region(1, 'A', 1, { outdated: 2500 }), 'current')).toBeCloseTo(2500);
+    expect(lib.leftMeters(region(1, 'A', 1), 'current')).toBe(0);
+    expect(lib.leftMeters({ ...region(1, 'A', 0.5), current_imagery_distance_m: 12000 }, 'current')).toBe(0);
   });
 
   describe('rankRegions', () => {
@@ -88,6 +114,27 @@ describe('regionProgress', () => {
         .toEqual(['Big:explore', 'Alder:explore', 'Zed:explore', 'Birch:recheck', 'Yew:recheck']);
       expect(input.map((p) => p.name)).toEqual(['Zed', 'Alder', 'Big', 'Yew', 'Birch']);
     });
+
+    describe('when only current imagery counts', () => {
+      it('ranks every neighborhood with streets off current imagery together, least covered first', () => {
+        // Cedar Lane is 50% on current imagery, Phelps Park 50% too with less left; Argonne Park 20%.
+        expect(names(lib.rankRegions(regionProps(), 'current')))
+          .toEqual(['Argonne Park:explore', 'Cedar Lane:explore', 'Phelps Park:explore']);
+      });
+
+      it('moves an explored neighborhood on older imagery ahead of a half-explored one on current imagery', () => {
+        const input = [region(1, 'Half', 0.5), region(2, 'Stale', 1, { outdated: 9000 }), region(3, 'Done', 1)];
+        expect(names(lib.rankRegions(input))).toEqual(['Half:explore', 'Stale:recheck']);
+        expect(names(lib.rankRegions(input, 'current'))).toEqual(['Stale:explore', 'Half:explore']);
+      });
+
+      it('breaks a tie in that percent by the distance left by that measure, then by name', () => {
+        const input = [
+          region(1, 'Zed', 0.5), region(2, 'Alder', 0.5), region(3, 'Big', 1, { total: 40000, outdated: 20000 }),
+        ];
+        expect(names(lib.rankRegions(input, 'current'))).toEqual(['Big:explore', 'Alder:explore', 'Zed:explore']);
+      });
+    });
   });
 
   describe('listRegions', () => {
@@ -101,6 +148,13 @@ describe('regionProgress', () => {
 
     it('is empty for a city with no neighborhoods', () => {
       expect(lib.listRegions([])).toEqual([]);
+    });
+
+    it('counts as done only what is done on current imagery, when only that counts', () => {
+      const listed = lib.listRegions([...regionProps(), region(6, 'Alder', 1)], 'current');
+      expect(listed.map(({ props, need }) => `${props.name}:${need}`)).toEqual([
+        'Argonne Park:explore', 'Cedar Lane:explore', 'Phelps Park:explore', 'Alder:null', 'Windsor Park:null',
+      ]);
     });
   });
 
@@ -152,29 +206,6 @@ describe('regionProgress', () => {
     });
   });
 
-  describe('streetSplit', () => {
-    it('divides a neighborhood\'s streets into current, newer imagery and left, summing to their length', () => {
-      expect(lib.streetSplit(region(1, 'A', 0.64, { outdated: 1400 }))).toEqual({ current: 5000, newer: 1400, left: 3600 });
-      expect(lib.streetSplit(region(1, 'A', 0.64))).toEqual({ current: 6400, newer: 0, left: 3600 });
-      expect(lib.streetSplit(region(3, 'B', 1, { outdated: 5000 }))).toEqual({ current: 5000, newer: 5000, left: 0 });
-    });
-
-    it('counts a neighborhood the backend calls done as explored to its whole length', () => {
-      expect(lib.streetSplit(region(13, 'C', 0.9998))).toEqual({ current: 10000, newer: 0, left: 0 });
-    });
-
-    it('never lets the streets on replaced imagery outgrow the explored ones, or go below nothing', () => {
-      expect(lib.streetSplit(region(1, 'A', 0.2, { outdated: 9000 }))).toEqual({ current: 0, newer: 2000, left: 8000 });
-      expect(lib.streetSplit(region(1, 'A', 0.2, { outdated: -5 }))).toEqual({ current: 2000, newer: 0, left: 8000 });
-      expect(lib.streetSplit({ ...region(1, 'A', 0.2), outdated_distance_m: undefined }))
-        .toEqual({ current: 2000, newer: 0, left: 8000 });
-    });
-
-    it('is all zeros for a neighborhood without streets', () => {
-      expect(lib.streetSplit(region(5, 'D', 1, { total: 0 }))).toEqual({ current: 0, newer: 0, left: 0 });
-    });
-  });
-
   describe('cardActions', () => {
     /** @returns {Array} Each button as `kind:primary|secondary[:cta]`, then whether the phone's note shows. */
     const actions = (props, options) => {
@@ -211,6 +242,17 @@ describe('regionProgress', () => {
     it('offers nothing for a neighborhood without streets', () => {
       expect(actions(region(5, 'D', 1, { total: 0 }))).toEqual([false]);
       expect(actions(region(5, 'D', 1, { total: 0 }), { mobile: true })).toEqual([false]);
+    });
+
+    it('fills Explore for an explored neighborhood on older imagery when only current imagery counts', () => {
+      const stale = region(3, 'B', 1, { outdated: 5000 });
+      // The `cta` logged is what the neighborhood needs with every explored street counted, either way.
+      expect(actions(stale, { measure: 'current' })).toEqual(['explore:primary:reexplore', 'report:secondary', false]);
+      expect(actions(region(1, 'A', 0.64), { measure: 'current' }))
+        .toEqual(['explore:primary:explore', 'report:secondary', false]);
+      expect(actions(region(4, 'C', 1), { measure: 'current' }))
+        .toEqual(['explore:secondary:anyway', 'report:primary', false]);
+      expect(actions(stale, { measure: 'current', mobile: true })).toEqual(['report:primary', true]);
     });
   });
 

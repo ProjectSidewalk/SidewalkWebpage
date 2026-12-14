@@ -1,7 +1,7 @@
 /**
  * Tests for the Label Map's view coordinator (frontend/js/ps-map/LabelMapViews.js, #6150): switching between Labels
  * and Progress, selecting a neighborhood from the map and from the list, the
- * card's focus hand-off, the URL, and the activity log. The layer, panel, card and legend are the real ones over a
+ * card's focus hand-off, the legend's "Only count current imagery" checkbox, the URL, and the activity log. The layer, panel, card and legend are the real ones over a
  * recording map.
  */
 
@@ -28,7 +28,8 @@ describe('LabelMapViews', () => {
     stubMapbox();
     useUtil({
       isMobile: () => false, isMetric: () => true,
-      longDistanceToString: (km) => `${km.toFixed(1)} km`, distanceToString: (m) => `${m} m`,
+      longDistanceToString: (km, _precision, withUnit = true) => `${km.toFixed(1)}${withUnit ? ' km' : ''}`,
+      distanceToString: (m) => `${m} m`,
     });
     ({ LabelMapViews } = await loadModules('frontend/js/ps-map/LabelMapViews.js'));
     claimed = false;
@@ -95,6 +96,17 @@ describe('LabelMapViews', () => {
   const query = () => Object.fromEntries(new URLSearchParams(window.location.search));
   const status = () => document.getElementById('labelmap-view-status').textContent;
   const legend = () => document.querySelector('.ps-region-legend');
+  const currentOnly = () => legend().querySelector('input[type="checkbox"]');
+  const listed = () => rows().map((row) => row.querySelector('.ps-region-progress__name').textContent);
+  const shadedBy = () => map.paint['region-polygons.fill-color'][3][2][1];
+  const mapPercents = () => Object.fromEntries(map.sources['region-progress-labels'].data.features
+    .map((f) => [f.properties.name, f.properties.label_percent]));
+  /** @returns {string[]} The open card's bars, top first, by what each counts. */
+  const cardBars = () => [...card().querySelectorAll('.ps-region-card__bar')].map((bar) => bar.dataset.measure);
+  const caretAt = () => {
+    const caret = legend().querySelector('.ps-map-legend__caret');
+    return caret.hidden ? null : caret.style.left;
+  };
 
   describe('opening', () => {
     it('opens on the view the server rendered', () => {
@@ -198,9 +210,10 @@ describe('LabelMapViews', () => {
       const phelps = rows()[2];
       expect(phelps.getAttribute('aria-label')).toContain('progress-row-recheck name=Phelps Park');
       phelps.click();
-      expect(card().querySelector('.ps-region-card__rate').textContent).toBe('progress-explored percent=100%');
-      expect(card().querySelector('.ps-region-card__key').lastChild.textContent)
-        .toBe('progress-key-newer distance=5.0 km');
+      expect([...card().querySelectorAll('.ps-region-card__value')].map((value) => value.textContent)).toEqual([
+        'progress-bar-value percent=100% covered=10.0 total=10.0 km',
+        'progress-bar-value percent=50% covered=5.0 total=10.0 km',
+      ]);
       // Explored, so its report leads, and the second pass is the quieter link.
       expect(card().querySelector('.ps-region-card__cta.button--primary').textContent).toBe('progress-cta-report');
       expect(card().querySelector('.ps-region-card__cta.button--secondary').textContent).toBe('progress-cta-explore');
@@ -214,7 +227,109 @@ describe('LabelMapViews', () => {
       expect(document.querySelector('.ps-region-tooltip').textContent)
         .toBe('progress-tooltip name=Phelps Park value=progress-explored percent=100%');
       await clickMap(3);
-      expect(card().querySelector('.ps-region-card__rate').textContent).toBe('progress-explored percent=100%');
+      expect(cardBars()).toEqual(['explored', 'current']);
+      expect(card().querySelector('.ps-region-card__value').textContent).toContain('percent=100%');
+    });
+  });
+
+  describe('counting only current imagery', () => {
+    it('is off until the reader ticks the legend\'s checkbox', () => {
+      build({ view: 'progress' });
+      expect(currentOnly().checked).toBe(false);
+      expect(shadedBy()).toBe('explored_percent');
+      expect(query()).toEqual({});
+    });
+
+    it('switches the shading, the map\'s percents, the list and the legend at once, logs it and writes the URL', () => {
+      build({ view: 'progress', props: [...regionProps(), region(6, 'Stale Hill', 1, { outdated: 9000 })] });
+      expect(listed()).toEqual(['Argonne Park', 'Cedar Lane', 'Stale Hill', 'Phelps Park']);
+      currentOnly().click();
+      expect(shadedBy()).toBe('current_imagery_percent');
+      expect(mapPercents()).toMatchObject({ 'Cedar Lane': '50%', 'Stale Hill': '10%', 'Windsor Park': '100%' });
+      expect(listed()).toEqual(['Stale Hill', 'Argonne Park', 'Cedar Lane', 'Phelps Park']);
+      expect(rows().every((row) => row.classList.contains('ps-region-progress__row--explore'))).toBe(true);
+      expect(legend().querySelector('.ps-map-legend__title').textContent).toBe('progress-legend-current');
+      expect(logged()).toEqual(['Click_module=LabelMapProgress_CurrentOnly_checked=true']);
+      expect(query()).toEqual({ view: 'progress', current: '1' });
+    });
+
+    it('goes back when the box is cleared, and takes the param out of the URL', () => {
+      build({ view: 'progress' });
+      currentOnly().click();
+      currentOnly().click();
+      expect(shadedBy()).toBe('explored_percent');
+      expect(mapPercents()).toMatchObject({ 'Cedar Lane': '64%' });
+      expect(rows()[2].classList.contains('ps-region-progress__row--recheck')).toBe(true);
+      expect(logged()).toEqual([
+        'Click_module=LabelMapProgress_CurrentOnly_checked=true',
+        'Click_module=LabelMapProgress_CurrentOnly_checked=false',
+      ]);
+      expect(query()).toEqual({ view: 'progress' });
+    });
+
+    it('opens that way from a link, with nothing logged', () => {
+      build({ view: 'progress', url: '/labelMap?view=progress&current=1' });
+      expect(currentOnly().checked).toBe(true);
+      expect(shadedBy()).toBe('current_imagery_percent');
+      expect(listed()).toEqual(['Argonne Park', 'Cedar Lane', 'Phelps Park']);
+      expect(rows()[2].querySelector('.ps-region-progress__percent').textContent).toBe('50%');
+      expect(logged()).toEqual([]);
+    });
+
+    it('takes only "1" for it', () => {
+      build({ view: 'progress', url: '/labelMap?view=progress&current=true' });
+      expect(currentOnly().checked).toBe(false);
+      expect(shadedBy()).toBe('explored_percent');
+    });
+
+    it('leads an open card with the current-imagery bar, and a card opened later too', async () => {
+      build({ view: 'progress' });
+      await clickMap(3);
+      expect(cardBars()).toEqual(['explored', 'current']);
+      expect(card().querySelector('.button--primary').dataset.cardAction).toBe('report');
+      currentOnly().click();
+      expect(cardBars()).toEqual(['current', 'explored']);
+      // Explored, half of it on older imagery: by this measure exploring is what it needs.
+      expect(card().querySelector('.button--primary').dataset.cardAction).toBe('explore');
+      expect(query()).toEqual({ view: 'progress', regionId: '3', current: '1' });
+      await clickMap(1);
+      expect(cardBars()).toEqual(['current', 'explored']);
+    });
+
+    it('moves the legend\'s caret and words the tooltip by it', async () => {
+      build({ view: 'progress' });
+      await clickMap(3);
+      expect(caretAt()).toBe('100%');
+      currentOnly().click();
+      expect(caretAt()).toBe('50%');
+      map.rendered['region-polygons'] = [{ properties: { region_id: 1 } }];
+      await map.fire('mousemove', { point: { x: 1, y: 1 }, lngLat: [1, 1] });
+      vi.advanceTimersByTime(1000);
+      expect(document.querySelector('.ps-region-tooltip').textContent)
+        .toBe('progress-tooltip name=Cedar Lane value=progress-explored-current percent=50%');
+    });
+
+    it('is the Progress view\'s choice: the Labels view counts every explored street, and the choice waits', async () => {
+      build({ view: 'progress' });
+      await clickMap(3);
+      currentOnly().click();
+      choose('labelmap-view', 'labels');
+      expect(cardBars()).toEqual(['explored', 'current']);
+      expect(query()).toEqual({});
+      choose('labelmap-view', 'progress');
+      expect(currentOnly().checked).toBe(true);
+      expect(shadedBy()).toBe('current_imagery_percent');
+      expect(cardBars()).toEqual(['current', 'explored']);
+      expect(query()).toEqual({ view: 'progress', regionId: '3', current: '1' });
+    });
+
+    it('waits in a Labels link too, for the reader to switch views', () => {
+      build({ url: '/labelMap?current=1' });
+      expect(query()).toEqual({ current: '1' });
+      choose('labelmap-view', 'progress');
+      expect(currentOnly().checked).toBe(true);
+      expect(shadedBy()).toBe('current_imagery_percent');
+      expect(query()).toEqual({ view: 'progress', current: '1' });
     });
   });
 
@@ -485,6 +600,21 @@ describe('LabelMapViews', () => {
       dialog.setAttribute('open', '');
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       expect(card()).not.toBeNull();
+    });
+
+    it('leaves Escape to an explanation that is open, wherever focus is, and takes the next one', async () => {
+      build({ view: 'progress' });
+      await clickMap(1);
+      const tip = document.body.appendChild(document.createElement('div'));
+      tip.className = 'ps-tooltip ps-tooltip--visible';
+      // As psTooltip does, on the same press, before anything that bubbles up to the document hears it.
+      const closeTip = () => tip.classList.remove('ps-tooltip--visible');
+      document.body.addEventListener('keydown', closeTip, { once: true });
+      legend().querySelector('.info-button').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(tip.classList.contains('ps-tooltip--visible')).toBe(false);
+      expect(card()).not.toBeNull();
+      legend().querySelector('.info-button').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(card()).toBeNull();
     });
   });
 

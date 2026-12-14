@@ -4,7 +4,9 @@
  * **Labels** is the map as it has always been, with neighborhoods as outlines: hovering an empty part of one names
  * it, and a click there opens its card. **Progress** hides the labels and their filters and shades each neighborhood
  * by how much of it is explored; the sidebar lists the neighborhoods that most need help: those with streets left to
- * explore, then those with streets on older imagery worth a re-check.
+ * explore, then those with streets on older imagery worth a re-check. The legend's "Only count current imagery"
+ * checkbox changes the measure (`RegionMeasure`) for all of it at once: the shading, the map's percents, the list's
+ * order and the card's leading bar then count a street only once it is explored on the imagery it has today.
  *
  * This class owns the view and the selected neighborhood, and keeps the pieces in step: the switch,
  * `RegionProgressLayer` (the map), `RegionProgressPanel` (the list), `RegionCard` and the legend. It is built as soon
@@ -15,9 +17,10 @@
  * each neighborhood's percent and whether it needs exploring from `/regions/completionRates`, so none is declared
  * here.
  *
- * URL: `view` when it is not the default, and `regionId` while a neighborhood is selected in the Progress view,
- * written with `replaceState`. In the Labels view `regionId` keeps its older meaning, a neighborhood to frame on
- * load: one that arrived on the link is left alone there, and none is written.
+ * URL: `view` when it is not the default, and in the Progress view `regionId` while a neighborhood is selected and
+ * `current=1` while only current imagery counts, written with `replaceState`. In the Labels view `regionId` keeps
+ * its older meaning, a neighborhood to frame on load: one that arrived on the link is left alone there, and none is
+ * written.
  */
 
 import i18next from 'i18next';
@@ -27,10 +30,12 @@ import { RegionCard } from './RegionCard.js';
 import { RegionProgressLayer } from './RegionProgressLayer.js';
 import { RegionProgressLegend } from './RegionProgressLegend.js';
 import { RegionProgressPanel } from './RegionProgressPanel.js';
-import { hasStreets } from './regionProgress.js';
+import { tooltipShowing } from './currentImageryInfo.js';
+import { hasStreets, percentOf } from './regionProgress.js';
 import { percentText, tooltipText } from './regionProgressText.js';
 import '../../css/components/ps-segmented.css';
 
+/** @typedef {import('./regionProgress.js').RegionMeasure} RegionMeasure */
 /** @typedef {import('./regionProgress.js').RegionProgressProps} RegionProgressProps */
 /** @typedef {import('./MapSidebarFilter.js').MapSidebarFilter} MapSidebarFilter */
 /** @typedef {import('./MapSidebarUrlSync.js').MapSidebarUrlSync} MapSidebarUrlSync */
@@ -71,6 +76,10 @@ export class LabelMapViews {
   #ownsRegionParam = false;
   /** Counts selections, so a card waiting on the map's flight knows when something newer has replaced it. */
   #selectionCount = 0;
+  /** Whether "Only count current imagery" is ticked. It is the Progress view's choice, and rests in the other. */
+  #currentOnly;
+  /** Whether the Escape now being handled found an explanation open, which that press then closes and nothing else. */
+  #escapeTaken = false;
 
   /**
    * @param {mapboxgl.Map} map - The map, with the neighborhoods already on it.
@@ -92,6 +101,7 @@ export class LabelMapViews {
     this.#defaultView = this.#viewRadios().find((radio) => radio.dataset.default === 'true')?.value ?? this.#view;
     this.#regions = new Map(regions.features.map((f) => (
       [f.properties.region_id, /** @type {RegionProgressProps} */ (f.properties)])));
+    this.#currentOnly = new URLSearchParams(window.location.search).get('current') === '1';
 
     this.#layer = new RegionProgressLayer(map, {
       regions,
@@ -99,7 +109,7 @@ export class LabelMapViews {
       claims,
       onHover: (regionId) => this.#onMapHover(regionId),
       onSelect: (regionId, at, cause) => this.#onMapClick(regionId, at, cause),
-      tooltipText: (regionId) => tooltipText(this.#regions.get(regionId)),
+      tooltipText: (regionId) => tooltipText(this.#regions.get(regionId), this.#measure()),
     });
     this.#panel = new RegionProgressPanel(sidebar.querySelector('.ps-region-progress'), {
       regions: [...this.#regions.values()],
@@ -110,7 +120,10 @@ export class LabelMapViews {
       announce: (message) => this.#announce(message),
     });
     this.#card = new RegionCard(map, { mapName, onClose: (regionId, via) => this.#closeCard(via) });
-    this.#legend = new RegionProgressLegend();
+    this.#legend = new RegionProgressLegend({
+      measure: this.#currentOnly ? 'current' : 'explored',
+      onMeasure: (measure) => this.#onMeasure(measure),
+    });
 
     this.#viewRadios().forEach((radio) => {
       radio.addEventListener('change', () => {
@@ -120,9 +133,13 @@ export class LabelMapViews {
         this.#announce(i18next.t(`labelmap:view-announce-${radio.value}`));
       });
     });
+    // On the way down, before psTooltip's own listener closes the explanation and leaves nothing to see.
+    document.addEventListener('keydown', (event) => {
+      this.#escapeTaken = event.key === 'Escape' && tooltipShowing();
+    }, { capture: true });
     // Escape with focus anywhere but inside the card, which answers its own: the map, a list row, the page.
     document.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || this.#selected === null || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || this.#selected === null || event.defaultPrevented || this.#escapeTaken) return;
       if (document.querySelector('dialog[open]') || this.#keepsEscape(event.target)) return;
       this.#closeCard('keyboard');
     });
@@ -142,6 +159,31 @@ export class LabelMapViews {
   /** @returns {boolean} Whether the Progress view is showing. */
   isProgress() {
     return this.#view === LabelMapViews.PROGRESS;
+  }
+
+  /** @returns {RegionMeasure} Which streets count as covered in the view now showing. */
+  #measure() {
+    return this.isProgress() && this.#currentOnly ? 'current' : 'explored';
+  }
+
+  /**
+   * The reader ticked or cleared the legend's "Only count current imagery".
+   * @param {RegionMeasure} measure - What the checkbox now says.
+   */
+  #onMeasure(measure) {
+    this.#currentOnly = measure === 'current';
+    this.#log(`Click_module=LabelMapProgress_CurrentOnly_checked=${this.#currentOnly}`);
+    this.#applyMeasure();
+    this.#writeUrl();
+  }
+
+  /** Has the map, the list, the card and the legend's caret count by the measure in force. */
+  #applyMeasure() {
+    const measure = this.#measure();
+    this.#layer.setMeasure(measure);
+    this.#panel.setMeasure(measure);
+    this.#card.setMeasure(measure);
+    this.#markLegend();
   }
 
   /**
@@ -215,7 +257,7 @@ export class LabelMapViews {
     if (this.isProgress() && !this.#legendShown) this.#map.addControl(this.#legend, 'top-right');
     if (!this.isProgress() && this.#legendShown) this.#map.removeControl(this.#legend);
     this.#legendShown = this.isProgress();
-    this.#markLegend();
+    this.#applyMeasure();
   }
 
   /**
@@ -224,7 +266,7 @@ export class LabelMapViews {
    */
   #markLegend(hovered = null) {
     const props = this.#regions.get(hovered ?? this.#selected);
-    this.#legend.mark(props && hasStreets(props) ? props.explored_percent : null);
+    this.#legend.mark(props && hasStreets(props) ? percentOf(props, this.#measure()) : null);
   }
 
   /**
@@ -362,6 +404,7 @@ export class LabelMapViews {
       this.#ownsRegionParam = this.isProgress() && this.#selected !== null;
       set('regionId', this.#ownsRegionParam ? String(this.#selected) : null);
     }
+    set('current', this.#measure() === 'current' ? '1' : null);
     util.url.replaceQuery(url);
   }
 

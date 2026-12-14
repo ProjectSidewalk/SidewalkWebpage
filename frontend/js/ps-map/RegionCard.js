@@ -1,11 +1,15 @@
 /**
- * The Label Map's neighborhood card (#6150): a small popup on the map with the neighborhood's name, how much of it is
- * explored, a bar that splits its streets into explored on current imagery, explored with newer imagery available
- * and not explored, a key to that bar in plain words, and what to do next. A click on a neighborhood opens it in
- * either view, and so does a row of the Progress view's list.
+ * The Label Map's neighborhood card (#6150): a small popup on the map with the neighborhood's name, two bars on one
+ * scale, and what to do next. A click on a neighborhood opens it in either view, and so does a row of the Progress
+ * view's list.
+ *
+ * The bars are "Explored" and "On current imagery", each with its percent and its length out of the same total
+ * ("26% · 25.4 / 97.6 mi"), so the second reads as the part of the first that is on today's imagery. The measure
+ * the map is counting by comes first: ticking the legend's "Only count current imagery" swaps them. An "i" beside
+ * the second explains what current imagery is.
  *
  * It offers two buttons side by side, Explore and the neighborhood's report, and `cardActions` decides which is
- * filled: Explore while streets are left, the report once the neighborhood reads 100%.
+ * filled: Explore while streets are left by the measure in force, the report once the neighborhood reads 100%.
  *
  * A non-modal dialog. Opened by a pointer it takes no focus; opened from the list it takes focus on its filled
  * button, and closing it from inside hands focus back to whoever asked for it. Reading order is name, numbers,
@@ -18,29 +22,24 @@
 import i18next from 'i18next';
 import mapboxgl from '../common/mapboxgl.js';
 import { util } from '../common/utilities.js';
-import { cardActions, hasStreets, needOf, regionCtaActivity, reportUrl, streetSplit } from './regionProgress.js';
-import { distanceText, exploredText, percentText, streetKey } from './regionProgressText.js';
+import { currentImageryInfo, tooltipShowing } from './currentImageryInfo.js';
+import {
+  cardActions, hasStreets, leftMeters, needOf, percentOf, regionCtaActivity, reportUrl,
+} from './regionProgress.js';
+import { barText, distanceText } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
 
 /** @typedef {import('./regionProgress.js').CardAction} CardAction */
+/** @typedef {import('./regionProgress.js').RegionMeasure} RegionMeasure */
 /** @typedef {import('./regionProgress.js').RegionProgressProps} RegionProgressProps */
 
 export class RegionCard {
-  // One card per page, so one pair of ids is enough for the dialog's name and description.
+  // One card per page, so one set of ids is enough for the dialog's name and description.
   static #NAME_ID = 'ps-region-card-name';
-  static #STATS_ID = 'ps-region-card-stats';
   static #NOTE_ID = 'ps-region-card-note';
-  static #KEY_ID = 'ps-region-card-key';
-
-  /**
-   * TODO(#6150): remove before the PR, with `#twoBars`. `?cardBar=two` swaps the stacked bar for two bars on one
-   * scale while the two are being compared.
-   * @param {string} search - The page's query string.
-   * @returns {'stacked'|'two'} Which bar the card draws.
-   */
-  static barStyle(search) {
-    return new URLSearchParams(search).get('cardBar') === 'two' ? 'two' : 'stacked';
-  }
+  static #LEFT_ID = 'ps-region-card-left';
+  /** Each bar's wording (`labelmap:<key>`), by the measure it shows. */
+  static #BAR_LABELS = Object.freeze({ explored: 'progress-bar-explored', current: 'progress-bar-current' });
 
   #map;
   #mapName;
@@ -48,6 +47,8 @@ export class RegionCard {
   #popup;
   /** @type {?RegionProgressProps} */
   #props = null;
+  /** @type {RegionMeasure} */
+  #measure = 'explored';
 
   /**
    * @param {mapboxgl.Map} map - The map the card opens on.
@@ -95,6 +96,17 @@ export class RegionCard {
     if (focus) this.#focusInside();
   }
 
+  /**
+   * Sets the measure the map is counting by, which decides the order of the bars and the filled button. An open
+   * card is redrawn in place.
+   * @param {RegionMeasure} measure - The measure now in force.
+   */
+  setMeasure(measure) {
+    if (measure === this.#measure) return;
+    this.#measure = measure;
+    if (this.#props) this.#popup.setDOMContent(this.#build(this.#props));
+  }
+
   /** Closes the card without telling the host: for a close the host itself decided on. */
   close() {
     this.#props = null;
@@ -122,25 +134,28 @@ export class RegionCard {
     card.className = 'ps-region-card';
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-labelledby', RegionCard.#NAME_ID);
-    card.setAttribute('aria-describedby', RegionCard.#STATS_ID);
     card.tabIndex = -1;
     card.innerHTML = `
       <h2 class="ps-region-card__name" id="${RegionCard.#NAME_ID}"></h2>
-      <div class="ps-region-card__stats" id="${RegionCard.#STATS_ID}"></div>
+      <div class="ps-region-card__stats"></div>
       <div class="ps-region-card__actions"></div>
       <p class="ps-region-card__note" hidden></p>
       <button type="button" class="ps-region-card__close">
         <span aria-hidden="true">&times;</span>
       </button>`;
-    this.#fillActions(card, props);
     card.querySelector('.ps-region-card__close').setAttribute('aria-label', i18next.t('common:close'));
     card.querySelector('.ps-region-card__name').textContent = props.name;
     card.querySelector('.ps-region-card__stats').append(...this.#stats(props));
+    this.#fillActions(card, props);
+    // The numbers and sentences, by id: the stats as a whole would also read out the "i" button's name.
+    const says = [...card.querySelectorAll('[data-card-says]')].map((element) => element.id);
+    card.setAttribute('aria-describedby', says.join(' '));
 
     card.querySelector('.ps-region-card__close')
       .addEventListener('click', () => this.#onClose(props.region_id, 'button'));
     card.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape') return;
+      // An explanation open over the card takes this press for itself (psTooltip closes it), and the card stays.
+      if (event.key !== 'Escape' || tooltipShowing()) return;
       // Handled here, so the same press does not also reach the search box's or the map's own Escape.
       event.stopPropagation();
       this.#onClose(props.region_id, 'keyboard');
@@ -156,7 +171,7 @@ export class RegionCard {
    * @param {RegionProgressProps} props - The neighborhood.
    */
   #fillActions(card, props) {
-    const { actions, mobileNote } = cardActions(props, { mobile: util.isMobile() });
+    const { actions, mobileNote } = cardActions(props, { mobile: util.isMobile(), measure: this.#measure });
     const row = /** @type {HTMLElement} */ (card.querySelector('.ps-region-card__actions'));
     const note = /** @type {HTMLElement} */ (card.querySelector('.ps-region-card__note'));
     row.append(...actions.map((action) => this.#action(props, action)));
@@ -169,7 +184,7 @@ export class RegionCard {
     note.textContent = i18next.t('labelmap:progress-mobile-note');
     // Part of what the card says, now that nothing on it leads into Explore.
     note.id = RegionCard.#NOTE_ID;
-    card.setAttribute('aria-describedby', `${RegionCard.#STATS_ID} ${RegionCard.#NOTE_ID}`);
+    note.dataset.cardSays = '';
   }
 
   /**
@@ -211,76 +226,60 @@ export class RegionCard {
   }
 
   /**
-   * The card's numbers, as elements: the percent explored, the bar, and the bar's key.
+   * The card's numbers, as elements: the two bars, the measure in force first, then what is left to explore.
    * @param {RegionProgressProps} props - The neighborhood.
    * @returns {HTMLElement[]}
    */
   #stats(props) {
     const el = RegionCard.#el;
-    if (!hasStreets(props)) return [el('p', 'ps-region-card__left', i18next.t('labelmap:progress-no-streets'))];
-    // TODO(#6150): remove before the PR; see `barStyle`.
-    if (RegionCard.barStyle(window.location.search) === 'two') return RegionCard.#twoBars(props);
+    const sentence = (text) => {
+      const line = el('p', 'ps-region-card__left', text);
+      line.id = RegionCard.#LEFT_ID;
+      line.dataset.cardSays = '';
+      return line;
+    };
+    if (!hasStreets(props)) return [sentence(i18next.t('labelmap:progress-no-streets'))];
 
-    const split = streetSplit(props);
-    const rows = streetKey(props);
-    const bar = el('div', 'ps-region-card__bar');
-    // Named by the key under it, which says in words what each part of the bar is.
-    bar.setAttribute('role', 'img');
-    bar.setAttribute('aria-labelledby', RegionCard.#KEY_ID);
-    const key = el('ul', 'ps-region-card__key');
-    key.id = RegionCard.#KEY_ID;
-    for (const { part, text } of rows) {
-      const segment = el('span', `ps-region-card__part ps-region-card__part--${part}`);
-      segment.style.flexGrow = String(split[part]);
-      bar.append(segment);
-      const row = el('li', 'ps-region-card__key-row');
-      const swatch = el('span', `ps-swatch ${
-        part === 'newer' ? 'ps-swatch--newer-imagery' : `ps-region-card__part--${part}`}`);
-      swatch.setAttribute('aria-hidden', 'true');
-      row.append(swatch, el('span', '', text));
-      key.append(row);
-    }
-    const stats = [el('p', 'ps-region-card__rate', exploredText(props)), bar, key];
-    if (needOf(props) === null) stats.push(el('p', 'ps-region-card__left', i18next.t('labelmap:progress-done')));
+    /** @type {RegionMeasure[]} */
+    const order = this.#measure === 'current' ? ['current', 'explored'] : ['explored', 'current'];
+    const stats = order.flatMap((measure, at) => RegionCard.#bar(props, measure, at === 0));
+    const left = leftMeters(props);
+    if (left > 0) stats.push(sentence(i18next.t('labelmap:progress-left', { distance: distanceText(left) })));
+    else if (needOf(props) === null) stats.push(sentence(i18next.t('labelmap:progress-done')));
     return stats;
   }
 
   /**
-   * TODO(#6150): remove before the PR; see `barStyle`. The alternative on trial: two bars on one scale, the whole
-   * length of the neighborhood's streets, the second the part of the first that is on current imagery. English
-   * only while it is a trial. If it is kept, its second percent must come from the backend, as the first does.
+   * One bar and the caption over it: what it measures, then its percent and length. The bar itself is hidden from
+   * a screen reader, which reads the same numbers from the caption.
    * @param {RegionProgressProps} props - The neighborhood.
-   * @returns {HTMLElement[]}
+   * @param {RegionMeasure} measure - Which streets the bar counts.
+   * @param {boolean} lead - Whether it is the card's first bar, drawn as its headline.
+   * @returns {HTMLElement[]} The caption and the bar.
    */
-  static #twoBars(props) {
+  static #bar(props, measure, lead) {
     const el = RegionCard.#el;
-    const split = streetSplit(props);
-    const total = Number(props.total_distance_m);
-    const explored = split.current + split.newer;
-    const currentPercent = Math.min(Number(props.explored_percent), Math.round((100 * split.current) / total));
-    const pair = (modifier, label, percent, meters, id) => {
-      const caption = el('p', `ps-region-card__caption ps-region-card__caption--${modifier}`);
-      caption.id = id;
-      caption.append(el('span', '', `${label} ${percentText(percent)}`));
-      if (meters > 0) caption.append(el('span', '', distanceText(meters)));
-      const bar = el('div', `ps-region-card__bar ps-region-card__bar--${modifier}`);
-      bar.setAttribute('role', 'img');
-      bar.setAttribute('aria-labelledby', id);
-      const fill = el('span', 'ps-region-card__part ps-region-card__part--current');
-      const rest = el('span', 'ps-region-card__part ps-region-card__part--left');
-      fill.style.flexGrow = String(percent);
-      rest.style.flexGrow = String(100 - percent);
-      bar.append(...[fill, rest].filter((part) => Number(part.style.flexGrow) > 0));
-      return [caption, bar];
-    };
-    const stats = [
-      ...pair('all', 'Explored', Number(props.explored_percent), explored, 'ps-region-card-bar-all'),
-      ...pair('current', 'On current imagery', currentPercent, split.current, 'ps-region-card-bar-current'),
-    ];
-    if (split.left > 0) {
-      stats.push(el('p', 'ps-region-card__left',
-        i18next.t('labelmap:progress-left', { distance: distanceText(split.left) })));
-    }
-    return stats;
+    const caption = el('p', `ps-region-card__caption${lead ? ' ps-region-card__caption--lead' : ''}`);
+    const label = el('span', 'ps-region-card__measure');
+    const name = el('span', '', i18next.t(`labelmap:${RegionCard.#BAR_LABELS[measure]}`));
+    const value = el('span', 'ps-region-card__value', barText(props, measure));
+    name.id = `ps-region-card-${measure}`;
+    value.id = `ps-region-card-${measure}-value`;
+    name.dataset.cardSays = '';
+    value.dataset.cardSays = '';
+    label.append(name);
+    if (measure === 'current') label.append(currentImageryInfo());
+    caption.append(label, value);
+
+    const percent = Number(percentOf(props, measure));
+    const bar = el('div', `ps-region-card__bar${lead ? ' ps-region-card__bar--lead' : ''}`);
+    bar.dataset.measure = measure;
+    bar.setAttribute('aria-hidden', 'true');
+    const fill = el('span', 'ps-region-card__part ps-region-card__part--covered');
+    const rest = el('span', 'ps-region-card__part ps-region-card__part--left');
+    fill.style.flexGrow = String(percent);
+    rest.style.flexGrow = String(100 - percent);
+    bar.append(...[fill, rest].filter((part) => Number(part.style.flexGrow) > 0));
+    return [caption, bar];
   }
 }
