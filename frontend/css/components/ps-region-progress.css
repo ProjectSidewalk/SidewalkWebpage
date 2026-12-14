@@ -148,6 +148,27 @@
 
 /* ---- Legend ---- */
 
+/* The legend sits over the zoom buttons, both against the map's right edge. It joins the corner after them (it
+   comes and goes with the view), so `order`, not the order of arrival, puts it first. Only while it is there: the
+   Labels view keeps the corner as a row, with the Download pill beside the zoom buttons. */
+.mapboxgl-ctrl-top-right:has(> .ps-region-legend) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* The room the zoomed-in note will take is held open under the legend until the note shows, so the zoom buttons
+   stay where they are as the map crosses the handoff: a button that moved as it was being pressed would be missed
+   on the next press. */
+.mapboxgl-ctrl-top-right > .ps-map-legend.ps-region-legend {
+  order: -2;
+  margin-bottom: calc(2px + 24px * var(--ui-scale, 1));
+}
+
+.mapboxgl-ctrl-top-right > .ps-map-legend.ps-region-legend:has(> .ps-region-legend__note:not([hidden])) {
+  margin-bottom: 0;
+}
+
 /* The ramp is drawn on a layer of its own so it can thin with the map's shading (`--region-handoff`, 0 across the
    city to 1 once the streets have taken over, set by RegionProgressLegend) while the bar's edge and the caret keep
    their full strength. The two opacities are RegionProgressLayer's FILL_OPACITY_FAR and _NEAR as shares of the
@@ -175,7 +196,9 @@
   z-index: 1;
 }
 
+/* Two lines in every language, the height held open for it above. */
 .ps-region-legend__note {
+  min-height: calc(24px * var(--ui-scale, 1));
   margin-top: 2px;
   font: var(--text-tiny-regular);
   color: var(--color-neutral-700);

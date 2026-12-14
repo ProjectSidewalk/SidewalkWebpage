@@ -259,14 +259,31 @@ test.describe('/labelMap views', () => {
       return far + t * (near - far);
     });
 
+    /** Where the legend and the zoom buttons stand in the map's top-right corner. */
+    const corner = () => page.evaluate(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const [key, zoom] = [box('.ps-region-legend'), box('.mapboxgl-ctrl-top-right .mapboxgl-ctrl-group')];
+      return {keyRight: key.right, keyBottom: key.bottom, zoomRight: zoom.right, zoomTop: zoom.top};
+    });
+
     expect(await fillOpacity()).toBeGreaterThanOrEqual(0.7);
     expect(await handoff()).toBe('0.00');
     await expect(legend.locator('.ps-region-legend__note')).toBeHidden();
+    // The legend over the zoom buttons, both against the same edge.
+    const far = await corner();
+    expect(far.zoomTop).toBeGreaterThan(far.keyBottom);
+    expect(far.zoomRight).toBe(far.keyRight);
 
     await page.evaluate(() => window.map.map.jumpTo({zoom: 15.5}));
     expect(await fillOpacity()).toBeLessThanOrEqual(0.2);
     await expect(legend.locator('.ps-region-legend__note')).toHaveText('Zoomed in: the streets show what is left.');
     expect(await handoff()).toBe('1.00');
+    // The note made the legend taller, into room held open for it: the zoom buttons have not moved under the
+    // pointer that is pressing them.
+    const near = await corner();
+    expect(near.keyBottom).toBeGreaterThan(far.keyBottom);
+    expect(near.zoomTop).toBe(far.zoomTop);
+    expect(near.zoomTop).toBeGreaterThan(near.keyBottom);
     // The outlines stay, so a neighborhood can still be told from its neighbor and pointed at.
     expect(await page.evaluate(() => window.map.map.getLayoutProperty('region-polygons-outline', 'visibility')))
       .not.toBe('none');
