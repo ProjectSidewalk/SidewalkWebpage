@@ -34,6 +34,11 @@ Google bills per SKU with a monthly free cap per SKU, then a per-1,000 rate (pri
 Loading the Maps JS API script itself is not a SKU. Dynamic Street View is the one that matters: it is the most
 expensive SKU we touch and it fires on the pages people spend all their time on.
 
+A crawler that runs page scripts fires it too. On 2026-12-13 one was billed about 3,500 panoramas through
+`/labelMap?labelId=`, `/label/:id` and Explore links without touching a page (#6161). The label card now builds its
+panorama only after a person's first input on the page (a mouse move, a press, a touch or a key; `personInput.js`)
+and shows the label's saved crop until then. Explore still builds its panorama at page load.
+
 ## Reading usage without the console
 
 Nobody on the team gets dollar figures from an API: the billing account has no BigQuery export, and the Cloud

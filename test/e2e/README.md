@@ -158,6 +158,9 @@ here. What a spec there can't reach still gets a checklist:
 - **Call `serveAnyPano(context)`** in a Validate or label-card spec. Without it, a dev database's live panos don't
   load, the page lands on the no-mission modal, and the spec skips, which looks like a pass.
 - **Street View itself never renders** (the stub stands in), so Street View-only behavior isn't covered.
+- **A label card opened from a link waits for a person** (`/label/:id`, `?labelId=`, #6161): it shows the saved crop
+  (or a "Show imagery" button) and builds no pano until the first input. Call `actAsPerson(page)` once the page is up. A spec that clicks its way
+  to a label has already made one.
 - **Explore lands a new user in the tutorial.** A spec reaches a mission by clicking the intro's skip link, and
   free exploration by a `?lat=&lng=` drop-in. `scriptStreetImagery(context, …)` gives a street imagery of the spec's
   own shape, links and gaps included (`explore-dead-end-walk.spec.js`). To set up a neighborhood, rewrite the
@@ -283,6 +286,7 @@ things about it shape this suite:
 | `overflow-report.spec.js` | `horizontalOverflowReport`'s exemption rules, pinned against synthetic DOM |
 | `stat-bands.spec.js` | The `/about` and `/leaderboard` stat bands across viewport widths, with worst-case values swapped in: no stat's value or caption collides with its neighbour (#5151, #5175) |
 | `label-page.spec.js` | `/label/:id` at 390px and 320px: the map and legend stack under the card at full width, the map stays landscape, the legend is one column with its names in their boxes, the card's title wraps to two lines at most, a Dutch call to action stays in its panel, no overflow or console errors; on a desktop, two columns down to 769px (German legend names kept in their boxes there) and stacked at 768px (#6095) |
+| `label-pano-after-input.spec.js` | A label opened from a link (`/label/:id`, `/labelMap?labelId=`) shows its crop, or a "Show imagery" button when it has none, and builds no pano until the first mouse move or key press; a scroll doesn't count, and LabelMap's map doesn't wait for it (#6161) |
 | `dashboard.spec.js` | Registered-user pages |
 | `admin-pages.spec.js` | Every admin page but the two Owner-only ones, signed in as the admin: no uncaught errors (#4276) |
 | `pano-info.spec.js` | The Details (info) button's popover on Explore and on Gallery's open card (#4504, #4464) |

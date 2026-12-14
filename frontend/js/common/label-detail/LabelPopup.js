@@ -158,7 +158,8 @@ export async function LabelPopup(admin, viewerType, viewerAccessToken, currUsern
       // Hold the host here until the viewer is built. A host builds its map as soon as this resolves, and the two
       // inits contending for the main thread roughly doubles the time to imagery (measured on LabelMap: ~1.4 s →
       // ~2.4 s) — the deep-linked label is what this visit is for, so it goes first. Bounded, so a provider whose
-      // script never loads costs the page a pause rather than its map.
+      // script never loads costs the page a pause rather than its map. No hold at all until a person has acted on
+      // the page, because the viewer isn't built before then (#6161).
       await labelDetail.panoManager.warmUp(PopupPanoManager.DEEP_LINK_BUILD_WAIT_MS);
     }
   }

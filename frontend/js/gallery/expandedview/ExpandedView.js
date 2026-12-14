@@ -113,6 +113,7 @@ export class ExpandedView {
     // That label is what this visit is for, so start its viewer (the billable, deferred part of LabelDetail's
     // init) now rather than after the cards have rendered. The container is visibility:hidden, which keeps its
     // layout, so the viewer can still measure it. Bounded so a provider that never loads can't hold the cards.
+    // Nothing is started, or waited for, until a person has acted on the page (#6161).
     if (this.initialUrlLabelId) await this.panoManager.warmUp(PopupPanoManager.DEEP_LINK_BUILD_WAIT_MS);
   }
 

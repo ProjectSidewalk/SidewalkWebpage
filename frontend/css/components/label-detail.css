@@ -453,6 +453,12 @@ dialog.label-detail[open]::backdrop {
   transition: opacity 120ms ease;
 }
 
+/* "Show imagery" on the panel a label with no crop waits behind (#6161) is a real button, not a link. */
+.pano-not-avail__cta--button {
+  border: 0;
+  cursor: pointer;
+}
+
 .pano-not-avail__cta:hover { opacity: 0.9; }
 
 .pano-not-avail__cta:focus-visible {

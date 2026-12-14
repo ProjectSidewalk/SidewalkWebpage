@@ -148,6 +148,15 @@ async function serveAnyPano(context) {
 }
 
 /**
+ * Makes a person's first input, which a label opened from its link waits for before building its pano (#6161). A
+ * spec that clicks its way to a label has already made one.
+ * @param {import('@playwright/test').Page} page - The loaded page.
+ */
+async function actAsPerson(page) {
+  await page.mouse.move(1, 1);
+}
+
+/**
  * Gives this context's pages a street whose imagery the spec lays out itself, links and gaps included (the stub's
  * header has the contract). Must run before navigation: it is an init script the stub reads at install.
  *
@@ -577,6 +586,7 @@ module.exports = {
   stubMapbox,
   stubGoogleMaps,
   serveAnyPano,
+  actAsPerson,
   scriptStreetImagery,
   csrfTokenFrom,
   signInAsAdmin,
