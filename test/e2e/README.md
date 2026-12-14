@@ -118,14 +118,13 @@ ML-site outage from failing the run.
 ### Map base-layer stub
 
 The two `/labelMap` behavior specs (`labelmap-feed-failure.spec.js`, `labelmap-viewport-fetch.spec.js`) add
-`stubMapBaseLayers()`, which answers `/regions`, `/regions/completionRates`, and
-`/contribution/streets/all` with empty collections. `createPSMap` loads all three before the label feed, and on a
-seeded schema they run to megabytes (~7.4 MB in Seattle) that must reach the map before the page promise
-resolves — long enough to blow the 5s default `expect` timeout with four workers competing at the start of a run,
-and hidden in CI, whose seed is a few streets (#5081). Neither spec reads that data: both assert request and error
-behavior, so serving none of it makes them behave identically against a seeded schema and an empty one, in content
-and in how long they take. The smoke and a11y specs deliberately do **not** stub it — they are there to load the
-real page.
+`stubMapBaseLayers()`, which answers `/regions`, `/regions/completionRates`, and `/contribution/streets/all` with empty
+collections. `createPSMap` loads all three before the label feed, and on a seeded schema they run to megabytes (~7.4 MB
+in Seattle) that must reach the map before the page promise resolves — long enough to blow the 5s default `expect`
+timeout with four workers competing at the start of a run, and hidden in CI, whose seed is a few streets (#5081).
+Neither spec reads that data: both assert request and error behavior, so serving none of it makes them behave
+identically against a seeded schema and an empty one, in content and in how long they take. The smoke and a11y specs
+deliberately do **not** stub it — they are there to load the real page.
 
 ### Accessibility gate
 

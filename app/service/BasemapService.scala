@@ -25,8 +25,8 @@ import scala.concurrent.{blocking, ExecutionContext, Future}
 import scala.util.Try
 
 /**
- * One of the tile files the maps are drawn from (#5716, #6164). A full-page map reads all three as one map, most
- * detailed first; the minimap and the report maps read only [[City]]. A zoom of None keeps every level that way.
+ * One of the tile files the maps are drawn from (#5716, #6164). A full-page map reads all three as one; the minimap
+ * and the report maps read only [[City]]. A zoom of None leaves that end open.
  */
 enum BasemapArchive(val prefix: String, val minZoom: Option[Int], val maxZoom: Option[Int]) {
 
@@ -246,7 +246,7 @@ class BasemapServiceImpl @Inject() (
   private val cityDir: File    = MediaDirs.cityDir(config, environment, "cropped.image.directory")
   private val basemapDir: File = File(cityDir, "basemap")
 
-  /** Where the world archive goes when this city may write there; a city that can't keeps its own in `basemapDir`. */
+  /** The folder every city on the server shares, for the world archive. */
   private val sharedDir: File = File(MediaDirs.baseDir(config, environment, "cropped.image.directory"), "basemap-world")
 
   def isRunning: Boolean = running.get()

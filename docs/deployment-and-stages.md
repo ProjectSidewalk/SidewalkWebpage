@@ -447,12 +447,11 @@ nothing in the app writes. The downscaled display copies of panos too wide for a
 `SIDEWALK_IMAGES_DIR` instead, under `pano-display/` beside the crops (#5256), so the pano store holds nothing derived
 and anything copying it can take the directory whole.
 
-The basemap job writes there too (#5716, #6164): two tile archives in each city's `basemap/` folder (the city, and
-its surroundings at low detail), one world archive for every city in `basemap-world/` (45 MB), and one shared `pmtiles`
-tool in `tools/`. A city that can't write to a shared folder keeps its own copy in its own folder. All are rebuilt if
-deleted; until they are, the maps draw their data over a plain background. The job
-needs outbound HTTPS to `build-metadata.protomaps.dev` and `build.protomaps.com`, and to `github.com` and
-`release-assets.githubusercontent.com` for the tool download.
+The basemap job writes there too (#5716, #6164): two tile archives in each city's `basemap/` folder (the city, and its
+surroundings at low detail), one 45 MB world archive for every city in `basemap-world/`, and one shared `pmtiles` tool
+in `tools/`. A city that can't write to a shared folder keeps its own copy. All are rebuilt if deleted; until then the
+maps draw their data over a plain background. The job needs outbound HTTPS to `build-metadata.protomaps.dev` and
+`build.protomaps.com`, and to `github.com` and `release-assets.githubusercontent.com` for the tool download.
 
 `pano-display/` is derived, disposable and deliberately unpruned. Deleting it, whole or in part, costs a ~2 s re-cut
 the next time a device asks for one. Nothing sweeps it because ordinary use cannot grow it: a copy is cut only for a

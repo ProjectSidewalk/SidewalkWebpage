@@ -57,8 +57,7 @@ export class BasemapStyle {
   }
 
   /**
-   * The light flavor's colors: grays only, so the only color on the map is the data drawn over it. Read when a style
-   * is built, after main.css has loaded.
+   * The light flavor's colors, read from the tokens when a style is built, after main.css has loaded.
    * @returns {import('@protomaps/basemaps').Flavor} Every color the layers ask for.
    */
   static #lightFlavor() {

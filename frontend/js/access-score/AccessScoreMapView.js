@@ -89,8 +89,7 @@ export class AccessScoreMapView {
    * @param {Function} [options.clickClaimed] - Called with the map's click event; return true when something
    *                                            drawn above these layers (a cluster dot) owns the click.
    * @param {Function} [options.hoverClaimed] - Called with the map's mousemove event; return true when something
-   *                                            drawn above these layers owns the hover, so its tooltip is the
-   *                                            only one showing.
+   *                                            drawn above these layers owns the hover, so only its tooltip shows.
    * @param {boolean} [options.dark=false] - True on a dark basemap.
    * @param {?number[]} [options.gradeBreaks=null] - The ascending grades the slope classes break at
    *                                       (`grade.map_class_breaks`); null leaves the slope coloring unavailable.
@@ -665,10 +664,9 @@ export class AccessScoreMapView {
     };
     bind(AccessScoreMapView.STREET_LAYER, AccessScoreMapView.STREET_SOURCE, 'streets');
     bind(AccessScoreMapView.REGION_FILL_LAYER, AccessScoreMapView.REGION_SOURCE, 'regions');
-    // A click on bare map clears the selection. A layer's handler marks its click with defaultPrevented, but only
-    // once it has run, and the cluster and place layers are mounted after this view, so their clicks reach here
-    // unmarked: they are asked directly, or a click on a cluster dot would close the street panel under the sheet
-    // it opens (#5748).
+    // A click on bare map clears the selection. A layer's handler marks its click with defaultPrevented only once
+    // it has run, and the cluster and place layers are mounted after this view, so their clicks reach here unmarked.
+    // They are asked directly, or a click on a cluster dot would close the street panel under its sheet (#5748).
     this.#map.on('click', (e) => {
       if (e.defaultPrevented || this.#selected.id === null || this.#clickClaimed(e)) return;
       this.#onSelect(null);

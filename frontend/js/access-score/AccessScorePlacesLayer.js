@@ -1,7 +1,6 @@
 /**
- * The places the AccessScore map shows beside the scores (#5311): schools, health care, libraries, grocery stores,
- * transit stops, parks, community centers, and government offices, one MapLibre symbol layer per category, fed by
- * `/v3/api/places`.
+ * The places the AccessScore map shows beside the scores (#5311), from `/v3/api/places`: schools, health care,
+ * libraries, grocery stores, transit stops, parks, community centers and government offices, one symbol layer each.
  *
  * The categories come from the backend (`place_categories` on `/v3/api/accessScoreConfig`); what this class holds
  * is presentation only — which glyph each category wears. A marker is a disc in the score color of the nearest

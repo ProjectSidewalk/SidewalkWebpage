@@ -135,9 +135,9 @@ edited.**
 **To upgrade by hand:** `docker exec projectsidewalk-web bash -c 'cd /home && npm install --save-exact <pkg>@<ver>'`,
 then `bash tools/dev/npm-sync.sh --write-stamp` so the next `make dev` doesn't redo `npm ci`. Dependabot
 ([`.github/dependabot.yml`](../.github/dependabot.yml)) opens the monthly bumps; majors wait for a person, and so does
-anything in its `npm-imagery` groups (the viewer SDKs, MapLibre, pmtiles, `@protomaps/basemaps`, proj4), since CI
-drives no pano viewer and draws no basemap tiles (its app has no archive): try those in a city that uses each one.
-**A version hold needs an `ignore` entry there**, or Dependabot bumps straight past it; mapbox-gl's is the one in place.
+anything in its `npm-imagery` groups (the viewer SDKs, MapLibre, pmtiles, `@protomaps/basemaps`, proj4), since CI drives
+no pano viewer and draws one map from two tiles (`basemap-tiles.spec.js`): try those in a city that uses each one. **A
+version hold needs an `ignore` entry there**, or Dependabot bumps straight past it; mapbox-gl has one.
 
 - **basemap-glyphs** and **basemap-sprites** (`public/vendor/`, from protomaps/basemaps-assets at `028c18f`) — the
   third-party assets served as files, each with its license: the Noto Sans Regular, Italic and Devanagari glyphs for
@@ -171,13 +171,13 @@ drives no pano viewer and draws no basemap tiles (its app has no archive): try t
 - **maplibre-gl** — draws the Explore minimap (#5429), the report maps, and the full-page maps built by `createPSMap`
   (#6164). It looks for its Web Worker beside its own file, which in the bundle is the page's chunk, so `Minimap.js`,
   `ReportMap.js` and `common/maplibregl.js` import the worker through Vite's `?worker&url` and hand the URL to
-  `setWorkerUrl`. The full-page maps lean on two things a major bump could change: a `sparse` source drawing the
-  nearest zoomed-out tile where a tile is missing, and only an `AJAXError` with status 404 counting as missing
-  (`ps-map/BasemapArchives.js`); zoom into a place outside the city on LabelMap after one. `common/maplibregl.js` also
-  opens the map credits in a new tab by their `.maplibregl-ctrl-attrib` class, as the Mapbox wrapper does;
-  `test/e2e/map-attribution.spec.js` covers both. A bump that renames `dist/maplibre-gl-worker.mjs` fails the build
-  at that import; a worker that builds but won't start leaves a blank map. The minimap logs that as `Minimap_Error`
-  or `Minimap_Unavailable` (#5810) and fails `explore-minimap.spec.js`; a report map logs nothing, so open one.
+  `setWorkerUrl`. The full-page maps lean on two things a major bump could change (`ps-map/BasemapArchives.js`): a
+  `sparse` source stretches the nearest zoomed-out tile over a missing one, and only an `AJAXError` with status 404
+  counts as missing. `basemap-tiles.spec.js` draws a real archive in CI; still zoom into a place outside the city on
+  LabelMap after one. `common/maplibregl.js` also opens the map credits in a new tab by their `.maplibregl-ctrl-attrib`
+  class (`map-attribution.spec.js`). A bump that renames `dist/maplibre-gl-worker.mjs` fails the build at that import; a
+  worker that builds but won't start leaves a blank map. The minimap logs that as `Minimap_Error` or
+  `Minimap_Unavailable` (#5810) and fails `explore-minimap.spec.js`; a report map logs nothing, so open one.
 - **mapbox-gl** — imported through `frontend/js/common/mapboxgl.js`, which takes the CSP build and hands it the worker
   Vite builds from `dist/mapbox-gl-csp-worker.js` (the comment there says why the regular build can't be bundled).
   **Held below 3.25 on purpose**, by the `ignore` entry in `.github/dependabot.yml`: from 3.25.0 a symbol layer that
@@ -202,8 +202,8 @@ drives no pano viewer and draws no basemap tiles (its app has no archive): try t
   install that splits them.
   [PSV docs](https://photo-sphere-viewer.js.org/guide/)
 - **pmtiles** — lets MapLibre read our tile archives (#5716, #6164). The server's `pmtiles` command-line tool is
-  separate: it's pinned in `BasemapService` (`CliVersion` and each release file's SHA-256), so change those to upgrade
-  it. [CLI releases](https://github.com/protomaps/go-pmtiles/releases)
+  separate, pinned in `BasemapService` (`CliVersion` and each release file's SHA-256): change those to upgrade it.
+  [CLI releases](https://github.com/protomaps/go-pmtiles/releases)
 - **prismjs** — syntax highlighting for the API docs' code blocks. `pages/api-docs/layout.js` imports the core plus
   only the language components the docs use (`json`, `csv`), so a new `language-*` class in a docs page means importing
   that component too. **No stock theme:** the `.token.*` colors are ours, in `css/pages/api-docs/api-docs.css`, so the

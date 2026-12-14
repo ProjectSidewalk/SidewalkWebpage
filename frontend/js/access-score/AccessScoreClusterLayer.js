@@ -265,10 +265,9 @@ export class AccessScoreClusterLayer {
   /**
    * A cluster's properties as the API sent them.
    *
-   * MapLibre turns a GeoJSON source into vector tiles internally, and vector tiles carry only scalar values — so
-   * `label_ids` and `tag_counts` come back out of a query or an event as **JSON strings**, silently. Reading
-   * `properties.label_ids[0]` gets you the character `[`, not a label id, and the failure is a broken label card
-   * rather than an error.
+   * MapLibre turns a GeoJSON source into vector tiles, which carry only scalar values, so `label_ids` and
+   * `tag_counts` come back out of a query or an event as **JSON strings**, silently. `properties.label_ids[0]` is
+   * then the character `[`, not a label id, and the failure is a broken label card rather than an error.
    *
    * @param {GeoJSON.Feature} feature - A MapLibre feature from a query or a pointer event.
    * @returns {AccessScoreClusterProps} The properties, with the JSON-encoded fields parsed back.

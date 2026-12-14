@@ -17,7 +17,7 @@ updates:
     open-pull-requests-limit: 5
     groups:
       # The imagery viewers (proj4 is only Infra3d's) and the maps on our own tiles (#5734, #6164): CI drives no pano
-      # and draws no basemap tiles, so a broken minor could be green. Try these in a city that uses each.
+      # and draws one map from two tiles, so a broken minor could be green. Try these in a city that uses each.
       # Dependabot takes the first group that matches.
       npm-imagery:
         patterns:

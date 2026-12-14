@@ -11,5 +11,4 @@ pmtiles extract <city archive> seattle-waterfront.pmtiles \
 
 Recut it only if a new tile schema breaks the spec; any spot with streets, water and names will do.
 
-The data is © OpenStreetMap contributors, under the [ODbL](https://opendatacommons.org/licenses/odbl/), packaged by
-[Protomaps](https://protomaps.com).
+The data is © OpenStreetMap contributors ([ODbL](https://opendatacommons.org/licenses/odbl/)), packaged by Protomaps.

@@ -185,8 +185,8 @@ consistent with it.
   `api-docs/layout`) so nothing is linked twice. The containers a page renders around a lazily loaded component get
   their sheet from the page's entry (`map-frame.css` for a map), since the component's sheet only arrives with its
   code. A rule that overrides a vendor stylesheet's (`.maplibregl-popup-content`) out-ranks it in specificity, since
-  which `<link>` comes last varies by page. Never `@import`; a `url()` is the file's root-absolute path under
-  `public/` (`url("/images/…")`).
+  which `<link>` comes last varies by page. Never `@import`; a `url()` names the file by its root-absolute
+  path under `public/`, as in `url("/images/…")`.
 - **`frontend/css/` is organized by what each file is** (#5030), and its root has exactly four entries. `main.css` and
   `fonts.css` (tokens and `.ps-*` primitives, no layout knowledge). `css/components/` holds anything more than one page
   uses, one component per file with a `ps-` or component-named class prefix (`page-shell.css` — the sidebar + content +

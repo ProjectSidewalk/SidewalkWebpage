@@ -1,7 +1,7 @@
 /**
  * The map credit links set up by frontend/js/common/maplibregl.js open in a new tab, so following one doesn't throw
- * away a filtered map (#5856). MapLibre rebuilds its attribution as sources change, so the module sets the target as
- * each link is clicked; this runs the real module against the real maplibre-gl build. (#6164)
+ * away a filtered map (#5856, #6164). MapLibre rebuilds its attribution as sources change, so the module sets the
+ * target as each link is clicked; this runs the real module against the real maplibre-gl build.
  */
 
 import { loadModules } from './loader.js';

@@ -1,9 +1,8 @@
 /**
  * frontend/js/ps-map/BasemapStyle.js: the full-page maps' basemap style (#6164).
  *
- * The layers are the real ones Protomaps' package builds, so these check what the style asks the browser to fetch
- * (the archives, only fonts and icons the server has) and that every layer got a color, rather than the layers
- * themselves.
+ * The layers are the real ones Protomaps' package builds, so these check not the layers but what the style asks the
+ * browser to fetch (the archives, only fonts and icons the server has) and that every layer got a color.
  */
 
 import { loadModules, mockModule } from './loader.js';

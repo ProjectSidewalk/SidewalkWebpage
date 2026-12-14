@@ -7,10 +7,9 @@ import '../../css/components/deployment-map.css';
 // The map containers are in the page's HTML, so their sizing can't wait for the lazily loaded map code.
 import '../../css/components/map-frame.css';
 
-// The map stack (maplibre-gl + turf + ps-map) is most of this page's JS, for two maps that both sit well below the
-// fold, so it's kept out of the page's load path entirely but pulled in on the visitor's first interaction (#4486)
-// so it's loaded by the time a user scrolls to the map. The dynamic import makes ps-map and the libraries it imports
-// a chunk of their own.
+// The map stack (maplibre-gl + turf + ps-map) is most of this page's JS, for two maps well below the fold. It stays
+// out of the page's load path and is pulled in on the visitor's first interaction (#4486), so it's there by the time
+// they scroll to a map. The dynamic import makes ps-map and its libraries a chunk of their own.
 util.onFirstInteractionOrIdle(() => {
   util.importOrReload(() => import('../ps-map/createPSMap.js')).then(({ createPSMap }) => {
     // createPSMap reads translated strings, so it still waits on the app's i18next setup.

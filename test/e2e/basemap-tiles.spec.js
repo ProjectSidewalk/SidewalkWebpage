@@ -1,8 +1,7 @@
 /**
  * The one spec where a full-page map draws real tiles (#6164). CI's app has no tile archive, so every other spec sees
- * these maps on a plain background, and an upgrade of MapLibre, the archive reader or the layer list that left the
- * basemap blank on every page would pass them all. Here the browser is handed a two-tile archive and the real
- * libraries have to turn it into streets, water and names.
+ * these maps on a plain background, and an upgrade that left the basemap blank on every page would pass them all.
+ * Here the browser is handed a two-tile archive that the real libraries have to turn into streets, water and names.
  */
 const fs = require('fs');
 const path = require('path');

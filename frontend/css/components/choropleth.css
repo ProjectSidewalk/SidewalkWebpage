@@ -168,9 +168,8 @@
   opacity: 0;
 }
 
-/* Out-ranks the map library's same-specificity rule, so the override holds whichever stylesheet is linked last. Both
-   libraries are named: a page with one of these maps can also hold a Mapbox one (the admin dashboard, the user
-   dashboard). */
+/* Out-ranks the map library's same-specificity rule, so the override holds whichever stylesheet is linked last.
+   Both libraries are named: the admin and user dashboards each hold a map of both kinds. */
 .maplibregl-popup .maplibregl-popup-content,
 .mapboxgl-popup .mapboxgl-popup-content {
   padding: 12px; /* Default 10px 10px 15px */
