@@ -42,7 +42,7 @@ describe('a city with regions', () => {
   it('draws every region on a map framed on them all, with a count of how many', async () => {
     const { map, container } = await renderPreview();
     expect(container.querySelector('.loading-message')).toBeNull();
-    expect(map.options.bounds.toArray()).toEqual([[0, 0], [0.01, 0.01]]);
+    expect(map.options.bounds).toEqual([[0, 0], [0.01, 0.01]]);
     expect(map.sources.regions.data.features).toHaveLength(2);
     expect(map.layerOrder).toEqual(expect.arrayContaining(['region-fill', 'region-outline']));
     expect(textOf(container.querySelector('.map-chip'))).toBe('2 regions');

@@ -37,8 +37,8 @@ function stubMapbox() {
     LngLatBounds: FakeLngLatBounds,
     Map: class {
       constructor(options) {
-        // Mapbox rejects empty bounds, which is what a FeatureCollection with no features produces.
-        if (options.bounds.isEmpty()) throw new Error('Invalid LngLat object');
+        // A map given no bounds opens on the whole world; a FeatureCollection with no features has none.
+        if (!options.bounds) throw new Error('No bounds to open on');
         state.options = options;
       }
 
@@ -617,8 +617,8 @@ describe('ImageryPage loading states', () => {
     expect(document.getElementById('imagery-status').classList.contains('ps-hidden')).toBe(false);
   });
 
-  test('keeps the tables when no geometry matched, rather than handing Mapbox an empty bounds box', async () => {
-    // Bounds built from no features are empty, which takes the whole page down on construction.
+  test('keeps the tables when no geometry matched, rather than building a map with no bounds to open on', async () => {
+    // No features means no bounds, and the map would open on the whole world.
     await renderPage({ features: geojson([9999]) });
     expect(text('imagery-status')).toContain('the map is empty');
     expect(regionRows()).toHaveLength(2);
@@ -648,7 +648,7 @@ describe('ImageryPage join', () => {
     const { mapState } = await renderPage({ streets: [CITY[0]], features: geojson([1, 2, 3]) });
     // The GeoJSON carries every street including retired ones; only the priority rows say what is routable, so a
     // retired street joined in would render as "never audited, highest priority".
-    expect(mapState.options.bounds.toArray()).toEqual([[-122.31, 47.6], [-122.3, 47.61]]);
+    expect(mapState.options.bounds).toEqual([[-122.31, 47.6], [-122.3, 47.61]]);
   });
 
   test('stamps the tier onto the rows the tables and roll-ups read, not only onto the map features', async () => {

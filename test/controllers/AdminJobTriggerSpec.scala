@@ -100,7 +100,11 @@ class AdminJobTriggerSpec
   private val PriorityRecalc  = StreetPriorityRecalc(streetsChanged = 4660, streetsWithoutRow = 4661)
 
   private val BasemapResult =
-    BasemapRefreshResult(skipped = false, Some("basemap-20261015-4643.pmtiles"), Some("20261015"), Some(4644L))
+    BasemapRefreshResult(
+      Some("basemap-20261015-4643.pmtiles"),
+      Some("20261015"),
+      Seq("basemap-20261015-4643.pmtiles" -> 4644L)
+    )
 
   /** Set per test: this endpoint's failure path is part of its contract, and Guice owns the stub. */
   @volatile private var osmWayAnswer: Future[OsmWayRefreshResult] = Future.successful(OsmWayRefreshResult.empty)
@@ -114,7 +118,7 @@ class AdminJobTriggerSpec
   /** As `cropRunning`, for the places refresh, whose trigger refuses the same way. */
   @volatile private var placesRunning: Boolean = false
 
-  /** As `cropRunning`, for the minimap basemap refresh. */
+  /** As `cropRunning`, for the basemap refresh. */
   @volatile private var basemapRunning: Boolean = false
 
   override def fakeApplication(): Application =

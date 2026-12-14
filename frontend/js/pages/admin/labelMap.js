@@ -9,7 +9,6 @@ window.appManager.ready(() => {
   const imagerySrc = data.imagerySource;
   const viewerType = viewerClassFor(imagerySrc);
   new LabelMapPage({
-    mapboxToken: data.mapboxToken,
     viewerType,
     accessToken: data.imageryAccessToken,
     username: data.username,

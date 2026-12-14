@@ -29,7 +29,7 @@ function installViewport() {
   };
 }
 
-/** A stand-in for the mapbox map, recording the padding the drawer asks for. */
+/** A stand-in for the map, recording the padding the drawer asks for. */
 function fakeMap() {
   return {
     easeTo: vi.fn(),

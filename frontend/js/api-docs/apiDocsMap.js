@@ -28,7 +28,7 @@ export const ApiDocsMap = (function () {
    * @param {HTMLElement} options.container - Map container element.
    * @param {string} options.mapboxApiKey - Mapbox access token.
    * @param {string} [options.style=STYLE_PROJECT_SIDEWALK] - Mapbox style URL.
-   * @param {mapboxgl.LngLatBounds} [options.bounds] - Bounds to frame the initial view on.
+   * @param {mapboxgl.LngLatBoundsLike} [options.bounds] - Bounds to frame the initial view on.
    * @param {number} [options.fitPadding] - Padding around `bounds`, in px. Defaults to 12% of the map's width, max 75.
    * @param {mapboxgl.LngLatLike} [options.center] - Initial center as [lng, lat]. Used only when `bounds` is omitted.
    * @param {number} [options.zoom] - Initial zoom. Used only when `bounds` is omitted.

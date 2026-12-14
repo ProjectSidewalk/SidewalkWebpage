@@ -15,7 +15,10 @@ class FakeMap {
     this.filters = {};
     this.handlers = {};
     this.featureStates = [];
+    this.canvas = { style: { cursor: '' } };
   }
+
+  getCanvas() { return this.canvas; }
 
   /**
    * Keeps a source with a `setData` that remembers what it was last handed.
@@ -77,7 +80,6 @@ describe('addLabelsToMap', () => {
   let map;
 
   beforeEach(async () => {
-    document.body.innerHTML = '<canvas class="mapboxgl-canvas"></canvas>';
     ({ addLabelsToMap, setLabelData } = await loadModules('frontend/js/ps-map/addLabelsToMap.js'));
     map = new FakeMap();
   });
@@ -142,7 +144,7 @@ describe('addLabelsToMap', () => {
       await addLabelsToMap(map, collection([label(1, 'CurbRamp'), label(2, 'Obstacle')]), {
         popupLabelViewer, uiSource: 'LabelMap',
       });
-      canvas = document.querySelector('.mapboxgl-canvas');
+      canvas = map.getCanvas();
     });
 
     test('clicking a dot opens that label in the popup, naming the page it came from', async () => {

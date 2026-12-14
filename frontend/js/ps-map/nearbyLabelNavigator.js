@@ -22,7 +22,7 @@
  *     the features toured are AccessScore's clusters rather than labels (#5748).
  * @returns {{next: (labelId: number) => ?number, prev: (labelId: number) => ?number,
  *     hasPrev: (labelId: number) => boolean, hasNext: (labelId: number) => boolean,
- *     getCoords: (labelId: number) => ?Array<number>, getLabelType: (labelId: number) => ?string,
+ *     getCoords: (labelId: number) => ?[number, number], getLabelType: (labelId: number) => ?string,
  *     refresh: () => void, filtersChanged: () => void,
  *     onRefresh: (listener: () => void) => void}}
  *     Navigator whose paging methods take the currently shown label ID and return the label ID to show (null when

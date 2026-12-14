@@ -129,7 +129,7 @@ test.describe('a label opened from a link', () => {
 
     await expectStillOnly(card);
     // The page holds its map for a viewer that is being built; with none coming, it must not wait.
-    await expect(page.locator('#labelmap-choropleth .mapboxgl-canvas')).toBeVisible({timeout: 30_000});
+    await expect(page.locator('#labelmap-choropleth .maplibregl-canvas')).toBeVisible({timeout: 30_000});
     await expect(card.locator(BUILT_PANO)).toHaveCount(0);
 
     await page.mouse.move(40, 40);

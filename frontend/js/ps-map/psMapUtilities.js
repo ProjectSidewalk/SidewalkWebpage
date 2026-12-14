@@ -6,7 +6,7 @@ import '../common/utilitiesSidewalk.js';
 /**
  * Logs clicks on a link inside a map popup. The link is built fresh every time its popup opens, so the listener
  * sits on the map's container (which is always there) and checks each click for the link.
- * @param {mapboxgl.Map} map - The map whose popups hold the link.
+ * @param {maplibregl.Map} map - The map whose popups hold the link.
  * @param {string} selector - CSS selector matching the popup link.
  * @param {(link: Element) => string} activityFor - Builds the webpage_activity string for the clicked link.
  */
@@ -46,7 +46,7 @@ export async function fetchLabelFeed(url, { signal } = {}) {
  * Toggles the visibility of a label type layer on the map.
  * @param {string} labelType - The label type key (e.g., 'CurbRamp').
  * @param {boolean} visible - Whether the layer should be visible.
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  * @param {MapLayerTracker} mapData - The layer tracker from CreateMapLayerTracker.
  */
 export function toggleLabelLayer(labelType, visible, map, mapData) {
@@ -57,8 +57,8 @@ export function toggleLabelLayer(labelType, visible, map, mapData) {
 }
 
 /**
- * Builds and applies Mapbox filter expressions to all label layers based on the current filter state in mapData.
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * Builds and applies MapLibre filter expressions to all label layers based on the current filter state in mapData.
+ * @param {maplibregl.Map} map - The map.
  * @param {MapLayerTracker} mapData - The layer tracker containing current filter state.
  * @param {boolean} highQualityFilter - Whether to apply the high-quality user filter.
  */
@@ -132,7 +132,7 @@ export function filterLabelLayers(map, mapData, highQualityFilter) {
 }
 
 /**
- * The Mapbox expression matching each of a street's three audit states (#4384): audited (has an audit on current
+ * The MapLibre expression matching each of a street's three audit states (#4384): audited (has an audit on current
  * imagery), outdated (audited before, but newer imagery exists), or unaudited (neither property set). Held in one
  * place because both the layer's filter and its width read them, and a street matching two would be a contradiction.
  */
@@ -149,7 +149,7 @@ const STREET_STATE_FILTERS = {
  * looks like the same street a mapper would get by hovering it on the map.
  *
  * @param {?string} [emphasizedState=null] - An audit state to thicken (a `STREET_STATE_FILTERS` key), or null for none.
- * @returns {Array} A Mapbox zoom-interpolated line-width expression.
+ * @returns {any} A MapLibre zoom-interpolated line-width expression.
  */
 export function streetLineWidth(emphasizedState = null) {
   const emphasized = emphasizedState ? STREET_STATE_FILTERS[emphasizedState] : null;
@@ -164,10 +164,10 @@ export function streetLineWidth(emphasizedState = null) {
  * Thickens every street in one audit state, for as long as its sidebar row is hovered or focused (#5258).
  *
  * A repaint rather than per-feature state: the three states cover the whole city, and setting feature-state on
- * thousands of features per pointer entry would cost far more than swapping one paint expression. Mapbox transitions
+ * thousands of features per pointer entry would cost far more than swapping one paint expression. MapLibre transitions
  * the width for free, so the change reads as a swell rather than a jump.
  *
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  * @param {?string} streetState - The audit state to thicken, or null to return every street to its normal width.
  */
 export function emphasizeStreetState(map, streetState) {
@@ -179,7 +179,7 @@ export function emphasizeStreetState(map, streetState) {
  * Filters the street layer based on the audited/outdated/unaudited street checkboxes.
  *
  * On pages without the outdated checkbox, outdated streets follow the audited checkbox.
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  */
 export function filterStreetLayer(map) {
   const checkbox = (id) => /** @type {?HTMLInputElement} */ (document.getElementById(id));
@@ -268,7 +268,7 @@ export function CreateMapLayerTracker() {
 
 /**
  * Searches for a region id in the query string. If found, frames the map on that region.
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  */
 export function setRegionFocus(map) {
   const regionId = util.getURLParameter('regionId');

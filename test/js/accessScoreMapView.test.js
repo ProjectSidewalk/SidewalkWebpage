@@ -1,7 +1,7 @@
 /**
  * Tests for the AccessScore map view's neighborhood coloring (#6151): what the region source carries, which fill and
- * hatch each coloring paints, and what the legend marks. Mapbox is a fake that records what it was given, so these
- * read the paint the tool asks for; how it looks on a real map is test/e2e/access-score.spec.js's job.
+ * hatch each coloring paints, and what the legend marks. The map library is a fake that records what it was given, so
+ * these read the paint the tool asks for; how it looks on a real map is test/e2e/access-score.spec.js's job.
  */
 
 import fs from 'fs';
@@ -12,7 +12,7 @@ mockModule('i18next', () => ({ default: {
   language: 'en', exists: () => true, t: (key, { limit = '' } = {}) => `${key}${limit && ` limit=${limit}`}`,
 } }));
 const tooltipRemoved = vi.fn();
-mockModule('frontend/js/common/mapboxgl.js', () => {
+mockModule('frontend/js/common/maplibregl.js', () => {
   class LngLatBounds {
     extend() { return this; }
   }

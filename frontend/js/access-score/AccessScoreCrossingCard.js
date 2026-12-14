@@ -3,17 +3,16 @@
  * crossing dots. A top-down view of the intersection with the crossing's clusters on it, the corner types' effects
  * worst first, and the crops of its costliest clusters, so the dot's one figure can be checked against the place.
  *
- * The view is a Mapbox inset, one map for the card's whole life, built on the first open and recentered on the
- * next: a map load is what Mapbox bills, so the card never costs more than one per visit, and never a Street View
- * pano, which Google bills per instantiation. The inset is not interactive and carries no attribution control of
- * its own; the page's main map shows the Mapbox credit.
+ * The view is a map inset, one map for the card's whole life, built on the first open and recentered on the
+ * next, and never a Street View pano, which Google bills per instantiation. The inset is not interactive and
+ * carries no attribution control of its own; the page's main map shows the credit.
  *
  * The card is a tooltip, not a dialog: nothing in it can be pressed. The crops are pictures only, since the votable
  * tiles for the same clusters sit just below in the panel's evidence, and a tooltip must not hold controls.
  */
 
 import i18next from 'i18next';
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import { LabelMiniCard } from '../common/LabelMiniCard.js';
 import { util } from '../common/utilities.js';
 import { AccessScoreClusterFeed } from './AccessScoreClusterFeed.js';
@@ -32,16 +31,16 @@ export class AccessScoreCrossingCard {
   static ZOOM = 18;
 
   /**
-   * How long the card is open before its inset is first built: a map load is what Mapbox bills, and a focus that
-   * is only passing through on its way down the panel should not pay for one. A built inset moves at once.
+   * How long the card is open before its inset is first built: a second map is a second WebGL canvas, and a focus
+   * that is only passing through on its way down the panel should not set one up. A built inset moves at once.
    */
   static MAP_DELAY_MS = 250;
 
   #el;
-  #styleUrl;
+  #style;
   #feed;
   #types;
-  /** @type {?mapboxgl.Map} The inset, once a crossing has been opened. */
+  /** @type {?maplibregl.Map} The inset, once a crossing has been opened. */
   #map = null;
   #mapReady = false;
   /** What the inset should show once it has loaded, or now if it has. */
@@ -56,13 +55,13 @@ export class AccessScoreCrossingCard {
    * @param {object} options - Data and settings.
    * @param {AccessScoreClusterFeed} options.feed - The page's cluster cache, for the crops' label JSON.
    * @param {string[]} options.types - The scored label types, for the dots' colors.
-   * @param {string} options.styleUrl - The inset's basemap style.
+   * @param {maplibregl.StyleSpecification} options.style - The inset's basemap style.
    */
-  constructor(el, { feed, types, styleUrl }) {
+  constructor(el, { feed, types, style }) {
     this.#el = el;
     this.#feed = feed;
     this.#types = types;
-    this.#styleUrl = styleUrl;
+    this.#style = style;
     this.#el.innerHTML = `<div class="acs-crossing-card__map" data-acs-card-map></div>
       <ul class="acs-crossing-card__rows" role="list" data-acs-card-rows></ul>
       <div class="acs-crossing-card__crops" data-acs-card-crops></div>`;
@@ -204,9 +203,9 @@ export class AccessScoreCrossingCard {
   #showMap(lngLat, line, clusters) {
     this.#pending = { lngLat, line, clusters };
     if (!this.#map) {
-      this.#map = new mapboxgl.Map({
+      this.#map = new maplibregl.Map({
         container: this.#el.querySelector('[data-acs-card-map]'),
-        style: this.#styleUrl,
+        style: this.#style,
         center: [lngLat.lng, lngLat.lat],
         zoom: AccessScoreCrossingCard.ZOOM,
         interactive: false,
@@ -232,7 +231,7 @@ export class AccessScoreCrossingCard {
 
   /** The street as a line and the clusters as dots in their types' colors, over the basemap. */
   #addLayers() {
-    const empty = { type: 'FeatureCollection', features: [] };
+    const empty = /** @type {GeoJSON.FeatureCollection} */ ({ type: 'FeatureCollection', features: [] });
     this.#map.addSource('acs-card-street', { type: 'geojson', data: empty });
     this.#map.addSource('acs-card-clusters', { type: 'geojson', data: empty });
     this.#map.addLayer({
@@ -243,8 +242,8 @@ export class AccessScoreCrossingCard {
       layout: { 'line-cap': 'round', 'line-join': 'round' },
     });
     const colors = util.misc.getLabelColors();
-    const fill = ['match', ['get', 'label_type']];
-    const stroke = ['match', ['get', 'label_type']];
+    const fill = /** @type {any} */ (['match', ['get', 'label_type']]);
+    const stroke = /** @type {any} */ (['match', ['get', 'label_type']]);
     for (const type of this.#types) {
       fill.push(type, colors[type].fillStyle);
       stroke.push(type, colors[type].strokeStyle);
@@ -263,11 +262,11 @@ export class AccessScoreCrossingCard {
   #applyPending() {
     const { line, clusters } = this.#pending ?? {};
     if (!line) return;
-    this.#map.getSource('acs-card-street').setData({
+    /** @type {maplibregl.GeoJSONSource} */ (this.#map.getSource('acs-card-street')).setData({
       type: 'FeatureCollection',
       features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: {} }],
     });
-    this.#map.getSource('acs-card-clusters').setData({
+    /** @type {maplibregl.GeoJSONSource} */ (this.#map.getSource('acs-card-clusters')).setData({
       type: 'FeatureCollection',
       features: clusters.filter((p) => Array.isArray(p.coordinates)).map((p) => ({
         type: 'Feature',
