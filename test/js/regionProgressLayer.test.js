@@ -248,6 +248,13 @@ describe('RegionProgressLayer', () => {
       layer.setView('progress');
       layer.setView('labels');
       expect(layout('settlement-subdivision-label', 'visibility')).toBe('visible');
+      // Repainted while the view shows, by the checkbox or a second switch to it: still what it was before.
+      layer.setView('progress');
+      layer.setMeasure('current');
+      layer.setView('progress');
+      layer.setView('labels');
+      expect(layout('settlement-subdivision-label', 'visibility')).toBe('visible');
+      expect(layout('poi-label', 'visibility')).toBe('none');
     });
 
     it('shows every label layer with the view, and none without it', () => {
@@ -256,6 +263,8 @@ describe('RegionProgressLayer', () => {
       expect(shown()).toEqual(['none', 'none', 'none']);
       layer.setView('progress');
       expect(shown()).toEqual(['visible', 'visible', 'visible']);
+      layer.setView('labels');
+      expect(shown()).toEqual(['none', 'none', 'none']);
     });
 
     it('falls back to the first symbol layer in a style without roads, and stays put in an empty one', () => {

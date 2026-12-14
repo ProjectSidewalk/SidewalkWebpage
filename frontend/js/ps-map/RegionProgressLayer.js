@@ -305,6 +305,8 @@ export class RegionProgressLayer {
     const map = this.#map;
     if (hide) {
       for (const id of basemapNameLayers(map.getStyle()?.layers ?? [])) {
+        // Already hidden by this view: what to put back is what the layer had before, not the 'none' it has now.
+        if (this.#basemapNames.has(id)) continue;
         this.#basemapNames.set(id, map.getLayoutProperty(id, 'visibility') ?? 'visible');
         map.setLayoutProperty(id, 'visibility', 'none');
       }

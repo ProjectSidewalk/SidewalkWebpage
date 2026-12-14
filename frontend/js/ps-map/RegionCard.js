@@ -226,7 +226,7 @@ export class RegionCard {
   }
 
   /**
-   * The card's numbers, as elements: the two bars, the measure in force first, then what is left to explore.
+   * The card's numbers, as elements: the two bars, the measure in force first, then what is left by that measure.
    * @param {RegionProgressProps} props - The neighborhood.
    * @returns {HTMLElement[]}
    */
@@ -243,9 +243,15 @@ export class RegionCard {
     /** @type {RegionMeasure[]} */
     const order = this.#measure === 'current' ? ['current', 'explored'] : ['explored', 'current'];
     const stats = order.flatMap((measure, at) => RegionCard.#bar(props, measure, at === 0));
-    const left = leftMeters(props);
-    if (left > 0) stats.push(sentence(i18next.t('labelmap:progress-left', { distance: distanceText(left) })));
-    else if (needOf(props) === null) stats.push(sentence(i18next.t('labelmap:progress-done')));
+    const left = leftMeters(props, this.#measure);
+    if (left > 0) {
+      const distance = distanceText(left);
+      stats.push(sentence(this.#measure === 'current'
+        ? i18next.t('labelmap:progress-left-current', { distance })
+        : i18next.t('labelmap:progress-left', { distance })));
+    } else if (needOf(props, this.#measure) === null) {
+      stats.push(sentence(i18next.t('labelmap:progress-done')));
+    }
     return stats;
   }
 

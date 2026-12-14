@@ -34,7 +34,8 @@ const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han
 export function labelAnchor(props) {
   const point = props.label_point;
   if (!Array.isArray(point) || point.length !== 2) return null;
-  const [lng, lat] = point.map(Number);
+  // Numbers as they are, never coerced: `Number(null)` is 0, and [0, 0] is a place on Earth.
+  const [lng, lat] = point;
   const onEarth = Number.isFinite(lng) && Number.isFinite(lat) && Math.abs(lng) <= 180 && Math.abs(lat) <= 90;
   return onEarth ? [lng, lat] : null;
 }
@@ -69,7 +70,7 @@ export function labelPoint(props, anchor, percent, percentText) {
       percent,
       total_distance_m: props.total_distance_m,
       label_percent: percentText,
-      name_fits: nameLines(String(props.name ?? '')) <= NAME_MAX_LINES,
+      name_fits: Boolean(props.name) && nameLines(String(props.name)) <= NAME_MAX_LINES,
     },
   };
 }

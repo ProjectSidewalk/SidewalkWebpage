@@ -63,6 +63,7 @@
   "progress-legend-description-current": "Legenda do mapa: os bairros vão do amarelo, sem ruas exploradas em imagens atuais, ao verde, com todas exploradas.",
   "progress-legend-zoomed": "De perto, as ruas mostram o que falta.",
   "progress-left": "Faltam {{distance}} para explorar",
+  "progress-left-current": "Faltam {{distance}} para explorar em imagens atuais",
   "progress-bar-explored": "Explorado",
   "progress-bar-current": "Em imagens atuais",
   "progress-bar-value": "{{percent}} · {{covered}} / {{total}}",

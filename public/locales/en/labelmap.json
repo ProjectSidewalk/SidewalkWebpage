@@ -63,6 +63,7 @@
   "progress-legend-description-current": "Map key: neighborhoods are shaded from yellow, where no streets are explored on current imagery, to green, where all are.",
   "progress-legend-zoomed": "Zoomed in: the streets show what is left.",
   "progress-left": "{{distance}} left to explore",
+  "progress-left-current": "{{distance}} left to explore on current imagery",
   "progress-bar-explored": "Explored",
   "progress-bar-current": "On current imagery",
   "progress-bar-value": "{{percent}} · {{covered}} / {{total}}",

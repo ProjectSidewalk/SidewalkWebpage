@@ -338,10 +338,12 @@ export class RegionProgressPanel {
   #reveal(row) {
     const box = this.#list.getBoundingClientRect();
     const at = row.getBoundingClientRect();
-    // A row's height further than needed, so the row clears the fade at the edge it was scrolled in from.
+    // A row's height in from each edge, which is where the fade over rows beyond that edge ends: a row under the
+    // fade is as good as out of view.
     const clear = at.bottom - at.top;
-    if (at.top < box.top) this.#list.scrollTop -= box.top - at.top + clear;
-    else if (at.bottom > box.bottom) this.#list.scrollTop += at.bottom - box.bottom + clear;
+    const [top, bottom] = [box.top + clear, box.bottom - clear];
+    if (at.top < top) this.#list.scrollTop = Math.max(0, this.#list.scrollTop - (top - at.top));
+    else if (at.bottom > bottom) this.#list.scrollTop += at.bottom - bottom;
   }
 
   /**

@@ -63,6 +63,7 @@
   "progress-legend-description-current": "Légende de la carte : les quartiers vont du jaune, aucune rue explorée sur les images actuelles, au vert, toutes les rues explorées.",
   "progress-legend-zoomed": "Vue rapprochée : les rues montrent ce qu'il reste.",
   "progress-left": "Il reste {{distance}} à explorer",
+  "progress-left-current": "Il reste {{distance}} à explorer sur les images actuelles",
   "progress-bar-explored": "Exploré",
   "progress-bar-current": "Sur les images actuelles",
   "progress-bar-value": "{{percent}} · {{covered}} / {{total}}",

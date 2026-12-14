@@ -63,6 +63,7 @@
   "progress-legend-description-current": "Kaartlegenda: buurten lopen van geel, waar geen straten op actuele beelden zijn verkend, tot groen, waar alle straten dat zijn.",
   "progress-legend-zoomed": "Ingezoomd: de straten laten zien wat er nog over is.",
   "progress-left": "Nog {{distance}} te verkennen",
+  "progress-left-current": "Nog {{distance}} te verkennen op actuele beelden",
   "progress-bar-explored": "Verkend",
   "progress-bar-current": "Op actuele beelden",
   "progress-bar-value": "{{percent}} · {{covered}} / {{total}}",

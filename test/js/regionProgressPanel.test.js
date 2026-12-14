@@ -146,6 +146,17 @@ describe('RegionProgressPanel', () => {
       expect(names().slice(0, 2)).toEqual(['Area 00', 'Stale']);
       expect(rows()[1].getAttribute('aria-current')).toBe('true');
       expect(list.scrollTop).toBe(0);
+      // A search in progress is still the search, recounted.
+      const input = document.querySelector('.ps-region-progress__find-input');
+      input.value = 'stale';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(names()).toEqual(['Stale']);
+      panel.setMeasure('explored');
+      expect(input.value).toBe('stale');
+      expect(names()).toEqual(['Stale']);
+      panel.setMeasure('current');
+      expect(names()).toEqual(['Stale']);
+      expect(percents()).toEqual(['1%']);
     });
 
     it('re-renders nothing for the measure it already has', () => {
@@ -325,6 +336,17 @@ describe('RegionProgressPanel', () => {
         expect(list().scrollTop).toBe(120);
         panel.setSelected(5);
         expect(list().scrollTop).toBe(120);
+        // In view but under a fade, at the bottom and then at the top: scrolled just clear of it.
+        rows()[6].getBoundingClientRect = () => ({ top: 380, bottom: 412 });
+        rows()[2].getBoundingClientRect = () => ({ top: 110, bottom: 142 });
+        panel.setSelected(7);
+        expect(list().scrollTop).toBe(144);
+        panel.setSelected(3);
+        expect(list().scrollTop).toBe(122);
+        // Never past the top, where there is nothing above to fade.
+        list().scrollTop = 10;
+        panel.setSelected(3);
+        expect(list().scrollTop).toBe(0);
         expect(into).not.toHaveBeenCalled();
       } finally {
         delete Element.prototype.scrollIntoView;
@@ -550,6 +572,7 @@ describe('RegionProgressPanel', () => {
 
     it('marks the fades again when the list changes size, as it does when its view comes back', () => {
       const observed = [];
+      const had = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
       globalThis.ResizeObserver = class {
         constructor(callback) { this.callback = callback; }
 
@@ -567,6 +590,7 @@ describe('RegionProgressPanel', () => {
         expect(list().hasAttribute('data-more-below')).toBe(true);
       } finally {
         delete globalThis.ResizeObserver;
+        if (had) Object.defineProperty(globalThis, 'ResizeObserver', had);
       }
     });
 

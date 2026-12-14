@@ -63,6 +63,7 @@
   "progress-legend-description-current": "Kartenlegende: Die Viertel sind von Gelb, keine Straßen auf aktuellen Bildern erkundet, bis Grün, alle Straßen auf aktuellen Bildern erkundet, eingefärbt.",
   "progress-legend-zoomed": "Nah herangezoomt: Die Straßen zeigen, was noch fehlt.",
   "progress-left": "Noch {{distance}} zu erkunden",
+  "progress-left-current": "Noch {{distance}} auf aktuellen Bildern zu erkunden",
   "progress-bar-explored": "Erkundet",
   "progress-bar-current": "Auf aktuellen Bildern",
   "progress-bar-value": "{{percent}} · {{covered}} / {{total}}",

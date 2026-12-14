@@ -115,7 +115,9 @@ describe('RegionCard', () => {
     it('are pictures of the captions over them, which a screen reader reads in their place', () => {
       build().open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [0, 0]);
       expect(bars().map((bar) => bar.getAttribute('aria-hidden'))).toEqual(['true', 'true']);
-      expect(el().querySelector('.ps-region-card__caption [aria-hidden]')).toBe(info().firstElementChild);
+      // Nothing of a caption is hidden but the "i" glyph, whose button has a name of its own.
+      expect([...el().querySelectorAll('.ps-region-card__caption[aria-hidden], .ps-region-card__caption [aria-hidden]')])
+        .toEqual([info().firstElementChild]);
     });
 
     it('draw a full bar and an empty bar with one part each, and say nothing is left to explore', () => {
@@ -153,6 +155,21 @@ describe('RegionCard', () => {
           .toEqual(['progress-bar-current', 'progress-bar-value percent=50% covered=5.0 total=10.0 km']);
       });
 
+      it('say what is left by that count, as the list does', () => {
+        const card = build();
+        card.setMeasure('current');
+        card.open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [0, 0]);
+        expect(text('.ps-region-card__left')).toEqual(['progress-left-current distance=5.0 km']);
+        // Explored, half of it on older imagery: nothing left by one count, half of it by the other.
+        card.open(region(3, 'Phelps Park', 1, { outdated: 5000 }), [0, 0]);
+        expect(text('.ps-region-card__left')).toEqual(['progress-left-current distance=5.0 km']);
+        card.setMeasure('explored');
+        expect(text('.ps-region-card__left')).toEqual([]);
+        card.setMeasure('current');
+        card.open(region(13, 'Sagamore Park', 0.9998), [0, 0]);
+        expect(text('.ps-region-card__left')).toEqual(['progress-done']);
+      });
+
       it('redraw an open card in place when the measure changes, and leave a closed one closed', () => {
         const card = build();
         card.setMeasure('current');
@@ -163,6 +180,7 @@ describe('RegionCard', () => {
         card.setMeasure('current');
         expect(document.querySelectorAll('.ps-region-card')).toHaveLength(1);
         expect(bars().map((bar) => bar.dataset.measure)).toEqual(['current', 'explored']);
+        expect(mapbox.popups).toHaveLength(1);
         expect(mapbox.popups[0].lngLat).toEqual([3, 4]);
         // Explored, but half of it on older imagery: by this measure there is exploring to do.
         expect(lead()).toBe(button('explore'));

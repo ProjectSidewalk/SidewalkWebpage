@@ -19,12 +19,14 @@ describe('regionLabels', () => {
   describe('labelAnchor', () => {
     it('is the backend\'s point', () => {
       expect(lib.labelAnchor({ label_point: [-90.2, 38.6] })).toEqual([-90.2, 38.6]);
-      expect(lib.labelAnchor({ label_point: ['-90.2', '38.6'] })).toEqual([-90.2, 38.6]);
+      expect(lib.labelAnchor({ label_point: [0, 0] })).toEqual([0, 0]);
     });
 
     it('is nothing without one, or for one that is not a place on Earth', () => {
-      for (const bad of [undefined, null, 'x', [], [1], [1, 2, 3], [NaN, 1], ['a', 'b'], [181, 0], [0, 91]]) {
-        expect(lib.labelAnchor({ label_point: bad })).toBeNull();
+      const bad = [undefined, null, 'x', [], [1], [1, 2, 3], [NaN, 1], ['a', 'b'], [181, 0], [0, 91], [null, null],
+        ['', ''], ['-90.2', '38.6']];
+      for (const point of bad) {
+        expect(lib.labelAnchor({ label_point: point })).toBeNull();
       }
     });
   });
@@ -59,7 +61,8 @@ describe('regionLabels', () => {
       const long = region(1, 'The Greater Northwest Riverfront Industrial District', 0.64);
       expect(lib.labelPoint(long, [0, 0], 64, '64%').properties.name_fits).toBe(false);
       const unnamed = { ...region(1, 'Cedar Lane', 0.64), name: undefined };
-      expect(lib.labelPoint(unnamed, [0, 0], 64, '64%').properties.name_fits).toBe(true);
+      // No name to stack over the percent: the bare percent stands for it, not a blank line and a percent.
+      expect(lib.labelPoint(unnamed, [0, 0], 64, '64%').properties.name_fits).toBe(false);
     });
   });
 

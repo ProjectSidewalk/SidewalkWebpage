@@ -52,6 +52,14 @@ const TOTAL_M = 10000;
  */
 const middleOf = (center, neighborhood) => [center.lng + neighborhood.offset * SIDE, center.lat];
 
+/**
+ * Where the backend says a neighborhood's label goes: off its middle, as the pole of inaccessibility of a real
+ * neighborhood usually is, so a label drawn there shows the page used it.
+ * @param {[number, number]} middle - The neighborhood's middle, as [lng, lat].
+ * @returns {[number, number]} [lng, lat].
+ */
+const labelPointOf = ([lng, lat]) => [lng, lat + SIDE / 4];
+
 /** The first and second words of a big city's neighborhood names: fifteen by ten, some with accents to fold. */
 const BIG_FIRST = ['Alder', 'Birch', 'Cedar', 'Côte', 'Dogwood', 'Elm', 'Fir', 'Güell', 'Hazel', 'Ivy', 'Juniper',
   'Kárpát', 'Linden', 'Maple', 'Ñandú'];
@@ -106,6 +114,7 @@ async function serveCity(context, center, {streets = [], neighborhoods = NEIGHBO
     outdated_distance_m: n.outdated, current_imagery_distance_m: TOTAL_M * n.rate - n.outdated, rate: n.rate,
     explored_percent: n.percent, needs_exploring: n.needsExploring, current_imagery_percent: n.currentPercent,
     needs_current_imagery: n.currentPercent < 100, report_url: `/report/neighborhood/${n.region_id}`,
+    label_point: labelPointOf(n.at ?? middleOf(center, n)),
   }));
   const feed = [];
   await context.route((url) => url.pathname === '/regions', (route) => route.fulfill({
@@ -341,17 +350,23 @@ test.describe('/labelMap views', () => {
     /** What the map shades by, and the percents it writes on the neighborhoods. */
     const drawn = () => page.evaluate(() => {
       const map = window.map.map;
-      const percents = {};
+      const [percents, at] = [{}, {}];
       for (const f of map.querySourceFeatures('region-progress-labels')) {
         percents[f.properties.name] = f.properties.label_percent;
+        at[f.properties.name] = f.geometry.coordinates;
       }
-      return {shadedBy: map.getPaintProperty('region-polygons', 'fill-color')[3][2][1], percents};
+      return {shadedBy: map.getPaintProperty('region-polygons', 'fill-color')[3][2][1], percents, at};
     });
 
     // Off until asked for: every explored street counts.
     await expect(currentOnly(page)).not.toBeChecked();
     expect(await names()).toEqual(['Alder Row', 'Birch Hill', 'Cedar Flats']);
-    expect(await drawn()).toMatchObject({shadedBy: 'explored_percent', percents: {'Cedar Flats': '100%'}});
+    await expect.poll(drawn).toMatchObject({shadedBy: 'explored_percent', percents: {'Cedar Flats': '100%'}});
+    // Each label hangs on the point the backend sent for it, not on a middle the page worked out.
+    const [lng, lat] = labelPointOf(middleOf(center, NEIGHBORHOODS[2]));
+    const cedarLabel = (await drawn()).at['Cedar Flats'];
+    expect(cedarLabel[0]).toBeCloseTo(lng, 3);
+    expect(cedarLabel[1]).toBeCloseTo(lat, 3);
     // Opened from the map, which stays where it is with every neighborhood's percent in view.
     const cedar = await pixelOf(page, middleOf(center, NEIGHBORHOODS[2]));
     await page.mouse.click(cedar.x, cedar.y);
@@ -368,9 +383,9 @@ test.describe('/labelMap views', () => {
     expect(await names()).toEqual(['Cedar Flats', 'Alder Row', 'Birch Hill']);
     await expect(rows(page).locator('.ps-region-progress__percent')).toHaveText(['10%', '20%', '50%']);
     await expect(rows(page).first()).toHaveAccessibleName(/^Cedar Flats, 10% explored on current imagery, .* left$/);
-    await expect.poll(async () => (await drawn()).percents['Cedar Flats']).toBe('10%');
-    expect(await drawn()).toMatchObject({
-      shadedBy: 'current_imagery_percent', percents: {'Birch Hill': '50%', 'Dogwood Court': '100%'},
+    await expect.poll(drawn).toMatchObject({
+      shadedBy: 'current_imagery_percent',
+      percents: {'Cedar Flats': '10%', 'Birch Hill': '50%', 'Dogwood Court': '100%'},
     });
     // The open card follows: its current-imagery bar leads, and exploring is now what it asks for.
     await expect(card(page).locator('.ps-region-card__bar').first()).toHaveAttribute('data-measure', 'current');
@@ -378,7 +393,7 @@ test.describe('/labelMap views', () => {
       .toHaveText(['On current imagery', 'Explored']);
     await expect(cardButton(page, 'explore')).toHaveClass(filled);
     await expect(page).toHaveURL(/[?&]current=1(&|$)/);
-    expect(activities).toContain('Click_module=LabelMapProgress_CurrentOnly_checked=true');
+    await expect.poll(() => activities).toContain('Click_module=LabelMapProgress_CurrentOnly_checked=true');
     // The legend grew by nothing the zoom buttons had to make room for, and is no wider than it was.
     const corner = await page.evaluate(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
@@ -417,7 +432,7 @@ test.describe('/labelMap views', () => {
     expect(await names()).toEqual(['Alder Row', 'Birch Hill', 'Cedar Flats']);
     await expect(card(page).locator('.ps-region-card__bar').first()).toHaveAttribute('data-measure', 'explored');
     await expect(page).not.toHaveURL(/[?&]current=/);
-    expect(activities).toContain('Click_module=LabelMapProgress_CurrentOnly_checked=false');
+    await expect.poll(() => activities).toContain('Click_module=LabelMapProgress_CurrentOnly_checked=false');
   });
 
   test('a link that counts only current imagery opens that way', async ({page, context}) => {
@@ -609,8 +624,11 @@ test.describe('/labelMap views', () => {
       await expect(info).toHaveAttribute('aria-expanded', 'true');
       // Whole on the screen, where a finger cannot scroll a fixed card into view.
       const box = await explanation(page).boundingBox();
+      const screen = page.viewportSize();
       expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(screen.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(screen.height);
       await info.tap();
       await expect(explanation(page)).toBeHidden();
       await expect(info).toHaveAttribute('aria-expanded', 'false');

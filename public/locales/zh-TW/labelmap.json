@@ -61,6 +61,7 @@
   "progress-legend-description-current": "地圖圖例：社區顏色由黃到綠，黃色代表沒有街道在目前影像上探索過，綠色代表全部街道都已探索。",
   "progress-legend-zoomed": "已放大：街道顯示還剩哪些。",
   "progress-left": "還有 {{distance}} 待探索",
+  "progress-left-current": "還有 {{distance}} 待在目前影像上探索",
   "progress-bar-explored": "已探索",
   "progress-bar-current": "在目前影像上",
   "progress-bar-value": "{{percent}} · {{covered}} / {{total}}",

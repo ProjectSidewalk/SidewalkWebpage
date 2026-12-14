@@ -303,13 +303,13 @@ class RegionTable @Inject() (
    * which lands on or outside the boundary of a crescent or L-shaped region, where a map label reads as the
    * neighbor's.
    *
-   * @return (region_id, longitude, latitude) for every region that is not deleted.
+   * @return (region_id, longitude, latitude) for every region that is not deleted and has an inside to point at.
    */
   def labelAnchors: DBIO[Seq[(Int, Double, Double)]] = {
     sql"""
       SELECT region.region_id, ST_X(circle.center), ST_Y(circle.center)
       FROM region, LATERAL ST_MaximumInscribedCircle(region.geom) AS circle
-      WHERE region.deleted = FALSE AND circle.center IS NOT NULL
+      WHERE region.deleted = FALSE AND NOT ST_IsEmpty(circle.center)
     """.as[(Int, Double, Double)]
   }
 }
