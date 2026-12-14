@@ -214,14 +214,12 @@ export class AccessScoreUrlSync {
     };
 
     set('unit', state.unit, state.unit === defaults.unit);
-    const weights = this.#model.types.map((t) => `${t}:${this.#trim(state.weights[t])}`).join(',');
-    set('w', weights, this.#model.weightsAreDefault);
+    const { w, gs } = this.#weightParams();
+    set('w', w, w === '');
     set('unaudited', state.showUnaudited ? '1' : '0', state.showUnaudited === defaults.showUnaudited);
     set('clusters', state.showClusters ? '1' : '0', state.showClusters === defaults.showClusters);
     set('grade', '1', state.showGrade === defaults.showGrade);
-    // Empty for the defaults, and also for a barrier grade edited while the barrier is off, which a link cannot say.
-    const slope = this.#slopeParam(state.slope);
-    set('gs', slope, slope === '');
+    set('gs', gs, gs === '');
     const categories = state.placeCategories;
     set('pc', categories === null ? AccessScoreUrlSync.#ALL_CATEGORIES : (categories ?? []).join(','),
       categories !== null && categories.length === 0);
@@ -243,6 +241,43 @@ export class AccessScoreUrlSync {
     url.searchParams.set('lng', center.lng.toFixed(5));
     url.searchParams.set('zoom', this.#map.getZoom().toFixed(2));
     util.url.replaceQuery(url);
+  }
+
+  /**
+   * A neighborhood's report under the weights in force, so it opens on the score the map shows. Named by region id:
+   * the server redirects that to the report's slug, query and all, so the slug rule stays in one place.
+   * @param {number} regionId - The neighborhood.
+   * @returns {string} "/report/neighborhood/14?w=…&gs=…", each param only where it differs from the engine's.
+   */
+  reportHref(regionId) {
+    const set = Object.entries(this.#weightParams()).filter(([, value]) => value !== '');
+    return `/report/neighborhood/${regionId}${set.length > 0 ? `?${new URLSearchParams(set)}` : ''}`;
+  }
+
+  /**
+   * The City Report link for the weights in force. That page takes only `gs=w:0` (grade off); it ignores the rest.
+   * @returns {{search: string, standard: boolean}} `search` is the query string, '' for none; `standard` is whether
+   *   that page ignores a setting in force here.
+   */
+  cityReportParams() {
+    const { w, gs } = this.#weightParams();
+    const gradeOff = 'w:0';
+    const tokens = gs.split(',').filter((token) => token !== '');
+    const off = tokens.includes(gradeOff);
+    // With grade off, the other slope settings change nothing but the barrier, which that page can't take.
+    const ignored = off ? tokens.filter((token) => token.startsWith('b:')) : tokens;
+    return { search: off ? `?${new URLSearchParams({ gs: gradeOff })}` : '', standard: w !== '' || ignored.length > 0 };
+  }
+
+  /**
+   * The `w` and `gs` params for the weights in force, each empty where it matches the engine's defaults. `gs` is also
+   * empty for a barrier grade edited while the barrier is off, which a link cannot say.
+   * @returns {{w: string, gs: string}}
+   */
+  #weightParams() {
+    const { weights, slope } = this.#model.state;
+    const w = this.#model.types.map((t) => `${t}:${this.#trim(weights[t])}`).join(',');
+    return { w: this.#model.weightsAreDefault ? '' : w, gs: this.#slopeParam(slope) };
   }
 
   /**

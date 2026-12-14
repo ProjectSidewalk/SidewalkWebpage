@@ -117,7 +117,7 @@ describe('AccessScoreStreetPanel', () => {
       streetCenter: vi.fn(() => ({lng: -74, lat: 40.8})), onClose: vi.fn(), onOpenLabel: vi.fn(),
       onOpenSheet: vi.fn(), onHoverCluster: vi.fn(), onHoverGroup: vi.fn(), onFlyTo: vi.fn(), log: vi.fn(),
       continuation: vi.fn(() => null), onHoverStreet: vi.fn(), onSelectStreet: vi.fn(),
-      cardStyleUrl: 'mapbox://styles/fixture/light',
+      cardStyleUrl: 'mapbox://styles/fixture/light', reportHref: vi.fn((id) => `/report/neighborhood/${id}`),
     };
     const ramp = streetId('one good curb ramp');
     const many = streetId('mixed street');
@@ -488,6 +488,51 @@ describe('AccessScoreStreetPanel', () => {
       expect(callbacks.onOpenLabel).toHaveBeenCalledWith(shownIds[3], shownIds);
     });
 
+  const reportLinks = () => [...root.querySelectorAll('[data-acs-hop="OpenReport_value=panel"]')];
+
+  test('the meta line links the street\'s neighborhood report, under the weights in force (#6046)', () => {
+    let weights = '';
+    callbacks.reportHref.mockImplementation((id) => `/report/neighborhood/${id}${weights}`);
+    panel.showStreet(streetId('one good curb ramp'));
+    expect(document.getElementById('acs-panel-meta').textContent)
+      .toBe('Fixture · length meters=100 · panel-neighborhood-report');
+    // No `#street-`: most streets have no section of their own in the report.
+    expect(reportLinks().map((a) => a.getAttribute('href'))).toEqual(['/report/neighborhood/1']);
+
+    // The panel stays open across a reweighting, and the link keeps the focus it may have.
+    reportLinks()[0].focus();
+    weights = '?w=CurbRamp%3A0';
+    model.setState({weights: {...FIXTURE.config.presets.default, CurbRamp: 0}});
+    panel.refresh();
+    panel.refresh();
+    expect(reportLinks().map((a) => a.getAttribute('href'))).toEqual(['/report/neighborhood/1?w=CurbRamp%3A0']);
+    expect(document.activeElement).toBe(reportLinks()[0]);
+  });
+
+  test('a place links its own neighborhood\'s report, not its nearest street\'s, and none without one (#6046)', () => {
+    const streets = {type: 'FeatureCollection', features: FIXTURE.streets.map((c, i) => feature(c, i))};
+    const twoRegions = new AccessScoreModel(FIXTURE.config, streets, {type: 'FeatureCollection', features: []},
+      [REGION, {...REGION, region_id: 2, name: 'Other'}]);
+    const border = new AccessScoreStreetPanel(root, {
+      model: twoRegions, config: FIXTURE.config, map,
+      feed: new AccessScoreClusterFeed({types: FIXTURE.config.scored_types}), ...callbacks,
+    });
+    const place = {
+      place_id: 4, name: 'Fixture High School', category: 'school', region_id: 2,
+      nearest_street_edge_id: streetId('one good curb ramp'), nearest_street_distance_m: 25.4,
+      lngLat: {lng: -74.1, lat: 40.9},
+    };
+    border.showPlace(place);
+    expect(reportLinks().map((a) => a.getAttribute('href'))).toEqual(['/report/neighborhood/2']);
+    border.showPlace({...place, nearest_street_edge_id: null});
+    expect(reportLinks().map((a) => a.getAttribute('href'))).toEqual(['/report/neighborhood/2']);
+    border.showPlace({...place, region_id: null});
+    expect(reportLinks()).toEqual([]);
+    // A region the model does not hold has no report to promise.
+    border.showPlace({...place, region_id: 99});
+    expect(reportLinks()).toEqual([]);
+  });
+
   test('Escape and the close button ask the host to deselect; close() clears and returns focus to the map', () => {
     panel.showStreet(streetId('one good curb ramp'));
     root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
@@ -816,7 +861,8 @@ describe('AccessScoreStreetPanel', () => {
     panel.showPlace(place);
     await settle();
     expect(document.getElementById('acs-panel-title').textContent).toBe('Fixture High School');
-    expect(document.getElementById('acs-panel-meta').textContent).toBe('place-school defaultValue=school · Fixture');
+    expect(document.getElementById('acs-panel-meta').textContent)
+      .toBe('place-school defaultValue=school · Fixture · panel-neighborhood-report');
     expect(root.querySelector('.acs-panel__place-street').textContent)
       .toBe(`popup-nearest-street · popup-street id=${id} · popup-street-distance meters=25`);
     expect(root.querySelector('.acs-panel__score').textContent).toContain('/ 100');
