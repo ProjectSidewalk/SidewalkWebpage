@@ -24,7 +24,7 @@ const PAGES = [
   // the issue it frames is a stand-in, so what the browser loads doesn't change with each issue.
   {path: '/newsletter', newsletterIssue: true},
   {path: '/serviceHoursInstructions'},
-  // /about hydrates from the Makeability Lab API (stubbed for determinism) and lazy-builds a Mapbox map.
+  // /about hydrates from the Makeability Lab API (stubbed for determinism) and lazy-builds its map.
   {path: '/about', makeabilityLab: true},
   {path: '/leaderboard'},
   {path: '/routes'},
@@ -44,8 +44,8 @@ const PAGES = [
   {path: '/v3/api-docs'},
   {path: '/v3/api-docs/dataset'},
   {path: '/v3/api-docs/labelTypes'},
-  // Every api-docs page below that carries `mapbox` builds a live preview map (in its own Twirl view for
-  // /cities, in frontend/js/api-docs/*Preview.js for the rest), so each needs the style/tile stub.
+  // Every api-docs page below that carries `mapbox` builds a live Mapbox preview map (in
+  // frontend/js/api-docs/*Preview.js), so each needs the style/tile stub. The cities page's map is MapLibre.
   {path: '/v3/api-docs/cities'},
   {path: '/v3/api-docs/labelTags'},
   {path: '/v3/api-docs/labelCards'},

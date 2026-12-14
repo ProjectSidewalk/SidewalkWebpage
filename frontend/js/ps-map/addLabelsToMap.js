@@ -6,7 +6,7 @@ import '../common/utilitiesSidewalk.js';
 /**
  * Adds labels to the map, creating one layer per label type. Resolves once all layers have loaded.
  *
- * @param {maplibregl.Map} map - The map.
+ * @param {maplibregl.Map|mapboxgl.Map} map - A full-page MapLibre map, or Explore's mission-complete Mapbox one.
  * @param {GeoJSON.FeatureCollection<GeoJSON.Point>} labelData - GeoJSON FeatureCollection of labels to draw on the map.
  * @param {object} params - Properties that can change the process of choropleth creation.
  * @param {boolean} [params.highQualityFilter] - If true, only show labels from users marked as high quality.

@@ -84,7 +84,7 @@ export class AccessScoreMapLegend {
    */
   onAdd() {
     const root = document.createElement('div');
-    // Both libraries' control class, so it sits in either one's corner the same way.
+    // MapLibre's control class, so it sits in the corner the way the built-in controls do.
     root.className = 'maplibregl-ctrl ps-map-legend';
     root.innerHTML = `
       <div class="ps-map-legend__score" role="img" aria-label="${i18next.t('accessscore:legend')}">
