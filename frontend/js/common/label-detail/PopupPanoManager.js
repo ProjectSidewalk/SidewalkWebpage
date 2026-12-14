@@ -395,7 +395,10 @@ export class PopupPanoManager {
       if (!personHasActed()) {
         this.#putUpStill(attribution);
         await whenPersonActs();
-        if (load !== this.#loadToken) return false;
+        // That input may be the person closing the card (Esc on a popup), which lands just after the event that
+        // ended the wait. So look once that event is over: a closed card gets no viewer built for it.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        if (load !== this.#loadToken || this.#closedByHost()) return false;
         // A crop stays up until the pano has loaded under it; without one the loading notice is now true.
         if (!this.#cropUrl) this.#coverWithLoading();
       }
@@ -469,8 +472,11 @@ export class PopupPanoManager {
     }
     if (showAttribution) this.#attribution.show(attribution);
     else this.#attribution.hide();
+    // Focus was parked on the overlay by a press of "Show imagery"; it moves on to the imagery that replaces it.
+    const focusParked = document.activeElement === this.#loadingEl;
     this.#loadingEl.hidden = true;
     if (!this.svHolder.dataset.closedDuringLoad) this.svHolder.style.visibility = 'visible';
+    if (focusParked) PopupPanoManager.#focusForNow(this.svHolder.parentElement);
   }
 
   /**
@@ -514,11 +520,34 @@ export class PopupPanoManager {
     this.#waitingPanel.style.display = 'none';
   }
 
-  /** Hands the pano area to the "Loading imagery" overlay, as every load starts. */
+  /**
+   * Hands the pano area to the "Loading imagery" overlay, as every load starts. A pressed "Show imagery" button
+   * goes away with its panel, so its keyboard focus moves to the overlay: that keeps a screen reader's place in the
+   * card and reads out what the press did.
+   */
   #coverWithLoading() {
+    const pressed = this.#waitingPanel.contains(document.activeElement);
     this.#takeDownStill();
     this.svHolder.style.visibility = 'hidden';
     this.#loadingEl.hidden = false;
+    if (pressed) PopupPanoManager.#focusForNow(this.#loadingEl);
+  }
+
+  /**
+   * Puts keyboard focus on an element that isn't a control, only for as long as focus stays there, so it doesn't
+   * become something a click can focus.
+   * @param {HTMLElement} el
+   */
+  static #focusForNow(el) {
+    el.tabIndex = -1;
+    el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });
+    el.focus({ preventScroll: true });
+  }
+
+  /** @returns {boolean} Whether the host has closed the card: it said so, or the pano area has no layout left. */
+  #closedByHost() {
+    const { width, height } = this.svHolder.getBoundingClientRect();
+    return Boolean(this.svHolder.dataset.closedDuringLoad) || width === 0 || height === 0;
   }
 
   /**
@@ -608,6 +637,13 @@ export class PopupPanoManager {
     const failed = this.#fallbackImage.getAttribute('src');
     // An error for a crop this load no longer shows (a newer label's, or one already given up) is stale.
     if (!failed || failed !== this.#cropUrl) return;
+    // The crop loads ahead of the live pano (#6161), so it can fail after a viewer has replaced it. What is on
+    // screen then is that viewer's imagery, credit and logo, and a lost crop changes none of it.
+    const cropOnScreen = () => this.#stillUp || this.activeViewerName === 'StaticCrop';
+    if (!cropOnScreen()) {
+      this.#cropUrl = null;
+      return;
+    }
     const label = this.label;
     retrySignedImage(this.#fallbackImage, {
       fetchMetadata: () => fetchCropImageMetadata(label.label_type, label.labelId),
@@ -617,6 +653,7 @@ export class PopupPanoManager {
       },
       onGiveUp: () => {
         this.#cropUrl = null;
+        if (!cropOnScreen()) return;
         this.#attribution?.hide();
         this.#logo.showPrimaryLogo();
         // A still only covered a wait. Until someone acts the button covers it; after that the loading overlay does.

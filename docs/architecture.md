@@ -956,8 +956,9 @@ loaded by the corresponding Twirl view:
   The build also waits for a person's first input on the page (`personInput.js`: a mouse move, a press, a touch or a
   key, never a scroll), so a label opened from a link (`/label/:id`, `?labelId=`) costs nothing when a crawler loads
   it (#6161). Until then the card shows the label's saved crop with its marker, or a "Show imagery" button when the
-  label has no crop (about 1.5% of labels on live imagery, 2026-12). Pressing the button is itself that input. A
-  label opened by a click has already had its input, so it loads straight away.
+  label has no crop (about 1.5% of labels on live imagery, 2026-12). Pressing the button is itself that input, and
+  its keyboard focus moves to the loading notice and then the pano wrap. A card the first input closes (Esc on a
+  popup) builds nothing. A label opened by a click has already had its input, so it loads straight away.
   Each mouse/pen press on the pano holder captures the pointer, so a drag ends wherever it is let go
   (`test/e2e/label-card-drag.spec.js`): Infra3D only hears a release on its own canvas, and a disabled button over
   the imagery would swallow `mouseup` (#5295, #5294).

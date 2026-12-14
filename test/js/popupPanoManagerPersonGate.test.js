@@ -47,6 +47,8 @@ describe('PopupPanoManager waits for a person before building live imagery', () 
       <div id="button-holder"></div>`;
     svHolder = document.getElementById('sv-holder');
     loadingEl = document.querySelector('.label-detail__pano-loading');
+    // jsdom gives every element a 0x0 rect, which is what a card closed by its host measures.
+    svHolder.getBoundingClientRect = () => ({ width: 720, height: 480, top: 0, left: 0, right: 720, bottom: 480 });
 
     mockModule('panzoom', () => ({ default: () => ({
       on: vi.fn(), zoomAbs: vi.fn(), moveTo: vi.fn(), getTransform: () => ({ x: 0, y: 0, scale: 1 }),
@@ -80,6 +82,14 @@ describe('PopupPanoManager waits for a person before building live imagery', () 
   /** Drains the microtask queue. The viewer build alone is several awaits deep before setPano() is reached. */
   const flush = async () => {
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  };
+
+  /** The person's first input, and the timer tick the manager lets it finish in before it goes on. */
+  const act = async () => {
+    person.act();
+    await flush();
+    vi.advanceTimersByTime(0);
+    await flush();
   };
 
   /** Drains microtasks, then the manager's fixed 250ms reveal delay, then microtasks again. */
@@ -125,8 +135,7 @@ describe('PopupPanoManager waits for a person before building live imagery', () 
     const load = manager.setPano('pano-1', POV, CROP);
     await settle();
 
-    person.act();
-    await flush();
+    await act();
     // Still the crop while the pano loads under it.
     expect(viewerType.create).toHaveBeenCalledTimes(1);
     expect(fallback().style.display).toBe('block');
@@ -147,7 +156,7 @@ describe('PopupPanoManager waits for a person before building live imagery', () 
     await settle();
     logo.showPrimaryLogo.mockClear();
 
-    person.act();
+    await act();
     await settle();
     await load;
     expect(logo.showPrimaryLogo).toHaveBeenCalled();
@@ -172,8 +181,7 @@ describe('PopupPanoManager waits for a person before building live imagery', () 
     const load = manager.setPano('pano-1', POV, null);
     await settle();
 
-    person.act();
-    await flush();
+    await act();
     expect(waitingPanel().style.display).toBe('none');
     expect(loadingEl.hidden).toBe(false);
     expect(svHolder.style.visibility).toBe('hidden');
@@ -262,10 +270,77 @@ describe('PopupPanoManager waits for a person before building live imagery', () 
     expect(panoCanvas().style.visibility).toBe('');
     expect(waitingPanel().style.display).toBe('none');
 
-    person.act();
+    await act();
     await settle();
     await expect(first).resolves.toBe(false);
     expect(viewerType.create).not.toHaveBeenCalled();
+  });
+
+  test('a crop that fails after the live pano replaced it leaves the pano alone', async () => {
+    const manager = await createManager();
+    manager.onFallbackLost = vi.fn();
+    const load = manager.setPano('pano-1', POV, CROP);
+    await settle();
+    await act();
+    await settle();
+    await load;
+    attribution.hide.mockClear();
+    logo.showPrimaryLogo.mockClear();
+
+    svHolder.querySelector('#pano-fallback-image').dispatchEvent(new Event('error'));
+    await settle();
+
+    expect(panoCanvas().style.display).toBe('block');
+    expect(svHolder.querySelector('#pano-not-avail').style.display).not.toBe('flex');
+    expect(manager.activeViewerName).toBe('Default');
+    expect(manager.onFallbackLost).not.toHaveBeenCalled();
+    // The viewer on screen owns the credit and the logo now.
+    expect(attribution.hide).not.toHaveBeenCalled();
+    expect(logo.showPrimaryLogo).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['flagged closed by its host', () => { svHolder.dataset.closedDuringLoad = 'true'; }],
+    ['gone from the layout', () => { svHolder.getBoundingClientRect = () => ({ width: 0, height: 0 }); }],
+  ])('a card %s when the first input lands builds nothing', async (_name, close) => {
+    const manager = await createManager();
+    const load = manager.setPano('pano-1', POV, CROP);
+    await settle();
+
+    // The input that ends the wait can be the one that closes the card (Esc on the LabelMap popup).
+    close();
+    await act();
+    await settle();
+
+    await expect(load).resolves.toBe(false);
+    expect(viewerType.create).not.toHaveBeenCalled();
+  });
+
+  test('pressing "Show imagery" keeps keyboard focus in the pano area, on the loading notice then the pano', async () => {
+    const manager = await createManager();
+    const load = manager.setPano('pano-1', POV, null);
+    await settle();
+    showImagery().focus();
+    expect(document.activeElement).toBe(showImagery());
+
+    await act();
+    // The button is gone, so focus goes to what says the press worked rather than back to the top of the page.
+    expect(document.activeElement).toBe(loadingEl);
+
+    await settle();
+    await load;
+    expect(document.activeElement).toBe(svHolder.parentElement);
+  });
+
+  test('focus is left alone when the person was somewhere else on the page', async () => {
+    const manager = await createManager();
+    const load = manager.setPano('pano-1', POV, null);
+    await settle();
+
+    await act();
+    await settle();
+    await load;
+    expect(document.activeElement).toBe(document.body);
   });
 
   test('when the live pano then fails, the crop stays as the ordinary fallback', async () => {
@@ -274,7 +349,7 @@ describe('PopupPanoManager waits for a person before building live imagery', () 
     const load = manager.setPano('pano-1', POV, CROP);
     await settle();
 
-    person.act();
+    await act();
     await settle();
     await expect(load).resolves.toBe(true);
     expect(manager.activeViewerName).toBe('StaticCrop');

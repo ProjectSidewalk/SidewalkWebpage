@@ -287,6 +287,18 @@ dialog.label-detail[open]::backdrop {
   height: 96px;
 }
 
+/* A press of "Show imagery" leaves keyboard focus on this notice while imagery loads, then on the wrap (#6161). The
+   notice fills the wrap, which clips anything drawn outside it, so its ring is drawn inside. */
+.label-detail__pano-loading:focus-visible {
+  outline: 2px solid var(--color-link-100);
+  outline-offset: -4px;
+}
+
+.label-detail__pano-wrap:focus-visible {
+  outline: 2px solid var(--color-link-100);
+  outline-offset: 2px;
+}
+
 /* The .webp animates on its own and cannot be paused, so drop it entirely and let the text carry the message. */
 @media (prefers-reduced-motion: reduce) {
   .label-detail__pano-loading-img { display: none; }

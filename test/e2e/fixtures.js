@@ -586,6 +586,7 @@ module.exports = {
   stubMapbox,
   stubGoogleMaps,
   serveAnyPano,
+  TRANSPARENT_PIXEL,
   actAsPerson,
   scriptStreetImagery,
   csrfTokenFrom,
