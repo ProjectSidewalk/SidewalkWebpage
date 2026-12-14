@@ -202,7 +202,7 @@ export class AccessScoreMapLegend {
       if (to === null) return i18next.t('accessscore:grade-class-over', { from: percent(from), ...options });
       return i18next.t('accessscore:grade-class-between', { from: percent(from), to: percent(to), ...options });
     };
-    const classes = AccessScoreGradeRamp.classes(breaks, this.#mode, regions ? 'share' : 'street');
+    const classes = AccessScoreGradeRamp.classes(breaks, this.#mode);
     const row = (index, swatchClass, label) => (brushable
       ? `
       <li>

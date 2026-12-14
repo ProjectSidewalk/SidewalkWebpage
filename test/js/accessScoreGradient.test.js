@@ -80,8 +80,6 @@ describe('street slope in the AccessScore tool', () => {
     for (let i = 1; i <= 5; i++) {
       document.documentElement.style.setProperty(`--color-grade-ramp-${i}`, `#00000${i}`);
       document.documentElement.style.setProperty(`--color-grade-ramp-dark-${i}`, `#fffff${i}`);
-      document.documentElement.style.setProperty(`--color-grade-share-ramp-${i}`, `#00aa0${i}`);
-      document.documentElement.style.setProperty(`--color-grade-share-ramp-dark-${i}`, `#ffaaf${i}`);
     }
   });
 
@@ -262,16 +260,6 @@ describe('street slope in the AccessScore tool', () => {
     test('reads one token per class, the dark set on the dark basemap', () => {
       expect(AccessScoreGradeRamp.colors(5)).toEqual(['#000001', '#000002', '#000003', '#000004', '#000005']);
       expect(AccessScoreGradeRamp.colors(5, 'dark')[4]).toBe('#fffff5');
-    });
-
-    test('the share family reads its own tokens, per basemap, in every form the ramp takes', () => {
-      expect(AccessScoreGradeRamp.colors(5, 'light', 'share'))
-        .toEqual(['#00aa01', '#00aa02', '#00aa03', '#00aa04', '#00aa05']);
-      expect(AccessScoreGradeRamp.colors(5, 'dark', 'share')[4]).toBe('#ffaaf5');
-      expect(AccessScoreGradeRamp.classes(SHARE_BREAKS, 'dark', 'share')[0].color).toBe('#ffaaf1');
-      const expr = AccessScoreGradeRamp.expression(['get', 'grade_share'], SHARE_BREAKS,
-        { noneColor: '#999999', family: 'share' });
-      expect(colorOf(expr, 0.4)).toBe('#00aa04');
     });
 
     test('spreads fewer classes over the whole ramp, so the steepest is always the last color', () => {
@@ -489,7 +477,7 @@ describe('street slope in the AccessScore tool', () => {
       expect(shown()[5].querySelector('.ps-map-legend__swatch--hatch')).not.toBeNull();
       expect(document.querySelectorAll('.ps-map-legend__grade button, .ps-map-legend__hint')).toHaveLength(0);
       const probe = document.createElement('span');
-      probe.style.background = '#00aa05';
+      probe.style.background = '#000005';
       expect(/** @type {HTMLElement} */ (shown()[0].querySelector('.ps-map-legend__class-swatch')).style.background)
         .toBe(probe.style.background);
       // A key is not a brush: a selection the dock reports leaves its rows alone, and waits for the street classes.

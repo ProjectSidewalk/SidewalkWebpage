@@ -98,7 +98,7 @@ describe('AccessScoreMapView, neighborhoods by steep share', () => {
     ({ AccessScoreModel, AccessScoreMapView } = await loadModules('frontend/js/access-score/AccessScoreModel.js',
       'frontend/js/access-score/AccessScoreMapView.js'));
     for (let i = 1; i <= 5; i++) {
-      document.documentElement.style.setProperty(`--color-grade-share-ramp-${i}`, `#00aa0${i}`);
+      document.documentElement.style.setProperty(`--color-grade-ramp-${i}`, `#00aa0${i}`);
     }
   });
 

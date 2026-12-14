@@ -542,7 +542,7 @@ export class AccessScoreMapView {
     const noneColor = AccessScoreMapView.#token(this.#palette.regionNone);
     if (this.showingRegionGrade) {
       return AccessScoreGradeRamp.expression(['get', 'grade_share'], this.#regionGradeBreaks,
-        { noneColor, mode: this.#mode, family: 'share' });
+        { noneColor, mode: this.#mode });
     }
     return ScoreRamp.expression(['coalesce', ['feature-state', 'score'], -1], { noneColor, mode: this.#mode });
   }
