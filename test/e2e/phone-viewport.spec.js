@@ -19,8 +19,8 @@
  * Lives apart from explore-validate.spec.js on purpose: that file skips wholesale without a real Google Maps
  * key (absent on fork PRs), and nothing here needs one.
  */
-const {test, expect, stubMapbox, waitForAppReady, loadAndSettle, horizontalOverflowReport, PHONE_DEVICE,
-  STORAGE_STATE} = require('./fixtures');
+const {test, expect, stubMapbox, actAsPerson, waitForAppReady, loadAndSettle, horizontalOverflowReport,
+  PHONE_DEVICE, STORAGE_STATE} = require('./fixtures');
 
 /**
  * Loads a page-table entry and runs the shared no-errors + no-horizontal-overflow assertions.
@@ -142,6 +142,7 @@ async function checkLabelCardFits(page, {withoutAddress = false} = {}) {
   }));
   await page.goto(`/labelMap?labelId=${feature.properties.label_id}`);
   await waitForAppReady(page);
+  await actAsPerson(page);
   await expect(page.locator('#label-modal')).toBeVisible({timeout: 30_000});
   // Both cases author the address cell rather than accepting whatever the imagery resolved: whether an address
   // arrives at all, and how long it is, varies by label and by run, and the strip's width follows it. Authored
