@@ -292,6 +292,7 @@ export class LabelDetail {
       this.#noImagery = true;
       this.#applyInteractionLock();
     };
+    this.panoManager.onShowImageryPress = (viaKeyboard) => this.#logAction('ShowImagery', viaKeyboard);
 
     this.#initInfoPopover();
     this.#initHideLabelToggle();
@@ -1781,7 +1782,9 @@ export class LabelDetail {
    * Whether the card's interactive controls are off right now. Everything #locked covers, plus the window where
    * this label's imagery is still loading: setPano() hides the pano holder on entry and only names the viewer it
    * settled on once it resolves, so until then there is nothing on screen to judge the label by and
-   * activeViewerName still describes the *previous* label (the #4711 staleness, one step earlier).
+   * activeViewerName still describes the *previous* label (the #4711 staleness, one step earlier). A crop
+   * standing in while live imagery waits for a person (#6161) counts too: pressing a control ends that wait, so the
+   * imagery is about to change.
    *
    * Kept separate from #locked because this one is transient: the comment row stays put through it rather than
    * animating shut and back open on every page-through.
