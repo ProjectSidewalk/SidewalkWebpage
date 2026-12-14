@@ -245,14 +245,16 @@ keys, `#acs-slope-*`) keep the older word: renaming them would change nothing a 
   it was sampled (the export script's own `geom_md5` test, asked for one street): its numbers describe the old line
   until the next top-up. The city-wide payload does not carry the flag, since the hash is computed per row.
 - **`/v3/api/accessScoreConfig`** publishes, under `grade`, the two limits (`StreetGradientStats`), the grades a
-  slope map is classed at (`MapClassBreaks`: 1:48, 1:20, 1:12, 1:8), and the credit for each elevation model the
+  slope map is classed at (`MapClassBreaks`: 1:48, 1:20, 1:12, 1:8), the two numbers behind the neighborhood coloring
+  ([below](#neighborhoods-by-steep-share)), and the credit for each elevation model the
   city's rows came from. An empty `sources` is how a client knows the city has not been sampled.
 - **The Street Grade API docs page** (`/v3/api-docs/streetGrade`) previews both endpoints on one map: a sample
   region's streets colored by `max_grade` in the tool's slope classes, and, on hover, the street's profile in the
   tool's own chart (click pins the popup so the chart can be used). The ramp and the chart live in `js/common/`
   and `css/components/elevation-profile.css` so the docs load the same code as the tool, not a copy of it.
-- **The AccessScore tool** (`/accessScore`) gets an Options checkbox, "Color streets by grade", hidden in an
-  unsampled city. It recolors the street lines through `AccessScoreGradeRamp` (classed, from the
+- **The AccessScore tool** (`/accessScore`) gets an Options checkbox, "Color by grade", hidden in an
+  unsampled city. One choice covers both units; in Neighborhoods it colors by [steep
+  share](#neighborhoods-by-steep-share), and the rest of this item is about Streets. It recolors the street lines through `AccessScoreGradeRamp` (classed, from the
   `--color-grade-ramp-*` tokens; every street with a grade is drawn at full strength, audited or not), swaps the map
   legend for the class list, and rides in the URL as `grade=1`. While it is on, "Show unaudited streets" is
   disabled, since grade is drawn for every street. The popup of a sampled street shows a Grade block: one line of
@@ -270,6 +272,34 @@ keys, `#acs-slope-*`) keep the older word: renaming them would change nothing a 
 using, so the map cannot paint a street gentle while the score penalizes it for a pitch the other statistic hid; the
 legend names the statistic in its title. Each of the legend's classes is a button that brushes the map on it
 (Ctrl-click to add more), through the same brush the dock's histogram sets, so only one of the two is ever in force.
+
+### Neighborhoods by steep share
+
+In the AccessScore tool's Neighborhoods unit the same option colors each neighborhood by **the share of its street
+length steeper than 5%** (#6151): `Σ meters_over_5pct / Σ length_meters` over the streets that have the figure. The
+browser works it out once at load (`AccessScoreModel.explainRegionGrade`), from fields every street already carries.
+
+- **Why this statistic.** On Teaneck's 23 neighborhoods the steepest street put 15 in one class of the street map, the
+  length-weighted median of `max_grade` 17, and the weighted mean of `mean_grade` 18, since flat streets cancel steep
+  ones. The share spread them from 2% to 32%. The steepest street is in the popup, as a fact.
+- **Classes: 5, 15, 30 and 50% of street length** (`StreetGradientStats.RegionSteepShareClassBreaks`), fixed for every
+  city, so a flat city reads as flat. Their colors are the `--color-grade-share-ramp-*` tokens, apart from the street
+  classes' because the number is a share of length and not a grade.
+- **At least half of a neighborhood's street length must be measured** (`RegionMinGradeCoverage`). Under that it is
+  hatched, never drawn as flat, and its card says how much was measured. On production data of 2026-12-14 the floor
+  hatched nothing in Teaneck, Seattle, Pittsburgh or Chicago and 12 of Amsterdam's 101, one of which would have been the
+  city's steepest on a single street, 6% of its length.
+- **Auditing and the weights don't move it.** Unaudited streets count, and a neighborhood too little explored to have a
+  score is colored all the same.
+- **`suspect` streets count**, where the score leaves them out by default, so the two can disagree about a street. A
+  street left out of the share would be drawn as unmeasured, and its straight line is closer to the truth than that.
+  They are about 1% of graded length in Teaneck and Seattle and 4.5% in Pittsburgh.
+- **A coarse-model city has no such map.** Its streets have no `meters_over_5pct`, so the option is hidden in
+  Neighborhoods and the map stays on the score (`regionGradeAvailable`). Counting a street's whole length when its
+  `net_grade` is over 5% was tried on three hilly cities with fine models: it read a median 16% low and put 29% of
+  neighborhoods in another class.
+- **The legend is a plain key** that marks the hovered or selected neighborhood's class. The dock's histogram, its
+  brush and the rank list stay on the score.
 
 ## Slope in the score
 
@@ -340,7 +370,8 @@ citation (verbatim, or none; never one we compose) for each model, and is the on
 shown in five places: the credits table (`apiDocs/elevationCredits.scala.html`) on the `accessScoreStreets`,
 `streets` and `streetGrade` api-docs pages, `grade.sources` on `accessScoreConfig`, the `attribution` object of a
 `streetGrade` response, and the attribution line of both the AccessScore tool's map and the Street Grade docs
-preview (it rides on the street source, so a basemap swap cannot drop it), plus under the tool popup's Grade block. **A
+preview (it rides on the map source, so a basemap swap cannot drop it; in the tool on the street and the neighborhood
+source both, since Mapbox credits only a source some visible layer uses and each unit hides the other's layers), plus under the tool popup's Grade block. **A
 new adapter in the script needs a `DemSource` entry**: `test_street_gradient.py` fails until every `REMOTE_SOURCES` name
 has one. A city sampled with `--dem-dir --dem-name` from a model nobody has registered is credited by that bare name, so
 register it too.

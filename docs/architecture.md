@@ -867,8 +867,8 @@ loaded by the corresponding Twirl view:
   `segment_score`, every intersection's score, and the headline `score` #5095 averages from them — so the map's
   colors are the API's numbers, reweighted live; the one departure is that an unaudited street stays unscored
   rather than borrowing a headline from its crossings),
-  the map view (streets and a neighborhood choropleth colored from feature-state, with a ramp legend beside the
-  zoom buttons, `AccessScoreMapLegend.js`), the cluster evidence layer
+  the map view (streets and a neighborhood choropleth colored from feature-state, or by grade from the sources' own
+  properties (`docs/street-gradient.md`), with a ramp legend beside the zoom buttons, `AccessScoreMapLegend.js`), the cluster evidence layer
   (`AccessScoreClusterLayer.js`, fed by `/v3/api/labelClusters` — the clusters the engine actually scores, not the
   raw labels), the places layer (`AccessScorePlacesLayer.js`, fed by `/v3/api/places`: one symbol layer per category,
   every category off until a reader ticks it, each marker's disc in the score color of its nearest street — drawn
