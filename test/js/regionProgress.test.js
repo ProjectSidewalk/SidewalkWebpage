@@ -152,38 +152,65 @@ describe('regionProgress', () => {
     });
   });
 
+  describe('streetSplit', () => {
+    it('divides a neighborhood\'s streets into current, newer imagery and left, summing to their length', () => {
+      expect(lib.streetSplit(region(1, 'A', 0.64, { outdated: 1400 }))).toEqual({ current: 5000, newer: 1400, left: 3600 });
+      expect(lib.streetSplit(region(1, 'A', 0.64))).toEqual({ current: 6400, newer: 0, left: 3600 });
+      expect(lib.streetSplit(region(3, 'B', 1, { outdated: 5000 }))).toEqual({ current: 5000, newer: 5000, left: 0 });
+    });
+
+    it('counts a neighborhood the backend calls done as explored to its whole length', () => {
+      expect(lib.streetSplit(region(13, 'C', 0.9998))).toEqual({ current: 10000, newer: 0, left: 0 });
+    });
+
+    it('never lets the streets on replaced imagery outgrow the explored ones, or go below nothing', () => {
+      expect(lib.streetSplit(region(1, 'A', 0.2, { outdated: 9000 }))).toEqual({ current: 0, newer: 2000, left: 8000 });
+      expect(lib.streetSplit(region(1, 'A', 0.2, { outdated: -5 }))).toEqual({ current: 2000, newer: 0, left: 8000 });
+      expect(lib.streetSplit({ ...region(1, 'A', 0.2), outdated_distance_m: undefined }))
+        .toEqual({ current: 2000, newer: 0, left: 8000 });
+    });
+
+    it('is all zeros for a neighborhood without streets', () => {
+      expect(lib.streetSplit(region(5, 'D', 1, { total: 0 }))).toEqual({ current: 0, newer: 0, left: 0 });
+    });
+  });
+
   describe('cardActions', () => {
-    const say = (action) => action && `${action.kind}:${action.key}`;
+    /** @returns {Array} Each button as `kind:primary|secondary[:cta]`, then whether the phone's note shows. */
     const actions = (props, options) => {
-      const { primary, secondary, mobileNote } = lib.cardActions(props, options);
-      return [say(primary), say(secondary), mobileNote];
+      const { actions: buttons, mobileNote } = lib.cardActions(props, options);
+      return [...buttons.map((action) => [
+        action.kind, action.primary ? 'primary' : 'secondary', ...(action.cta ? [action.cta] : []),
+      ].join(':')), mobileNote];
     };
 
-    it('leads with Explore while streets are left, with the report as the quieter link', () => {
-      expect(actions(region(1, 'A', 0.64))).toEqual(['explore:explore', 'report:report', false]);
-      expect(actions(region(1, 'A', 0.64, { outdated: 900 }))).toEqual(['explore:explore', 'report:report', false]);
+    it('fills Explore while streets are left, with the report beside it', () => {
+      expect(actions(region(1, 'A', 0.64))).toEqual(['explore:primary:explore', 'report:secondary', false]);
+      expect(actions(region(1, 'A', 0.64, { outdated: 900 })))
+        .toEqual(['explore:primary:explore', 'report:secondary', false]);
     });
 
-    it('leads with the report once every street is explored, with exploring again as the link', () => {
-      expect(actions(region(3, 'B', 1, { outdated: 5000 }))).toEqual(['report:report', 'explore:reexplore', false]);
-      expect(actions(region(4, 'C', 1))).toEqual(['report:report', 'explore:anyway', false]);
+    it('fills the report once every street is explored, and keeps Explore where it was', () => {
+      expect(actions(region(3, 'B', 1, { outdated: 5000 })))
+        .toEqual(['explore:secondary:reexplore', 'report:primary', false]);
+      expect(actions(region(4, 'C', 1))).toEqual(['explore:secondary:anyway', 'report:primary', false]);
     });
 
-    it('offers only Explore where there is no report to link to', () => {
-      expect(actions(region(1, 'A', 0.64, { report: false }))).toEqual(['explore:explore', null, false]);
-      expect(actions(region(3, 'B', 1, { outdated: 5000, report: false }))).toEqual(['explore:reexplore', null, false]);
-      expect(actions(region(4, 'C', 1, { report: false }))).toEqual(['explore:anyway', null, false]);
+    it('offers only Explore where there is no report, filled only while it is what the neighborhood needs', () => {
+      expect(actions(region(1, 'A', 0.64, { report: false }))).toEqual(['explore:primary:explore', false]);
+      expect(actions(region(3, 'B', 1, { outdated: 5000, report: false }))).toEqual(['explore:secondary:reexplore', false]);
+      expect(actions(region(4, 'C', 1, { report: false }))).toEqual(['explore:secondary:anyway', false]);
     });
 
-    it('never offers Explore on a phone: the report leads, and a note says where exploring happens', () => {
-      expect(actions(region(1, 'A', 0.64), { mobile: true })).toEqual(['report:report', null, true]);
-      expect(actions(region(4, 'C', 1), { mobile: true })).toEqual(['report:report', null, true]);
-      expect(actions(region(1, 'A', 0.64, { report: false }), { mobile: true })).toEqual([null, null, true]);
+    it('never offers Explore on a phone: the report is the one button, and a note says where exploring happens', () => {
+      expect(actions(region(1, 'A', 0.64), { mobile: true })).toEqual(['report:primary', true]);
+      expect(actions(region(4, 'C', 1), { mobile: true })).toEqual(['report:primary', true]);
+      expect(actions(region(1, 'A', 0.64, { report: false }), { mobile: true })).toEqual([true]);
     });
 
     it('offers nothing for a neighborhood without streets', () => {
-      expect(actions(region(5, 'D', 1, { total: 0 }))).toEqual([null, null, false]);
-      expect(actions(region(5, 'D', 1, { total: 0 }), { mobile: true })).toEqual([null, null, false]);
+      expect(actions(region(5, 'D', 1, { total: 0 }))).toEqual([false]);
+      expect(actions(region(5, 'D', 1, { total: 0 }), { mobile: true })).toEqual([false]);
     });
   });
 

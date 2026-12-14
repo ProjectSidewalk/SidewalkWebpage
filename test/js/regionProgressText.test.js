@@ -48,7 +48,7 @@ describe('regionProgressText', () => {
     });
   });
 
-  it('says how much is explored, and how much is worth a re-check', () => {
+  it('says how much is explored, and how much has newer imagery', () => {
     const cedar = region(1, 'Cedar Lane', 0.64, { outdated: 1400 });
     expect(text.exploredText(cedar)).toBe('progress-explored percent=64%');
     expect(text.recheckText(cedar)).toBe('progress-recheck distance=long(1.400,1)');
@@ -68,7 +68,18 @@ describe('regionProgressText', () => {
       .toBe('progress-row name=Cedar Lane value=progress-explored percent=64% distance=long(3.600,1)');
   });
 
-  it('builds a re-check row\'s name from the distance on older imagery, with no percent to mislead', () => {
+  it('gives the card\'s key a line per part of the streets that is not empty, in the bar\'s order', () => {
+    expect(text.streetKey(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }))).toEqual([
+      { part: 'current', text: 'progress-key-current distance=long(5.000,1)' },
+      { part: 'newer', text: 'progress-key-newer distance=long(1.400,1)' },
+      { part: 'left', text: 'progress-left distance=long(3.600,1)' },
+    ]);
+    expect(text.streetKey(region(3, 'Phelps Park', 1, { outdated: 10000 })).map((row) => row.part)).toEqual(['newer']);
+    expect(text.streetKey(region(2, 'Argonne Park', 0)).map((row) => row.part)).toEqual(['left']);
+    expect(text.streetKey(region(5, 'The Reservoir', 1, { total: 0 }))).toEqual([]);
+  });
+
+  it('builds a newer-imagery row\'s name from that distance, with no percent to mislead', () => {
     expect(text.rowName(region(3, 'Phelps Park', 1, { outdated: 5000 }), 'recheck'))
       .toBe('progress-row-recheck name=Phelps Park value=progress-recheck distance=long(5.000,1)');
   });

@@ -157,8 +157,7 @@
   white-space: nowrap;
 }
 
-.ps-region-progress__track,
-.ps-region-card__track {
+.ps-region-progress__track {
   height: calc(6px * var(--ui-scale, 1));
   border-radius: calc(3px * var(--ui-scale, 1));
   background: var(--color-neutral-200);
@@ -166,8 +165,7 @@
 }
 
 /* pine-700 on neutral-200 is 4.1:1, over the 3:1 a meaningful graphic needs (WCAG 1.4.11); pine-500 would be 1.5:1. */
-.ps-region-progress__fill,
-.ps-region-card__fill {
+.ps-region-progress__fill {
   /* The list's fill is a span inside a button, where a div may not go; inline, it would take no width. */
   display: block;
   height: 100%;
@@ -183,18 +181,18 @@
   white-space: nowrap;
 }
 
-/* The second kind of row: an explored neighborhood with streets on older imagery. No bar, since its percent is
-   100; the distance to re-check sits where the bar and percent would, behind the dash the map draws on those
-   streets. The name keeps close to half the row whatever a language needs to say "to re-check": past that the
-   distance gives way, since a row that names no neighborhood says nothing. */
+/* The second kind of row: an explored neighborhood with newer imagery for some streets. No bar, since its percent
+   is 100; it says how much instead, behind the hatch the card's bar draws for it. On a line of its own under the
+   name: beside it, the words were cut short in every language but one, and so was the name. */
 .ps-region-progress__row--recheck {
-  grid-template-columns: minmax(45%, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
 }
 
 .ps-region-progress__recheck {
   display: flex;
   align-items: center;
-  gap: var(--space-xxs);
+  gap: var(--space-xs);
   font: var(--text-caption-regular);
   color: var(--color-neutral-800);
   font-variant-numeric: tabular-nums;
@@ -205,20 +203,6 @@
 .ps-region-progress__recheck-text {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* The dash the map and the Streets rows draw for a street whose imagery has been replaced. */
-.ps-region-progress__dash {
-  display: inline-block;
-  flex: none;
-  width: calc(16px * var(--ui-scale, 1));
-  margin-right: var(--space-xxs);
-  border-top: 2px dashed var(--color-street-audited);
-  vertical-align: middle;
-}
-
-.ps-region-progress__recheck .ps-region-progress__dash {
-  margin-right: 0;
 }
 
 .ps-region-progress__more {
@@ -372,52 +356,95 @@
   color: var(--color-pine-800);
 }
 
-.ps-region-card__track {
+/* The neighborhood's streets on one scale, a part per kind. Taller than the list's bars: a hatch needs the room to
+   read as one. A part too short to see at its true share still gets a sliver, since it has a row in the key. */
+.ps-region-card__bar {
+  display: flex;
+  gap: 1px;
+  height: calc(10px * var(--ui-scale, 1));
   margin-bottom: var(--space-xs);
+  border-radius: calc(3px * var(--ui-scale, 1));
+  overflow: hidden;
 }
 
-.ps-region-card__left {
+.ps-region-card__part {
+  flex-basis: 0;
+  min-width: calc(3px * var(--ui-scale, 1));
+}
+
+/* A part of the bar and its swatch in the key share a class, so the two cannot come apart. */
+.ps-region-card__part--current {
+  background: var(--color-pine-700);
+}
+
+.ps-region-card__part--newer {
+  background: var(--pattern-newer-imagery);
+}
+
+/* Edged: neutral-200 alone is 1.3:1 on the card's white, and an empty part must still be seen to be there. */
+.ps-region-card__part--left {
+  box-sizing: border-box;
+  border: 1px solid var(--color-neutral-700);
+  background: var(--color-neutral-200);
+}
+
+.ps-region-card__key {
+  display: grid;
+  gap: calc(2px * var(--ui-scale, 1));
   margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The swatch keeps to the first line when a row wraps. */
+.ps-region-card__key-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
   font: var(--text-caption-regular);
   color: var(--color-neutral-800);
 }
 
-.ps-region-card__cta {
+.ps-region-card__left {
+  margin: var(--space-xxs) 0 0;
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-800);
+}
+
+/* TODO(#6150): remove before the PR, with RegionCard's two-bar trial (`?cardBar=two`). */
+.ps-region-card__caption {
   display: flex;
-  justify-content: center;
-  width: 100%;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-xxs);
+  font: var(--text-caption-semibold);
+  color: var(--color-pine-800);
+  font-variant-numeric: tabular-nums;
+}
+
+.ps-region-card__caption--current {
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-800);
+}
+
+.ps-region-card__bar--current {
+  height: calc(6px * var(--ui-scale, 1));
+}
+
+/* The two buttons share a row in equal halves, and take a row each in a language whose words do not fit one. */
+.ps-region-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
   margin-top: var(--space-sm);
 }
 
-/* The quieter of the card's two offers: a text link centered under the button, a 24px-tall target (WCAG 2.5.8),
-   which its line height gives it. Underlined, as a link in running text is, so it does not rest on its color to
-   be seen as one. A block and not a flex row: in a flex row the arrow would be an item of its own, and take the
-   underline with it. */
-.ps-region-card__link {
-  display: block;
-  margin-top: var(--space-xs);
-  font: var(--text-caption-medium);
-  line-height: calc(24px * var(--ui-scale, 1));
-  color: var(--color-link-200);
-  text-align: center;
-  text-decoration: underline;
-}
-
-.ps-region-card__link:hover {
-  text-decoration-thickness: calc(2px * var(--ui-scale, 1));
-}
-
-.ps-region-card__link:focus-visible {
-  outline: 2px solid var(--color-asphalt-400);
-  outline-offset: 2px;
-  border-radius: var(--border-radius);
-}
-
-/* The arrow is not part of the words, so the underline stops before it. */
-.ps-region-card__arrow {
-  display: inline-block;
-  margin-left: var(--space-xxs);
-  text-decoration: none;
+.ps-region-card__cta {
+  flex: 1 1 0;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: max-content;
+  white-space: nowrap;
 }
 
 .ps-region-card__note {
@@ -461,18 +488,39 @@
 /* Backgrounds and shadows are dropped there, which is all the bars and the selected row are made of. Borders and
    system colors are kept as written. */
 @media (forced-colors: active) {
-  .ps-region-progress__track,
-  .ps-region-card__track {
+  .ps-region-progress__track {
     border: 1px solid CanvasText;
   }
 
-  .ps-region-progress__fill,
-  .ps-region-card__fill {
+  .ps-region-progress__fill {
     background: Highlight;
+  }
+
+  /* A system color is kept as written there, so solid, hatched and empty stay three different things. */
+  .ps-region-card__part--current {
+    background: CanvasText;
+  }
+
+  .ps-region-card__part--newer {
+    background: repeating-linear-gradient(135deg, CanvasText 0 2px, Canvas 2px 4px);
+    /* stylelint-disable-next-line plugin/use-baseline -- only the browsers that have forced colors need it */
+    forced-color-adjust: none;
+  }
+
+  .ps-region-card__part--left {
+    border-color: CanvasText;
+    background: Canvas;
   }
 
   .ps-region-progress__row[aria-current="true"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
+  }
+
+  /* The filled button's fill is dropped there, which would leave the outlined one looking like the lead: it gets
+     the heavier outline of the two. Not a system fill, whose text the browser's backplate paints over. */
+  .ps-region-card__cta.button--primary {
+    outline: 3px solid ButtonText;
+    outline-offset: -3px;
   }
 }

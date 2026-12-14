@@ -157,8 +157,10 @@ const viewRadio = (page, name) => page.locator(`input[name="labelmap-view"][valu
 const viewOption = (page, name) => page.locator(`label[for="labelmap-view-${name}"]`);
 const rows = (page) => page.locator('.ps-region-progress__row');
 const card = (page) => page.locator('.ps-region-card');
-const cardButton = (page) => card(page).locator('.ps-region-card__cta');
-const cardLink = (page) => card(page).locator('.ps-region-card__link');
+/** The card's Explore or report button. */
+const cardButton = (page, kind) => card(page).locator(`.ps-region-card__cta[data-card-action="${kind}"]`);
+const filled = /\bbutton--primary\b/;
+const outlined = /\bbutton--secondary\b/;
 const list = (page) => page.locator('.ps-region-progress__list');
 const findField = (page) => page.locator('#labelmap-progress-find');
 const tooltip = (page) => page.locator('.ps-region-tooltip');
@@ -202,7 +204,8 @@ test.describe('/labelMap views', () => {
     await expect(rows(page).locator('.ps-region-progress__name'))
       .toHaveText(['Alder Row', 'Birch Hill', 'Cedar Flats']);
     await expect(rows(page).locator('.ps-region-progress__percent')).toHaveText(['20%', '64%']);
-    await expect(rows(page).nth(2).locator('.ps-region-progress__recheck-text')).toHaveText(/^\d.* to re-check$/);
+    await expect(rows(page).nth(2).locator('.ps-region-progress__recheck-text'))
+      .toHaveText(/^\d.* with newer imagery$/);
     // Each row's bar is filled to its share: a fill the layout ignores would leave every bar empty.
     const bars = await rows(page).locator('.ps-region-progress__track').evaluateAll((tracks) => tracks.map((track) => (
       Math.round(100 * track.firstElementChild.getBoundingClientRect().width / track.getBoundingClientRect().width))));
@@ -257,12 +260,12 @@ test.describe('/labelMap views', () => {
     await page.mouse.click(x, y);
     await expect(card(page).locator('.ps-region-card__rate')).toHaveText('100% explored');
     await expect(card(page).locator('.ps-region-card__left')).toHaveText('Every street here is explored.');
-    // Nothing is left to invite anyone to, so the report leads and exploring again is the quieter link.
-    await expect(cardButton(page)).toHaveText('See neighborhood report');
-    await expect(cardLink(page)).toHaveText(/^Explore it anyway/);
+    // Nothing is left to invite anyone to, so the report is the filled button and Explore the outlined one.
+    await expect(cardButton(page, 'report')).toHaveClass(filled);
+    await expect(cardButton(page, 'explore')).toHaveClass(outlined);
   });
 
-  test('an explored neighborhood on older imagery asks for a re-check in plain words', async ({page, context}) => {
+  test('an explored neighborhood with newer imagery says so in plain words, on one bar', async ({page, context}) => {
     await serveCity(context, center);
     // A `measure` an older link carries changes nothing: progress is counted one way.
     await openLabelMap(page, center, 'view=progress&measure=uptodate');
@@ -270,13 +273,30 @@ test.describe('/labelMap views', () => {
     await expect(page.locator('.ps-region-legend .ps-map-legend__title')).toHaveText('Streets explored');
     await expect(page.locator('input[name="labelmap-measure"]')).toHaveCount(0);
     const cedar = rows(page).nth(2);
-    await expect(cedar).toHaveAccessibleName(/^Cedar Flats, \d.* to re-check$/);
+    await expect(cedar).toHaveAccessibleName(/^Cedar Flats, \d.* with newer imagery$/);
+    // The row's swatch is the hatch the card's bar draws for the same streets.
+    const hatch = (locator) => locator.evaluate((el) => getComputedStyle(el).backgroundImage);
+    expect(await hatch(cedar.locator('.ps-swatch'))).toContain('repeating-linear-gradient');
     await cedar.click();
     await expect(card(page).locator('.ps-region-card__rate')).toHaveText('100% explored');
-    await expect(card(page).locator('.ps-region-card__left')).toHaveText(/on older imagery to re-check$/);
-    await expect(cardLink(page)).toHaveText(/^Re-explore this neighborhood/);
-    await expect(page.locator('.ps-region-progress')).not.toContainText(/up to date|outdated/i);
-    await expect(card(page)).not.toContainText(/up to date|outdated/i);
+    // One bar, in two parts that share its width: explored on current imagery, and explored with newer imagery.
+    const bar = card(page).locator('.ps-region-card__bar');
+    await expect(bar).toHaveAccessibleName(/explored, up to date.*explored, newer imagery available$/);
+    const parts = await bar.locator('.ps-region-card__part').evaluateAll((els) => els.map((el) => ({
+      kind: el.className.match(/part--(\w+)/)[1], width: Math.round(el.getBoundingClientRect().width),
+      hatched: getComputedStyle(el).backgroundImage.includes('repeating-linear-gradient'),
+    })));
+    expect(parts.map((part) => [part.kind, part.hatched])).toEqual([['current', false], ['newer', true]]);
+    expect(Math.abs(parts[0].width - parts[1].width)).toBeLessThanOrEqual(2);
+    // The key under it says each part in words, behind the same swatch.
+    await expect(card(page).locator('.ps-region-card__key-row'))
+      .toHaveText([/explored, up to date$/, /explored, newer imagery available$/]);
+    expect(await hatch(card(page).locator('.ps-region-card__key-row').nth(1).locator('.ps-swatch')))
+      .toBe(await hatch(cedar.locator('.ps-swatch')));
+    // One way of counting progress: a single percent, and no "outdated" anywhere.
+    expect((await card(page).innerText()).match(/%/g)).toHaveLength(1);
+    await expect(page.locator('.ps-region-progress')).not.toContainText(/outdated|re-check/i);
+    await expect(card(page)).not.toContainText(/outdated|re-check|older imagery/i);
   });
 
   test('zooming in hands the map over from the shading to the streets, and the key says so', async ({
@@ -342,20 +362,31 @@ test.describe('/labelMap views', () => {
     await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
     await expect(page).toHaveURL(/[?&]regionId=102/);
     // Focus is on the way into Explore, whose address is read and never followed (it would build a panorama).
-    const cta = card(page).locator('.ps-region-card__cta');
+    const cta = cardButton(page, 'explore');
     await expect(cta).toBeFocused();
     await expect(cta).toHaveAttribute('href', '/explore?regionId=102');
-    await expect(cta).toHaveText('Explore this neighborhood');
+    await expect(cta).toHaveText('Explore');
+    await expect(cta).toHaveAccessibleName('Explore: Birch Hill');
+    await expect(cta).toHaveClass(filled);
     // The card sits clear of the panel it was opened from.
     const cardBox = await page.locator('.ps-region-card-popup').boundingBox();
     const panelBox = await page.locator('#filter-sidebar').boundingBox();
     expect(cardBox.x).toBeGreaterThanOrEqual(panelBox.x + panelBox.width);
 
-    // Then the quieter link to the neighborhood's report, then the close button: reading order.
+    // Then the neighborhood's report beside it, then the close button: reading order.
     await page.keyboard.press('Tab');
-    await expect(cardLink(page)).toBeFocused();
-    await expect(cardLink(page)).toHaveAccessibleName('See neighborhood report');
-    await expect(cardLink(page)).toHaveAttribute('href', '/report/neighborhood/102');
+    const report = cardButton(page, 'report');
+    await expect(report).toBeFocused();
+    await expect(report).toHaveText('View report');
+    await expect(report).toHaveAccessibleName('View report: Birch Hill');
+    await expect(report).toHaveAttribute('href', '/report/neighborhood/102');
+    await expect(report).toHaveClass(outlined);
+    // Side by side, the same height, and full-size targets (WCAG 2.5.8).
+    const [exploreBox, reportBox] = [await cta.boundingBox(), await report.boundingBox()];
+    expect(reportBox.y).toBe(exploreBox.y);
+    expect(reportBox.height).toBe(exploreBox.height);
+    expect(reportBox.x).toBeGreaterThan(exploreBox.x + exploreBox.width);
+    expect(exploreBox.height).toBeGreaterThanOrEqual(24);
     await page.keyboard.press('Tab');
     await expect(card(page).locator('.ps-region-card__close')).toBeFocused();
     await page.keyboard.press('Escape');
@@ -372,19 +403,19 @@ test.describe('/labelMap views', () => {
     await waitForAppReady(page);
 
     await expect(card(page).locator('.ps-region-card__name')).toHaveText('Cedar Flats');
-    // Fully explored, half of it on older imagery: the report leads, and going round again is the link under it.
-    await expect(cardButton(page)).toHaveText('See neighborhood report');
-    await expect(cardButton(page)).toHaveAttribute('href', '/report/neighborhood/103');
-    await expect(cardLink(page)).toHaveText(/^Re-explore this neighborhood/);
-    await expect(cardLink(page)).toHaveAttribute('href', '/explore?regionId=103');
-    await expect(card(page).locator('.ps-region-card__left')).toHaveText(/on older imagery to re-check$/);
-    // The button is the wider and the higher of the two, and the link is a full-size target (WCAG 2.5.8).
-    const [button, link] = [await cardButton(page).boundingBox(), await cardLink(page).boundingBox()];
-    expect(button.y + button.height).toBeLessThanOrEqual(link.y);
-    expect(link.height).toBeGreaterThanOrEqual(24);
+    // Fully explored, half of it with newer imagery: the report is the filled button, and Explore keeps its place.
+    await expect(cardButton(page, 'report')).toHaveClass(filled);
+    await expect(cardButton(page, 'report')).toHaveAttribute('href', '/report/neighborhood/103');
+    await expect(cardButton(page, 'explore')).toHaveClass(outlined);
+    await expect(cardButton(page, 'explore')).toHaveAttribute('href', '/explore?regionId=103');
+    const [explore, report] = [
+      await cardButton(page, 'explore').boundingBox(), await cardButton(page, 'report').boundingBox(),
+    ];
+    expect(explore.x).toBeLessThan(report.x);
+    expect(explore.y).toBe(report.y);
   });
 
-  test('the report link leads to the neighborhood\'s report, and logs which way the card offered it', async ({
+  test('the report button leads to the neighborhood\'s report, and logs which way the card offered it', async ({
     page, context,
   }) => {
     await serveCity(context, center);
@@ -398,11 +429,11 @@ test.describe('/labelMap views', () => {
     });
     await openLabelMap(page, center, 'view=progress');
     await rows(page).nth(1).click();
-    await expect(cardLink(page)).toBeVisible();
+    await expect(cardButton(page, 'report')).toBeVisible();
 
-    await cardLink(page).click();
+    await cardButton(page, 'report').click();
     await expect(page).toHaveURL(/\/report\/neighborhood\/102$/);
-    expect(activities).toContain('Click_module=LabelMapProgress_Report_regionId=102_as=link');
+    expect(activities).toContain('Click_module=LabelMapProgress_Report_regionId=102_as=secondary');
   });
 
   test.describe('on a phone', () => {
@@ -419,9 +450,10 @@ test.describe('/labelMap views', () => {
       await waitForAppReady(page);
 
       await expect(card(page).locator('.ps-region-card__name')).toHaveText('Birch Hill');
-      await expect(cardButton(page)).toHaveText('See neighborhood report');
-      await expect(cardButton(page)).toHaveAttribute('href', '/report/neighborhood/102');
-      await expect(card(page).locator('[data-card-action="explore"]')).toHaveCount(0);
+      await expect(cardButton(page, 'report')).toHaveText('View report');
+      await expect(cardButton(page, 'report')).toHaveClass(filled);
+      await expect(cardButton(page, 'report')).toHaveAttribute('href', '/report/neighborhood/102');
+      await expect(cardButton(page, 'explore')).toHaveCount(0);
       await expect(card(page).locator('.ps-region-card__note')).toBeVisible();
     });
   });
@@ -551,7 +583,8 @@ test.describe('/labelMap views', () => {
     await expect(card(page).locator('.ps-region-card__name')).toHaveText('Birch Hill');
     await expect(tooltip(page)).toHaveCount(0);
     // A pointer opened it, so focus has not moved into it.
-    await expect(card(page).locator('.ps-region-card__cta')).not.toBeFocused();
+    await expect(cardButton(page, 'explore')).not.toBeFocused();
+    await expect(cardButton(page, 'report')).not.toBeFocused();
     // In this view `regionId` means "frame this neighborhood", so the selection stays out of the link.
     await expect(page).not.toHaveURL(/regionId=/);
 

@@ -65,7 +65,8 @@ describe('RegionProgressPanel', () => {
     const phelps = rows()[2];
     expect(phelps.querySelector('.ps-region-progress__recheck-text').textContent)
       .toBe('progress-recheck distance=5.0 km');
-    expect(phelps.querySelector('.ps-region-progress__dash').getAttribute('aria-hidden')).toBe('true');
+    // The hatch the card's bar draws for the same streets.
+    expect(phelps.querySelector('.ps-swatch.ps-swatch--newer-imagery').getAttribute('aria-hidden')).toBe('true');
     expect(phelps.querySelector('.ps-region-progress__track')).toBeNull();
     expect(phelps.querySelector('.ps-region-progress__percent')).toBeNull();
     expect(phelps.getAttribute('aria-label'))

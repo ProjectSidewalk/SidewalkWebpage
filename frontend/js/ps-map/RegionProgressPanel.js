@@ -1,9 +1,9 @@
 /**
  * The Progress view's panel in the Label Map's sidebar (#6150): the neighborhoods that most need help, as a list of
  * buttons. Two kinds of row, in that order: a neighborhood with streets left to explore (name, bar, percent), then
- * one that is explored but has streets on older imagery ("3.2 mi to re-check"). The list is the keyboard's way to
- * everything a click on the map does, since a polygon on a canvas cannot take focus, so every neighborhood with
- * work left is reachable from it.
+ * one that is explored but has streets with newer imagery to look at ("3.2 mi with newer imagery"). The list is
+ * the keyboard's way to everything a click on the map does, since a polygon on a canvas cannot take focus, so every
+ * neighborhood with work left is reachable from it.
  *
  * A city can have a hundred neighborhoods and more, so the list never grows past what the sidebar can hold: the
  * first few rows, then "Show all" opens the rest inside a box about ten rows tall that scrolls, with the Streets
@@ -322,7 +322,7 @@ export class RegionProgressPanel {
   }
 
   /**
-   * One neighborhood as a row: its name, then a bar and its percent, or how much of it is worth a re-check. A
+   * One neighborhood as a row: its name, then a bar and its percent, or how much of it has newer imagery. A
    * neighborhood with nothing left, which only a search lists, is a full bar at 100%. The name is set as text,
    * since it is data.
    * @param {ListedRegion} listed - The neighborhood, and why it is listed.
@@ -335,7 +335,7 @@ export class RegionProgressPanel {
       <button type="button" class="ps-region-progress__row ps-region-progress__row--recheck">
         <span class="ps-region-progress__name"></span>
         <span class="ps-region-progress__recheck">
-          <span class="ps-region-progress__dash" aria-hidden="true"></span>
+          <span class="ps-swatch ps-swatch--newer-imagery" aria-hidden="true"></span>
           <span class="ps-region-progress__recheck-text"></span>
         </span>
       </button>`

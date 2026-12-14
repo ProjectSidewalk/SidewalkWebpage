@@ -7,7 +7,7 @@
 import i18next from 'i18next';
 import { util } from '../common/utilities.js';
 import { kmsToMiles } from '../common/utilitiesMath.js';
-import { hasStreets, unexploredMeters } from './regionProgress.js';
+import { hasStreets, streetSplit, unexploredMeters } from './regionProgress.js';
 
 /** @typedef {import('./regionProgress.js').RegionNeed} RegionNeed */
 /** @typedef {import('./regionProgress.js').RegionProgressProps} RegionProgressProps */
@@ -59,7 +59,21 @@ export function exploredText(props) {
 }
 
 /**
- * How much of an explored neighborhood is worth a second look: "3.2 mi to re-check".
+ * The card's key to its bar: one line per part of the neighborhood's streets that is not empty, in the bar's
+ * order. "3.8 mi explored, up to date", "21.6 mi explored, newer imagery available", "72.2 mi left to explore".
+ * @param {RegionProgressProps} props - A region's properties.
+ * @returns {{part: 'current'|'newer'|'left', text: string}[]}
+ */
+export function streetKey(props) {
+  const split = streetSplit(props);
+  const keys = { current: 'progress-key-current', newer: 'progress-key-newer', left: 'progress-left' };
+  return /** @type {('current'|'newer'|'left')[]} */ (['current', 'newer', 'left'])
+    .filter((part) => split[part] > 0)
+    .map((part) => ({ part, text: i18next.t(`labelmap:${keys[part]}`, { distance: distanceText(split[part]) }) }));
+}
+
+/**
+ * How much of an explored neighborhood has newer imagery to look at: "3.2 mi with newer imagery".
  * @param {RegionProgressProps} props - A region's properties.
  * @returns {string}
  */
@@ -81,8 +95,8 @@ export function tooltipText(props) {
 
 /**
  * A list row's accessible name: "Cedar Lane, 64% explored, 3.6 mi left" for a neighborhood with streets to explore,
- * "Sagamore Park, 3.2 mi to re-check" for an explored one with streets on older imagery, and "Windsor Park, 100%
- * explored" for one with nothing left, which is listed only when the reader looks it up by name.
+ * "Sagamore Park, 3.2 mi with newer imagery" for an explored one, and "Windsor Park, 100% explored" for one with
+ * nothing left, which is listed only when the reader looks it up by name.
  * @param {RegionProgressProps} props - A region's properties.
  * @param {?RegionNeed} need - Why the neighborhood is listed, or null for one with nothing left to do.
  * @returns {string} Plain text for an `aria-label`.

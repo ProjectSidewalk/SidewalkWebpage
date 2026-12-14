@@ -48,9 +48,18 @@
 /**
  * Something the neighborhood card offers: a way into Explore, or the neighborhood's report.
  * @typedef {object} CardAction
- * @property {'explore'|'report'} kind
- * @property {'explore'|'reexplore'|'anyway'|'report'} key - Names its wording (`labelmap:progress-cta-<key>`) and,
- *     for Explore, the `_cta` its click logs.
+ * @property {'explore'|'report'} kind - Also names its wording (`labelmap:progress-cta-<kind>`).
+ * @property {boolean} primary - Whether it is the filled button; otherwise the outlined one.
+ * @property {'explore'|'reexplore'|'anyway'} [cta] - For Explore, the `_cta` its click logs: what the
+ *     neighborhood needed when it was pressed.
+ */
+
+/**
+ * A neighborhood's streets split three ways, in meters that sum to `total_distance_m`.
+ * @typedef {object} StreetSplit
+ * @property {number} current - Explored on today's imagery.
+ * @property {number} newer - Explored on imagery that has since been replaced.
+ * @property {number} left - Not explored.
  */
 
 /**
@@ -110,6 +119,21 @@ export function needOf(props) {
 export function unexploredMeters(props) {
   if (!hasStreets(props) || !props.needs_exploring) return 0;
   return Math.max(0, props.total_distance_m - props.completed_distance_m);
+}
+
+/**
+ * How a neighborhood's streets divide, for a bar that shows all three parts on one scale. Streets on replaced
+ * imagery are a part of the explored ones (the backend counts them in `completed_distance_m`), never a fourth
+ * kind, and are capped at the explored length in case the two numbers were computed a moment apart.
+ * @param {RegionProgressProps} props - A region's properties.
+ * @returns {StreetSplit} All zeros for a neighborhood without streets.
+ */
+export function streetSplit(props) {
+  if (!hasStreets(props)) return { current: 0, newer: 0, left: 0 };
+  const left = unexploredMeters(props);
+  const explored = props.total_distance_m - left;
+  const newer = Math.min(Math.max(0, Number(props.outdated_distance_m) || 0), explored);
+  return { current: explored - newer, newer, left };
 }
 
 /**
@@ -187,33 +211,31 @@ export function reportUrl(props) {
 }
 
 /**
- * What the neighborhood card offers, and which of the two leads.
+ * The neighborhood card's buttons, in the order they are drawn: Explore, then the report. The order never changes,
+ * so a button is where it was on the last card; which one is filled does. Exploring leads while streets are left,
+ * and the report once the neighborhood reads 100%, when it is what there is to see. Explore is a desktop tool, so
+ * on a phone the card has no way into it and says so (`mobileNote`); the report works everywhere.
  *
- * While streets are left to explore, exploring is the button and the report is the quieter link under it. Once the
- * neighborhood reads 100%, the report is what there is to see, so it becomes the button and exploring again (a
- * re-check of streets on older imagery, or a second pass for its own sake) becomes the link. Explore is a desktop
- * tool, so on a phone the card has no way into it and says so (`mobileNote`); the report works everywhere.
- *
- * Usage: for a neighborhood at 64% on a computer, `cardActions(props)` is
- * `{ primary: { kind: 'explore', key: 'explore' }, secondary: { kind: 'report', key: 'report' }, mobileNote: false }`.
+ * Usage: for a neighborhood at 64% on a computer, `cardActions(props).actions` is
+ * `[{ kind: 'explore', primary: true, cta: 'explore' }, { kind: 'report', primary: false }]`.
  *
  * @param {RegionProgressProps} props - The neighborhood.
  * @param {object} [options]
  * @param {boolean} [options.mobile=false] - Whether the reader is on a phone.
- * @returns {{primary: ?CardAction, secondary: ?CardAction, mobileNote: boolean}} The button, the link under it,
- *     and whether to say that exploring happens on a computer. A neighborhood without streets gets none of them.
+ * @returns {{actions: CardAction[], mobileNote: boolean}} The buttons, and whether to say that exploring happens
+ *     on a computer. A neighborhood without streets gets neither.
  */
 export function cardActions(props, { mobile = false } = {}) {
-  if (!hasStreets(props)) return { primary: null, secondary: null, mobileNote: false };
+  if (!hasStreets(props)) return { actions: [], mobileNote: false };
   const need = needOf(props);
-  const exploreKey = need === 'explore' ? 'explore' : (need === 'recheck' ? 'reexplore' : 'anyway');
-  /** @type {?CardAction} */
-  const explore = mobile ? null : { kind: 'explore', key: exploreKey };
-  /** @type {?CardAction} */
-  const report = reportUrl(props) ? { kind: 'report', key: 'report' } : null;
-  const [primary = null, secondary = null] = (need === 'explore' ? [explore, report] : [report, explore])
-    .filter((action) => action !== null);
-  return { primary, secondary, mobileNote: mobile };
+  /** @type {CardAction[]} */
+  const actions = [];
+  if (!mobile) {
+    const cta = need === 'explore' ? 'explore' : (need === 'recheck' ? 'reexplore' : 'anyway');
+    actions.push({ kind: 'explore', primary: need === 'explore', cta });
+  }
+  if (reportUrl(props)) actions.push({ kind: 'report', primary: mobile || need !== 'explore' });
+  return { actions, mobileNote: mobile };
 }
 
 /**

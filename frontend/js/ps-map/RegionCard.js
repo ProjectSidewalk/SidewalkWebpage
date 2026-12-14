@@ -1,15 +1,15 @@
 /**
  * The Label Map's neighborhood card (#6150): a small popup on the map with the neighborhood's name, how much of it is
- * explored, what is left to do in plain words (streets to explore, streets on older imagery worth a re-check), and
- * what to do next. A click on a neighborhood opens it in either view, and so does a row of the Progress view's list.
+ * explored, a bar that splits its streets into explored on current imagery, explored with newer imagery available
+ * and not explored, a key to that bar in plain words, and what to do next. A click on a neighborhood opens it in
+ * either view, and so does a row of the Progress view's list.
  *
- * It offers two things, and `cardActions` decides which leads: a way into Explore, and the neighborhood's report.
- * While streets are left, exploring is the button and the report a quieter link under it; once the neighborhood
- * reads 100%, the report is the button and exploring again is the link.
+ * It offers two buttons side by side, Explore and the neighborhood's report, and `cardActions` decides which is
+ * filled: Explore while streets are left, the report once the neighborhood reads 100%.
  *
- * A non-modal dialog. Opened by a pointer it takes no focus; opened from the list it takes focus on its button, and
- * closing it from inside hands focus back to whoever asked for it. Reading order is name, numbers, button, link,
- * close, so the close button comes last in the tab order though it is drawn top-right.
+ * A non-modal dialog. Opened by a pointer it takes no focus; opened from the list it takes focus on its filled
+ * button, and closing it from inside hands focus back to whoever asked for it. Reading order is name, numbers,
+ * buttons, close, so the close button comes last in the tab order though it is drawn top-right.
  *
  * Explore is a desktop tool, so on a phone the card says so in place of the way into it, as the label card does.
  * The report works on a phone, and is offered there too.
@@ -18,10 +18,8 @@
 import i18next from 'i18next';
 import mapboxgl from '../common/mapboxgl.js';
 import { util } from '../common/utilities.js';
-import {
-  cardActions, hasOlderImagery, hasStreets, needOf, regionCtaActivity, reportUrl, unexploredMeters,
-} from './regionProgress.js';
-import { distanceText, exploredText } from './regionProgressText.js';
+import { cardActions, hasStreets, needOf, regionCtaActivity, reportUrl, streetSplit } from './regionProgress.js';
+import { distanceText, exploredText, percentText, streetKey } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
 
 /** @typedef {import('./regionProgress.js').CardAction} CardAction */
@@ -32,6 +30,17 @@ export class RegionCard {
   static #NAME_ID = 'ps-region-card-name';
   static #STATS_ID = 'ps-region-card-stats';
   static #NOTE_ID = 'ps-region-card-note';
+  static #KEY_ID = 'ps-region-card-key';
+
+  /**
+   * TODO(#6150): remove before the PR, with `#twoBars`. `?cardBar=two` swaps the stacked bar for two bars on one
+   * scale while the two are being compared.
+   * @param {string} search - The page's query string.
+   * @returns {'stacked'|'two'} Which bar the card draws.
+   */
+  static barStyle(search) {
+    return new URLSearchParams(search).get('cardBar') === 'two' ? 'two' : 'stacked';
+  }
 
   #map;
   #mapName;
@@ -99,7 +108,8 @@ export class RegionCard {
    */
   #focusInside() {
     const card = this.element();
-    /** @type {?HTMLElement} */ (card?.querySelector('[data-card-action]') ?? card)?.focus({ preventScroll: true });
+    const lead = card?.querySelector('[data-card-action].button--primary') ?? card?.querySelector('[data-card-action]');
+    /** @type {?HTMLElement} */ (lead ?? card)?.focus({ preventScroll: true });
   }
 
   /**
@@ -139,19 +149,18 @@ export class RegionCard {
   }
 
   /**
-   * Fills in what the reader can do from the card: its button, the quieter link under it, and on a phone a line
-   * saying where exploring happens. An element the card has no use for is removed, not hidden, so nothing empty is
-   * left in the tab order or the reading order.
+   * Fills in what the reader can do from the card: its buttons, and on a phone a line saying where exploring
+   * happens. An element the card has no use for is removed, not hidden, so nothing empty is left in the tab order
+   * or the reading order.
    * @param {HTMLElement} card - The card being built.
    * @param {RegionProgressProps} props - The neighborhood.
    */
   #fillActions(card, props) {
-    const { primary, secondary, mobileNote } = cardActions(props, { mobile: util.isMobile() });
-    const actions = /** @type {HTMLElement} */ (card.querySelector('.ps-region-card__actions'));
+    const { actions, mobileNote } = cardActions(props, { mobile: util.isMobile() });
+    const row = /** @type {HTMLElement} */ (card.querySelector('.ps-region-card__actions'));
     const note = /** @type {HTMLElement} */ (card.querySelector('.ps-region-card__note'));
-    if (primary) actions.append(this.#action(props, primary, true));
-    if (secondary) actions.append(this.#action(props, secondary, false));
-    if (!primary) actions.remove();
+    row.append(...actions.map((action) => this.#action(props, action)));
+    if (actions.length === 0) row.remove();
     if (!mobileNote) {
       note.remove();
       return;
@@ -164,80 +173,114 @@ export class RegionCard {
   }
 
   /**
-   * One thing the card offers, as a link: the button, or the text link under it.
+   * One of the card's buttons, as a link. Its visible label is one or two words so the pair fits on a row; its
+   * accessible name adds the neighborhood after it ("Explore: Cedar Lane"), keeping the visible words first so
+   * speech input can still call it by them (WCAG 2.5.3).
    * @param {RegionProgressProps} props - The neighborhood.
-   * @param {CardAction} action - Where it leads and how it is worded.
-   * @param {boolean} leads - Whether it is the card's button; otherwise the quieter link.
+   * @param {CardAction} action - Where it leads, and whether it is the filled button.
    * @returns {HTMLAnchorElement}
    */
-  #action(props, action, leads) {
+  #action(props, action) {
     const link = document.createElement('a');
     link.dataset.cardAction = action.kind;
-    link.textContent = i18next.t(`labelmap:progress-cta-${action.key}`);
-    if (leads) {
-      // "Explore it anyway" is an aside, not an invitation: it is the one button that does not ask to be pressed.
-      link.className = `button button--small ps-region-card__cta ${
-        action.key === 'anyway' ? 'button--secondary' : 'button--primary'}`;
-    } else {
-      link.className = 'ps-region-card__link';
-      // Says the link leads somewhere else; decoration, so it stays out of the link's name.
-      const arrow = Object.assign(document.createElement('span'), { className: 'ps-region-card__arrow' });
-      arrow.setAttribute('aria-hidden', 'true');
-      arrow.textContent = '\u2192';
-      link.append(arrow);
-    }
+    const label = i18next.t(`labelmap:progress-cta-${action.kind}`);
+    link.textContent = label;
+    link.setAttribute('aria-label', i18next.t('labelmap:progress-cta-name', {
+      action: label, name: props.name, interpolation: { escapeValue: false },
+    }));
+    link.className = `button button--small ps-region-card__cta ${
+      action.primary ? 'button--primary' : 'button--secondary'}`;
     const regionId = Number(props.region_id);
     if (action.kind === 'report') {
       link.href = reportUrl(props);
       link.addEventListener('click', () => {
         window.logWebpageActivity?.(
-          `Click_module=LabelMapProgress_Report_regionId=${regionId}_as=${leads ? 'button' : 'link'}`);
+          `Click_module=LabelMapProgress_Report_regionId=${regionId}_as=${action.primary ? 'primary' : 'secondary'}`);
       });
     } else {
       link.href = `/explore?regionId=${regionId}`;
       link.addEventListener('click', () => {
-        window.logWebpageActivity?.(`${regionCtaActivity(this.#mapName, props)}_cta=${action.key}`);
+        window.logWebpageActivity?.(`${regionCtaActivity(this.#mapName, props)}_cta=${action.cta}`);
       });
     }
     return link;
   }
 
+  static #el(tag, className, text = '') {
+    return Object.assign(document.createElement(tag), { className, textContent: text });
+  }
+
   /**
-   * The card's numbers, as elements: the percent explored over its bar, then what is left in plain words. A
-   * neighborhood can have both kinds of work, and then says both.
+   * The card's numbers, as elements: the percent explored, the bar, and the bar's key.
    * @param {RegionProgressProps} props - The neighborhood.
    * @returns {HTMLElement[]}
    */
   #stats(props) {
-    const line = (className, text) => {
-      const p = document.createElement('p');
-      p.className = className;
-      p.textContent = text;
-      return p;
+    const el = RegionCard.#el;
+    if (!hasStreets(props)) return [el('p', 'ps-region-card__left', i18next.t('labelmap:progress-no-streets'))];
+    // TODO(#6150): remove before the PR; see `barStyle`.
+    if (RegionCard.barStyle(window.location.search) === 'two') return RegionCard.#twoBars(props);
+
+    const split = streetSplit(props);
+    const rows = streetKey(props);
+    const bar = el('div', 'ps-region-card__bar');
+    // Named by the key under it, which says in words what each part of the bar is.
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-labelledby', RegionCard.#KEY_ID);
+    const key = el('ul', 'ps-region-card__key');
+    key.id = RegionCard.#KEY_ID;
+    for (const { part, text } of rows) {
+      const segment = el('span', `ps-region-card__part ps-region-card__part--${part}`);
+      segment.style.flexGrow = String(split[part]);
+      bar.append(segment);
+      const row = el('li', 'ps-region-card__key-row');
+      const swatch = el('span', `ps-swatch ${
+        part === 'newer' ? 'ps-swatch--newer-imagery' : `ps-region-card__part--${part}`}`);
+      swatch.setAttribute('aria-hidden', 'true');
+      row.append(swatch, el('span', '', text));
+      key.append(row);
+    }
+    const stats = [el('p', 'ps-region-card__rate', exploredText(props)), bar, key];
+    if (needOf(props) === null) stats.push(el('p', 'ps-region-card__left', i18next.t('labelmap:progress-done')));
+    return stats;
+  }
+
+  /**
+   * TODO(#6150): remove before the PR; see `barStyle`. The alternative on trial: two bars on one scale, the whole
+   * length of the neighborhood's streets, the second the part of the first that is on current imagery. English
+   * only while it is a trial. If it is kept, its second percent must come from the backend, as the first does.
+   * @param {RegionProgressProps} props - The neighborhood.
+   * @returns {HTMLElement[]}
+   */
+  static #twoBars(props) {
+    const el = RegionCard.#el;
+    const split = streetSplit(props);
+    const total = Number(props.total_distance_m);
+    const explored = split.current + split.newer;
+    const currentPercent = Math.min(Number(props.explored_percent), Math.round((100 * split.current) / total));
+    const pair = (modifier, label, percent, meters, id) => {
+      const caption = el('p', `ps-region-card__caption ps-region-card__caption--${modifier}`);
+      caption.id = id;
+      caption.append(el('span', '', `${label} ${percentText(percent)}`));
+      if (meters > 0) caption.append(el('span', '', distanceText(meters)));
+      const bar = el('div', `ps-region-card__bar ps-region-card__bar--${modifier}`);
+      bar.setAttribute('role', 'img');
+      bar.setAttribute('aria-labelledby', id);
+      const fill = el('span', 'ps-region-card__part ps-region-card__part--current');
+      const rest = el('span', 'ps-region-card__part ps-region-card__part--left');
+      fill.style.flexGrow = String(percent);
+      rest.style.flexGrow = String(100 - percent);
+      bar.append(...[fill, rest].filter((part) => Number(part.style.flexGrow) > 0));
+      return [caption, bar];
     };
-    if (!hasStreets(props)) return [line('ps-region-card__left', i18next.t('labelmap:progress-no-streets'))];
-
-    const track = document.createElement('div');
-    track.className = 'ps-region-card__track';
-    const fill = document.createElement('div');
-    fill.className = 'ps-region-card__fill';
-    fill.style.width = `${Number(props.explored_percent)}%`;
-    track.append(fill);
-
-    const stats = [line('ps-region-card__rate', exploredText(props)), track];
-    const unexplored = unexploredMeters(props);
-    if (unexplored > 0) {
-      stats.push(line('ps-region-card__left',
-        i18next.t('labelmap:progress-left', { distance: distanceText(unexplored) })));
+    const stats = [
+      ...pair('all', 'Explored', Number(props.explored_percent), explored, 'ps-region-card-bar-all'),
+      ...pair('current', 'On current imagery', currentPercent, split.current, 'ps-region-card-bar-current'),
+    ];
+    if (split.left > 0) {
+      stats.push(el('p', 'ps-region-card__left',
+        i18next.t('labelmap:progress-left', { distance: distanceText(split.left) })));
     }
-    if (hasOlderImagery(props)) {
-      const recheck = line('ps-region-card__left ps-region-card__left--recheck',
-        i18next.t('labelmap:progress-older-imagery', { distance: distanceText(props.outdated_distance_m) }));
-      // The dash the map draws along those streets, so the line reads as their key.
-      recheck.prepend(Object.assign(document.createElement('span'), { className: 'ps-region-progress__dash' }));
-      stats.push(recheck);
-    }
-    if (needOf(props) === null) stats.push(line('ps-region-card__left', i18next.t('labelmap:progress-done')));
     return stats;
   }
 }

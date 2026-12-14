@@ -1,7 +1,7 @@
 /**
  * Tests for the Label Map's neighborhood card (frontend/js/ps-map/RegionCard.js, #6150): what it says in each state
- * of a neighborhood, which button and which quieter link it offers (Explore, the neighborhood's report), the
- * phone's note where Explore would be, and how it closes.
+ * of a neighborhood, its bar and the bar's key, its two buttons (Explore, the neighborhood's report) and which is
+ * filled, the phone's note where Explore would be, and how it closes.
  */
 
 import { loadModules, useUtil } from './loader.js';
@@ -39,15 +39,20 @@ describe('RegionCard', () => {
   });
   const el = () => document.querySelector('.ps-region-card');
   const text = (selector) => [...el().querySelectorAll(selector)].map((node) => node.textContent.trim());
-  const cta = () => el().querySelector('.ps-region-card__cta');
-  const link = () => el().querySelector('.ps-region-card__link');
-  /** @returns {string[]} What the card offers, in tab order: `kind:button|link:words:href`. */
+  const button = (kind) => el().querySelector(`[data-card-action="${kind}"]`);
+  const lead = () => el().querySelector('.ps-region-card__cta.button--primary');
+  /** @returns {string[]} The card's buttons, in tab order: `kind:primary|secondary:words:href`. */
   const offers = () => [...el().querySelectorAll('[data-card-action]')].map((a) => [
-    a.dataset.cardAction, a.classList.contains('button') ? 'button' : 'link',
-    a.firstChild.textContent, a.getAttribute('href'),
+    a.dataset.cardAction, a.classList.contains('button--primary') ? 'primary' : 'secondary',
+    a.textContent, a.getAttribute('href'),
   ].join(':'));
+  /** @returns {string[]} The bar's parts, left to right: `part:meters`. */
+  const parts = (bar = el().querySelector('.ps-region-card__bar')) => [...bar.children]
+    .map((part) => `${part.className.match(/part--(\w+)/)[1]}:${part.style.flexGrow}`);
 
-  it('is a labelled, non-modal dialog that reads name, numbers, button, close', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('is a labelled, non-modal dialog that reads name, numbers, buttons, close', () => {
     const card = build();
     card.open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [1, 2]);
     expect(el().getAttribute('role')).toBe('dialog');
@@ -56,136 +61,194 @@ describe('RegionCard', () => {
     expect(document.getElementById(el().getAttribute('aria-describedby'))).toBe(el().querySelector('.ps-region-card__stats'));
     expect([...el().children].map((child) => child.className.split(' ').pop()))
       .toEqual(['ps-region-card__name', 'ps-region-card__stats', 'ps-region-card__actions', 'ps-region-card__close']);
-    // Tab order is reading order: the button, the quieter link under it, then the close button.
+    // Tab order is reading order: Explore, the report, then the close button.
     expect([...el().querySelectorAll('a, button')].map((node) => node.className.split(' ').pop()))
-      .toEqual(['button--primary', 'ps-region-card__link', 'ps-region-card__close']);
+      .toEqual(['button--primary', 'button--secondary', 'ps-region-card__close']);
     expect(el().querySelector('.ps-region-card__close').getAttribute('aria-label')).toBe('close');
     expect(mapbox.popups[0].lngLat).toEqual([1, 2]);
     expect(card.regionId()).toBe(1);
   });
 
-  it('leads with the percent explored, over its bar', () => {
-    build().open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [0, 0]);
-    expect(text('.ps-region-card__rate')).toEqual(['progress-explored percent=64%']);
-    expect(el().querySelector('.ps-region-card__fill').style.width).toBe('64%');
+  describe('the bar and its key', () => {
+    it('leads with the percent explored, over a bar of the streets\' three parts on one scale', () => {
+      build().open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [0, 0]);
+      expect(text('.ps-region-card__rate')).toEqual(['progress-explored percent=64%']);
+      expect(parts()).toEqual(['current:5000', 'newer:1400', 'left:3600']);
+    });
+
+    it('says each part in words under the bar, behind the swatch of its part', () => {
+      build().open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [0, 0]);
+      expect(text('.ps-region-card__key-row')).toEqual([
+        'progress-key-current distance=5.0 km', 'progress-key-newer distance=1.4 km', 'progress-left distance=3.6 km',
+      ]);
+      const swatches = [...el().querySelectorAll('.ps-region-card__key-row .ps-swatch')];
+      expect(swatches.map((swatch) => swatch.className)).toEqual([
+        'ps-swatch ps-region-card__part--current', 'ps-swatch ps-swatch--newer-imagery',
+        'ps-swatch ps-region-card__part--left',
+      ]);
+      expect(swatches.every((swatch) => swatch.getAttribute('aria-hidden') === 'true')).toBe(true);
+    });
+
+    it('names the bar by its key, so it is not a picture without words', () => {
+      build().open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [0, 0]);
+      const bar = el().querySelector('.ps-region-card__bar');
+      expect(bar.getAttribute('role')).toBe('img');
+      expect(document.getElementById(bar.getAttribute('aria-labelledby'))).toBe(el().querySelector('.ps-region-card__key'));
+    });
+
+    it('leaves out a part that is empty, from the bar and from the key alike', () => {
+      const card = build();
+      card.open(region(2, 'Argonne Park', 0), [0, 0]);
+      expect(parts()).toEqual(['left:10000']);
+      expect(text('.ps-region-card__key-row')).toEqual(['progress-left distance=10.0 km']);
+      card.open(region(3, 'Phelps Park', 1, { outdated: 5000 }), [0, 0]);
+      expect(parts()).toEqual(['current:5000', 'newer:5000']);
+      expect(text('.ps-region-card__rate')).toEqual(['progress-explored percent=100%']);
+      expect(text('.ps-region-card__left')).toEqual([]);
+    });
+
+    it('calls a neighborhood a few meters short done, as the backend does: 100%, one full part, nothing left', () => {
+      build().open(region(13, 'Sagamore Park', 0.9998), [0, 0]);
+      expect(text('.ps-region-card__rate')).toEqual(['progress-explored percent=100%']);
+      expect(parts()).toEqual(['current:10000']);
+      expect(text('.ps-region-card__left')).toEqual(['progress-done']);
+    });
+
+    // TODO(#6150): remove before the PR, with the two-bar trial.
+    describe('with ?cardBar=two', () => {
+      const bars = () => [...el().querySelectorAll('.ps-region-card__bar')];
+
+      it('reads the trial from the address, and is the stacked bar without it', () => {
+        expect(RegionCard.barStyle('?view=progress&cardBar=two')).toBe('two');
+        expect(RegionCard.barStyle('?cardBar=stacked')).toBe('stacked');
+        expect(RegionCard.barStyle('?cardBar=x')).toBe('stacked');
+        expect(RegionCard.barStyle('')).toBe('stacked');
+      });
+
+      it('draws two bars on one scale, the second the part of the first on current imagery', () => {
+        window.history.replaceState(null, '', '/labelMap?cardBar=two');
+        build().open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [0, 0]);
+        expect(bars().map((bar) => parts(bar))).toEqual([['current:64', 'left:36'], ['current:50', 'left:50']]);
+        expect(text('.ps-region-card__caption')).toEqual(['Explored 64%6.4 km', 'On current imagery 50%5.0 km']);
+        expect(bars().map((bar) => document.getElementById(bar.getAttribute('aria-labelledby')).className))
+          .toEqual(['ps-region-card__caption ps-region-card__caption--all',
+            'ps-region-card__caption ps-region-card__caption--current']);
+        expect(text('.ps-region-card__left')).toEqual(['progress-left distance=3.6 km']);
+        expect(el().querySelector('.ps-region-card__key')).toBeNull();
+      });
+
+      it('draws a full bar, an empty bar, and no distance where there is none', () => {
+        window.history.replaceState(null, '', '/labelMap?cardBar=two');
+        const card = build();
+        card.open(region(3, 'Phelps Park', 1, { outdated: 10000 }), [0, 0]);
+        expect(bars().map((bar) => parts(bar))).toEqual([['current:100'], ['left:100']]);
+        expect(text('.ps-region-card__caption')).toEqual(['Explored 100%10.0 km', 'On current imagery 0%']);
+        expect(text('.ps-region-card__left')).toEqual([]);
+      });
+    });
   });
 
-  it('invites exploring while streets are unexplored, and says both kinds of work that are left', () => {
-    build().open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [0, 0]);
-    expect(text('.ps-region-card__left'))
-      .toEqual(['progress-left distance=3.6 km', 'progress-older-imagery distance=1.4 km']);
-    expect(el().querySelector('.ps-region-card__left--recheck .ps-region-progress__dash')).not.toBeNull();
-    expect(cta().textContent).toBe('progress-cta-explore');
-    expect(cta().getAttribute('href')).toBe('/explore?regionId=1');
-    expect(cta().classList.contains('button--primary')).toBe(true);
-  });
-
-  describe('the neighborhood report', () => {
-    it('is the quieter link under "Explore" while streets are left to explore', () => {
+  describe('the buttons', () => {
+    it('are Explore then the report, side by side, with Explore filled while streets are left', () => {
       build().open(region(1, 'Cedar Lane', 0.64), [0, 0]);
       expect(offers()).toEqual([
-        'explore:button:progress-cta-explore:/explore?regionId=1',
-        'report:link:progress-cta-report:/report/neighborhood/1',
+        'explore:primary:progress-cta-explore:/explore?regionId=1',
+        'report:secondary:progress-cta-report:/report/neighborhood/1',
       ]);
     });
 
-    it('is the button once every street is explored, with the second pass as the link', () => {
-      build().open(region(3, 'Phelps Park', 1, { outdated: 5000 }), [0, 0]);
-      expect(offers()).toEqual([
-        'report:button:progress-cta-report:/report/neighborhood/3',
-        'explore:link:progress-cta-reexplore:/explore?regionId=3',
-      ]);
-      expect(cta().classList.contains('button--primary')).toBe(true);
-      // The line that says why a second pass is worth it stays.
-      expect(text('.ps-region-card__left')).toEqual(['progress-older-imagery distance=5.0 km']);
+    it('keep their places once every street is explored, and the report is the filled one', () => {
+      const card = build();
+      for (const props of [region(3, 'Phelps Park', 1, { outdated: 5000 }), region(4, 'Windsor Park', 1)]) {
+        card.open(props, [0, 0]);
+        expect(offers()).toEqual([
+          `explore:secondary:progress-cta-explore:/explore?regionId=${props.region_id}`,
+          `report:primary:progress-cta-report:/report/neighborhood/${props.region_id}`,
+        ]);
+      }
     });
 
-    it('is the button where nothing is left, over "Explore it anyway"', () => {
-      build().open(region(4, 'Windsor Park', 1), [0, 0]);
-      expect(offers()).toEqual([
-        'report:button:progress-cta-report:/report/neighborhood/4',
-        'explore:link:progress-cta-anyway:/explore?regionId=4',
-      ]);
-      expect(cta().classList.contains('button--primary')).toBe(true);
+    it('carry short words, and a name that adds the neighborhood after them', () => {
+      build().open(region(1, 'Cedar <Lane>', 0.64), [0, 0]);
+      expect(button('explore').getAttribute('aria-label'))
+        .toBe('progress-cta-name action=progress-cta-explore name=Cedar <Lane>');
+      expect(button('report').getAttribute('aria-label'))
+        .toBe('progress-cta-name action=progress-cta-report name=Cedar <Lane>');
     });
 
-    it('is the one thing offered on a phone, in every state, with the note about exploring under it', () => {
+    it('are one on a phone, the report, in every state, with the note about exploring under it', () => {
       mobile = true;
       const card = build();
       for (const props of [region(2, 'Argonne Park', 0.2), region(3, 'Phelps Park', 1, { outdated: 5000 })]) {
         card.open(props, [0, 0]);
-        expect(offers()).toEqual([`report:button:progress-cta-report:/report/neighborhood/${props.region_id}`]);
+        expect(offers()).toEqual([`report:primary:progress-cta-report:/report/neighborhood/${props.region_id}`]);
         expect(text('.ps-region-card__note')).toEqual(['progress-mobile-note']);
       }
     });
 
-    it('marks the link as leading elsewhere with an arrow that is not part of its name', () => {
-      build().open(region(1, 'Cedar Lane', 0.64), [0, 0]);
-      const arrow = link().querySelector('.ps-region-card__arrow');
-      expect(arrow.getAttribute('aria-hidden')).toBe('true');
-      expect(cta().querySelector('.ps-region-card__arrow')).toBeNull();
-    });
-
-    it('is left out where the backend sent no link, or one that is not a path on this site', () => {
+    it('are Explore alone where the backend sent no report link, or one that is not a path on this site', () => {
       const card = build();
       card.open(region(1, 'Cedar Lane', 0.64, { report: false }), [0, 0]);
-      expect(offers()).toEqual(['explore:button:progress-cta-explore:/explore?regionId=1']);
+      expect(offers()).toEqual(['explore:primary:progress-cta-explore:/explore?regionId=1']);
       card.open({ ...region(3, 'Phelps Park', 1, { outdated: 5000 }), report_url: '//elsewhere.example/x' }, [0, 0]);
-      expect(offers()).toEqual(['explore:button:progress-cta-reexplore:/explore?regionId=3']);
+      expect(offers()).toEqual(['explore:secondary:progress-cta-explore:/explore?regionId=3']);
       card.open({ ...region(4, 'Windsor Park', 1), report_url: 'javascript:alert(1)' }, [0, 0]);
-      expect(offers()).toEqual(['explore:button:progress-cta-anyway:/explore?regionId=4']);
-      expect(cta().classList.contains('button--secondary')).toBe(true);
+      expect(offers()).toEqual(['explore:secondary:progress-cta-explore:/explore?regionId=4']);
     });
 
-    it('logs a press with the neighborhood and whether it was the button or the link', () => {
+    it('log a press on the report with the neighborhood and whether it was the filled button', () => {
       const card = build();
-      card.open(region(1, 'Cedar Lane', 0.64), [0, 0]);
-      link().addEventListener('click', (event) => event.preventDefault());
-      link().click();
-      card.open(region(4, 'Windsor Park', 1), [0, 0]);
-      cta().addEventListener('click', (event) => event.preventDefault());
-      cta().click();
+      for (const props of [region(1, 'Cedar Lane', 0.64), region(4, 'Windsor Park', 1)]) {
+        card.open(props, [0, 0]);
+        button('report').addEventListener('click', (event) => event.preventDefault());
+        button('report').click();
+      }
       expect(window.logWebpageActivity.mock.calls.map(([activity]) => activity)).toEqual([
-        'Click_module=LabelMapProgress_Report_regionId=1_as=link',
-        'Click_module=LabelMapProgress_Report_regionId=4_as=button',
+        'Click_module=LabelMapProgress_Report_regionId=1_as=secondary',
+        'Click_module=LabelMapProgress_Report_regionId=4_as=primary',
       ]);
     });
-  });
 
-  it('invites a second pass where everything is explored but some of it is on older imagery', () => {
-    build().open(region(3, 'Phelps Park', 1, { outdated: 5000 }), [0, 0]);
-    expect(text('.ps-region-card__rate')).toEqual(['progress-explored percent=100%']);
-    expect(text('.ps-region-card__left')).toEqual(['progress-older-imagery distance=5.0 km']);
-    expect(offers()[1]).toBe('explore:link:progress-cta-reexplore:/explore?regionId=3');
-  });
+    it('log a way into Explore with the older activity and what the neighborhood needed', () => {
+      const card = build();
+      const states = [
+        region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), region(3, 'Phelps Park', 1, { outdated: 5000 }),
+        region(4, 'Windsor Park', 1),
+      ];
+      for (const props of states) {
+        card.open(props, [0, 0]);
+        button('explore').addEventListener('click', (event) => event.preventDefault());
+        button('explore').click();
+      }
+      expect(window.logWebpageActivity.mock.calls.map(([activity]) => activity)).toEqual([
+        'Click_module=labelmap-choropleth_regionId=1_distanceLeft=>1_needsReaudit=true_target=audit_cta=explore',
+        'Click_module=labelmap-choropleth_regionId=3_distanceLeft=0_needsReaudit=true_target=audit_cta=reexplore',
+        'Click_module=labelmap-choropleth_regionId=4_distanceLeft=0_needsReaudit=false_target=audit_cta=anyway',
+      ]);
+    });
 
-  it('calls a neighborhood a few meters short done, as the backend does: 100%, nothing left, no "explore"', () => {
-    build().open(region(13, 'Sagamore Park', 0.9998), [0, 0]);
-    expect(text('.ps-region-card__rate')).toEqual(['progress-explored percent=100%']);
-    expect(text('.ps-region-card__left')).toEqual(['progress-done']);
-    expect(offers()[1]).toBe('explore:link:progress-cta-anyway:/explore?regionId=13');
-  });
-
-  it('offers a quieter button where nothing is left to do and there is no report to lead with', () => {
-    build().open(region(4, 'Windsor Park', 1, { report: false }), [0, 0]);
-    expect(text('.ps-region-card__left')).toEqual(['progress-done']);
-    expect(cta().textContent).toBe('progress-cta-anyway');
-    expect(cta().classList.contains('button--secondary')).toBe(true);
+    it('do not mind a page with no activity log', () => {
+      delete window.logWebpageActivity;
+      build().open(region(1, 'Cedar Lane', 0.64), [0, 0]);
+      for (const a of [button('explore'), button('report')]) {
+        a.addEventListener('click', (event) => event.preventDefault());
+        expect(() => a.click()).not.toThrow();
+      }
+    });
   });
 
   it('offers nothing for a neighborhood without streets', () => {
     build().open(region(5, 'The Reservoir', 1, { total: 0 }), [0, 0]);
     expect(text('.ps-region-card__left')).toEqual(['progress-no-streets']);
     expect(el().querySelector('.ps-region-card__rate')).toBeNull();
-    expect(cta()).toBeNull();
+    expect(el().querySelector('.ps-region-card__bar')).toBeNull();
     expect(el().querySelector('.ps-region-card__actions')).toBeNull();
     expect(el().querySelector('.ps-region-card__note')).toBeNull();
   });
 
-  it('says where exploring happens in place of the button on a phone', () => {
+  it('says where exploring happens in place of the buttons on a phone with no report to offer', () => {
     mobile = true;
     build().open(region(2, 'Argonne Park', 0.2, { report: false }), [0, 0]);
-    expect(cta()).toBeNull();
     expect(el().querySelector('.ps-region-card__actions')).toBeNull();
     expect(text('.ps-region-card__note')).toEqual(['progress-mobile-note']);
     expect(el().querySelector('.ps-region-card__note').hidden).toBe(false);
@@ -201,29 +264,6 @@ describe('RegionCard', () => {
     expect(el().querySelector('.ps-region-card__name').textContent).toBe('<b>Bold</b> & Co');
   });
 
-  it('logs a way into Explore with the older activity and which wording it had, button or link', () => {
-    const card = build();
-    card.open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [0, 0]);
-    cta().addEventListener('click', (event) => event.preventDefault());
-    cta().click();
-    card.open(region(3, 'Phelps Park', 1, { outdated: 5000 }), [0, 0]);
-    link().addEventListener('click', (event) => event.preventDefault());
-    link().click();
-    expect(window.logWebpageActivity.mock.calls.map(([activity]) => activity)).toEqual([
-      'Click_module=labelmap-choropleth_regionId=1_distanceLeft=>1_needsReaudit=true_target=audit_cta=explore',
-      'Click_module=labelmap-choropleth_regionId=3_distanceLeft=0_needsReaudit=true_target=audit_cta=reexplore',
-    ]);
-  });
-
-  it('does not mind a page with no activity log', () => {
-    delete window.logWebpageActivity;
-    build().open(region(1, 'Cedar Lane', 0.64), [0, 0]);
-    for (const a of [cta(), link()]) {
-      a.addEventListener('click', (event) => event.preventDefault());
-      expect(() => a.click()).not.toThrow();
-    }
-  });
-
   describe('focus', () => {
     it('stays where it was for a card opened by a pointer', () => {
       const card = build();
@@ -231,10 +271,10 @@ describe('RegionCard', () => {
       expect(card.hasFocus()).toBe(false);
     });
 
-    it('moves to the button for a card opened from the keyboard', () => {
+    it('moves to the filled button for a card opened from the keyboard', () => {
       const card = build();
       card.open(region(2, 'Argonne Park', 0.2), [0, 0], { focus: true });
-      expect(document.activeElement).toBe(cta());
+      expect(document.activeElement).toBe(button('explore'));
       expect(card.hasFocus()).toBe(true);
     });
 
@@ -244,10 +284,15 @@ describe('RegionCard', () => {
       expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     });
 
-    it('moves to the report button on a card that leads with it', () => {
+    it('moves to the report button on a card that leads with it, though Explore comes first', () => {
       build().open(region(4, 'Windsor Park', 1), [0, 0], { focus: true });
-      expect(document.activeElement).toBe(cta());
-      expect(cta().dataset.cardAction).toBe('report');
+      expect(document.activeElement).toBe(button('report'));
+    });
+
+    it('moves to the one button of a card with no filled one', () => {
+      build().open(region(4, 'Windsor Park', 1, { report: false }), [0, 0], { focus: true });
+      expect(document.activeElement).toBe(button('explore'));
+      expect(lead()).toBeNull();
     });
 
     it('moves to the card itself in a state with no button', () => {
@@ -260,7 +305,7 @@ describe('RegionCard', () => {
       card.open(region(1, 'Cedar Lane', 0.64), [0, 0], { focus: true });
       card.open(region(2, 'Argonne Park', 0.2), [0, 0], { focus: true });
       expect(document.querySelectorAll('.ps-region-card')).toHaveLength(1);
-      expect(document.activeElement).toBe(cta());
+      expect(document.activeElement).toBe(lead());
       expect(card.regionId()).toBe(2);
     });
   });
@@ -276,8 +321,8 @@ describe('RegionCard', () => {
       build().open(region(2, 'Argonne Park', 0.2), [0, 0]);
       const outer = vi.fn();
       document.addEventListener('keydown', outer);
-      cta().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      cta().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      lead().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      lead().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
       document.removeEventListener('keydown', outer);
       expect(closed).toEqual([[2, 'keyboard']]);
       expect(outer).toHaveBeenCalledTimes(1);

@@ -199,11 +199,11 @@ describe('LabelMapViews', () => {
       expect(phelps.getAttribute('aria-label')).toContain('progress-row-recheck name=Phelps Park');
       phelps.click();
       expect(card().querySelector('.ps-region-card__rate').textContent).toBe('progress-explored percent=100%');
-      expect(card().querySelector('.ps-region-card__left--recheck').textContent)
-        .toBe('progress-older-imagery distance=5.0 km');
+      expect(card().querySelector('.ps-region-card__key').lastChild.textContent)
+        .toBe('progress-key-newer distance=5.0 km');
       // Explored, so its report leads, and the second pass is the quieter link.
-      expect(card().querySelector('.ps-region-card__cta').textContent).toBe('progress-cta-report');
-      expect(card().querySelector('.ps-region-card__link').firstChild.textContent).toBe('progress-cta-reexplore');
+      expect(card().querySelector('.ps-region-card__cta.button--primary').textContent).toBe('progress-cta-report');
+      expect(card().querySelector('.ps-region-card__cta.button--secondary').textContent).toBe('progress-cta-explore');
     });
 
     it('reads the same in the Labels view\'s tooltip and card', async () => {
