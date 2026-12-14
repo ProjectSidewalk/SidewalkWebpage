@@ -82,6 +82,21 @@ describe('BasemapStyle', () => {
     expect([...new Set(tinted)]).toEqual([]);
   });
 
+  test('a built stylesheet\'s shortened colors give the same map', async () => {
+    // The production build writes `#FFFFFF` as `#fff`, and a token is read back as the stylesheet wrote it.
+    const longhand = BasemapStyle.build(BASEMAP, { language: 'en' });
+    document.documentElement.style.setProperty('--color-neutral-white', '#fff');
+    try {
+      const fresh = await loadModules('frontend/js/ps-map/BasemapStyle.js');
+      const shorthand = fresh.BasemapStyle.build(BASEMAP, { language: 'en' });
+      const mixed = (style) => stringsIn(style.layers).filter((text) => text.startsWith('rgb('));
+      expect(mixed(shorthand).length).toBeGreaterThan(0);
+      expect(mixed(shorthand)).toEqual(mixed(longhand));
+    } finally {
+      document.documentElement.style.removeProperty('--color-neutral-white');
+    }
+  });
+
   test('the dark flavor has its own colors and icons', () => {
     const light = BasemapStyle.build(BASEMAP, { language: 'en' });
     const dark = BasemapStyle.build(BASEMAP, { language: 'en', dark: true });

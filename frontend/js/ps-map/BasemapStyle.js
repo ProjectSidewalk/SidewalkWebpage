@@ -42,14 +42,18 @@ export class BasemapStyle {
   /**
    * The gray halfway between two tokens. The neutral ramp's steps are further apart than the quiet differences a
    * basemap is drawn in (land against a park, a road against land).
-   * @param {string} a - A token's `#RRGGBB`.
+   * @param {string} a - A token's hex color: `#rrggbb`, or the `#rgb` a built stylesheet shortens `#ffffff` to.
    * @param {string} b - Another's.
    * @returns {string} The color between them.
    */
   static #between(a, b) {
-    const channel = (start) => Math.round(
-      (Number.parseInt(a.slice(start, start + 2), 16) + Number.parseInt(b.slice(start, start + 2), 16)) / 2);
-    return `rgb(${channel(1)}, ${channel(3)}, ${channel(5)})`;
+    const channels = (hex) => {
+      const digits = hex.trim().replace('#', '');
+      const pairs = digits.length === 3 ? [...digits].map((digit) => digit + digit) : digits.match(/../g);
+      return pairs.map((pair) => Number.parseInt(pair, 16));
+    };
+    const [first, second] = [channels(a), channels(b)];
+    return `rgb(${first.map((value, i) => Math.round((value + second[i]) / 2)).join(', ')})`;
   }
 
   /**
