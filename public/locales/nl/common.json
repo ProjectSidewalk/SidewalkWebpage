@@ -460,8 +460,9 @@
       "tooltip-surface-problem": "Als er geen trottoir is of als het probleem zich niet op het gedeelte van het trottoir bevindt dat bestemd is voor voetgangers, is een label met 'Oppervlakteprobleem' niet nodig."
     },
     "ample-space": {
-      "text": "Er is voldoende ruimte om dit object te ontwijken.",
-      "tooltip": "Op zeer brede trottoirs mogen gemakkelijk te vermijden objecten <b>niet</b> als obstakels worden aangemerkt."
+      "text": "Er is voldoende ruimte om hieromheen te gaan.",
+      "tooltip-obstacle": "Op zeer brede trottoirs mogen gemakkelijk te vermijden objecten <b>niet</b> als obstakels worden aangemerkt.",
+      "tooltip-surface-problem": "Op zeer brede trottoirs mogen gemakkelijk te omzeilen problemen <b>niet</b> als 'Oppervlakteprobleem' worden aangemerkt."
     },
     "normal-tiles": {
       "text": "Dit zijn gewone stoeptegels.",

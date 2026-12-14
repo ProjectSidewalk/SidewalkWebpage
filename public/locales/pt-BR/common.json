@@ -460,8 +460,9 @@
       "tooltip-surface-problem": "Se não houver calçada ou se o problema não estiver na parte da calçada destinada aos pedestres, não é necessário rotular como Problema de Superfície."
     },
     "ample-space": {
-      "text": "Há espaço suficiente para evitar este objeto",
-      "tooltip": "Em calçadas muito largas, objetos fáceis de evitar <b>não</b> devem ser rotulados como obstáculos."
+      "text": "Há espaço suficiente para contornar isto",
+      "tooltip-obstacle": "Em calçadas muito largas, objetos fáceis de evitar <b>não</b> devem ser rotulados como obstáculos.",
+      "tooltip-surface-problem": "Em calçadas muito largas, problemas fáceis de contornar <b>não</b> devem ser rotulados como Problema de Superfície."
     },
     "normal-tiles": {
       "text": "Estas são placas normais de calçada",

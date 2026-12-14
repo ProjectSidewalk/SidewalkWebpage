@@ -40,7 +40,8 @@
     "Disagree": [
       "wrong-type",
       "not-pedestrian-path",
-      "normal-tiles"
+      "normal-tiles",
+      "ample-space"
     ],
     "Unsure": [
       "better-image",

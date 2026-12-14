@@ -52,6 +52,8 @@ export function buildReasonButtonInfo() {
       'wrong-type': expert('SurfaceProblemDisagree1.png'),
       'not-pedestrian-path': example('SurfaceProblemCounterExample3.png'),
       'normal-tiles': example('SurfaceProblemCounterExample4.png'),
+      // TODO: 'ample-space' needs a Surface Problem example (a wide sidewalk where the problem is easy to go around);
+      // until one exists its tooltip is text-only.
       'too-minor-unsure': expert('SurfaceProblemUnsure3.png'),
     },
     'no-sidewalk': {

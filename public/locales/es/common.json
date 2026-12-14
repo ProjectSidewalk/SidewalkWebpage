@@ -460,8 +460,9 @@
       "tooltip-surface-problem": "Si no hay banqueta o el problema no está en la parte de la banqueta destinada a los peatones, no se necesita una etiqueta de Problema de superficie."
     },
     "ample-space": {
-      "text": "Hay suficiente espacio para evitar este objeto.",
-      "tooltip": "En banquetas muy anchas, los objetos fácilmente evitables no deben etiquetarse como obstáculos."
+      "text": "Hay suficiente espacio para rodearlo.",
+      "tooltip-obstacle": "En banquetas muy anchas, los objetos fácilmente evitables no deben etiquetarse como obstáculos.",
+      "tooltip-surface-problem": "En banquetas muy anchas, los problemas fáciles de rodear <b>no</b> deben etiquetarse como Problema de superficie."
     },
     "normal-tiles": {
       "text": "Estas son baldosas de banqueta normales.",

@@ -133,7 +133,8 @@
       "tooltip-obstacle": "If there is no footpath or the object is not on the part of the footpath meant for pedestrians, like in the image below, an Obstacle label is not needed."
     },
     "ample-space": {
-      "tooltip": "On very wide footpaths, easily avoidable objects should <b>not</b> be labeled as obstacles."
+      "tooltip-obstacle": "On very wide footpaths, easily avoidable objects should <b>not</b> be labeled as obstacles.",
+      "tooltip-surface-problem": "On very wide footpaths, a problem that is easy to go around should <b>not</b> be labeled as a surface problem."
     },
     "normal-tiles": {
       "text": "These are normal footpath tiles"
