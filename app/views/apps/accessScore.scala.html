@@ -190,6 +190,7 @@
         <section class="filter-sidebar__section acs-section acs-actions" aria-label="Actions" data-i18n-aria-label="accessscore:actions">
           <button type="button" id="acs-reset-all" class="button button--small button--secondary" data-i18n="accessscore:reset-all">Reset everything</button>
           <p class="acs-updated-at"><span id="acs-updated-at" aria-live="polite"></span>@info("updated-help")</p>
+          <a class="acs-actions__docs" href="@routes.ReportController.city" data-acs-hop="OpenCityReport_value=sidebar" data-acs-city-report="city-report" data-i18n="accessscore:city-report">City Report</a>
           <a class="acs-actions__docs" href="@routes.ApiDocsController.accessScoreStreets#scoring-model" target="_blank" rel="noopener">
             <span data-i18n="accessscore:how-computed">How is this computed?</span>
             <img class="acs-actions__docs-icon" src='@assets.path("images/icons/external-link-feather.svg")' alt="">
@@ -254,6 +255,11 @@
                  hides it in the neighborhoods unit, which has no ends to swap. *@
               <button type="button" id="acs-rank-order" class="acs-dock__panel-action" hidden>Show worst 20</button>
             </div>
+            @* Beside the title there is no room for it. The dock hides it in the streets unit, whose list the City
+               Report doesn't have. *@
+            <p class="acs-rank__caption" hidden>
+              <a href="@routes.ReportController.city" data-acs-hop="OpenCityReport_value=dock" data-acs-city-report="rank-city-report" data-i18n="accessscore:rank-city-report">Compare in the City Report</a>
+            </p>
             <div id="acs-rank-bars" class="acs-rank"></div>
           </section>
           <section class="acs-dock__panel acs-dock__panel--photos" aria-labelledby="acs-dock-photos-title">
