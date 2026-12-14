@@ -209,7 +209,8 @@ The AccessScore tool (`/accessScore`, `frontend/js/access-score/`, #5217) logs i
 **`Click_module=AccessScore_<Action>`** family, on a control's settled `change` (never per slider tick):
 `AccessScore_Unit_value=<streets|regions>`, `AccessScore_Weight_value=<labelType>_value=<magnitude>`,
 `AccessScore_ShowUnaudited_value=<bool>`, `AccessScore_ShowClusters_value=<bool>` (the evidence layer),
-`AccessScore_ShowGrade_value=<bool>` (the streets colored by grade instead of by score, #5223),
+`AccessScore_ShowGrade_value=<bool>_unit=<streets|regions>` (the map colored by grade instead of by score, #5223; the
+unit it was switched in, since the unit a link opened in is not logged; events from before #6151 have no `_unit`),
 the Street grade section's `AccessScore_GradeWeight_value=<magnitude>`, `AccessScore_GradeStat_value=<statistic id>`,
 `AccessScore_GradeThreshold_value=<low|high|barrier>_value=<percent>`, `AccessScore_GradeBarrier_value=<bool>`,
 `AccessScore_GradeApproximate_value=<bool>` and `AccessScore_GradeReset` (#5223; its fold logs

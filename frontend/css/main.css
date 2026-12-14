@@ -175,7 +175,8 @@
      darkens, so it cannot be taken for the score ramp it replaces on the map, and so the order survives any color
      vision deficiency on lightness alone. Step 1 is 2.1:1 on the basemap on purpose: a level street should recede.
      The top two steps are close (asphalt-400 / -600), which is why every class also travels as text (legend rows,
-     tooltip, popup). */
+     tooltip, popup). The AccessScore tool fills neighborhoods with the same steps, classed by their share of steep
+     street length (#6151), so one color order means steeper in both units; its legend's title says which is classed. */
   --color-grade-ramp-1: var(--color-blue-500);
   --color-grade-ramp-2: var(--color-link-100);
   --color-grade-ramp-3: var(--color-link-200);
