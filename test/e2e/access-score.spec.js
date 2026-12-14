@@ -70,9 +70,13 @@ const VALIDATIONS = [];
 async function stubFeeds(context) {
   VALIDATIONS.length = 0;
   // The map is fenced to the city's bounds; a dev database holding another city would leave the fixture outside them.
+  // No tile archive, as on CI's app: the tool's own layers draw over a plain background, with the server's fonts.
   await context.route((url) => url.pathname === '/cityMapParams', (route) => route.fulfill({json: {
     city_center: {lat: 40.88, lng: -74.01}, southwest_boundary: {lat: 40.8, lng: -74.1},
     northeast_boundary: {lat: 40.95, lng: -73.9}, default_zoom: 12,
+    basemap: {
+      archives: [], glyphsUrl: '/basemap/glyphs/{fontstack}/{range}.pbf', spriteUrl: '/basemap/sprites/{flavor}',
+    },
   }}));
   await context.route('**/labelmap/validate', (route) => {
     VALIDATIONS.push(route.request().postDataJSON());
@@ -488,7 +492,7 @@ test.describe('/accessScore', () => {
       await expect(legendCaret).toBeVisible();
       expect(Number.parseFloat(await legendCaret.evaluate((el) => el.style.left))).toBeCloseTo(81.8, 0);
       const [legendBox, zoomBox] = await Promise.all([
-        legend.boundingBox(), page.locator('.mapboxgl-ctrl-zoom-in').boundingBox()]);
+        legend.boundingBox(), page.locator('.maplibregl-ctrl-zoom-in').boundingBox()]);
       expect(legendBox.x + legendBox.width).toBeLessThanOrEqual(zoomBox.x);
       expect(Math.abs(legendBox.y - zoomBox.y)).toBeLessThan(2);
       // In the regions unit the swatch is the hatch, since the no-score case there is the completion floor.
@@ -642,14 +646,14 @@ test.describe('/accessScore', () => {
       await start.hover();
       await expect(card).toBeVisible();
       await expect(card).toHaveAttribute('role', 'tooltip');
-      // The inset is a real map, built once; the stubbed style draws it blank, which is fine.
-      await expect(card.locator('.acs-crossing-card__map .mapboxgl-canvas')).toHaveCount(1);
+      // The inset is a real map, built once; with no tile archive it draws blank, which is fine.
+      await expect(card.locator('.acs-crossing-card__map .maplibregl-canvas')).toHaveCount(1);
       await expect(card.locator('.acs-crossing-card__row .acs-crossing-card__type')).toHaveText('Curb Ramp');
       await expect(card.locator('.acs-crossing-card__row .acs-row__effect')).toHaveText('+0.75');
       await expect(card.locator('.acs-crossing-card__crop')).toHaveCount(1);
       await expect(card.locator('.acs-crossing-card__crop img.acs-crossing-card__image')).toBeVisible();
-      // Nothing to press in a tooltip, bar the Mapbox wordmark the inset must carry.
-      await expect(card.locator('button, a:not(.mapboxgl-ctrl-logo)')).toHaveCount(0);
+      // Nothing to press in a tooltip.
+      await expect(card.locator('button, a')).toHaveCount(0);
       // The crossing's group is the lit one; the block's tile dims.
       await expect(panel.locator('[data-acs-group="start"]')).toHaveClass(/is-on/);
       await expect(panel.locator('[data-acs-group="block"] .acs-tile')).toHaveClass(/is-dim/);
@@ -661,7 +665,7 @@ test.describe('/accessScore', () => {
       // By keyboard: focus opens the same card; Escape closes it and leaves the panel up.
       await start.focus();
       await expect(card).toBeVisible();
-      await expect(card.locator('.acs-crossing-card__map .mapboxgl-canvas')).toHaveCount(1);
+      await expect(card.locator('.acs-crossing-card__map .maplibregl-canvas')).toHaveCount(1);
       await page.keyboard.press('Escape');
       await expect(card).toBeHidden();
       await expect(panel).toBeVisible();
@@ -724,8 +728,8 @@ test.describe('/accessScore', () => {
       // Slope is drawn for every street, so the toggle that would decide nothing is off until the score returns.
       await expect(page.locator('#acs-show-unaudited')).toBeDisabled();
       await expect.poll(() => urlParam(page, 'grade')).toBe('1');
-      // The credit rides on the street source, so Mapbox's own attribution control carries it.
-      await expect(page.locator('.mapboxgl-ctrl-attrib')).toContainText('Elevation: Fixture Survey');
+      // The credit rides on the street source, so the map's own attribution control carries it.
+      await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('Elevation: Fixture Survey');
 
       // Regions have no slope: the ramp comes back with the unit, and the toggle leaves with it.
       await page.locator('label[for="acs-unit-regions"]').click();

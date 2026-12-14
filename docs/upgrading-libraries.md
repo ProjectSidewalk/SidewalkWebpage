@@ -135,15 +135,22 @@ edited.**
 **To upgrade by hand:** `docker exec projectsidewalk-web bash -c 'cd /home && npm install --save-exact <pkg>@<ver>'`,
 then `bash tools/dev/npm-sync.sh --write-stamp` so the next `make dev` doesn't redo `npm ci`. Dependabot
 ([`.github/dependabot.yml`](../.github/dependabot.yml)) opens the monthly bumps; majors wait for a person, and so does
-anything in its `npm-imagery` groups (the viewer SDKs, MapLibre, pmtiles, proj4), since CI drives no pano viewer and
-only the minimap's street lines (`explore-minimap.spec.js`): try those in a city that uses each one. **A version hold
-needs an `ignore` entry there**, or Dependabot bumps straight past it; mapbox-gl's is the one in place.
+anything in its `npm-imagery` groups (the viewer SDKs, MapLibre, pmtiles, `@protomaps/basemaps`, proj4), since CI
+drives no pano viewer and draws no basemap tiles (its app has no archive): try those in a city that uses each one.
+**A version hold needs an `ignore` entry there**, or Dependabot bumps straight past it; mapbox-gl's is the one in place.
 
-- **basemap-glyphs** (`public/vendor/basemap-glyphs/`, from protomaps/basemaps-assets at `028c18f`) — the one
-  third-party asset served as files: the Noto Sans Regular and Italic glyphs for the minimap's labels (#5716), with
-  their license. MapLibre requests them by URL pattern, so they're served from `/basemap/glyphs/`, not `assets.path`.
-  To upgrade, copy the two font folders from a newer commit of the [repo](https://github.com/protomaps/basemaps-assets)
-  and update the commit here.
+- **basemap-glyphs** and **basemap-sprites** (`public/vendor/`, from protomaps/basemaps-assets at `028c18f`) — the
+  third-party assets served as files, each with its license: the Noto Sans Regular, Italic and Devanagari glyphs for
+  the maps' labels (#5716, #6164), and the light and dark icon sheets (road shields, town dots) for the full-page
+  maps. MapLibre requests them by URL pattern, so they're served from `/basemap/glyphs/` and `/basemap/sprites/`, not
+  `assets.path`. To upgrade, copy the font folders and the `sprites/v4/{light,dark}*` files from a newer commit of the
+  [repo](https://github.com/protomaps/basemaps-assets) and update the commit here.
+- **@protomaps/basemaps** — the full-page maps' layer list (#6164), which `ps-map/BasemapStyle.js` colors. It is
+  written for one version of the tiles' schema, so its major version moves together with
+  `BasemapService.SchemaMajorVersion` and the minimap's `MinimapBasemapStyle.js`. A bump can also ask for a font or
+  an icon we don't serve: `test/js/basemapStyle.test.js` fails on a new font, and a missing icon only logs a warning,
+  so open LabelMap and Access Score's dark map after one. We serve no Medium or Bold weight (7 MB each), so
+  `BasemapStyle` asks for Regular throughout.
 - **chart.js** — the API docs' preview charts. Chart.js is modular, and `frontend/js/api-docs/apiDocsChart.js`
   registers only the chart types, scales and plugins the previews use, so a new kind of chart means adding its pieces
   there, or it fails at draw time.
@@ -161,9 +168,14 @@ needs an `ignore` entry there**, or Dependabot bumps straight past it; mapbox-gl
   [changelog](https://developers.infra3d.com/javascript-api/reference/index.html#md:changelog) covers, so after a bump
   grep the package's `infra3dapi.js` for each name. The riskiest bump here, which is why the `npm-imagery` groups wait
   for a person.
-- **maplibre-gl** — draws the Explore minimap (#5429) and the report maps. It looks for its Web Worker beside its own
-  file, which in the bundle is the page's chunk, so `Minimap.js` and `ReportMap.js` import the worker through Vite's
-  `?worker&url` and hand the URL to `setWorkerUrl`. A bump that renames `dist/maplibre-gl-worker.mjs` fails the build
+- **maplibre-gl** — draws the Explore minimap (#5429), the report maps, and the full-page maps built by `createPSMap`
+  (#6164). It looks for its Web Worker beside its own file, which in the bundle is the page's chunk, so `Minimap.js`,
+  `ReportMap.js` and `common/maplibregl.js` import the worker through Vite's `?worker&url` and hand the URL to
+  `setWorkerUrl`. The full-page maps lean on two things a major bump could change: a `sparse` source drawing the
+  nearest zoomed-out tile where a tile is missing, and only an `AJAXError` with status 404 counting as missing
+  (`ps-map/BasemapArchives.js`); zoom into a place outside the city on LabelMap after one. `common/maplibregl.js` also
+  opens the map credits in a new tab by their `.maplibregl-ctrl-attrib` class, as the Mapbox wrapper does;
+  `test/e2e/map-attribution.spec.js` covers both. A bump that renames `dist/maplibre-gl-worker.mjs` fails the build
   at that import; a worker that builds but won't start leaves a blank map. The minimap logs that as `Minimap_Error`
   or `Minimap_Unavailable` (#5810) and fails `explore-minimap.spec.js`; a report map logs nothing, so open one.
 - **mapbox-gl** — imported through `frontend/js/common/mapboxgl.js`, which takes the CSP build and hands it the worker
@@ -189,7 +201,7 @@ needs an `ignore` entry there**, or Dependabot bumps straight past it; mapbox-gl
   load our copy while PSV's core loads its own (#5811). `test/js/photoSphereViewerThreeCopy.test.js` fails any
   install that splits them.
   [PSV docs](https://photo-sphere-viewer.js.org/guide/)
-- **pmtiles** — lets MapLibre read the minimap's tile archive (#5716). The server's `pmtiles` command-line tool is
+- **pmtiles** — lets MapLibre read our tile archives (#5716, #6164). The server's `pmtiles` command-line tool is
   separate: it's pinned in `BasemapService` (`CliVersion` and each release file's SHA-256), so change those to upgrade
   it. [CLI releases](https://github.com/protomaps/go-pmtiles/releases)
 - **prismjs** — syntax highlighting for the API docs' code blocks. `pages/api-docs/layout.js` imports the core plus

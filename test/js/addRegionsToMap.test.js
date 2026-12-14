@@ -19,7 +19,7 @@ mockModule('i18next', () => ({ default: {
 /** The popups built, newest last, so a test can read what the hover popup showed. */
 let popups;
 
-/** A mapboxgl.Popup stand-in that keeps its HTML in a real element with a close button, as Mapbox renders it. */
+/** A maplibregl.Popup stand-in that keeps its HTML in a real element with a close button, as MapLibre renders it. */
 class FakePopup {
   /** Builds the popup's content element with the close button the code wires up. */
   constructor() {
@@ -35,7 +35,7 @@ class FakePopup {
    */
   setHTML(html) {
     this.html = html;
-    this._content.innerHTML = `${html}<button class="mapboxgl-popup-close-button"></button>`;
+    this._content.innerHTML = `${html}<button class="maplibregl-popup-close-button"></button>`;
     return this;
   }
 
@@ -122,7 +122,7 @@ describe('addRegionsToMap', () => {
     metric = true;
     window.logWebpageActivity = vi.fn();
     useUtil({ isMetric: () => metric });
-    mockModule('frontend/js/common/mapboxgl.js', () => ({ default: { Popup: FakePopup } }));
+    mockModule('frontend/js/common/maplibregl.js', () => ({ default: { Popup: FakePopup } }));
     ({ addRegionsToMap } = await loadModules('frontend/js/ps-map/addRegionsToMap.js'));
   });
 
@@ -341,7 +341,7 @@ describe('addRegionsToMap', () => {
       const feature = regionFeature(7);
       const { map } = draw([[feature, rate(7, { rate: 0.4 })]]);
       hover(map, feature);
-      popups[0]._content.querySelector('.mapboxgl-popup-close-button').onclick();
+      popups[0]._content.querySelector('.maplibregl-popup-close-button').onclick();
       expect(popups[0].added).toBe(false);
       expect(map.hover[7]).toBe(false);
     });
@@ -358,7 +358,7 @@ describe('addRegionsToMap', () => {
       hover(map, feature);
     });
 
-    const leave = (toElement) => map.handlers['mouseleave:region-polygons']({ originalEvent: { toElement } });
+    const leave = (relatedTarget) => map.handlers['mouseleave:region-polygons']({ originalEvent: { relatedTarget } });
 
     test('onto the plain map hides the popup after a short delay', () => {
       leave(document.body);
@@ -377,7 +377,7 @@ describe('addRegionsToMap', () => {
 
     test('onto the popup keeps it open so its link can be clicked', () => {
       const popupEl = document.createElement('div');
-      popupEl.className = 'mapboxgl-popup';
+      popupEl.className = 'maplibregl-popup';
       const inner = document.createElement('span');
       popupEl.append(inner);
       document.body.append(popupEl);

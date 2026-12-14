@@ -54,7 +54,7 @@ describe('a region with labels', () => {
   it('frames the map on the region, outlines it, and names it', async () => {
     const { container } = await renderPreview();
     const map = world.maps[0];
-    expect(map.options.bounds.toArray()).toEqual([[0, 0], [0.01, 0.01]]);
+    expect(map.options.bounds).toEqual([[0, 0], [0.01, 0.01]]);
     expect(map.layers['region-outline'].source).toBe('preview-region');
     expect(textOf(container.querySelector('.map-chip'))).toBe('Region: Fremont');
     expect(container.querySelector('.loading-message')).toBeNull();

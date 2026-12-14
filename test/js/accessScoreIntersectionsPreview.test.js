@@ -57,7 +57,7 @@ describe("the busiest region's intersections", () => {
   it('draws them, framed on them, with a count and a 0-to-1 legend that has a swatch for unscored ones', async () => {
     const { map, container } = await renderPreview();
     expect(container.querySelector('.loading-message')).toBeNull();
-    expect(map.options.bounds.toArray()).toEqual([[0.001, 0.002], [0.003, 0.004]]);
+    expect(map.options.bounds).toEqual([[0.001, 0.002], [0.003, 0.004]]);
     expect(map.sources['access-score-intersections'].data.features).toHaveLength(3);
     expect(textOf(container.querySelector('.map-chip'))).toBe('3 intersections');
     const legend = container.querySelector('.map-legend');

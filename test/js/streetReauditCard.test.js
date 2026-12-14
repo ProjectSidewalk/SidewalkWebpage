@@ -41,12 +41,12 @@ describe('the street re-audit hover card', () => {
   let StreetReauditCard;
 
   beforeAll(async () => {
-    // A Popup stub that renders into the document the way Mapbox does, so :hover and listeners are testable.
-    const mapboxgl = {
+    // A Popup stub that renders into the document the way MapLibre does, so :hover and listeners are testable.
+    const maplibregl = {
       Popup: class {
         setDOMContent(content) {
           popupElement = document.createElement('div');
-          popupElement.className = 'mapboxgl-popup';
+          popupElement.className = 'maplibregl-popup';
           popupElement.appendChild(content);
           return this;
         }
@@ -60,7 +60,7 @@ describe('the street re-audit hover card', () => {
         remove() { popupElement.remove(); }
       },
     };
-    mockModule('frontend/js/common/mapboxgl.js', () => ({ default: mapboxgl }));
+    mockModule('frontend/js/common/maplibregl.js', () => ({ default: maplibregl }));
     ({ StreetReauditCard } = await loadModules('frontend/js/ps-map/StreetReauditCard.js'));
   });
 

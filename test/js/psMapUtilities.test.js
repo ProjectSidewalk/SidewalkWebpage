@@ -1,14 +1,14 @@
 /**
  * Tests for the label and street filters and the label feed fetch in frontend/js/ps-map/psMapUtilities.js (#5840).
  *
- * Every label map's sidebar ends in these Mapbox filter expressions, so a wrong one hides labels or streets with no
+ * Every label map's sidebar ends in these MapLibre filter expressions, so a wrong one hides labels or streets with no
  * error anywhere. The feed fetch is pinned too, since its error text is what tells a broken stream from a bad URL.
  */
 
 import { loadModules, mockModule } from './loader.js';
-import { FakeMap, fakeMapboxgl } from './support/psMapHarness.js';
+import { FakeMap, fakeMapLibrary } from './support/psMapHarness.js';
 
-mockModule('frontend/js/common/mapboxgl.js', () => ({ default: fakeMapboxgl() }));
+mockModule('frontend/js/common/maplibregl.js', () => ({ default: fakeMapLibrary() }));
 
 const {
   CreateMapLayerTracker, emphasizeStreetState, fetchLabelFeed, filterLabelLayers, filterStreetLayer, toggleLabelLayer,

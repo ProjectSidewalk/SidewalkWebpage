@@ -96,11 +96,15 @@ protocol is defined once so the table-driven specs can't drift apart.
 
 ### Mapbox stub
 
-Pages that build a Mapbox map at init (`/`, `/about`, `/labelMap`, `/routeBuilder`, `/cities`, `/dashboard`)
-get `stubMapbox()`: all `api.mapbox.com` traffic is intercepted and the style request answered with a minimal
-valid empty style. Without it, CI's dummy `MAPBOX_API_KEY` 401s the style request, the map's `load` event
-never fires, and `#page-loading` hangs forever. The stub runs even against a real local key so behavior is
-identical in both environments.
+Pages that build a Mapbox map at init (`/routeBuilder`, `/dashboard`'s cross-city map, the API docs previews, the
+admin maps, Explore's mission-complete map) get `stubMapbox()`: all `api.mapbox.com` traffic is intercepted and the
+style request answered with a minimal valid empty style. Without it, CI's dummy `MAPBOX_API_KEY` 401s the style
+request and the map's `load` event never fires. The stub runs even against a real local key so behavior is
+identical in both environments. `/labelMap` and `/accessScore` get it too, for Mapbox's search box.
+
+The full-page maps built by `createPSMap` (`/`, `/about`, `/cities`, `/labelMap`, `/accessScore`, `/label/<id>`,
+the dashboard's contribution map) are MapLibre maps on the city's own tile archives (#6164) and need no stub. CI's
+app has no archive, so they draw over a plain background there; a local app draws its real tiles.
 
 ### Makeability Lab API stub
 
@@ -114,7 +118,7 @@ ML-site outage from failing the run.
 The two `/labelMap` behavior specs (`labelmap-feed-failure.spec.js`, `labelmap-viewport-fetch.spec.js`) add
 `stubMapBaseLayers()`, which answers `/regions`, `/regions/completionRates`, and
 `/contribution/streets/all` with empty collections. `createPSMap` loads all three before the label feed, and on a
-seeded schema they run to megabytes (~7.4 MB in Seattle) that must reach mapbox-gl before the page promise
+seeded schema they run to megabytes (~7.4 MB in Seattle) that must reach the map before the page promise
 resolves — long enough to blow the 5s default `expect` timeout with four workers competing at the start of a run,
 and hidden in CI, whose seed is a few streets (#5081). Neither spec reads that data: both assert request and error
 behavior, so serving none of it makes them behave identically against a seeded schema and an empty one, in content
@@ -296,7 +300,7 @@ things about it shape this suite:
 | `fixtures/google-maps-stub.js` | The fake `google.maps` every context gets in place of Google's API (#5129); `../js/googleMapsStub.test.js` pins its contract |
 | `labelmap-viewport-fetch.spec.js` | `/labelMap`'s viewport-scoped label feed: fetches by bbox, refetches only when the view leaves the fetched area (#5002) |
 | `label-card-drag.spec.js` | A drag on the label card's imagery ends when let go off the imagery (#5295) |
-| `map-attribution.spec.js` | Map credit links open in a new tab (#5856) |
+| `map-attribution.spec.js` | Map credit links open in a new tab, on a MapLibre map and a Mapbox one (#5856) |
 | `labelmap-feed-failure.spec.js` | What `/labelMap` shows when its label feed fails (intercepted, so DB-independent) |
 | `access-score.spec.js` | The AccessScore tool's behavior against a stubbed three-street fixture (#5217) |
 | `report.spec.js` | A neighborhood report's behavior (#5876, #5889, #5900): maps, per-map "Places" switch, worst-problems key, weight sliders, card-marker linkage, stories. Region discovered from `/v3/api/regions`; data-dependent checks skip with a reason on a dev database that lacks the data, and fail on CI, whose seed carries it (#5936) |

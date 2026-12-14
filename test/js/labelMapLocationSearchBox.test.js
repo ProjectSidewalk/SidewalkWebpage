@@ -2,7 +2,7 @@
  * Tests for setting up the LabelMap place search and the pin a result drops (frontend/js/labelMapLocationSearch.js,
  * #5840): limiting suggestions to the city's footprint, the pin's name and Explore link for each kind of result, and
  * the invitation popup's edge cases. Clearing a place is covered in labelMapSearchClear.test.js and the popup's
- * content in exploreHerePopup.test.js. Mapbox's search box, marker and popup are faked.
+ * content in exploreHerePopup.test.js. Mapbox's search box and MapLibre's marker and popup are faked.
  */
 
 import { loadModules, mockModule } from './loader.js';
@@ -12,7 +12,7 @@ mockModule('i18next', () => ({ default: { t: (key) => key } }));
 
 /** The search box the module built in the current test. */
 let searchBox;
-/** Popups the fake mapboxgl built in the current test, newest last. */
+/** Popups the fake maplibregl built in the current test, newest last. */
 let popups;
 /** Everything passed to window.logWebpageActivity in the current test. */
 let logged;
@@ -40,7 +40,7 @@ class FakeSearchBox extends EventTarget {
 }
 
 mockModule('@mapbox/search-js-web', () => ({ MapboxSearchBox: FakeSearchBox }));
-mockModule('frontend/js/common/mapboxgl.js', () => ({
+mockModule('frontend/js/common/maplibregl.js', () => ({
   default: {
     Marker: class {
       constructor(opts) { this.element = opts.element; }

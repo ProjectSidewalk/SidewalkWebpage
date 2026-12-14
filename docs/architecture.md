@@ -277,8 +277,9 @@ directory by `LabelEditService`). They are disposable — delete the store and t
 which is why they live beside the app's other derived media rather than in the panorama store, which the app only
 reads.
 
-The same directory holds the **minimap basemap** (#5716): each city's tile archives in `<city-id>/basemap/`, and in
-`tools/` one copy of the `pmtiles` tool for every city on the server, all rebuilt if deleted.
+The same directory holds the **basemap** (#5716, #6164): each city's tile archives in `<city-id>/basemap/`, the world
+archive every city on the server shares in `basemap-world/`, and in `tools/` one copy of the `pmtiles` tool, all
+rebuilt if deleted.
 
 A pano's `pano_data.width`/`height` never change: Google re-renders pixels, never the frame (measured in
 sidewalk-panorama-tools, `reports/2026-08-09-photometa-census.md`). A stored image of another size is a mis-stitched
@@ -411,14 +412,25 @@ endpoints wait at most 45 s and then answer `503` with `Retry-After: 30` while t
 background; the AccessScore tool retries on that header and says so under its spinner. `/adminapi/cityScorecards`
 does the same for Across Cities (`ConfigService.CrossCityColdWait`, #5432); both pages retry via `FetchWithRetry.js`.
 
-The **minimap basemap refresh** (#5716) keeps each city's own copy of the minimap's OpenStreetMap tiles.
-`BasemapService` runs the `pmtiles` tool to copy the regions' area, plus 2 km, out of Protomaps' daily world file: a few
-seconds and 3–64 MB per city. No package manager ships the tool, so the app downloads it itself, pinned to one version
-and checksum-checked. The nightly tick cuts when nothing has been cut since the latest January, April, July or October
-1st, so a failed refresh retries the next night, and a city with no archive cuts one within an hour of startup.
-`BasemapController` serves the archive by range request under a new name per cut, so browsers can cache it for good. The
-label fonts are Protomaps' Noto Sans glyphs in `public/vendor/basemap-glyphs/`. Admin > Management can rebuild on
-demand, say after a region change.
+The **basemap refresh** (#5716, #6164) keeps the server's own copies of the maps' OpenStreetMap tiles, so the minimap,
+the reports and the full-page maps talk to no map provider. `BasemapService` runs the `pmtiles` tool to copy three
+archives (`BasemapArchive`) out of Protomaps' daily world file:
+
+| Archive | Covers | Zooms | Size | Read by |
+|---|---|---|---|---|
+| City (`basemap-…`) | the regions plus 2 km | all | 3–64 MB | every map |
+| Surroundings (`surroundings-…`) | the regions plus 80 km | 7–11 | about 10 MB | full-page maps |
+| World (`world-…`) | the whole world | 0–6 | 45 MB, one copy per server | full-page maps |
+
+A full-page map opens far wider than the city archive reaches, so it reads all three as one map, most detailed first
+(see `ps-map/` below). The world archive goes in `basemap-world/` beside the cities' folders, where the first city due
+cuts it and the rest find it; a city that can't write there keeps its own copy. No package manager ships the tool, so
+the app downloads it itself, pinned to one version and checksum-checked. The nightly tick cuts whichever archive has
+not been cut since the latest January, April, July or October 1st, so a failed refresh retries the next night, and a
+city missing any archive cuts it within an hour of startup. `BasemapController` serves an archive by range request
+under a new name per cut, so browsers can cache it for good. The label fonts and map icons are Protomaps' Noto Sans
+glyphs and sprites in `public/vendor/basemap-glyphs/` and `public/vendor/basemap-sprites/`. Admin > Management can
+rebuild the city's two archives on demand, say after a region change; the world archive is only rebuilt when due.
 
 The **places refresh** (#5311) keeps the per-city `place` table current from OpenStreetMap: one Overpass query per
 run over the city's bounds for every tag in the `PlaceCategory` catalog (schools, health care, libraries, grocery,
@@ -883,14 +895,14 @@ loaded by the corresponding Twirl view:
   type since the engine scores a cluster from its median rating and tag counts); a row hovered keeps only its type's
   tiles, uncapped, and pressed pins that; a tile lights its dot on the map; a street end with no crossing names the
   street the road continues as, a button that selects it, or says dead end; a crossing's dot, hovered or focused, lights that crossing's clusters and opens the crossing card
-  (`AccessScoreCrossingCard.js`: a Mapbox inset of the intersection, built once and recentered since Mapbox bills
-  the map load, never a Street View pano, with the crossing's clusters on it, the corner types' effects and the
+  (`AccessScoreCrossingCard.js`: a small inset map of the intersection, built once and recentered, never a Street
+  View pano, with the crossing's clusters on it, the corner types' effects and the
   crops of its costliest clusters as pictures only, the votable tiles being just below), and pressed flies the map
   to the crossing; the panel owns the map's right padding as the drawer owns the left and the dock the bottom, each
   through `ps-map/mapPadding.js`, which keeps the padding the map is heading for so no owner eases to another's
   half-way value or cuts short a fly-to; the
   dock folds to its bar while it is open, and a place's panel is its nearest street's headed by the place; a region
-  keeps a Mapbox popup), the clusters' shared cache (`AccessScoreClusterFeed.js`: a region's `/v3/api/labelClusters`
+  keeps a map popup), the clusters' shared cache (`AccessScoreClusterFeed.js`: a region's `/v3/api/labelClusters`
   feed and the `/label/id` JSON behind each picture, fetched once for the panel and the photo strip), the cluster
   sheet (`AccessScoreClusterSheet.js`: every label in a clicked cluster at once, as crop cards, the sheet as many
   cards wide as the cluster has up to the window's width, and tied to its dot as LabelMap's card is to its label
@@ -923,7 +935,20 @@ loaded by the corresponding Twirl view:
   through the same `hover` feature-state the maps' own pointer handlers use, and the map never moves. The completion
   floor below which a neighborhood is not ranked is the backend's `min_region_completion`, the same number the
   AccessScore tool hatches by.
-- **`ps-map/`** — shared map component used across pages, on Mapbox GL. On the public Label Map and the admin Map tab,
+- **`ps-map/`** — the shared full-page map (`createPSMap`) behind LabelMap, the admin Map tab, Access Score,
+  `/label/<id>`, Home, `/cities`, About, the API docs' cities map and the dashboard's contribution map. It is MapLibre
+  GL on our own tiles (#6164), so loading one costs no Mapbox map load. *The basemap is code*, `BasemapStyle.js`:
+  Protomaps' own layer list (`@protomaps/basemaps`, written for the same schema as the tiles), drawn in grays from
+  the `main.css` tokens for the light map, so the data is the only color on it, and in the package's dark flavor for
+  Access Score's dark one, with place names in the UI language. `BasemapArchives.js` lets one MapLibre source read the city, surroundings and world
+  archives as a single map: a tile comes from the most detailed archive that has it, and a tile none has is answered
+  as missing, which MapLibre fills by stretching the nearest zoomed-out tile, so zooming far into another city shows
+  little street detail but never a blank square. The archive URLs reach the page in `/cityMapParams` (`basemap`). A
+  city with no archive yet gets a plain background, and every data layer still draws. Bounds are plain
+  `[[west, south], [east, north]]` arrays (`common/geoBounds.js`), which both map libraries accept. *Still on
+  Mapbox:* the admin maps other than the Map tab, Across Cities, the dashboard's cross-city map, RouteBuilder, the
+  API docs' preview maps, Explore's mission-complete map, and LabelMap's place search (Mapbox Search JS, which only
+  needs a map object to fly). On the public Label Map and the admin Map tab,
   admins get a marked `.ps-admin-only` block in the filter sidebar (#6105): "Placed by", "Include low-quality users",
   and, on the admin tab only, "Not validated by an admin" (only that tab's feed says whether an admin validated a
   label). Unlike Gallery, the map filters by source in the browser, on the feed's `ai_generated` (the labeler's role):
@@ -932,9 +957,9 @@ loaded by the corresponding Twirl view:
   written back by `MapSidebarUrlSync` only when it isn't the default; the low-quality toggle never goes in the URL.
   Downloads can't be narrowed by source, so a non-default source shows the download panel's partial-filter caveat,
   and the low-quality toggle drops `highQualityUserOnly` from the file.
-- **The Explore minimap is the one map that isn't `ps-map/`** (#5429): MapLibre GL over OpenStreetMap vector tiles that
-  we serve ourselves (#5716), so a city on Mapillary or Panoramax imagery loads no Google JavaScript on Explore at all,
-  and the minimap talks to no third party. Three rules keep it that way. *The library is named in exactly one file*,
+- **The Explore minimap is its own map, not `ps-map/`** (#5429): MapLibre GL over the city archive (#5716), so a city
+  on Mapillary or Panoramax imagery loads no Google JavaScript on Explore at all, and the minimap talks to no third
+  party. Three rules keep it that way. *The library is named in exactly one file*,
   `explore/navigation/Minimap.js`; the peg, label icons, crumbs, flags and `Task`'s street lines reach the map through
   its methods (`addMarker`, `setStreetLines`, `project`, `getZoom`, `getBounds`, `setBasemapVisible`) in plain `{lat,
   lng}` and DOM elements, and the map object is never handed out. *The basemap is code*, `MinimapBasemapStyle.js`: a
@@ -1010,7 +1035,8 @@ runs before `onMoved`) and makes the jump to the next one.
 `util` is the object `common/utilities.js` exports; a file
 that reads `util.misc`, `util.math`, `util.url` or `util.pano` imports the file that adds it (`utilitiesSidewalk.js`,
 `utilitiesMath.js`, `urlQuery.js`, `pano-viewer/panoUtilities.js`). Third-party libraries are npm dependencies a module
-`import`s like any other (mapbox-gl through `common/mapboxgl.js`, which sets up its worker), so Vite bundles each page
+`import`s like any other (mapbox-gl through `common/mapboxgl.js` and the full-page maps' maplibre-gl through
+`common/maplibregl.js`, each of which sets up its worker), so Vite bundles each page
 with the libraries it reaches and tree-shakes what it can (#5734). The imagery viewers `import()` theirs on demand
 through `common/pano-viewer/sdk/`, so a city's visitors download only its own provider's SDK.
 [`upgrading-libraries.md`](upgrading-libraries.md) says how to bump one and what to watch.
@@ -1042,8 +1068,8 @@ so nothing is linked twice. A `url()` in a source stylesheet is the file's root-
 (`url("/images/icons/x.svg")`), which the build turns into the served `/assets/` URL. No Vite dev server: `npm start`
 runs `npm run watch` (`tools/dev/watch-assets.mjs`, `vite build --watch` plus a restart when a page entry is added or
 removed), so a save rebuilds into `public/build/` for `sbt run` to serve. Everything under `public/build/` is generated and
-git-ignored. The one third-party asset served as files rather than bundled is the minimap's basemap glyphs under
-`public/vendor/basemap-glyphs/`, which MapLibre fetches by URL pattern.
+git-ignored. The third-party assets served as files rather than bundled are the basemap's glyphs and icons under
+`public/vendor/basemap-glyphs/` and `public/vendor/basemap-sprites/`, which MapLibre fetches by URL pattern.
 
 First-party assets split by type: `frontend/js/` is JavaScript-only, `frontend/css/` holds all styles, and media
 lives in `public/images/`, `public/audio/`, and `public/videos/`. Within `frontend/css/`, files are organized by what

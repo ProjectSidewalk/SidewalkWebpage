@@ -155,12 +155,10 @@ describe('admin dashboard entries', () => {
   });
 
   test('labelMap hands its page the viewer for the city\'s imagery, and the admin\'s token and name', async () => {
-    await boot('admin/labelMap.js', {
-      mapboxToken: 'pk', imagerySource: 'gsv', imageryAccessToken: 'tok', username: 'a',
-    });
+    await boot('admin/labelMap.js', { imagerySource: 'gsv', imageryAccessToken: 'tok', username: 'a' });
     expect(h.imagerySource).toBe('gsv');
     expect(h.pages.LabelMapPage.args)
-      .toEqual([{ mapboxToken: 'pk', viewerType: h.Viewer, accessToken: 'tok', username: 'a' }]);
+      .toEqual([{ viewerType: h.Viewer, accessToken: 'tok', username: 'a' }]);
   });
 
   test.each([['activity', 'ActivityPage', 'Activity'], ['stories', 'StoriesPage', 'Stories']])(
@@ -252,10 +250,10 @@ describe('API docs entries', () => {
   });
 
   test('cities draws the world map of deployments, at once and without scroll zoom', async () => {
-    await boot('api-docs/cities.js', { mapboxApiKey: 'pk' }, '<div id="cities-preview"></div>');
+    await boot('api-docs/cities.js', {}, '<div id="cities-preview"></div>');
     expect(document.documentElement.dataset.apiEndpoint).toBe('cities');
     expect(h.mapParams).toMatchObject({
-      mapName: 'cities-preview', mapboxApiKey: 'pk', loadCities: true, scrollWheelZoom: false, animateCityFit: false,
+      mapName: 'cities-preview', loadCities: true, scrollWheelZoom: false, animateCityFit: false,
     });
   });
 

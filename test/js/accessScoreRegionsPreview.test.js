@@ -52,7 +52,7 @@ describe('a city with scored regions', () => {
   it('draws every region on a map framed on them all, colored by AccessScore', async () => {
     const { map, container } = await renderPreview();
     expect(container.querySelector('.loading-message')).toBeNull();
-    expect(map.options.bounds.toArray()).toEqual([[0, 0], [0.01, 0.01]]);
+    expect(map.options.bounds).toEqual([[0, 0], [0.01, 0.01]]);
     expect(map.sources['access-score-regions'].data.features).toHaveLength(2);
     expect(map.layerOrder).toEqual(['basemap-dim', 'access-score-region-fill', 'access-score-region-outline']);
     expect(textOf(container.querySelector('.map-chip'))).toBe('2 regions');

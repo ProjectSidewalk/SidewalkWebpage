@@ -126,7 +126,7 @@ describe('MapStatusPill', () => {
   });
 
   test('closing from the keyboard returns focus to the map canvas, not the top of the page', () => {
-    container.innerHTML = '<canvas class="mapboxgl-canvas" tabindex="0"></canvas>';
+    container.innerHTML = '<canvas class="maplibregl-canvas" tabindex="0"></canvas>';
     const pill = new MapStatusPill(container);
     pill.setState('belowFloor');
     closeEl().focus();
@@ -178,7 +178,7 @@ describe('MapStatusPill', () => {
   });
 
   test('a state change that hides the hint while its X holds focus returns focus to the map canvas', () => {
-    container.innerHTML = '<canvas class="mapboxgl-canvas" tabindex="0"></canvas>';
+    container.innerHTML = '<canvas class="maplibregl-canvas" tabindex="0"></canvas>';
     const pill = new MapStatusPill(container);
     pill.setState('belowFloor');
     closeEl().focus();

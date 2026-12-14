@@ -443,8 +443,10 @@ nothing in the app writes. The downscaled display copies of panos too wide for a
 `SIDEWALK_IMAGES_DIR` instead, under `pano-display/` beside the crops (#5256), so the pano store holds nothing derived
 and anything copying it can take the directory whole.
 
-The minimap basemap job writes there too (#5716): tile archives in each city's `basemap/` folder, and one shared
-`pmtiles` tool in `tools/` (or the city's own folder if `tools/` isn't writable). Both are rebuilt if deleted. The job
+The basemap job writes there too (#5716, #6164): two tile archives in each city's `basemap/` folder (the city, and
+its surroundings at low detail), one world archive for every city in `basemap-world/` (45 MB), and one shared `pmtiles`
+tool in `tools/`. A city that can't write to a shared folder keeps its own copy in its own folder. All are rebuilt if
+deleted; until they are, the maps draw their data over a plain background. The job
 needs outbound HTTPS to `build-metadata.protomaps.dev` and `build.protomaps.com`, and to `github.com` and
 `release-assets.githubusercontent.com` for the tool download.
 
@@ -699,7 +701,7 @@ run without it, whether or not it fails fast. The clustering script's own enviro
 | `GOOGLE_MAPS_API_KEY` | Browser-side Google Maps key | Required; the app fails when the pano service starts |
 | `GOOGLE_MAPS_SERVER_KEY` | Key for the server's own Google requests, which send no Referer (#5647) | Unset or blank falls back to the browser key |
 | `GOOGLE_MAPS_SECRET` | URL-signing secret for Street View Static requests | Required; the app fails when the pano service starts |
-| `MAPBOX_API_KEY` | Mapbox tiles and the route builder's geocoding | Required; every page fails to render (it's in the common page data) |
+| `MAPBOX_API_KEY` | The maps still on Mapbox (admin, Across Cities, RouteBuilder, API docs previews, mission-complete) and place search | Required; every page fails to render (it's in the common page data) |
 | `MAPILLARY_ACCESS_TOKEN` | Mapillary Graph API token | On a Mapillary city every page fails to render (the common page data builds the imagery token); elsewhere imagery-age polling skips Mapillary |
 | `INFRA3D_CLIENT_ID_ZURICH`, `INFRA3D_CLIENT_SECRET_ZURICH` | Zurich's Infra3d OAuth client | Every Zurich page fails to render (the common page data builds the imagery token) |
 | `INFRA3D_CLIENT_ID_WINTERTHUR`, `INFRA3D_CLIENT_SECRET_WINTERTHUR` | Winterthur's Infra3d OAuth client | Every Winterthur page fails to render (same) |

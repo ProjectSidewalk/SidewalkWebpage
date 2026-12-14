@@ -12,8 +12,10 @@
 import {FIXTURE, RAMP, stubI18next, stubFetch, feature} from './support/accessScoreDockHarness.js';
 import {loadModules, mockModule} from './loader.js';
 
-/** The crossing card's inset, stood in for: mapbox-gl draws nothing in jsdom, and a map load is what Mapbox bills. */
+/** The crossing card's inset, stood in for: MapLibre draws nothing in jsdom. */
 const insetMaps = [];
+/** Stands in for the basemap style the page hands the crossing card. */
+const STYLE = { version: 8, sources: {}, layers: [] };
 class FakeInsetMap {
   constructor(options) {
     this.options = options;
@@ -85,7 +87,7 @@ describe('AccessScoreStreetPanel', () => {
   beforeAll(async () => {
     stubI18next();
     RAMP.forEach((hex, i) => document.documentElement.style.setProperty(`--color-score-ramp-${i + 1}`, hex));
-    mockModule('frontend/js/common/mapboxgl.js', () => ({default: {Map: FakeInsetMap}}));
+    mockModule('frontend/js/common/maplibregl.js', () => ({default: {Map: FakeInsetMap}}));
     ({AccessScoreModel, AccessScoreClusterFeed, AccessScoreStreetPanel, AccessScoreCrossingCard} = await loadModules(
       'frontend/js/common/scoreRamp.js', 'frontend/js/common/LabelMiniCard.js',
       'frontend/js/access-score/AccessScoreModel.js', 'frontend/js/access-score/AccessScoreClusterFeed.js',
@@ -101,7 +103,7 @@ describe('AccessScoreStreetPanel', () => {
     Object.defineProperty(root, 'offsetWidth', {value: 400, configurable: true});
     const streets = {type: 'FeatureCollection', features: FIXTURE.streets.map((c, i) => feature(c, i))};
     model = new AccessScoreModel(FIXTURE.config, streets, {type: 'FeatureCollection', features: []}, [REGION]);
-    // The map's canvas is focusable, as Mapbox's is (tabindex 0): where focus goes when the panel closes under it.
+    // The map's canvas is focusable, as MapLibre's is (tabindex 0): where focus goes when the panel closes under it.
     const canvas = document.createElement('div');
     canvas.id = 'acs-canvas';
     canvas.tabIndex = 0;
@@ -117,7 +119,7 @@ describe('AccessScoreStreetPanel', () => {
       streetCenter: vi.fn(() => ({lng: -74, lat: 40.8})), onClose: vi.fn(), onOpenLabel: vi.fn(),
       onOpenSheet: vi.fn(), onHoverCluster: vi.fn(), onHoverGroup: vi.fn(), onFlyTo: vi.fn(), log: vi.fn(),
       continuation: vi.fn(() => null), onHoverStreet: vi.fn(), onSelectStreet: vi.fn(),
-      cardStyleUrl: 'mapbox://styles/fixture/light',
+      cardStyle: STYLE,
     };
     const ramp = streetId('one good curb ramp');
     const many = streetId('mixed street');
@@ -719,13 +721,13 @@ describe('AccessScoreStreetPanel', () => {
       expect(tiles('block')[0].classList.contains('is-dim')).toBe(true);
       expect(tiles('start').some((t) => t.classList.contains('is-dim'))).toBe(false);
       // The card: one inset map centered on the line's first vertex, not interactive, on the light style, built
-      // once the card has stayed open a beat (a load is what Mapbox bills).
+      // once the card has stayed open a beat.
       expect(insetMaps).toHaveLength(0);
       vi.advanceTimersByTime(AccessScoreCrossingCard.MAP_DELAY_MS + 1);
       expect(insetMaps).toHaveLength(1);
       expect(insetMaps[0].options).toMatchObject({
         center: [-74, 40.8], zoom: 18, interactive: false, attributionControl: false,
-        style: 'mapbox://styles/fixture/light',
+        style: STYLE,
       });
       insetMaps[0].handlers.load();
       expect(insetMaps[0].getSource('acs-card-clusters').setData).toHaveBeenCalledWith(expect.objectContaining({
