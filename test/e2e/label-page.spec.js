@@ -9,7 +9,7 @@
  * The card itself is measured by phone-viewport.spec.js; this spec checks only what the page around it does to it.
  * The page builds a pano, which the Google Maps stub stands in for (`serveAnyPano`).
  */
-const {test, expect, serveAnyPano, firstGalleryLabelId, withoutMissingBackups, horizontalOverflowReport,
+const {test, expect, serveAnyPano, actAsPerson, firstGalleryLabelId, withoutMissingBackups, horizontalOverflowReport,
   PHONE_DEVICE} = require('./fixtures');
 
 // Larger than any deployment's counts, so the stats band is measured at its widest rather than at the seed's.
@@ -48,6 +48,7 @@ async function loadLabelPage(page, context) {
 
   const response = await page.goto(`/label/${labelId}`);
   expect(response.status(), `/label/${labelId} responded ${response.status()}`).toBeLessThan(400);
+  await actAsPerson(page);
   await expect(page.locator('.spotlight__detail .label-detail__pano-loading')).toBeHidden({timeout: 30_000});
   await expect(page.locator('.spotlight__detail .label-detail__title')).not.toBeEmpty();
   await expect(page.locator('#spotlight-stats')).toBeVisible();
