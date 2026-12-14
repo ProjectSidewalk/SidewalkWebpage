@@ -248,11 +248,33 @@
 }
 
 /* The gutter is for overlay scrollbars, as on a Mac: without it Chromium leaves the map beside a scrolling card
-   unpainted. */
+   unpainted. A flex column so the close button can be moved first and pinned (below). */
 .acs-popup .mapboxgl-popup-content {
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   scrollbar-gutter: stable;
   padding-bottom: 0;
+}
+
+/* Mapbox appends the close button after the content, inside the card that scrolls, so it would scroll away with the
+   heading. Pinned to the top right instead, over the heading's line rather than a row of its own. */
+.acs-popup .mapboxgl-popup-close-button {
+  order: -1;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex-shrink: 0;
+  align-self: flex-end;
+  width: calc(24px * var(--ui-scale, 1));
+  height: calc(24px * var(--ui-scale, 1));
+  margin-bottom: calc(-24px * var(--ui-scale, 1));
+  border-radius: var(--border-radius);
+  background: var(--color-neutral-white);
+}
+
+.acs-popup .mapboxgl-popup-close-button:hover {
+  background: var(--color-neutral-100);
 }
 
 .acs-popup .mapboxgl-popup-content:focus-visible {
