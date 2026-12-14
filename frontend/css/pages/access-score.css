@@ -248,8 +248,10 @@
   max-height: max(180px, calc((100% - var(--acs-dock-height, 0px)) / 2));
 }
 
-/* The whole card scrolls, over the buttons pinned at its foot, which take over its bottom padding. */
+/* The gutter is for overlay scrollbars, as on a Mac: without it Chromium leaves the map beside a scrolling card
+   unpainted. */
 .acs-popup .mapboxgl-popup-content {
+  scrollbar-gutter: stable;
   overflow-y: auto;
   padding-bottom: 0;
 }

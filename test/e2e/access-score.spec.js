@@ -214,6 +214,27 @@ const popupWithPointAt = (page, fraction) => page.evaluate(async (f) => {
   };
 }, fraction);
 
+/**
+ * Reads colors off one whole-window screenshot. Not clipped ones: Chromium repaints for a small clip, which hides a
+ * canvas it had left unpainted.
+ * @param {import('@playwright/test').Page} page - The page.
+ * @param {Array<[number, number]>} points - Viewport points.
+ * @returns {Promise<string[]>} One "r,g,b" per point.
+ */
+const colorsAt = async (page, points) => {
+  const png = (await page.screenshot({scale: 'css'})).toString('base64');
+  return page.evaluate(async ([data, pts]) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [image.width, image.height];
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    return pts.map(([x, y]) => [...context.getImageData(x, y, 1, 1).data].slice(0, 3).join());
+  }, [png, points]);
+};
+
 const urlParam = (page, name) => page.evaluate((n) => new URL(window.location.href).searchParams.get(n), name);
 
 /**
@@ -476,6 +497,48 @@ test.describe('/accessScore', () => {
 
   test('an unscored neighborhood\'s popup keeps its buttons in the card and clear of the dock (#6046)',
     async ({page}) => {
+  test('the map is painted right up to a scrolling popup, whichever side of its point it opens on (#6046)',
+    async ({page}) => {
+      await page.setViewportSize({width: 1440, height: 900});
+      // No dots: the region's flat fill is then all there is around the popup.
+      await page.goto('/accessScore?unit=regions&sel=1&clusters=0&lat=40.88&lng=-74.01&zoom=15');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      await expect(page.locator('.acs-popup')).toBeVisible();
+      await page.evaluate(() => {
+        const row = document.querySelector('.acs-popup__table tbody tr');
+        for (let i = 0; i < 20; i++) row.after(row.cloneNode(true));
+      });
+      await page.mouse.move(5, 5);
+      // Chromium leaves the canvas unpainted in a band as wide as the card and about 40px deep, on the tip's side.
+      for (const [side, fraction] of [['top', 0.48], ['bottom', 0.8]]) {
+        await expect.poll(async () => {
+          const {overflows} = await popupWithPointAt(page, fraction);
+          const box = await page.locator('.acs-popup .mapboxgl-popup-content').boundingBox();
+          const y = Math.round(side === 'top' ? box.y - 25 : box.y + box.height + 25);
+          const [beside, open] = await colorsAt(page, [[Math.round(box.x + 30), y], [Math.round(box.x - 50), y]]);
+          const anchored = await page.locator(`.acs-popup.mapboxgl-popup-anchor-${side}`).count();
+          return {overflows, anchored, painted: beside === open};
+        }, {message: `popup opening from its ${side}`}).toEqual({overflows: true, anchored: 1, painted: true});
+      }
+    });
+
+  test('the popup\'s and the street panel\'s report links carry the map\'s weights (#6046)', async ({page}) => {
+    const report = (weight) => new RegExp(`^/report/neighborhood/1\\?w=(.*%2C)?CurbRamp%3A${weight}(%2C|$)`);
+    await page.goto('/accessScore?unit=regions&sel=1&w=CurbRamp:0');
+    await waitForAppReady(page);
+    await waitForTool(page);
+    await expect(page.locator('[data-acs-hop="OpenReport_value=popup"]')).toHaveAttribute('href', report('0'));
+
+    await page.goto('/accessScore?sel=1&w=CurbRamp:0');
+    await waitForAppReady(page);
+    await waitForTool(page);
+    const link = page.locator('[data-acs-hop="OpenReport_value=panel"]');
+    await expect(link).toHaveAttribute('href', report('0'));
+    await page.locator('#acs-weight-CurbRamp').fill('0.5');
+    await expect(link).toHaveAttribute('href', report('0.5'));
+  });
+
       await page.setViewportSize({width: 1280, height: 720});
       await page.route((url) => url.pathname === '/regions/completionRates', (route) => route.fulfill({
         json: [{...COMPLETION[0], rate: 0.05, completed_distance_m: 15}],
