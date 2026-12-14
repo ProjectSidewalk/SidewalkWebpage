@@ -26,11 +26,19 @@
 const EXEMPT_PAGES = {};
 
 /**
- * The tags every axe run in this suite measures against: WCAG 2.1 AA, which subsumes 2.0 A and AA. axe's
- * `best-practice` tag is left off — useful advice, but not part of the standard we hold ourselves to, and a gate
- * that fails outside the commitment gets ignored. Shared so the page walk and the forced-state scans can't drift.
+ * What every axe run here measures: WCAG 2.1 AA, plus axe's `best-practice` page-structure rules (#6167), which
+ * screen-reader landmark navigation and search engines rely on and site scanners like UW's DubBot report. The rest of
+ * `best-practice` stays off: a gate that fails outside what we've committed to gets ignored. Shared so the page walk
+ * and the forced-state scans can't drift.
  */
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa'];
+const AXE_OPTIONS = {
+  runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa']},
+  // A rule turned on here runs whatever its tags (axe checks `rules` before `runOnly`).
+  rules: Object.fromEntries([
+    'landmark-one-main', 'landmark-no-duplicate-main', 'landmark-main-is-top-level', 'region', 'landmark-unique',
+    'page-has-heading-one', 'empty-heading',
+  ].map((id) => [id, {enabled: true}])),
+};
 
 /** The ` [state]` suffix an A11Y_ALLOWLIST key may carry. EXEMPT_PAGES keys never take one; a11y.spec.js says why. */
 const STATE_SUFFIX = / \[.*\]$/;
@@ -40,12 +48,22 @@ const OTHER_FORCED_STATES = {
   galleryExpandedCard: '/gallery [expanded card]', // label-card-paging.spec.js (#5135).
 };
 
+/** The map library names every map "Map", so a page with two has two landmarks of the same name. */
+const MAPS_BOTH_NAMED_MAP = 'two maps, both named "Map"; to be named apart once the move to MapLibre (#6169) lands';
+
 /** Known, tracked violations keyed by page path (or `path [state]`), as `{rule, selector?, issue, note}`. */
 const A11Y_ALLOWLIST = {
   '/': [
     {rule: 'color-contrast', selector: '#text', issue: '#6085', note: 'white text over the video; left for the redesign'},
     {rule: 'color-contrast', selector: '#new-deployment-link', issue: '#6085',
       note: 'white text over the video; left for the redesign'},
+    {rule: 'landmark-unique', issue: '#6167', note: MAPS_BOTH_NAMED_MAP},
+  ],
+  '/v3/api-docs/streets': [
+    {rule: 'landmark-unique', selector: '#streets-user-count-preview', issue: '#6167', note: MAPS_BOTH_NAMED_MAP},
+  ],
+  '/v3/api-docs/streets [no streets in region]': [
+    {rule: 'landmark-unique', selector: '#streets-user-count-preview', issue: '#6167', note: MAPS_BOTH_NAMED_MAP},
   ],
 };
 
@@ -102,4 +120,4 @@ function formatViolations(violations) {
 }
 
 module.exports =
-  {EXEMPT_PAGES, A11Y_ALLOWLIST, OTHER_FORCED_STATES, WCAG_TAGS, STATE_SUFFIX, partitionViolations, formatViolations};
+  {EXEMPT_PAGES, A11Y_ALLOWLIST, OTHER_FORCED_STATES, AXE_OPTIONS, STATE_SUFFIX, partitionViolations, formatViolations};

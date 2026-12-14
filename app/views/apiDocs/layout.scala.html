@@ -9,7 +9,7 @@
   @apiDocs._sidebar(activePage)
 
     <!-- Main Content Area -->
-  <div class="page-content">
+  <main class="page-content">
     @content
 
     <div class="page-section api-licensing-footer" id="data-licensing-section">
@@ -32,15 +32,15 @@
       <p>If you are interested in bringing Project Sidewalk to your city, please <a href="https://github.com/ProjectSidewalk/SidewalkWebpage/wiki/Considerations-when-Preparing-for-and-Deploying-to-New-Cities" target="_blank" rel="noopener"> read our Wiki page.</a></p>
     </div>
 
-  </div>
+  </main>
 
     <!-- Right Sidebar TOC -->
-  <div class="page-toc">
+  <aside class="page-toc" aria-label="On this page">
     <div class="page-toc-header">On This Page</div>
     <ul>
         <!-- To be populated by JavaScript -->
     </ul>
-  </div>
+  </aside>
 </div>
 
 <script type="module" src="@assets.path("build/js/api-docs/layout.js")"></script>

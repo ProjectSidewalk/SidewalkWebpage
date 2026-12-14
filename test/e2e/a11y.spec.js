@@ -1,6 +1,6 @@
 /**
  * Accessibility gate (issue #5060): axe-core over every page the browser suite covers, failing on any WCAG 2.1 AA
- * violation that a11y-allowlist.js does not already track.
+ * violation, or break of the page-structure rules added to it (#6167), that a11y-allowlist.js does not already track.
  *
  * This is the mechanical half of WCAG only — a green run is not a claim of conformance, just that nothing
  * mechanically detectable regressed. The manual half is the checklist in docs/accessibility.md.
@@ -16,16 +16,16 @@
 const {test, expect, loadAndSettle} = require('./fixtures');
 const AxeBuilder = require('@axe-core/playwright').default;
 const {PAGES} = require('./pages');
-const {EXEMPT_PAGES, A11Y_ALLOWLIST, WCAG_TAGS, STATE_SUFFIX, partitionViolations, formatViolations} =
+const {EXEMPT_PAGES, A11Y_ALLOWLIST, AXE_OPTIONS, STATE_SUFFIX, partitionViolations, formatViolations} =
   require('./a11y-allowlist');
 
 const GATED_PAGES = PAGES.filter((p) => !(p.path in EXEMPT_PAGES));
 
 for (const p of GATED_PAGES) {
-  test(`a11y: ${p.path} meets WCAG 2.1 AA`, async ({page, context}) => {
+  test(`a11y: ${p.path} meets WCAG 2.1 AA and the structure rules`, async ({page, context}) => {
     await loadAndSettle(page, context, p);
     const results = await new AxeBuilder({page})
-      .withTags(WCAG_TAGS)
+      .options(AXE_OPTIONS)
       .analyze();
     const {blocking, allowedCount, staleEntries} = partitionViolations(p.path, results.violations);
 
@@ -42,7 +42,7 @@ for (const p of GATED_PAGES) {
     // axe gives one entry per rule, so count nodes — that matches the lines printed below and `allowedCount`.
     const blockingNodes = blocking.reduce((total, violation) => total + violation.nodes.length, 0);
     expect(formatViolations(blocking),
-      `${p.path}: ${blockingNodes} non-allowlisted WCAG 2.1 AA violation(s), ${allowedCount} allowlisted`)
+      `${p.path}: ${blockingNodes} non-allowlisted violation(s), ${allowedCount} allowlisted`)
       .toEqual([]);
   });
 }

@@ -21,7 +21,7 @@
   @if(!isMobile) {
     @common.navbar(commonData, Some(user))
   }
-  <div class="sh-page">
+  <main class="sh-page">
     <div class="sh-hero">
       <p class="sh-eyebrow">@Messages("servicehours.eyebrow")</p>
       <h1>@Messages("servicehours.title")</h1>
@@ -119,5 +119,5 @@
         <a class="button button--secondary button--large" id="service-hours-time-check-btn" href="@routes.ApplicationController.timeCheck">@Messages("servicehours.cta.timecheck")</a>
       </div>
     </div>
-  </div>
+  </main>
 }

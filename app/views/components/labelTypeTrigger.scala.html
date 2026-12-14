@@ -4,15 +4,16 @@
 * components/labelTypePopover. Shared by LabelDetail's header and Expert Validate's label card (#3671, #5409).
 *
 * @param nameId Id for the plain name, for a dialog that takes its accessible name from it.
+* @param name   The type's name, for a page that knows it up front, so the title isn't empty before the JS runs.
 *@
-@(nameId: Option[String] = None)(using assets: AssetsFinder)
+@(nameId: Option[String] = None, name: String = "")(using assets: AssetsFinder)
 
 <span class="label-type-trigger label-type-trigger--static">
   <img class="label-type-trigger__icon" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" aria-hidden="true">
-  <span @for(id <- nameId) {id="@id"} class="label-type-trigger__name"></span>
+  <span @for(id <- nameId) {id="@id"} class="label-type-trigger__name">@name</span>
 </span>
 <button type="button" class="label-type-trigger label-type-trigger__button" hidden aria-expanded="false">
   <img class="label-type-trigger__icon" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" aria-hidden="true">
-  <span class="label-type-trigger__name"></span>
+  <span class="label-type-trigger__name">@name</span>
   <img class="label-type-trigger__chevron" src="@assets.path("images/icons/chevron-down-feather.svg")" alt="" aria-hidden="true">
 </button>

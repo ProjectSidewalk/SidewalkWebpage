@@ -26,7 +26,7 @@
 const {test, expect, loadAndSettle} = require('./fixtures');
 const AxeBuilder = require('@axe-core/playwright').default;
 const {PAGES} = require('./pages');
-const {EXEMPT_PAGES, A11Y_ALLOWLIST, OTHER_FORCED_STATES, WCAG_TAGS, partitionViolations, formatViolations} =
+const {EXEMPT_PAGES, A11Y_ALLOWLIST, OTHER_FORCED_STATES, AXE_OPTIONS, partitionViolations, formatViolations} =
   require('./a11y-allowlist');
 
 // Valid JSON that stops early — what a client sees when a streamed response dies after its 200 has gone out.
@@ -126,7 +126,7 @@ function pageEntry(path) {
 for (const s of STATES.filter((state) => !(state.path in EXEMPT_PAGES))) {
   const key = `${s.path} [${s.state}]`;
 
-  test(`a11y: ${s.path} in its '${s.state}' state meets WCAG 2.1 AA`, async ({page, context, consoleErrors}) => {
+  test(`a11y: ${s.path} in its '${s.state}' state meets WCAG 2.1 AA and the structure rules`, async ({page, context, consoleErrors}) => {
     // Has to be in place before loadAndSettle navigates, since the preview fetches during init. The stubs it
     // installs afterwards match third-party hosts only, so nothing here competes with them for a request.
     await context.route(s.route, (route) => route.fulfill(s.fulfill));
@@ -146,7 +146,7 @@ for (const s of STATES.filter((state) => !(state.path in EXEMPT_PAGES))) {
     const unexpected = consoleErrors.filter((e) => !(s.consoleError && s.consoleError.test(e)));
     expect(unexpected, `${key}: unexpected console output`).toEqual([]);
 
-    const results = await new AxeBuilder({page}).withTags(WCAG_TAGS).analyze();
+    const results = await new AxeBuilder({page}).options(AXE_OPTIONS).analyze();
     const {blocking, allowedCount, staleEntries} = partitionViolations(key, results.violations);
 
     for (const entry of staleEntries) {
@@ -159,7 +159,7 @@ for (const s of STATES.filter((state) => !(state.path in EXEMPT_PAGES))) {
 
     const blockingNodes = blocking.reduce((total, violation) => total + violation.nodes.length, 0);
     expect(formatViolations(blocking),
-      `${key}: ${blockingNodes} non-allowlisted WCAG 2.1 AA violation(s), ${allowedCount} allowlisted`)
+      `${key}: ${blockingNodes} non-allowlisted violation(s), ${allowedCount} allowlisted`)
       .toEqual([]);
   });
 }

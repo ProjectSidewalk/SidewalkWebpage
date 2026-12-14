@@ -13,7 +13,7 @@
 @common.main(commonData, Messages("seo.title.sign.up")) {
   @* This page's body is the full-page sign-up form, so the navbar must not add the dialog with the same ids. *@
   @common.navbar(commonData, user, renderAuthDialog = false)
-  <div class="au-page">
+  <main class="au-page">
     <div class="au-card">
       <div class="au-body">
         <div class="au-top">
@@ -60,5 +60,5 @@
         <div class="au-footer">@Html(Messages("authenticate.is.member", s"${routes.UserController.signIn().url}?url=${java.net.URLEncoder.encode(buildUrlFromQueryString(request.queryString), "UTF-8")}"))</div>
       </div>
     </div>
-  </div>
+  </main>
 }

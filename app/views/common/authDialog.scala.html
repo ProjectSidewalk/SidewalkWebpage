@@ -9,7 +9,7 @@
    already carries the full-page auth forms must NOT also render this dialog — the two share every form id — and
    that is the caller's call, not a path check here: the same views render from multiple paths (/signIn, /signUp,
    and /authenticate/credentials' no-JS error branch), so those views suppress it via navbar's renderAuthDialog
-   parameter (#4889).
+   parameter (#4889). Its titles are h2s, not the full-page forms' h1s, because the page under it has its own h1.
 
    @param newsEmailPreChecked Whether the sign-up form's project-news box starts checked (#5864). *@
 @if(!user || user.get.role == Role.Anonymous) {
@@ -21,7 +21,7 @@
           <img src='@assets.path("images/logos/ProjectSidewalkLogo_NoText_WheelchairCircleCentered_100x100.png")' alt="" width="40" height="40">
           <div class="au-heading">
             <p class="au-eyebrow">Project Sidewalk</p>
-            <h1 class="au-title" id="sign-in-label">@Messages("authenticate.welcome.back")</h1>
+            <h2 class="au-title" id="sign-in-label">@Messages("authenticate.welcome.back")</h2>
           </div>
           <button type="button" class="au-close" aria-label="@Messages("authenticate.close")">&#10005;</button>
         </div>
@@ -53,7 +53,7 @@
           <img src='@assets.path("images/logos/ProjectSidewalkLogo_NoText_WheelchairCircleCentered_100x100.png")' alt="" width="40" height="40">
           <div class="au-heading">
             <p class="au-eyebrow">Project Sidewalk</p>
-            <h1 class="au-title" id="sign-up-label">@Messages("authenticate.join")</h1>
+            <h2 class="au-title" id="sign-up-label">@Messages("authenticate.join")</h2>
             <p class="au-tagline">@Messages("authenticate.tagline")</p>
           </div>
           <button type="button" class="au-close" aria-label="@Messages("authenticate.close")">&#10005;</button>

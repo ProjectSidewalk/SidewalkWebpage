@@ -38,7 +38,7 @@
   else r.regionName
 }
 
-@common.main(commonData, Messages("seo.title.routes"), i18Namespaces = Seq("common", "dashboard")) {
+@common.main(commonData, Messages("seo.title.routes", commonData.currentCity.cityNameShort), i18Namespaces = Seq("common", "dashboard")) {
   @common.navbar(commonData, Some(user))
 
   <main class="community-page" id="route-list-page">

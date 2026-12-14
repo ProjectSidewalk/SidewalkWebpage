@@ -6,7 +6,7 @@
 const {test, expect, serveAnyPano, loadAndSettle, withoutMissingBackups} = require('./fixtures');
 const AxeBuilder = require('@axe-core/playwright').default;
 const {PAGES} = require('./pages');
-const {OTHER_FORCED_STATES, WCAG_TAGS, partitionViolations, formatViolations} = require('./a11y-allowlist');
+const {OTHER_FORCED_STATES, AXE_OPTIONS, partitionViolations, formatViolations} = require('./a11y-allowlist');
 
 const GALLERY = PAGES.find((p) => p.path === '/gallery');
 // The a11y-allowlist.js key for the open card.
@@ -71,13 +71,13 @@ test('Prev at the first card switches off with aria-disabled, keeps focus, and i
 
   // The whole page, not just the open card: the cards behind it are faded while it is open (#5917).
   await expect(page.locator('.gallery-card.expanded-view-background-card').first()).toBeAttached();
-  const results = await new AxeBuilder({page}).withTags(WCAG_TAGS).analyze();
+  const results = await new AxeBuilder({page}).options(AXE_OPTIONS).analyze();
   const {blocking, staleEntries} = partitionViolations(A11Y_STATE, results.violations);
   for (const entry of staleEntries) {
     test.info().annotations.push({type: 'stale-a11y-allowlist',
       description: `${A11Y_STATE}: '${entry.rule}' on '${entry.selector}' no longer fires (${entry.issue})`});
   }
-  expect(formatViolations(blocking), 'WCAG 2.1 AA violations with a card open and Prev switched off').toEqual([]);
+  expect(formatViolations(blocking), 'Accessibility violations with a card open and Prev switched off').toEqual([]);
 
   // Paging forward again gives Prev somewhere to go, so it switches back on.
   await next.focus();
