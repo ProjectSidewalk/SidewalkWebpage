@@ -42,7 +42,7 @@
   "elevation": "{{meters, distance(style: fine)}}",
   "length-large": "{{km, distance(style: large; precision: 1)}}",
   "explore-here": "Hier verkennen",
-  "see-report": "Rapport bekijken",
+  "open-report": "Rapport openen",
   "popup-clusters-mean": "Clusters per straat",
   "adjust": "Gewichten aanpassen",
   "row-helps": "helpt",

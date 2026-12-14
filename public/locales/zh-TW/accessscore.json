@@ -41,7 +41,7 @@
   "elevation": "{{meters, distance(style: fine)}}",
   "length-large": "{{km, distance(style: large; precision: 1)}}",
   "explore-here": "探索此處",
-  "see-report": "查看報告",
+  "open-report": "開啟報告",
   "popup-clusters-mean": "每條街道的群集",
   "adjust": "調整權重",
   "row-helps": "有利",

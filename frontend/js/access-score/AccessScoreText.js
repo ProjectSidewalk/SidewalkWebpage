@@ -114,7 +114,7 @@ export function hopLinksHtml(lngLat, reportHref = null) {
   const lng = lngLat.lng.toFixed(5);
   const report = reportHref
     ? `<a href="${util.escapeHTML(reportHref)}" class="button button--small button--primary"
-       data-acs-hop="SeeReport">${i18next.t('accessscore:see-report')}</a>`
+       data-acs-hop="OpenReport_value=popup">${i18next.t('accessscore:open-report')}</a>`
     : '';
   return `<div class="acs-popup__links">
     ${report}
