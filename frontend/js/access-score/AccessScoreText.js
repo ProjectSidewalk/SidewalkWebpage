@@ -124,8 +124,7 @@ export function hopLinksHtml(lngLat, reportHref = null) {
 }
 
 /**
- * Points every City Report link at the weights in force, as far as that page can take them, and says "standard
- * weights" where it can't: its scores will not be the ones on this map. The path stays the view's own.
+ * Updates every City Report link for the weights in force, worded "standard weights" where that page ignores some.
  * @param {ParentNode} root - Where to look for `[data-acs-city-report]` links, whose value is the locale key of
  *   the link's everyday wording.
  * @param {{search: string, standard: boolean}} params - From `AccessScoreUrlSync#cityReportParams`.

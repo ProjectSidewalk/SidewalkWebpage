@@ -250,15 +250,14 @@ export class AccessScoreUrlSync {
    * @returns {string} "/report/neighborhood/14?w=…&gs=…", each param only where it differs from the engine's.
    */
   reportHref(regionId) {
-    const params = new URLSearchParams(Object.entries(this.#weightParams()).filter(([, value]) => value !== ''));
-    return `/report/neighborhood/${regionId}${params.size > 0 ? `?${params}` : ''}`;
+    const set = Object.entries(this.#weightParams()).filter(([, value]) => value !== '');
+    return `/report/neighborhood/${regionId}${set.length > 0 ? `?${new URLSearchParams(set)}` : ''}`;
   }
 
   /**
-   * What a link to the City Report can say about the weights in force. That page leaves grade out of its scores on
-   * `gs=w:0` and knows no other setting, so under anything else its scores are the engine's standard ones.
-   * @returns {{search: string, standard: boolean}} `search` is the link's query string, '' for none; `standard` is
-   *   whether the report will show standard weights where this map does not.
+   * The City Report link for the weights in force. That page takes only `gs=w:0` (grade off); it ignores the rest.
+   * @returns {{search: string, standard: boolean}} `search` is the query string, '' for none; `standard` is whether
+   *   that page ignores a setting in force here.
    */
   cityReportParams() {
     const { w, gs } = this.#weightParams();

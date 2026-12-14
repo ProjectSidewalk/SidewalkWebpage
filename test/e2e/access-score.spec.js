@@ -432,7 +432,6 @@ test.describe('/accessScore', () => {
       await expect(page.locator('.acs-popup')).toBeVisible();
       await expect.poll(() => urlParam(page, 'sel')).toBe('1');
       await expect.poll(() => page.evaluate(() => window.accessScore.map.getZoom())).not.toBe(zoomBefore);
-      // Its card leads on to the neighborhood's report, which a keyboard reader lands on, and to Explore (#6046).
       const popup = page.locator('.acs-popup');
       await expect(popup.locator('[data-acs-hop="ExploreHere"]')).toBeVisible();
       const report = popup.locator('[data-acs-hop="OpenReport_value=popup"]');
@@ -476,10 +475,10 @@ test.describe('/accessScore', () => {
       await card.locator('[data-acs-hop="OpenReport_value=popup"]').focus();
       expect(await card.evaluate((el) => el.scrollTop)).toBe(0);
       await page.keyboard.press('ArrowDown');
+      await expect.poll(() => card.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
       await page.keyboard.press('Shift+Tab');
       await expect(card).toBeFocused();
       await expect(card).toHaveAccessibleName('Fixture');
-      await expect.poll(() => card.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 
       // The cap follows the dock, so folding it gives the card the room.
       const heightNow = async () => (await popupWithPointAt(page, 0.48)).height;
@@ -498,8 +497,6 @@ test.describe('/accessScore', () => {
       await expectClear();
     });
 
-  test('an unscored neighborhood\'s popup keeps its buttons in the card and clear of the dock (#6046)',
-    async ({page}) => {
   test('the map is painted right up to a scrolling popup, whichever side of its point it opens on (#6046)',
     async ({page}) => {
       await page.setViewportSize({width: 1440, height: 900});
@@ -542,6 +539,8 @@ test.describe('/accessScore', () => {
     await expect(link).toHaveAttribute('href', report('0.5'));
   });
 
+  test('an unscored neighborhood\'s popup keeps its buttons in the card and clear of the dock (#6046)',
+    async ({page}) => {
       await page.setViewportSize({width: 1280, height: 720});
       await page.route((url) => url.pathname === '/regions/completionRates', (route) => route.fulfill({
         json: [{...COMPLETION[0], rate: 0.05, completed_distance_m: 15}],
@@ -565,14 +564,12 @@ test.describe('/accessScore', () => {
       await waitForTool(page);
       expect(await cityReportLinks(page)).toEqual([['/reports', 'City Report'], ['/reports', 'Compare in the City Report']]);
 
-      // One link to a line in the sidebar.
       const sidebarLink = page.locator('.acs-actions [data-acs-city-report]');
       const docsLink = page.locator('.acs-actions a[href*="#scoring-model"]');
       await sidebarLink.scrollIntoViewIfNeeded();
       const [city, docs] = [await sidebarLink.boundingBox(), await docsLink.boundingBox()];
       expect(city.y + city.height).toBeLessThanOrEqual(docs.y + 0.5);
 
-      // The dock's has a line of its own: inside its panel, whole, and clear of the next panel's heading.
       const caption = page.locator('.acs-rank__caption');
       await expect(caption).toBeVisible();
       const [line, panel, photos] = [await caption.locator('a').boundingBox(),

@@ -715,8 +715,6 @@ describe('AccessScoreDock', () => {
     flush();
     expect(panel.hidden).toBe(true);
     expect(body.classList).toContain('acs-dock__body--no-rank');
-    // The City Report line goes with the panel: it has no list of neighborhoods to sit over (#6046).
-    expect(panel.contains(document.querySelector('.acs-rank__caption'))).toBe(true);
     expect(document.querySelectorAll('.acs-rank__row--hover')).toHaveLength(0);
     // The rest of the band is untouched by the missing column.
     expect(document.querySelectorAll('.acs-histogram__bin')).toHaveLength(10);

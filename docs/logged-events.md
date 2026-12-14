@@ -248,9 +248,9 @@ places layer (#5311) adds
 `AccessScore_PlaceCategorySelectAll` / `AccessScore_PlaceCategoryDeselectAll` (the heading's section action, the
 shared filter sidebar's),
 `AccessScore_SelectPlace_placeId_value=<id>` (a click on a place marker, which opens the street panel headed by the
-place; one restored from a link's `place` param is not logged); the card's one hop is the shared `ExploreHere`. A click on a
-cluster dot also opens the shared label card, whose actions log as `Click_module=LabelDetail_…` (above). The insights
-dock (`AccessScoreDock.js`) adds `AccessScore_Dock_value=<open|closed>`,
+place; one restored from a link's `place` param is not logged); the card's hops are the street panel's, `ExploreHere` and
+`OpenReport_value=panel`. A click on a cluster dot also opens the shared label card, whose actions log as
+`Click_module=LabelDetail_…` (above). The insights dock (`AccessScoreDock.js`) adds `AccessScore_Dock_value=<open|closed>`,
 `AccessScore_Brush_value=<from>-<to>` (the brushed score range in whole percent, logged once on release, never per
 sweep tick) / `AccessScore_Brush_value=grade=<class indices>` (the map legend's slope classes brushed instead,
 gentlest first, `-1` for "no slope data"; #5223 — the two kinds displace each other, so only one is ever in force) /

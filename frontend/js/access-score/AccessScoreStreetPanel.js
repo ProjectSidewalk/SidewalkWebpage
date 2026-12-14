@@ -549,7 +549,7 @@ export class AccessScoreStreetPanel {
   }
 
   /**
-   * The neighborhood the panel's subject is in: the place's own, which need not be its nearest street's.
+   * The panel's neighborhood: a place's own, which need not be its nearest street's.
    * @returns {?ReturnType<AccessScoreModel['explainRegion']>} Null for none, or for one the model does not hold.
    */
   #region() {

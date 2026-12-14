@@ -206,8 +206,7 @@
   border-bottom: none;
 }
 
-/* One link to a line, its target no wider than its words. The docs link opens the API docs in a new tab, so it
-   carries the external-link glyph beside its text. */
+/* The docs link opens the API docs in a new tab, so it carries the external-link glyph beside its text. */
 .acs-actions__docs {
   display: flex;
   align-items: center;
@@ -245,26 +244,27 @@
 /* Half the map above the dock, so a popup that opens over or under its point always clears the dock and its buttons
    stay reachable. A stopgap until a neighborhood gets a panel of its own (#6152). */
 .acs-popup.mapboxgl-popup {
-  max-height: max(180px, calc((100% - var(--acs-dock-height, 0px)) / 2));
+  max-height: max(calc(180px * var(--ui-scale, 1)), calc((100% - var(--acs-dock-height, 0px)) / 2));
 }
 
 /* The gutter is for overlay scrollbars, as on a Mac: without it Chromium leaves the map beside a scrolling card
    unpainted. */
 .acs-popup .mapboxgl-popup-content {
-  scrollbar-gutter: stable;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding-bottom: 0;
 }
+
 .acs-popup .mapboxgl-popup-content:focus-visible {
   outline: 2px solid var(--color-link-200);
   outline-offset: 1px;
 }
 
-
 .acs-popup .acs-popup__links {
   position: sticky;
   bottom: 0;
-  padding-bottom: var(--space-sm);
+  margin-top: 0;
+  padding: var(--space-sm) 0;
   background: var(--color-neutral-white);
 }
 
@@ -900,10 +900,10 @@
   white-space: nowrap;
 }
 
-/* The same small line, but wrapping: it is a link, whose end must not be cut off. */
+/* Wraps, so the link's end isn't cut off; the space under it keeps the rows out of its 24px target. */
 .acs-rank__caption {
   flex: none;
-  margin: 0 0 var(--space-xxs);
+  margin: 0 0 var(--space-xs);
   font: var(--text-tiny-regular);
 }
 
