@@ -242,6 +242,25 @@
 
 /* The hover tooltip follows the pointer, so it must never catch the click meant for the feature under it. */
 .acs-tooltip,
+/* Half the map above the dock, so a popup that opens over or under its point always clears the dock and its buttons
+   stay reachable. A stopgap until a neighborhood gets a panel of its own (#6152). */
+.acs-popup.mapboxgl-popup {
+  max-height: max(180px, calc((100% - var(--acs-dock-height, 0px)) / 2));
+}
+
+/* The whole card scrolls, over the buttons pinned at its foot, which take over its bottom padding. */
+.acs-popup .mapboxgl-popup-content {
+  overflow-y: auto;
+  padding-bottom: 0;
+}
+
+.acs-popup .acs-popup__links {
+  position: sticky;
+  bottom: 0;
+  padding-bottom: var(--space-sm);
+  background: var(--color-neutral-white);
+}
+
 .acs-tooltip .mapboxgl-popup-content {
   pointer-events: none;
 }
