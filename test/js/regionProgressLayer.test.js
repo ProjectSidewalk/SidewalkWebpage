@@ -143,7 +143,7 @@ describe('RegionProgressLayer', () => {
       const [fromZoom, fromOpacity, toZoom, toOpacity] = opacity.slice(3);
       expect([fromOpacity, toOpacity]).toEqual([1, 0]);
       expect(fromZoom).toBeGreaterThan(HANDOFF_ZOOM.from);
-      expect(toZoom).toBeGreaterThanOrEqual(HANDOFF_ZOOM.to);
+      expect(toZoom).toBe(HANDOFF_ZOOM.to);
       expect(paint('region-polygons-outline', 'line-opacity')).toBe(1);
     });
 

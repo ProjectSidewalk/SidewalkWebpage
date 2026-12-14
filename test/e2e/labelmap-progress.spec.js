@@ -172,7 +172,7 @@ test.describe('/labelMap views', () => {
     await expect(rows(page).locator('.ps-region-progress__name'))
       .toHaveText(['Alder Row', 'Birch Hill', 'Cedar Flats']);
     await expect(rows(page).locator('.ps-region-progress__percent')).toHaveText(['20%', '64%']);
-    await expect(rows(page).nth(2).locator('.ps-region-progress__recheck')).toHaveText(/^\d.* to re-check$/);
+    await expect(rows(page).nth(2).locator('.ps-region-progress__recheck-text')).toHaveText(/^\d.* to re-check$/);
     // Each row's bar is filled to its share: a fill the layout ignores would leave every bar empty.
     const bars = await rows(page).locator('.ps-region-progress__track').evaluateAll((tracks) => tracks.map((track) => (
       Math.round(100 * track.firstElementChild.getBoundingClientRect().width / track.getBoundingClientRect().width))));

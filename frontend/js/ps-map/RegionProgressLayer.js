@@ -50,8 +50,13 @@ export class RegionProgressLayer {
   static FILL_OPACITY = ['interpolate', ['linear'], ['zoom'],
     HANDOFF_ZOOM.from, RegionProgressLayer.FILL_OPACITY_FAR, HANDOFF_ZOOM.to, RegionProgressLayer.FILL_OPACITY_NEAR];
 
-  /** The percents fade out with the shading they summarize, a little later so the two never both vanish at once. */
-  static LABEL_OPACITY = ['interpolate', ['linear'], ['zoom'], HANDOFF_ZOOM.to - 0.5, 1, HANDOFF_ZOOM.to + 0.5, 0];
+  /**
+   * The percents fade out over the second half of the handoff: they stay while the shading still reads, and are
+   * gone by the zoom the legend says the streets have taken over, so they never sit on top of street lines.
+   */
+  static LABEL_OPACITY = ['interpolate', ['linear'], ['zoom'],
+    (HANDOFF_ZOOM.from + HANDOFF_ZOOM.to) / 2, 1, HANDOFF_ZOOM.to, 0];
+
   /** The closest a list selection zooms in: a small neighborhood is shown with some of its surroundings. */
   static FRAME_MAX_ZOOM = 15.5;
 
