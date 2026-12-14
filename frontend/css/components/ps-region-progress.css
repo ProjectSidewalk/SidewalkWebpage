@@ -88,9 +88,10 @@
 
 /* The second kind of row: an explored neighborhood with streets on older imagery. No bar, since its percent is
    100; the distance to re-check sits where the bar and percent would, behind the dash the map draws on those
-   streets. The words keep their line and the name gives way, as in the first kind. */
+   streets. The name keeps close to half the row whatever a language needs to say "to re-check": past that the
+   distance gives way, since a row that names no neighborhood says nothing. */
 .ps-region-progress__row--recheck {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(45%, 1fr) minmax(0, auto);
 }
 
 .ps-region-progress__recheck {
@@ -101,6 +102,12 @@
   color: var(--color-neutral-800);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  min-width: 0;
+}
+
+.ps-region-progress__recheck-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* The dash the map and the Streets rows draw for a street whose imagery has been replaced. */
