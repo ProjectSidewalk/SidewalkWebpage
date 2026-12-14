@@ -1,22 +1,27 @@
 /**
  * The Progress view's panel in the Label Map's sidebar (#6150): the neighborhoods that most need help, as a list of
- * buttons. Two kinds of row, in that order: a neighborhood with streets left to explore (name, bar, percent), then
- * one that is explored but has streets with newer imagery to look at ("3.2 mi with newer imagery"). The list is
- * the keyboard's way to everything a click on the map does, since a polygon on a canvas cannot take focus, so every
- * neighborhood with work left is reachable from it.
+ * buttons, each a name, a bar and a percent. The list is the keyboard's way to everything a click on the map does,
+ * since a polygon on a canvas cannot take focus, so every neighborhood with work left is reachable from it.
  *
  * A city can have a hundred neighborhoods and more, so the list never grows past what the sidebar can hold: the
  * first few rows, then "Show all" opens the rest inside a box about ten rows tall that scrolls, with the Streets
  * rows still in reach under it. In a city with enough neighborhoods to lose one in, a "Find a neighborhood" field
  * looks any of them up by name, including the ones with nothing left to do, which the ranked list leaves out.
  *
- * The markup is server-rendered by `filterSidebar.scala.html` (the "progress" section); this class fills the list and
- * reports what the reader does. It holds no map.
+ * Over the list sits the one choice about what progress means here, "Show progress for": all explored streets, or
+ * only those explored on current imagery. Two radios, since the two are alternatives and each needs its name. The
+ * panel reports the choice and the host applies it to the map and back to this list (`setMeasure`). The list
+ * always counts by that choice. Where every neighborhood is explored, it is empty under the first option, and a
+ * link under the news offers the second ("See where newer imagery is waiting").
+ *
+ * The list's markup is server-rendered by `filterSidebar.scala.html` (the "progress" section); this class fills the
+ * list, builds the choice above it, and reports what the reader does. It holds no map.
  */
 
 import i18next from 'i18next';
-import { findRegions, foldName, listRegions, percentOf } from './regionProgress.js';
-import { percentText, recheckText, rowName } from './regionProgressText.js';
+import { currentImageryInfo } from './currentImageryInfo.js';
+import { findRegions, foldName, listRegions, needOf, percentOf } from './regionProgress.js';
+import { percentText, rowName } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
 
 /** @typedef {import('./regionProgress.js').ListedRegion} ListedRegion */
@@ -33,8 +38,15 @@ export class RegionProgressPanel {
   static FIND_ABOVE = 15;
   /** How long the reader must stop typing before a screen reader is told how many neighborhoods match. */
   static ANNOUNCE_AFTER_MS = 500;
+  /** The two ways of counting, in the order they are offered, with each one's wording (`labelmap:<key>`). */
+  static #MEASURES = Object.freeze([
+    ['explored', 'progress-measure-explored'], ['current', 'progress-measure-current'],
+  ]);
 
   #onSelect;
+  #onMeasure;
+  /** @type {HTMLInputElement[]} The "Show progress for" radios. */
+  #radios;
   #onHover;
   #onShowAll;
   #onFind;
@@ -42,6 +54,8 @@ export class RegionProgressPanel {
   #list;
   #more;
   #note;
+  /** @type {HTMLButtonElement} The way from "every neighborhood is explored" to the other measure. */
+  #seeCurrent;
   #find;
   #input;
   #clear;
@@ -75,14 +89,18 @@ export class RegionProgressPanel {
    * @param {(message: string) => void} [options.announce] - Says a sentence to a screen reader. The host's, since
    *     its live region has to sit outside this panel, which is hidden in the other view.
    * @param {RegionMeasure} [options.measure='explored'] - Which streets count as covered, which ranks the list.
+   * @param {(measure: RegionMeasure) => void} [options.onMeasure] - The reader chose what progress counts.
    */
   constructor(root, {
     regions, onSelect, onHover, onShowAll = () => {}, onFind = () => {}, announce = () => {}, measure = 'explored',
+    onMeasure = () => {},
   }) {
     this.#regions = regions;
     this.#measure = measure;
     this.#rank();
     this.#onSelect = onSelect;
+    this.#onMeasure = onMeasure;
+    this.#radios = this.#buildMeasure(root);
     this.#onHover = onHover;
     this.#onShowAll = onShowAll;
     this.#onFind = onFind;
@@ -90,6 +108,7 @@ export class RegionProgressPanel {
     this.#list = root.querySelector('.ps-region-progress__list');
     this.#more = root.querySelector('.ps-region-progress__more');
     this.#note = root.querySelector('.ps-region-progress__note');
+    this.#seeCurrent = this.#buildSeeCurrent();
     this.#find = root.querySelector('.ps-region-progress__find');
     this.#input = root.querySelector('.ps-region-progress__find-input');
     this.#clear = root.querySelector('.ps-region-progress__find-clear');
@@ -104,12 +123,73 @@ export class RegionProgressPanel {
    * @param {RegionMeasure} measure - Which streets count as covered from now on.
    */
   setMeasure(measure) {
+    for (const radio of this.#radios) radio.checked = radio.value === measure;
     if (measure === this.#measure) return;
     this.#measure = measure;
     this.#rank();
     this.#render();
     this.#list.scrollTop = 0;
     this.#markScroll();
+  }
+
+  /**
+   * Builds "Show progress for" at the top of the panel: a fieldset of two radios, which the arrow keys move
+   * between as in any radio group. The "i" sits beside its option's label, not inside it, so a press on it does
+   * not also choose the option.
+   * @param {HTMLElement} root - The panel's section.
+   * @returns {HTMLInputElement[]} The radios.
+   */
+  #buildMeasure(root) {
+    const group = document.createElement('fieldset');
+    group.className = 'ps-region-progress__measure';
+    const legend = document.createElement('legend');
+    legend.className = 'ps-region-progress__measure-legend';
+    legend.textContent = i18next.t('labelmap:progress-measure-legend');
+    group.append(legend);
+    const radios = RegionProgressPanel.#MEASURES.map(([measure, key]) => {
+      const option = document.createElement('div');
+      option.className = 'ps-region-progress__option';
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'labelmap-progress-measure';
+      radio.value = measure;
+      radio.id = `labelmap-progress-measure-${measure}`;
+      radio.className = 'ps-region-progress__radio';
+      radio.checked = measure === this.#measure;
+      radio.addEventListener('change', () => {
+        if (radio.checked) this.#onMeasure(/** @type {RegionMeasure} */ (measure));
+      });
+      const label = document.createElement('label');
+      label.className = 'ps-region-progress__option-label';
+      label.htmlFor = radio.id;
+      label.textContent = i18next.t(`labelmap:${key}`);
+      option.append(radio, label);
+      // Out over the map, where it covers nothing of the choice it explains.
+      if (measure === 'current') option.append(currentImageryInfo({ placement: 'right' }));
+      group.append(option);
+      return radio;
+    });
+    root.prepend(group);
+    return radios;
+  }
+
+  /**
+   * Builds the link shown under "Every neighborhood is fully explored": it chooses "Streets on current imagery",
+   * as that radio would, and leaves focus on the radio, which says where the reader now is.
+   * @returns {HTMLButtonElement} The button, hidden, after the note.
+   */
+  #buildSeeCurrent() {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ps-region-progress__see-current';
+    button.textContent = i18next.t('labelmap:progress-see-current');
+    button.hidden = true;
+    button.addEventListener('click', () => {
+      this.#onMeasure('current');
+      this.#radios.find((radio) => radio.value === 'current').focus();
+    });
+    this.#note.after(button);
+    return button;
   }
 
   /** Orders the neighborhoods by the measure in force. */
@@ -281,14 +361,12 @@ export class RegionProgressPanel {
   }
 
   /**
-   * @returns {string} The translation key of the line under the heading: an invitation to explore, to re-check
-   *     where every neighborhood is already explored, or the news that nothing is left by the measure in force.
+   * @returns {string} The translation key of the line under the heading: an invitation to explore, or the news
+   *     that nothing is left by the measure in force.
    */
   #noteKey() {
-    if (this.#ranked.length === 0) {
-      return this.#measure === 'current' ? 'labelmap:progress-none-current' : 'labelmap:progress-none';
-    }
-    return this.#ranked[0].need === 'explore' ? 'labelmap:progress-pick' : 'labelmap:progress-pick-recheck';
+    if (this.#ranked.length > 0) return 'labelmap:progress-pick';
+    return this.#measure === 'current' ? 'labelmap:progress-none-current' : 'labelmap:progress-none';
   }
 
   /**
@@ -304,6 +382,9 @@ export class RegionProgressPanel {
     // More than the collapsed rows only ever shows inside the box that scrolls.
     this.#list.classList.toggle('ps-region-progress__list--scroll', finding || this.#expanded);
     this.#note.textContent = i18next.t(this.#noteKey());
+    // Only where it leads somewhere: every neighborhood explored, and some of it on older imagery.
+    this.#seeCurrent.hidden = !(this.#measure === 'explored' && this.#ranked.length === 0
+      && this.#regions.some((props) => needOf(props, 'current') !== null));
 
     this.#find.hidden = this.#all.length <= RegionProgressPanel.FIND_ABOVE;
     this.#clear.hidden = this.#input.value === '';
@@ -355,25 +436,15 @@ export class RegionProgressPanel {
   }
 
   /**
-   * One neighborhood as a row: its name, then a bar and its percent, or how much of it has newer imagery. A
-   * neighborhood with nothing left, which only a search lists, is a full bar at 100%. The name is set as text,
-   * since it is data.
+   * One neighborhood as a row: its name, then a bar and its percent by the measure in force. A neighborhood with
+   * nothing left, which only a search lists, is a full bar at 100%. The name is set as text, since it is data.
    * @param {ListedRegion} listed - The neighborhood, and why it is listed.
    * @returns {HTMLLIElement}
    */
   #row({ props, need }) {
     const item = document.createElement('li');
-    item.innerHTML = need === 'recheck'
-      ? `
-      <button type="button" class="ps-region-progress__row ps-region-progress__row--recheck">
-        <span class="ps-region-progress__name"></span>
-        <span class="ps-region-progress__recheck">
-          <span class="ps-swatch ps-swatch--newer-imagery" aria-hidden="true"></span>
-          <span class="ps-region-progress__recheck-text"></span>
-        </span>
-      </button>`
-      : `
-      <button type="button" class="ps-region-progress__row ps-region-progress__row--explore">
+    item.innerHTML = `
+      <button type="button" class="ps-region-progress__row">
         <span class="ps-region-progress__name"></span>
         <span class="ps-region-progress__track" aria-hidden="true"><span class="ps-region-progress__fill"></span></span>
         <span class="ps-region-progress__percent"></span>
@@ -381,14 +452,10 @@ export class RegionProgressPanel {
     const row = item.querySelector('button');
     row.dataset.regionId = String(Number(props.region_id));
     item.querySelector('.ps-region-progress__name').textContent = props.name;
-    if (need === 'recheck') {
-      item.querySelector('.ps-region-progress__recheck-text').textContent = recheckText(props);
-    } else {
-      const fill = /** @type {HTMLElement} */ (item.querySelector('.ps-region-progress__fill'));
-      const percent = Number(percentOf(props, this.#measure));
-      fill.style.width = `${percent}%`;
-      item.querySelector('.ps-region-progress__percent').textContent = percentText(percent);
-    }
+    const fill = /** @type {HTMLElement} */ (item.querySelector('.ps-region-progress__fill'));
+    const percent = Number(percentOf(props, this.#measure));
+    fill.style.width = `${percent}%`;
+    item.querySelector('.ps-region-progress__percent').textContent = percentText(percent);
     row.setAttribute('aria-label', rowName(props, need, this.#measure));
     return item;
   }

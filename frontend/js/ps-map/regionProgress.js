@@ -30,15 +30,14 @@
 
 /**
  * Which streets count as covered: every explored one, or only those explored on the imagery they have today. The
- * Progress view's "Only count current imagery" checkbox switches the map, the list and the card from the first to
- * the second.
+ * Progress view's "Show progress for" choice switches the map and the list from the first to the second.
  * @typedef {'explored'|'current'} RegionMeasure
  */
 
 /**
- * What a neighborhood needs: exploring, or, once explored, a second look at streets whose imagery has been replaced.
- * Counting only current imagery there is one need, exploring, since a street on older imagery then counts as left.
- * @typedef {'explore'|'recheck'} RegionNeed
+ * What a neighborhood needs, by the measure asked about: exploring. Counting only current imagery, a street on
+ * older imagery is a street left to explore.
+ * @typedef {'explore'} RegionNeed
  */
 
 /**
@@ -113,17 +112,14 @@ export function coveredMeters(props, measure = 'explored') {
 }
 
 /**
- * What a neighborhood needs most, if anything. Exploring comes first: a neighborhood with streets nobody has seen
- * is listed for those, whatever else is true of it.
+ * Whether a neighborhood has streets left by a measure, as the backend decides it.
  * @param {RegionProgressProps} props - A region's properties.
  * @param {RegionMeasure} [measure='explored'] - Which streets count as covered.
- * @returns {?RegionNeed} The need, or null for a neighborhood that is done or has no streets.
+ * @returns {?RegionNeed} The need, or null for a neighborhood that is done by that measure or has no streets.
  */
 export function needOf(props, measure = 'explored') {
   if (!hasStreets(props)) return null;
-  if (measure === 'current') return props.needs_current_imagery ? 'explore' : null;
-  if (props.needs_exploring) return 'explore';
-  return props.needs_current_imagery ? 'recheck' : null;
+  return (measure === 'current' ? props.needs_current_imagery : props.needs_exploring) ? 'explore' : null;
 }
 
 /**
@@ -138,10 +134,9 @@ export function leftMeters(props, measure = 'explored') {
 }
 
 /**
- * The neighborhoods that need help, the one needing it most first: those with streets left to explore, least
- * explored first, then the explored ones with streets to re-check, most to re-check first. Ties go by name, so the
- * order is the same on every load. Counting only current imagery, the second group joins the first: a street on
- * older imagery is then a street left.
+ * The neighborhoods that need help by a measure, the one needing it most first: least covered first, then most
+ * left, then by name, so the order is the same on every load. One measure, one kind of row: a neighborhood that
+ * is explored, with streets on older imagery, is listed only when current imagery is what is being counted.
  *
  * @param {RegionProgressProps[]} regions - Every region's properties.
  * @param {RegionMeasure} [measure='explored'] - Which streets count as covered.
@@ -149,17 +144,11 @@ export function leftMeters(props, measure = 'explored') {
  */
 export function rankRegions(regions, measure = 'explored') {
   const byName = (a, b) => a.name.localeCompare(b.name);
-  const explore = regions
+  return regions
     .filter((props) => needOf(props, measure) === 'explore')
     .sort((a, b) => (percentOf(a, measure) - percentOf(b, measure)
-      || leftMeters(b, measure) - leftMeters(a, measure) || byName(a, b)));
-  const recheck = regions
-    .filter((props) => needOf(props, measure) === 'recheck')
-    .sort((a, b) => b.outdated_distance_m - a.outdated_distance_m || byName(a, b));
-  return [
-    ...explore.map((props) => ({ props, need: /** @type {RegionNeed} */ ('explore') })),
-    ...recheck.map((props) => ({ props, need: /** @type {RegionNeed} */ ('recheck') })),
-  ];
+      || leftMeters(b, measure) - leftMeters(a, measure) || byName(a, b)))
+    .map((props) => ({ props, need: /** @type {RegionNeed} */ ('explore') }));
 }
 
 /**
@@ -217,7 +206,8 @@ export function reportUrl(props) {
 /**
  * The neighborhood card's buttons, in the order they are drawn: Explore, then the report. The order never changes,
  * so a button is where it was on the last card; which one is filled does. Exploring leads while streets are left
- * by the measure in force, and the report once the neighborhood reads 100% by it, when it is what there is to see.
+ * to explore, and the report once the neighborhood reads 100% explored, when it is what there is to see. That is
+ * by what is explored whatever measure the map is shaded by, so the card is the same card either way.
  * Explore is a desktop tool, so on a phone the card has no way into it and says so (`mobileNote`); the report works
  * everywhere.
  *
@@ -227,20 +217,16 @@ export function reportUrl(props) {
  * @param {RegionProgressProps} props - The neighborhood.
  * @param {object} [options]
  * @param {boolean} [options.mobile=false] - Whether the reader is on a phone.
- * @param {RegionMeasure} [options.measure='explored'] - Which streets count as covered, which decides the filled
- *     button. The `cta` logged stays what the neighborhood needs with every explored street counted, so the log
- *     reads the same whichever way the reader was counting.
  * @returns {{actions: CardAction[], mobileNote: boolean}} The buttons, and whether to say that exploring happens
  *     on a computer. A neighborhood without streets gets neither.
  */
-export function cardActions(props, { mobile = false, measure = 'explored' } = {}) {
+export function cardActions(props, { mobile = false } = {}) {
   if (!hasStreets(props)) return { actions: [], mobileNote: false };
-  const need = needOf(props);
-  const exploringLeads = needOf(props, measure) === 'explore';
+  const exploringLeads = needOf(props) === 'explore';
   /** @type {CardAction[]} */
   const actions = [];
   if (!mobile) {
-    const cta = need === 'explore' ? 'explore' : (need === 'recheck' ? 'reexplore' : 'anyway');
+    const cta = exploringLeads ? 'explore' : (needOf(props, 'current') === 'explore' ? 'reexplore' : 'anyway');
     actions.push({ kind: 'explore', primary: exploringLeads, cta });
   }
   if (reportUrl(props)) actions.push({ kind: 'report', primary: mobile || !exploringLeads });

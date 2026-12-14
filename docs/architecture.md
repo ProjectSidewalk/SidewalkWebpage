@@ -951,14 +951,15 @@ loaded by the corresponding Twirl view:
   the label reads as the neighbor's. A bare percent sits under every named label, so a crowded map, or a name too
   long for two lines, falls back to the percent alone; the basemap's own neighborhood and point-of-interest names
   are hidden while the view shows. The sidebar lists the neighborhoods that most need help as buttons, which is the
-  keyboard's way to everything a click on a polygon does: first those with streets left to explore, then explored
-  ones with streets on imagery that has since been replaced, worded as a distance "with newer imagery" behind a
-  hatched swatch (`--pattern-newer-imagery` and `.ps-swatch--newer-imagery` in `main.css`, the pattern meant for
-  that state wherever it is shown). The legend holds one checkbox, "Only count current imagery", off by default
-  and kept in `?current=1`: ticked, the view counts by the second measure (`RegionMeasure` in
-  `ps-map/regionProgress.js`: `'explored'` or `'current'`), and `LabelMapViews` hands that to the shading, the
-  map's labels, the list's ranking, the tooltip and the open card at once, so no two of them count differently.
-  The words are plain on purpose: a reader is never told a street is "outdated" or needs a "re-audit" here, only
+  keyboard's way to everything a click on a polygon does: those with streets left, least covered first, each a
+  name, a bar and a percent. Over the list sits one choice, "Show progress for": two radios, "All explored
+  streets" (the default) and "Streets on current imagery" (kept in `?current=1`). The second counts by the second
+  measure (`RegionMeasure` in `ps-map/regionProgress.js`: `'explored'` or `'current'`), and `LabelMapViews` hands
+  that to the shading, the map's labels, the legend's title, the list's ranking and the tooltip at once, so no
+  two of them count differently. The list always follows the choice, with one kind of row: an explored
+  neighborhood with streets on older imagery is listed only under the second option. Where every neighborhood is
+  explored the first option's list is empty and says so, with a link to the second ("See where newer imagery is
+  waiting"). The legend only explains the colors. The words are plain on purpose: a reader is never told a street is "outdated" or needs a "re-audit" here, only
   what "current imagery" means, by an "i" button beside the phrase (`ps-map/currentImageryInfo.js`, the site's
   `data-ps-tooltip-pinnable` tooltip, so hover, focus, a press and a tap all reach it). The list is sized for a
   city of a hundred
@@ -971,10 +972,11 @@ loaded by the corresponding Twirl view:
   both views a click on an empty part of a neighborhood opens `RegionCard`, and hovering one shows a small tooltip
   after a pause. The card draws two bars on one scale, "Explored" and "On current imagery", each with its percent
   and its distance over the neighborhood's whole length ("26% · 25.4 / 97.6 mi", in the city's units), so the
-  two read against the same total; the measure in force is the upper, heavier bar. The card has two buttons side
-  by side, Explore and "View report", always in that order, and the neighborhood's state by the measure in force
-  says which is filled (`cardActions`): Explore while streets are left, the Neighborhood Report once none is. A
-  phone gets a note where Explore would be, and the report as its one button. The report's address comes with the
+  two read against the same total. The card is the same whatever "Show progress for" says: it shows both counts,
+  so it has nothing to swap. It has two buttons side by side, Explore and "View report", always in that order,
+  and what is left to explore says which is filled (`cardActions`): Explore while streets are left, the
+  Neighborhood Report once every street is explored. A phone gets a note where Explore would be, and the report
+  as its one button. The report's address comes with the
   neighborhood on `/regions/completionRates` (`report_url`, from `ReportLinks`), so the frontend assembles no
   report URL. Labels and streets are drawn above the neighborhoods and own the pointer wherever they are
   (`layersAtPoint`), which is what keeps the tooltip out of the way of reading labels. Street rows

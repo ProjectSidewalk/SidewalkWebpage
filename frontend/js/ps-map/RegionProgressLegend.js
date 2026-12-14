@@ -1,12 +1,10 @@
 /**
- * The Progress view's key (#6150), a Mapbox control above the zoom buttons: the ramp between 0% and 100% explored,
- * a caret at the hovered or selected neighborhood's value, and under the ramp the one choice about what it counts,
- * "Only count current imagery". It reuses the AccessScore legend's stylesheet, so the two maps' keys read as one
- * family.
+ * The Progress view's key (#6150), a Mapbox control above the zoom buttons: the ramp between 0% and 100% explored
+ * and a caret at the hovered or selected neighborhood's value. It reuses the AccessScore legend's stylesheet, so
+ * the two maps' keys read as one family.
  *
- * The checkbox sits here, beside the colors it changes, and not in the sidebar: it changes what the shading means,
- * so the title over the ramp changes with it. The class only reports the choice; `LabelMapViews` applies it to the
- * map, the list and the card.
+ * It only explains the colors. What they count is the sidebar's choice ("Show progress for"), and the title over
+ * the ramp says which is in force.
  *
  * The key follows the map through the zoom handoff (`HANDOFF_ZOOM`): as the neighborhoods' shading thins to a tint
  * the ramp thins with it, and once the streets have taken over a line under it says so. The key then looks like
@@ -17,7 +15,6 @@
  */
 
 import i18next from 'i18next';
-import { currentImageryInfo } from './currentImageryInfo.js';
 import { handoffAt } from './regionProgress.js';
 import { percentText } from './regionProgressText.js';
 import '../../css/components/ps-map-legend.css';
@@ -26,29 +23,31 @@ import '../../css/components/ps-region-progress.css';
 /** @typedef {import('./regionProgress.js').RegionMeasure} RegionMeasure */
 
 export class RegionProgressLegend {
-  static #CHECK_ID = 'ps-region-legend-current';
-
   #map = null;
   #root = null;
   #key = null;
   #title = null;
   #caret = null;
   #note = null;
-  #check = null;
   /** @type {RegionMeasure} */
   #measure;
-  #onMeasure;
   #onZoom = () => this.#follow();
 
   /**
    * @param {object} [options]
    * @param {RegionMeasure} [options.measure='explored'] - What the map counts when the legend first shows.
-   * @param {(measure: RegionMeasure) => void} [options.onMeasure] - The reader ticked or cleared "Only count
-   *     current imagery".
    */
-  constructor({ measure = 'explored', onMeasure = () => {} } = {}) {
+  constructor({ measure = 'explored' } = {}) {
     this.#measure = measure;
-    this.#onMeasure = onMeasure;
+  }
+
+  /**
+   * @param {RegionMeasure} measure - What the map's shading counts, which the title says. Kept while the legend
+   *     is off the map, for when it comes back.
+   */
+  setMeasure(measure) {
+    this.#measure = measure;
+    if (this.#root) this.#describe();
   }
 
   /**
@@ -68,10 +67,6 @@ export class RegionProgressLegend {
           <span class="ps-map-legend__end"></span>
         </div>
       </div>
-      <div class="ps-region-legend__option">
-        <input type="checkbox" class="ps-region-legend__check" id="${RegionProgressLegend.#CHECK_ID}">
-        <label class="ps-region-legend__check-label" for="${RegionProgressLegend.#CHECK_ID}"></label>
-      </div>
       <div class="ps-region-legend__note" aria-hidden="true" hidden></div>`;
     const [low, high] = root.querySelectorAll('.ps-map-legend__end');
     low.textContent = percentText(0);
@@ -81,17 +76,6 @@ export class RegionProgressLegend {
     // Said by the key's own name once the map is zoomed in, so the visible line would only be a second telling.
     this.#note = root.querySelector('.ps-region-legend__note');
     this.#note.textContent = i18next.t('labelmap:progress-legend-zoomed');
-    this.#check = root.querySelector('.ps-region-legend__check');
-    this.#check.checked = this.#measure === 'current';
-    this.#check.addEventListener('change', () => {
-      this.#measure = this.#check.checked ? 'current' : 'explored';
-      this.#describe();
-      this.#onMeasure(this.#measure);
-    });
-    root.querySelector('.ps-region-legend__check-label').textContent = i18next.t('labelmap:progress-current-only');
-    // Beside the label, not inside it: a press on the "i" must not also tick the box. Its explanation opens
-    // downward, clear of the title, the ramp and the checkbox it is explaining.
-    root.querySelector('.ps-region-legend__option').append(currentImageryInfo({ placement: 'bottom' }));
     this.#root = root;
     this.#caret = root.querySelector('.ps-map-legend__caret');
     this.#map = map;
@@ -110,7 +94,6 @@ export class RegionProgressLegend {
     this.#title = null;
     this.#caret = null;
     this.#note = null;
-    this.#check = null;
   }
 
   /** Thins the ramp as the map's shading thins, and says so in words once the streets have taken over. */

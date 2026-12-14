@@ -86,15 +86,6 @@ export function barText(props, measure) {
 }
 
 /**
- * How much of an explored neighborhood has newer imagery to look at: "3.2 mi with newer imagery".
- * @param {RegionProgressProps} props - A region's properties.
- * @returns {string}
- */
-export function recheckText(props) {
-  return i18next.t('labelmap:progress-recheck', { distance: distanceText(props.outdated_distance_m) });
-}
-
-/**
  * The hover tooltip's one line: "Cedar Lane · 64% explored".
  * @param {RegionProgressProps} props - A region's properties.
  * @param {RegionMeasure} [measure='explored'] - Which streets count.
@@ -108,9 +99,9 @@ export function tooltipText(props, measure = 'explored') {
 }
 
 /**
- * A list row's accessible name: "Cedar Lane, 64% explored, 3.6 mi left" for a neighborhood with streets to explore,
- * "Sagamore Park, 3.2 mi with newer imagery" for an explored one, and "Windsor Park, 100% explored" for one with
- * nothing left, which is listed only when the reader looks it up by name.
+ * A list row's accessible name: "Cedar Lane, 64% explored, 3.6 mi left" for a neighborhood with streets left by the
+ * measure in force, and "Windsor Park, 100% explored" for one with nothing left, which is listed only when the
+ * reader looks it up by name.
  * @param {RegionProgressProps} props - A region's properties.
  * @param {?RegionNeed} need - Why the neighborhood is listed, or null for one with nothing left to do.
  * @param {RegionMeasure} [measure='explored'] - Which streets count as covered.
@@ -120,11 +111,6 @@ export function rowName(props, need, measure = 'explored') {
   if (need === null) {
     return i18next.t('labelmap:progress-row-done', {
       name: props.name, value: coverageText(props, measure), interpolation: { escapeValue: false },
-    });
-  }
-  if (need === 'recheck') {
-    return i18next.t('labelmap:progress-row-recheck', {
-      name: props.name, value: recheckText(props), interpolation: { escapeValue: false },
     });
   }
   return i18next.t('labelmap:progress-row', {

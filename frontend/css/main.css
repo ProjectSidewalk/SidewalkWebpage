@@ -210,12 +210,6 @@
   --color-street-audited: var(--color-asphalt-500);
   --color-street-unaudited: var(--color-orange-600);
 
-  /* Streets explored on imagery that has since been replaced (#6150): the explored green, hatched, so "explored,
-     but newer imagery is available" does not rest on a second hue. The stripes are 5:1 against each other, and the
-     green ones 4.1:1 against the neutral track a bar draws them beside (WCAG 1.4.11). */
-  --pattern-newer-imagery:
-    repeating-linear-gradient(135deg, var(--color-pine-700) 0 2px, var(--color-neutral-white) 2px 4px);
-
   /* Place markers on the AccessScore map (#5311): one color for every category, with the glyph and the sidebar's icon
      list carrying the category. The map already spends its hues on the score ramp and the seven label types, and a
      dark disc with a light halo holds >= 3:1 on both basemaps, so a place reads as a landmark rather than as data.
@@ -367,33 +361,6 @@
   mask-size: contain;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
-}
-
-/* A key's swatch: a small block of the color or pattern its row stands for. A modifier says which. */
-.ps-swatch {
-  display: inline-block;
-  flex: 0 0 auto;
-  box-sizing: border-box;
-  width: calc(12px * var(--ui-scale, 1));
-  height: calc(10px * var(--ui-scale, 1));
-  border-radius: calc(2px * var(--ui-scale, 1));
-}
-
-/* Edged in the stripes' green, so its white stripes do not open onto a white page. */
-.ps-swatch--newer-imagery {
-  border: 1px solid var(--color-pine-700);
-  background: var(--pattern-newer-imagery);
-}
-
-/* Forced colors drop a background image, and the hatch is the whole meaning: it is drawn again in the system's
-   own colors and exempted. */
-@media (forced-colors: active) {
-  .ps-swatch--newer-imagery {
-    border-color: CanvasText;
-    background: repeating-linear-gradient(135deg, CanvasText 0 2px, Canvas 2px 4px);
-    /* stylelint-disable-next-line plugin/use-baseline -- only the browsers that have forced colors need it */
-    forced-color-adjust: none;
-  }
 }
 
 /* General styles */

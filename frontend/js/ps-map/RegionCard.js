@@ -4,12 +4,12 @@
  * view's list.
  *
  * The bars are "Explored" and "On current imagery", each with its percent and its length out of the same total
- * ("26% · 25.4 / 97.6 mi"), so the second reads as the part of the first that is on today's imagery. The measure
- * the map is counting by comes first: ticking the legend's "Only count current imagery" swaps them. An "i" beside
- * the second explains what current imagery is.
+ * ("26% · 25.4 / 97.6 mi"), so the second reads as the part of the first that is on today's imagery. Always in
+ * that order, whatever the sidebar's "Show progress for" says: a card that rearranged itself with the map's
+ * shading would have to be read again each time. An "i" beside the second explains what current imagery is.
  *
  * It offers two buttons side by side, Explore and the neighborhood's report, and `cardActions` decides which is
- * filled: Explore while streets are left by the measure in force, the report once the neighborhood reads 100%.
+ * filled: Explore while streets are left to explore, the report once the neighborhood reads 100% explored.
  *
  * A non-modal dialog. Opened by a pointer it takes no focus; opened from the list it takes focus on its filled
  * button, and closing it from inside hands focus back to whoever asked for it. Reading order is name, numbers,
@@ -47,8 +47,6 @@ export class RegionCard {
   #popup;
   /** @type {?RegionProgressProps} */
   #props = null;
-  /** @type {RegionMeasure} */
-  #measure = 'explored';
 
   /**
    * @param {mapboxgl.Map} map - The map the card opens on.
@@ -96,17 +94,6 @@ export class RegionCard {
     if (focus) this.#focusInside();
   }
 
-  /**
-   * Sets the measure the map is counting by, which decides the order of the bars and the filled button. An open
-   * card is redrawn in place.
-   * @param {RegionMeasure} measure - The measure now in force.
-   */
-  setMeasure(measure) {
-    if (measure === this.#measure) return;
-    this.#measure = measure;
-    if (this.#props) this.#popup.setDOMContent(this.#build(this.#props));
-  }
-
   /** Closes the card without telling the host: for a close the host itself decided on. */
   close() {
     this.#props = null;
@@ -145,7 +132,7 @@ export class RegionCard {
       </button>`;
     card.querySelector('.ps-region-card__close').setAttribute('aria-label', i18next.t('common:close'));
     card.querySelector('.ps-region-card__name').textContent = props.name;
-    card.querySelector('.ps-region-card__stats').append(...this.#stats(props));
+    card.querySelector('.ps-region-card__stats').append(...RegionCard.#stats(props));
     this.#fillActions(card, props);
     // The numbers and sentences, by id: the stats as a whole would also read out the "i" button's name.
     const says = [...card.querySelectorAll('[data-card-says]')].map((element) => element.id);
@@ -171,7 +158,7 @@ export class RegionCard {
    * @param {RegionProgressProps} props - The neighborhood.
    */
   #fillActions(card, props) {
-    const { actions, mobileNote } = cardActions(props, { mobile: util.isMobile(), measure: this.#measure });
+    const { actions, mobileNote } = cardActions(props, { mobile: util.isMobile() });
     const row = /** @type {HTMLElement} */ (card.querySelector('.ps-region-card__actions'));
     const note = /** @type {HTMLElement} */ (card.querySelector('.ps-region-card__note'));
     row.append(...actions.map((action) => this.#action(props, action)));
@@ -226,11 +213,11 @@ export class RegionCard {
   }
 
   /**
-   * The card's numbers, as elements: the two bars, the measure in force first, then what is left by that measure.
+   * The card's numbers, as elements: the two bars, then what is left to explore.
    * @param {RegionProgressProps} props - The neighborhood.
    * @returns {HTMLElement[]}
    */
-  #stats(props) {
+  static #stats(props) {
     const el = RegionCard.#el;
     const sentence = (text) => {
       const line = el('p', 'ps-region-card__left', text);
@@ -240,18 +227,11 @@ export class RegionCard {
     };
     if (!hasStreets(props)) return [sentence(i18next.t('labelmap:progress-no-streets'))];
 
-    /** @type {RegionMeasure[]} */
-    const order = this.#measure === 'current' ? ['current', 'explored'] : ['explored', 'current'];
-    const stats = order.flatMap((measure, at) => RegionCard.#bar(props, measure, at === 0));
-    const left = leftMeters(props, this.#measure);
-    if (left > 0) {
-      const distance = distanceText(left);
-      stats.push(sentence(this.#measure === 'current'
-        ? i18next.t('labelmap:progress-left-current', { distance })
-        : i18next.t('labelmap:progress-left', { distance })));
-    } else if (needOf(props, this.#measure) === null) {
-      stats.push(sentence(i18next.t('labelmap:progress-done')));
-    }
+    const stats = [...RegionCard.#bar(props, 'explored', true), ...RegionCard.#bar(props, 'current', false)];
+    const left = leftMeters(props);
+    if (left > 0) stats.push(sentence(i18next.t('labelmap:progress-left', { distance: distanceText(left) })));
+    // Said only once it is true both ways: explored, with streets on older imagery, is not the end of the work.
+    else if (needOf(props, 'current') === null) stats.push(sentence(i18next.t('labelmap:progress-done')));
     return stats;
   }
 
@@ -274,7 +254,8 @@ export class RegionCard {
     name.dataset.cardSays = '';
     value.dataset.cardSays = '';
     label.append(name);
-    if (measure === 'current') label.append(currentImageryInfo());
+    // Its explanation opens downward, over the bars it explains and clear of the neighborhood's name.
+    if (measure === 'current') label.append(currentImageryInfo({ placement: 'bottom' }));
     caption.append(label, value);
 
     const percent = Number(percentOf(props, measure));

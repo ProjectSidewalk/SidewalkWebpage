@@ -1,6 +1,6 @@
 /**
  * Tests for the Progress view's sidebar panel (frontend/js/ps-map/RegionProgressPanel.js, #6150): the list of
- * neighborhoods that need help in its two kinds of row, its "Show all" disclosure and the box that then scrolls, the
+ * neighborhoods that need help, the "Show progress for" choice over it, "Show all" and the box that then scrolls, the
  * "Find a neighborhood" field of a big city, and what it reports to its host.
  */
 
@@ -16,7 +16,7 @@ describe('RegionProgressPanel', () => {
     useUtil({ isMetric: () => true, longDistanceToString: (km) => `${km.toFixed(1)} km`, distanceToString: (m) => `${m} m` });
     ({ RegionProgressPanel } = await loadModules('frontend/js/ps-map/RegionProgressPanel.js'));
     document.body.innerHTML = sidebarHtml({ view: 'progress' });
-    calls = { select: [], hover: [], showAll: [], announce: [] };
+    calls = { select: [], hover: [], showAll: [], announce: [], measure: [] };
   });
 
   /**
@@ -31,6 +31,7 @@ describe('RegionProgressPanel', () => {
       onHover: (id) => calls.hover.push(id),
       onShowAll: (expanded) => calls.showAll.push(expanded),
       announce: (message) => calls.announce.push(message),
+      onMeasure: (measure) => calls.measure.push(measure),
       ...options,
     });
   }
@@ -39,14 +40,65 @@ describe('RegionProgressPanel', () => {
   const names = () => rows().map((row) => row.querySelector('.ps-region-progress__name').textContent);
   const more = () => document.querySelector('.ps-region-progress__more');
   const note = () => document.querySelector('.ps-region-progress__note').textContent;
+  const seeCurrent = () => document.querySelector('.ps-region-progress__see-current');
   /** Twelve neighborhoods, each a little further along than the last. */
   const many = () => Array.from({ length: 12 }, (_, i) => region(i + 1, `Area ${String(i).padStart(2, '0')}`, i / 20));
 
-  it('lists what is left to explore first, then the explored neighborhoods worth a re-check', () => {
+  it('lists what is left to explore, least explored first, every row the same kind', () => {
     build();
-    expect(names()).toEqual(['Argonne Park', 'Cedar Lane', 'Phelps Park']);
-    expect(rows().map((row) => row.className.match(/row--(\w+)/)[1])).toEqual(['explore', 'explore', 'recheck']);
+    // Phelps Park is explored, half of it on older imagery: not this measure's business.
+    expect(names()).toEqual(['Argonne Park', 'Cedar Lane']);
+    expect(rows().every((row) => row.querySelector('.ps-region-progress__track'))).toBe(true);
     expect(note()).toBe('progress-pick');
+    expect(seeCurrent().hidden).toBe(true);
+  });
+
+  describe('"Show progress for"', () => {
+    const group = () => document.querySelector('.ps-region-progress > fieldset');
+    const radios = () => [...group().querySelectorAll('input[type="radio"]')];
+    const labelOf = (radio) => group().querySelector(`label[for="${radio.id}"]`);
+
+    it('is a named group of two radios at the top of the panel, all explored streets chosen', () => {
+      build();
+      expect(group()).toBe(document.querySelector('.ps-region-progress').firstElementChild);
+      expect(group().querySelector('legend').textContent).toBe('progress-measure-legend');
+      expect(radios().map((radio) => [radio.value, radio.checked, labelOf(radio).textContent])).toEqual([
+        ['explored', true, 'progress-measure-explored'], ['current', false, 'progress-measure-current'],
+      ]);
+      // One name, so they are one group to the arrow keys and to a screen reader.
+      expect(new Set(radios().map((radio) => radio.name)).size).toBe(1);
+    });
+
+    it('explains current imagery beside the second option, outside the label it would otherwise choose', () => {
+      build();
+      const info = group().querySelectorAll('.info-button');
+      expect(info).toHaveLength(1);
+      expect(info[0].parentElement).toBe(radios()[1].parentElement);
+      expect(info[0].closest('label')).toBeNull();
+      expect(info[0].getAttribute('data-ps-tooltip')).toBe('progress-current-info');
+      expect(info[0].getAttribute('data-ps-tooltip-placement')).toBe('right');
+      info[0].click();
+      expect(calls.measure).toEqual([]);
+    });
+
+    it('tells its host what was chosen, and leaves the list for the host to recount', () => {
+      build();
+      radios()[1].click();
+      expect(calls.measure).toEqual(['current']);
+      expect(names()).toEqual(['Argonne Park', 'Cedar Lane']);
+      radios()[0].click();
+      expect(calls.measure).toEqual(['current', 'explored']);
+    });
+
+    it('shows the measure it is given, at the start and after', () => {
+      const panel = build({ measure: 'current' });
+      expect(radios().map((radio) => radio.checked)).toEqual([false, true]);
+      panel.setMeasure('explored');
+      expect(radios().map((radio) => radio.checked)).toEqual([true, false]);
+      panel.setMeasure('current');
+      expect(radios().map((radio) => radio.checked)).toEqual([false, true]);
+      expect(calls.measure).toEqual([]);
+    });
   });
 
   it('gives a neighborhood to explore a bar, a percent and a full accessible name', () => {
@@ -55,22 +107,8 @@ describe('RegionProgressPanel', () => {
     expect(cedar.querySelector('.ps-region-progress__fill').style.width).toBe('64%');
     expect(cedar.querySelector('.ps-region-progress__percent').textContent).toBe('64%');
     expect(cedar.querySelector('.ps-region-progress__track').getAttribute('aria-hidden')).toBe('true');
-    expect(cedar.querySelector('.ps-region-progress__recheck')).toBeNull();
     expect(cedar.getAttribute('aria-label'))
       .toBe('progress-row name=Cedar Lane value=progress-explored percent=64% distance=3.6 km');
-  });
-
-  it('gives a neighborhood to re-check the distance in words, and no bar to read as unfinished', () => {
-    build();
-    const phelps = rows()[2];
-    expect(phelps.querySelector('.ps-region-progress__recheck-text').textContent)
-      .toBe('progress-recheck distance=5.0 km');
-    // The explored green, hatched: explored, with something more to say.
-    expect(phelps.querySelector('.ps-swatch.ps-swatch--newer-imagery').getAttribute('aria-hidden')).toBe('true');
-    expect(phelps.querySelector('.ps-region-progress__track')).toBeNull();
-    expect(phelps.querySelector('.ps-region-progress__percent')).toBeNull();
-    expect(phelps.getAttribute('aria-label'))
-      .toBe('progress-row-recheck name=Phelps Park value=progress-recheck distance=5.0 km');
   });
 
   it('writes a name as text, whatever it holds', () => {
@@ -79,10 +117,41 @@ describe('RegionProgressPanel', () => {
     expect(names()).toEqual(['<img src=x onerror=alert(1)>']);
   });
 
-  it('invites a re-check where every neighborhood is already explored', () => {
-    build({ regions: [region(1, 'A', 1, { outdated: 100 }), region(2, 'B', 1)] });
-    expect(names()).toEqual(['A']);
-    expect(note()).toBe('progress-pick-recheck');
+  describe('where every neighborhood is explored, some of it on older imagery', () => {
+    const explored = () => [region(1, 'A', 1, { outdated: 100 }), region(2, 'B', 1)];
+    const radio = (measure) => document.querySelector(`input[name="labelmap-progress-measure"][value="${measure}"]`);
+
+    it('lists nothing and says so, with a way to where newer imagery is waiting', () => {
+      build({ regions: explored() });
+      expect(rows()).toHaveLength(0);
+      expect(note()).toBe('progress-none');
+      expect(seeCurrent().hidden).toBe(false);
+      expect(seeCurrent().textContent).toBe('progress-see-current');
+      expect(seeCurrent().type).toBe('button');
+      // Right under the news it follows from.
+      expect(seeCurrent().previousElementSibling).toBe(document.querySelector('.ps-region-progress__note'));
+    });
+
+    it('chooses "Streets on current imagery" as the radio would, and leaves focus on that radio', () => {
+      // The host answers as LabelMapViews does: it hands the choice back to the panel.
+      let panel = null;
+      panel = build({ regions: explored(), onMeasure: (measure) => { calls.measure.push(measure); panel.setMeasure(measure); } });
+      seeCurrent().click();
+      expect(calls.measure).toEqual(['current']);
+      expect(radio('current').checked).toBe(true);
+      expect(document.activeElement).toBe(radio('current'));
+      expect(names()).toEqual(['A']);
+      expect(note()).toBe('progress-pick');
+      expect(seeCurrent().hidden).toBe(true);
+      panel.setMeasure('explored');
+      expect(seeCurrent().hidden).toBe(false);
+    });
+
+    it('offers no such way where nothing is on older imagery either', () => {
+      build({ regions: [region(1, 'A', 1), region(2, 'B', 1, { outdated: 4 })] });
+      expect(note()).toBe('progress-none');
+      expect(seeCurrent().hidden).toBe(true);
+    });
   });
 
   it('says so when nothing is left to do', () => {
@@ -96,13 +165,11 @@ describe('RegionProgressPanel', () => {
   describe('when only current imagery counts', () => {
     const percents = () => rows().map((row) => row.querySelector('.ps-region-progress__percent')?.textContent);
 
-    it('re-ranks by the percent on current imagery, every row a bar and none a re-check', () => {
+    it('re-ranks by the percent on current imagery, every row a bar', () => {
       const panel = build({ regions: [region(1, 'Half', 0.5), region(2, 'Stale', 1, { outdated: 9000 }), region(3, 'Done', 1)] });
-      expect(names()).toEqual(['Half', 'Stale']);
-      expect(rows()[1].className).toContain('row--recheck');
+      expect(names()).toEqual(['Half']);
       panel.setMeasure('current');
       expect(names()).toEqual(['Stale', 'Half']);
-      expect(rows().map((row) => row.className.match(/row--(\w+)/)[1])).toEqual(['explore', 'explore']);
       expect(percents()).toEqual(['10%', '50%']);
       expect(rows()[0].querySelector('.ps-region-progress__fill').style.width).toBe('10%');
       expect(rows()[0].getAttribute('aria-label'))
@@ -239,7 +306,7 @@ describe('RegionProgressPanel', () => {
     it('marks the selected row', () => {
       const panel = build();
       panel.setSelected(1);
-      expect(rows().map((row) => row.getAttribute('aria-current'))).toEqual([null, 'true', null]);
+      expect(rows().map((row) => row.getAttribute('aria-current'))).toEqual([null, 'true']);
       panel.setSelected(null);
       expect(rows().every((row) => !row.hasAttribute('aria-current'))).toBe(true);
     });
@@ -274,7 +341,7 @@ describe('RegionProgressPanel', () => {
     it('marks the row of the neighborhood the pointer is on in the map', () => {
       const panel = build();
       panel.setHovered(1);
-      expect(rows().map((row) => row.classList.contains('ps-region-progress__row--hover'))).toEqual([false, true, false]);
+      expect(rows().map((row) => row.classList.contains('ps-region-progress__row--hover'))).toEqual([false, true]);
       panel.setHovered(null);
       expect(document.querySelector('.ps-region-progress__row--hover')).toBeNull();
     });
@@ -409,7 +476,7 @@ describe('RegionProgressPanel', () => {
   });
 
   describe('finding a neighborhood by name', () => {
-    /** Twenty neighborhoods: sixteen to explore, two to re-check, two with nothing left. */
+    /** Twenty neighborhoods: sixteen to explore, four explored, two of those with streets on older imagery. */
     const city = () => [
       ...Array.from({ length: 16 }, (_, i) => region(i + 1, `${i % 2 ? 'Côte' : 'Elm'} ${String(i).padStart(2, '0')}`, i / 20)),
       region(17, 'Côte Vieille', 1, { outdated: 900 }), region(18, 'Harbor', 1, { outdated: 300 }),
@@ -461,8 +528,8 @@ describe('RegionProgressPanel', () => {
       build({ regions: city() });
       type('cote');
       expect(names()).toEqual([
-        'Côte 01', 'Côte 03', 'Côte 05', 'Côte 07', 'Côte 09', 'Côte 11', 'Côte 13', 'Côte 15', 'Côte Vieille',
-        'Côte Finie',
+        'Côte 01', 'Côte 03', 'Côte 05', 'Côte 07', 'Côte 09', 'Côte 11', 'Côte 13', 'Côte 15', 'Côte Finie',
+        'Côte Vieille',
       ]);
       expect(list().classList.contains('ps-region-progress__list--scroll')).toBe(true);
       expect(more().hidden).toBe(true);
@@ -475,7 +542,6 @@ describe('RegionProgressPanel', () => {
       build({ regions: city() });
       type('finie');
       const row = rows()[0];
-      expect(row.classList.contains('ps-region-progress__row--explore')).toBe(true);
       expect(row.querySelector('.ps-region-progress__fill').style.width).toBe('100%');
       expect(row.querySelector('.ps-region-progress__percent').textContent).toBe('100%');
       expect(row.getAttribute('aria-label')).toBe('progress-row-done name=Côte Finie value=progress-explored percent=100%');
@@ -503,7 +569,7 @@ describe('RegionProgressPanel', () => {
       more().click();
       type('elm');
       type('   ');
-      expect(rows()).toHaveLength(18);
+      expect(rows()).toHaveLength(16);
       expect(more().getAttribute('aria-expanded')).toBe('true');
     });
 

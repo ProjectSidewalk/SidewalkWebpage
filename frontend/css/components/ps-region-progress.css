@@ -6,6 +6,56 @@
 
 /* ---- Sidebar panel ---- */
 
+/* "Show progress for": the one choice about what the list and the map count, over both. Native radios: the
+   sidebar's drawn checkbox is tied to its rows, and there is no drawn radio to borrow. */
+.ps-region-progress__measure {
+  min-width: 0;
+  margin: 0 0 var(--space-sm);
+  padding: 0;
+  border: 0;
+}
+
+/* Bootstrap's legend is a large heading with a rule under it. */
+.ps-region-progress__measure-legend {
+  width: auto;
+  margin: 0 0 var(--space-xxs);
+  padding: 0;
+  border: 0;
+  font: var(--text-caption-medium);
+  color: var(--color-neutral-700);
+}
+
+.ps-region-progress__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: calc(24px * var(--ui-scale, 1));
+  font: var(--text-small-regular);
+  color: var(--color-neutral-900);
+}
+
+.ps-region-progress__radio {
+  flex: none;
+  width: calc(16px * var(--ui-scale, 1));
+  height: calc(16px * var(--ui-scale, 1));
+  margin: 0;
+  /* stylelint-disable-next-line plugin/use-baseline -- a browser without it marks the radio in its own color */
+  accent-color: var(--color-pine-700);
+  cursor: pointer;
+}
+
+.ps-region-progress__radio:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 2px;
+}
+
+/* Bootstrap's own label is bold with a margin under it. */
+.ps-region-progress__option-label {
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
 .ps-region-progress__note {
   margin: 2px 0 var(--space-xs);
   font: var(--text-caption-regular);
@@ -181,31 +231,8 @@
   white-space: nowrap;
 }
 
-/* The second kind of row: an explored neighborhood with newer imagery for some streets. No bar, since its percent
-   is 100; it says how much instead, behind the hatch the card's bar draws for it. On a line of its own under the
-   name: beside it, the words were cut short in every language but one, and so was the name. */
-.ps-region-progress__row--recheck {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-}
-
-.ps-region-progress__recheck {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  font: var(--text-caption-regular);
-  color: var(--color-neutral-800);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.ps-region-progress__recheck-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ps-region-progress__more {
+.ps-region-progress__more,
+.ps-region-progress__see-current {
   min-height: calc(24px * var(--ui-scale, 1));
   margin-top: var(--space-xxs);
   padding: 0;
@@ -217,12 +244,21 @@
   cursor: pointer;
 }
 
+/* Under the news it follows from, with room before the find field. */
+.ps-region-progress__see-current {
+  display: block;
+  margin: calc(-1 * var(--space-xxs)) 0 var(--space-xs);
+  text-align: left;
+}
+
 /* Already underlined, as a link in running text is; pointing at it thickens the line. */
-.ps-region-progress__more:hover {
+.ps-region-progress__more:hover,
+.ps-region-progress__see-current:hover {
   text-decoration-thickness: calc(2px * var(--ui-scale, 1));
 }
 
-.ps-region-progress__more:focus-visible {
+.ps-region-progress__more:focus-visible,
+.ps-region-progress__see-current:focus-visible {
   outline: 2px solid var(--color-asphalt-400);
   outline-offset: 2px;
 }
@@ -243,7 +279,18 @@
    on the next press. */
 .mapboxgl-ctrl-top-right > .ps-map-legend.ps-region-legend {
   order: -2;
-  margin-bottom: calc(2px + 24px * var(--ui-scale, 1));
+  margin-bottom: calc(2px + 36px * var(--ui-scale, 1));
+}
+
+/* Wider than the AccessScore key it borrows from, and in the site's small text: its title is a phrase ("Explored
+   on current imagery"), and at the key's usual size a reader had to lean in for it. */
+.ps-region-legend {
+  width: calc(232px * var(--ui-scale, 1));
+  font: var(--text-small-regular);
+}
+
+.ps-region-legend .ps-map-legend__title {
+  font: var(--text-small-medium);
 }
 
 .mapboxgl-ctrl-top-right > .ps-map-legend.ps-region-legend:has(> .ps-region-legend__note:not([hidden])) {
@@ -277,45 +324,11 @@
   z-index: 1;
 }
 
-/* The one choice about what the ramp counts, under the ramp it changes. The label wraps in the legend's width;
-   the box and the "i" keep to its first line. A native box: the sidebar's drawn one is tied to its rows. */
-.ps-region-legend__option {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-xxs);
-  margin-top: var(--space-xs);
-  font: var(--text-tiny-regular);
-  color: var(--color-neutral-800);
-}
-
-.ps-region-legend__check {
-  flex: none;
-  width: calc(14px * var(--ui-scale, 1));
-  height: calc(14px * var(--ui-scale, 1));
-  margin: 0;
-  /* stylelint-disable-next-line plugin/use-baseline -- a browser without it ticks the box in its own color */
-  accent-color: var(--color-asphalt-500);
-  cursor: pointer;
-}
-
-.ps-region-legend__check:focus-visible {
-  outline: 2px solid var(--color-asphalt-400);
-  outline-offset: 2px;
-}
-
-/* Bootstrap's own label is bold with a margin under it. */
-.ps-region-legend__check-label {
-  flex: 1;
-  margin: 0;
-  font: inherit;
-  cursor: pointer;
-}
-
 /* Two lines in every language, the height held open for it above. */
 .ps-region-legend__note {
-  min-height: calc(24px * var(--ui-scale, 1));
+  min-height: calc(36px * var(--ui-scale, 1));
   margin-top: 2px;
-  font: var(--text-tiny-regular);
+  font: var(--text-small-regular);
   color: var(--color-neutral-700);
 }
 

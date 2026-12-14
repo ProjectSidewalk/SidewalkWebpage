@@ -248,7 +248,7 @@ describe('RegionProgressLayer', () => {
       layer.setView('progress');
       layer.setView('labels');
       expect(layout('settlement-subdivision-label', 'visibility')).toBe('visible');
-      // Repainted while the view shows, by the checkbox or a second switch to it: still what it was before.
+      // Repainted while the view shows, by a change of measure or a second switch to it: still what it was before.
       layer.setView('progress');
       layer.setMeasure('current');
       layer.setView('progress');

@@ -3,10 +3,11 @@
  *
  * **Labels** is the map as it has always been, with neighborhoods as outlines: hovering an empty part of one names
  * it, and a click there opens its card. **Progress** hides the labels and their filters and shades each neighborhood
- * by how much of it is explored; the sidebar lists the neighborhoods that most need help: those with streets left to
- * explore, then those with streets on older imagery worth a re-check. The legend's "Only count current imagery"
- * checkbox changes the measure (`RegionMeasure`) for all of it at once: the shading, the map's percents, the list's
- * order and the card's leading bar then count a street only once it is explored on the imagery it has today.
+ * by how much of it is explored; the sidebar lists the neighborhoods that most need help, least explored first.
+ * The sidebar's "Show progress for" choice
+ * changes the measure (`RegionMeasure`) for the map and the list at once: with "Streets on current imagery" the
+ * shading, the map's percents, the legend's title and the list's order count a street only once it is explored on
+ * the imagery it has today. The card shows both counts either way, and does not change with it.
  *
  * This class owns the view and the selected neighborhood, and keeps the pieces in step: the switch,
  * `RegionProgressLayer` (the map), `RegionProgressPanel` (the list), `RegionCard` and the legend. It is built as soon
@@ -76,7 +77,7 @@ export class LabelMapViews {
   #ownsRegionParam = false;
   /** Counts selections, so a card waiting on the map's flight knows when something newer has replaced it. */
   #selectionCount = 0;
-  /** Whether "Only count current imagery" is ticked. It is the Progress view's choice, and rests in the other. */
+  /** Whether progress counts only current imagery. It is the Progress view's choice, and rests in the other. */
   #currentOnly;
   /** Whether the Escape now being handled found an explanation open, which that press then closes and nothing else. */
   #escapeTaken = false;
@@ -118,12 +119,11 @@ export class LabelMapViews {
       onShowAll: (expanded) => this.#log(`Click_module=LabelMapProgress_ShowAll_expanded=${expanded}`),
       onFind: () => this.#log('LabelMapProgress_Find'),
       announce: (message) => this.#announce(message),
-    });
-    this.#card = new RegionCard(map, { mapName, onClose: (regionId, via) => this.#closeCard(via) });
-    this.#legend = new RegionProgressLegend({
-      measure: this.#currentOnly ? 'current' : 'explored',
+      measure: this.#measure(),
       onMeasure: (measure) => this.#onMeasure(measure),
     });
+    this.#card = new RegionCard(map, { mapName, onClose: (regionId, via) => this.#closeCard(via) });
+    this.#legend = new RegionProgressLegend({ measure: this.#measure() });
 
     this.#viewRadios().forEach((radio) => {
       radio.addEventListener('change', () => {
@@ -167,22 +167,22 @@ export class LabelMapViews {
   }
 
   /**
-   * The reader ticked or cleared the legend's "Only count current imagery".
-   * @param {RegionMeasure} measure - What the checkbox now says.
+   * The reader chose what progress counts, in the sidebar's "Show progress for".
+   * @param {RegionMeasure} measure - The choice.
    */
   #onMeasure(measure) {
     this.#currentOnly = measure === 'current';
-    this.#log(`Click_module=LabelMapProgress_CurrentOnly_checked=${this.#currentOnly}`);
+    this.#log(`Click_module=LabelMapProgress_Measure_measure=${measure}`);
     this.#applyMeasure();
     this.#writeUrl();
   }
 
-  /** Has the map, the list, the card and the legend's caret count by the measure in force. */
+  /** Has the map, the list and the legend count by the measure in force. */
   #applyMeasure() {
     const measure = this.#measure();
     this.#layer.setMeasure(measure);
     this.#panel.setMeasure(measure);
-    this.#card.setMeasure(measure);
+    this.#legend.setMeasure(measure);
     this.#markLegend();
   }
 

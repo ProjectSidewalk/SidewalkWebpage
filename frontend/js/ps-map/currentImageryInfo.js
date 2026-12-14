@@ -1,7 +1,7 @@
 /**
- * The "i" beside each mention of current imagery in the Label Map's Progress view (#6150): the card's bar and the
- * legend's checkbox share this one button and its one explanation, so the idea is explained the same way wherever
- * it is met.
+ * The "i" beside each mention of current imagery on the Label Map (#6150): the card's bar and the sidebar's "Streets
+ * on current imagery" option share this one button and its one explanation, so the idea is explained the same way
+ * wherever it is met.
  *
  * It is `views/common/term`'s markup drawn as `.info-button`'s "i": a `psTooltip` trigger that pins. Hovering or
  * focusing it shows the explanation, and a click, a tap, Enter or Space keeps it open until Escape, a second press

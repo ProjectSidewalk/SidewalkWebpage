@@ -1,6 +1,6 @@
 /**
  * Tests for the Label Map's neighborhood card (frontend/js/ps-map/RegionCard.js, #6150): what it says in each state
- * of a neighborhood, its two bars and which leads, the explanation beside "current imagery", its two buttons
+ * of a neighborhood, its two bars in their fixed order, the explanation beside "current imagery", its two buttons
  * (Explore, the neighborhood's report) and which is filled, the phone's note where Explore would be, and how it
  * closes.
  */
@@ -135,59 +135,16 @@ describe('RegionCard', () => {
       expect(text('.ps-region-card__left')).toEqual(['progress-left distance=10.0 km']);
     });
 
+    it('say what is left to explore, and nothing of what is left on current imagery, which its bar already shows', () => {
+      build().open(region(3, 'Phelps Park', 1, { outdated: 5000 }), [0, 0]);
+      expect(text('.ps-region-card__left')).toEqual([]);
+      expect(lead()).toBe(button('report'));
+    });
+
     it('call a neighborhood a few meters short done, as the backend does: two full bars, nothing left', () => {
       build().open(region(13, 'Sagamore Park', 0.9998), [0, 0]);
       expect(parts()).toEqual([['covered:100'], ['covered:100']]);
       expect(text('.ps-region-card__left')).toEqual(['progress-done']);
-    });
-
-    describe('when only current imagery counts', () => {
-      it('swap, so the bar the map is shaded by leads the card', () => {
-        const card = build();
-        card.setMeasure('current');
-        card.open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [0, 0]);
-        expect(bars().map((bar) => bar.dataset.measure)).toEqual(['current', 'explored']);
-        expect(captions().map((caption) => caption.split(' | ')[0]))
-          .toEqual(['progress-bar-current', 'progress-bar-explored']);
-        expect(parts()).toEqual([['covered:50', 'left:50'], ['covered:64', 'left:36']]);
-        expect(el().querySelector('.ps-region-card__caption--lead .info-button')).not.toBeNull();
-        expect(described().slice(0, 2))
-          .toEqual(['progress-bar-current', 'progress-bar-value percent=50% covered=5.0 total=10.0 km']);
-      });
-
-      it('say what is left by that count, as the list does', () => {
-        const card = build();
-        card.setMeasure('current');
-        card.open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [0, 0]);
-        expect(text('.ps-region-card__left')).toEqual(['progress-left-current distance=5.0 km']);
-        // Explored, half of it on older imagery: nothing left by one count, half of it by the other.
-        card.open(region(3, 'Phelps Park', 1, { outdated: 5000 }), [0, 0]);
-        expect(text('.ps-region-card__left')).toEqual(['progress-left-current distance=5.0 km']);
-        card.setMeasure('explored');
-        expect(text('.ps-region-card__left')).toEqual([]);
-        card.setMeasure('current');
-        card.open(region(13, 'Sagamore Park', 0.9998), [0, 0]);
-        expect(text('.ps-region-card__left')).toEqual(['progress-done']);
-      });
-
-      it('redraw an open card in place when the measure changes, and leave a closed one closed', () => {
-        const card = build();
-        card.setMeasure('current');
-        expect(el()).toBeNull();
-        card.setMeasure('explored');
-        card.open(region(3, 'Phelps Park', 1, { outdated: 5000 }), [3, 4]);
-        expect(lead()).toBe(button('report'));
-        card.setMeasure('current');
-        expect(document.querySelectorAll('.ps-region-card')).toHaveLength(1);
-        expect(bars().map((bar) => bar.dataset.measure)).toEqual(['current', 'explored']);
-        expect(mapbox.popups).toHaveLength(1);
-        expect(mapbox.popups[0].lngLat).toEqual([3, 4]);
-        // Explored, but half of it on older imagery: by this measure there is exploring to do.
-        expect(lead()).toBe(button('explore'));
-        const drawn = el();
-        card.setMeasure('current');
-        expect(el()).toBe(drawn);
-      });
     });
   });
 
@@ -201,7 +158,8 @@ describe('RegionCard', () => {
       expect(info().tabIndex).toBe(0);
       expect(info().getAttribute('aria-label')).toBe('progress-current-info-name');
       expect(info().getAttribute('data-ps-tooltip')).toBe('progress-current-info');
-      expect(info().hasAttribute('data-ps-tooltip-placement')).toBe(false);
+      // Downward, over the bars: above it is the neighborhood's name, which must stay readable.
+      expect(info().getAttribute('data-ps-tooltip-placement')).toBe('bottom');
       expect(info().hasAttribute('data-ps-tooltip-pinnable')).toBe(true);
       expect(info().getAttribute('aria-haspopup')).toBe('dialog');
       expect(info().getAttribute('aria-expanded')).toBe('false');

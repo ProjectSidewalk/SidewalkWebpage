@@ -6,8 +6,8 @@
  * neighborhood answers the pointer in the Labels view while a street drawn over it keeps the pointer to itself, that
  * a view's default streets wait for the zoom, that zooming in hands the map from the shading to the streets, that
  * the switch never wraps or spills in a narrow panel, that the card leads with Explore or with the neighborhood's
- * report according to what is left, that the legend's "Only count current imagery" checkbox recounts the map, the
- * list and the card at once and explains itself to a pointer, a keyboard and a finger, and that a city of a
+ * report according to what is left, that the sidebar's "Show progress for" radios recount the map and the list at
+ * once and explain "current imagery" to a pointer, a keyboard and a finger, and that a city of a
  * hundred and fifty neighborhoods still fits the panel: a box that scrolls, and a field that finds a neighborhood
  * by name.
  *
@@ -180,7 +180,10 @@ const card = (page) => page.locator('.ps-region-card');
 /** The card's Explore or report button. */
 /** A bar's numbers on the open card, by what it counts: "64% · 4.0 / 6.2 mi". */
 const cardValue = (page, measure) => card(page).locator(`#ps-region-card-${measure}-value`);
-const currentOnly = (page) => page.getByRole('checkbox', {name: 'Only count current imagery'});
+/** The sidebar's "Show progress for" group, and its two radios by name. */
+const measureGroup = (page) => page.getByRole('group', {name: 'Show progress for'});
+const allExplored = (page) => measureGroup(page).getByRole('radio', {name: 'All explored streets'});
+const currentOnly = (page) => measureGroup(page).getByRole('radio', {name: 'Streets on current imagery'});
 const explanation = (page) => page.locator('#ps-tooltip');
 const cardButton = (page, kind) => card(page).locator(`.ps-region-card__cta[data-card-action="${kind}"]`);
 const filled = /\bbutton--primary\b/;
@@ -224,12 +227,10 @@ test.describe('/labelMap views', () => {
       await expect(page.locator(`[data-filter-section="${section}"]`)).toBeHidden();
     }
     await expect(page.locator('[data-filter-section="streets"]')).toBeVisible();
-    // What is left to explore first, then the explored neighborhood with streets on older imagery.
-    await expect(rows(page).locator('.ps-region-progress__name'))
-      .toHaveText(['Alder Row', 'Birch Hill', 'Cedar Flats']);
+    // What is left to explore, least explored first. Cedar Flats is explored: its streets on older imagery are
+    // the other measure's business.
+    await expect(rows(page).locator('.ps-region-progress__name')).toHaveText(['Alder Row', 'Birch Hill']);
     await expect(rows(page).locator('.ps-region-progress__percent')).toHaveText(['20%', '64%']);
-    await expect(rows(page).nth(2).locator('.ps-region-progress__recheck-text'))
-      .toHaveText(/^\d.* with newer imagery$/);
     // Each row's bar is filled to its share: a fill the layout ignores would leave every bar empty.
     const bars = await rows(page).locator('.ps-region-progress__track').evaluateAll((tracks) => tracks.map((track) => (
       Math.round(100 * track.firstElementChild.getBoundingClientRect().width / track.getBoundingClientRect().width))));
@@ -277,7 +278,7 @@ test.describe('/labelMap views', () => {
     const dogwood = NEIGHBORHOODS[3];
     await openLabelMap(page, {lng: middleOf(center, dogwood)[0], lat: center.lat}, 'view=progress');
 
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(2);
     await expect(rows(page).filter({hasText: 'Dogwood Court'})).toHaveCount(0);
     const {x, y} = await restPointerOn(page, middleOf(center, dogwood));
     await expect(tooltip(page)).toHaveText('Dogwood Court · 100% explored');
@@ -298,11 +299,11 @@ test.describe('/labelMap views', () => {
     await openLabelMap(page, center, 'view=progress');
 
     await expect(page.locator('.ps-region-legend .ps-map-legend__title')).toHaveText('Streets explored');
-    const cedar = rows(page).nth(2);
-    await expect(cedar).toHaveAccessibleName(/^Cedar Flats, \d.* with newer imagery$/);
-    expect(await cedar.locator('.ps-swatch').evaluate((el) => getComputedStyle(el).backgroundImage))
-      .toContain('repeating-linear-gradient');
-    await cedar.click();
+    // Explored, so not in the list while all explored streets count: opened from the map.
+    await expect(rows(page).filter({hasText: 'Cedar Flats'})).toHaveCount(0);
+    const cedar = await pixelOf(page, middleOf(center, NEIGHBORHOODS[2]));
+    await page.mouse.click(cedar.x, cedar.y);
+    await expect(card(page).locator('.ps-region-card__name')).toHaveText('Cedar Flats');
 
     // Explored leads; under it, the part of that on current imagery. Each reads against the same total.
     await expect(card(page).locator('.ps-region-card__measure > span:first-child'))
@@ -336,7 +337,7 @@ test.describe('/labelMap views', () => {
     await expect(card(page)).not.toContainText(/outdated|re-check|up to date|re-audit/i);
   });
 
-  test('"Only count current imagery" recounts the map, the list and the card, and says what it means', async ({
+  test('"Show progress for" recounts the map and the list, leaves the card alone, and says what it means', async ({
     page, context,
   }) => {
     await serveCity(context, center);
@@ -358,9 +359,10 @@ test.describe('/labelMap views', () => {
       return {shadedBy: map.getPaintProperty('region-polygons', 'fill-color')[3][2][1], percents, at};
     });
 
-    // Off until asked for: every explored street counts.
+    // Every explored street counts until the reader chooses otherwise.
+    await expect(allExplored(page)).toBeChecked();
     await expect(currentOnly(page)).not.toBeChecked();
-    expect(await names()).toEqual(['Alder Row', 'Birch Hill', 'Cedar Flats']);
+    expect(await names()).toEqual(['Alder Row', 'Birch Hill']);
     await expect.poll(drawn).toMatchObject({shadedBy: 'explored_percent', percents: {'Cedar Flats': '100%'}});
     // Each label hangs on the point the backend sent for it, not on a middle the page worked out.
     const [lng, lat] = labelPointOf(middleOf(center, NEIGHBORHOODS[2]));
@@ -374,10 +376,11 @@ test.describe('/labelMap views', () => {
     await expect(card(page).locator('.ps-region-card__bar').first()).toHaveAttribute('data-measure', 'explored');
     await expect(cardButton(page, 'report')).toHaveClass(filled);
 
-    // From the keyboard: the box is a tab stop, and Space ticks it.
-    await currentOnly(page).focus();
-    await page.keyboard.press('Space');
+    // From the keyboard: the group is one tab stop, and an arrow key moves to the other option and chooses it.
+    await allExplored(page).focus();
+    await page.keyboard.press('ArrowDown');
     await expect(currentOnly(page)).toBeChecked();
+    await expect(currentOnly(page)).toBeFocused();
     await expect(legend.locator('.ps-map-legend__title')).toHaveText('Explored on current imagery');
     // Cedar Flats is explored, but nine tenths of it on older imagery: by this count it needs help most.
     expect(await names()).toEqual(['Cedar Flats', 'Alder Row', 'Birch Hill']);
@@ -387,14 +390,14 @@ test.describe('/labelMap views', () => {
       shadedBy: 'current_imagery_percent',
       percents: {'Cedar Flats': '10%', 'Birch Hill': '50%', 'Dogwood Court': '100%'},
     });
-    // The open card follows: its current-imagery bar leads, and exploring is now what it asks for.
-    await expect(card(page).locator('.ps-region-card__bar').first()).toHaveAttribute('data-measure', 'current');
+    // The open card is the card it was: both counts, in the same order, the same button filled.
     await expect(card(page).locator('.ps-region-card__measure > span:first-child'))
-      .toHaveText(['On current imagery', 'Explored']);
-    await expect(cardButton(page, 'explore')).toHaveClass(filled);
+      .toHaveText(['Explored', 'On current imagery']);
+    await expect(cardButton(page, 'report')).toHaveClass(filled);
     await expect(page).toHaveURL(/[?&]current=1(&|$)/);
-    await expect.poll(() => activities).toContain('Click_module=LabelMapProgress_CurrentOnly_checked=true');
-    // The legend grew by nothing the zoom buttons had to make room for, and is no wider than it was.
+    await expect.poll(() => activities).toContain('Click_module=LabelMapProgress_Measure_measure=current');
+    // The legend only explains the colors, over the zoom buttons and against the same edge.
+    await expect(legend.locator('input, [role="button"]')).toHaveCount(0);
     const corner = await page.evaluate(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
       const [key, zoom] = [box('.ps-region-legend'), box('.mapboxgl-ctrl-top-right .mapboxgl-ctrl-group')];
@@ -402,14 +405,14 @@ test.describe('/labelMap views', () => {
     });
     expect(corner.zoomTop).toBeGreaterThan(corner.keyBottom);
     expect(corner.zoomRight).toBe(corner.keyRight);
-    expect(corner.keyWidth).toBeLessThanOrEqual(200);
+    expect(corner.keyWidth).toBeLessThanOrEqual(240);
 
-    // The "i" beside the checkbox: a press pins the explanation open, and Escape closes it and nothing else.
-    const info = legend.getByRole('button', {name: 'About current imagery'});
+    // The "i" beside the second option: a press pins the explanation open, and Escape closes it and nothing else.
+    const info = measureGroup(page).getByRole('button', {name: 'About current imagery'});
     await expect(info).toHaveAttribute('aria-expanded', 'false');
     await info.click();
     await expect(explanation(page)).toBeVisible();
-    await expect(explanation(page)).toContainText('counts as current only once someone explores it on the newest');
+    await expect(explanation(page)).toContainText('shows where newer imagery has arrived');
     await expect(info).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Escape');
     await expect(explanation(page)).toBeHidden();
@@ -419,6 +422,9 @@ test.describe('/labelMap views', () => {
     const cardInfo = card(page).getByRole('button', {name: 'About current imagery'});
     await cardInfo.focus();
     await expect(explanation(page)).toBeVisible();
+    // Under the "i", so the neighborhood's name over it stays readable.
+    const [tip, name] = [await explanation(page).boundingBox(), await card(page).locator('.ps-region-card__name').boundingBox()];
+    expect(tip.y).toBeGreaterThan(name.y + name.height);
     await page.keyboard.press('Enter');
     await expect(cardInfo).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Escape');
@@ -426,13 +432,12 @@ test.describe('/labelMap views', () => {
     await expect(card(page)).toBeVisible();
     await expect(cardInfo).toBeFocused();
 
-    // Cleared again, everything goes back, and the link forgets it.
-    await currentOnly(page).click();
+    // The first option again: everything goes back, and the link forgets it.
+    await allExplored(page).check();
     await expect(legend.locator('.ps-map-legend__title')).toHaveText('Streets explored');
-    expect(await names()).toEqual(['Alder Row', 'Birch Hill', 'Cedar Flats']);
-    await expect(card(page).locator('.ps-region-card__bar').first()).toHaveAttribute('data-measure', 'explored');
+    expect(await names()).toEqual(['Alder Row', 'Birch Hill']);
     await expect(page).not.toHaveURL(/[?&]current=/);
-    await expect.poll(() => activities).toContain('Click_module=LabelMapProgress_CurrentOnly_checked=false');
+    await expect.poll(() => activities).toContain('Click_module=LabelMapProgress_Measure_measure=explored');
   });
 
   test('a link that counts only current imagery opens that way', async ({page, context}) => {
@@ -443,7 +448,7 @@ test.describe('/labelMap views', () => {
     await expect(page.locator('.ps-region-legend .ps-map-legend__title')).toHaveText('Explored on current imagery');
     await expect(rows(page).locator('.ps-region-progress__name'))
       .toHaveText(['Cedar Flats', 'Alder Row', 'Birch Hill']);
-    await expect(card(page).locator('.ps-region-card__bar').first()).toHaveAttribute('data-measure', 'current');
+    await expect(card(page).locator('.ps-region-card__bar').first()).toHaveAttribute('data-measure', 'explored');
     await expect(cardValue(page, 'current')).toHaveText(/^10% · /);
     // The sidebar rewrites its own part of the link when a Streets row changes, and leaves the choice in it.
     await page.locator('label[for="audited-street"]').click();
@@ -644,10 +649,10 @@ test.describe('/labelMap views', () => {
 
       await expect(rows(page)).toHaveCount(5);
       const more = page.locator('.ps-region-progress__more');
-      // The 135 with something left to do: 105 to explore, 30 to re-check.
-      await expect(more).toHaveText('Show all 135');
+      // The 105 with streets left to explore; the 45 explored ones are not listed.
+      await expect(more).toHaveText('Show all 105');
       await more.click();
-      await expect(rows(page)).toHaveCount(135);
+      await expect(rows(page)).toHaveCount(105);
       await expect(rows(page).nth(5)).toBeFocused();
 
       // About ten rows tall however many rows it holds, with a fade where rows are out of sight.
@@ -658,7 +663,7 @@ test.describe('/labelMap views', () => {
       expect(Math.round(box.height / box.row)).toBe(10);
       await expect(list(page)).toHaveAttribute('data-more-below', '');
       await expect(list(page)).not.toHaveAttribute('data-more-above', '');
-      // The panel has grown by the box, not by 135 rows: the Streets rows are a short scroll away at most.
+      // The panel has grown by the box, not by 105 rows: the Streets rows are a short scroll away at most.
       const overflow = await page.locator('#filter-sidebar').evaluate((el) => el.scrollHeight - el.clientHeight);
       expect(overflow).toBeLessThan(box.height);
       const streets = page.locator('#filter-sidebar [data-i18n="labelmap:streets"]');
@@ -816,7 +821,7 @@ test.describe('/labelMap views', () => {
     await page.keyboard.press('Enter');
     await expect(card(page)).toBeVisible();
     await currentOnly(page).check();
-    await expect(card(page).locator('.ps-region-card__bar').first()).toHaveAttribute('data-measure', 'current');
+    await expect(page.locator('.ps-region-legend .ps-map-legend__title')).toHaveText('Explored on current imagery');
 
     const results = await new AxeBuilder({page}).withTags(WCAG_TAGS).analyze();
     const {blocking} = partitionViolations('/labelMap', results.violations);

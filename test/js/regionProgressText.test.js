@@ -51,11 +51,10 @@ describe('regionProgressText', () => {
     });
   });
 
-  it('says how much is explored, and how much has newer imagery', () => {
+  it('says how much is explored, by either measure', () => {
     const cedar = region(1, 'Cedar Lane', 0.64, { outdated: 1400 });
     expect(text.coverageText(cedar)).toBe('progress-explored percent=64%');
     expect(text.coverageText(cedar, 'current')).toBe('progress-explored-current percent=50%');
-    expect(text.recheckText(cedar)).toBe('progress-recheck distance=long(1.400,1)');
   });
 
   describe('barText', () => {
@@ -110,11 +109,6 @@ describe('regionProgressText', () => {
       .toBe('progress-row name=Cedar Lane value=progress-explored-current percent=50% distance=long(5.000,1)');
     expect(text.rowName(region(4, 'Windsor Park', 1), null, 'current'))
       .toBe('progress-row-done name=Windsor Park value=progress-explored-current percent=100%');
-  });
-
-  it('builds a newer-imagery row\'s name from that distance, with no percent to mislead', () => {
-    expect(text.rowName(region(3, 'Phelps Park', 1, { outdated: 5000 }), 'recheck'))
-      .toBe('progress-row-recheck name=Phelps Park value=progress-recheck distance=long(5.000,1)');
   });
 
   it('builds the name of a neighborhood with nothing left, which only a search lists, from its percent', () => {
