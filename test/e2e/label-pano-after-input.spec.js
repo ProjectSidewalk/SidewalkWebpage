@@ -1,9 +1,8 @@
 /**
- * A label opened straight from a link (`/label/:id`, `/labelMap?labelId=`) builds its pano only once a person does
- * something on the page (#6161): a crawler loads those links by the thousand without touching one, and Google bills
- * every panorama built. Until the first real input the card shows the label's saved crop, or a "Show imagery"
- * button when it has none. The Google Maps stub stands in for Street View and marks the element each panorama is
- * built in.
+ * A label opened straight from a link (`/label/:id`, `?labelId=`) builds its pano only once a person does something
+ * on the page (#6161): crawlers load those links by the thousand, and Google bills every panorama built. Until then
+ * the card shows the label's saved crop, or a "Show imagery" button when it has none. The Google Maps stub stands
+ * in for Street View and marks each element a panorama is built in.
  */
 const {test, expect, stubMapbox, serveAnyPano, waitForAppReady, firstGalleryLabelId, withoutMissingBackups,
   TRANSPARENT_PIXEL} = require('./fixtures');
@@ -16,7 +15,7 @@ const STAND_IN_CROP = '/cropImage/e2e-stand-in.png';
 
 /**
  * Finds a label and rewrites its payload as a live one, which the stub then answers for. Every pano CI's seed names
- * is expired, and an expired label is shown from our own copy, which was never the billed path.
+ * is expired, and an expired label is shown from our own copy, which Google doesn't bill.
  * @param {import('@playwright/test').Page} page - The test's page.
  * @param {import('@playwright/test').BrowserContext} context - The page's context.
  * @param {Object} [opts] - Options.
@@ -137,7 +136,7 @@ test.describe('a label opened from a link', () => {
     await expectLivePano(card);
   });
 
-  // The popup closes as the key goes down and Gallery's card as it comes back up, so both are held to it.
+  // Both hosts: the popup closes as the key goes down, Gallery's card as it comes back up.
   for (const {path, cardSelector} of [
     {path: '/labelMap', cardSelector: '#label-modal'},
     {path: '/gallery', cardSelector: '.gallery-expanded-view'},

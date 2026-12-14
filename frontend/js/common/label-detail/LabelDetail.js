@@ -1783,8 +1783,8 @@ export class LabelDetail {
    * this label's imagery is still loading: setPano() hides the pano holder on entry and only names the viewer it
    * settled on once it resolves, so until then there is nothing on screen to judge the label by and
    * activeViewerName still describes the *previous* label (the #4711 staleness, one step earlier). A crop
-   * standing in for live imagery that waits for a person (#6161) counts too: whoever presses a control has just
-   * ended that wait, so the imagery is about to change under them.
+   * standing in while live imagery waits for a person (#6161) counts too: pressing a control ends that wait, so the
+   * imagery is about to change.
    *
    * Kept separate from #locked because this one is transient: the comment row stays put through it rather than
    * animating shut and back open on every page-through.

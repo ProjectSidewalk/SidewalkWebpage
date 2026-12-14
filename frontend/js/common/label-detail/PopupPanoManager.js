@@ -39,7 +39,7 @@ export class PopupPanoManager {
   #labelMarkers = [];
   // The GSV/Mapillary/Infra3d viewer. Built on the first setPano() that needs it, not at init (#5128): Google bills
   // every StreetViewPanorama constructed, visible or not, and most visits to a hosting page never open a label. Nor
-  // before a person has acted on the page (#6161), or every crawler that loads a label's link gets one built.
+  // before a person has acted on the page (#6161), so a crawler loading a label's link gets none.
   #primaryViewer = undefined;
   #primaryViewerCreation = null; // In-flight #ensureViewer() promise, so concurrent setPano() calls share one build.
   #buildFailures = 0;
@@ -182,8 +182,8 @@ export class PopupPanoManager {
         <a id="explore-street" class="pano-not-avail__cta"
            href="#">${i18next.t('common:errors.explore-street')}<span aria-hidden="true">→</span></a>`;
 
-    // What a label with no saved crop shows while its live imagery waits for a person (#6161), in place of a
-    // loading notice for something that isn't loading. Pressing the button is itself the input being waited for.
+    // What a label with no saved crop shows while its live imagery waits for a person (#6161); nothing is loading
+    // yet, so no loading notice. Pressing the button is itself the input being waited for.
     this.#waitingPanel = PopupPanoManager.#build('div', 'pano-waiting', {}, 'pano-not-avail');
     this.#waitingPanel.innerHTML = `
         <img class="pano-not-avail__logo" alt=""
@@ -367,9 +367,8 @@ export class PopupPanoManager {
    * Steps 2 and 3 show Project Sidewalk's own copy of the imagery, so they carry the attribution the provider's live
    * viewer would otherwise draw itself (#4865).
    *
-   * Step 1 waits for a person to do something on the page (#6161), since it is the one that costs money. The label's
-   * crop, or a "Show imagery" button when it has none, is up in the meantime, so the promise can stay pending for as
-   * long as nobody touches the page.
+   * Step 1 costs money, so it waits for a person to act on the page (#6161). The label's crop, or a "Show imagery"
+   * button when it has none, is up meanwhile, and the promise stays pending for as long as nobody does.
    *
    * @param {string} panoId
    * @param {{heading: number, pitch: number, zoom: number}} pov
@@ -394,8 +393,7 @@ export class PopupPanoManager {
     if (!expired) {
       if (!personHasActed()) {
         this.#putUpStill(attribution);
-        // That input may be the person closing the card (Esc), so this goes on only once it has landed, and
-        // builds no viewer for a card it closed.
+        // The input may be Esc closing the card, so wait for it to land and build nothing for a closed card.
         await whenFirstInputLands();
         if (load !== this.#loadToken || this.#closedByHost()) return false;
         // A crop stays up until the pano has loaded under it; without one the loading notice is now true.
@@ -479,9 +477,8 @@ export class PopupPanoManager {
   }
 
   /**
-   * Shows the label's saved crop while its live imagery waits for a person (#6161), or a "Show imagery" button when
-   * the label has no crop. Either goes over the viewers, not in their place, because the viewer that takes over is
-   * built underneath and has to be laid out for that.
+   * Shows the label's saved crop, or a "Show imagery" button without one, while its live imagery waits for a person
+   * (#6161). Either sits over the viewers, not in their place: the viewer is built underneath and needs its layout.
    * @param {?Record<string, any>} attribution - The credit our own copy of the imagery has to carry (#4865).
    */
   #putUpStill(attribution) {
@@ -521,8 +518,7 @@ export class PopupPanoManager {
 
   /**
    * Hands the pano area to the "Loading imagery" overlay, as every load starts. A pressed "Show imagery" button
-   * goes away with its panel, so its keyboard focus moves to the overlay: that keeps a screen reader's place in the
-   * card and reads out what the press did.
+   * vanishes with its panel, so its focus moves to the overlay: a screen reader keeps its place and hears the result.
    */
   #coverWithLoading() {
     const pressed = this.#waitingPanel.contains(document.activeElement);
@@ -640,8 +636,8 @@ export class PopupPanoManager {
     const failed = this.#fallbackImage.getAttribute('src');
     // An error for a crop this load no longer shows (a newer label's, or one already given up) is stale.
     if (!failed || failed !== this.#cropUrl) return;
-    // The crop loads ahead of the live pano (#6161), so it can fail after a viewer has replaced it. What is on
-    // screen then is that viewer's imagery, credit and logo, and a lost crop changes none of it.
+    // The crop loads ahead of the live pano (#6161), so it can fail after a viewer has replaced it. That viewer's
+    // imagery, credit and logo are on screen by then, and a lost crop changes none of them.
     const cropOnScreen = () => this.#stillUp || this.activeViewerName === 'StaticCrop';
     if (!cropOnScreen()) {
       this.#cropUrl = null;

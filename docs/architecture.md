@@ -954,12 +954,9 @@ loaded by the corresponding Twirl view:
   download is scheduled early (`PanoViewer.preloadLibrary`). Deferring the build moves that cost to the first open,
   where the user is watching, so the card covers the wait with `.label-detail__pano-loading` until imagery paints.
   The build also waits for a person's first input on the page (`personInput.js`: a mouse move, a press, a touch or a
-  key, never a scroll), so a label opened from a link (`/label/:id`, `?labelId=`) costs nothing when a crawler loads
-  it (#6161). Until then the card shows the label's saved crop with its marker, or a "Show imagery" button when the
-  label has no crop (about 1.5% of labels on live imagery, 2026-12). Pressing the button is itself that input, and
-  its keyboard focus moves to the loading notice and then the pano wrap. A card that Esc closes as the first input
-  builds nothing: a key press counts once the key is back up, which is when Gallery closes. A label opened by a
-  click has already had its input, so it loads straight away.
+  key, never a scroll), so a crawler loading a label's link (`/label/:id`, `?labelId=`) costs nothing (#6161). Until
+  then the card shows the label's saved crop, or a "Show imagery" button when it has none (about 1.5% of labels on
+  live imagery, 2026-12). A key press counts once the key is back up, so Esc closing the card first builds nothing.
   Each mouse/pen press on the pano holder captures the pointer, so a drag ends wherever it is let go
   (`test/e2e/label-card-drag.spec.js`): Infra3D only hears a release on its own canvas, and a disabled button over
   the imagery would swallow `mouseup` (#5295, #5294).

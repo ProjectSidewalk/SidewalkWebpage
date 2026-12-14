@@ -1,10 +1,10 @@
 /**
- * Tests that PopupPanoManager holds a label's live imagery until a person has done something on the page
- * (frontend/js/common/label-detail/PopupPanoManager.js, #6161).
+ * Tests that PopupPanoManager (frontend/js/common/label-detail/PopupPanoManager.js) holds a label's live imagery
+ * until a person has done something on the page (#6161).
  *
- * A label opened straight from a link (`/label/<id>`, `?labelId=`) would otherwise build its panorama as the page
- * loads, billing one per link to a crawler that only loads pages. Until the first real input the card shows the
- * label's saved crop, or a "Show imagery" button when there is no crop, and builds nothing.
+ * A label opened from a link (`/label/<id>`, `?labelId=`) would otherwise build its panorama as the page loads, one
+ * per link for a crawler. Until the first real input the card shows the label's saved crop, or a "Show imagery"
+ * button when there is no crop, and builds nothing.
  */
 
 import { loadModules, mockModule, useUtil } from './loader.js';

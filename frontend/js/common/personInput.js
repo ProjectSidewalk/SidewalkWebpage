@@ -1,17 +1,15 @@
 /**
  * Tells whether a person has done anything on this page yet (#6161).
  *
- * A crawler that runs our scripts loads a page and never touches it, and every panorama built for it is still billed.
- * So a page that would build one by itself (a label opened straight from a link) waits for the first sign of a
- * person: a mouse move, a press, a touch or a key. Scrolling and focus don't count, because crawlers scroll and a
- * page can have focus by accident.
+ * A crawler that runs our scripts never touches the page, yet every panorama built for it is billed. So a page that
+ * would build one unasked (a label opened from a link) waits for the first mouse move, press, touch or key.
+ * Scrolling and focus don't count: crawlers scroll, and a page can hold focus by accident.
  */
 
 // `click` is for a screen reader's press, which can arrive with no pointer or key event before it.
 const INPUT_EVENTS = ['pointermove', 'pointerdown', 'touchstart', 'keydown', 'click'];
 
-// The longest a key press is waited out for. The key-up may never reach this page: a key held down, or let go in
-// another window.
+// A key-up may never reach this page (key held down, or let go in another window), so the wait for one is capped.
 const KEY_UP_WAIT_MS = 1000;
 
 let acted = false;
@@ -54,8 +52,8 @@ export function personHasActed() {
 }
 
 /**
- * @returns {Promise<void>} Resolves once the person's first input has landed: the page has seen what it did, such
- *     as closing the card whose imagery was waiting on it. Already resolved if that is in the past.
+ * @returns {Promise<void>} Resolves once the page has reacted to the person's first input, which may have closed
+ *     the card whose imagery was waiting on it. Already resolved if that is in the past.
  */
 export function whenFirstInputLands() {
   return firstInputLanded;
