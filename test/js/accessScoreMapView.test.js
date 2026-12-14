@@ -8,7 +8,9 @@ import fs from 'fs';
 import path from 'path';
 import { loadModules, mockModule, REPO_ROOT } from './loader.js';
 
-mockModule('i18next', () => ({ default: { language: 'en', exists: () => true, t: (key) => key } }));
+mockModule('i18next', () => ({ default: {
+  language: 'en', exists: () => true, t: (key, { limit = '' } = {}) => `${key}${limit && ` limit=${limit}`}`,
+} }));
 mockModule('frontend/js/common/mapboxgl.js', () => {
   class LngLatBounds {
     extend() { return this; }
@@ -28,7 +30,8 @@ const CONFIG = {
   ...FIXTURE.config,
   min_region_completion: 0.8,
   grade: {
-    walking_surface_limit: 0.05, ramp_limit: 1 / 12, map_class_breaks: [1 / 48, 0.05, 1 / 12, 0.125],
+    // Not the engine's own, so a literal 5% in the legend's title shows up here.
+    walking_surface_limit: 0.04, ramp_limit: 1 / 12, map_class_breaks: [1 / 48, 0.05, 1 / 12, 0.125],
     sources: [{ dem_source: 'dem', title: 'DEM', credit: 'Elevation: DEM', licence: '', url: null, street_count: 4,
       confidence: 'high' }],
     region_steep_share_class_breaks: SHARE_BREAKS, region_min_grade_coverage: 0.5,
@@ -132,6 +135,7 @@ describe('AccessScoreMapView, neighborhoods by steep share', () => {
   const shares = () => map.sources['acs-regions'].data.features.map((f) => f.properties.grade_share);
   const fill = () => JSON.stringify(map.layers['acs-regions-fill'].paint['fill-color']);
   const hatched = () => map.layers['acs-regions-hatch'].filter[2][1];
+  const title = () => document.querySelector('.ps-map-legend__title').textContent;
   const marked = () => [...document.querySelectorAll('.ps-map-legend__class--here')]
     .map((r) => /** @type {HTMLElement} */ (r).dataset.class);
   const BY_SHARE = /"step",\["get","grade_share"\],"#00aa01"/;
@@ -158,6 +162,7 @@ describe('AccessScoreMapView, neighborhoods by steep share', () => {
     expect(view.showingRegionGrade).toBe(true);
     expect(fill()).toMatch(BY_SHARE);
     expect(hatched()).toEqual([2]);
+    expect(title()).toBe('accessscore:grade-share-legend-title limit=4%');
     // A slider move rewrites the scores, and with them the hatch; a basemap swap rebuilds the layers.
     view.applyScores();
     flush();
@@ -183,12 +188,29 @@ describe('AccessScoreMapView, neighborhoods by steep share', () => {
     expect(fill()).toMatch(BY_SHARE);
   });
 
-  test('with no share breaks the score fill, its hatch and its legend stay, box ticked or not', () => {
-    mount({ showGrade: true }, { regionGradeBreaks: null });
+  test.each([[null], [[]]])('with share breaks %j the score fill, its hatch and its legend stay', (breaks) => {
+    mount({ showGrade: true }, { regionGradeBreaks: breaks });
     expect(view.showingRegionGrade).toBe(false);
     expect(fill()).toContain('feature-state');
     expect(hatched()).toEqual([3]);
     expect(/** @type {HTMLElement} */ (document.querySelector('.ps-map-legend__grade')).hidden).toBe(true);
+  });
+
+  test('with no street classes the streets stay on the score, box ticked or not', () => {
+    mount({ unit: 'streets', showGrade: true }, { gradeBreaks: null });
+    expect(view.showingGrade).toBe(false);
+    expect(JSON.stringify(map.layers['acs-streets'].paint['line-color'])).toContain('feature-state');
+  });
+
+  test('a selected region leaves the legend with its unit, since its id means another thing among streets', () => {
+    mount();
+    const caret = /** @type {HTMLElement} */ (document.querySelector('.ps-map-legend__caret'));
+    view.setSelection({ unit: 'regions', id: 1 });
+    expect(caret.hidden).toBe(false);
+    view.setUnit('streets');
+    expect(caret.hidden).toBe(true);
+    view.setUnit('regions');
+    expect(caret.hidden).toBe(false);
   });
 
   test('hover and selection mark the share\'s class, the hatch row for too little data, and nothing at rest', () => {

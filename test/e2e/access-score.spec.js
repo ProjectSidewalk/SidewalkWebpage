@@ -1032,6 +1032,12 @@ test.describe('/accessScore', () => {
       await expect(popup).not.toContainText('Grade measured on');
       await expect(marked).toHaveText(['15% – 30%']);
       await expect(page.locator('.mapboxgl-ctrl-attrib')).toContainText('Elevation: Fixture Survey');
+      // The popup of a neighborhood explored too little to score has its grade facts all the same.
+      await page.goto('/accessScore?unit=regions&grade=1&sel=3');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      await expect(popup).toContainText('Not enough data (10% explored)');
+      await expect(popup).toContainText('Steeper than 5%: 60% of street length');
       await page.reload();
       await waitForAppReady(page);
       await waitForTool(page);

@@ -100,7 +100,7 @@ export class AccessScoreMapView {
    * @param {string} [options.gradeAttribution=''] - The elevation models' credit, as markup. It rides on both
    *                                       sources, so Mapbox's own attribution control shows it and a basemap swap
    *                                       cannot lose it: the control credits only a source some visible layer uses,
-   *                                       and each unit hides the other's layers.
+   *                                       and the neighborhoods unit hides the streets.
    * @param {Function} [options.onGradeClasses] - Called with an array of slope-class indices when the legend's
    *                                       classes are clicked (empty to clear), so the owner can brush on them.
    */
@@ -118,7 +118,7 @@ export class AccessScoreMapView {
     this.#regions = regions;
     this.#showUnaudited = model.state.showUnaudited;
     this.#gradeBreaks = gradeBreaks && gradeBreaks.length > 0 ? gradeBreaks : null;
-    this.#regionGradeBreaks = regionGradeBreaks;
+    this.#regionGradeBreaks = regionGradeBreaks && regionGradeBreaks.length > 0 ? regionGradeBreaks : null;
     this.#gradeAttribution = gradeAttribution;
     this.#showGrade = model.state.showGrade;
     this.#unit = model.state.unit;
@@ -132,7 +132,7 @@ export class AccessScoreMapView {
     this.#addInteractions();
     // After the navigation control: the corner's reversed flex row keeps the first control at the edge.
     this.#legend = new AccessScoreMapLegend({
-      gradeBreaks: this.#gradeBreaks, regionGradeBreaks, gradeCoarse, onGradeClasses,
+      gradeBreaks: this.#gradeBreaks, regionGradeBreaks: this.#regionGradeBreaks, gradeCoarse, onGradeClasses,
       regionGradeLimit: model.config.grade?.walking_surface_limit ?? null,
     });
     this.#map.addControl(this.#legend, 'top-right');

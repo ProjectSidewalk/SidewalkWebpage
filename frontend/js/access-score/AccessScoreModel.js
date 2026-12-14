@@ -893,13 +893,16 @@ export class AccessScoreModel {
   }
 
   /**
-   * Whether neighborhoods can be colored by grade here at all: the config says how, and at least one neighborhood is
-   * measured well enough to wear a color. False in a city on a coarse elevation model, whose streets carry no length
-   * over a limit, so that the map can't come up hatched from edge to edge.
+   * Whether neighborhoods can be colored by grade here at all: the config says how, with the two limits the legend and
+   * the cards quote, and at least one neighborhood is measured well enough to wear a color. False in a city on a
+   * coarse elevation model, whose streets carry no length over a limit, so that the map can't come up hatched from
+   * edge to edge.
    * @returns {boolean}
    */
   get regionGradeAvailable() {
-    return (this.#config.grade?.region_steep_share_class_breaks ?? []).length > 0
+    const grade = this.#config.grade;
+    return (grade?.region_steep_share_class_breaks ?? []).length > 0
+      && typeof grade.walking_surface_limit === 'number' && typeof grade.ramp_limit === 'number'
       && [...this.#regionGrades.values()].some((r) => r.sufficient);
   }
 
@@ -1470,7 +1473,7 @@ export class AccessScoreModel {
         over5Share: sum.graded > 0 ? sum.over5 / sum.graded : null,
         over8Share: sum.graded > 0 ? sum.over8 / sum.graded : null,
         steepestGrade: sum.steepest,
-        sufficient: floor !== undefined && sum.graded > 0 && coverage >= floor,
+        sufficient: typeof floor === 'number' && sum.graded > 0 && coverage >= floor,
       });
     }
   }
