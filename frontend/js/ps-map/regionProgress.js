@@ -16,7 +16,7 @@
  * @property {number} total_distance_m - Length of the region's streets.
  * @property {number} completed_distance_m - Length explored, streets on older imagery included.
  * @property {number} outdated_distance_m - Length explored on imagery that has since been replaced.
- * @property {number} explored_percent - Whole percent explored, 0 to 100, as the backend rounds it.
+ * @property {number} explored_percent - Whole percent explored, 0 to 100, as the backend gives it.
  * @property {boolean} needs_exploring - Whether that percent is short of 100.
  * @property {number} completionRate - Percent explored, 0 to 100, unrounded, as the older region popup uses.
  * @property {number} dist_remaining_converted - Distance left in the reader's unit (miles or kilometers).

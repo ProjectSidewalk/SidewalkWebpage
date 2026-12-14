@@ -144,6 +144,8 @@ describe('RegionProgressLayer', () => {
       expect([fromOpacity, toOpacity]).toEqual([1, 0]);
       expect(fromZoom).toBeGreaterThan(HANDOFF_ZOOM.from);
       expect(toZoom).toBe(HANDOFF_ZOOM.to);
+      // Removed at the zoom it reaches nothing, so no invisible percent keeps a street name from being placed.
+      expect(map.layers['region-progress-percent'].maxzoom).toBe(HANDOFF_ZOOM.to);
       expect(paint('region-polygons-outline', 'line-opacity')).toBe(1);
     });
 

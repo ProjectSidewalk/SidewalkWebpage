@@ -237,6 +237,9 @@ export class RegionProgressLayer {
       id: RegionProgressLayer.LABEL_LAYER,
       type: 'symbol',
       source: RegionProgressLayer.LABEL_SOURCE,
+      // Gone, not just transparent, once faded out: a symbol at opacity 0 still claims its place in the map's
+      // collision index, and would hide the street and place names under it at the zooms where they matter most.
+      maxzoom: HANDOFF_ZOOM.to,
       // A neighborhood without streets has no percent to show.
       filter: ['>', ['get', 'total_distance_m'], 0],
       layout: {

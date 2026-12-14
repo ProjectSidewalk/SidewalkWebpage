@@ -264,7 +264,7 @@ class RouteAuthPostureSpec extends SidewalkSpec with GuiceOneAppPerSuite {
         // The percent shown and whether work is left are one fact (#6150): done exactly when it reads 100.
         val percent = (rate \ "explored_percent").as[Int]
         percent must (be >= 0 and be <= 100)
-        if ((rate \ "needs_exploring").as[Boolean]) percent must be < 100
+        (rate \ "needs_exploring").as[Boolean] mustBe (percent < 100)
       }
       succeed
     }

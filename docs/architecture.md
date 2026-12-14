@@ -935,9 +935,10 @@ loaded by the corresponding Twirl view:
 - **The Label Map has two views** (#6150), Labels and Progress, switched in the sidebar and held in `?view=`. The
   backend owns what a view is: `LabelMapView` names them, their default street rows and the zoom those defaults are
   drawn from, and the sidebar carries that to the browser (`data-map-view`, `data-map-views`). It also owns what
-  "explored" means: `/regions/completionRates` gives each neighborhood's `explored_percent` (the whole percent to
-  show) and `needs_exploring` (that percent is short of 100), so the list, the card, the tooltip and the map's labels
-  cannot disagree about a neighborhood a few meters short of done, and no page rounds for itself.
+  "explored" means: `/regions/completionRates` gives each neighborhood's `needs_exploring` (streets are left, past
+  a few meters' tolerance for the stubs every street network has) and `explored_percent` (the whole percent to show:
+  100 exactly when nothing is left, at most 99 otherwise), so the list, the card, the tooltip and the map's labels
+  cannot disagree about a neighborhood, and no page rounds or decides "done" for itself.
   `ps-map/LabelMapViews.js` coordinates: in Progress it hides the label layers and their filters (the filters keep
   their state, and stay out of the URL while hidden), holds the label feed (`ViewportLabelLoader.setPaused`; a page
   that opens on Progress requests no labels at all), and shades each neighborhood on a continuous ramp with its

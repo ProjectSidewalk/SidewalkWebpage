@@ -151,18 +151,28 @@
 /* The ramp is drawn on a layer of its own so it can thin with the map's shading (`--region-handoff`, 0 across the
    city to 1 once the streets have taken over, set by RegionProgressLegend) while the bar's edge and the caret keep
    their full strength. The two opacities are RegionProgressLayer's FILL_OPACITY_FAR and _NEAR as shares of the
-   first: 1 and 0.14 / 0.8. */
-.ps-region-legend .ps-map-legend__bar {
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
-}
-
-.ps-region-legend .ps-map-legend__bar::before {
+   first: 1 and 0.14 / 0.8. The edge is a layer too, over the ramp: a shadow on the bar itself would be painted
+   under the ramp and show only as the ramp thinned. */
+.ps-region-legend .ps-map-legend__bar::before,
+.ps-region-legend .ps-map-legend__bar::after {
   position: absolute;
   inset: 0;
   border-radius: inherit;
+  content: "";
+}
+
+.ps-region-legend .ps-map-legend__bar::before {
   background: linear-gradient(to right, var(--color-progress-ramp-low), var(--color-progress-ramp-high));
   opacity: calc(1 - 0.825 * var(--region-handoff, 0));
-  content: "";
+}
+
+.ps-region-legend .ps-map-legend__bar::after {
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
+/* Above the edge, which comes after it in the bar. */
+.ps-region-legend .ps-map-legend__caret {
+  z-index: 1;
 }
 
 .ps-region-legend__note {

@@ -23,13 +23,14 @@ const ZOOM = 13;
 /**
  * Four neighborhoods in a row, the second on the city's center. Two have streets left to explore (Alder Row, then
  * Birch Hill); Cedar Flats is explored but half of it is on older imagery; Dogwood Court is two meters short of its
- * total, which the backend shows as 100% and counts as done.
+ * total, which the backend shows as 100% and counts as done. `percent` and `needsExploring` are written out as the
+ * backend would report them: deciding them is RegionCompletionTable's job, not a page's and not this fixture's.
  */
 const NEIGHBORHOODS = [
-  {region_id: 101, name: 'Alder Row', offset: -1.2, rate: 0.2, outdated: 0},
-  {region_id: 102, name: 'Birch Hill', offset: 0, rate: 0.64, outdated: 1400},
-  {region_id: 103, name: 'Cedar Flats', offset: 1.2, rate: 1, outdated: 5000},
-  {region_id: 104, name: 'Dogwood Court', offset: 2.4, rate: 0.9998, outdated: 0},
+  {region_id: 101, name: 'Alder Row', offset: -1.2, rate: 0.2, percent: 20, needsExploring: true, outdated: 0},
+  {region_id: 102, name: 'Birch Hill', offset: 0, rate: 0.64, percent: 64, needsExploring: true, outdated: 1400},
+  {region_id: 103, name: 'Cedar Flats', offset: 1.2, rate: 1, percent: 100, needsExploring: false, outdated: 5000},
+  {region_id: 104, name: 'Dogwood Court', offset: 2.4, rate: 0.9998, percent: 100, needsExploring: false, outdated: 0},
 ];
 const TOTAL_M = 10000;
 
@@ -62,14 +63,10 @@ async function serveCity(context, center, {streets = []} = {}) {
       },
     };
   });
-  // The percent and the flag as RegionCompletionTable derives them: the share rounded, work left while under 100.
-  const rates = NEIGHBORHOODS.map((n) => {
-    const percent = Math.round(n.rate * 100);
-    return {
-      region_id: n.region_id, name: n.name, total_distance_m: TOTAL_M, completed_distance_m: TOTAL_M * n.rate,
-      outdated_distance_m: n.outdated, rate: n.rate, explored_percent: percent, needs_exploring: percent < 100,
-    };
-  });
+  const rates = NEIGHBORHOODS.map((n) => ({
+    region_id: n.region_id, name: n.name, total_distance_m: TOTAL_M, completed_distance_m: TOTAL_M * n.rate,
+    outdated_distance_m: n.outdated, rate: n.rate, explored_percent: n.percent, needs_exploring: n.needsExploring,
+  }));
   const feed = [];
   await context.route((url) => url.pathname === '/regions', (route) => route.fulfill({
     json: {type: 'FeatureCollection', features: regions},

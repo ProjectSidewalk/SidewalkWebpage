@@ -58,9 +58,10 @@ class RegionController @Inject() (
    *                `completed_distance_m / total_distance_m`, or 1.0 for a region with no street distance.
    *                `outdated_distance_m` is the distance of streets needing re-audit (audited before, but on
    *                since-replaced imagery, #4384) -- those streets stay counted in `completed_distance_m`, so this is
-   *                an annotation, not a subtraction. `explored_percent` is `rate` as the whole percent to show and
-   *                `needs_exploring` whether that number is short of 100 (#6150): a page shows and tests these, so
-   *                no page rounds for itself.
+   *                an annotation, not a subtraction. `needs_exploring` is whether streets are left to explore, past a
+   *                few meters' tolerance, and `explored_percent` the whole percent to show: 100 exactly when
+   *                nothing is left, at most 99 otherwise (#6150). A page shows and tests these, so no page rounds
+   *                or decides "done" for itself.
    */
   def getRegionCompletionRates(regions: Option[String]) = Action.async {
     val regionIds: Seq[Int] = parseIntegerSeq(regions)

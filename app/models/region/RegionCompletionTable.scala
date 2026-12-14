@@ -23,17 +23,42 @@ case class NamedRegionCompletion(regionId: Int, name: String, totalDistance: Dou
   /** The share of the region's street distance explored, from 0 to 1; 1 for a region with no streets. */
   def rate: Double = if (totalDistance > 0) auditedDistance / totalDistance else 1.0d
 
-  /**
-   * The whole percent explored, as a page shows it (#6150): [[rate]] rounded to the nearest percent.
-   *
-   * The one place the rounding is done, so a neighborhood's number and whether it [[needsExploring]] can never
-   * disagree: a region a few meters short of its total reads 100% and is done, not "100%" in one place and
-   * unfinished in another.
-   */
-  def exploredPercent: Int = math.min(100, math.max(0, math.round(rate * 100).toInt))
+  /** The length of the region's streets not yet explored, in meters. */
+  def remainingDistance: Double = math.max(0.0, totalDistance - auditedDistance)
 
-  /** Whether the region still has streets to explore, by the number shown: one that reads 100% does not. */
-  def needsExploring: Boolean = totalDistance > 0 && exploredPercent < 100
+  /**
+   * Whether the region still has streets to explore (#6150): at least [[NamedRegionCompletion.DoneToleranceMeters]]
+   * of them, or all of them in a region with less street than that.
+   *
+   * The one place "done" is decided. The list, the card, the map's number and the search popup all read this and
+   * [[exploredPercent]], so a neighborhood can never read 100% in one place and unfinished in another.
+   */
+  def needsExploring: Boolean =
+    totalDistance > 0 && remainingDistance >= math.min(NamedRegionCompletion.DoneToleranceMeters, totalDistance)
+
+  /**
+   * The whole percent explored, as a page shows it (#6150): 100 exactly when the region is done, and otherwise
+   * [[rate]] rounded to the nearest percent but never above 99.
+   *
+   * Rounding alone would show 100% for a large neighborhood with several blocks left (99.5% of 50 km leaves 250 m)
+   * and drop it from the list of places needing help. The cap keeps "100%" meaning nothing is left to do.
+   */
+  def exploredPercent: Int =
+    if (!needsExploring) 100
+    // Clamped as a Double: a share far out of range would overflow the Int it is narrowed to.
+    else math.round(math.min(99.0, math.max(0.0, rate * 100))).toInt
+}
+
+object NamedRegionCompletion {
+
+  /**
+   * How much unexplored street a region may have and still count as done, in meters.
+   *
+   * Street networks carry stubs a meter or two long (a clipped end, a sliver between two intersections) that are
+   * shorter than the step between two panoramas: nobody can be sent to explore one, and a neighborhood should not
+   * sit at "99%, 2 m left" for good because of it. Ten meters is about one such step.
+   */
+  val DoneToleranceMeters: Double = 10.0
 }
 
 class RegionCompletionTableDef(tag: Tag) extends Table[RegionCompletion](tag, "region_completion") {

@@ -192,7 +192,7 @@ describe('addRegionsToMap', () => {
 
   // #6150: the percent to show and whether work is left are the backend's, and travel on the feature untouched.
   test('carries the backend\'s shown percent and its needs-exploring flag onto each region', () => {
-    // 99.98% of the distance: the backend rounds it to 100 and says nothing is left, and the feature says the same.
+    // Two meters short of the distance: the backend reads it as 100 with nothing left, and the feature says the same.
     const row = { ...rate(1, { rate: 0.9998 }), explored_percent: 100, needs_exploring: false };
     const { geojson } = draw([[regionFeature(1), row]]);
     expect(geojson.features[0].properties).toMatchObject({ explored_percent: 100, needs_exploring: false });

@@ -10,8 +10,9 @@ import { FakeLngLatBounds } from '../lngLatBoundsStub.js';
 import { FakeMap } from './psMapHarness.js';
 
 /**
- * A neighborhood's properties as `addRegionsToMap` leaves them, with the percent and the flag as the backend derives
- * them: the share rounded to a whole percent, and work left only while that reads under 100.
+ * A neighborhood's properties as `addRegionsToMap` leaves them, with the flag and the percent shaped as the backend
+ * reports them (`NamedRegionCompletion`): work is left from ten meters up, and the percent reads 100 exactly when
+ * none is, 99 at most otherwise. The pages only read the two fields, so this is a fixture's stand-in, not a rule.
  * @param {number} id - The region id.
  * @param {string} name - Its name.
  * @param {number} rate - Share explored, 0 to 1.
@@ -22,15 +23,15 @@ import { FakeMap } from './psMapHarness.js';
  */
 export function region(id, name, rate, { total = 10000, outdated = 0 } = {}) {
   const completed = total * rate;
-  const percent = Math.round(rate * 100);
+  const needsExploring = total > 0 && total - completed >= 10;
   return {
     region_id: id,
     name,
     total_distance_m: total,
     completed_distance_m: completed,
     outdated_distance_m: outdated,
-    explored_percent: percent,
-    needs_exploring: total > 0 && percent < 100,
+    explored_percent: needsExploring ? Math.min(99, Math.round(rate * 100)) : 100,
+    needs_exploring: needsExploring,
     completionRate: rate * 100,
     dist_remaining_converted: (total - completed) / 1000,
   };
