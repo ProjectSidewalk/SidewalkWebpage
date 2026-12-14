@@ -476,6 +476,9 @@ test.describe('/accessScore', () => {
       await card.locator('[data-acs-hop="OpenReport_value=popup"]').focus();
       expect(await card.evaluate((el) => el.scrollTop)).toBe(0);
       await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Shift+Tab');
+      await expect(card).toBeFocused();
+      await expect(card).toHaveAccessibleName('Fixture');
       await expect.poll(() => card.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 
       // The cap follows the dock, so folding it gives the card the room.

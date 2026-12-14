@@ -213,6 +213,12 @@ export const AccessScoreApp = (function () {
           className: 'acs-popup', maxWidth: '360px', focusAfterOpen: !fromUrl, closeOnClick: false,
         })
           .setLngLat(selection.lngLat).setHTML(html).addTo(map);
+        // Safari scrolls by key only what is itself focused, so the card is a tab stop. Set after `addTo`, which
+        // focuses the first tab stop it finds: that must stay the report link.
+        const card = /** @type {HTMLElement} */ (popup.getElement().querySelector('.mapboxgl-popup-content'));
+        card.tabIndex = 0;
+        card.setAttribute('role', 'group');
+        card.setAttribute('aria-labelledby', 'acs-popup-title');
         popup.on('close', () => {
           if (!popup) return;
           popup = null;
@@ -951,7 +957,7 @@ export const AccessScoreApp = (function () {
       const terms = Object.fromEntries(config.scored_types.map((type) => [type, {
         clusterCount: clusterMeans[type], term: means[type],
       }]));
-      return `<h3 class="acs-popup__title">${util.escapeHTML(r.name)}</h3>
+      return `<h3 class="acs-popup__title" id="acs-popup-title">${util.escapeHTML(r.name)}</h3>
         <div class="acs-popup__score">${score}</div>
         <div class="acs-popup__meta">${i18next.t('accessscore:completion', {
     percent, interpolation: { escapeValue: true },
