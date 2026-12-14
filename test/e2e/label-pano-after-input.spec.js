@@ -137,22 +137,29 @@ test.describe('a label opened from a link', () => {
     await expectLivePano(card);
   });
 
-  test('/labelMap?labelId= closed with Escape as the first input builds no pano', async ({page, context}) => {
-    const labelId = await liveLabel(page, context);
-    await page.goto(`/labelMap?labelId=${labelId}`);
-    await waitForAppReady(page);
-    const card = page.locator('#label-modal');
-    await expect(card).toBeVisible({timeout: 30_000});
-    await expectStillOnly(card);
+  // The popup closes as the key goes down and Gallery's card as it comes back up, so both are held to it.
+  for (const {path, cardSelector} of [
+    {path: '/labelMap', cardSelector: '#label-modal'},
+    {path: '/gallery', cardSelector: '.gallery-expanded-view'},
+  ]) {
+    test(`${path}?labelId= closed with Escape as the first input builds no pano`, async ({page, context}) => {
+      const labelId = await liveLabel(page, context);
+      await page.goto(`${path}?labelId=${labelId}`);
+      await waitForAppReady(page);
+      const card = page.locator(cardSelector);
+      await expect(card).toBeVisible({timeout: 30_000});
+      await expectStillOnly(card);
 
-    await page.keyboard.press('Escape');
-    await expect(card).toBeHidden();
-    // Long enough for a build the key press had started to show up.
-    await page.evaluate(() => new Promise((resolve) => {
-      setTimeout(resolve, 1000);
-    }));
-    await expect(page.locator(BUILT_PANO)).toHaveCount(0);
-  });
+      // Held for a moment, as a finger holds it.
+      await page.keyboard.press('Escape', {delay: 100});
+      await expect(card).toBeHidden();
+      // Long enough for a build the key press had started to show up.
+      await page.evaluate(() => new Promise((resolve) => {
+        setTimeout(resolve, 1000);
+      }));
+      await expect(page.locator(BUILT_PANO)).toHaveCount(0);
+    });
+  }
 
   test('/gallery?labelId= shows the crop until the first mouse move, then the pano', async ({page, context}) => {
     const labelId = await liveLabel(page, context);

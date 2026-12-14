@@ -110,7 +110,7 @@ export function fakePanoOverlays() {
  * Stands in for `common/personInput.js`, whose real first input is a trusted event jsdom can't make. A person is at
  * the page from the start, so live imagery loads without a wait (#6161), unless told otherwise.
  * @param {boolean} [acted=true] - Whether the person has already acted when the subject loads.
- * @returns {{act: () => void}} `act()` makes the person's first input.
+ * @returns {{act: () => void}} `act()` makes the person's first input, which lands at once.
  */
 export function fakePersonInput(acted = true) {
   let hasActed = acted;
@@ -121,7 +121,7 @@ export function fakePersonInput(acted = true) {
   if (acted) resolveFirstInput();
   mockModule('frontend/js/common/personInput.js', () => ({
     personHasActed: () => hasActed,
-    whenPersonActs: () => firstInput,
+    whenFirstInputLands: () => firstInput,
   }));
   return {
     act() {

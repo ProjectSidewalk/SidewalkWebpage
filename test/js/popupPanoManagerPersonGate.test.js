@@ -84,11 +84,9 @@ describe('PopupPanoManager waits for a person before building live imagery', () 
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
   };
 
-  /** The person's first input, and the timer tick the manager lets it finish in before it goes on. */
+  /** The person's first input, and the manager's reaction to it. */
   const act = async () => {
     person.act();
-    await flush();
-    vi.advanceTimersByTime(0);
     await flush();
   };
 
@@ -302,6 +300,12 @@ describe('PopupPanoManager waits for a person before building live imagery', () 
   test.each([
     ['flagged closed by its host', () => { svHolder.dataset.closedDuringLoad = 'true'; }],
     ['gone from the layout', () => { svHolder.getBoundingClientRect = () => ({ width: 0, height: 0 }); }],
+    // A dialog fades out with its layout intact, and its close event comes after the input has landed.
+    ['in a dialog that has just closed', () => {
+      const dialog = document.createElement('dialog');
+      document.body.append(dialog);
+      dialog.append(svHolder.parentElement);
+    }],
   ])('a card %s when the first input lands builds nothing', async (_name, close) => {
     const manager = await createManager();
     const load = manager.setPano('pano-1', POV, CROP);

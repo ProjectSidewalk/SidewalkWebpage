@@ -10,9 +10,13 @@
 // `click` is for a screen reader's press, which can arrive with no pointer or key event before it.
 const INPUT_EVENTS = ['pointermove', 'pointerdown', 'touchstart', 'keydown', 'click'];
 
+// The longest a key press is waited out for. The key-up may never reach this page: a key held down, or let go in
+// another window.
+const KEY_UP_WAIT_MS = 1000;
+
 let acted = false;
 
-/** @type {Promise<void>} */
+/** @type {Promise<Event>} */
 const firstInput = new Promise((resolve) => {
   /** @param {Event} event */
   const onInput = (event) => {
@@ -20,11 +24,27 @@ const firstInput = new Promise((resolve) => {
     if (!event.isTrusted) return;
     acted = true;
     for (const type of INPUT_EVENTS) window.removeEventListener(type, onInput, true);
-    resolve();
+    resolve(event);
   };
   // On the way down from the window, so a handler that stops an event can't hide it from this one.
   for (const type of INPUT_EVENTS) window.addEventListener(type, onInput, { capture: true, passive: true });
 });
+
+/** @type {Promise<void>} */
+const firstInputLanded = firstInput.then((event) => new Promise((resolve) => {
+  // A tick on, so the event's own handlers and default action have run (Esc closing a dialog).
+  const land = () => setTimeout(resolve, 0);
+  if (event.type !== 'keydown') {
+    land();
+    return;
+  }
+  // A key press isn't over until the key is back up, and some shortcuts act then (Esc closes Gallery's card).
+  const cap = setTimeout(land, KEY_UP_WAIT_MS);
+  window.addEventListener('keyup', () => {
+    clearTimeout(cap);
+    land();
+  }, { capture: true, once: true });
+}));
 
 /**
  * @returns {boolean} Whether a person has moved the mouse, pressed, touched or typed since the page loaded.
@@ -34,8 +54,9 @@ export function personHasActed() {
 }
 
 /**
- * @returns {Promise<void>} Resolves at the person's first input; already resolved if they have acted.
+ * @returns {Promise<void>} Resolves once the person's first input has landed: the page has seen what it did, such
+ *     as closing the card whose imagery was waiting on it. Already resolved if that is in the past.
  */
-export function whenPersonActs() {
-  return firstInput;
+export function whenFirstInputLands() {
+  return firstInputLanded;
 }

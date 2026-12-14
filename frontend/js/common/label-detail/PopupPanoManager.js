@@ -14,7 +14,7 @@ import { MapillaryViewer } from '../pano-viewer/MapillaryViewer.js';
 import { PannellumViewer } from '../pano-viewer/PannellumViewer.js';
 import { createPanoAttribution } from '../pano-viewer/PanoAttribution.js';
 import { createPanoViewerLogo } from '../pano-viewer/PanoViewerLogo.js';
-import { personHasActed, whenPersonActs } from '../personInput.js';
+import { personHasActed, whenFirstInputLands } from '../personInput.js';
 import { util } from '../utilities.js';
 import { PanoViewer } from '../pano-viewer/PanoViewer.js';
 import '../pano-viewer/panoUtilities.js';
@@ -394,10 +394,9 @@ export class PopupPanoManager {
     if (!expired) {
       if (!personHasActed()) {
         this.#putUpStill(attribution);
-        await whenPersonActs();
-        // That input may be the person closing the card (Esc on a popup), which lands just after the event that
-        // ended the wait. So look once that event is over: a closed card gets no viewer built for it.
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        // That input may be the person closing the card (Esc), so this goes on only once it has landed, and
+        // builds no viewer for a card it closed.
+        await whenFirstInputLands();
         if (load !== this.#loadToken || this.#closedByHost()) return false;
         // A crop stays up until the pano has loaded under it; without one the loading notice is now true.
         if (!this.#cropUrl) this.#coverWithLoading();
@@ -544,10 +543,14 @@ export class PopupPanoManager {
     el.focus({ preventScroll: true });
   }
 
-  /** @returns {boolean} Whether the host has closed the card: it said so, or the pano area has no layout left. */
+  /**
+   * @returns {boolean} Whether the host has closed the card. A dialog is asked directly: it keeps its layout while
+   *     it fades out, and its close event, which sets the host's flag, arrives later.
+   */
   #closedByHost() {
+    if (this.svHolder.dataset.closedDuringLoad || this.svHolder.closest('dialog')?.open === false) return true;
     const { width, height } = this.svHolder.getBoundingClientRect();
-    return Boolean(this.svHolder.dataset.closedDuringLoad) || width === 0 || height === 0;
+    return width === 0 || height === 0;
   }
 
   /**
