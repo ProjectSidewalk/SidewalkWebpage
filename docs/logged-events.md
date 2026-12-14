@@ -90,6 +90,9 @@ counts as one of our own pages.
 The endpoint is open to everyone, so it bounds what it stores. An activity string is at most **1000 characters**; a
 longer one is refused with a 400, not truncated. It is also rate-limited (`rate-limit.webpage-activity`: 600 a
 minute per user, or per IP with no session), so a client-side event must never fire per frame or per mousemove.
+`POST /changeLanguage` builds its `ChangeLanguage` row from its form, so it keeps the same bounds: the row is cut to
+1000 characters, and past the rate limit the language still changes but no row is written. Its `_route` is the page's
+path without the query string, which can hold a password-reset or unsubscribe token.
 
 **Campaign links (`user_utm`).** A link's `utm_*` params are saved to `sidewalk_login.user_utm`, one row per visit,
 timestamped when the visit happened. A signed-in visitor's row is written as they land on `/`. A visitor without an
@@ -456,7 +459,7 @@ ones whose meaning, parameters, or history aren't obvious:
 | `RouteBuilder_Click=SavedRoute_Edit_RouteId=<id>` / `SavedRoute_Explore_RouteId=<id>` / `SavedRoute_Copy_RouteId=<id>` | Actions on a card in the intro panel's "Your saved routes" section: loading the route into the editor (clicking the card body), opening it in Explore, or copying its `/r/<slug>` share link. Signed-in users see their account's routes there; guests see the device-local list. |
 | `RouteBuilder_Click=UpdateRoute_RouteId=<id>` / `UpdateSuccess_RouteId=<id>` / `UpdateError` | The Update Route button while editing a loaded saved route: the PUT writing the edited street list back to the same route, and its outcome. |
 | `RouteBuilder_Click=NewRoute` | The Create-a-new-route button in the planner card: clears the current route or editing session (confirming first if unsaved work would be lost), returns to the intro state, and resets the camera to the city view. |
-| `RouteBuilder_Click=UnsavedLeave_<save\|discard\|stay>` | The answer to the prompt shown when a link would leave the builder with an unsaved route or unwritten edits (`common/UnsavedChangesGuard.js`, #5226). "save" then runs the normal save flow — an update for a loaded route, the name modal for a new one — so its own Update/Save events follow. A refresh or tab close falls back to the browser's own warning, which can't be logged. |
+| `RouteBuilder_Click=UnsavedLeave_<save\|discard\|stay>` | The answer to the prompt shown when a link, or a form such as the navbar's language menu, would leave the builder with an unsaved route or unwritten edits (`common/UnsavedChangesGuard.js`, #5226). "save" then runs the normal save flow — an update for a loaded route, the name modal for a new one — so its own Update/Save events follow. A refresh or tab close falls back to the browser's own warning, which can't be logged. |
 | `RouteBuilder_Click=ExitEditSession` | Closing an editing session that has no unsaved edits (re-clicking the active card, or the trash can) — the saved route is untouched and the builder returns to the intro state. |
 | `RouteBuilder_AddWaypoint=Success_Count=<n>_Source=<MapClick\|AddressStart\|AddressEnd>` / `NoPath_Source=…` / `NoStreetNearby_Source=…` | Point-to-point routing (#4579): a map click (or a typed Start/End address) added waypoint `n`, extending the route from the previous point along an A* walking path, through whichever neighborhoods lie on the way (#3488). `NoPath` / `NoStreetNearby` mark a point that couldn't be added because it was unreachable or too far from any street. |
 | `RouteBuilder_Click=SetStartAddress` / `SetEndAddress` | A Start or End address was chosen from the search field, planting a waypoint there. |
