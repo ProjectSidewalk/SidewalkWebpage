@@ -17,7 +17,9 @@ import { AccessScoreModel } from './AccessScoreModel.js';
 import { AccessScorePlacesLayer } from './AccessScorePlacesLayer.js';
 import { AccessScoreSidebar } from './AccessScoreSidebar.js';
 import { AccessScoreStreetPanel } from './AccessScoreStreetPanel.js';
-import { componentsHtml, effectText, formatScore, hopLinksHtml, signed, streetTitle } from './AccessScoreText.js';
+import {
+  componentsHtml, effectText, formatScore, hopLinksHtml, signed, streetTitle, syncCityReportLinks,
+} from './AccessScoreText.js';
 import { AccessScoreUrlSync } from './AccessScoreUrlSync.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
 import { boundsCenter, featureCollectionBounds, geometryBounds } from '../common/geoBounds.js';
@@ -159,7 +161,10 @@ export const AccessScoreApp = (function () {
     const gradeBreaks = gradeSources.length > 0 ? config.grade.map_class_breaks : null;
     const urlState = AccessScoreUrlSync.read(config);
     const model = new AccessScoreModel(config, streets, intersections, completion, urlState.state);
-    const sidebar = new AccessScoreSidebar(sidebarEl, config, () => model.slopeImpact());
+    // The one gate on coloring neighborhoods by grade (#6151): the map, the legend and the sidebar all take this, so
+    // none of them can offer it, or come up hatched by it, where another doesn't.
+    const regionGradeBreaks = model.regionGradeAvailable ? config.grade.region_steep_share_class_breaks : null;
+    const sidebar = new AccessScoreSidebar(sidebarEl, config, () => model.slopeImpact(), { regionGradeBreaks });
     const urlSync = new AccessScoreUrlSync(model, map);
     /** The region popup; a street opens the panel instead (#5748). @type {?maplibregl.Popup} */
     let popup = null;
@@ -205,6 +210,12 @@ export const AccessScoreApp = (function () {
           className: 'acs-popup', maxWidth: '360px', focusAfterOpen: !fromUrl, closeOnClick: false,
         })
           .setLngLat(selection.lngLat).setHTML(html).addTo(map);
+        // Safari scrolls by key only what is itself focused, so the card is a tab stop. Set after `addTo`, which
+        // focuses the first tab stop it finds: that must stay the report link.
+        const card = /** @type {HTMLElement} */ (popup.getElement().querySelector('.maplibregl-popup-content'));
+        card.tabIndex = 0;
+        card.setAttribute('role', 'group');
+        card.setAttribute('aria-labelledby', 'acs-popup-title');
         popup.on('close', () => {
           if (!popup) return;
           popup = null;
@@ -239,6 +250,7 @@ export const AccessScoreApp = (function () {
       hoverClaimed: (e) => evidence?.layer.claims(e) === true || places?.layer.claims(e) === true,
       dark,
       gradeBreaks,
+      regionGradeBreaks,
       gradeCoarse: AccessScoreModel.gradesApproximate(config),
       gradeAttribution: gradeAttributionHtml(),
       // The legend's classes are a brush like the histogram's range, so the dock owns them; an empty list clears.
@@ -282,6 +294,7 @@ export const AccessScoreApp = (function () {
       gradeSources,
       streetCenter,
       streetLine,
+      reportHref: (regionId) => urlSync.reportHref(regionId),
       // A reader's close is a deselect: the street or the place, whichever the panel is headed by.
       onClose: () => {
         if (places?.selected) places.select(null);
@@ -332,6 +345,7 @@ export const AccessScoreApp = (function () {
       // stay open across a reweighting and re-read their effects, as the markers' discs do.
       if (popup) select(null);
       panel.refresh();
+      syncCityReportLinks(document, urlSync.cityReportParams());
       places?.layer.rescore();
       dock.applyChange(meta);
       // The count is against the last settled state, so a drag reports what the whole drag moved.
@@ -356,6 +370,7 @@ export const AccessScoreApp = (function () {
 
     sidebar.setState(model.state);
     sidebar.setContributions(model.contributions().means);
+    syncCityReportLinks(document, urlSync.cityReportParams());
     // A link that carries custom weights, or places, opens that fold, so what it shares is in view rather than a
     // hint beside a heading.
     if (!model.weightsAreDefault) sidebar.setWeightsOpen(true);
@@ -410,6 +425,7 @@ export const AccessScoreApp = (function () {
       places?.layer.rescore();
       sidebar.setState(state);
       sidebar.setContributions(model.contributions().means);
+      syncCityReportLinks(document, urlSync.cityReportParams());
       dock.setBrush(null, { log: false });
       dock.setOpen(true, { log: false });
       dock.applyChange({ kind: 'ResetAll', final: true });
@@ -849,6 +865,60 @@ export const AccessScoreApp = (function () {
         ${clickHintHtml()}`;
     }
 
+    /** "Not enough grade data", with how much of the neighborhood's street length there is. */
+    function regionGradeInsufficientHtml(grade) {
+      return i18next.t('accessscore:grade-share-insufficient', {
+        percent: AccessScoreGradeRamp.percent(grade.coverage), interpolation: { escapeValue: true },
+      });
+    }
+
+    /** The neighborhood tooltip's grade line (#6151), shown only while grade is what the map is colored by. */
+    function regionGradeTooltipHtml(id) {
+      const grade = mapView.showingRegionGrade ? model.explainRegionGrade(id) : null;
+      if (!grade) return '';
+      const text = grade.sufficient
+        ? i18next.t('accessscore:grade-share-tooltip', {
+            share: AccessScoreGradeRamp.percent(grade.over5Share),
+            limit: AccessScoreGradeRamp.percent(config.grade.walking_surface_limit),
+            interpolation: { escapeValue: true },
+          })
+        : regionGradeInsufficientHtml(grade);
+      return `<div class="acs-tooltip__meta">${text}</div>`;
+    }
+
+    /**
+     * The neighborhood popup's grade facts (#6151), shown only while grade is what the map is colored by: the share
+     * over each limit, the steepest street, and how much was measured where that is not all of it.
+     */
+    function regionGradeHtml(id) {
+      const grade = mapView.showingRegionGrade ? model.explainRegionGrade(id) : null;
+      if (!grade) return '';
+      const percent = AccessScoreGradeRamp.percent;
+      const over = (share, limit) => i18next.t('accessscore:grade-share-popup-over', {
+        share: percent(share), limit: percent(limit), interpolation: { escapeValue: true },
+      });
+      const lines = [];
+      if (grade.sufficient) {
+        lines.push(over(grade.over5Share, config.grade.walking_surface_limit),
+          over(grade.over8Share, config.grade.ramp_limit));
+        if (grade.steepestGrade !== null) {
+          lines.push(i18next.t('accessscore:grade-share-popup-steepest', {
+            grade: percent(grade.steepestGrade), interpolation: { escapeValue: true },
+          }));
+        }
+        // Compared as printed, so a neighborhood measured but for a few meters doesn't claim a partial "100%".
+        if (percent(grade.coverage) !== percent(1)) {
+          lines.push(i18next.t('accessscore:grade-share-popup-coverage', {
+            percent: percent(grade.coverage), interpolation: { escapeValue: true },
+          }));
+        }
+      } else {
+        lines.push(regionGradeInsufficientHtml(grade));
+      }
+      return `<h4 class="acs-popup__subtitle">${i18next.t('accessscore:grade-share-popup-title')}</h4>
+        ${lines.map((line) => `<p class="acs-popup__meta">${line}</p>`).join('')}`;
+    }
+
     // Region names come from the database, not from a user, but they are text and go into markup as text.
     function regionTooltipHtml(id) {
       const r = model.explainRegion(id);
@@ -857,10 +927,11 @@ export const AccessScoreApp = (function () {
       if (r.score === null || r.belowFloor) {
         return `<strong>${util.escapeHTML(r.name)}</strong><br>${i18next.t('accessscore:insufficient', {
           percent, interpolation: { escapeValue: true },
-        })}`;
+        })}${regionGradeTooltipHtml(id)}`;
       }
       return `<strong>${util.escapeHTML(r.name)}</strong>
         <div class="acs-tooltip__score">${formatScore(r.score)}</div>
+        ${regionGradeTooltipHtml(id)}
         <div class="acs-tooltip__meta">${i18next.t('accessscore:completion', {
     percent, interpolation: { escapeValue: true },
   })}</div>
@@ -939,7 +1010,7 @@ export const AccessScoreApp = (function () {
       const terms = Object.fromEntries(config.scored_types.map((type) => [type, {
         clusterCount: clusterMeans[type], term: means[type],
       }]));
-      return `<h3 class="acs-popup__title">${util.escapeHTML(r.name)}</h3>
+      return `<h3 class="acs-popup__title" id="acs-popup-title">${util.escapeHTML(r.name)}</h3>
         <div class="acs-popup__score">${score}</div>
         <div class="acs-popup__meta">${i18next.t('accessscore:completion', {
     percent, interpolation: { escapeValue: true },
@@ -948,7 +1019,8 @@ export const AccessScoreApp = (function () {
   })}</div>
         <h4 class="acs-popup__subtitle">${i18next.t('accessscore:popup-terms-mean')}</h4>
         ${termsTableHtml(terms, i18next.t('accessscore:popup-clusters-mean'))}
-        ${hopLinksHtml(lngLat)}`;
+        ${regionGradeHtml(id)}
+        ${hopLinksHtml(lngLat, urlSync.reportHref(id))}`;
     }
 
     /** A street's midpoint, from its geometry. */

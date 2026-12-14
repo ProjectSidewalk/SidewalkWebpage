@@ -239,6 +239,15 @@ class SeoProdSpec extends SidewalkSpec with GuiceOneAppPerSuite with SeoSpecHelp
     }
   }
 
+  "The language menu (#6163)" should {
+    "offer each language as a form button, never as a link for a crawler to follow" in {
+      val (sc, body) = getPage("/about")
+      sc mustBe OK
+      body must include("<button type=\"submit\" form=\"language-form\" name=\"language\" value=\"es\"")
+      body must not include "/changeLanguage?"
+    }
+  }
+
   "The data license (#5059)" should {
     "be linked from every page where people look for it" in {
       Seq("/api", "/about", "/terms").foreach { path =>

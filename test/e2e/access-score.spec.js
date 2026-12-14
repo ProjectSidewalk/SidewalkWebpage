@@ -157,6 +157,7 @@ async function stubGradient(context) {
     const config = await (await route.fetch()).json();
     config.grade = {
       walking_surface_limit: 0.05, ramp_limit: 1 / 12, map_class_breaks: [1 / 48, 0.05, 1 / 12, 0.125],
+      region_steep_share_class_breaks: [0.05, 0.15, 0.3, 0.5], region_min_grade_coverage: 0.5,
       sources: [{dem_source: 'fixture-dem', title: 'Fixture DEM', credit: 'Elevation: Fixture Survey',
         licence: 'Public domain', url: 'https://example.org/dem', street_count: 1}],
     };
@@ -176,6 +177,85 @@ async function stubGradient(context) {
   }}));
 }
 
+/**
+ * A city whose neighborhoods can be colored by grade (#6151): 1 'Fixture' is graded in full (70 of its 300 m steep) and
+ * explored, 2 'Second' is explored with nothing graded, and 3 'Third' is graded in full (60 of 100 m) but barely
+ * explored. Overrides the feeds `stubFeeds` set.
+ * @param {import('@playwright/test').BrowserContext} context - The test's context, whose routes are added to.
+ * @param {{regionFields?: boolean, coarse?: boolean}} [options] - `regionFields` false for a config from before the two
+ *   neighborhood fields; `coarse` for a city whose streets carry an end-to-end grade and nothing else.
+ * @returns {Promise<void>}
+ */
+async function stubRegionGrades(context, {regionFields = true, coarse = false} = {}) {
+  await context.route('**/v3/api/accessScoreConfig', async (route) => {
+    const config = await (await route.fetch()).json();
+    config.grade = {
+      walking_surface_limit: 0.05, ramp_limit: 1 / 12, map_class_breaks: [1 / 48, 0.05, 1 / 12, 0.125],
+      ...(regionFields ? {region_steep_share_class_breaks: [0.05, 0.15, 0.3, 0.5], region_min_grade_coverage: 0.5} : {}),
+      sources: [{dem_source: 'fixture-dem', title: 'Fixture DEM', credit: 'Elevation: Fixture Survey',
+        licence: 'Public domain', url: 'https://example.org/dem', street_count: 4,
+        confidence: coarse ? 'low' : 'high'}],
+      approximate: coarse,
+    };
+    return route.fulfill({json: config});
+  });
+  const graded = (over5, over8, max) => ({
+    mean_grade: coarse ? null : 0.04, max_grade: coarse ? null : max, net_grade: 0.06,
+    total_climb_meters: coarse ? null : 4, total_descent_meters: coarse ? null : 0,
+    meters_over_5pct: coarse ? null : over5, meters_over_8pct: coarse ? null : over8,
+    grade_confidence: coarse ? 'low' : 'high', grade_quality: 'measured', dem_source: 'fixture-dem',
+  });
+  await context.route('**/v3/api/accessScoreStreets*', (route) => {
+    const streets = streetsFixture();
+    const [first, second, third] = streets.features;
+    Object.assign(first.properties, graded(50, 15, 0.12));
+    Object.assign(second.properties, graded(20, 0, 0.07));
+    Object.assign(third.properties, graded(0, 0, 0.01));
+    const extra = (id, region, slope) => ({
+      ...first, properties: {...streetsFixture().features[0].properties, street_edge_id: id, region_id: region, ...slope},
+    });
+    streets.features.push(extra(4, 2, {}), extra(5, 3, graded(60, 0, 0.08)));
+    return route.fulfill({json: streets});
+  });
+  const names = {1: 'Fixture', 2: 'Second', 3: 'Third'};
+  await context.route((url) => url.pathname === '/regions', (route) => route.fulfill({json: {
+    type: 'FeatureCollection',
+    features: [1, 2, 3].map((id) => {
+      const west = -74.02 + (id - 1) * 0.02;
+      const ring = [[west, 40.87], [west + 0.02, 40.87], [west + 0.02, 40.89], [west, 40.89], [west, 40.87]];
+      return {type: 'Feature', geometry: {type: 'MultiPolygon', coordinates: [[ring]]},
+        properties: {region_id: id, name: names[id]}};
+    }),
+  }}));
+  await context.route((url) => url.pathname === '/regions/completionRates', (route) => route.fulfill({
+    json: [[1, 1], [2, 1], [3, 0.1]].map(([id, rate]) => ({region_id: id, name: names[id], rate, total_distance_m: 300,
+      completed_distance_m: 300 * rate, outdated_distance_m: 0})),
+  }));
+}
+
+/** What the neighborhoods are painted by: the fill expression as text, and the ids under the hatch. */
+const regionPaint = (page) => page.evaluate(() => {
+  const {map} = window.accessScore;
+  return {
+    fill: JSON.stringify(map.getPaintProperty('acs-regions-fill', 'fill-color')),
+    hatched: map.getFilter('acs-regions-hatch')[2][1],
+  };
+});
+
+/**
+ * Hovers a neighborhood. The stubbed style draws nothing hit-testable, so the map is told what lies under the pointer
+ * and handed the event MapLibre would raise.
+ */
+const hoverRegion = (page, id) => page.evaluate((regionId) => {
+  const {map} = window.accessScore;
+  map.queryRenderedFeatures = (_point, options) => {
+    const layers = [options?.layers ?? options?.target ?? []].flat();
+    return layers.includes('acs-regions-fill') ? [{id: regionId, properties: {region_id: regionId}}] : [];
+  };
+  const lngLat = map.getCenter();
+  map.fire('mousemove', {lngLat, point: map.project(lngLat)});
+}, id);
+
 const scoreOf = (page, id) => page.evaluate((streetId) => {
   const s = window.accessScore.model.explainStreet(streetId);
   return s.score;
@@ -186,6 +266,58 @@ const dimOf = (page, source, id) => page.evaluate(([src, fid]) => new Promise((r
   requestAnimationFrame(() => requestAnimationFrame(() =>
     resolve(window.accessScore.map.getFeatureState({source: src, id: fid}).dim === true)));
 }), [source, id]);
+
+/** Every City Report link as [path and query, text], in page order: the sidebar's, then the dock's. */
+const cityReportLinks = (page) => page.locator('[data-acs-city-report]')
+  .evaluateAll((links) => links.map((a) => [a.pathname + a.search, a.textContent]));
+
+/**
+ * Moves the map so the open neighborhood popup's point sits at a height within the map above the dock, then measures
+ * the card. The move is also what makes MapLibre re-anchor the popup around a change in its size.
+ * @param {import('@playwright/test').Page} page - A page with region 1 selected.
+ * @param {number} fraction - How far down the uncovered map to put the point, 0 to 1.
+ * @returns {Promise<{height: number, overflows: boolean, buttonsClearDock: boolean, buttonsInCard: boolean}>}
+ */
+const popupWithPointAt = (page, fraction) => page.evaluate(async (f) => {
+  const map = window.accessScore.map;
+  const dockTop = () => document.getElementById('acs-dock').getBoundingClientRect().top;
+  const mapTop = map.getContainer().getBoundingClientRect().top;
+  map.stop();
+  // The fixture region's center, which is where its popup is anchored.
+  map.panBy([0, map.project([-74.01, 40.88]).y - (dockTop() - mapTop) * f], {animate: false});
+  // MapLibre writes the popup's position on a frame of its own.
+  await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
+  const card = document.querySelector('.acs-popup .maplibregl-popup-content');
+  const box = card.getBoundingClientRect();
+  const buttons = [...card.querySelectorAll('.acs-popup__links a')].map((a) => a.getBoundingClientRect());
+  return {
+    height: box.height,
+    overflows: card.scrollHeight > card.clientHeight,
+    buttonsClearDock: buttons.length === 2 && buttons.every((b) => b.bottom <= dockTop() + 0.5),
+    buttonsInCard: buttons.length === 2 && buttons.every((b) => b.top >= box.top - 0.5 && b.bottom <= box.bottom + 0.5),
+  };
+}, fraction);
+
+/**
+ * Reads colors off one whole-window screenshot. Not clipped ones: Chromium repaints for a small clip, which hides a
+ * canvas it had left unpainted.
+ * @param {import('@playwright/test').Page} page - The page.
+ * @param {Array<[number, number]>} points - Viewport points.
+ * @returns {Promise<string[]>} One "r,g,b" per point.
+ */
+const colorsAt = async (page, points) => {
+  const png = (await page.screenshot({scale: 'css'})).toString('base64');
+  return page.evaluate(async ([data, pts]) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [image.width, image.height];
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    return pts.map(([x, y]) => [...context.getImageData(x, y, 1, 1).data].slice(0, 3).join());
+  }, [png, points]);
+};
 
 const urlParam = (page, name) => page.evaluate((n) => new URL(window.location.href).searchParams.get(n), name);
 
@@ -384,6 +516,12 @@ test.describe('/accessScore', () => {
       await expect(page.locator('.acs-popup')).toBeVisible();
       await expect.poll(() => urlParam(page, 'sel')).toBe('1');
       await expect.poll(() => page.evaluate(() => window.accessScore.map.getZoom())).not.toBe(zoomBefore);
+      const popup = page.locator('.acs-popup');
+      await expect(popup.locator('[data-acs-hop="ExploreHere"]')).toBeVisible();
+      const report = popup.locator('[data-acs-hop="OpenReport_value=popup"]');
+      await expect(report).toHaveText('Open report');
+      await expect(report).toHaveAttribute('href', '/report/neighborhood/1');
+      await expect(report).toBeFocused();
       // Selection marks; it does not filter: the histogram stays city-wide with a caret at the region's score.
       const caret = page.locator('.acs-histogram__caret--selection');
       await expect(caret).toBeVisible();
@@ -393,6 +531,167 @@ test.describe('/accessScore', () => {
       await expect(page.locator('#acs-panel')).toBeHidden();
       // The second region carries no streets, so nothing is left to fade against the selected one.
       expect(await dimOf(page, 'acs-regions', 1)).toBe(false);
+    });
+
+  test('the neighborhood popup stays clear of the dock, its buttons pinned while the card scrolls (#6046)',
+    async ({page}) => {
+      await page.setViewportSize({width: 1440, height: 900});
+      await page.goto('/accessScore?unit=regions&sel=1&lat=40.88&lng=-74.01&zoom=15');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      await expect(page.locator('.acs-popup')).toBeVisible();
+      // The fixture's two rows fit anywhere; a real neighborhood has one per label type.
+      await page.evaluate(() => {
+        const row = document.querySelector('.acs-popup__table tbody tr');
+        for (let i = 0; i < 20; i++) row.after(row.cloneNode(true));
+      });
+
+      // Just above the middle is the tightest spot for a popup opening below its point, and the foot for one above.
+      const expectClear = async () => {
+        for (const fraction of [0.1, 0.48, 0.95]) {
+          await expect.poll(() => popupWithPointAt(page, fraction), {message: `point at ${fraction}`})
+            .toMatchObject({overflows: true, buttonsClearDock: true, buttonsInCard: true});
+        }
+      };
+      await expectClear();
+
+      const card = page.locator('.acs-popup .maplibregl-popup-content');
+      await card.locator('[data-acs-hop="OpenReport_value=popup"]').focus();
+      expect(await card.evaluate((el) => el.scrollTop)).toBe(0);
+      await page.keyboard.press('ArrowDown');
+      await expect.poll(() => card.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      await page.keyboard.press('Shift+Tab');
+      await expect(card).toBeFocused();
+      await expect(card).toHaveAccessibleName('Fixture');
+
+      // The cap follows the dock, so folding it gives the card the room.
+      const heightNow = async () => (await popupWithPointAt(page, 0.48)).height;
+      const open = await heightNow();
+      const toggle = page.locator('#acs-dock-toggle');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect.poll(heightNow).toBeGreaterThan(open + 20);
+      await expectClear();
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect.poll(async () => Math.abs(await heightNow() - open)).toBeLessThan(2);
+
+      await page.setViewportSize({width: 1280, height: 720});
+      await expect.poll(heightNow).toBeLessThan(open - 20);
+      await expectClear();
+    });
+
+  test('the map is painted right up to a scrolling popup, whichever side of its point it opens on (#6046)',
+    async ({page}) => {
+      await page.setViewportSize({width: 1440, height: 900});
+      // No dots: the region's flat fill is then all there is around the popup.
+      await page.goto('/accessScore?unit=regions&sel=1&clusters=0&lat=40.88&lng=-74.01&zoom=15');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      await expect(page.locator('.acs-popup')).toBeVisible();
+      await page.evaluate(() => {
+        const row = document.querySelector('.acs-popup__table tbody tr');
+        for (let i = 0; i < 20; i++) row.after(row.cloneNode(true));
+      });
+      await page.mouse.move(5, 5);
+      // Chromium leaves the canvas unpainted in a band as wide as the card and about 40px deep, on the tip's side.
+      for (const [side, fraction] of [['top', 0.48], ['bottom', 0.8]]) {
+        await expect.poll(async () => {
+          const {overflows} = await popupWithPointAt(page, fraction);
+          const box = await page.locator('.acs-popup .maplibregl-popup-content').boundingBox();
+          const y = Math.round(side === 'top' ? box.y - 25 : box.y + box.height + 25);
+          const [beside, open] = await colorsAt(page, [[Math.round(box.x + 30), y], [Math.round(box.x - 50), y]]);
+          const anchored = await page.locator(`.acs-popup.maplibregl-popup-anchor-${side}`).count();
+          return {overflows, anchored, painted: beside === open};
+        }, {message: `popup opening from its ${side}`}).toEqual({overflows: true, anchored: 1, painted: true});
+      }
+    });
+
+  test('the popup\'s and the street panel\'s report links carry the map\'s weights (#6046)', async ({page}) => {
+    const report = (weight) => new RegExp(`^/report/neighborhood/1\\?w=(.*%2C)?CurbRamp%3A${weight}(%2C|$)`);
+    await page.goto('/accessScore?unit=regions&sel=1&w=CurbRamp:0');
+    await waitForAppReady(page);
+    await waitForTool(page);
+    await expect(page.locator('[data-acs-hop="OpenReport_value=popup"]')).toHaveAttribute('href', report('0'));
+
+    await page.goto('/accessScore?sel=1&w=CurbRamp:0');
+    await waitForAppReady(page);
+    await waitForTool(page);
+    const link = page.locator('[data-acs-hop="OpenReport_value=panel"]');
+    await expect(link).toHaveAttribute('href', report('0'));
+    await page.locator('#acs-weight-CurbRamp').fill('0.5');
+    await expect(link).toHaveAttribute('href', report('0.5'));
+  });
+
+  test('an unscored neighborhood\'s popup keeps its buttons in the card and clear of the dock (#6046)',
+    async ({page}) => {
+      await page.setViewportSize({width: 1280, height: 720});
+      await page.route((url) => url.pathname === '/regions/completionRates', (route) => route.fulfill({
+        json: [{...COMPLETION[0], rate: 0.05, completed_distance_m: 15}],
+      }));
+      await page.goto('/accessScore?unit=regions&sel=1&lat=40.88&lng=-74.01&zoom=15');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      await expect(page.locator('.acs-popup .acs-popup__score')).toContainText('Not enough data');
+      for (const fraction of [0.1, 0.48, 0.95]) {
+        await expect.poll(() => popupWithPointAt(page, fraction), {message: `point at ${fraction}`})
+          .toMatchObject({buttonsClearDock: true, buttonsInCard: true});
+      }
+    });
+
+  test('the City Report links name standard weights when that page can\'t show the map\'s, and log the click (#6046)',
+    async ({page, context}) => {
+      await stubTwoRegions(page);
+      await stubGradient(context);
+      await page.goto('/accessScore?unit=regions');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      expect(await cityReportLinks(page)).toEqual([['/reports', 'City Report'], ['/reports', 'Compare in the City Report']]);
+
+      const sidebarLink = page.locator('.acs-actions [data-acs-city-report]');
+      const docsLink = page.locator('.acs-actions a[href*="#scoring-model"]');
+      await sidebarLink.scrollIntoViewIfNeeded();
+      const [city, docs] = [await sidebarLink.boundingBox(), await docsLink.boundingBox()];
+      expect(city.y + city.height).toBeLessThanOrEqual(docs.y + 0.5);
+
+      const caption = page.locator('.acs-rank__caption');
+      await expect(caption).toBeVisible();
+      const [line, panel, photos] = [await caption.locator('a').boundingBox(),
+        await page.locator('.acs-dock__panel--rank').boundingBox(), await page.locator('#acs-dock-photos-title').boundingBox()];
+      expect(line.x).toBeGreaterThanOrEqual(panel.x - 0.5);
+      expect(line.x + line.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+      expect(line.y).toBeGreaterThanOrEqual(panel.y - 0.5);
+      expect(line.y + line.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
+      const apart = line.x + line.width <= photos.x || photos.x + photos.width <= line.x
+        || line.y + line.height <= photos.y || photos.y + photos.height <= line.y;
+      expect(apart, 'the caption runs into the Photos heading').toBe(true);
+      const title = await page.locator('#acs-dock-rank-title').boundingBox();
+      expect(line.y).toBeGreaterThanOrEqual(title.y + title.height - 0.5);
+
+      // The streets unit ranks streets, which that report doesn't.
+      await page.locator('input[name="acs-unit"][value="streets"]').check();
+      await expect(caption).toBeHidden();
+
+      for (const [query, href, names] of [
+        ['w=CurbRamp:0', '/reports', ['City Report · standard weights', 'City Report · standard weights']],
+        ['gs=w:0', '/reports?gs=w%3A0', ['City Report', 'Compare in the City Report']],
+      ]) {
+        await page.goto(`/accessScore?unit=regions&${query}`);
+        await waitForAppReady(page);
+        await waitForTool(page);
+        expect(await cityReportLinks(page), query).toEqual(names.map((name) => [href, name]));
+      }
+
+      const activities = [];
+      page.on('request', (request) => {
+        if (request.url().endsWith('/userapi/logWebpageActivity')) activities.push(JSON.parse(request.postData()));
+      });
+      // The report itself is another suite's to test, and an empty city's server has none to show.
+      await page.route((url) => url.pathname === '/reports',
+        (route) => route.fulfill({contentType: 'text/html', body: '<!DOCTYPE html><title>City Report</title>'}));
+      await sidebarLink.click();
+      await page.waitForURL((url) => url.pathname === '/reports' && url.searchParams.get('gs') === 'w:0');
+      await expect.poll(() => activities).toContain('Click_module=AccessScore_OpenCityReport_value=sidebar');
     });
 
   test('a city mapped as one neighborhood drops the rank panel in that unit, keeping the leaderboard (#5419)',
@@ -509,6 +808,8 @@ test.describe('/accessScore', () => {
       await expect(panel).toBeVisible();
       await expect(panel.locator('#acs-panel-title')).toHaveText('Cedar Lane · Street 1');
       await expect(panel.locator('.acs-panel__score')).toHaveText('81.8/ 100');
+      await expect(panel.locator('#acs-panel-meta [data-acs-hop="OpenReport_value=panel"]'))
+        .toHaveAttribute('href', '/report/neighborhood/1');
       // No prose: the explanation is the "i" beside the score, which is also its name for a screen reader.
       await expect(panel.locator('.acs-panel__sentence')).toHaveCount(0);
       await expect(panel.locator('.acs-panel__headline .acs-info')).toHaveAttribute('aria-label', /averaged with/);
@@ -686,6 +987,7 @@ test.describe('/accessScore', () => {
         const config = await (await route.fetch()).json();
         config.grade = {
           walking_surface_limit: 0.05, ramp_limit: 1 / 12, map_class_breaks: [1 / 48, 0.05, 1 / 12, 0.125],
+          region_steep_share_class_breaks: [0.05, 0.15, 0.3, 0.5], region_min_grade_coverage: 0.5,
           sources: [{dem_source: 'fixture-dem', title: 'Fixture DEM', credit: 'Elevation: Fixture Survey',
             licence: 'Public domain', url: 'https://example.org/dem', street_count: 2}],
         };
@@ -731,12 +1033,12 @@ test.describe('/accessScore', () => {
       // The credit rides on the street source, so the map's own attribution control carries it.
       await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('Elevation: Fixture Survey');
 
-      // Regions have no slope: the ramp comes back with the unit, and the toggle leaves with it.
+      // The choice holds in Neighborhoods, under classes of its own: shares of street length, not grades.
       await page.locator('label[for="acs-unit-regions"]').click();
-      await expect(page.locator('.ps-map-legend__score')).toBeVisible();
-      await expect(page.locator('#acs-grade-option')).toBeHidden();
+      await expect(page.locator('#acs-grade-option')).toBeVisible();
+      await expect(page.locator('.ps-map-legend__title')).toHaveText('Street length steeper than 5%');
       await page.locator('label[for="acs-unit-streets"]').click();
-      await expect(page.locator('.ps-map-legend__grade')).toBeVisible();
+      await expect(page.locator('.ps-map-legend__title')).toHaveText('Street grade · Steepest stretch');
 
       // A shared link opens on the slope coloring with the street's card up, profile and credit included.
       await page.goto('/accessScore?grade=1&sel=1');
@@ -896,6 +1198,115 @@ test.describe('/accessScore', () => {
       expect(consoleErrors).toEqual([]);
     });
 
+  test('coloring neighborhoods by grade paints the steep share, hatches the unmeasured, and rides in the URL (#6151)',
+    async ({page, context, consoleErrors}) => {
+      await stubRegionGrades(context);
+      await page.goto('/accessScore?unit=regions');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      // On the score, the hatch is the barely explored neighborhood.
+      await expect.poll(async () => (await regionPaint(page)).hatched).toEqual([3]);
+      expect((await regionPaint(page)).fill).toContain('interpolate');
+      await expect(page.locator('.ps-map-legend__grade')).toBeHidden();
+
+      await page.locator('#acs-show-grade').check();
+      const byGrade = await regionPaint(page);
+      expect(byGrade.fill).toContain('step');
+      expect(byGrade.fill).toContain('grade_share');
+      // By grade it is the unmeasured one, and the barely explored one wears its color.
+      expect(byGrade.hatched).toEqual([2]);
+      await expect(page.locator('.ps-map-legend__title')).toHaveText('Street length steeper than 5%');
+      const rows = page.getByRole('group', {name: 'Street length steeper than 5%'}).getByRole('listitem');
+      await expect(rows).toHaveText(['Over 50%', '30% – 50%', '15% – 30%', '5% – 15%', 'Under 5%',
+        'Not enough grade data']);
+      await expect(page.locator('.ps-map-legend__grade button')).toHaveCount(0);
+      await expect.poll(() => urlParam(page, 'grade')).toBe('1');
+
+      // Streets take their own classes under the same box, and hand the choice back.
+      await page.locator('label[for="acs-unit-streets"]').click();
+      await expect(page.locator('#acs-show-grade')).toBeChecked();
+      await expect(page.locator('.ps-map-legend__grade button')).toHaveCount(6);
+      await page.locator('label[for="acs-unit-regions"]').click();
+      await expect(page.locator('#acs-show-grade')).toBeChecked();
+      expect((await regionPaint(page)).fill).toContain('grade_share');
+
+      // Hover: the share, and the legend's row for it. The explored-too-little neighborhood has its grade all the same.
+      const tooltip = page.locator('.acs-tooltip');
+      const marked = page.locator('.ps-map-legend__class--here');
+      await hoverRegion(page, 1);
+      await expect(tooltip).toContainText('23.3% of street length steeper than 5%');
+      await expect(marked).toHaveText(['15% – 30%']);
+      await hoverRegion(page, 3);
+      await expect(tooltip).toContainText('Not enough data (10% explored)');
+      await expect(tooltip).toContainText('60% of street length steeper than 5%');
+      await expect(marked).toHaveText(['Over 50%']);
+      await hoverRegion(page, 2);
+      await expect(tooltip).toContainText('Not enough grade data (0% of street length measured)');
+      await expect(marked).toHaveText(['Not enough grade data']);
+
+      // A shared link opens on it, with the popup's grade facts and the elevation credit up.
+      await page.goto('/accessScore?unit=regions&grade=1&sel=1');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      expect((await regionPaint(page)).fill).toContain('grade_share');
+      const popup = page.locator('.acs-popup');
+      await expect(popup).toContainText('Steeper than 5%: 23.3% of street length');
+      await expect(popup).toContainText('Steeper than 8.3%: 5% of street length');
+      await expect(popup).toContainText('Steepest street: 12%');
+      // Measured in full, so there is nothing to say about coverage.
+      await expect(popup).not.toContainText('Grade measured on');
+      await expect(marked).toHaveText(['15% – 30%']);
+      await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('Elevation: Fixture Survey');
+      // The popup of a neighborhood explored too little to score has its grade facts all the same.
+      await page.goto('/accessScore?unit=regions&grade=1&sel=3');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      await expect(popup).toContainText('Not enough data (10% explored)');
+      await expect(popup).toContainText('Steeper than 5%: 60% of street length');
+      await page.reload();
+      await waitForAppReady(page);
+      await waitForTool(page);
+      expect([await urlParam(page, 'unit'), await urlParam(page, 'grade')]).toEqual(['regions', '1']);
+      await expect(page.locator('#acs-show-grade')).toBeChecked();
+
+      await page.locator('#acs-show-grade').uncheck();
+      const byScore = await regionPaint(page);
+      expect(byScore.fill).toContain('interpolate');
+      expect(byScore.hatched).toEqual([3]);
+      await expect.poll(() => urlParam(page, 'grade')).toBeNull();
+      expect(consoleErrors).toEqual([]);
+    });
+
+  for (const {city, options} of [
+    {city: 'a city on a coarse elevation model', options: {coarse: true}},
+    {city: 'a config without the neighborhood classes', options: {regionFields: false}},
+  ]) {
+    test(`${city} keeps its neighborhoods on the score, by link and by unit switch (#6151)`,
+      async ({page, context, consoleErrors}) => {
+        await stubRegionGrades(context, options);
+        const onScore = async () => {
+          await expect(page.locator('#acs-grade-option')).toBeHidden();
+          await expect(page.locator('.ps-map-legend__score')).toBeVisible();
+          await expect(page.locator('.ps-map-legend__grade')).toBeHidden();
+          // The hatch is the completion floor's, never the whole city for want of a measured neighborhood.
+          await expect.poll(async () => (await regionPaint(page)).hatched).toEqual([3]);
+          expect((await regionPaint(page)).fill).toContain('interpolate');
+        };
+        await page.goto('/accessScore?unit=regions&grade=1');
+        await waitForAppReady(page);
+        await waitForTool(page);
+        await onScore();
+
+        // Its streets still have grades to color by, so the option is there for them.
+        await page.locator('label[for="acs-unit-streets"]').click();
+        await expect(page.locator('#acs-show-grade')).toBeChecked();
+        await expect(page.locator('.ps-map-legend__grade')).toBeVisible();
+        await page.locator('label[for="acs-unit-regions"]').click();
+        await onScore();
+        expect(consoleErrors).toEqual([]);
+      });
+  }
+
   test('what\'s here counts the whole city, and the photo strip shows the worst clusters of the scope', async ({page}) => {
     await page.goto('/accessScore');
     await waitForAppReady(page);
@@ -946,10 +1357,19 @@ test.describe('/accessScore', () => {
     await expect(page.locator('#label-modal')).toBeVisible();
   });
 
-  test('reset everything returns the weights, the selection, the brush and the URL to the opening state', async ({page}) => {
+  test('reset everything returns the weights, the selection, the brush and the URL to the opening state', async ({page, context}) => {
+    // A city with slopes, so the grade weight is there to turn off.
+    await stubGradient(context);
     await page.goto('/accessScore');
     await waitForAppReady(page);
     await waitForTool(page);
+    const openingScore = await scoreOf(page, 1);
+    const openingLinks = [['/reports', 'City Report'], ['/reports', 'Compare in the City Report']];
+    expect(await cityReportLinks(page)).toEqual(openingLinks);
+    await page.locator('#acs-slope-toggle').click();
+    await page.locator('#acs-slope-weight').fill('0');
+    await page.locator('#acs-slope-weight').dispatchEvent('change');
+    await expect.poll(() => cityReportLinks(page)).toEqual(openingLinks.map(([, name]) => ['/reports?gs=w%3A0', name]));
     await page.locator('#acs-weights-toggle').click();
     await page.locator('#acs-weight-CurbRamp').fill('0');
     await page.locator('#acs-weight-CurbRamp').dispatchEvent('input');
@@ -961,8 +1381,12 @@ test.describe('/accessScore', () => {
     await expect(page.locator('.ps-search-pin')).toHaveCount(1);
     await expect.poll(() => urlParam(page, 'w')).toContain('CurbRamp:0');
     await expect.poll(() => urlParam(page, 'b')).toBe('10-20');
+    const standard = ['/reports?gs=w%3A0', 'City Report · standard weights'];
+    expect(await cityReportLinks(page)).toEqual([standard, standard]);
     await page.locator('#acs-reset-all').click();
-    expect(await scoreOf(page, 1)).toBeCloseTo(0.8176, 3);
+    expect(await scoreOf(page, 1)).toBeCloseTo(openingScore, 6);
+    // This handler has a path of its own, so the City Report links are told separately (#6046).
+    expect(await cityReportLinks(page)).toEqual(openingLinks);
     await expect(page.locator('#acs-reset')).toBeHidden();
     await expect(page.locator('.acs-popup')).toHaveCount(0);
     await expect(page.locator('#acs-panel')).toBeHidden();
@@ -970,7 +1394,7 @@ test.describe('/accessScore', () => {
     // The searched place is part of "everything" (#5321).
     await expect(page.locator('.ps-search-pin')).toHaveCount(0);
     await expect(page.locator('#labelmap-search-box input[role="combobox"]')).toHaveValue('');
-    for (const name of ['w', 'sel', 'b', 'unit', 'dock']) {
+    for (const name of ['w', 'gs', 'sel', 'b', 'unit', 'dock']) {
       await expect.poll(() => urlParam(page, name)).toBeNull();
     }
   });
@@ -1203,7 +1627,7 @@ test.describe('/accessScore', () => {
       await page.evaluate(() => window.accessScore.selectPlace(1));
       const card = page.locator('#acs-panel');
       await expect(card.locator('#acs-panel-title')).toHaveText('Fixture High School');
-      await expect(card.locator('#acs-panel-meta')).toHaveText('Schools · Fixture');
+      await expect(card.locator('#acs-panel-meta')).toHaveText('Schools · Fixture · Neighborhood Report');
       // The street panel's shape, headed by the place: the street, the score, and what drives it (#5748).
       await expect(card.locator('.acs-panel__place-street')).toContainText('Nearest street · Cedar Lane · Street 1 ·');
       await expect(card.locator('.acs-panel__score')).toHaveText('81.8/ 100');
@@ -1224,7 +1648,7 @@ test.describe('/accessScore', () => {
       // street has no score and nothing to explain.
       await page.evaluate(() => window.accessScore.selectPlace(3));
       await expect(card.locator('#acs-panel-title')).toHaveText('Transit stops');
-      await expect(card.locator('#acs-panel-meta')).toHaveText('Fixture');
+      await expect(card.locator('#acs-panel-meta')).toHaveText('Fixture · Neighborhood Report');
       await expect(card.locator('.acs-panel__score')).toHaveText('Not yet audited');
       await expect(card.locator('.acs-row')).toHaveCount(0);
       await page.evaluate(() => window.accessScore.selectPlace(2));

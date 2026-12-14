@@ -175,7 +175,8 @@
      darkens, so it cannot be taken for the score ramp it replaces on the map, and so the order survives any color
      vision deficiency on lightness alone. Step 1 is 2.1:1 on the basemap on purpose: a level street should recede.
      The top two steps are close (asphalt-400 / -600), which is why every class also travels as text (legend rows,
-     tooltip, popup). */
+     tooltip, popup). The AccessScore tool fills neighborhoods with the same steps, classed by their share of steep
+     street length (#6151), so one color order means steeper in both units; its legend's title says which is classed. */
   --color-grade-ramp-1: var(--color-blue-500);
   --color-grade-ramp-2: var(--color-link-100);
   --color-grade-ramp-3: var(--color-link-200);
@@ -1678,7 +1679,8 @@ kbd {
   list-style: none;
 }
 
-.navbar-menu li > a {
+.navbar-menu li > a,
+.navbar-menu li > button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1687,6 +1689,14 @@ kbd {
   color: var(--color-asphalt-600);
   text-decoration: none;
   white-space: nowrap;
+}
+
+/* A row that submits a form (the language menu) loses the browser's button look, so it reads like the link rows. */
+.navbar-menu li > button {
+  width: 100%;
+  text-align: start;
+  background: none;
+  border: 0;
 }
 
 /* Leading icon on a menu item; sized to the 13px item text, never shrinking as labels get long. */
@@ -1725,13 +1735,16 @@ kbd {
 }
 
 .navbar-menu li > a:hover,
-.navbar-menu li > a:focus {
+.navbar-menu li > a:focus,
+.navbar-menu li > button:hover,
+.navbar-menu li > button:focus {
   background-color: #FCECBE;
   color: var(--color-asphalt-700);
   outline: none;
 }
 
-.navbar-menu li > a:focus-visible {
+.navbar-menu li > a:focus-visible,
+.navbar-menu li > button:focus-visible {
   outline: 2px solid var(--color-banana-800);
   outline-offset: -2px;
 }

@@ -36,7 +36,7 @@ function buildNavbar() {
               <li class="dropdown navbar-item" id="language-dropdown">
                 <button type="button" id="lang-btn" class="navbar-button" data-nav-dropdown aria-expanded="false"
                         aria-controls="nav-language-menu"></button>
-                <ul id="nav-language-menu" class="navbar-menu"><li><a href="/lang"></a></li></ul>
+                <ul id="nav-language-menu" class="navbar-menu"><li><button type="submit"></button></li></ul>
               </li>
             </ul>
           </div>

@@ -163,6 +163,7 @@ export class AccessScoreDock {
       rankInfo: root.querySelector('.acs-dock__panel--rank .acs-info'),
       rankOrder: root.querySelector('#acs-rank-order'),
       rankPanel: root.querySelector('.acs-dock__panel--rank'),
+      rankCaption: root.querySelector('.acs-rank__caption'),
     };
     // The collapsed band keeps a slim ramp, so the legend is never off screen. The ramp is data, not styling.
     if (this.#els.stripBar) this.#els.stripBar.style.background = ScoreRamp.cssGradient();
@@ -482,6 +483,8 @@ export class AccessScoreDock {
       this.#els.rankInfo.setAttribute('data-ps-tooltip', help);
       this.#els.rankInfo.setAttribute('aria-label', help);
     }
+    // The City Report compares neighborhoods, so its link has nothing to say over a list of streets.
+    if (this.#els.rankCaption) this.#els.rankCaption.hidden = streets;
     if (this.#els.rankOrder) {
       this.#els.rankOrder.hidden = !streets;
       this.#els.rankOrder.textContent

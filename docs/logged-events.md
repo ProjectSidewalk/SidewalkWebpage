@@ -90,6 +90,9 @@ counts as one of our own pages.
 The endpoint is open to everyone, so it bounds what it stores. An activity string is at most **1000 characters**; a
 longer one is refused with a 400, not truncated. It is also rate-limited (`rate-limit.webpage-activity`: 600 a
 minute per user, or per IP with no session), so a client-side event must never fire per frame or per mousemove.
+`POST /changeLanguage` builds its `ChangeLanguage` row from its form, so it keeps the same bounds: the row is cut to
+1000 characters, and past the rate limit the language still changes but no row is written. Its `_route` is the page's
+path without the query string, which can hold a password-reset or unsubscribe token.
 
 **Campaign links (`user_utm`).** A link's `utm_*` params are saved to `sidewalk_login.user_utm`, one row per visit,
 timestamped when the visit happened. A signed-in visitor's row is written as they land on `/`. A visitor without an
@@ -206,7 +209,8 @@ The AccessScore tool (`/accessScore`, `frontend/js/access-score/`, #5217) logs i
 **`Click_module=AccessScore_<Action>`** family, on a control's settled `change` (never per slider tick):
 `AccessScore_Unit_value=<streets|regions>`, `AccessScore_Weight_value=<labelType>_value=<magnitude>`,
 `AccessScore_ShowUnaudited_value=<bool>`, `AccessScore_ShowClusters_value=<bool>` (the evidence layer),
-`AccessScore_ShowGrade_value=<bool>` (the streets colored by grade instead of by score, #5223),
+`AccessScore_ShowGrade_value=<bool>_unit=<streets|regions>` (the map colored by grade instead of by score, #5223; the
+unit it was switched in, since the unit a link opened in is not logged; events from before #6151 have no `_unit`),
 the Street grade section's `AccessScore_GradeWeight_value=<magnitude>`, `AccessScore_GradeStat_value=<statistic id>`,
 `AccessScore_GradeThreshold_value=<low|high|barrier>_value=<percent>`, `AccessScore_GradeBarrier_value=<bool>`,
 `AccessScore_GradeApproximate_value=<bool>` and `AccessScore_GradeReset` (#5223; its fold logs
@@ -238,15 +242,19 @@ crossing's dot or the block pressed, which flies the map there),
 `AccessScore_SelectCluster_labelType_value=<type>` (a click on a cluster dot, which opens the cluster sheet) and
 `AccessScore_SheetPage_value=<prev|next>` (the sheet's arrows or arrow keys stepping to the nearest cluster not yet
 visited, or back along the trail), `AccessScore_SheetOpenLabel_labelId_value=<id>` (a card in that sheet opening the full label card), `AccessScore_ClearVote_result=<Agree|Disagree|Unsure>_labelId=<id>` (a vote cleared from a mini-card's chips in the sheet, the photo strip or the panel — casting one lands in `label_validation` with `source = 'AccessScoreSheet'`, `'AccessScoreStrip'` or `'AccessScorePanel'` and is not logged here, the label card's rule),
-and the panel's and popup's hop `AccessScore_ExploreHere`. The places layer (#5311) adds
+the panel's and popup's hop `AccessScore_ExploreHere`, the links to a neighborhood's report (#6046)
+`AccessScore_OpenReport_value=<popup|panel>` (the neighborhood popup's button, or the street panel's link to the report
+of the neighborhood its street or place is in), and the links to the City Report
+`AccessScore_OpenCityReport_value=<sidebar|dock>` (the sidebar's, or the line over the neighborhoods rank list). The
+places layer (#5311) adds
 `AccessScore_PlaceCategory_value=<category>_value=<bool>` (one category's row),
 `AccessScore_PlaceCategoryOnly_value=<category>` (a row's hover-revealed "Only") and
 `AccessScore_PlaceCategorySelectAll` / `AccessScore_PlaceCategoryDeselectAll` (the heading's section action, the
 shared filter sidebar's),
 `AccessScore_SelectPlace_placeId_value=<id>` (a click on a place marker, which opens the street panel headed by the
-place; one restored from a link's `place` param is not logged); the card's one hop is the shared `ExploreHere`. A click on a
-cluster dot also opens the shared label card, whose actions log as `Click_module=LabelDetail_…` (above). The insights
-dock (`AccessScoreDock.js`) adds `AccessScore_Dock_value=<open|closed>`,
+place; one restored from a link's `place` param is not logged); the card's hops are the street panel's, `ExploreHere` and
+`OpenReport_value=panel`. A click on a cluster dot also opens the shared label card, whose actions log as
+`Click_module=LabelDetail_…` (above). The insights dock (`AccessScoreDock.js`) adds `AccessScore_Dock_value=<open|closed>`,
 `AccessScore_Brush_value=<from>-<to>` (the brushed score range in whole percent, logged once on release, never per
 sweep tick) / `AccessScore_Brush_value=grade=<class indices>` (the map legend's slope classes brushed instead,
 gentlest first, `-1` for "no slope data"; #5223 — the two kinds displace each other, so only one is ever in force) /
@@ -456,7 +464,7 @@ ones whose meaning, parameters, or history aren't obvious:
 | `RouteBuilder_Click=SavedRoute_Edit_RouteId=<id>` / `SavedRoute_Explore_RouteId=<id>` / `SavedRoute_Copy_RouteId=<id>` | Actions on a card in the intro panel's "Your saved routes" section: loading the route into the editor (clicking the card body), opening it in Explore, or copying its `/r/<slug>` share link. Signed-in users see their account's routes there; guests see the device-local list. |
 | `RouteBuilder_Click=UpdateRoute_RouteId=<id>` / `UpdateSuccess_RouteId=<id>` / `UpdateError` | The Update Route button while editing a loaded saved route: the PUT writing the edited street list back to the same route, and its outcome. |
 | `RouteBuilder_Click=NewRoute` | The Create-a-new-route button in the planner card: clears the current route or editing session (confirming first if unsaved work would be lost), returns to the intro state, and resets the camera to the city view. |
-| `RouteBuilder_Click=UnsavedLeave_<save\|discard\|stay>` | The answer to the prompt shown when a link would leave the builder with an unsaved route or unwritten edits (`common/UnsavedChangesGuard.js`, #5226). "save" then runs the normal save flow — an update for a loaded route, the name modal for a new one — so its own Update/Save events follow. A refresh or tab close falls back to the browser's own warning, which can't be logged. |
+| `RouteBuilder_Click=UnsavedLeave_<save\|discard\|stay>` | The answer to the prompt shown when a link, or a form such as the navbar's language menu, would leave the builder with an unsaved route or unwritten edits (`common/UnsavedChangesGuard.js`, #5226). "save" then runs the normal save flow — an update for a loaded route, the name modal for a new one — so its own Update/Save events follow. A refresh or tab close falls back to the browser's own warning, which can't be logged. |
 | `RouteBuilder_Click=ExitEditSession` | Closing an editing session that has no unsaved edits (re-clicking the active card, or the trash can) — the saved route is untouched and the builder returns to the intro state. |
 | `RouteBuilder_AddWaypoint=Success_Count=<n>_Source=<MapClick\|AddressStart\|AddressEnd>` / `NoPath_Source=…` / `NoStreetNearby_Source=…` | Point-to-point routing (#4579): a map click (or a typed Start/End address) added waypoint `n`, extending the route from the previous point along an A* walking path, through whichever neighborhoods lie on the way (#3488). `NoPath` / `NoStreetNearby` mark a point that couldn't be added because it was unreachable or too far from any street. |
 | `RouteBuilder_Click=SetStartAddress` / `SetEndAddress` | A Start or End address was chosen from the search field, planting a waypoint there. |
