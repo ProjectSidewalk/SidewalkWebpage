@@ -4,12 +4,15 @@
  * What only a browser can say: that the Progress view takes the label filters out of the panel and asks for no
  * labels, that the list is a keyboard's way to a neighborhood's card and hands focus back, that an empty part of a
  * neighborhood answers the pointer in the Labels view while a street drawn over it keeps the pointer to itself, that
- * a view's default streets wait for the zoom, that zooming in hands the map from the shading to the streets, and that
- * the switch never wraps or spills in a narrow panel.
+ * a view's default streets wait for the zoom, that zooming in hands the map from the shading to the streets, that
+ * the switch never wraps or spills in a narrow panel, that the card leads with Explore or with the neighborhood's
+ * report according to what is left, and that a city of a hundred and fifty neighborhoods still fits the panel: a
+ * box that scrolls, and a field that finds a neighborhood by name.
  *
- * Every case serves its own four neighborhoods and its own (empty) label feed, so none reads the database: they
- * behave the same against a seeded dev schema and CI's. The card's button leads to Explore, which builds a billable
- * panorama, so no case ever clicks it; its address is read instead.
+ * Every case serves its own neighborhoods and its own (empty) label feed, so none reads the database: they behave
+ * the same against a seeded dev schema and CI's. The card's way into Explore leads to a page that builds a billable
+ * panorama, so no case ever follows it; its address is read instead. The report link is followed once, to a stand-in
+ * page.
  */
 const {test, expect, stubMapbox, waitForAppReady} = require('./fixtures');
 const AxeBuilder = require('@axe-core/playwright').default;
@@ -41,18 +44,43 @@ const TOTAL_M = 10000;
  */
 const middleOf = (center, neighborhood) => [center.lng + neighborhood.offset * SIDE, center.lat];
 
+/** The first and second words of a big city's neighborhood names: fifteen by ten, some with accents to fold. */
+const BIG_FIRST = ['Alder', 'Birch', 'Cedar', 'Côte', 'Dogwood', 'Elm', 'Fir', 'Güell', 'Hazel', 'Ivy', 'Juniper',
+  'Kárpát', 'Linden', 'Maple', 'Ñandú'];
+const BIG_SECOND = ['Park', 'Hill', 'Flats', 'Heights', 'Row', 'Court', 'Landing', 'Junction', 'Commons', 'Terrace'];
+
+/**
+ * A city of 150 neighborhoods on a 15 x 10 grid around the center, for the cases about a list too long to show.
+ * Of each column's ten, seven have streets left (8% to 86% in the Côte column, which the cases read), two are
+ * explored with streets on older imagery, and one has nothing left.
+ * @param {{lat: number, lng: number}} center - The city's center.
+ * @returns {object[]} Neighborhoods shaped as NEIGHBORHOODS, with `at` (their middle) in place of `offset`.
+ */
+function bigCity(center) {
+  return BIG_FIRST.flatMap((first, col) => BIG_SECOND.map((second, row) => {
+    const done = row >= 7;
+    const rate = done ? 1 : (5 + row * 13 + col) / 100;
+    return {
+      region_id: 1000 + col * 10 + row, name: `${first} ${second}`,
+      at: [center.lng + (col - 7) * SIDE, center.lat + (row - 4.5) * SIDE],
+      rate, percent: Math.round(rate * 100), needsExploring: !done, outdated: row === 7 || row === 8 ? 800 * row : 0,
+    };
+  }));
+}
+
 /**
  * Serves the fixture neighborhoods, their completion numbers, the given streets and an empty label feed.
  * @param {import('@playwright/test').BrowserContext} context
  * @param {{lat: number, lng: number}} center - The city's center.
  * @param {object} [options]
  * @param {object[]} [options.streets=[]] - Street features for `/contribution/streets/all`.
+ * @param {object[]} [options.neighborhoods=NEIGHBORHOODS] - The city's neighborhoods.
  * @returns {Promise<URL[]>} The label feed requests made so far, growing as the page makes more.
  */
-async function serveCity(context, center, {streets = []} = {}) {
+async function serveCity(context, center, {streets = [], neighborhoods = NEIGHBORHOODS} = {}) {
   const half = SIDE / 2;
-  const regions = NEIGHBORHOODS.map((n) => {
-    const [lng, lat] = middleOf(center, n);
+  const regions = neighborhoods.map((n) => {
+    const [lng, lat] = n.at ?? middleOf(center, n);
     return {
       type: 'Feature',
       properties: {region_id: n.region_id, name: n.name, user_completed: false},
@@ -63,9 +91,10 @@ async function serveCity(context, center, {streets = []} = {}) {
       },
     };
   });
-  const rates = NEIGHBORHOODS.map((n) => ({
+  const rates = neighborhoods.map((n) => ({
     region_id: n.region_id, name: n.name, total_distance_m: TOTAL_M, completed_distance_m: TOTAL_M * n.rate,
     outdated_distance_m: n.outdated, rate: n.rate, explored_percent: n.percent, needs_exploring: n.needsExploring,
+    report_url: `/report/neighborhood/${n.region_id}`,
   }));
   const feed = [];
   await context.route((url) => url.pathname === '/regions', (route) => route.fulfill({
@@ -128,6 +157,10 @@ const viewRadio = (page, name) => page.locator(`input[name="labelmap-view"][valu
 const viewOption = (page, name) => page.locator(`label[for="labelmap-view-${name}"]`);
 const rows = (page) => page.locator('.ps-region-progress__row');
 const card = (page) => page.locator('.ps-region-card');
+const cardButton = (page) => card(page).locator('.ps-region-card__cta');
+const cardLink = (page) => card(page).locator('.ps-region-card__link');
+const list = (page) => page.locator('.ps-region-progress__list');
+const findField = (page) => page.locator('#labelmap-progress-find');
 const tooltip = (page) => page.locator('.ps-region-tooltip');
 
 test.describe('/labelMap views', () => {
@@ -224,7 +257,9 @@ test.describe('/labelMap views', () => {
     await page.mouse.click(x, y);
     await expect(card(page).locator('.ps-region-card__rate')).toHaveText('100% explored');
     await expect(card(page).locator('.ps-region-card__left')).toHaveText('Every street here is explored.');
-    await expect(card(page).locator('.ps-region-card__cta')).toHaveText('Explore it anyway');
+    // Nothing is left to invite anyone to, so the report leads and exploring again is the quieter link.
+    await expect(cardButton(page)).toHaveText('See neighborhood report');
+    await expect(cardLink(page)).toHaveText(/^Explore it anyway/);
   });
 
   test('an explored neighborhood on older imagery asks for a re-check in plain words', async ({page, context}) => {
@@ -239,7 +274,7 @@ test.describe('/labelMap views', () => {
     await cedar.click();
     await expect(card(page).locator('.ps-region-card__rate')).toHaveText('100% explored');
     await expect(card(page).locator('.ps-region-card__left')).toHaveText(/on older imagery to re-check$/);
-    await expect(card(page).locator('.ps-region-card__cta')).toHaveText('Re-explore this neighborhood');
+    await expect(cardLink(page)).toHaveText(/^Re-explore this neighborhood/);
     await expect(page.locator('.ps-region-progress')).not.toContainText(/up to date|outdated/i);
     await expect(card(page)).not.toContainText(/up to date|outdated/i);
   });
@@ -316,6 +351,11 @@ test.describe('/labelMap views', () => {
     const panelBox = await page.locator('#filter-sidebar').boundingBox();
     expect(cardBox.x).toBeGreaterThanOrEqual(panelBox.x + panelBox.width);
 
+    // Then the quieter link to the neighborhood's report, then the close button: reading order.
+    await page.keyboard.press('Tab');
+    await expect(cardLink(page)).toBeFocused();
+    await expect(cardLink(page)).toHaveAccessibleName('See neighborhood report');
+    await expect(cardLink(page)).toHaveAttribute('href', '/report/neighborhood/102');
     await page.keyboard.press('Tab');
     await expect(card(page).locator('.ps-region-card__close')).toBeFocused();
     await page.keyboard.press('Escape');
@@ -332,9 +372,165 @@ test.describe('/labelMap views', () => {
     await waitForAppReady(page);
 
     await expect(card(page).locator('.ps-region-card__name')).toHaveText('Cedar Flats');
-    // Fully explored, half of it on older imagery: the invitation is to go round again.
-    await expect(card(page).locator('.ps-region-card__cta')).toHaveText('Re-explore this neighborhood');
-    await expect(card(page).locator('.ps-region-card__cta')).toHaveAttribute('href', '/explore?regionId=103');
+    // Fully explored, half of it on older imagery: the report leads, and going round again is the link under it.
+    await expect(cardButton(page)).toHaveText('See neighborhood report');
+    await expect(cardButton(page)).toHaveAttribute('href', '/report/neighborhood/103');
+    await expect(cardLink(page)).toHaveText(/^Re-explore this neighborhood/);
+    await expect(cardLink(page)).toHaveAttribute('href', '/explore?regionId=103');
+    await expect(card(page).locator('.ps-region-card__left')).toHaveText(/on older imagery to re-check$/);
+    // The button is the wider and the higher of the two, and the link is a full-size target (WCAG 2.5.8).
+    const [button, link] = [await cardButton(page).boundingBox(), await cardLink(page).boundingBox()];
+    expect(button.y + button.height).toBeLessThanOrEqual(link.y);
+    expect(link.height).toBeGreaterThanOrEqual(24);
+  });
+
+  test('the report link leads to the neighborhood\'s report, and logs which way the card offered it', async ({
+    page, context,
+  }) => {
+    await serveCity(context, center);
+    // A stand-in for the report: this case is about the way to it, and the report has its own spec.
+    await context.route('**/report/neighborhood/**', (route) => route.fulfill({
+      contentType: 'text/html', body: '<!doctype html><title>Report</title><h1>Report</h1>',
+    }));
+    const activities = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/userapi/logWebpageActivity')) activities.push(JSON.parse(request.postData()));
+    });
+    await openLabelMap(page, center, 'view=progress');
+    await rows(page).nth(1).click();
+    await expect(cardLink(page)).toBeVisible();
+
+    await cardLink(page).click();
+    await expect(page).toHaveURL(/\/report\/neighborhood\/102$/);
+    expect(activities).toContain('Click_module=LabelMapProgress_Report_regionId=102_as=link');
+  });
+
+  test.describe('on a phone', () => {
+    test.use({
+      viewport: {width: 390, height: 780}, hasTouch: true, isMobile: true,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) '
+        + 'Version/17.0 Mobile/15E148 Safari/604.1',
+    });
+
+    test('the card offers the report, and says where exploring happens', async ({page, context}) => {
+      await serveCity(context, center);
+      const response = await page.goto('/labelMap?view=progress&regionId=102');
+      expect(response.status()).toBeLessThan(400);
+      await waitForAppReady(page);
+
+      await expect(card(page).locator('.ps-region-card__name')).toHaveText('Birch Hill');
+      await expect(cardButton(page)).toHaveText('See neighborhood report');
+      await expect(cardButton(page)).toHaveAttribute('href', '/report/neighborhood/102');
+      await expect(card(page).locator('[data-card-action="explore"]')).toHaveCount(0);
+      await expect(card(page).locator('.ps-region-card__note')).toBeVisible();
+    });
+  });
+
+  test.describe('in a city of 150 neighborhoods', () => {
+    test('the list stays five rows, then opens into a box that scrolls with the Streets rows still in reach', async ({
+      page, context, consoleErrors,
+    }) => {
+      await serveCity(context, center, {neighborhoods: bigCity(center)});
+      await openLabelMap(page, center, 'view=progress');
+
+      await expect(rows(page)).toHaveCount(5);
+      const more = page.locator('.ps-region-progress__more');
+      // The 135 with something left to do: 105 to explore, 30 to re-check.
+      await expect(more).toHaveText('Show all 135');
+      await more.click();
+      await expect(rows(page)).toHaveCount(135);
+      await expect(rows(page).nth(5)).toBeFocused();
+
+      // About ten rows tall however many rows it holds, with a fade where rows are out of sight.
+      const box = await list(page).evaluate((el) => ({
+        height: el.clientHeight, rows: el.scrollHeight, row: el.querySelector('li').offsetHeight,
+      }));
+      expect(box.rows).toBeGreaterThan(box.height * 10);
+      expect(Math.round(box.height / box.row)).toBe(10);
+      await expect(list(page)).toHaveAttribute('data-more-below', '');
+      await expect(list(page)).not.toHaveAttribute('data-more-above', '');
+      // The panel has grown by the box, not by 135 rows: the Streets rows are a short scroll away at most.
+      const overflow = await page.locator('#filter-sidebar').evaluate((el) => el.scrollHeight - el.clientHeight);
+      expect(overflow).toBeLessThan(box.height);
+      const streets = page.locator('#filter-sidebar [data-i18n="labelmap:streets"]');
+      await streets.scrollIntoViewIfNeeded();
+      await expect(streets).toBeInViewport();
+
+      // The arrows walk the rows, and the box follows the focus; End reaches the last one.
+      await page.keyboard.press('ArrowDown');
+      await expect(rows(page).nth(6)).toBeFocused();
+      await page.keyboard.press('End');
+      await expect(rows(page).nth(134)).toBeFocused();
+      await expect(rows(page).nth(134)).toBeInViewport();
+      await expect(list(page)).toHaveAttribute('data-more-above', '');
+      await expect(list(page)).not.toHaveAttribute('data-more-below', '');
+
+      await more.click();
+      await expect(rows(page)).toHaveCount(5);
+      await expect(more).toBeFocused();
+      expect(consoleErrors).toEqual([]);
+    });
+
+    test('"Find a neighborhood" looks one up by name, accents and case aside, and keeps the selection marked', async ({
+      page, context, consoleErrors,
+    }) => {
+      await serveCity(context, center, {neighborhoods: bigCity(center)});
+      await openLabelMap(page, center, 'view=progress');
+
+      await expect(findField(page)).toBeVisible();
+      await expect(page.getByLabel('Find a neighborhood')).toBeVisible();
+      // Typed while the list is collapsed: the matches show at once, all ten, in the box that scrolls.
+      await findField(page).fill('cote');
+      await expect(rows(page)).toHaveCount(10);
+      await expect(rows(page).first()).toHaveAccessibleName(/^Côte Park, 8% explored/);
+      await expect(page.locator('.ps-region-progress__more')).toBeHidden();
+      await expect(page.locator('#labelmap-view-status')).toHaveText('10 neighborhoods match.');
+      // A neighborhood with nothing left is found too, which the ranked list never shows.
+      const done = rows(page).filter({hasText: 'Côte Terrace'});
+      await expect(done).toHaveAccessibleName('Côte Terrace, 100% explored');
+
+      // Down from the field into the matches; Enter opens the card, and the row stays marked as the search narrows.
+      await page.keyboard.press('ArrowDown');
+      await expect(rows(page).first()).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(card(page).locator('.ps-region-card__name')).toHaveText('Côte Park');
+      await findField(page).fill('CÔTE PA');
+      await expect(rows(page)).toHaveCount(1);
+      await expect(rows(page).first()).toHaveAttribute('aria-current', 'true');
+
+      // No match says so; Escape empties the field without closing the card, and the list is as it was.
+      await findField(page).fill('zzz');
+      await expect(page.locator('.ps-region-progress__empty')).toHaveText('No neighborhood matches');
+      await expect(list(page)).toBeHidden();
+      await page.keyboard.press('Escape');
+      await expect(findField(page)).toHaveValue('');
+      await expect(card(page)).toBeVisible();
+      await expect(rows(page)).toHaveCount(5);
+
+      await findField(page).fill('elm');
+      await page.locator('.ps-region-progress__find-clear').click();
+      await expect(findField(page)).toBeFocused();
+      await expect(findField(page)).toHaveValue('');
+      await expect(page.locator('.ps-region-progress__find-clear')).toBeHidden();
+      expect(consoleErrors).toEqual([]);
+    });
+
+    test('the panel with a search in it meets WCAG 2.1 AA', async ({page, context}) => {
+      await serveCity(context, center, {neighborhoods: bigCity(center)});
+      await openLabelMap(page, center, 'view=progress');
+      await findField(page).fill('hill');
+      await expect(rows(page)).toHaveCount(15);
+
+      const results = await new AxeBuilder({page}).withTags(WCAG_TAGS).analyze();
+      const {blocking} = partitionViolations('/labelMap', results.violations);
+      expect(formatViolations(blocking)).toEqual([]);
+    });
+  });
+
+  test('a city small enough to scan has no "Find a neighborhood" field', async ({page, context}) => {
+    await serveCity(context, center);
+    await openLabelMap(page, center, 'view=progress');
+    await expect(findField(page)).toBeHidden();
   });
 
   test('in the Labels view an empty part of a neighborhood names it on hover and opens its card on click', async ({

@@ -72,4 +72,9 @@ describe('regionProgressText', () => {
     expect(text.rowName(region(3, 'Phelps Park', 1, { outdated: 5000 }), 'recheck'))
       .toBe('progress-row-recheck name=Phelps Park value=progress-recheck distance=long(5.000,1)');
   });
+
+  it('builds the name of a neighborhood with nothing left, which only a search lists, from its percent', () => {
+    expect(text.rowName(region(4, 'Windsor Park', 1), null))
+      .toBe(`progress-row-done name=Windsor Park value=${text.exploredText(region(4, 'Windsor Park', 1))}`);
+  });
 });

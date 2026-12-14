@@ -19,9 +19,10 @@ import { FakeMap } from './psMapHarness.js';
  * @param {object} [more]
  * @param {number} [more.total=10000] - Street length in meters.
  * @param {number} [more.outdated=0] - Meters explored on imagery since replaced.
+ * @param {boolean} [more.report=true] - Whether the backend sent a link to the neighborhood's report.
  * @returns {object} The properties.
  */
-export function region(id, name, rate, { total = 10000, outdated = 0 } = {}) {
+export function region(id, name, rate, { total = 10000, outdated = 0, report = true } = {}) {
   const completed = total * rate;
   const needsExploring = total > 0 && total - completed >= 10;
   return {
@@ -34,6 +35,7 @@ export function region(id, name, rate, { total = 10000, outdated = 0 } = {}) {
     needs_exploring: needsExploring,
     completionRate: rate * 100,
     dist_remaining_converted: (total - completed) / 1000,
+    ...(report ? { report_url: `/report/neighborhood/${id}` } : {}),
   };
 }
 
@@ -114,6 +116,12 @@ export function sidebarHtml({ view = 'labels' } = {}) {
       <section class="filter-sidebar__section ps-region-progress" data-map-view-only="progress">
         <h2 id="labelmap-progress-heading">Needs help most</h2>
         <p class="ps-region-progress__note"></p>
+        <div class="ps-region-progress__find" hidden>
+          <label class="sr-only" for="labelmap-progress-find">Find a neighborhood</label>
+          <input type="text" class="ps-input ps-region-progress__find-input" id="labelmap-progress-find">
+          <button type="button" class="ps-region-progress__find-clear" hidden></button>
+        </div>
+        <p class="ps-region-progress__empty" hidden>No neighborhood matches</p>
         <ol class="ps-region-progress__list"></ol>
         <button type="button" class="ps-region-progress__more" aria-expanded="false" hidden></button>
       </section>

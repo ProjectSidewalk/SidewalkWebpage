@@ -81,12 +81,18 @@ export function tooltipText(props) {
 
 /**
  * A list row's accessible name: "Cedar Lane, 64% explored, 3.6 mi left" for a neighborhood with streets to explore,
- * "Sagamore Park, 3.2 mi to re-check" for an explored one with streets on older imagery.
+ * "Sagamore Park, 3.2 mi to re-check" for an explored one with streets on older imagery, and "Windsor Park, 100%
+ * explored" for one with nothing left, which is listed only when the reader looks it up by name.
  * @param {RegionProgressProps} props - A region's properties.
- * @param {RegionNeed} need - Why the neighborhood is listed.
+ * @param {?RegionNeed} need - Why the neighborhood is listed, or null for one with nothing left to do.
  * @returns {string} Plain text for an `aria-label`.
  */
 export function rowName(props, need) {
+  if (need === null) {
+    return i18next.t('labelmap:progress-row-done', {
+      name: props.name, value: exploredText(props), interpolation: { escapeValue: false },
+    });
+  }
   if (need === 'recheck') {
     return i18next.t('labelmap:progress-row-recheck', {
       name: props.name, value: recheckText(props), interpolation: { escapeValue: false },

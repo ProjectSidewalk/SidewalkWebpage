@@ -131,6 +131,10 @@ class LabelMapPageSpec
       html must include("""id="labelmap-view-labels" value="labels" data-default="true" checked>""")
       html must include regex """id="labelmap-view-progress" value="progress" data-default="false"\s*>"""
       html must include("""data-map-view-only="progress"""")
+      // The Progress list's search field is rendered labelled and hidden; the browser shows it in a big city.
+      html must include regex """<div class="ps-region-progress__find" hidden>\s*<label class="sr-only" for="""
+      html must include("""<label class="sr-only" for="labelmap-progress-find" data-i18n=""")
+      html must include("""class="ps-input ps-region-progress__find-input" id="labelmap-progress-find"""")
       // Labels view's untouched default: the unexplored streets, which the browser holds back until zoomed in.
       checkedStreets(html) mustBe Seq("unaudited-street")
     }

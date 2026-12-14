@@ -242,13 +242,24 @@
       }
       case "progress" => {
         @* The Progress view's own panel (#6150): the neighborhoods that most need help as a list of buttons, which
-           is also the keyboard's way to what a click on the map does. RegionProgressPanel fills the list. *@
+           is also the keyboard's way to what a click on the map does. RegionProgressPanel fills the list, and shows
+           the "Find a neighborhood" field only in a city with enough neighborhoods to lose one in. The field's
+           label is its placeholder for the eye and a real label for everything else. *@
         @if(mapView.nonEmpty) {
           <section class="filter-sidebar__section ps-region-progress" data-map-view-only="progress">
             <div class="filter-sidebar__heading-row">
               @common.heading(headingLevel, "filter-sidebar__heading", "labelmap-progress-heading"){<span data-i18n="labelmap:progress-heading">Needs help most</span>}
             </div>
             <p class="ps-region-progress__note" data-i18n="labelmap:progress-pick">Pick a neighborhood to start exploring.</p>
+            <div class="ps-region-progress__find" hidden>
+              <label class="sr-only" for="labelmap-progress-find" data-i18n="labelmap:progress-find-label">Find a neighborhood</label>
+              <input type="text" class="ps-input ps-region-progress__find-input" id="labelmap-progress-find"
+                     inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false"
+                     placeholder="Find a neighborhood" data-i18n-placeholder="labelmap:progress-find-label">
+              <button type="button" class="ps-region-progress__find-clear" aria-label="Clear the search"
+                      data-i18n-aria-label="labelmap:progress-find-clear" hidden><span aria-hidden="true">&times;</span></button>
+            </div>
+            <p class="ps-region-progress__empty" data-i18n="labelmap:progress-find-none" hidden>No neighborhood matches</p>
             <ol class="ps-region-progress__list" aria-labelledby="labelmap-progress-heading"></ol>
             <button type="button" class="ps-region-progress__more" aria-expanded="false" hidden></button>
           </section>

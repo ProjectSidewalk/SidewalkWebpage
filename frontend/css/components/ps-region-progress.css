@@ -18,6 +18,100 @@
   list-style: none;
 }
 
+/* More than the first few rows only ever shows in a box ten rows tall that scrolls, so a city of a hundred
+   neighborhoods leaves the Streets rows where they were. Its scrolling stays its own: reaching an end does not
+   start the sidebar moving. */
+.ps-region-progress__list--scroll {
+  max-height: calc(320px * var(--ui-scale, 1));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* The sign that there is more: the rows fade out at an edge that has rows beyond it (RegionProgressPanel says
+   which). A scrollbar alone is no sign on a system that hides it until the list is already moving. */
+.ps-region-progress__list--scroll[data-more-below] {
+  mask-image: linear-gradient(to bottom, rgb(0 0 0) calc(100% - 40px * var(--ui-scale, 1)), transparent);
+}
+
+.ps-region-progress__list--scroll[data-more-above] {
+  mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0) calc(40px * var(--ui-scale, 1)));
+}
+
+.ps-region-progress__list--scroll[data-more-above][data-more-below] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    rgb(0 0 0) calc(40px * var(--ui-scale, 1)),
+    rgb(0 0 0) calc(100% - 40px * var(--ui-scale, 1)),
+    transparent
+  );
+}
+
+/* ---- Find a neighborhood ---- */
+
+/* The containing block for the label, which is there for a screen reader and clipped out of sight, and for the
+   clear button drawn inside the field's end. */
+.ps-region-progress__find {
+  position: relative;
+  margin-bottom: var(--space-xs);
+}
+
+/* Room at the end for the clear button, so a long search never runs under it. */
+.ps-region-progress__find-input {
+  width: 100%;
+  padding-right: calc(32px * var(--ui-scale, 1));
+}
+
+/* The placeholder is the field's visible label, so it is held to body-text contrast, not the browser's grey. */
+.ps-region-progress__find-input::placeholder {
+  color: var(--color-neutral-700);
+  opacity: 1;
+}
+
+/* 24px target (WCAG 2.5.8), centered on the field's height. */
+.ps-region-progress__find-clear {
+  position: absolute;
+  top: 50%;
+  right: calc(4px * var(--ui-scale, 1));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(24px * var(--ui-scale, 1));
+  height: calc(24px * var(--ui-scale, 1));
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius);
+  background: none;
+  font: var(--text-subtitle-regular);
+  line-height: 1;
+  color: var(--color-neutral-700);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+/* `display: flex` above would otherwise show a button the script has marked hidden. */
+.ps-region-progress__find-clear[hidden] {
+  display: none;
+}
+
+.ps-region-progress__find-clear:hover {
+  background: var(--color-neutral-100);
+  color: var(--color-neutral-900);
+}
+
+.ps-region-progress__find-clear:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 1px;
+}
+
+.ps-region-progress__empty {
+  margin: 0;
+  padding: var(--space-xxs) 0;
+  font: var(--text-small-regular);
+  color: var(--color-neutral-700);
+}
+
 /* A row is a button the width of the panel: name, bar, percent. 32px tall, clear of the 24px pointer-target floor
    (WCAG 2.5.8), and short enough that five rows leave the Streets section in view on a laptop. */
 .ps-region-progress__row {
@@ -290,6 +384,37 @@
   justify-content: center;
   width: 100%;
   margin-top: var(--space-sm);
+}
+
+/* The quieter of the card's two offers: a text link centered under the button, a 24px-tall target (WCAG 2.5.8),
+   which its line height gives it. Underlined, as a link in running text is, so it does not rest on its color to
+   be seen as one. A block and not a flex row: in a flex row the arrow would be an item of its own, and take the
+   underline with it. */
+.ps-region-card__link {
+  display: block;
+  margin-top: var(--space-xs);
+  font: var(--text-caption-medium);
+  line-height: calc(24px * var(--ui-scale, 1));
+  color: var(--color-link-200);
+  text-align: center;
+  text-decoration: underline;
+}
+
+.ps-region-card__link:hover {
+  text-decoration-thickness: calc(2px * var(--ui-scale, 1));
+}
+
+.ps-region-card__link:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 2px;
+  border-radius: var(--border-radius);
+}
+
+/* The arrow is not part of the words, so the underline stops before it. */
+.ps-region-card__arrow {
+  display: inline-block;
+  margin-left: var(--space-xxs);
+  text-decoration: none;
 }
 
 .ps-region-card__note {

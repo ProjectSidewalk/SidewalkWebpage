@@ -200,7 +200,9 @@ describe('LabelMapViews', () => {
       expect(card().querySelector('.ps-region-card__rate').textContent).toBe('progress-explored percent=100%');
       expect(card().querySelector('.ps-region-card__left--recheck').textContent)
         .toBe('progress-older-imagery distance=5.0 km');
-      expect(card().querySelector('.ps-region-card__cta').textContent).toBe('progress-cta-reexplore');
+      // Explored, so its report leads, and the second pass is the quieter link.
+      expect(card().querySelector('.ps-region-card__cta').textContent).toBe('progress-cta-report');
+      expect(card().querySelector('.ps-region-card__link').firstChild.textContent).toBe('progress-cta-reexplore');
     });
 
     it('reads the same in the Labels view\'s tooltip and card', async () => {
@@ -374,6 +376,21 @@ describe('LabelMapViews', () => {
       document.querySelector('.ps-region-progress__more').click();
       expect(logged()).toEqual(['Click_module=LabelMapProgress_ShowAll_expanded=true']);
       expect(status()).toBe('progress-showing-all count=8');
+    });
+
+    it('logs a search of a big city\'s neighborhoods once, without what was typed, and says how many match', () => {
+      vi.useFakeTimers();
+      const props = Array.from({ length: 20 }, (_, i) => region(i + 1, `Area ${i}`, i / 25));
+      build({ view: 'progress', props });
+      const input = document.querySelector('.ps-region-progress__find-input');
+      for (const value of ['a', 'area 1']) {
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      expect(logged()).toEqual(['LabelMapProgress_Find']);
+      vi.advanceTimersByTime(1000);
+      expect(status()).toBe('progress-find-count count=11');
+      vi.useRealTimers();
     });
   });
 

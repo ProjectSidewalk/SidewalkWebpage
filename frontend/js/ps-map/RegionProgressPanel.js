@@ -5,35 +5,58 @@
  * everything a click on the map does, since a polygon on a canvas cannot take focus, so every neighborhood with
  * work left is reachable from it.
  *
+ * A city can have a hundred neighborhoods and more, so the list never grows past what the sidebar can hold: the
+ * first few rows, then "Show all" opens the rest inside a box about ten rows tall that scrolls, with the Streets
+ * rows still in reach under it. In a city with enough neighborhoods to lose one in, a "Find a neighborhood" field
+ * looks any of them up by name, including the ones with nothing left to do, which the ranked list leaves out.
+ *
  * The markup is server-rendered by `filterSidebar.scala.html` (the "progress" section); this class fills the list and
  * reports what the reader does. It holds no map.
  */
 
 import i18next from 'i18next';
-import { rankRegions } from './regionProgress.js';
+import { findRegions, foldName, listRegions } from './regionProgress.js';
 import { percentText, recheckText, rowName } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
 
-/** @typedef {import('./regionProgress.js').RankedRegion} RankedRegion */
+/** @typedef {import('./regionProgress.js').ListedRegion} ListedRegion */
 /** @typedef {import('./regionProgress.js').RegionProgressProps} RegionProgressProps */
 
 export class RegionProgressPanel {
   /** How many rows show before "Show all": enough to choose from, few enough to leave the Streets rows in view. */
   static COLLAPSED_ROWS = 5;
+  /**
+   * The "Find a neighborhood" field is offered in a city with more neighborhoods than this. Up to here the whole
+   * list fits in a screen and a half of scrolling, and a search field would be one more thing to read past.
+   */
+  static FIND_ABOVE = 15;
+  /** How long the reader must stop typing before a screen reader is told how many neighborhoods match. */
+  static ANNOUNCE_AFTER_MS = 500;
 
   #onSelect;
   #onHover;
   #onShowAll;
+  #onFind;
   #announce;
   #list;
   #more;
   #note;
+  #find;
+  #input;
+  #clear;
+  #empty;
   #expanded = false;
+  #query = '';
+  #announceTimer = 0;
+  /** Whether the host has been told of the search in the field, so one search is one log entry. */
+  #findLogged = false;
   /** @type {?Element} The row marked as the one the map's pointer is over. */
   #hoveredRow = null;
   /** @type {?number} */
   #selected = null;
-  /** @type {RankedRegion[]} */
+  /** @type {ListedRegion[]} Every neighborhood with streets: the ranked ones, then those with nothing left. */
+  #all;
+  /** @type {ListedRegion[]} The neighborhoods that need help, the one needing it most first. */
   #ranked;
 
   /**
@@ -43,31 +66,42 @@ export class RegionProgressPanel {
    * @param {(regionId: number, how: {keyboard: boolean}) => void} options.onSelect - A row was activated.
    * @param {(regionId: ?number) => void} options.onHover - The pointer or focus is on a row, or left the list.
    * @param {(expanded: boolean) => void} [options.onShowAll] - The list was expanded or collapsed.
+   * @param {() => void} [options.onFind] - The reader began looking a neighborhood up by name.
    * @param {(message: string) => void} [options.announce] - Says a sentence to a screen reader. The host's, since
    *     its live region has to sit outside this panel, which is hidden in the other view.
    */
-  constructor(root, { regions, onSelect, onHover, onShowAll = () => {}, announce = () => {} }) {
-    this.#ranked = rankRegions(regions);
+  constructor(root, { regions, onSelect, onHover, onShowAll = () => {}, onFind = () => {}, announce = () => {} }) {
+    this.#all = listRegions(regions);
+    this.#ranked = this.#all.filter(({ need }) => need !== null);
     this.#onSelect = onSelect;
     this.#onHover = onHover;
     this.#onShowAll = onShowAll;
+    this.#onFind = onFind;
     this.#announce = announce;
     this.#list = root.querySelector('.ps-region-progress__list');
     this.#more = root.querySelector('.ps-region-progress__more');
     this.#note = root.querySelector('.ps-region-progress__note');
+    this.#find = root.querySelector('.ps-region-progress__find');
+    this.#input = root.querySelector('.ps-region-progress__find-input');
+    this.#clear = root.querySelector('.ps-region-progress__find-clear');
+    this.#empty = root.querySelector('.ps-region-progress__empty');
     this.#bind();
     this.#render();
   }
 
   /**
-   * Marks the row of the neighborhood whose card is open.
+   * Marks the row of the neighborhood whose card is open, and brings it into view if the list has scrolled past it.
    * @param {?number} regionId - The neighborhood, or null for none.
    */
   setSelected(regionId) {
     this.#selected = regionId;
     this.#rows().forEach((row) => {
-      if (Number(row.dataset.regionId) === regionId) row.setAttribute('aria-current', 'true');
-      else row.removeAttribute('aria-current');
+      if (Number(row.dataset.regionId) === regionId) {
+        row.setAttribute('aria-current', 'true');
+        this.#reveal(row);
+      } else {
+        row.removeAttribute('aria-current');
+      }
     });
   }
 
@@ -96,6 +130,11 @@ export class RegionProgressPanel {
     return Boolean(row) && document.activeElement === row;
   }
 
+  /** @returns {boolean} Whether the reader is looking a neighborhood up by name. */
+  #finding() {
+    return foldName(this.#query) !== '';
+  }
+
   /**
    * @param {Event} event - An event from inside the list.
    * @returns {?HTMLElement} The row it happened on, or null.
@@ -109,7 +148,7 @@ export class RegionProgressPanel {
     return Array.from(this.#list.querySelectorAll('.ps-region-progress__row'));
   }
 
-  /** Binds the list and its "Show all" button. Delegated, since the rows come and go. */
+  /** Binds the list, its "Show all" button and the search field. Delegated, since the rows come and go. */
   #bind() {
     this.#list.addEventListener('click', (event) => {
       const row = this.#rowOf(event);
@@ -124,6 +163,8 @@ export class RegionProgressPanel {
     this.#list.addEventListener('focusin', hover);
     this.#list.addEventListener('mouseleave', () => this.#onHover(null));
     this.#list.addEventListener('focusout', () => this.#onHover(null));
+    this.#list.addEventListener('keydown', (event) => this.#stepRows(event));
+    this.#list.addEventListener('scroll', () => this.#markScroll(), { passive: true });
     this.#more.addEventListener('click', () => {
       this.#expanded = !this.#expanded;
       this.#render();
@@ -136,6 +177,73 @@ export class RegionProgressPanel {
         ? i18next.t('labelmap:progress-showing-all', { count: this.#ranked.length })
         : '');
     });
+    this.#input.addEventListener('input', () => this.#search(this.#input.value));
+    this.#input.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && this.#input.value !== '') {
+        // This press empties the field and nothing else: it must not also close the card that is open on the map.
+        event.preventDefault();
+        event.stopPropagation();
+        this.#search('');
+      } else if (event.key === 'ArrowDown' && this.#rows().length > 0) {
+        event.preventDefault();
+        this.#rows()[0].focus();
+      }
+    });
+    this.#clear.addEventListener('click', () => {
+      this.#search('');
+      this.#input.focus();
+    });
+  }
+
+  /**
+   * Arrow keys walk the rows, Home and End jump to the ends: with a hundred rows open, Tab alone would be a
+   * hundred presses to the "Show fewer" button under them. Every row stays a tab stop, so nothing is lost to a
+   * reader who never finds the arrows.
+   * @param {KeyboardEvent} event - A key press inside the list.
+   */
+  #stepRows(event) {
+    const rows = this.#rows();
+    const at = rows.indexOf(/** @type {HTMLButtonElement} */ (this.#rowOf(event)));
+    if (at === -1) return;
+    // Up from the first row is the field the reader came down from, when there is one.
+    const above = at === 0 ? (this.#find.hidden ? null : this.#input) : rows[at - 1];
+    const targets = new Map([
+      ['ArrowDown', rows[at + 1] ?? null], ['ArrowUp', above], ['Home', rows[0]], ['End', rows.at(-1)],
+    ]);
+    if (!targets.has(event.key)) return;
+    // Kept from the browser even at either end, where there is nowhere to go: an arrow key must not scroll the
+    // sidebar out from under the list instead.
+    event.preventDefault();
+    targets.get(event.key)?.focus();
+  }
+
+  /**
+   * Looks neighborhoods up by name, or goes back to the ranked list for an empty search.
+   * @param {string} query - What the reader typed.
+   */
+  #search(query) {
+    this.#query = query;
+    if (this.#input.value !== query) this.#input.value = query;
+    this.#render();
+    // A new set of rows starts at its top, wherever the last one had been scrolled to.
+    this.#list.scrollTop = 0;
+    this.#markScroll();
+
+    const matches = this.#list.childElementCount;
+    // Told once per search, when the field stops being empty: the letters themselves are nobody's business.
+    if (this.#finding() && !this.#findLogged) this.#onFind();
+    this.#findLogged = this.#finding();
+    // Said once the typing stops, not at every letter, and never for a search that has since been emptied.
+    window.clearTimeout(this.#announceTimer);
+    if (!this.#finding()) {
+      this.#announce('');
+      return;
+    }
+    this.#announceTimer = window.setTimeout(() => {
+      this.#announce(matches === 0
+        ? i18next.t('labelmap:progress-find-none')
+        : i18next.t('labelmap:progress-find-count', { count: matches }));
+    }, RegionProgressPanel.ANNOUNCE_AFTER_MS);
   }
 
   /**
@@ -147,54 +255,90 @@ export class RegionProgressPanel {
     return this.#ranked[0].need === 'explore' ? 'labelmap:progress-pick' : 'labelmap:progress-pick-recheck';
   }
 
-  /** Builds the list: the first few rows, or all of them once expanded. */
+  /**
+   * Builds the list: the matches while the reader is looking a neighborhood up, else the first few ranked rows, or
+   * all of them once expanded.
+   */
   #render() {
-    const shown = this.#expanded ? this.#ranked : this.#ranked.slice(0, RegionProgressPanel.COLLAPSED_ROWS);
-    this.#list.replaceChildren(...shown.map((ranked) => this.#row(ranked)));
-    this.#list.hidden = this.#ranked.length === 0;
+    const finding = this.#finding();
+    let shown = this.#expanded ? this.#ranked : this.#ranked.slice(0, RegionProgressPanel.COLLAPSED_ROWS);
+    if (finding) shown = findRegions(this.#all, this.#query);
+    this.#list.replaceChildren(...shown.map((listed) => this.#row(listed)));
+    this.#list.hidden = shown.length === 0;
+    // More than the collapsed rows only ever shows inside the box that scrolls.
+    this.#list.classList.toggle('ps-region-progress__list--scroll', finding || this.#expanded);
     this.#note.textContent = i18next.t(this.#noteKey());
 
+    this.#find.hidden = this.#all.length <= RegionProgressPanel.FIND_ABOVE;
+    this.#clear.hidden = this.#input.value === '';
+    this.#empty.hidden = !(finding && shown.length === 0);
+
+    // While a search is showing, "Show all" has nothing to say: the rows are the matches, however many.
     const extra = this.#ranked.length > RegionProgressPanel.COLLAPSED_ROWS;
-    this.#more.hidden = !extra;
+    this.#more.hidden = !extra || finding;
     this.#more.setAttribute('aria-expanded', String(this.#expanded));
     this.#more.textContent = this.#expanded
       ? i18next.t('labelmap:progress-show-fewer')
       : i18next.t('labelmap:progress-show-all', { total: this.#ranked.length });
     this.setSelected(this.#selected);
+    this.#markScroll();
   }
 
   /**
-   * One neighborhood as a row: its name, then a bar and its percent, or how much of it is worth a re-check. The
-   * name is set as text, since it is data.
-   * @param {RankedRegion} ranked - The neighborhood, and why it is listed.
+   * Says on the list whether rows are out of sight above or below, which the stylesheet draws as a fade at that
+   * edge: the sign that the box scrolls, on a system that hides its scrollbars until they are used.
+   */
+  #markScroll() {
+    const { scrollTop, scrollHeight, clientHeight } = this.#list;
+    this.#list.toggleAttribute('data-more-above', scrollTop > 1);
+    this.#list.toggleAttribute('data-more-below', scrollTop + clientHeight < scrollHeight - 1);
+  }
+
+  /**
+   * Scrolls the list, and only the list, far enough to show a row. Not `scrollIntoView`, which would also scroll
+   * the sidebar and the page to do it.
+   * @param {HTMLElement} row - A rendered row.
+   */
+  #reveal(row) {
+    const box = this.#list.getBoundingClientRect();
+    const at = row.getBoundingClientRect();
+    if (at.top < box.top) this.#list.scrollTop -= box.top - at.top;
+    else if (at.bottom > box.bottom) this.#list.scrollTop += at.bottom - box.bottom;
+  }
+
+  /**
+   * One neighborhood as a row: its name, then a bar and its percent, or how much of it is worth a re-check. A
+   * neighborhood with nothing left, which only a search lists, is a full bar at 100%. The name is set as text,
+   * since it is data.
+   * @param {ListedRegion} listed - The neighborhood, and why it is listed.
    * @returns {HTMLLIElement}
    */
   #row({ props, need }) {
     const item = document.createElement('li');
-    item.innerHTML = need === 'explore'
+    item.innerHTML = need === 'recheck'
       ? `
-      <button type="button" class="ps-region-progress__row ps-region-progress__row--explore">
-        <span class="ps-region-progress__name"></span>
-        <span class="ps-region-progress__track" aria-hidden="true"><span class="ps-region-progress__fill"></span></span>
-        <span class="ps-region-progress__percent"></span>
-      </button>`
-      : `
       <button type="button" class="ps-region-progress__row ps-region-progress__row--recheck">
         <span class="ps-region-progress__name"></span>
         <span class="ps-region-progress__recheck">
           <span class="ps-region-progress__dash" aria-hidden="true"></span>
           <span class="ps-region-progress__recheck-text"></span>
         </span>
+      </button>`
+      : `
+      <button type="button" class="ps-region-progress__row ps-region-progress__row--explore">
+        <span class="ps-region-progress__name"></span>
+        <span class="ps-region-progress__track" aria-hidden="true"><span class="ps-region-progress__fill"></span></span>
+        <span class="ps-region-progress__percent"></span>
       </button>`;
     const row = item.querySelector('button');
     row.dataset.regionId = String(Number(props.region_id));
     item.querySelector('.ps-region-progress__name').textContent = props.name;
-    if (need === 'explore') {
+    if (need === 'recheck') {
+      item.querySelector('.ps-region-progress__recheck-text').textContent = recheckText(props);
+    } else {
       const fill = /** @type {HTMLElement} */ (item.querySelector('.ps-region-progress__fill'));
       fill.style.width = `${Number(props.explored_percent)}%`;
       item.querySelector('.ps-region-progress__percent').textContent = percentText(props.explored_percent);
-    } else {
-      item.querySelector('.ps-region-progress__recheck-text').textContent = recheckText(props);
     }
     row.setAttribute('aria-label', rowName(props, need));
     return item;

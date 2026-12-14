@@ -106,6 +106,7 @@ export class LabelMapViews {
       onSelect: (regionId, { keyboard }) => this.#selectFromList(regionId, keyboard),
       onHover: (regionId) => this.#layer.setHovered(regionId),
       onShowAll: (expanded) => this.#log(`Click_module=LabelMapProgress_ShowAll_expanded=${expanded}`),
+      onFind: () => this.#log('LabelMapProgress_Find'),
       announce: (message) => this.#announce(message),
     });
     this.#card = new RegionCard(map, { mapName, onClose: (regionId, via) => this.#closeCard(via) });

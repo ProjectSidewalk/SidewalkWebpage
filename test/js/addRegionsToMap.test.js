@@ -217,6 +217,13 @@ describe('addRegionsToMap', () => {
       const { geojson } = draw([[regionFeature(1), rate(1, { rate: 0.5 })]]);
       expect(geojson.features[0].properties.outdated_distance_m).toBe(0);
     });
+
+    test('carries the backend\'s link to the neighborhood\'s report, and invents none where it sent none', () => {
+      const linked = { ...rate(1, { rate: 0.5 }), report_url: '/report/neighborhood/1' };
+      const { geojson } = draw([[regionFeature(1), linked], [regionFeature(2), rate(2, { rate: 0.5 })]]);
+      expect(geojson.features[0].properties.report_url).toBe('/report/neighborhood/1');
+      expect('report_url' in geojson.features[1].properties).toBe(false);
+    });
   });
 
   describe('the returned promise', () => {

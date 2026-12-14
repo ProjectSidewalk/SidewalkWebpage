@@ -1,6 +1,7 @@
 /**
  * Tests for the Progress view's sidebar panel (frontend/js/ps-map/RegionProgressPanel.js, #6150): the list of
- * neighborhoods that need help in its two kinds of row, its "Show all" disclosure, and what it reports to its host.
+ * neighborhoods that need help in its two kinds of row, its "Show all" disclosure and the box that then scrolls, the
+ * "Find a neighborhood" field of a big city, and what it reports to its host.
  */
 
 import { loadModules, useUtil } from './loader.js';
@@ -192,11 +193,317 @@ describe('RegionProgressPanel', () => {
     });
   });
 
+  describe('the box that scrolls', () => {
+    const list = () => document.querySelector('.ps-region-progress__list');
+    /**
+     * Gives the list a size and a scroll height, which jsdom, having no layout, leaves at zero.
+     * @param {number} client - Its visible height.
+     * @param {number} scroll - The height of its rows.
+     */
+    const size = (client, scroll) => {
+      Object.defineProperty(list(), 'clientHeight', { configurable: true, value: client });
+      Object.defineProperty(list(), 'scrollHeight', { configurable: true, value: scroll });
+    };
+    const fades = () => [list().hasAttribute('data-more-above'), list().hasAttribute('data-more-below')];
+
+    it('holds the rows only once there are more than the first few', () => {
+      build({ regions: many() });
+      expect(list().classList.contains('ps-region-progress__list--scroll')).toBe(false);
+      more().click();
+      expect(list().classList.contains('ps-region-progress__list--scroll')).toBe(true);
+      more().click();
+      expect(list().classList.contains('ps-region-progress__list--scroll')).toBe(false);
+    });
+
+    it('says which edges have rows beyond them, as the reader scrolls', () => {
+      build({ regions: many() });
+      expect(fades()).toEqual([false, false]);
+      size(320, 1000);
+      more().click();
+      expect(fades()).toEqual([false, true]);
+      list().scrollTop = 300;
+      list().dispatchEvent(new Event('scroll'));
+      expect(fades()).toEqual([true, true]);
+      list().scrollTop = 680;
+      list().dispatchEvent(new Event('scroll'));
+      expect(fades()).toEqual([true, false]);
+    });
+
+    it('scrolls itself, and nothing else, to show the selected row', () => {
+      const panel = build({ regions: many() });
+      more().click();
+      // jsdom has no scrollIntoView; one is planted to show that the panel never reaches for it.
+      const into = vi.fn();
+      Element.prototype.scrollIntoView = into;
+      list().getBoundingClientRect = () => ({ top: 100, bottom: 420 });
+      // Below the box by 60px, then above it by 40px, then inside it.
+      rows()[9].getBoundingClientRect = () => ({ top: 448, bottom: 480 });
+      rows()[1].getBoundingClientRect = () => ({ top: 60, bottom: 92 });
+      rows()[4].getBoundingClientRect = () => ({ top: 200, bottom: 232 });
+      list().scrollTop = 100;
+      panel.setSelected(10);
+      expect(list().scrollTop).toBe(160);
+      panel.setSelected(2);
+      expect(list().scrollTop).toBe(120);
+      panel.setSelected(5);
+      expect(list().scrollTop).toBe(120);
+      expect(into).not.toHaveBeenCalled();
+      delete Element.prototype.scrollIntoView;
+    });
+
+    describe('from the keyboard', () => {
+      const press = (target, key) => {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+
+      it('walks the rows with the arrows and jumps to either end with Home and End', () => {
+        build({ regions: many() });
+        more().click();
+        rows()[2].focus();
+        expect(press(rows()[2], 'ArrowDown')).toBe(true);
+        expect(document.activeElement).toBe(rows()[3]);
+        expect(press(rows()[3], 'ArrowUp')).toBe(true);
+        expect(document.activeElement).toBe(rows()[2]);
+        expect(press(rows()[2], 'End')).toBe(true);
+        expect(document.activeElement).toBe(rows()[11]);
+        expect(press(rows()[11], 'Home')).toBe(true);
+        expect(document.activeElement).toBe(rows()[0]);
+      });
+
+      it('stays put at either end, without handing the arrow to the browser to scroll with', () => {
+        build({ regions: many() });
+        more().click();
+        rows()[11].focus();
+        expect(press(rows()[11], 'ArrowDown')).toBe(true);
+        expect(document.activeElement).toBe(rows()[11]);
+        // No field to go up to in a city this small.
+        rows()[0].focus();
+        expect(press(rows()[0], 'ArrowUp')).toBe(true);
+        expect(document.activeElement).toBe(rows()[0]);
+      });
+
+      it('leaves every other key alone, and a key pressed between rows', () => {
+        build({ regions: many() });
+        expect(press(rows()[0], 'Tab')).toBe(false);
+        expect(press(rows()[0], 'a')).toBe(false);
+        expect(press(rows()[0], 'toString')).toBe(false);
+        expect(press(list(), 'ArrowDown')).toBe(false);
+      });
+    });
+  });
+
+  describe('finding a neighborhood by name', () => {
+    /** Twenty neighborhoods: sixteen to explore, two to re-check, two with nothing left. */
+    const city = () => [
+      ...Array.from({ length: 16 }, (_, i) => region(i + 1, `${i % 2 ? 'Côte' : 'Elm'} ${String(i).padStart(2, '0')}`, i / 20)),
+      region(17, 'Côte Vieille', 1, { outdated: 900 }), region(18, 'Harbor', 1, { outdated: 300 }),
+      region(19, 'Côte Finie', 1), region(20, 'Zenith', 1),
+    ];
+    const find = () => document.querySelector('.ps-region-progress__find');
+    const input = () => document.querySelector('.ps-region-progress__find-input');
+    const clear = () => document.querySelector('.ps-region-progress__find-clear');
+    const empty = () => document.querySelector('.ps-region-progress__empty');
+    const list = () => document.querySelector('.ps-region-progress__list');
+    const type = (value) => {
+      input().value = value;
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const press = (target, key) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event;
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('is offered only in a city with more neighborhoods than a reader can scan', () => {
+      build({ regions: many() });
+      expect(find().hidden).toBe(true);
+      document.body.innerHTML = sidebarHtml({ view: 'progress' });
+      build({ regions: city().slice(0, 15) });
+      expect(find().hidden).toBe(true);
+      document.body.innerHTML = sidebarHtml({ view: 'progress' });
+      build({ regions: city() });
+      expect(find().hidden).toBe(false);
+      expect(clear().hidden).toBe(true);
+      expect(empty().hidden).toBe(true);
+    });
+
+    it('counts a neighborhood with nothing left toward that, since it can be looked up too', () => {
+      build({ regions: [...many(), region(21, 'P', 1), region(22, 'Q', 1), region(23, 'R', 1), region(24, 'S', 1)] });
+      expect(find().hidden).toBe(false);
+      expect(more().textContent).toBe('progress-show-all total=12');
+    });
+
+    it('lists the matches while collapsed, whatever their accents or case, in the box that scrolls', () => {
+      build({ regions: city() });
+      type('cote');
+      expect(names()).toEqual([
+        'Côte 01', 'Côte 03', 'Côte 05', 'Côte 07', 'Côte 09', 'Côte 11', 'Côte 13', 'Côte 15', 'Côte Vieille',
+        'Côte Finie',
+      ]);
+      expect(list().classList.contains('ps-region-progress__list--scroll')).toBe(true);
+      expect(more().hidden).toBe(true);
+      expect(clear().hidden).toBe(false);
+      type('CÔTE V');
+      expect(names()).toEqual(['Côte Vieille']);
+    });
+
+    it('lists a neighborhood with nothing left as a full bar at 100%, named as explored', () => {
+      build({ regions: city() });
+      type('finie');
+      const row = rows()[0];
+      expect(row.classList.contains('ps-region-progress__row--explore')).toBe(true);
+      expect(row.querySelector('.ps-region-progress__fill').style.width).toBe('100%');
+      expect(row.querySelector('.ps-region-progress__percent').textContent).toBe('100%');
+      expect(row.getAttribute('aria-label')).toBe('progress-row-done name=Côte Finie value=progress-explored percent=100%');
+      row.click();
+      expect(calls.select).toEqual([[19, { keyboard: true }]]);
+    });
+
+    it('says when no neighborhood matches, in place of the list', () => {
+      build({ regions: city() });
+      type('zzz');
+      expect(rows()).toHaveLength(0);
+      expect(list().hidden).toBe(true);
+      expect(empty().hidden).toBe(false);
+      // The line under the heading still speaks of the city, not of the search.
+      expect(note()).toBe('progress-pick');
+    });
+
+    it('goes back to the list as it was, collapsed or expanded, when the search is emptied', () => {
+      build({ regions: city() });
+      type('elm');
+      type('');
+      expect(rows()).toHaveLength(5);
+      expect(more().hidden).toBe(false);
+      expect(list().classList.contains('ps-region-progress__list--scroll')).toBe(false);
+      more().click();
+      type('elm');
+      type('   ');
+      expect(rows()).toHaveLength(18);
+      expect(more().getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('starts each new set of matches at its top', () => {
+      build({ regions: city() });
+      type('c');
+      list().scrollTop = 140;
+      type('co');
+      expect(list().scrollTop).toBe(0);
+    });
+
+    it('keeps the selected neighborhood marked through searches that still list it', () => {
+      const panel = build({ regions: city() });
+      type('cote');
+      panel.setSelected(19);
+      type('finie');
+      expect(rows().map((row) => row.getAttribute('aria-current'))).toEqual(['true']);
+      type('elm');
+      expect(rows().some((row) => row.hasAttribute('aria-current'))).toBe(false);
+      type('');
+      more().click();
+      panel.setSelected(2);
+      expect(rows()[1].getAttribute('aria-current')).toBe('true');
+    });
+
+    it('empties with its clear button, and puts focus back in the field', () => {
+      build({ regions: city() });
+      type('cote');
+      clear().click();
+      expect(input().value).toBe('');
+      expect(clear().hidden).toBe(true);
+      expect(rows()).toHaveLength(5);
+      expect(document.activeElement).toBe(input());
+    });
+
+    it('empties with Escape, and keeps that press from closing anything else', () => {
+      build({ regions: city() });
+      const outer = vi.fn();
+      document.addEventListener('keydown', outer);
+      type('cote');
+      const first = press(input(), 'Escape');
+      expect(first.defaultPrevented).toBe(true);
+      expect(input().value).toBe('');
+      expect(rows()).toHaveLength(5);
+      expect(outer).not.toHaveBeenCalled();
+      // With nothing to empty, Escape is the page's again.
+      const second = press(input(), 'Escape');
+      expect(second.defaultPrevented).toBe(false);
+      expect(outer).toHaveBeenCalledTimes(1);
+      document.removeEventListener('keydown', outer);
+    });
+
+    it('steps from the field down into the rows and back up', () => {
+      build({ regions: city() });
+      type('cote');
+      input().focus();
+      expect(press(input(), 'ArrowDown').defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(rows()[0]);
+      expect(press(rows()[0], 'ArrowUp').defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(input());
+      // Other keys are the field's own, and there is nowhere to step to with no match.
+      expect(press(input(), 'ArrowUp').defaultPrevented).toBe(false);
+      type('zzz');
+      expect(press(input(), 'ArrowDown').defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(input());
+    });
+
+    it('tells a screen reader how many match once the typing stops, and not at every letter', () => {
+      build({ regions: city() });
+      type('c');
+      vi.advanceTimersByTime(200);
+      type('co');
+      vi.advanceTimersByTime(200);
+      type('cote');
+      expect(calls.announce).toEqual([]);
+      vi.advanceTimersByTime(RegionProgressPanel.ANNOUNCE_AFTER_MS);
+      expect(calls.announce).toEqual(['progress-find-count count=10']);
+      type('zzz');
+      vi.advanceTimersByTime(RegionProgressPanel.ANNOUNCE_AFTER_MS);
+      expect(calls.announce.at(-1)).toBe('progress-find-none');
+    });
+
+    it('says nothing for a search emptied before it was announced, and clears what was said', () => {
+      build({ regions: city() });
+      type('cote');
+      type('');
+      vi.advanceTimersByTime(RegionProgressPanel.ANNOUNCE_AFTER_MS * 2);
+      expect(calls.announce).toEqual(['']);
+    });
+
+    it('reports a search once, when it starts, and again only after the field was emptied', () => {
+      const found = vi.fn();
+      build({ regions: city(), onFind: found });
+      type('c');
+      type('co');
+      type('zzz');
+      expect(found).toHaveBeenCalledTimes(1);
+      type('');
+      type('  ');
+      expect(found).toHaveBeenCalledTimes(1);
+      type('elm');
+      expect(found).toHaveBeenCalledTimes(2);
+      expect(found).toHaveBeenLastCalledWith();
+    });
+  });
+
   it('works without the optional callbacks', () => {
     document.body.innerHTML = sidebarHtml({ view: 'progress' });
     new RegionProgressPanel(document.querySelector('.ps-region-progress'), {
       regions: many(), onSelect: () => {}, onHover: () => {},
     });
     expect(() => more().click()).not.toThrow();
+    const input = document.querySelector('.ps-region-progress__find-input');
+    input.value = 'area';
+    expect(() => input.dispatchEvent(new Event('input'))).not.toThrow();
   });
 });

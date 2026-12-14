@@ -18,6 +18,7 @@
  * @property {number} outdated_distance_m - Length explored on imagery that has since been replaced.
  * @property {number} explored_percent - Whole percent explored, 0 to 100, as the backend gives it.
  * @property {boolean} needs_exploring - Whether that percent is short of 100.
+ * @property {string} [report_url] - The neighborhood's report, as the backend addresses it.
  * @property {number} completionRate - Percent explored, 0 to 100, unrounded, as the older region popup uses.
  * @property {number} dist_remaining_converted - Distance left in the reader's unit (miles or kilometers).
  */
@@ -32,6 +33,22 @@
  * @typedef {object} RankedRegion
  * @property {RegionProgressProps} props
  * @property {RegionNeed} need
+ */
+
+/**
+ * A neighborhood as a row of the sidebar's list: one of the ranked ones, or, when the reader is looking one up by
+ * name, any neighborhood with streets.
+ * @typedef {object} ListedRegion
+ * @property {RegionProgressProps} props
+ * @property {?RegionNeed} need - What it needs, or null for a neighborhood with nothing left to do.
+ */
+
+/**
+ * Something the neighborhood card offers: a way into Explore, or the neighborhood's report.
+ * @typedef {object} CardAction
+ * @property {'explore'|'report'} kind
+ * @property {'explore'|'reexplore'|'anyway'|'report'} key - Names its wording (`labelmap:progress-cta-<key>`) and,
+ *     for Explore, the `_cta` its click logs.
  */
 
 /**
@@ -114,6 +131,85 @@ export function rankRegions(regions) {
     ...explore.map((props) => ({ props, need: /** @type {RegionNeed} */ ('explore') })),
     ...recheck.map((props) => ({ props, need: /** @type {RegionNeed} */ ('recheck') })),
   ];
+}
+
+/**
+ * Every neighborhood a reader could look up by name: the ranked ones in their order, then those with nothing left
+ * to do, by name. A region without streets is left out, as it is from the map's shading.
+ *
+ * @param {RegionProgressProps[]} regions - Every region's properties.
+ * @returns {ListedRegion[]} A new array.
+ */
+export function listRegions(regions) {
+  const done = regions
+    .filter((props) => hasStreets(props) && needOf(props) === null)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return [...rankRegions(regions), ...done.map((props) => ({ props, need: null }))];
+}
+
+/**
+ * A name or a search as it is compared: without accents and without case, so "cote" finds "Côte-des-Neiges" and
+ * "CEDAR" finds "Cedar Lane".
+ *
+ * Usage: `foldName('  Côte-des-Neiges ')` is `'cote-des-neiges'`.
+ *
+ * @param {string} text - A neighborhood's name, or what the reader typed.
+ * @returns {string} The text trimmed, lower-cased, with its combining marks removed.
+ */
+export function foldName(text) {
+  return String(text ?? '').normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().trim();
+}
+
+/**
+ * The neighborhoods whose name contains what the reader typed, in the order they were given.
+ *
+ * @param {ListedRegion[]} listed - The neighborhoods to look through, as `listRegions` orders them.
+ * @param {string} query - What the reader typed.
+ * @returns {ListedRegion[]} The matches; all of `listed` for a search that is empty once trimmed.
+ */
+export function findRegions(listed, query) {
+  const wanted = foldName(query);
+  return wanted === '' ? listed.slice() : listed.filter(({ props }) => foldName(props.name).includes(wanted));
+}
+
+/**
+ * The address of a neighborhood's report, if the backend gave one that stays on this site.
+ * @param {RegionProgressProps} props - A region's properties.
+ * @returns {?string} A path on this site, or null.
+ */
+export function reportUrl(props) {
+  const url = props.report_url;
+  return typeof url === 'string' && url.startsWith('/') && !url.startsWith('//') ? url : null;
+}
+
+/**
+ * What the neighborhood card offers, and which of the two leads.
+ *
+ * While streets are left to explore, exploring is the button and the report is the quieter link under it. Once the
+ * neighborhood reads 100%, the report is what there is to see, so it becomes the button and exploring again (a
+ * re-check of streets on older imagery, or a second pass for its own sake) becomes the link. Explore is a desktop
+ * tool, so on a phone the card has no way into it and says so (`mobileNote`); the report works everywhere.
+ *
+ * Usage: for a neighborhood at 64% on a computer, `cardActions(props)` is
+ * `{ primary: { kind: 'explore', key: 'explore' }, secondary: { kind: 'report', key: 'report' }, mobileNote: false }`.
+ *
+ * @param {RegionProgressProps} props - The neighborhood.
+ * @param {object} [options]
+ * @param {boolean} [options.mobile=false] - Whether the reader is on a phone.
+ * @returns {{primary: ?CardAction, secondary: ?CardAction, mobileNote: boolean}} The button, the link under it,
+ *     and whether to say that exploring happens on a computer. A neighborhood without streets gets none of them.
+ */
+export function cardActions(props, { mobile = false } = {}) {
+  if (!hasStreets(props)) return { primary: null, secondary: null, mobileNote: false };
+  const need = needOf(props);
+  const exploreKey = need === 'explore' ? 'explore' : (need === 'recheck' ? 'reexplore' : 'anyway');
+  /** @type {?CardAction} */
+  const explore = mobile ? null : { kind: 'explore', key: exploreKey };
+  /** @type {?CardAction} */
+  const report = reportUrl(props) ? { kind: 'report', key: 'report' } : null;
+  const [primary = null, secondary = null] = (need === 'explore' ? [explore, report] : [report, explore])
+    .filter((action) => action !== null);
+  return { primary, secondary, mobileNote: mobile };
 }
 
 /**

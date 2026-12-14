@@ -58,7 +58,7 @@ class RouteAuthPostureSpec extends SidewalkSpec with GuiceOneAppPerSuite {
   /** Every key `/regions/completionRates` publishes per region. */
   private val CompletionRateKeys: Set[String] =
     Set("region_id", "total_distance_m", "completed_distance_m", "outdated_distance_m", "rate", "explored_percent",
-      "needs_exploring", "name")
+      "needs_exploring", "report_url", "name")
 
   /**
    * /adminapi/ routes that still answer anonymously, exempted from the namespace check below.
@@ -265,6 +265,8 @@ class RouteAuthPostureSpec extends SidewalkSpec with GuiceOneAppPerSuite {
         val percent = (rate \ "explored_percent").as[Int]
         percent must (be >= 0 and be <= 100)
         (rate \ "needs_exploring").as[Boolean] mustBe (percent < 100)
+        // The report's address by id, which ReportController.neighborhood redirects to the slug (#6150).
+        (rate \ "report_url").as[String] mustBe s"/report/neighborhood/${(rate \ "region_id").as[Int]}"
       }
       succeed
     }

@@ -3,6 +3,7 @@ package controllers
 import controllers.base.*
 import controllers.helper.ControllerUtils.{parseIntegerSeq, NoUserId}
 import models.auth.DefaultEnv
+import models.report.ReportLinks
 import models.utils.MyPostgresProfile.api.given
 import play.api.libs.json.{JsArray, JsObject, Json}
 import play.api.mvc.*
@@ -54,14 +55,15 @@ class RegionController @Inject() (
    *
    * @param regions Comma-separated region IDs to filter by.
    * @return        JSON array of `{region_id, total_distance_m, completed_distance_m, outdated_distance_m, rate,
-   *                explored_percent, needs_exploring, name}` objects, where `rate` is
+   *                explored_percent, needs_exploring, report_url, name}` objects, where `rate` is
    *                `completed_distance_m / total_distance_m`, or 1.0 for a region with no street distance.
    *                `outdated_distance_m` is the distance of streets needing re-audit (audited before, but on
    *                since-replaced imagery, #4384) -- those streets stay counted in `completed_distance_m`, so this is
    *                an annotation, not a subtraction. `needs_exploring` is whether streets are left to explore, past a
    *                few meters' tolerance, and `explored_percent` the whole percent to show: 100 exactly when
    *                nothing is left, at most 99 otherwise (#6150). A page shows and tests these, so no page rounds
-   *                or decides "done" for itself.
+   *                or decides "done" for itself. `report_url` is the neighborhood's report
+   *                ([[ReportLinks.reportById]]), so no page assembles that address either.
    */
   def getRegionCompletionRates(regions: Option[String]) = Action.async {
     val regionIds: Seq[Int] = parseIntegerSeq(regions)
@@ -82,6 +84,7 @@ class RegionController @Inject() (
           "rate"                 -> completion.rate,
           "explored_percent"     -> completion.exploredPercent,
           "needs_exploring"      -> completion.needsExploring,
+          "report_url"           -> ReportLinks.reportById(completion.regionId),
           "name"                 -> completion.name
         )
       }

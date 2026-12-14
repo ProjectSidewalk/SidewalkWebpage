@@ -945,12 +945,18 @@ loaded by the corresponding Twirl view:
   percent as text. The sidebar lists the neighborhoods that most need help as buttons, which is the keyboard's way to
   everything a click on a polygon does: first those with streets left to explore, then explored ones with streets on
   imagery that has since been replaced, worded as a distance "to re-check" (there is one way of counting progress,
-  and re-audits are information beside it, never a second percent). The shading is for comparing neighborhoods
+  and re-audits are information beside it, never a second percent). The list is sized for a city of a hundred
+  neighborhoods: five rows, then "Show all" opens the rest in a box about ten rows tall that scrolls, and a city
+  with more than fifteen neighborhoods gets a "Find a neighborhood" field that looks any of them up by name, case
+  and accents aside, including the ones with nothing left, which the ranked list leaves out. The shading is for comparing neighborhoods
   across the city; zooming in hands the map over to the streets (`HANDOFF_ZOOM` in `ps-map/regionProgress.js`): the
   fill thins to a faint tint, the percents fade out, the outlines stay, and the streets carry what is left in the
   Streets rows' own colors, with the legend thinning in step and saying so. In both views a click on an empty part
-  of a neighborhood opens `RegionCard`, with the button into Explore (a note in its place on a phone), and hovering
-  one shows a small tooltip after a pause. Labels and streets are drawn above the neighborhoods and own the pointer
+  of a neighborhood opens `RegionCard`, and hovering one shows a small tooltip after a pause. The card offers two
+  things, and the neighborhood's state says which is the button and which the quieter link under it (`cardActions`):
+  Explore leads while streets are left, the Neighborhood Report once every street is explored. A phone gets a note
+  where Explore would be, and the report as its button. The report's address comes with the neighborhood on
+  `/regions/completionRates` (`report_url`, from `ReportLinks`), so the frontend assembles no report URL. Labels and streets are drawn above the neighborhoods and own the pointer
   wherever they are (`layersAtPoint`), which is what keeps the tooltip out of the way of reading labels. Street rows
   start as the view's defaults and are drawn only from the view's zoom up while untouched; the first change to a
   row, or a `streets=` link, is a choice and is drawn at every zoom. In the Progress view `?regionId=` (the selected
