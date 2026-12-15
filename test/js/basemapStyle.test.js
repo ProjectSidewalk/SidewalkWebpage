@@ -96,6 +96,17 @@ describe('BasemapStyle', () => {
     }
   });
 
+  test('the dark map\'s water is a gray darker than its land', () => {
+    const dark = BasemapStyle.build(BASEMAP, { language: 'en', dark: true });
+    const fill = (id) => dark.layers.find((layer) => layer.id === id).paint['fill-color'];
+    const channels = (color) => (color.startsWith('#')
+      ? [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16))
+      : color.match(/\d+/g).slice(0, 3).map(Number));
+    const [water, land] = [channels(fill('water')), channels(fill('earth'))];
+    expect(new Set(water).size).toBe(1);
+    expect(water[0]).toBeLessThan(Math.min(...land));
+  });
+
   test('the dark flavor has its own colors and icons', () => {
     const light = BasemapStyle.build(BASEMAP, { language: 'en' });
     const dark = BasemapStyle.build(BASEMAP, { language: 'en', dark: true });
