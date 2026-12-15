@@ -59,6 +59,9 @@ const A11Y_ALLOWLIST = {
       note: 'white text over the video; left for the redesign'},
     {rule: 'landmark-unique', issue: '#6167', note: MAPS_BOTH_NAMED_MAP},
   ],
+  '/report/neighborhood/tyron-park': [
+    {rule: 'landmark-unique', issue: '#6167', note: MAPS_BOTH_NAMED_MAP},
+  ],
   '/v3/api-docs/streets': [
     {rule: 'landmark-unique', selector: '#streets-user-count-preview', issue: '#6167', note: MAPS_BOTH_NAMED_MAP},
   ],
