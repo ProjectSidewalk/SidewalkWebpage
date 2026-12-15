@@ -461,7 +461,7 @@ export class SidewalksPage {
 
   /** Brings the map into view after a choice in a table below it, without animating for reduced-motion users. */
   static #scrollToMap() {
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     document.getElementById('sidewalks-map')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth',
       block: 'center' });
   }
