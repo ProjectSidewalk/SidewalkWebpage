@@ -66,3 +66,12 @@ test('/validate skips to the mission\'s opening screen, then to the tool once th
   await skipToContent(page);
   await expectLandedIn(page, 'main');
 });
+
+test('/validate skips to the "no missions left" screen when the page opens on it', async ({page}) => {
+  await page.route('**/validationTask/mission*', (route) => route.fulfill({json: {has_mission_available: false}}));
+  await page.goto('/validate');
+  await waitForAppReady(page);
+  await expect(page.locator('#modal-mission-foreground')).toBeVisible();
+  await skipToContent(page);
+  await expectLandedIn(page, '#modal-mission-holder');
+});
