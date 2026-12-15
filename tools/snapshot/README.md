@@ -9,7 +9,7 @@ with [`requirements-offline-tools.txt`](../../requirements-offline-tools.txt); i
 make snapshot version=2027-Q1 args="--first"                         # every public city
 make snapshot version=trial args="--first --city newberg-or"         # a trial with one city (repeat --city for more)
 make snapshot version=2027-Q1 args="--first --build-only"            # repack what is already downloaded
-make snapshot version=2027-Q1 args="--first --refetch"               # throw the downloads away and start over
+make snapshot version=2027-Q1 args="--first --refetch"               # download every city again
 # From the second snapshot on, name the one before it, so the changelog says what changed:
 make snapshot version=2027-Q2 args="--previous snapshots/2027-Q1/project-sidewalk-data-2027-Q1"
 ```
@@ -25,7 +25,11 @@ Everything lands in `snapshots/<version>/` (git-ignored) of the checkout the com
 
 A run takes about 26 minutes for every city (49 of them in December 2026) and needs about 7 GB of disk. One that fails
 halfway picks up where it stopped: a city whose download finished is not fetched again. To fetch one city again,
-delete its folder under `raw/`.
+delete its folder under `raw/`. `--refetch` downloads again every city the run covers, so with `--city` only those;
+it can't go with `--build-only`.
+
+The new package is built in `building/` and takes the old one's place only when complete, so a build that fails
+leaves the old one as it was.
 
 The package holds the public cities, or only those named with `--city`, and the build fails if one of them is not
 downloaded. So `--build-only` after a `--city` run needs the same `--city` again. A downloaded city that has since

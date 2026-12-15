@@ -11,7 +11,8 @@ Every run says where its changelog starts: `--first` for the first snapshot, `--
 
 Everything lands in `snapshots/<version>/` (git-ignored): `raw/` holds the downloads, one folder per city, and
 `project-sidewalk-data-<version>/` is the package. A city whose download finished is not fetched again, so a run that
-failed halfway picks up where it stopped; delete a city's folder to fetch it again, or pass `--refetch` for all.
+failed halfway picks up where it stopped; delete a city's folder to fetch it again, or pass `--refetch` to fetch again
+every city the run covers. The package is replaced only by a build that finishes.
 
 The API is the only source, so the files hold exactly the fields and rows the API serves. Each table is downloaded once
 per city, as GeoJSON or JSON, and both output formats are made from that one download: GeoParquet 1.1 and gzipped CSV.
@@ -247,13 +248,18 @@ def fetch_columns(session, api, cities, raw, sleep=time.sleep):
     write_json(raw / 'columns.json', columns)
 
 
-def fetch_all(session, api, raw, only, sleep=time.sleep, now=utc_now, log=print):
-    """Downloads everything a build needs into `raw`, skipping what an earlier run finished."""
+def fetch_all(session, api, raw, only, refetch=False, sleep=time.sleep, now=utc_now, log=print):
+    """
+    Downloads everything a build needs into `raw`, skipping what an earlier run finished. With `refetch`, each city
+    the run covers is downloaded again, and no other city's download is touched.
+    """
     raw.mkdir(parents=True, exist_ok=True)
     download(session, api_url(api, 'cities'), {'filetype': 'json'}, raw / 'cities.json', sleep)
     cities = public_cities(read_json(raw / 'cities.json')['cities'], only)
     fetched_any = False
     for number, city in enumerate(cities, 1):
+        if refetch:
+            shutil.rmtree(raw / city['city_id'], ignore_errors=True)
         fetched = fetch_city(session, city, raw, sleep, now)
         fetched_any = fetched_any or fetched
         log(f'[{number}/{len(cities)}] {city["city_id"]}: {"downloaded" if fetched else "already downloaded"}')
@@ -547,9 +553,10 @@ The data is in the public domain under [{datasets[0]["license"]["name"]}]({LICEN
   `labels` and not in `validations`, or the other way round. `sources.json` has each city's times.
 - The files hold what the API serves with no filters; `high_quality_user` and the validation counts are there to
   filter labels on. The API never serves a label that was deleted, was placed in the tutorial, or was placed by a
-  contributor the project team has excluded.
+  contributor the project team has excluded. It also leaves out the few labels, clusters and streets that lie
+  outside the city's map area.
 - A vote in `validations` or an edit in `label_edits` can point to a label that is not in `labels`, because the label
-  was left out by that rule.
+  was left out by one of those rules.
 - `user_stats` lists registered contributors only. The `user_id` of an anonymous contributor appears in `labels` and
   `validations` with no row there.
 - Only cities that are public on Project Sidewalk are included, and no street-level imagery is.
@@ -646,11 +653,8 @@ def build_package(raw, work, version, only=(), previous=None, commit='unknown', 
     package folder of the snapshot before this one, for the changelog; `commit` names the code doing the building.
     """
     earlier = read_previous(previous) if previous else None
-    package = work / f'project-sidewalk-data-{version}'
-    parts_root = work / 'parts'
-    for folder in (package, parts_root):
-        shutil.rmtree(folder, ignore_errors=True)
-        folder.mkdir(parents=True)
+    if not (raw / 'cities.json').exists():
+        raise SnapshotError(f'nothing is downloaded in {raw}. Run without --build-only.')
     cities = public_cities(read_json(raw / 'cities.json')['cities'], only)
     if not cities:
         raise SnapshotError('the city list has no public city')
@@ -658,7 +662,15 @@ def build_package(raw, work, version, only=(), previous=None, commit='unknown', 
     if missing:
         raise SnapshotError(f'not downloaded: {", ".join(missing)}. Run without --build-only to fetch them, or pass '
                             '--city for each city the package should hold.')
+    if not (raw / 'columns.json').exists():
+        raise SnapshotError(f'{raw} has no columns.json: the download did not finish. Run without --build-only.')
     hints = read_json(raw / 'columns.json')
+    # Built beside the last package and swapped in at the end, so a build that fails leaves that one as it was.
+    package = work / 'building'
+    parts_root = work / 'parts'
+    for folder in (package, parts_root):
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
     datasets = {city['city_id']: read_json(raw / city['city_id'] / 'dataset.json') for city in cities}
     as_of = {city_id: datetime.fromisoformat(dataset['data_as_of']) for city_id, dataset in datasets.items()}
     included = work / 'cities.json'
@@ -714,7 +726,10 @@ def build_package(raw, work, version, only=(), previous=None, commit='unknown', 
     (package / 'checksums.sha256').write_text(''.join(checksums), encoding='utf-8')
     shutil.rmtree(parts_root)
     included.unlink()
-    return package
+    finished = work / f'project-sidewalk-data-{version}'
+    shutil.rmtree(finished, ignore_errors=True)
+    package.rename(finished)
+    return finished
 
 
 def parse_args(argv):
@@ -724,8 +739,9 @@ def parse_args(argv):
     parser.add_argument('--out', default=str(REPO_ROOT / 'snapshots'), help='where snapshots are built')
     parser.add_argument('--api', default=DEFAULT_API, help='a public city\'s site, asked for the list of cities')
     parser.add_argument('--city', action='append', default=[], help='only this city id; repeat for more')
-    parser.add_argument('--build-only', action='store_true', help='download nothing; repack what is there')
-    parser.add_argument('--refetch', action='store_true', help='throw away earlier downloads first')
+    fetching = parser.add_mutually_exclusive_group()
+    fetching.add_argument('--build-only', action='store_true', help='download nothing; repack what is there')
+    fetching.add_argument('--refetch', action='store_true', help='download again every city this run covers')
     # Required on every run, so a rerun can't quietly start the changelog over.
     start = parser.add_mutually_exclusive_group(required=True)
     start.add_argument('--first', action='store_true', help='this is the first snapshot; its changelog starts here')
@@ -743,10 +759,8 @@ def main(argv=None, session=None, sleep=time.sleep, now=utc_now):
     work = Path(args.out) / args.version
     raw = work / 'raw'
     try:
-        if args.refetch:
-            shutil.rmtree(raw, ignore_errors=True)
         if not args.build_only:
-            fetch_all(session or new_session(), args.api, raw, args.city, sleep, now)
+            fetch_all(session or new_session(), args.api, raw, args.city, args.refetch, sleep, now)
         package = build_package(raw, work, args.version, args.city, args.previous, args.commit, now)
     except SnapshotError as error:
         print(f'ERROR: {error}', file=sys.stderr)

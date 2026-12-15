@@ -583,6 +583,7 @@ def test_main_builds_a_complete_package(tmp_path, capsys):
     assert '| Alpha | `alpha` | 2026-01-01T12:00:00Z | 1 |' in text
     assert 'Cite the paper.' in text and 'https://alpha.example/api' in text
     assert 'the project team has excluded' in text and 'registered contributors only' in text
+    assert "outside the city's map area" in text and 'left out by one of those rules' in text
 
     checksums = dict(reversed(line.split('  ')) for line in (package / 'checksums.sha256').read_text().splitlines())
     assert sorted(checksums) == [name for name in names if name != 'checksums.sha256']
@@ -602,6 +603,45 @@ def test_main_can_repack_or_start_over(tmp_path):
 
     assert run(tmp_path, '--refetch', session=session) == 0
     assert bs.read_json(package / 'schema.json')['tables']['labels']['rows'] == 3
+
+
+def test_refetch_downloads_again_only_the_cities_the_run_covers(tmp_path):
+    session = fake_api()
+    assert run(tmp_path, session=session) == 0
+    raw = tmp_path / 'test' / 'raw'
+    (raw / 'alpha' / 'old.txt').write_text('from the first download')
+    (raw / 'beta' / 'old.txt').write_text('from the first download')
+    assert run(tmp_path, '--refetch', '--city', 'alpha', session=session) == 0
+    assert not (raw / 'alpha' / 'old.txt').exists() and (raw / 'alpha' / bs.FETCH_MARKER).exists()
+    assert (raw / 'beta' / 'old.txt').exists()
+
+
+def test_a_build_that_fails_leaves_the_last_package_as_it_was(tmp_path):
+    assert run(tmp_path, '--city', 'alpha') == 0
+    package = tmp_path / 'test' / 'project-sidewalk-data-test'
+    files = {path.name: path.read_bytes() for path in package.iterdir()}
+
+    assert run(tmp_path, '--build-only') == 1                                   # Beta is not downloaded.
+    assert run(tmp_path, session=fake_api(beta_dataset_labels=40)) == 1         # Beta's count is off.
+    assert {path.name: path.read_bytes() for path in package.iterdir()} == files
+
+
+def test_build_only_says_when_the_downloads_are_not_there(tmp_path, capsys):
+    assert run(tmp_path, '--build-only') == 1
+    assert 'ERROR: nothing is downloaded' in capsys.readouterr().err
+
+    assert run(tmp_path) == 0
+    (tmp_path / 'test' / 'raw' / 'columns.json').unlink()
+    capsys.readouterr()
+    assert run(tmp_path, '--build-only') == 1
+    assert 'has no columns.json' in capsys.readouterr().err
+
+
+def test_refetch_cannot_go_with_build_only(tmp_path):
+    assert run(tmp_path) == 0
+    with pytest.raises(SystemExit):
+        run(tmp_path, '--refetch', '--build-only')
+    assert (tmp_path / 'test' / 'raw' / 'alpha' / bs.FETCH_MARKER).exists()
 
 
 def test_main_packs_only_the_cities_asked_for_and_still_public(tmp_path, capsys):
