@@ -220,16 +220,16 @@ export class ProgressMap extends FakeMap {
 }
 
 /**
- * Answers the neighborhood card's request for imagery years (`/regions/:regionId/imageryYears`), which it makes
- * every time it opens.
+ * Answers the neighborhood card's request for imagery age (`/regions/:regionId/imageryAge`), which it makes every
+ * time it opens.
  * @param {Record<number, object>} [byRegion] - The answer for each region id; any other region gets a 404, which
  *     the card takes as nothing to show.
  * @returns {import('vitest').Mock} The `fetch` stand-in, to read what was asked.
  */
-export function stubImageryYears(byRegion = {}) {
+export function stubImageryAge(byRegion = {}) {
   const fetched = vi.fn((url) => {
-    const years = byRegion[Number(String(url).match(/^\/regions\/(\d+)\/imageryYears$/)?.[1])];
-    return Promise.resolve({ ok: years !== undefined, json: () => Promise.resolve(years) });
+    const age = byRegion[Number(String(url).match(/^\/regions\/(\d+)\/imageryAge$/)?.[1])];
+    return Promise.resolve({ ok: age !== undefined, json: () => Promise.resolve(age) });
   });
   window.fetch = fetched;
   return fetched;

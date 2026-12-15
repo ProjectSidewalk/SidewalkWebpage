@@ -463,126 +463,20 @@
   background: var(--color-neutral-200);
 }
 
-/* The imagery years (regionImageryYears.js). Their place is held at the rails' height while the numbers are on
-   their way, so the card does not jump when they arrive. */
-.ps-region-card__years {
-  height: calc(56px * var(--ui-scale, 1));
-  margin-bottom: var(--space-xs);
-}
-
-.ps-region-years {
-  margin: 0 0 var(--space-xs);
+/* The imagery-age sentence (regionImageryAge.js), under what is left to explore. Its place is held at about three
+   lines while the numbers are on their way, the length the sentence most often runs to, so the card jumps less.
+   Zero wide until laid out, then the card's full width: a sentence this long would otherwise widen the card to its
+   max-width, where the bars and buttons set its width. */
+.ps-region-card__age {
+  width: 0;
+  min-width: 100%;
+  margin: var(--space-xxs) 0 0;
   color: var(--color-neutral-800);
   font: var(--text-caption-regular);
 }
 
-/* Two rows on one axis of years: each row's label, then its rail, with the axis' two years under the rails. A set
-   width, wider than the card's bars need: a rail then has room for two chips with their lengths, and it is the
-   same width before its chips are placed as after, which is when regionImageryYears.js measures it. */
-.ps-region-years--rails {
-  display: grid;
-  width: calc(272px * var(--ui-scale, 1));
-  max-width: calc(100vw - 48px);
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: calc(3px * var(--ui-scale, 1)) var(--space-xs);
-  align-items: center;
-}
-
-/* A plain row of chips until regionImageryYears.js has measured them and put each at its year. */
-.ps-region-years__rail {
-  position: relative;
-  display: flex;
-  gap: var(--space-xxs);
-  align-items: center;
-  min-width: 0;
-  height: calc(19px * var(--ui-scale, 1));
-}
-
-/* The rail's own line, behind the chips: what makes two rows read as one scale. */
-.ps-region-years__rail::before {
-  position: absolute;
-  inset: 50% 0 auto;
-  border-top: 1px solid var(--color-neutral-300);
-  content: "";
-}
-
-.ps-region-years__rail--placed .ps-region-years__chip {
-  position: absolute;
-  top: 0;
-}
-
-.ps-region-years__chip {
-  position: relative;
-  box-sizing: border-box;
-  display: inline-block;
-  height: calc(19px * var(--ui-scale, 1));
-  padding: 0 calc(5px * var(--ui-scale, 1));
-  border: 1px solid transparent;
-  border-radius: calc(10px * var(--ui-scale, 1));
-  color: var(--color-neutral-900);
-  font: var(--text-caption-medium);
-  font-variant-numeric: tabular-nums;
-  line-height: calc(17px * var(--ui-scale, 1));
-  white-space: nowrap;
-}
-
-/* Filled where streets were explored, as the bars' covered part is; outlined for the imagery there is now. */
-.ps-region-years__chip--explored {
-  border-color: var(--color-pine-700);
-  background: var(--color-pine-100);
-}
-
-.ps-region-years__chip--newest {
-  border-color: var(--color-neutral-800);
-  background: var(--color-neutral-white);
-}
-
-.ps-region-years__chip--older {
-  padding: 0 calc(2px * var(--ui-scale, 1)) 0 0;
-  background: var(--color-neutral-white);
-  color: var(--color-neutral-700);
-  font: var(--text-caption-regular);
-  line-height: calc(17px * var(--ui-scale, 1));
-}
-
-.ps-region-years__none {
-  position: relative;
-  padding-right: var(--space-xxs);
-  background: var(--color-neutral-white);
-  color: var(--color-neutral-700);
-}
-
-/* Starts where the rails' axis does: past the room the "+ older" chip takes, which regionImageryYears.js measures. */
-.ps-region-years__axis {
-  display: flex;
-  grid-column: 2;
-  justify-content: space-between;
-  padding-left: var(--ps-region-years-lead, 0);
-  color: var(--color-neutral-700);
-  font: var(--text-tiny-medium);
-  font-variant-numeric: tabular-nums;
-}
-
-.ps-region-years__note {
-  grid-column: 1 / -1;
-  color: var(--color-pine-800);
-  font: var(--text-caption-medium);
-}
-
-/* One sentence with the years as chips in it. A chip's length waits in its tooltip, and for a screen reader in
-   the chip itself. */
-.ps-region-years--line {
-  max-width: calc(260px * var(--ui-scale, 1));
-  line-height: calc(24px * var(--ui-scale, 1));
-}
-
-.ps-region-years--line .ps-region-years__chip {
-  cursor: default;
-}
-
-.ps-region-years--line .ps-region-years__chip:focus-visible {
-  outline: 2px solid var(--color-asphalt-400);
-  outline-offset: 1px;
+.ps-region-card__age--pending {
+  min-height: calc(48px * var(--ui-scale, 1));
 }
 
 .ps-region-card__left {
@@ -666,15 +560,6 @@
   .ps-region-card__part--left {
     border-color: CanvasText;
     background: Canvas;
-  }
-
-  .ps-region-years__chip--explored,
-  .ps-region-years__chip--newest {
-    border-color: CanvasText;
-  }
-
-  .ps-region-years__rail::before {
-    border-color: GrayText;
   }
 
   .ps-region-progress__row[aria-current="true"] {

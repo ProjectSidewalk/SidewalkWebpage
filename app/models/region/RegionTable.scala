@@ -300,21 +300,23 @@ class RegionTable @Inject() (
   }
 
   /**
-   * A region's street length by imagery year, two ways (#6150): by the year of the imagery each street was explored
-   * on, and by the year of the newest imagery each street has now (`street_imagery.newest_capture`).
+   * How much of a region was explored on imagery that newer imagery has since replaced (#6150), for the one sentence
+   * the Label Map's neighborhood card says about imagery age.
    *
    * The imagery a street was explored on is read from the panos labeled in its most recent good audit
    * ([[FilteredTables.goodAudits]], the audits that make a street count as explored): the median capture date of
    * those panos. Nothing cheaper records which panos an audit walked (`audit_task` holds none, and the interaction
    * log is far too large to read per card). So a street whose good audits placed no label on a dated pano has no
-   * year here and is left out of the "explored" series, though it counts as explored everywhere else.
+   * explored year, and is never counted as behind: nothing says what it was explored on. The newest imagery is
+   * `street_imagery.newest_capture`. A street is behind when its newest imagery is from a later year than the one
+   * it was explored on; a street nobody explored is never behind.
    *
    * @param regionId The region.
-   * @return (series, year, meters) rows: series "explored" and "newest" with one row per year that has streets, and
-   *         one "behind" row (year 0) with the length of streets whose newest imagery is from a later year than the
-   *         imagery they were explored on, or that have no explored year at all.
+   * @return One row: (total meters of the region's streets, meters with an explored year, meters behind, the latest
+   *         explored year among the streets behind, and the latest newest-imagery year among them). Both years are
+   *         None when no street is behind.
    */
-  def imageryYears(regionId: Int): DBIO[Seq[(String, Int, Double)]] = {
+  def imageryAge(regionId: Int): DBIO[(Double, Double, Double, Option[Int], Option[Int])] = {
     val capture: String = PanoDataTable.captureDateSql("pano_data.capture_date")
     sql"""
       WITH region_street AS (
@@ -339,27 +341,20 @@ class RegionTable @Inject() (
                audit_capture.street_edge_id, EXTRACT(YEAR FROM audit_capture.capture)::int AS year
         FROM audit_capture
         ORDER BY audit_capture.street_edge_id, audit_capture.task_end DESC NULLS LAST, audit_capture.audit_task_id DESC
-      ), newest AS (
-        SELECT street_imagery.street_edge_id, EXTRACT(YEAR FROM street_imagery.newest_capture)::int AS year
-        FROM street_imagery
-        WHERE street_imagery.newest_capture IS NOT NULL
+      ), street_age AS (
+        SELECT region_street.length_m, explored.year AS explored_year,
+               EXTRACT(YEAR FROM street_imagery.newest_capture)::int AS newest_year
+        FROM region_street
+        LEFT JOIN explored ON explored.street_edge_id = region_street.street_edge_id
+        LEFT JOIN street_imagery ON street_imagery.street_edge_id = region_street.street_edge_id
       )
-      SELECT 'explored', explored.year, SUM(region_street.length_m)
-      FROM region_street
-      JOIN explored ON explored.street_edge_id = region_street.street_edge_id
-      GROUP BY explored.year
-      UNION ALL
-      SELECT 'newest', newest.year, SUM(region_street.length_m)
-      FROM region_street
-      JOIN newest ON newest.street_edge_id = region_street.street_edge_id
-      GROUP BY newest.year
-      UNION ALL
-      SELECT 'behind', 0, COALESCE(SUM(region_street.length_m), 0)
-      FROM region_street
-      JOIN newest ON newest.street_edge_id = region_street.street_edge_id
-      LEFT JOIN explored ON explored.street_edge_id = region_street.street_edge_id
-      WHERE explored.year IS NULL OR explored.year < newest.year
-    """.as[(String, Int, Double)]
+      SELECT COALESCE(SUM(street_age.length_m), 0),
+             COALESCE(SUM(street_age.length_m) FILTER (WHERE street_age.explored_year IS NOT NULL), 0),
+             COALESCE(SUM(street_age.length_m) FILTER (WHERE street_age.explored_year < street_age.newest_year), 0),
+             MAX(street_age.explored_year) FILTER (WHERE street_age.explored_year < street_age.newest_year),
+             MAX(street_age.newest_year) FILTER (WHERE street_age.explored_year < street_age.newest_year)
+      FROM street_age
+    """.as[(Double, Double, Double, Option[Int], Option[Int])].head
   }
 
   /**

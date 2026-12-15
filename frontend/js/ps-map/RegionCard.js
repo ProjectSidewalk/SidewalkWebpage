@@ -8,14 +8,15 @@
  * that order, whatever the sidebar's "Show progress for" says: a card that rearranged itself with the map's
  * shading would have to be read again each time. An "i" beside the second explains what current imagery is.
  *
- * Under the bars, the neighborhood's imagery years (`regionImageryYears.js`): the years of the imagery the streets
- * were explored on, beside the years of the newest imagery there is now. They are asked for when a card opens, and
- * their place is held meanwhile so the card does not jump when they arrive.
+ * Under the bars, one sentence on imagery age (`regionImageryAge.js`): how much of the neighborhood was explored on
+ * imagery that newer imagery has since replaced, and since when. It is asked for when a card opens, and its place is
+ * held meanwhile so the card jumps less when it arrives.
  *
  * It offers two buttons side by side, Explore and the neighborhood's report, and `cardActions` decides which is
  * filled: Explore while streets are left to explore, the report once the neighborhood reads 100% explored. Under
  * them, where the backend says so of the city's imagery source, a line says that Explore opens the newest imagery:
- * that is why exploring again is worth it.
+ * that is why exploring again is worth it. Where the imagery sentence already invites the reader to explore again,
+ * it says that instead, and the line goes.
  *
  * A non-modal dialog. Opened by a pointer it takes no focus; opened from the list it takes focus on its filled
  * button, and closing it from inside hands focus back to whoever asked for it. Reading order is name, numbers,
@@ -32,9 +33,7 @@ import { currentImageryInfo, tooltipShowing } from './currentImageryInfo.js';
 import {
   cardActions, hasStreets, leftMeters, needOf, percentOf, regionCtaActivity, reportUrl,
 } from './regionProgress.js';
-import {
-  fetchImageryYears, fitImageryYears, imageryYearsElement, imageryYearsVariant,
-} from './regionImageryYears.js';
+import { fetchImageryAge, imageryAgeText } from './regionImageryAge.js';
 import { barText, distanceText } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
 
@@ -48,6 +47,7 @@ export class RegionCard {
   static #NOTE_ID = 'ps-region-card-note';
   static #LEFT_ID = 'ps-region-card-left';
   static #NEWEST_ID = 'ps-region-card-newest';
+  static #AGE_ID = 'ps-region-card-age';
   /** Each bar's wording (`labelmap:<key>`), by the measure it shows. */
   static #BAR_LABELS = Object.freeze({ explored: 'progress-bar-explored', current: 'progress-bar-current' });
 
@@ -106,26 +106,43 @@ export class RegionCard {
     this.#props = props;
     this.#popup.setLngLat(at).setDOMContent(this.#build(props)).addTo(this.#map);
     if (focus) this.#focusInside();
-    this.#loadYears(props);
+    this.#loadAge(props);
   }
 
   /**
-   * Fills the place held for the imagery years, or gives the place up when there are none to show.
+   * Fills the place held for the imagery-age sentence, or gives the place up when there is nothing to say.
    * @param {RegionProgressProps} props - The neighborhood the card was opened on.
    */
-  async #loadYears(props) {
+  async #loadAge(props) {
     if (!hasStreets(props)) return;
-    const years = await fetchImageryYears(props.region_id);
+    const age = await fetchImageryAge(props.region_id);
     // The reader may have closed the card, or moved it to another neighborhood, while the answer was on its way.
     if (this.#props !== props) return;
-    const slot = this.element()?.querySelector('.ps-region-card__years');
-    const element = years === null ? null : imageryYearsElement(years, imageryYearsVariant());
-    if (!slot || !element) {
-      slot?.remove();
-      return;
+    const card = this.element();
+    const slot = card?.querySelector('.ps-region-card__age');
+    if (!card || !slot) return;
+    // The line on which imagery Explore opens is there only where an invitation to explore again would be true.
+    const newest = card.querySelector('.ps-region-card__newest');
+    const text = age === null ? null : imageryAgeText(age, { exploreAgain: newest !== null });
+    if (text === null) {
+      slot.remove();
+    } else {
+      slot.textContent = text;
+      slot.classList.remove('ps-region-card__age--pending');
+      slot.dataset.cardSays = '';
+      if (age.state === 'behind') newest?.remove();
     }
-    slot.replaceWith(element);
-    fitImageryYears(element);
+    RegionCard.#describe(card);
+  }
+
+  /**
+   * Points the card's description at what it says now: its numbers and sentences, by id. Not the stats as a whole,
+   * which would also read out the "i" button's name.
+   * @param {HTMLElement} card - The card.
+   */
+  static #describe(card) {
+    const says = [...card.querySelectorAll('[data-card-says]')].map((element) => element.id);
+    card.setAttribute('aria-describedby', says.join(' '));
   }
 
   /** Closes the card without telling the host: for a close the host itself decided on. */
@@ -169,9 +186,7 @@ export class RegionCard {
     card.querySelector('.ps-region-card__name').textContent = props.name;
     card.querySelector('.ps-region-card__stats').append(...RegionCard.#stats(props));
     this.#fillActions(card, props);
-    // The numbers and sentences, by id: the stats as a whole would also read out the "i" button's name.
-    const says = [...card.querySelectorAll('[data-card-says]')].map((element) => element.id);
-    card.setAttribute('aria-describedby', says.join(' '));
+    RegionCard.#describe(card);
 
     card.querySelector('.ps-region-card__close')
       .addEventListener('click', () => this.#onClose(props.region_id, 'button'));
@@ -257,7 +272,8 @@ export class RegionCard {
   }
 
   /**
-   * The card's numbers, as elements: the two bars, then what is left to explore.
+   * The card's numbers, as elements: the two bars, what is left to explore, and the place for the imagery-age
+   * sentence.
    * @param {RegionProgressProps} props - The neighborhood.
    * @returns {HTMLElement[]}
    */
@@ -271,14 +287,17 @@ export class RegionCard {
     };
     if (!hasStreets(props)) return [sentence(i18next.t('labelmap:progress-no-streets'))];
 
-    const stats = [
-      ...RegionCard.#bar(props, 'explored', true), ...RegionCard.#bar(props, 'current', false),
-      el('div', 'ps-region-card__years'),
-    ];
+    const stats = [...RegionCard.#bar(props, 'explored', true), ...RegionCard.#bar(props, 'current', false)];
     const left = leftMeters(props);
     if (left > 0) stats.push(sentence(i18next.t('labelmap:progress-left', { distance: distanceText(left) })));
     // Said only once it is true both ways: explored, with streets on older imagery, is not the end of the work.
     else if (needOf(props, 'current') === null) stats.push(sentence(i18next.t('labelmap:progress-done')));
+    // Filled in by #loadAge once the numbers arrive. Polite, so a screen reader hears the sentence when it does.
+    // Part of what the card says only once it says something: #loadAge marks it then.
+    const age = el('p', 'ps-region-card__age ps-region-card__age--pending');
+    age.id = RegionCard.#AGE_ID;
+    age.setAttribute('aria-live', 'polite');
+    stats.push(age);
     return stats;
   }
 

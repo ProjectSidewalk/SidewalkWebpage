@@ -11,36 +11,41 @@ import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future}
 
 /**
- * A region's street length by imagery year (#6150), as [[RegionTable.imageryYears]] reads it.
+ * How much of a region was explored on imagery that newer imagery has since replaced (#6150), as
+ * [[RegionTable.imageryAge]] reads it: what the Label Map's neighborhood card says in one sentence.
  *
- * @param explored       (year, meters) of streets by the year of the imagery they were explored on, oldest first.
- * @param newest         (year, meters) of streets by the year of the newest imagery they have now, oldest first.
- * @param behindDistance Length of streets whose newest imagery is from a later year than the imagery they were
- *                       explored on, or that have newest imagery and no explored year.
+ * @param totalDistance      Length of the region's streets, in meters.
+ * @param exploredDistance   Length of them with a known year of imagery they were explored on.
+ * @param behindDistance     Length of them whose newest imagery is from a later year than the one they were
+ *                           explored on.
+ * @param behindExploredYear The latest year of imagery any street behind was explored on, so "explored on imagery
+ *                           from that year or earlier" is true of them all.
+ * @param behindNewestYear   The latest year of the newest imagery among the streets behind. Not a range: the
+ *                           streets behind can have left off years apart, so the earliest newest year can be older
+ *                           than another street's explored year, and "explored on 2025, newer from 2022" misleads.
  */
-case class RegionImageryYears(explored: Seq[(Int, Double)], newest: Seq[(Int, Double)], behindDistance: Double) {
-
-  /** The imagery year most of the explored street length was explored on, if any was. */
-  def exploredYear: Option[Int] = RegionImageryYears.leadingYear(explored)
-
-  /** The year most of the street length's newest imagery is from, if any is known. */
-  def newestYear: Option[Int] = RegionImageryYears.leadingYear(newest)
+case class RegionImageryAge(
+    totalDistance: Double,
+    exploredDistance: Double,
+    behindDistance: Double,
+    behindExploredYear: Option[Int],
+    behindNewestYear: Option[Int]
+) {
 
   /**
-   * Whether the streets were explored on the newest imagery they have, by the tolerance that makes a region "done"
-   * ([[NamedRegionCompletion.hasLeft]]). False for a region with nothing explored.
+   * What can be said of the region: `unexplored` when no explored street has a known imagery year, `current` when
+   * the streets behind are too few to mention by the tolerance that makes a region "done"
+   * ([[NamedRegionCompletion.hasLeft]]), and `behind` otherwise.
    */
-  def exploredOnNewest: Boolean = {
-    val newestDistance: Double = newest.map(_._2).sum
-    explored.nonEmpty && !NamedRegionCompletion.hasLeft(newestDistance, newestDistance - behindDistance)
-  }
-}
+  def state: String =
+    if (exploredDistance <= 0) "unexplored"
+    else if (!NamedRegionCompletion.hasLeft(exploredDistance, exploredDistance - behindDistance)) "current"
+    else "behind"
 
-object RegionImageryYears {
-
-  /** The year with the most meters, the later one on a tie. */
-  private def leadingYear(series: Seq[(Int, Double)]): Option[Int] =
-    series.maxByOption { case (year, meters) => (meters, year) }.map(_._1)
+  /** The streets behind as a whole percent of the region's streets: never 0 when it is `behind`, never over 100. */
+  def behindPercent: Int =
+    if (totalDistance <= 0 || behindDistance <= 0) 0
+    else math.min(100, math.max(1, math.round(100.0 * behindDistance / totalDistance).toInt))
 }
 
 /** Where a region's map label belongs: the point inside it furthest from its boundary. */
@@ -55,7 +60,7 @@ trait RegionService {
   def getRegionCompletions(regionIds: Seq[Int]): Future[Seq[NamedRegionCompletion]]
   def getOutdatedDistanceByRegion: Future[Map[Int, Double]]
   def getRegionLabelAnchors: Future[Map[Int, RegionLabelAnchor]]
-  def getRegionImageryYears(regionId: Int): Future[RegionImageryYears]
+  def getRegionImageryAge(regionId: Int): Future[RegionImageryAge]
   def rebuildRegionCompletionTable: Future[Int]
   def rebuildRegionCompletionTableIfEmpty: Future[Int]
 }
@@ -100,12 +105,10 @@ class RegionServiceImpl @Inject() (
    * Cached for an hour per region: only an open neighborhood card asks, and the answer moves with the nightly
    * imagery poll and with whole audits, not by the minute.
    */
-  def getRegionImageryYears(regionId: Int): Future[RegionImageryYears] =
-    cacheApi.getOrElseUpdate[RegionImageryYears](s"regionImageryYears:$regionId", 1.hour) {
-      db.run(regionTable.imageryYears(regionId)).map { rows =>
-        def series(name: String): Seq[(Int, Double)] =
-          rows.collect { case (`name`, year, meters) => (year, meters) }.sortBy(_._1)
-        RegionImageryYears(series("explored"), series("newest"), series("behind").map(_._2).sum)
+  def getRegionImageryAge(regionId: Int): Future[RegionImageryAge] =
+    cacheApi.getOrElseUpdate[RegionImageryAge](s"regionImageryAge:$regionId", 1.hour) {
+      db.run(regionTable.imageryAge(regionId)).map { case (total, explored, behind, exploredYear, newestYear) =>
+        RegionImageryAge(total, explored, behind, exploredYear, newestYear)
       }
     }
 

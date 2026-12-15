@@ -973,23 +973,25 @@ loaded by the corresponding Twirl view:
   after a pause. The card draws two bars on one scale, "Explored" and "On current imagery", each with its percent
   and its distance over the neighborhood's whole length ("26% · 25.4 / 97.6 mi", in the city's units), so the
   two read against the same total. The card is the same whatever "Show progress for" says: it shows both counts,
-  so it has nothing to swap. Under the bars sit the neighborhood's imagery years
-  (`ps-map/regionImageryYears.js`), both in imagery capture years and never in the dates anyone explored: the
-  years of the imagery the streets were explored on, beside the years of the newest imagery there is now
-  (`street_imagery.newest_capture`, for every counted street, since that is what Explore would show). Two forms
-  are on trial, picked by `?imagery=`: `rails` (the default), two rows of year chips on one shared axis, and
-  `line`, one sentence with the years as chips. A row shows its three largest years at most, folding older ones
-  into "+ older", and a chip's length is hidden from the eye where the rail has no room for it. The card asks for
-  the years when it opens (`/regions/:regionId/imageryYears`, cached an hour per region), and the backend also
-  says whether the streets were explored on the newest imagery, which the card then notes. The year a street was
-  explored on is the median capture date of the panos labeled in its most recent good audit
-  (`RegionTable.imageryYears`), since nothing cheaper records which panos an audit walked; a street whose good
-  audits labeled no dated pano is left out of that series. It has two buttons side by side, Explore and "View
-  report", always in that order,
+  so it has nothing to swap. Under the bars, one sentence says how much of the neighborhood was explored on
+  imagery that newer imagery has since replaced (`ps-map/regionImageryAge.js`): "28% of this neighborhood (31 km)
+  was explored with imagery from 2022 or earlier. Newer imagery, up to 2026, is now available for those
+  streets." Every year in it is an imagery capture year, never a date anyone explored. The card asks for it when
+  it opens (`/regions/:regionId/imageryAge`, cached an hour per region), and the backend decides the state:
+  `unexplored` (no sentence), `current` (every explored street is on the newest imagery, by the same tolerance
+  that makes a region done), or `behind`, with the percent of the neighborhood's length, that length, the latest
+  year any street behind was explored on (so "or earlier" holds for all of them), and the latest of their newest
+  years (not a range: streets left off years apart would read "explored on 2025, newer from 2022"). A street is behind when its newest imagery (`street_imagery.newest_capture`) is from a later year than
+  the imagery it was explored on, which is the median capture date of the panos labeled in its most recent good
+  audit (`RegionTable.imageryAge`), since nothing cheaper records which panos an audit walked. A street whose good
+  audits labeled no dated pano has no explored year and is never counted as behind, and a street nobody explored
+  never is either. It has two buttons side by side, Explore and "View report", always in that order,
   and what is left to explore says which is filled (`cardActions`): Explore while streets are left, the
   Neighborhood Report once every street is explored. Under them a line says that Explore opens the newest
   imagery, in a city whose imagery source the backend lists as doing so (`PanoSource.exploreOpensNewest`: Google,
-  whose nearest-pano search answers with its current pano; the other sources pick by score or distance). A phone
+  whose nearest-pano search answers with its current pano; the other sources pick by score or distance). Where
+  the card offers Explore in such a city and streets are behind, the imagery sentence ends "Explore them again to
+  see what's changed." in place of that line. A phone
   gets a note where Explore would be, and the report as its one button. The report's address comes with the
   neighborhood on `/regions/completionRates` (`report_url`, from `ReportLinks`), so the frontend assembles no
   report URL. Labels and streets are drawn above the neighborhoods and own the pointer wherever they are

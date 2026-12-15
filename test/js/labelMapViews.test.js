@@ -7,7 +7,7 @@
 
 import { loadModules, useUtil } from './loader.js';
 import {
-  mapWithRegions, region, regionCollection, regionProps, sidebarHtml, stubI18n, stubImageryYears, stubMapbox,
+  mapWithRegions, region, regionCollection, regionProps, sidebarHtml, stubI18n, stubImageryAge, stubMapbox,
 } from './support/regionProgressHarness.js';
 
 describe('LabelMapViews', () => {
@@ -26,7 +26,7 @@ describe('LabelMapViews', () => {
     window.history.replaceState({}, '', '/labelMap');
     stubI18n();
     stubMapbox();
-    stubImageryYears();
+    stubImageryAge();
     useUtil({
       isMobile: () => false, isMetric: () => true,
       longDistanceToString: (km, _precision, withUnit = true) => `${km.toFixed(1)}${withUnit ? ' km' : ''}`,

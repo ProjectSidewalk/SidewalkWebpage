@@ -218,7 +218,7 @@ GET     /label/:labelId/image                           controllers.ShareControl
 # Regions
 GET     /regions                                        controllers.RegionController.getRegionsWithUserCompletion(regions: Option[String] ?= None)
 GET     /regions/completionRates                        controllers.RegionController.getRegionCompletionRates(regions: Option[String] ?= None)
-GET     /regions/:regionId/imageryYears                 controllers.RegionController.getRegionImageryYears(regionId: Int)
+GET     /regions/:regionId/imageryAge                   controllers.RegionController.getRegionImageryAge(regionId: Int)
 
 # User status
 GET     /contribution/streets                           controllers.UserProfileController.getAuditedStreets(userId: String)
