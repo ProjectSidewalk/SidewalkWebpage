@@ -805,6 +805,8 @@ class ReportRulesSpec extends AnyFunSuite with Matchers {
   test("a report's links carry a reader's weights, and only those") {
     import service.AccessScoreWeights
     ReportLinks.report("a-st") shouldBe "/report/neighborhood/a-st"
+    // By id, for a page that never loads the slugs (the Label Map's card); the report redirects it to the slug.
+    ReportLinks.reportById(12) shouldBe "/report/neighborhood/12"
     val custom = AccessScoreWeights.fromParams(Some("NoCurbRamp:2.5"), Some("w:0"))
     ReportLinks.report("a-st", custom) should startWith("/report/neighborhood/a-st?w=")
     ReportLinks.accessScoreStreet(12, custom) should include("NoCurbRamp:2.5")

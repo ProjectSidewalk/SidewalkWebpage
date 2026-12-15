@@ -56,8 +56,13 @@ function buildFixture({ labelTypes = true, validations = true, admin = true, sou
   document.body.innerHTML = `
       <div id="filter-sidebar" ${source ? `data-label-source='${JSON.stringify(source)}'` : ''}>
         <section class="filter-sidebar__section">
+          <button type="button" class="filter-sidebar__section-toggle" aria-expanded="true"
+                  aria-controls="filter-sidebar-severity-body" data-section="severity">
+            <img src="open.svg" data-down-src="folded.svg" data-up-src="open.svg" alt="">
+            <span class="filter-sidebar__section-summary"></span>
+          </button>
           <button type="button" class="filter-sidebar__deselect-all" data-section="severity">Deselect all</button>
-          ${severityButtons}
+          <div id="filter-sidebar-severity-body">${severityButtons}</div>
         </section>
         ${labelTypes ? `<section><ul>${typeRows}</ul></section>` : ''}
         ${validations ? `<section><ul>${validationRows}</ul></section>` : ''}
@@ -119,6 +124,8 @@ describe('MapSidebarFilter', () => {
   });
 
   beforeEach(() => {
+    // Before any filter is built: it folds the sections storage names as it starts.
+    localStorage.clear();
     window.logWebpageActivity = vi.fn();
     toggleLabelLayer.mockClear();
     filterLabelLayers.mockClear();
@@ -182,6 +189,19 @@ describe('MapSidebarFilter', () => {
       click('.filter-sidebar__deselect-all');
       click('.filter-sidebar__deselect-all');
       expect(window.logWebpageActivity).toHaveBeenLastCalledWith('Click_module=MapSidebar_SelectAll_section=severity');
+    });
+
+    test('folding and unfolding a section logs each, and repaints nothing (#6150)', () => {
+      filterLabelLayers.mockClear();
+
+      click('.filter-sidebar__section-toggle');
+      expect(window.logWebpageActivity).toHaveBeenLastCalledWith(
+        'Click_module=MapSidebar_SectionCollapse_section=severity');
+      click('.filter-sidebar__section-toggle');
+      expect(window.logWebpageActivity).toHaveBeenLastCalledWith(
+        'Click_module=MapSidebar_SectionExpand_section=severity');
+
+      expect(filterLabelLayers).not.toHaveBeenCalled();
     });
 
     test('dropping a tag logs it as unapplied', () => {

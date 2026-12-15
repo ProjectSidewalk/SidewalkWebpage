@@ -56,7 +56,8 @@ function cityBoundingBox(geojson) {
 }
 
 // Layer id the region polygons are rendered under. Must match REGION_LAYER_NAME in
-// `frontend/js/ps-map/addRegionsToMap.js`, which owns the layer and attaches `completionRate` to each feature.
+// `frontend/js/ps-map/addRegionsToMap.js`, which owns the layer and attaches the backend's completion figures to
+// each feature.
 const REGION_LAYER_ID = 'region-polygons';
 
 /**
@@ -68,15 +69,18 @@ const REGION_LAYER_ID = 'region-polygons';
  * @param {maplibregl.Map} map - The LabelMap.
  * @param {number} lat - Latitude of the point.
  * @param {number} lng - Longitude of the point.
- * @returns {{name: string, completionRate: number}|null} Region name and 0-100 completion, or null if the
- *          point isn't inside a rendered region (outside the deployment, or the layer hasn't loaded).
+ * @returns {{name: string, exploredPercent: number, needsExploring: boolean}|null} Region name, the whole percent
+ *          explored and whether streets are left, both as the backend reports them (`/regions/completionRates`), or
+ *          null if the point isn't inside a rendered region (outside the deployment, or the layer hasn't loaded).
  */
 function regionAt(map, lat, lng) {
   if (!map.getLayer(REGION_LAYER_ID)) return null;
   const hits = map.queryRenderedFeatures(map.project([lng, lat]), { layers: [REGION_LAYER_ID] });
   const props = hits?.[0]?.properties;
   if (!props) return null;
-  return { name: props.name, completionRate: props.completionRate };
+  return {
+    name: props.name, exploredPercent: props.explored_percent, needsExploring: props.needs_exploring === true,
+  };
 }
 
 /**
@@ -114,9 +118,9 @@ export function buildExploreHereContent(map, lat, lng, placeName, address, explo
   const region = regionAt(map, lat, lng);
   // Only pitch an incomplete region — telling someone a finished area is "100% explored" reads as "nothing to
   // do here", the opposite of the invitation this popup is making.
-  const showProgress = region && Number.isFinite(region.completionRate)
-    && region.completionRate < 100;
-  const percent = showProgress ? Math.round(region.completionRate) : 0;
+  // "Incomplete" and the percent are the backend's (#6150), so this can never pitch a region as "100% explored".
+  const showProgress = Boolean(region?.needsExploring) && Number.isFinite(region.exploredPercent);
+  const percent = showProgress ? Number(region.exploredPercent) : 0;
 
   // Only trusted markup goes through innerHTML. The place, address, and region strings come from outside this codebase
   // (Mapbox search results are built on user-editable OSM data), so they are set via textContent below — interpolating

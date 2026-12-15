@@ -9,8 +9,8 @@ GET     /health/memory                                  controllers.HealthContro
 GET     /api                                            controllers.ApiDocsController.index
 GET     /developer                                      controllers.ApiDocsController.index
 GET     /terms                                          controllers.ApplicationController.terms
-GET     /labelMap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None, source: Option[String] ?= None)
-GET     /labelmap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None, source: Option[String] ?= None)
+GET     /labelMap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None, source: Option[String] ?= None, view: Option[String] ?= None)
+GET     /labelmap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None, source: Option[String] ?= None, view: Option[String] ?= None)
 GET     /accessScore                                    controllers.ApplicationController.accessScore
 GET     /accessscore                                    controllers.ApplicationController.accessScore
 GET     /gallery                                        controllers.GalleryController.gallery(labelType: String ?= "Assorted", regions: String ?= "", severities: String ?= "", tags: List[String] ?= List(), validationOptions: String ?= controllers.GalleryController.DefaultValidationOptions.mkString(","), aiValidationOptions: String ?= "", neighborhoods: String ?= "", labelIds: String ?= "", labelIdsTotal: Int ?= 0, sort: String ?= "", source: String ?= "", includeLowQuality: String ?= "")
@@ -218,6 +218,7 @@ GET     /label/:labelId/image                           controllers.ShareControl
 # Regions
 GET     /regions                                        controllers.RegionController.getRegionsWithUserCompletion(regions: Option[String] ?= None)
 GET     /regions/completionRates                        controllers.RegionController.getRegionCompletionRates(regions: Option[String] ?= None)
+GET     /regions/:regionId/imageryAge                   controllers.RegionController.getRegionImageryAge(regionId: Int)
 
 # User status
 GET     /contribution/streets                           controllers.UserProfileController.getAuditedStreets(userId: String)

@@ -66,6 +66,17 @@ These apply across every language in the repo.
   `views/common/labelSourceSelect` is the "Placed by" select that Gallery and the Label Map put in it (#6105). A
   checkbox row inside it (`.ps-admin-only__check`) shares the filter sidebar's drawn 16px box, which
   `components/filter-sidebar.css` styles for both in one rule, so the block is meant to sit beside a filter sidebar.
+- **A section that folds behind its heading is a `.ps-disclosure`** (`components/ps-disclosure.css`, run by
+  `setFold` in `common/disclosure.js`): the heading holds a real `<button>` with `aria-expanded`, `aria-controls` and
+  a chevron, and a `.ps-disclosure__hint` beside the words says what the fold hides ("Custom" weights, "8 of 9"
+  filters). The AccessScore panels and the filter sidebar's sections (#6150) are the two users. A fold is a reading
+  preference, not page state: the filter sidebar keeps it in `localStorage`, never in the URL.
+- **A switch between a few views of one thing is a `.ps-segmented`** (`components/ps-segmented.css`): a
+  `role="radiogroup"` of `<label class="ps-segmented__option">`, each wrapping its radio and its words, so arrow keys
+  move between the options and Tab leaves the group. AccessScore's Streets | Regions and the Label Map's
+  Labels | Progress (#6150) are the two users. It never wraps: segments are equal while the words fit and take their
+  words' width once they don't, and a host whose column can get narrower than that shrinks the type with a container
+  query (the Label Map does, at its sidebar's 280px minimum).
 - **Base element styles live at the top of `main.css`** (`box-sizing`, the body type, heading and paragraph
   rhythm, links, form controls inheriting their font). There is no CSS framework underneath: an unstyled element
   looks the way that block says, so add to it rather than re-declaring a default in a page stylesheet.

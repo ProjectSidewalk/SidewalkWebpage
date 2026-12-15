@@ -222,7 +222,7 @@ export class ReportMap {
   #sided = new Set();
   /** @type {AccessScoreMapLegend} */ #legend;
   /** @type {?maplibregl.Popup} */ #popup = null;
-  #prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  #prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /**
    * @param {HTMLElement} container - The element to draw in.

@@ -312,7 +312,12 @@ export class PanoramaxViewer extends PanoViewer {
   preloadPanoNear = async (latLng, excludedPanos = new Set()) => {
     try {
       const best = await this.#searchAndSelectPano(turf.point([latLng.lng, latLng.lat]), excludedPanos);
-      if (best?.assets?.sd) new Image().src = best.assets.sd.href;
+      if (best?.assets?.sd) {
+        // Asked for with CORS, as PSV fetches it: the browser refuses PSV a copy it cached without the CORS headers.
+        const image = new Image();
+        image.crossOrigin = 'anonymous';
+        image.src = best.assets.sd.href;
+      }
     } catch (err) {
       console.warn('Failed to preload pano near', latLng, err);
     }

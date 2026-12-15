@@ -119,18 +119,43 @@ class SeoProdSpec extends SidewalkSpec with GuiceOneAppPerSuite with SeoSpecHelp
       // The API is off limits to crawlers (#5533). The trailing slash keeps the docs pages crawlable.
       body must include("Disallow: /v3/api/\n")
       // Only the calls that put searchable text on a public page are let through, so a new endpoint starts blocked.
-      body.linesIterator.filter(_.startsWith("Allow:")).toSeq mustBe
+      val Array(defaultGroup, namedGroup) = body.split("\n\n").take(2)
+      defaultGroup.linesIterator.filter(_.startsWith("Allow:")).toSeq mustBe
         Seq(
           "Allow: /v3/api/aggregateStats$",
           "Allow: /v3/api/accessScoreSpotlight",
           "Allow: /v3/api/*utm_source=apiDocs"
         )
+      body must include("Disallow: /profile/\n")
       // Aliases are prefix matches, so /v3/api-docs must not appear: it would block the /v3/api-docs/* doc pages.
       body must not include "Disallow: /v3/api-docs"
       // The retired mobile auth routes 301 to the already-disallowed /signIn·/signUp (#4884).
       body must not include "Disallow: /signInMobile"
       body must not include "Disallow: /signUpMobile"
       header(CACHE_CONTROL, resp) mustBe defined
+    }
+
+    "keep the named crawlers off the endless addresses, and leave the default group open for link previews (#6170)" in {
+      val body                              = contentAsString(route(app, FakeRequest(GET, "/robots.txt")).get)
+      val Array(defaultGroup, namedGroup)   = body.split("\n\n").take(2)
+      def rules(group: String): Seq[String] = group.linesIterator.filterNot(_.startsWith("User-agent:")).toSeq
+
+      defaultGroup.linesIterator.next() mustBe "User-agent: *"
+      Seq("/label/", "/gallery?", "/accessScore?", "/labelMap?").foreach { page => defaultGroup must not include page }
+      Seq("Twitterbot", "facebookexternalhit", "LinkedInBot", "Slackbot", "Discordbot", "WhatsApp", "TelegramBot")
+        .foreach { fetcher => body must not include s"User-agent: $fetcher" }
+
+      namedGroup must include("User-agent: Googlebot\n")
+      namedGroup must include("User-agent: GoogleOther\n")
+      // A named group replaces the default one for its crawlers, so it has to repeat every default rule.
+      rules(namedGroup).take(rules(defaultGroup).size) mustBe rules(defaultGroup)
+      // Allow lines first: some crawlers stop at the first rule that matches.
+      rules(namedGroup).drop(rules(defaultGroup).size) mustBe
+        Seq(
+          "Allow: /label/id/", "Allow: /label/labels", "Allow: /label/tags", "Disallow: /label/",
+          "Disallow: /gallery?*labelIds=", "Disallow: /accessScore?*sel=", "Disallow: /accessScore?*unit=",
+          "Disallow: /labelMap?*labelId="
+        )
     }
   }
 
@@ -164,6 +189,14 @@ class SeoProdSpec extends SidewalkSpec with GuiceOneAppPerSuite with SeoSpecHelp
       // Only canonical spellings belong in the sitemap; aliases would compete with their canonical pages.
       models.utils.SeoUtils.robotsDisallowedAliases.foreach { alias => body must not include s"$alias</loc>" }
       body must not include "/v3/api-docs</loc>"
+    }
+
+    "list the reports page and every neighborhood's report (#6170)" in {
+      val body  = contentAsString(route(app, FakeRequest(GET, "/sitemap.xml")).get)
+      val slugs = await(app.injector.instanceOf[service.ReportService].regionSlugs).values
+      slugs must not be empty
+      body must include("/reports</loc>")
+      slugs.foreach { slug => body must include(s"${models.report.ReportLinks.report(slug)}</loc>") }
     }
   }
 

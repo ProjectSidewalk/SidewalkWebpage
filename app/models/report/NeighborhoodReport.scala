@@ -1270,6 +1270,15 @@ object ReportLinks {
   def accessScoreCity(weights: AccessScoreWeights = AccessScoreWeights.Default): String =
     "/accessScore" + weightParams(weights).replaceFirst("&", "?")
 
+  /**
+   * A neighborhood's report by the region's id, for a page that knows regions by id and not by slug (the Label Map's
+   * neighborhood card, #6150). `ReportController.neighborhood` redirects it to the slug's address.
+   *
+   * @param regionId The region
+   * @return The report's address, in the form that redirects.
+   */
+  def reportById(regionId: Int): String = s"/report/neighborhood/$regionId"
+
   def report(slug: String, weights: AccessScoreWeights = AccessScoreWeights.Default): String =
     s"/report/neighborhood/${java.net.URLEncoder.encode(slug, "UTF-8")}" + weightParams(weights).replaceFirst("&", "?")
 

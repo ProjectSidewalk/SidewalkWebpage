@@ -314,7 +314,7 @@ export class ReportPage {
       row.classList.add('is-selected');
       const fold = row.closest('details');
       if (fold) fold.open = true;
-      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       row.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
       row.querySelector('a')?.focus({ preventScroll: true });
       this.#regionMap?.lightStreet(streetId);
