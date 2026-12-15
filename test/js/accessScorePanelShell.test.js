@@ -1,0 +1,192 @@
+/**
+ * Tests for AccessScorePanelShell (frontend/js/access-score/AccessScorePanelShell.js, #6152): the AccessScore panel's
+ * frame. It shows and hides the panel, pads the map's right edge by its width and publishes that width, takes no
+ * padding on a narrow window, lets the view spend Escape before it closes, logs the open only from closed, and
+ * releases a view once when another claims it.
+ */
+
+import {loadModules} from './loader.js';
+
+/** The panel's markup, with the ids the shell reads (mirrors app/views/apps/accessScore.scala.html). */
+const PANEL_HTML = `
+  <div id="acs-map-holder">
+    <aside id="acs-panel" class="acs-panel" aria-labelledby="acs-panel-title" hidden>
+      <div class="acs-panel__head">
+        <h2 class="acs-panel__title" id="acs-panel-title" tabindex="-1"></h2>
+        <p class="acs-panel__meta" id="acs-panel-meta"></p>
+        <div class="acs-panel__actions" id="acs-panel-actions"></div>
+        <button type="button" id="acs-panel-close" class="acs-panel__close" aria-label="Close"></button>
+      </div>
+      <div class="acs-panel__body" id="acs-panel-body"></div>
+    </aside>
+  </div>`;
+
+describe('AccessScorePanelShell', () => {
+  let AccessScorePanelShell;
+  let root;
+  let map;
+  let canvas;
+  let onClose;
+  let log;
+  let originalMatchMedia;
+
+  beforeAll(async () => {
+    ({AccessScorePanelShell} = await loadModules('frontend/js/access-score/AccessScorePanelShell.js'));
+  });
+
+  beforeEach(() => {
+    originalMatchMedia = window.matchMedia;
+    document.body.innerHTML = PANEL_HTML;
+    root = document.getElementById('acs-panel');
+    // jsdom lays nothing out; the shell reads the panel's width for the map's padding.
+    Object.defineProperty(root, 'offsetWidth', {value: 400, configurable: true});
+    // The map's canvas is focusable, as MapLibre's is: where focus goes when the panel closes under it.
+    canvas = document.createElement('div');
+    canvas.tabIndex = 0;
+    document.body.appendChild(canvas);
+    map = {
+      getPadding: () => ({left: 0, top: 0, right: 0, bottom: 0}),
+      easeTo: vi.fn(),
+      getContainer: () => ({clientWidth: 1000}),
+      project: vi.fn(() => ({x: 100, y: 100})),
+      getCanvas: () => canvas,
+    };
+    onClose = vi.fn();
+    log = vi.fn();
+  });
+
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+  });
+
+  const makeShell = () => new AccessScorePanelShell(root, {map, onClose, log});
+  const holderVar = (name) => document.getElementById('acs-map-holder').style.getPropertyValue(name);
+  const escape = () => root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+  const view = (extra = {}) => ({release: vi.fn(), ...extra});
+
+  test('starts hidden and inert; show pads the map, publishes the width, focuses the title and logs the open', () => {
+    const shell = makeShell();
+    expect(root.hidden).toBe(true);
+    expect(root.inert).toBe(true);
+    expect(shell.open).toBe(false);
+
+    shell.claim(view());
+    shell.show();
+    expect(shell.open).toBe(true);
+    expect(root.getAttribute('aria-hidden')).toBe('false');
+    expect(map.easeTo).toHaveBeenCalledWith(expect.objectContaining({padding: expect.objectContaining({right: 400})}));
+    expect(holderVar('--acs-panel-width')).toBe('400px');
+    expect(holderVar('--map-inset-right')).toBe('400px');
+    expect(document.activeElement).toBe(document.getElementById('acs-panel-title'));
+    expect(log).toHaveBeenCalledWith('Panel', 'open');
+  });
+
+  test('a selection a link carried in moves no focus and logs nothing', () => {
+    const shell = makeShell();
+    shell.claim(view());
+    shell.show({fromUrl: true});
+    expect(shell.open).toBe(true);
+    expect(document.activeElement).not.toBe(document.getElementById('acs-panel-title'));
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  test('on a narrow window the panel covers the map and takes no padding, but still publishes its width', () => {
+    window.matchMedia = vi.fn((query) => ({matches: query === AccessScorePanelShell.NARROW_QUERY,
+      addEventListener: vi.fn()}));
+    const shell = makeShell();
+    shell.claim(view());
+    shell.show();
+    expect(holderVar('--acs-panel-width')).toBe('400px');
+    expect(holderVar('--map-inset-right')).toBe('0px');
+    expect(map.easeTo).not.toHaveBeenCalled();
+  });
+
+  test('a point the panel would cover is brought into the part of the map left visible', () => {
+    map.project.mockReturnValue({x: 800, y: 100});
+    const shell = makeShell();
+    shell.claim(view());
+    const reveal = {lng: -74, lat: 40.8};
+    shell.show({reveal});
+    expect(map.easeTo).toHaveBeenCalledWith(expect.objectContaining({center: reveal}));
+  });
+
+  test('Escape goes to the view first; only an Escape the view does not spend closes the panel', () => {
+    const shell = makeShell();
+    let spend = true;
+    shell.claim(view({onEscape: () => spend}));
+    shell.show();
+    escape();
+    expect(onClose).not.toHaveBeenCalled();
+    spend = false;
+    escape();
+    expect(onClose).toHaveBeenCalledWith('escape');
+    expect(log).toHaveBeenCalledWith('PanelClose', 'escape');
+    document.getElementById('acs-panel-close').click();
+    expect(onClose).toHaveBeenCalledWith('button');
+    expect(log).toHaveBeenCalledWith('PanelClose', 'button');
+  });
+
+  test('a reader close while hidden is nothing', () => {
+    makeShell();
+    escape();
+    document.getElementById('acs-panel-close').click();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  test('another view claiming the shell releases the first once, keeps the padding and logs no second open', () => {
+    const shell = makeShell();
+    const first = view();
+    const second = view();
+    shell.claim(first);
+    shell.show();
+    map.easeTo.mockClear();
+    log.mockClear();
+
+    shell.claim(first);
+    expect(first.release).not.toHaveBeenCalled();
+    shell.claim(second);
+    shell.show();
+    expect(first.release).toHaveBeenCalledTimes(1);
+    expect(second.release).not.toHaveBeenCalled();
+    expect(shell.view).toBe(second);
+    expect(shell.open).toBe(true);
+    expect(map.easeTo).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalledWith('Panel', 'open');
+  });
+
+  test('close releases the view, empties the panel, gives back the right edge and returns focus to the map', () => {
+    const shell = makeShell();
+    const only = view();
+    shell.claim(only);
+    shell.els.body.innerHTML = '<p>body</p>';
+    shell.els.actions.innerHTML = '<a>hop</a>';
+    shell.show();
+    map.easeTo.mockClear();
+
+    shell.close();
+    expect(only.release).toHaveBeenCalledTimes(1);
+    expect(shell.view).toBeNull();
+    expect(root.hidden).toBe(true);
+    expect(root.inert).toBe(true);
+    expect(shell.els.body.innerHTML).toBe('');
+    expect(shell.els.actions.innerHTML).toBe('');
+    expect(map.easeTo).toHaveBeenCalledWith(expect.objectContaining({padding: expect.objectContaining({right: 0})}));
+    expect(holderVar('--acs-panel-width')).toBe('0px');
+    expect(holderVar('--map-inset-right')).toBe('0px');
+    expect(document.activeElement).toBe(canvas);
+
+    // Closing again is nothing: no second release.
+    shell.close();
+    expect(only.release).toHaveBeenCalledTimes(1);
+  });
+
+  test('the "i" button names itself by its explanation, escaped', () => {
+    const holder = document.createElement('div');
+    holder.innerHTML = AccessScorePanelShell.infoHtml('Scores <b>blocks</b> & crossings');
+    const button = holder.querySelector('button.acs-info');
+    expect(button.getAttribute('aria-label')).toBe('Scores <b>blocks</b> & crossings');
+    expect(button.getAttribute('data-ps-tooltip')).toBe('Scores <b>blocks</b> & crossings');
+    expect(button.querySelector('b')).toBeNull();
+  });
+});

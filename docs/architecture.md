@@ -901,8 +901,10 @@ loaded by the corresponding Twirl view:
   street the road continues as, a button that selects it, or says dead end; a crossing's dot, hovered or focused, lights that crossing's clusters and opens the crossing card
   (`AccessScoreCrossingCard.js`: a small inset map of the intersection, built once and recentered, never a Street
   View pano, with the crossing's clusters on it, the corner types' effects and the crops of its costliest clusters as
-  pictures only, the votable tiles being just below), and pressed flies the map to the crossing; the panel owns the
-  map's right padding as the drawer owns the left and the dock the bottom, each
+  pictures only, the votable tiles being just below), and pressed flies the map to the crossing; the street panel is
+  a view inside the panel's frame (`AccessScorePanelShell.js`, #6152: showing and hiding, the close button, Escape,
+  focus, the `Panel`/`PanelClose` logs, and one view at a time, a new view releasing the old without a close), and
+  the frame owns the map's right padding as the drawer owns the left and the dock the bottom, each
   through `ps-map/mapPadding.js`, which keeps the padding the map is heading for so no owner eases to another's
   half-way value or cuts short a fly-to; the
   dock folds to its bar while it is open, and a place's panel is its nearest street's headed by the place; a region
