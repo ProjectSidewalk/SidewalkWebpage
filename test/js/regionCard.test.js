@@ -1,12 +1,12 @@
 /**
  * Tests for the Label Map's neighborhood card (frontend/js/ps-map/RegionCard.js, #6150): what it says in each state
  * of a neighborhood, its two bars in their fixed order, the explanation beside "current imagery", its two buttons
- * (Explore, the neighborhood's report) and which is filled, the phone's note where Explore would be, and how it
- * closes.
+ * (Explore, the neighborhood's report) and which is filled, the place it holds for the imagery-year chart, the
+ * phone's note where Explore would be, and how it closes.
  */
 
 import { loadModules, useUtil } from './loader.js';
-import { ProgressMap, region, stubI18n, stubMapbox } from './support/regionProgressHarness.js';
+import { ProgressMap, region, stubI18n, stubImageryYears, stubMapbox } from './support/regionProgressHarness.js';
 
 describe('RegionCard', () => {
   let RegionCard;
@@ -22,6 +22,7 @@ describe('RegionCard', () => {
     window.logWebpageActivity = vi.fn();
     stubI18n({ services: { formatter: { format: (meters) => `${meters} m` } } });
     mapbox = stubMapbox();
+    stubImageryYears();
     useUtil({
       isMobile: () => mobile, isMetric: () => true,
       longDistanceToString: (km, _precision, withUnit = true) => `${km.toFixed(1)}${withUnit ? ' km' : ''}`,
@@ -145,6 +146,60 @@ describe('RegionCard', () => {
       build().open(region(13, 'Sagamore Park', 0.9998), [0, 0]);
       expect(parts()).toEqual([['covered:100'], ['covered:100']]);
       expect(text('.ps-region-card__left')).toEqual(['progress-done']);
+    });
+  });
+
+  describe('the imagery-year chart', () => {
+    const years = {
+      region_id: 1,
+      explored: [{ year: 2022, distance_m: 6400 }],
+      newest: [{ year: 2026, distance_m: 10000 }],
+      explored_year: 2022,
+      newest_year: 2026,
+      explored_on_newest: false,
+    };
+    const slot = () => el().querySelector('.ps-region-card__years');
+    const chart = () => el().querySelector('.ps-region-years');
+    /** Lets the request and what follows it finish. */
+    const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+    it('holds a place under the bars while it asks, then puts the chart there', async () => {
+      const fetched = stubImageryYears({ 1: years });
+      build().open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [1, 2]);
+      expect(slot().previousElementSibling).toBe(bars()[1]);
+      expect(chart()).toBeNull();
+      await settle();
+      expect(fetched.mock.calls.map(([url]) => url)).toEqual(['/regions/1/imageryYears']);
+      expect(slot()).toBeNull();
+      expect(chart().previousElementSibling).toBe(bars()[1]);
+      expect(chart().querySelector('[role="img"]').getAttribute('aria-label'))
+        .toBe('progress-years-summary explored=2022 newest=2026');
+    });
+
+    it('gives the place up when there is nothing to chart, or no answer', async () => {
+      build().open(region(1, 'Cedar Lane', 0.64), [1, 2]);
+      await settle();
+      expect(slot()).toBeNull();
+      expect(chart()).toBeNull();
+    });
+
+    it('leaves a card alone that has moved on to another neighborhood meanwhile', async () => {
+      stubImageryYears({ 1: years });
+      const card = build();
+      card.open(region(1, 'Cedar Lane', 0.64), [1, 2]);
+      card.open(region(2, 'Argonne Park', 0.2), [1, 2]);
+      await settle();
+      // Argonne Park has no answer, so its card holds no chart; Cedar Lane's never lands on it.
+      expect(chart()).toBeNull();
+      expect(text('.ps-region-card__name')).toEqual(['Argonne Park']);
+    });
+
+    it('asks for nothing in a neighborhood with no streets', async () => {
+      const fetched = stubImageryYears();
+      build().open(region(5, 'The Reservoir', 1, { total: 0 }), [1, 2]);
+      await settle();
+      expect(fetched).not.toHaveBeenCalled();
+      expect(slot()).toBeNull();
     });
   });
 

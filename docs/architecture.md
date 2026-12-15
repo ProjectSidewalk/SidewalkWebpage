@@ -973,7 +973,15 @@ loaded by the corresponding Twirl view:
   after a pause. The card draws two bars on one scale, "Explored" and "On current imagery", each with its percent
   and its distance over the neighborhood's whole length ("26% · 25.4 / 97.6 mi", in the city's units), so the
   two read against the same total. The card is the same whatever "Show progress for" says: it shows both counts,
-  so it has nothing to swap. It has two buttons side by side, Explore and "View report", always in that order,
+  so it has nothing to swap. Under the bars sits a small mirrored chart of imagery years
+  (`ps-map/regionImageryYears.js`): above one axis of years, street length by the year of the imagery it was
+  explored on; below it, street length by the year of the newest imagery the streets have now
+  (`street_imagery.newest_capture`). The card asks for it when it opens (`/regions/:regionId/imageryYears`,
+  cached an hour per region), and the backend also sends the two years a sentence may name and whether the
+  streets were explored on the newest imagery, in which case a sentence stands in for the chart. The year a
+  street was explored on is the median capture date of the panos labeled in its most recent good audit
+  (`RegionTable.imageryYears`), since nothing cheaper records which panos an audit walked; a street whose good
+  audits labeled no dated pano is left out of that series. It has two buttons side by side, Explore and "View report", always in that order,
   and what is left to explore says which is filled (`cardActions`): Explore while streets are left, the
   Neighborhood Report once every street is explored. A phone gets a note where Explore would be, and the report
   as its one button. The report's address comes with the

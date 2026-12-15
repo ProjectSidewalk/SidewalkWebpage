@@ -103,4 +103,31 @@ class RegionController @Inject() (
       Ok(JsArray(completionRates))
     }
   }
+
+  /**
+   * One region's street length by imagery year, for the chart on the Label Map's neighborhood card (#6150). Its own
+   * request because only an open card needs it.
+   *
+   * @param regionId The region.
+   * @return JSON object: `explored` and `newest` are arrays of `{year, distance_m}`, oldest year first: street
+   *         length by the year of the imagery it was explored on, and by the year of the newest imagery it has
+   *         now. `explored_year` and `newest_year` are the year holding the most length in each (absent for an
+   *         empty series), and `explored_on_newest` is whether the streets were explored on the newest imagery
+   *         they have, so no page decides either for itself. A street with no dated imagery is in neither series.
+   */
+  def getRegionImageryYears(regionId: Int) = Action.async {
+    regionService.getRegionImageryYears(regionId).map { years =>
+      def series(points: Seq[(Int, Double)]): JsArray =
+        JsArray(points.map { case (year, meters) => Json.obj("year" -> year, "distance_m" -> meters) })
+      Ok(
+        Json.obj(
+          "region_id"          -> regionId,
+          "explored"           -> series(years.explored),
+          "newest"             -> series(years.newest),
+          "explored_on_newest" -> years.exploredOnNewest
+        ) ++ years.exploredYear.fold(Json.obj())(year => Json.obj("explored_year" -> year))
+          ++ years.newestYear.fold(Json.obj())(year => Json.obj("newest_year" -> year))
+      )
+    }
+  }
 }

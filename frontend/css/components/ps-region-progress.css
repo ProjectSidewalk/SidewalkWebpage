@@ -463,6 +463,101 @@
   background: var(--color-neutral-200);
 }
 
+/* The imagery-year chart (regionImageryYears.js): a key, bars above and below one axis of years, and a few year
+   labels. Its place is held at the chart's height while the numbers are on their way. */
+.ps-region-card__years {
+  height: calc(88px * var(--ui-scale, 1));
+  margin-bottom: var(--space-xs);
+}
+
+.ps-region-years {
+  margin: 0 0 var(--space-xs);
+  color: var(--color-neutral-700);
+  font: var(--text-tiny-medium);
+}
+
+/* In place of the chart, where the streets were explored on the newest imagery they have. */
+.ps-region-years--same {
+  font: var(--text-caption-regular);
+}
+
+.ps-region-years__key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-sm);
+  margin: 0 0 var(--space-xxs);
+}
+
+.ps-region-years__key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xxs);
+}
+
+.ps-region-years__swatch {
+  width: calc(8px * var(--ui-scale, 1));
+  height: calc(8px * var(--ui-scale, 1));
+}
+
+/* Two halves of equal height around the axis, a column per year. */
+.ps-region-years__chart {
+  display: grid;
+  grid-template-rows: 1fr 1px 1fr;
+  column-gap: 1px;
+  height: calc(58px * var(--ui-scale, 1));
+}
+
+.ps-region-years__axis {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  background: var(--color-neutral-600);
+}
+
+/* A year with very little street still shows as a sliver: that there is any is the point. */
+.ps-region-years__bar {
+  box-sizing: border-box;
+  min-height: calc(2px * var(--ui-scale, 1));
+}
+
+.ps-region-years__bar--explored {
+  grid-row: 1;
+  align-self: end;
+}
+
+.ps-region-years__bar--newest {
+  grid-row: 3;
+  align-self: start;
+}
+
+/* A series' look, shared by its bars and its swatch in the key. */
+.ps-region-years__bar--explored,
+.ps-region-years__swatch--explored {
+  background: var(--color-pine-700);
+}
+
+.ps-region-years__bar--newest,
+.ps-region-years__swatch--newest {
+  box-sizing: border-box;
+  border: 1px solid var(--color-neutral-700);
+  background: var(--color-neutral-200);
+}
+
+.ps-region-years__ticks {
+  position: relative;
+  height: calc(12px * var(--ui-scale, 1));
+  margin: calc(2px * var(--ui-scale, 1)) 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ps-region-years__tick {
+  position: absolute;
+  top: 0;
+}
+
+.ps-region-years__tick--middle {
+  transform: translateX(-50%);
+}
+
 .ps-region-card__left {
   margin: var(--space-xxs) 0 0;
   font: var(--text-caption-regular);
@@ -540,6 +635,18 @@
   }
 
   .ps-region-card__part--left {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .ps-region-years__bar--explored,
+  .ps-region-years__swatch--explored,
+  .ps-region-years__axis {
+    background: CanvasText;
+  }
+
+  .ps-region-years__bar--newest,
+  .ps-region-years__swatch--newest {
     border-color: CanvasText;
     background: Canvas;
   }

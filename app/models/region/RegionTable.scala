@@ -3,6 +3,7 @@ package models.region
 import com.google.inject.ImplementedBy
 import models.api.{RegionDataForApi, RegionFiltersForApi}
 import models.audit.AuditTaskTableDef
+import models.pano.PanoDataTable
 import models.street.{StreetEdgePriorityTableDef, StreetEdgeRegionTable}
 import models.utils.MyPostgresProfile.api.*
 import models.utils.{FilteredTables, LatLngBBox, MyPostgresProfile, SqlFragments}
@@ -296,6 +297,69 @@ class RegionTable @Inject() (
           ON street_edge_region.street_edge_id = street_edge.street_edge_id
       GROUP BY street_edge_region.region_id
     """.as[(Int, Double)]
+  }
+
+  /**
+   * A region's street length by imagery year, two ways (#6150): by the year of the imagery each street was explored
+   * on, and by the year of the newest imagery each street has now (`street_imagery.newest_capture`).
+   *
+   * The imagery a street was explored on is read from the panos labeled in its most recent good audit
+   * ([[FilteredTables.goodAudits]], the audits that make a street count as explored): the median capture date of
+   * those panos. Nothing cheaper records which panos an audit walked (`audit_task` holds none, and the interaction
+   * log is far too large to read per card). So a street whose good audits placed no label on a dated pano has no
+   * year here and is left out of the "explored" series, though it counts as explored everywhere else.
+   *
+   * @param regionId The region.
+   * @return (series, year, meters) rows: series "explored" and "newest" with one row per year that has streets, and
+   *         one "behind" row (year 0) with the length of streets whose newest imagery is from a later year than the
+   *         imagery they were explored on, or that have no explored year at all.
+   */
+  def imageryYears(regionId: Int): DBIO[Seq[(String, Int, Double)]] = {
+    val capture: String = PanoDataTable.captureDateSql("pano_data.capture_date")
+    sql"""
+      WITH region_street AS (
+        SELECT street_edge.street_edge_id, ST_Length(street_edge.geom::geography) AS length_m
+        FROM street_edge_region
+        JOIN #${FilteredTables.streets()} ON street_edge.street_edge_id = street_edge_region.street_edge_id
+        WHERE street_edge_region.region_id = $regionId
+      ), audit_pano AS (
+        SELECT DISTINCT audit_task.street_edge_id, audit_task.audit_task_id, audit_task.task_end, label.pano_id
+        FROM #${FilteredTables.goodAudits()}
+        JOIN region_street ON region_street.street_edge_id = audit_task.street_edge_id
+        JOIN label ON label.audit_task_id = audit_task.audit_task_id
+      ), audit_capture AS (
+        SELECT audit_pano.street_edge_id, audit_pano.audit_task_id, audit_pano.task_end,
+               percentile_disc(0.5) WITHIN GROUP (ORDER BY #$capture) AS capture
+        FROM audit_pano
+        JOIN pano_data ON pano_data.pano_id = audit_pano.pano_id
+        WHERE #$capture IS NOT NULL
+        GROUP BY audit_pano.street_edge_id, audit_pano.audit_task_id, audit_pano.task_end
+      ), explored AS (
+        SELECT DISTINCT ON (audit_capture.street_edge_id)
+               audit_capture.street_edge_id, EXTRACT(YEAR FROM audit_capture.capture)::int AS year
+        FROM audit_capture
+        ORDER BY audit_capture.street_edge_id, audit_capture.task_end DESC NULLS LAST, audit_capture.audit_task_id DESC
+      ), newest AS (
+        SELECT street_imagery.street_edge_id, EXTRACT(YEAR FROM street_imagery.newest_capture)::int AS year
+        FROM street_imagery
+        WHERE street_imagery.newest_capture IS NOT NULL
+      )
+      SELECT 'explored', explored.year, SUM(region_street.length_m)
+      FROM region_street
+      JOIN explored ON explored.street_edge_id = region_street.street_edge_id
+      GROUP BY explored.year
+      UNION ALL
+      SELECT 'newest', newest.year, SUM(region_street.length_m)
+      FROM region_street
+      JOIN newest ON newest.street_edge_id = region_street.street_edge_id
+      GROUP BY newest.year
+      UNION ALL
+      SELECT 'behind', 0, COALESCE(SUM(region_street.length_m), 0)
+      FROM region_street
+      JOIN newest ON newest.street_edge_id = region_street.street_edge_id
+      LEFT JOIN explored ON explored.street_edge_id = region_street.street_edge_id
+      WHERE explored.year IS NULL OR explored.year < newest.year
+    """.as[(String, Int, Double)]
   }
 
   /**

@@ -8,6 +8,10 @@
  * that order, whatever the sidebar's "Show progress for" says: a card that rearranged itself with the map's
  * shading would have to be read again each time. An "i" beside the second explains what current imagery is.
  *
+ * Under the bars, a small chart of imagery years (`regionImageryYears.js`): the years of the imagery the streets
+ * were explored on over the years of the newest imagery they have now. It is asked for when a card opens, and its
+ * place is held meanwhile so the card does not jump when it arrives.
+ *
  * It offers two buttons side by side, Explore and the neighborhood's report, and `cardActions` decides which is
  * filled: Explore while streets are left to explore, the report once the neighborhood reads 100% explored.
  *
@@ -26,6 +30,7 @@ import { currentImageryInfo, tooltipShowing } from './currentImageryInfo.js';
 import {
   cardActions, hasStreets, leftMeters, needOf, percentOf, regionCtaActivity, reportUrl,
 } from './regionProgress.js';
+import { fetchImageryYears, imageryYearsChart } from './regionImageryYears.js';
 import { barText, distanceText } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
 
@@ -92,6 +97,22 @@ export class RegionCard {
     this.#props = props;
     this.#popup.setLngLat(at).setDOMContent(this.#build(props)).addTo(this.#map);
     if (focus) this.#focusInside();
+    this.#loadYears(props);
+  }
+
+  /**
+   * Fills the place held for the imagery-year chart, or gives the place up when there is nothing to chart.
+   * @param {RegionProgressProps} props - The neighborhood the card was opened on.
+   */
+  async #loadYears(props) {
+    if (!hasStreets(props)) return;
+    const years = await fetchImageryYears(props.region_id);
+    // The reader may have closed the card, or moved it to another neighborhood, while the answer was on its way.
+    if (this.#props !== props) return;
+    const slot = this.element()?.querySelector('.ps-region-card__years');
+    const chart = years === null ? null : imageryYearsChart(years);
+    if (chart) slot?.replaceWith(chart);
+    else slot?.remove();
   }
 
   /** Closes the card without telling the host: for a close the host itself decided on. */
@@ -227,7 +248,10 @@ export class RegionCard {
     };
     if (!hasStreets(props)) return [sentence(i18next.t('labelmap:progress-no-streets'))];
 
-    const stats = [...RegionCard.#bar(props, 'explored', true), ...RegionCard.#bar(props, 'current', false)];
+    const stats = [
+      ...RegionCard.#bar(props, 'explored', true), ...RegionCard.#bar(props, 'current', false),
+      el('div', 'ps-region-card__years'),
+    ];
     const left = leftMeters(props);
     if (left > 0) stats.push(sentence(i18next.t('labelmap:progress-left', { distance: distanceText(left) })));
     // Said only once it is true both ways: explored, with streets on older imagery, is not the end of the work.
