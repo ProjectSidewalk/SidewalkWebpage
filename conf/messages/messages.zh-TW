@@ -198,6 +198,7 @@ navbar.servicehours = 志工資訊
 navbar.timecheck = 時間檢查
 navbar.cities = 城市
 navbar.menu.toggle = 切換導覽選單
+navbar.skip.to.content = 跳至主要內容
 navbar.tools.analyze = 分析
 navbar.tools.community = 社群
 navbar.tools.build = 建立

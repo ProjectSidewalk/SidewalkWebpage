@@ -130,6 +130,7 @@ navbar.servicehours = Informação voluntária
 navbar.timecheck = Verificação de tempo
 navbar.cities = Cidades
 navbar.menu.toggle = Alternar menu de navegação
+navbar.skip.to.content = Pular para o conteúdo
 navbar.tools.analyze = Analisar
 navbar.tools.community = Comunidade
 navbar.tools.build = Criar
