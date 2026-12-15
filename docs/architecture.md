@@ -939,7 +939,7 @@ loaded by the corresponding Twirl view:
   `/label/<id>`, Home, `/cities`, About, the API docs' cities map and the dashboard's contribution map: MapLibre GL on
   our own tiles (#6164), so none costs a Mapbox map load. `BasemapStyle.js` builds the style from Protomaps' own layer
   list (`@protomaps/basemaps`), in grays from the `main.css` tokens so the data is the only color, or in the package's
-  dark flavor for Access Score's dark map, with place names in the UI language. `BasemapArchives.js` lets one source
+  dark flavor (darker water) on Access Score, with place names in the UI language. `BasemapArchives.js` lets one source
   read the three archives as one map: a tile comes from the most detailed archive that has it, and one that none has is
   answered as missing, which MapLibre fills by stretching the nearest zoomed-out tile. `/cityMapParams` (`basemap`)
   hands the page the archive URLs; with none yet, the map is a plain background under the data layers. Bounds are plain
