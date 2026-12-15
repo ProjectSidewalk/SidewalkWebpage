@@ -165,6 +165,15 @@ describe('LabelMapViews', () => {
       expect(query()).toEqual({ lat: '1', lng: '2' });
     });
 
+    it('names the map for what the view shows', () => {
+      build();
+      expect(map.canvas.getAttribute('aria-label')).toBe('map-title');
+      choose('labelmap-view', 'progress');
+      expect(map.canvas.getAttribute('aria-label')).toBe('progress-map-title');
+      choose('labelmap-view', 'labels');
+      expect(map.canvas.getAttribute('aria-label')).toBe('map-title');
+    });
+
     it('does nothing for the view already showing, or a radio being unchecked', () => {
       build();
       choose('labelmap-view', 'labels');

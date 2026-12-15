@@ -261,6 +261,9 @@ export class LabelMapViews {
     if (this.isProgress() && !this.#legendShown) this.#map.addControl(this.#legend, 'top-right');
     if (!this.isProgress() && this.#legendShown) this.#map.removeControl(this.#legend);
     this.#legendShown = this.isProgress();
+    // A screen reader announces the map by this name, and the Progress view shows no labels.
+    const titleKey = this.isProgress() ? 'labelmap:progress-map-title' : 'labelmap:map-title';
+    this.#map.getCanvas().setAttribute('aria-label', i18next.t(titleKey));
     this.#applyMeasure();
   }
 
