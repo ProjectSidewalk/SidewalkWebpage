@@ -395,9 +395,9 @@
   margin: var(--space-xs) 0 0;
 }
 
-/* This neighborhood's tick stands as tall as the track, the median's a little shorter. */
+/* This neighborhood's tick rises a little above the track, still clear of the score over it. */
 .acs-strip-wrap .acs-strip__self {
-  height: 12px;
+  height: 16px;
 }
 
 .acs-strip-wrap .acs-strip__median {
