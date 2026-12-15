@@ -312,11 +312,10 @@ class RegionTable @Inject() (
    * it was explored on; a street nobody explored is never behind.
    *
    * @param regionId The region.
-   * @return One row: (total meters of the region's streets, meters with an explored year, meters behind, the latest
-   *         explored year among the streets behind, and the latest newest-imagery year among them). Both years are
-   *         None when no street is behind.
+   * @return One row: (meters with an explored year, meters behind, and the latest year of newest imagery among the
+   *         streets behind, None when no street is behind).
    */
-  def imageryAge(regionId: Int): DBIO[(Double, Double, Double, Option[Int], Option[Int])] = {
+  def imageryAge(regionId: Int): DBIO[(Double, Double, Option[Int])] = {
     val capture: String = PanoDataTable.captureDateSql("pano_data.capture_date")
     sql"""
       WITH region_street AS (
@@ -348,13 +347,11 @@ class RegionTable @Inject() (
         LEFT JOIN explored ON explored.street_edge_id = region_street.street_edge_id
         LEFT JOIN street_imagery ON street_imagery.street_edge_id = region_street.street_edge_id
       )
-      SELECT COALESCE(SUM(street_age.length_m), 0),
-             COALESCE(SUM(street_age.length_m) FILTER (WHERE street_age.explored_year IS NOT NULL), 0),
+      SELECT COALESCE(SUM(street_age.length_m) FILTER (WHERE street_age.explored_year IS NOT NULL), 0),
              COALESCE(SUM(street_age.length_m) FILTER (WHERE street_age.explored_year < street_age.newest_year), 0),
-             MAX(street_age.explored_year) FILTER (WHERE street_age.explored_year < street_age.newest_year),
              MAX(street_age.newest_year) FILTER (WHERE street_age.explored_year < street_age.newest_year)
       FROM street_age
-    """.as[(Double, Double, Double, Option[Int], Option[Int])].head
+    """.as[(Double, Double, Option[Int])].head
   }
 
   /**

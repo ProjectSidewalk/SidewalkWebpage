@@ -1,8 +1,11 @@
 /**
  * The neighborhood card's sentence on imagery age (#6150): how much of a neighborhood was explored on imagery that
- * newer imagery has since replaced, and since when. "28% of this neighborhood (31 km) was explored with imagery
- * from 2022 or earlier. Newer imagery, up to 2026, is now available for those streets. Explore them again to see
- * what's changed."
+ * newer imagery has since replaced. "Newer imagery (up to 2026) is available for 46.5 km of explored streets.
+ * Explore again to see what's changed."
+ *
+ * A length, not a percent: the bars above already give percents of the neighborhood, and a third would invite
+ * subtracting them, which does not give it. Only the latest newest year, and nothing of the years the streets were
+ * explored on: streets can have left off years apart, and any one such year or range misleads for some mix of them.
  *
  * The backend decides what may be claimed (`/regions/:regionId/imageryAge`): whether the neighborhood is
  * `unexplored`, `current` or `behind`, and when behind, the percent, the length and the years. Every year is a year
@@ -11,16 +14,14 @@
  */
 
 import i18next from 'i18next';
-import { distanceText, percentText } from './regionProgressText.js';
+import { distanceText } from './regionProgressText.js';
 
 /**
  * A region's imagery age, as `/regions/:regionId/imageryAge` reports it.
  * @typedef {object} RegionImageryAge
  * @property {number} region_id
  * @property {'unexplored'|'current'|'behind'} state - What can be said of the neighborhood.
- * @property {number} [behind_percent] - When behind: the streets behind, as a whole percent of all its streets.
- * @property {number} [behind_distance_m] - When behind: their length.
- * @property {number} [explored_year] - When behind: the latest imagery year any of them was explored on.
+ * @property {number} [behind_distance_m] - When behind: the length of the streets behind.
  * @property {number} [newest_year] - When behind: the latest year of their newest imagery.
  */
 
@@ -57,19 +58,16 @@ export function fetchImageryAge(regionId) {
  * @returns {?string} The sentence, or null when there is nothing to say.
  *
  * @example
- * imageryAgeText({ region_id: 7, state: 'behind', behind_percent: 28, behind_distance_m: 31000, explored_year: 2022,
- *   newest_year: 2026 }, { exploreAgain: true });
- * // "28% of this neighborhood (31.0 km) was explored with imagery from 2022 or earlier. Newer imagery, up to 2026,
- * //  is now available for those streets. Explore them again to see what's changed."
+ * imageryAgeText({ region_id: 7, state: 'behind', behind_distance_m: 46468, newest_year: 2026 },
+ *   { exploreAgain: true });
+ * // "Newer imagery (up to 2026) is available for 46.5 km of explored streets. Explore again to see what's changed."
  */
 export function imageryAgeText(age, { exploreAgain = false } = {}) {
   if (age.state === 'current') return i18next.t('labelmap:progress-age-current');
-  if (age.state !== 'behind' || age.explored_year === undefined || age.newest_year === undefined) return null;
+  if (age.state !== 'behind' || age.newest_year === undefined) return null;
   // One message with the invitation and one without, not two joined: a language decides how its sentences meet.
   return i18next.t(`labelmap:${exploreAgain ? 'progress-age-behind-explore' : 'progress-age-behind'}`, {
-    percent: percentText(age.behind_percent),
     distance: distanceText(age.behind_distance_m),
-    explored: age.explored_year,
     newest: age.newest_year,
   });
 }

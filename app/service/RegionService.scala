@@ -14,23 +14,13 @@ import scala.concurrent.{ExecutionContext, Future}
  * How much of a region was explored on imagery that newer imagery has since replaced (#6150), as
  * [[RegionTable.imageryAge]] reads it: what the Label Map's neighborhood card says in one sentence.
  *
- * @param totalDistance      Length of the region's streets, in meters.
- * @param exploredDistance   Length of them with a known year of imagery they were explored on.
- * @param behindDistance     Length of them whose newest imagery is from a later year than the one they were
- *                           explored on.
- * @param behindExploredYear The latest year of imagery any street behind was explored on, so "explored on imagery
- *                           from that year or earlier" is true of them all.
- * @param behindNewestYear   The latest year of the newest imagery among the streets behind. Not a range: the
- *                           streets behind can have left off years apart, so the earliest newest year can be older
- *                           than another street's explored year, and "explored on 2025, newer from 2022" misleads.
+ * @param exploredDistance Length of the region's streets with a known year of imagery they were explored on.
+ * @param behindDistance   Length of them whose newest imagery is from a later year than the one they were explored on.
+ * @param behindNewestYear The latest year of the newest imagery among the streets behind. Not a range, and nothing of
+ *                         the years they were explored on: streets behind can have left off years apart, and any one
+ *                         year or range of those misleads for some mix of them.
  */
-case class RegionImageryAge(
-    totalDistance: Double,
-    exploredDistance: Double,
-    behindDistance: Double,
-    behindExploredYear: Option[Int],
-    behindNewestYear: Option[Int]
-) {
+case class RegionImageryAge(exploredDistance: Double, behindDistance: Double, behindNewestYear: Option[Int]) {
 
   /**
    * What can be said of the region: `unexplored` when no explored street has a known imagery year, `current` when
@@ -41,11 +31,6 @@ case class RegionImageryAge(
     if (exploredDistance <= 0) "unexplored"
     else if (!NamedRegionCompletion.hasLeft(exploredDistance, exploredDistance - behindDistance)) "current"
     else "behind"
-
-  /** The streets behind as a whole percent of the region's streets: never 0 when it is `behind`, never over 100. */
-  def behindPercent: Int =
-    if (totalDistance <= 0 || behindDistance <= 0) 0
-    else math.min(100, math.max(1, math.round(100.0 * behindDistance / totalDistance).toInt))
 }
 
 /** Where a region's map label belongs: the point inside it furthest from its boundary. */
@@ -107,8 +92,8 @@ class RegionServiceImpl @Inject() (
    */
   def getRegionImageryAge(regionId: Int): Future[RegionImageryAge] =
     cacheApi.getOrElseUpdate[RegionImageryAge](s"regionImageryAge:$regionId", 1.hour) {
-      db.run(regionTable.imageryAge(regionId)).map { case (total, explored, behind, exploredYear, newestYear) =>
-        RegionImageryAge(total, explored, behind, exploredYear, newestYear)
+      db.run(regionTable.imageryAge(regionId)).map { case (explored, behind, newestYear) =>
+        RegionImageryAge(explored, behind, newestYear)
       }
     }
 

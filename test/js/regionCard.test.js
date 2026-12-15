@@ -153,9 +153,7 @@ describe('RegionCard', () => {
     const behind = {
       region_id: 1,
       state: 'behind',
-      behind_percent: 28,
       behind_distance_m: 3100,
-      explored_year: 2022,
       newest_year: 2026,
     };
     const age = () => el().querySelector('.ps-region-card__age');
@@ -171,7 +169,7 @@ describe('RegionCard', () => {
       await settle();
       expect(fetched.mock.calls.map(([url]) => url)).toEqual(['/regions/1/imageryAge']);
       expect(age().classList.contains('ps-region-card__age--pending')).toBe(false);
-      expect(age().textContent).toMatch(/^progress-age-behind percent=28% distance=3\.1 km explored=2022 newest=/);
+      expect(age().textContent).toBe('progress-age-behind distance=3.1 km newest=2026');
       expect(age().previousElementSibling).toBe(el().querySelector('.ps-region-card__left'));
       expect(el().getAttribute('aria-describedby').split(' ')).toContain(age().id);
     });

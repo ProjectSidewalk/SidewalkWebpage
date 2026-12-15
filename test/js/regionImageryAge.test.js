@@ -22,17 +22,15 @@ describe('regionImageryAge', () => {
   const behind = (more = {}) => ({
     region_id: 7,
     state: 'behind',
-    behind_percent: 28,
     behind_distance_m: 31000,
-    explored_year: 2022,
     newest_year: 2026,
     ...more,
   });
 
   describe('imageryAgeText', () => {
-    it('says how much is behind, since when, and how new the imagery now is', () => {
+    it('says how much is behind and how new the imagery now is', () => {
       expect(age.imageryAgeText(behind())).toBe(
-        'progress-age-behind percent=28% distance=31.0 km explored=2022 newest=2026',
+        'progress-age-behind distance=31.0 km newest=2026',
       );
     });
 
@@ -46,7 +44,7 @@ describe('regionImageryAge', () => {
 
     it('says nothing of a neighborhood nobody has explored, or of an answer missing its years', () => {
       expect(age.imageryAgeText({ region_id: 7, state: 'unexplored' })).toBeNull();
-      expect(age.imageryAgeText(behind({ explored_year: undefined }))).toBeNull();
+      expect(age.imageryAgeText(behind({ newest_year: undefined }))).toBeNull();
     });
   });
 

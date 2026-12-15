@@ -110,17 +110,15 @@ class RegionController @Inject() (
    *
    * @param regionId The region.
    * @return JSON object: `state` is `unexplored`, `current` or `behind`, so no page decides it for itself. When it is
-   *         `behind`, `behind_percent` (of the region's street length), `behind_distance_m`, `explored_year` (the
-   *         latest imagery year any street behind was explored on) and `newest_year` (the latest year of their newest
-   *         imagery) say how much and since when.
+   *         `behind`, `behind_distance_m` is the length of the streets behind and `newest_year` the latest year of
+   *         their newest imagery.
    */
   def getRegionImageryAge(regionId: Int) = Action.async {
     regionService.getRegionImageryAge(regionId).map { age =>
       val behind: JsObject =
         if (age.state != "behind") Json.obj()
         else
-          Json.obj("behind_percent" -> age.behindPercent, "behind_distance_m" -> age.behindDistance) ++
-            age.behindExploredYear.fold(Json.obj())(year => Json.obj("explored_year" -> year)) ++
+          Json.obj("behind_distance_m" -> age.behindDistance) ++
             age.behindNewestYear.fold(Json.obj())(year => Json.obj("newest_year" -> year))
       Ok(Json.obj("region_id" -> regionId, "state" -> age.state) ++ behind)
     }
