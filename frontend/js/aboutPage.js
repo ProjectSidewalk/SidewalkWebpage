@@ -521,6 +521,7 @@ export class AboutPage {
 
     await createPSMap({
       mapName: holder.id,
+      titleKey: 'common:cities-map.title',
       // This map sits mid-page, so wheel-zoom would swallow the scroll of anyone passing through; the map's own
       // zoom controls, and pinch on touch, still work.
       scrollWheelZoom: false,

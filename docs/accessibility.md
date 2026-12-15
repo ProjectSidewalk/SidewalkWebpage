@@ -44,8 +44,16 @@ color-contrast [serious] .some-banner-link — Elements must meet minimum color 
   thresholds (https://dequeuniversity.com/rules/axe/4.13/color-contrast)
 ```
 
-axe's `best-practice` tag is deliberately **not** enabled. Those rules are good advice but are not part of WCAG, and
-a gate that fails for things outside the commitment gets ignored.
+axe's `best-practice` tag is **not** enabled as a whole, because a gate that fails for things outside WCAG gets ignored.
+The exception is its page-structure rules (#6167), listed in `AXE_OPTIONS` in `a11y-allowlist.js`: screen-reader users
+navigate by that structure, search engines read it, and UW's DubBot site scanner reports on it. Every page needs:
+
+- **One `<main>`, with all content inside a landmark.** Each page adds its own, since the shared layout has none: the
+  navbar is rendered inside each page's content.
+- **One `<h1>`, no empty headings, and no skipped levels.** A page with no room for a title, such as a full-window
+  map, gets an `.sr-only` `<h1>`.
+- **A different name for each landmark of the same kind.** The map libraries name every map "Map", so give each its
+  own name (`titleKey` in `createPSMap`, `Map.Title` elsewhere).
 
 ### Which pages are in the gate
 

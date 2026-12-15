@@ -22,7 +22,7 @@
   <div id="page-loading">
     <img id="loading-animation" src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt='@Messages("loading")'>
   </div>
-  <div id="labelmap-choropleth-container" class="choropleth-container">
+  <main id="labelmap-choropleth-container" class="choropleth-container">
     <div id="labelmap-choropleth-holder" class="choropleth-holder">
       @* The lockup in the panel shows this name, but the panel is hidden from assistive technology while collapsed, and
          the page's only <h1> would go with it. Ahead of the map, so it is read before the map's own controls. *@
@@ -31,7 +31,7 @@
       @common.filterSidebar(headingLevel = 2, tags = tags, sections = Seq("search") ++ (if(routeIds.isEmpty) Seq("view", "progress") else Seq.empty) ++ Seq("severity", "label-type", "validations", "streets") ++ (if(isAdmin) Seq("admin") else Seq.empty), showOutdatedStreetFilter = true, showCounts = true, toolHeader = Some("labelmap"), labelSource = source, mapView = if(routeIds.isEmpty) Some(view) else None)
       @common.mapLoadingOverlay()
     </div>
-  </div>
+  </main>
 
   @* withPaging renders prev/next arrows; LabelPopup keeps them hidden until the nearby-label navigator is set. *@
   @common.labelPopup(admin = false, withPaging = true)

@@ -1,5 +1,6 @@
 {
   "controls": "Commandes AccessScore",
+  "map-title": "Carte AccessScore",
   "resize": "Redimensionner le panneau",
   "actions": "Actions",
   "legend": "Légende AccessScore",
@@ -253,6 +254,7 @@
   "panel-crossing-fly": "Zoomer la carte sur cette traversée",
   "panel-block-fly": "Zoomer la carte sur ce tronçon",
   "panel-crossing-card": "{{name}} : ce qui s'y trouve",
+  "panel-crossing-map": "Carte de cette traversée",
   "panel-crossing-no-clusters": "Aucun groupe noté à cette traversée.",
   "panel-crossing-more": "+{{count}} de plus ci-dessous",
   "panel-continues": "Se poursuit en",

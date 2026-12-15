@@ -1,5 +1,6 @@
 {
   "controls": "AccessScore-Steuerung",
+  "map-title": "AccessScore-Karte",
   "resize": "Panel vergrößern/verkleinern",
   "actions": "Aktionen",
   "legend": "AccessScore-Legende",
@@ -253,6 +254,7 @@
   "panel-crossing-fly": "Karte auf diese Kreuzung zoomen",
   "panel-block-fly": "Karte auf diesen Block zoomen",
   "panel-crossing-card": "{{name}}: was dort ist",
+  "panel-crossing-map": "Karte dieser Kreuzung",
   "panel-crossing-no-clusters": "Keine bewerteten Cluster an dieser Kreuzung.",
   "panel-crossing-more": "+{{count}} weitere unten",
   "panel-continues": "Weiter als",

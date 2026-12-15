@@ -210,6 +210,7 @@ export class AccessScoreCrossingCard {
         zoom: AccessScoreCrossingCard.ZOOM,
         interactive: false,
         attributionControl: false,
+        locale: { 'Map.Title': i18next.t('accessscore:panel-crossing-map') },
       });
       this.#map.on('load', () => {
         this.#addLayers();

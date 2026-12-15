@@ -18,7 +18,7 @@
  */
 const {test, expect, stubMapbox, waitForAppReady} = require('./fixtures');
 const AxeBuilder = require('@axe-core/playwright').default;
-const {WCAG_TAGS, partitionViolations, formatViolations} = require('./a11y-allowlist');
+const {AXE_OPTIONS, partitionViolations, formatViolations} = require('./a11y-allowlist');
 
 const EMPTY = {type: 'FeatureCollection', features: []};
 /** The width of each fixture neighborhood, in degrees: a few hundred pixels at the zoom the cases open on. */
@@ -729,13 +729,13 @@ test.describe('/labelMap views', () => {
       expect(consoleErrors).toEqual([]);
     });
 
-    test('the panel with a search in it meets WCAG 2.1 AA', async ({page, context}) => {
+    test('the panel with a search in it meets WCAG 2.1 AA and the structure rules', async ({page, context}) => {
       await serveCity(context, center, {neighborhoods: bigCity(center)});
       await openLabelMap(page, center, 'view=progress');
       await findField(page).fill('hill');
       await expect(rows(page)).toHaveCount(15);
 
-      const results = await new AxeBuilder({page}).withTags(WCAG_TAGS).analyze();
+      const results = await new AxeBuilder({page}).options(AXE_OPTIONS).analyze();
       const {blocking} = partitionViolations('/labelMap', results.violations);
       expect(formatViolations(blocking)).toEqual([]);
     });
@@ -814,7 +814,7 @@ test.describe('/labelMap views', () => {
     await expect(page).toHaveURL(/[?&]streets=/);
   });
 
-  test('the Progress view and its open card meet WCAG 2.1 AA', async ({page, context}) => {
+  test('the Progress view and its open card meet WCAG 2.1 AA and the structure rules', async ({page, context}) => {
     await serveCity(context, center);
     await openLabelMap(page, center, 'view=progress');
     await rows(page).first().focus();
@@ -823,7 +823,7 @@ test.describe('/labelMap views', () => {
     await currentOnly(page).check();
     await expect(page.locator('.ps-region-legend .ps-map-legend__title')).toHaveText('Explored on current imagery');
 
-    const results = await new AxeBuilder({page}).withTags(WCAG_TAGS).analyze();
+    const results = await new AxeBuilder({page}).options(AXE_OPTIONS).analyze();
     const {blocking} = partitionViolations('/labelMap', results.violations);
     expect(formatViolations(blocking)).toEqual([]);
   });

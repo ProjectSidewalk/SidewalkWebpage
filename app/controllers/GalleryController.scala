@@ -180,10 +180,11 @@ class GalleryController @Inject() (
           s"Visit_Gallery_LabelType=${labTypes.mkString("+")}_RegionIDs=${regionIdsList}_Severity=${severityList}_Tags=${tagList}_Validations=$valOptions$listSuffix$sortSuffix$sourceSuffix$lowQualitySuffix"
         cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, activityStr)
 
+        val title: String = Messages("seo.title.gallery", commonData.currentCity.cityNameShort)
         Ok(
-          views.html.apps.gallery(commonData, Messages("seo.title.gallery"), request.identity, labTypes, allTags,
-            regionIdsList, regionNames, severityList, tagList, valOptions, aiValOptions, labelIdList, idsOverCap, admin,
-            gallerySort, labelSource, lowQuality)
+          views.html.apps.gallery(commonData, title, request.identity, labTypes, allTags, regionIdsList, regionNames,
+            severityList, tagList, valOptions, aiValOptions, labelIdList, idsOverCap, admin, gallerySort, labelSource,
+            lowQuality)
         )
       }
     }

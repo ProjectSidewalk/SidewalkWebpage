@@ -51,6 +51,7 @@
   "zoom-out": "縮小",
   "more-options": "更多選項",
   "map": {
+    "title": "鄰里地圖",
     "distance-left_other": "只剩下{{count}}{{unitName}}了!",
     "less-than-one-unit-left": "剩下不到1{{unitNameSingular}}了!",
     "click-to-help": "<a href='{{url}}' class='region-selection-trigger' regionId='{{regionId}}'>請點選這裡</a>來協助完成這個鄰里",
@@ -61,6 +62,7 @@
     "percent-complete": "{{percent}}%完成"
   },
   "cities-map": {
+    "title": "Project Sidewalk 城市地圖",
     "explore": "探索{{cityName}}",
     "loading-stats": "正在載入統計數據...",
     "private-deployment": "私有部署"

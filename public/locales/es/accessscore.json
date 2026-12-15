@@ -1,5 +1,6 @@
 {
   "controls": "Controles de AccessScore",
+  "map-title": "Mapa de AccessScore",
   "resize": "Cambiar el tamaño del panel",
   "actions": "Acciones",
   "legend": "Leyenda de AccessScore",
@@ -253,6 +254,7 @@
   "panel-crossing-fly": "Acercar el mapa a este cruce",
   "panel-block-fly": "Acercar el mapa a esta cuadra",
   "panel-crossing-card": "{{name}}: qué hay allí",
+  "panel-crossing-map": "Mapa de este cruce",
   "panel-crossing-no-clusters": "No hay grupos puntuados en este cruce.",
   "panel-crossing-more": "+{{count}} más abajo",
   "panel-continues": "Continúa como",

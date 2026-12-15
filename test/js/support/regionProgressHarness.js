@@ -177,6 +177,7 @@ export class ProgressMap extends FakeMap {
     this.style = { layers: [] };
     /** What `queryRenderedFeatures` answers, per layer id. */
     this.rendered = {};
+    this.canvas = document.createElement('canvas');
     this.canvas.focus = vi.fn();
     /** Whether a drag or a flight is under way. */
     this.moving = false;

@@ -1,7 +1,7 @@
 @(activePage: String)
 
 <div class="page-sidebar">
-  <div class="page-nav">
+  <nav class="page-nav" aria-label="API docs">
       <!-- Getting Started Section -->
     <div class="page-nav-header">Getting Started</div>
     <a href="@routes.ApiDocsController.index" class="page-nav-item @if(activePage == "introduction"){is-active}">Introduction</a>
@@ -38,5 +38,5 @@
     <a href="@routes.ApiDocsController.overallStatsByDay" class="page-nav-item @if(activePage == "overall-stats-by-day"){is-active}">Overall Stats by Day</a>
     <a href="@routes.ApiDocsController.aggregateStats" class="page-nav-item @if(activePage == "aggregate-stats"){is-active}">Aggregate Stats</a>
     <a href="@routes.ApiDocsController.aggregateStatsByDay" class="page-nav-item @if(activePage == "aggregate-stats-by-day"){is-active}">Aggregate Stats by Day</a>
-  </div>
+  </nav>
 </div>

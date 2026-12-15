@@ -153,7 +153,9 @@ class ShareController @Inject() (
             if (isAdmin) s"Visit_LabelView_Label=${labelId}_Admin=true" else s"Visit_SharedLabel=$labelId$visitSuffix"
           cc.loggingService.insert(viewer.map(_.userId), request.ipAddress, visitEvent)
           val shareMeta: Html = buildShareMeta(commonData, meta, linkedStory)
-          val title: String   = if (isAdmin) s"Sidewalk - Label $labelId" else shareTitle(meta)
+          val title: String   =
+            if (isAdmin) s"Sidewalk - Label $labelId"
+            else Messages("seo.title.label", Messages(meta.labelType.nameKey), commonData.currentCity.cityNameShort)
           Ok(
             views.html.apps.sharedLabel(commonData, title, viewer, meta, labelLatLng, cityNameOf(commonData), shareMeta,
               isAdmin, goldExample.map(_.reason.name))

@@ -1,5 +1,6 @@
 {
   "controls": "AccessScore-bediening",
+  "map-title": "AccessScore-kaart",
   "resize": "Paneel vergroten of verkleinen",
   "actions": "Acties",
   "legend": "AccessScore-legenda",
@@ -253,6 +254,7 @@
   "panel-crossing-fly": "Zoom de kaart in op deze oversteek",
   "panel-block-fly": "Zoom de kaart in op dit blok",
   "panel-crossing-card": "{{name}}: wat er is",
+  "panel-crossing-map": "Kaart van deze oversteek",
   "panel-crossing-no-clusters": "Geen beoordeelde clusters bij deze oversteek.",
   "panel-crossing-more": "+{{count}} meer hieronder",
   "panel-continues": "Gaat verder als",

@@ -93,6 +93,7 @@
   "routes-deleted": "\"{{name}}\" excluída.",
   "routes-delete-confirm": "Excluir \"{{name}}\"? As pessoas com quem você compartilhou o link não poderão mais usá-lo.",
   "routes-error": "Algo deu errado. Tente novamente.",
+  "contribution-map-title": "Mapa de ruas exploradas e rótulos",
   "cities": {
     "intro": "Você contribuiu em {{cities}} cidades do Project Sidewalk — {{labels}} rótulos no total.",
     "intro-single": "Seu trabalho em {{city}} até agora. Uma conta funciona em todas as cidades do Project Sidewalk.",
@@ -111,6 +112,7 @@
     "nudge-link": "Ver todas as cidades",
     "trophy-sub": "Ativo em {{cities}} cidades",
     "map-popup": "{{labels}} rótulos · {{validations}} validações",
+    "map-title": "Mapa das cidades que você mapeou",
     "section-added": "Nova seção disponível: {{section}}."
   }
 }

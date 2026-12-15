@@ -29,7 +29,7 @@
   <div id="page-loading">
     <img id="loading-animation" src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt='@Messages("loading")'>
   </div>
-  <div id="acs-map-container" class="choropleth-container">
+  <main id="acs-map-container" class="choropleth-container">
     <div id="acs-map-holder" class="choropleth-holder" data-city-name="@currentCity.cityNameShort">
       @* The lockup in the panel shows this name, but the panel is hidden from assistive technology while collapsed, and
          the page's only <h1> would go with it. Ahead of the map, so it is read before the map's own controls. *@
@@ -290,7 +290,7 @@
 
       @common.mapLoadingOverlay()
     </div>
-  </div>
+  </main>
 
   @* The label card the evidence layer opens, the same one the Label Map uses. *@
   @* Paging steps through the labels of the cluster a card was opened from. *@

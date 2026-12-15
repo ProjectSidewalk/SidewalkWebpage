@@ -1,5 +1,6 @@
 {
   "controls": "AccessScore 控制項",
+  "map-title": "AccessScore 地圖",
   "resize": "調整面板大小",
   "actions": "操作",
   "legend": "AccessScore 圖例",
@@ -239,6 +240,7 @@
   "panel-crossing-fly": "將地圖縮放至此路口",
   "panel-block-fly": "將地圖縮放至此街段",
   "panel-crossing-card": "{{name}}：那裡有什麼",
+  "panel-crossing-map": "此路口的地圖",
   "panel-crossing-no-clusters": "此路口沒有已評分的群集。",
   "panel-crossing-more": "下方還有 {{count}} 個",
   "panel-continues": "延續為",

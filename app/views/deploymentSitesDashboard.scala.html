@@ -10,7 +10,9 @@
   <!-- Deployment Sites Dashboard CSS -->
   @ViteAssets.stylesheets("deploymentSites")
 
-  <div class="deployment-sites-container">
+  <main class="deployment-sites-container">
+    @* Hidden because the map and stats fill the first screen, leaving no room for a title. *@
+    <h1 class="sr-only">@Messages("cities.dashboard.heading")</h1>
     <!-- Hero fills the first viewport (map + stats) so both are visible without scrolling; see .hero-section. -->
     <div class="hero-section">
       <div class="map-section">
@@ -85,7 +87,7 @@
         <a href="https://accessiblecommunities.org/use-project-sidewalk" class="cta-button" target="_blank" rel="noopener noreferrer">@Messages("cities.dashboard.cta.button")</a>
       </div>
     </div>
-  </div>
+  </main>
 
   @common.cityPopupTemplate()
 

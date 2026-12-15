@@ -9,11 +9,10 @@ phone viewport and fails on horizontal overflow (#4883), `stat-bands.spec.js` sw
 community stat bands across widths and fails when one stat runs into the next (#5151), `label-page.spec.js` checks
 that `/label/:id` stacks its map and legend under the card on a phone (#6095), and `chrome-ui-scale.spec.js` fails
 when the navbar or test-server banner grows with a tool's `--ui-scale` (#6093) — and one accessibility gate:
-`a11y.spec.js` runs axe-core over each audited page and fails on any untracked WCAG 2.1 AA violation
-(#5060). It also holds interaction specs, which every new or changed interaction on a pano page needs (see
+`a11y.spec.js` runs axe-core over each audited page and fails on any untracked WCAG 2.1 AA or structure violation
+(#5060, #6167). It also holds interaction specs, which every new or changed interaction on a pano page needs (see
 "Pano pages" below). One spec checks content rather than errors: `api-docs-streets-grade.spec.js` requires the
-Streets API docs' field table to list exactly the properties `/v3/api/streets` serves, its street-grade rows
-included (#5431).
+Streets API docs' field table to list exactly the properties `/v3/api/streets` serves (#5431).
 
 ## Running locally
 
@@ -284,9 +283,9 @@ things about it shape this suite:
 | `tool-header.spec.js` | The tool logo and name atop the four tools' sidebars, and each page's one `<h1>` (#5958) |
 | `phone-viewport.spec.js` | The same pages at a 390×844 phone viewport: no horizontal overflow (#4883) |
 | `chrome-ui-scale.spec.js` | The navbar (menus closed and open, signed out and in, inline and hamburger) and the test-server banner keep their size when `--ui-scale` on `<html>` changes, as Explore and Validate set it (#6093) |
-| `a11y.spec.js` | The accessibility gate: axe-core over every page in `pages.js`, WCAG 2.1 AA (#5060) |
+| `a11y.spec.js` | The accessibility gate: axe-core over every page in `pages.js`, WCAG 2.1 AA plus page structure (#5060, #6167) |
 | `a11y-api-docs-states.spec.js` | The same gate over the api-docs previews' error and empty renders, forced by intercepting their feeds (#5122) |
-| `a11y-allowlist.js` | Per-page allowlist of tracked violations, the shared WCAG tag list, plus the partition/format helpers |
+| `a11y-allowlist.js` | Per-page allowlist of tracked violations, the rules every axe run checks (`AXE_OPTIONS`), and the partition/format helpers |
 | `overflow-report.spec.js` | `horizontalOverflowReport`'s exemption rules, pinned against synthetic DOM |
 | `stat-bands.spec.js` | The `/about` and `/leaderboard` stat bands across viewport widths, with worst-case values swapped in: no stat's value or caption collides with its neighbour (#5151, #5175) |
 | `label-page.spec.js` | `/label/:id` at 390px and 320px: the map and legend stack under the card at full width, the map stays landscape, the legend is one column with its names in their boxes, the card's title wraps to two lines at most, a Dutch call to action stays in its panel, no overflow or console errors; on a desktop, two columns down to 769px (German legend names kept in their boxes there) and stacked at 768px (#6095) |

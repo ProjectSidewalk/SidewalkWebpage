@@ -110,7 +110,7 @@ describe("the busiest region's streets", () => {
   it('lists the classes steepest first in the legend, then the streets with no grade', async () => {
     const { container } = await renderPreview();
     const legend = container.querySelector('.map-legend');
-    expect(textOf(legend.querySelector('h4'))).toBe('Steepest grade (max_grade)');
+    expect(textOf(legend.querySelector('h3'))).toBe('Steepest grade (max_grade)');
     expect([...legend.querySelectorAll('.map-legend-item')].map(textOf)).toEqual([
       'accessscore:grade-class-over {"from":"8%"}',
       'accessscore:grade-class-between {"from":"5%","to":"8%"}',
@@ -196,7 +196,7 @@ describe("a pinned street's popup", () => {
     const popup = await clickStreet(map, 2);
     expect(popup.options).toMatchObject({ className: 'map-popup map-popup--profile', closeButton: true });
     expect(popup.lngLat).toEqual({ lng: 1, lat: 2 });
-    expect(textOf(popup.element.querySelector('h4'))).toBe('Street 2');
+    expect(textOf(popup.element.querySelector('h3'))).toBe('Street 2');
     expect(popup.text()).toContain('Steepest: 12% Mean: 6%');
     expect(popup.text()).toContain("straight line between the street's two ends");
     expect(popup.text()).not.toContain('Click the street to pin');
@@ -219,7 +219,7 @@ describe("a pinned street's popup", () => {
 
   it("names a named street, and fetches no profile for one that can't have one", async () => {
     const { map, fetchStub } = await renderPreview();
-    expect(textOf((await clickStreet(map, 1)).element.querySelector('h4'))).toBe('Main <St> · Street 1');
+    expect(textOf((await clickStreet(map, 1)).element.querySelector('h3'))).toBe('Main <St> · Street 1');
     const bridge = await clickStreet(map, 3);
     expect(bridge.text()).toBe('Street 3 A bridge, tunnel, or covered way: an elevation model sees the ground under '
       + 'it, not its deck, so it has no grade.');

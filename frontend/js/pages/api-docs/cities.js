@@ -10,6 +10,7 @@ Object.assign(document.documentElement.dataset, { apiBaseUrl: '/v3/api', apiEndp
 window.appManager.ready(() => {
   createPSMap({
     mapName: 'cities-preview',
+    titleKey: 'common:cities-map.title',
     scrollWheelZoom: false,
     cooperativeGestures: true,
     loadCities: true,

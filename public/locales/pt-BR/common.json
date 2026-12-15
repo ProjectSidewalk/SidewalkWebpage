@@ -52,6 +52,7 @@
   "zoom-out": "Diminuir zoom",
   "more-options": "Mais opções",
   "map": {
+    "title": "Mapa dos bairros",
     "distance-left_one": "Apenas {{count}} {{unitNameSingular}} restante!",
     "distance-left_other": "Apenas {{count}} {{unitName}} restantes!",
     "less-than-one-unit-left": "Menos de 1 {{unitNameSingular}} restante!",
@@ -63,6 +64,7 @@
     "percent-complete": "{{percent}}% Completo"
   },
   "cities-map": {
+    "title": "Mapa das cidades do Project Sidewalk",
     "explore": "Explorar {{cityName}}",
     "loading-stats": "Carregando estatísticas...",
     "private-deployment": "Implementação Privada"

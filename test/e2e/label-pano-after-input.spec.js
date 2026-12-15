@@ -43,7 +43,7 @@ async function liveLabel(page, context, {crop = true} = {}) {
  * @param {boolean} [opts.crop=true] - Whether the label has a saved crop.
  */
 async function expectStillOnly(card, {crop = true} = {}) {
-  await expect(card.locator('.label-detail__title')).not.toBeEmpty();
+  await expect(card.locator('.label-detail__timestamp')).not.toBeEmpty();
   if (crop) {
     await expect(card.locator('#pano-fallback-image')).toBeVisible();
     await expect(card.locator('#pano-fallback-marker')).toBeVisible();
