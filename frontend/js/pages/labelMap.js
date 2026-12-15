@@ -4,6 +4,7 @@ import { LabelDetail } from '../common/label-detail/LabelDetail.js';
 import { LabelPopup } from '../common/label-detail/LabelPopup.js';
 import { viewerClassFor } from '../common/pano-viewer/viewerClassFor.js';
 import { initLabelMapLocationSearch } from '../labelMapLocationSearch.js';
+import { LabelMapViews } from '../ps-map/LabelMapViews.js';
 import { MapDownloadControl } from '../ps-map/MapDownloadControl.js';
 import { MapLoadingOverlay } from '../ps-map/MapLoadingOverlay.js';
 import { MapSidebarFilter } from '../ps-map/MapSidebarFilter.js';
@@ -12,7 +13,7 @@ import { MapStatusPill } from '../ps-map/MapStatusPill.js';
 import { createPSMap } from '../ps-map/createPSMap.js';
 import { createLabelSpotlight } from '../ps-map/labelSpotlight.js';
 import { createNearbyLabelNavigator } from '../ps-map/nearbyLabelNavigator.js';
-import { setRegionFocus } from '../ps-map/psMapUtilities.js';
+import { layersAtPoint, setRegionFocus } from '../ps-map/psMapUtilities.js';
 import '../../css/components/map-frame.css';
 import '../../css/components/tool-header.css';
 
@@ -20,6 +21,10 @@ const data = document.getElementById('page-entry').dataset;
 const imagerySrc = data.imagerySource;
 const viewerType = viewerClassFor(imagerySrc);
 const accessToken = data.imageryAccessToken;
+// The two views (#6150) come with the sidebar; a routes link is rendered without them and stays the plain label map.
+const sidebarData = document.getElementById('filter-sidebar').dataset;
+const hasViews = Boolean(sidebarData.mapView);
+const opensOnProgress = sidebarData.mapView === LabelMapViews.PROGRESS;
 
 // Shared with /admin/label-map so both label maps report loading and failure identically. Retry re-issues
 // the viewport feed request in place; the reload fallback covers a failure before the loader exists.
@@ -134,9 +139,27 @@ window.appManager.ready(async () => {
   }
 
   // Labels load scoped to the viewport and refetch as the map moves (#5002); phones additionally open
-  // zoomed in on the city center so the first fetch covers blocks, not the whole city, over cell data.
+  // zoomed in on the city center so the first fetch covers blocks, not the whole city, over cell data. A link to
+  // the Progress view keeps the whole city in frame instead: the neighborhood picture is the point of it, and it
+  // fetches no labels until the reader switches to them.
   params.viewportLabelLoading = true;
-  params.mobileZoomedStart = true;
+  params.mobileZoomedStart = !opensOnProgress;
+  params.deferLabelLoading = hasViews;
+  // LabelMapViews draws the neighborhood hover itself, standing down wherever a label or street is.
+  params.regionHover = !hasViews;
+
+  // The views are built as soon as the neighborhoods are on the map, well before a large city's streets and labels.
+  params.onRegionsReady = (map, regions) => {
+    if (!hasViews) return;
+    self.views = new LabelMapViews(map, {
+      sidebar: document.getElementById('filter-sidebar'),
+      regions,
+      mapName: params.mapName,
+      exploreOpensNewest: data.exploreOpensNewest === 'true',
+      claims: (e) => layersAtPoint(map, [...Object.values(self.mapData?.layerNames ?? {}), 'streets'], e.point),
+      onViewChange: (view) => self.showViewChrome?.(view),
+    });
+  };
 
   // Mount the address search and reveal the loading indicator as soon as the map is ready, not after the (large)
   // label layer finishes loading, so they appear with the sidebar rather than popping in late (#4370/#4447).
@@ -147,7 +170,7 @@ window.appManager.ready(async () => {
     self.hasUrlViewport = MapSidebarUrlSync.applyUrlViewport(map);
     map.on('move', spotlight.updateTail); // Keep the tail pinned to the dot through pans/zooms/eases.
     initLabelMapLocationSearch(map, data.mapboxApiKey);
-    labelMapOverlay.show();
+    if (!opensOnProgress) labelMapOverlay.show();
     // A deep-linked popup's metadata fetch races map init; if it already arrived, place the camera now
     // instead of leaving the city-wide view up while the label layer streams in.
     if (deepLinkLabelId && !spotlight.spotlightedLabelId()) spotlight.spotlight(deepLinkLabelId, true);
@@ -157,8 +180,9 @@ window.appManager.ready(async () => {
     self.map = m[0];
     self.mapData = m[4];
     // A ?regionId= link lands framed on that region, as it already does on the user dashboard's map —
-    // unless the URL carries an explicit viewport, which wins (#4696).
-    if (!self.hasUrlViewport) setRegionFocus(self.map);
+    // unless the URL carries an explicit viewport, which wins (#4696). The Progress view frames it itself, as the
+    // selection it then is.
+    if (!self.hasUrlViewport && !opensOnProgress) setRegionFocus(self.map);
     // Counts are view-scoped, matching the view-scoped downloads below: the viewport loader only holds a
     // padded region of the view, not the whole city, so counting everything loaded would report an
     // arbitrary area.
@@ -166,13 +190,16 @@ window.appManager.ready(async () => {
       highQualityFilter: true,
       viewportCounts: true,
     });
+    // Before the URL is read: a link's `streets=` is a choice, laid over the view's defaults this sets.
+    self.views?.attachFilter(sidebarFilter);
     // Restore shared-link filters from the URL and keep the URL updated as filters and viewport change.
-    new MapSidebarUrlSync(sidebarFilter, self.map);
+    const urlSync = new MapSidebarUrlSync(sidebarFilter, self.map);
+    self.views?.attachUrlSync(urlSync);
     // "Download" control (#4095). Downloads follow the current view (GIS "export what you see", #5002): the
     // same bbox narrows the file that the view narrows the on-screen count by, so the two agree. Filters the
     // download can't carry (regions, routes, AI validation) leave the file wider than the count, caveat included —
     // bbox supersedes regionId at the endpoint, so a region link can't narrow the file.
-    self.map.addControl(new MapDownloadControl({
+    const downloadControl = new MapDownloadControl({
       getFilterState: () => sidebarFilter.getState(),
       getVisibleLabelCount: () => sidebarFilter.getVisibleLabelCount(),
       getBbox: () => {
@@ -183,7 +210,8 @@ window.appManager.ready(async () => {
         sidebarFilter.getSource() === sidebarFilter.getDefaultSource() ? null : sidebarFilter.getSource()
       ),
       showsPartialFilterCaveat: Boolean(regionsParam) || Boolean(routesParam) || Boolean(aiValidationOptionsParam),
-    }), 'top-right');
+    });
+    self.map.addControl(downloadControl, 'top-right');
     // Popup arrows step through spatially nearby labels using the already-loaded map data, skipping any the
     // sidebar filters hide (#5124). Built after MapSidebarUrlSync above has restored the URL's filters: that
     // restore applies state without firing onChange, so it must land before anything derives arrow state.
@@ -214,15 +242,49 @@ window.appManager.ready(async () => {
     });
     labelLoader.onError((e) => {
       console.error('LabelMap label feed failed', e);
-      labelMapOverlay.showError();
+      // A fetch that was in flight when the reader left for the Progress view: nothing there is missing its labels,
+      // and coming back asks again.
+      if (!self.views?.isProgress()) labelMapOverlay.showError();
     });
+    let loaderState = 'idle';
     labelLoader.onStateChange((state) => {
+      loaderState = state;
+      // The pill is about labels; the Progress view shows none, so their loader's states are not news there.
+      if (self.views?.isProgress()) return;
       statusPill.setState(state);
       if (state === 'belowFloor' && !zoomHintLogged) {
         zoomHintLogged = true;
         window.logWebpageActivity?.('LabelMap_ZoomHintShown');
       }
     });
+    // What the page shows only with the labels (#6150): the download control, the loading overlay, the zoom pill, and
+    // the label feed itself, which is not requested until the Labels view is first shown and waits while it is not.
+    let labelsStarted = false;
+    self.showViewChrome = (view) => {
+      const labels = view !== LabelMapViews.PROGRESS;
+      downloadControl.setHidden(!labels);
+      labelLoader.setPaused(!labels);
+      if (!labels) {
+        statusPill.setState('idle');
+        labelMapOverlay.hide();
+      } else if (!labelsStarted) {
+        labelsStarted = true;
+        // Already up on a page that opened on its labels; showing it again would restart its clock.
+        if (!labelMapOverlay.isVisible()) labelMapOverlay.show();
+        labelLoader.start();
+      } else {
+        statusPill.setState(loaderState);
+      }
+    };
+    if (hasViews && !self.views) {
+      // The views failed to build: the page is then the plain label map, so its sidebar must show the label filters
+      // and no switch that does nothing.
+      const sidebar = document.getElementById('filter-sidebar');
+      delete sidebar.dataset.mapView;
+      /** @type {HTMLElement} */ (sidebar.querySelector('.filter-sidebar__view')).hidden = true;
+    }
+    if (hasViews) self.showViewChrome(self.views?.view() ?? null);
+
     // View-scoped counts also change when a pan stays inside already-fetched data (no data event fires), so
     // refresh on settled moves too.
     let countsRefreshTimer = null;

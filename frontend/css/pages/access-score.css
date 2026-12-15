@@ -146,60 +146,6 @@
   margin: var(--space-xs) 0 0;
 }
 
-/* Streets | Regions: two radios styled as one segmented control. */
-.acs-segmented {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border: 1px solid var(--color-neutral-400);
-  border-radius: var(--border-radius);
-  overflow: hidden;
-}
-
-.acs-segmented__option {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-xs);
-  margin: 0;
-  text-align: center;
-  font: var(--text-small-medium);
-  color: var(--color-neutral-800);
-  padding: var(--space-xs) var(--space-sm);
-  cursor: pointer;
-  background: var(--color-neutral-white);
-}
-
-.acs-segmented__option + .acs-segmented__option {
-  border-left: 1px solid var(--color-neutral-400);
-}
-
-.acs-segmented__option input {
-  position: absolute;
-  opacity: 0;
-  inset: 0;
-  margin: 0;
-  cursor: pointer;
-}
-
-/* pine-700, not pine-600: white on pine-600 is 3.02:1, under the 4.5:1 WCAG AA needs for this size of text. */
-.acs-segmented__option:has(input:checked) {
-  background: var(--color-pine-700);
-  color: var(--color-neutral-white);
-}
-
-.acs-segmented__option:has(input:focus-visible) {
-  outline: 2px solid var(--color-link-200);
-  outline-offset: -2px;
-}
-
-/* Unit buttons carry a glyph beside the word. */
-.acs-segmented__glyph {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
 /* ---- Actions ---- */
 
 .acs-actions {

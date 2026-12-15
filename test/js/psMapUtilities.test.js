@@ -11,7 +11,8 @@ import { FakeMap, fakeMapLibrary } from './support/psMapHarness.js';
 mockModule('frontend/js/common/maplibregl.js', () => ({ default: fakeMapLibrary() }));
 
 const {
-  CreateMapLayerTracker, emphasizeStreetState, fetchLabelFeed, filterLabelLayers, filterStreetLayer, toggleLabelLayer,
+  CreateMapLayerTracker, emphasizeStreetState, fetchLabelFeed, filterLabelLayers, filterStreetLayer, layersAtPoint,
+  toggleLabelLayer,
 } = await loadModules('frontend/js/ps-map/psMapUtilities.js');
 
 /**
@@ -240,5 +241,63 @@ describe('filterStreetLayer', () => {
     const map = new FakeMap();
     filterStreetLayer(map);
     expect(map.filters.streets).toEqual(['any', AUDITED, OUTDATED]);
+  });
+
+  // #6150: a view's default streets wait for the map to be zoomed in, though their rows stay ticked.
+  test('leaves out a ticked state that is being held back', () => {
+    checkboxes({ 'audited-street': true, 'outdated-street': true, 'unaudited-street': true });
+    const map = new FakeMap();
+    filterStreetLayer(map, ['unaudited-street']);
+    expect(map.filters.streets).toEqual(['any', AUDITED, OUTDATED]);
+  });
+
+  test('hides the layer when every ticked state is held back', () => {
+    checkboxes({ 'audited-street': false, 'outdated-street': true, 'unaudited-street': true });
+    const map = new FakeMap();
+    filterStreetLayer(map, ['outdated-street', 'unaudited-street']);
+    expect(map.layout['streets.visibility']).toBe('none');
+  });
+});
+
+describe('layersAtPoint', () => {
+  /**
+   * @param {Record<string, object[]>} rendered - The features each layer draws near the pointer.
+   * @returns {FakeMap} A map whose hit test answers with them and records what it was asked.
+   */
+  const hitMap = (rendered) => {
+    const map = new FakeMap();
+    Object.keys(rendered).forEach((id) => map.addLayer({ id }));
+    map.queries = [];
+    map.queryRenderedFeatures = (box, { layers }) => {
+      map.queries.push({ box, layers });
+      return layers.flatMap((id) => rendered[id]);
+    };
+    return map;
+  };
+
+  test('is true where one of the layers draws something', () => {
+    const map = hitMap({ 'labels-CurbRamp': [], streets: [{}] });
+    expect(layersAtPoint(map, ['labels-CurbRamp', 'streets'], { x: 10, y: 20 })).toBe(true);
+  });
+
+  test('is false where none does', () => {
+    const map = hitMap({ 'labels-CurbRamp': [], streets: [] });
+    expect(layersAtPoint(map, ['labels-CurbRamp', 'streets'], { x: 10, y: 20 })).toBe(false);
+  });
+
+  test('asks a few pixels around the point, so a near miss of a small dot still counts', () => {
+    const map = hitMap({ streets: [] });
+    layersAtPoint(map, ['streets'], { x: 10, y: 20 });
+    layersAtPoint(map, ['streets'], { x: 10, y: 20 }, 0);
+    expect(map.queries[0].box).toEqual([[6, 16], [14, 24]]);
+    expect(map.queries[1].box).toEqual([[10, 20], [10, 20]]);
+  });
+
+  test('skips layers the map does not have yet, and asks nothing when none are there', () => {
+    const map = hitMap({ streets: [{}] });
+    expect(layersAtPoint(map, ['labels-Obstacle', undefined, 'streets'], { x: 1, y: 1 })).toBe(true);
+    expect(map.queries[0].layers).toEqual(['streets']);
+    expect(layersAtPoint(map, ['labels-Obstacle'], { x: 1, y: 1 })).toBe(false);
+    expect(map.queries).toHaveLength(1);
   });
 });

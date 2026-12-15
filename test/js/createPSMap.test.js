@@ -250,6 +250,29 @@ describe('createPSMap', () => {
     expect(calls.indexOf('regions')).toBeLessThan(calls.indexOf('streets'));
   });
 
+  // #6150: the Label Map builds its views on the regions without waiting for a large city's streets and labels.
+  describe('onRegionsReady', () => {
+    const feeds = { regionsURL: '/regions', completionRatesURL: '/rates', streetsURL: '/streets' };
+
+    test('hands the page the map and the regions once they are drawn, before the streets', async () => {
+      const seen = [];
+      const onRegionsReady = vi.fn(() => { seen.push([...calls]); });
+      const { map, result } = await start({ ...feeds, onRegionsReady });
+      expect(onRegionsReady).toHaveBeenCalledWith(map, REGIONS);
+      expect(seen).toEqual([['regions']]);
+      expect(result[1]).toBe(onRegionsReady.mock.calls[0][1]);
+    });
+
+    test('a callback that throws does not take the streets and labels with it', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const boom = new Error('boom');
+      const { map, result } = await start({ ...feeds, onRegionsReady: () => { throw boom; } });
+      expect(error).toHaveBeenCalledWith('onRegionsReady callback failed', boom);
+      expect(calls).toContain('streets');
+      expect(result[0]).toBe(map);
+    });
+  });
+
   test('loads the whole label feed at once, then parks the street counts on the tracker', async () => {
     const { map, result } = await start({ streetsURL: '/streets', labelsURL: '/labels/all' });
     expect(layers.fetchLabelFeed).toHaveBeenCalledWith('/labels/all');
@@ -276,6 +299,12 @@ describe('createPSMap', () => {
 
       loader.deliver(LABELS);
       expect(layers.setLabelData).toHaveBeenCalledWith(map, result[4], LABELS);
+    });
+
+    test('leaves starting the loader to a page that may open on a view with no labels (#6150)', async () => {
+      const { result } = await start({ ...viewport, streetsURL: '/streets', deferLabelLoading: true });
+      expect(loaders[0].started).toBe(false);
+      expect(result[4].labelLoader).toBe(loaders[0]);
     });
 
     test('tells the loader the extent the streets and regions cover, so it stops once that is loaded', async () => {

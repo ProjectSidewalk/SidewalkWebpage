@@ -10,7 +10,7 @@ class FilterSidebarViewSpec extends SidewalkSpec with ViewSpecFixtures {
     val body =
       views.html.common.filterSidebar(headingLevel = level, sections = Seq("severity", "admin", "streets")).body
     // The admin section's heading is the shared admin-only block's (#6105), which follows the same level.
-    """<(h\d)[^>]*class="(?:filter-sidebar|ps-admin-only)__heading"""".r.findAllMatchIn(body).map(_.group(1)).toSeq
+    """<(h\d)[^>]*class="(?:filter-sidebar|ps-admin-only)__heading[ "]""".r.findAllMatchIn(body).map(_.group(1)).toSeq
   }
 
   "The filter sidebar" should {
@@ -19,12 +19,30 @@ class FilterSidebarViewSpec extends SidewalkSpec with ViewSpecFixtures {
       headingTags(3) mustBe Seq("h3", "h3", "h3")
     }
 
-    "keep each heading's id and translation key" in {
+    "keep each heading's id, and its translation key on the words inside the fold button" in {
       val body = views.html.common.filterSidebar(headingLevel = 2).body
       body must include(
-        """<h2 class="filter-sidebar__heading" id="filter-sidebar-severity-heading" data-i18n="common:severity">"""
+        """<h2 class="filter-sidebar__heading ps-disclosure__heading" id="filter-sidebar-severity-heading">"""
       )
-      body must include("""<h2 class="filter-sidebar__heading" data-i18n="labelmap:streets">Streets</h2>""")
+      body must include("""<span class="filter-sidebar__heading-text" data-i18n="common:severity">""")
+      body must include("""<span class="filter-sidebar__heading-text" data-i18n="labelmap:streets">Streets</span>""")
+    }
+
+    "make each section heading a button that names the body it folds, open by default (#6150)" in {
+      val body = views.html.common.filterSidebar(headingLevel = 2).body
+      for (section <- Seq("severity", "label-type", "label-validations", "streets")) {
+        body must include(
+          s"""aria-expanded="true" aria-controls="filter-sidebar-$section-body" data-section="$section""""
+        )
+        body must include(s"""id="filter-sidebar-$section-body"""")
+      }
+    }
+
+    "offer the streets action that matches whether the streets start shown" in {
+      def action(shown: Boolean): String =
+        views.html.common.filterSidebar(headingLevel = 2, sections = Seq("streets"), streetsShownByDefault = shown).body
+      action(true) must include("""data-section="streets" data-i18n="labelmap:deselect-all">Deselect all<""")
+      action(false) must include("""data-section="streets" data-i18n="labelmap:select-all">Select all<""")
     }
   }
 }

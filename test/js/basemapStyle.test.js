@@ -20,7 +20,7 @@ const BASEMAP = {
 };
 
 /** The font folders under public/vendor/basemap-glyphs/. */
-const SERVED_FONTS = ['Noto Sans Regular', 'Noto Sans Italic', 'Noto Sans Devanagari Regular v1'];
+const SERVED_FONTS = ['Noto Sans Regular', 'Noto Sans Medium', 'Noto Sans Italic', 'Noto Sans Devanagari Regular v1'];
 
 /**
  * Every string anywhere in a value, however nested.
@@ -147,5 +147,6 @@ describe('BasemapStyle', () => {
 
   test('offers a page\'s own text layers a font the server has', () => {
     expect(BasemapStyle.TEXT_FONT.filter((font) => !SERVED_FONTS.includes(font))).toEqual([]);
+    expect(BasemapStyle.TEXT_FONT_MEDIUM.filter((font) => !SERVED_FONTS.includes(font))).toEqual([]);
   });
 });
