@@ -26,14 +26,12 @@
 const EXEMPT_PAGES = {};
 
 /**
- * What every axe run here measures: WCAG 2.1 AA, plus axe's `best-practice` page-structure rules (#6167), which
- * screen-reader landmark navigation and search engines rely on and site scanners like UW's DubBot report. The rest of
- * `best-practice` stays off: a gate that fails outside what we've committed to gets ignored. Shared so the page walk
- * and the forced-state scans can't drift.
+ * What every axe run here checks: WCAG 2.1 AA, plus the page-structure rules from axe's `best-practice` set (#6167;
+ * docs/accessibility.md says why only those). Shared so the page walk and the forced-state scans can't drift.
  */
 const AXE_OPTIONS = {
   runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa']},
-  // A rule turned on here runs whatever its tags (axe checks `rules` before `runOnly`).
+  // These run even though `runOnly` leaves out their tag.
   rules: Object.fromEntries([
     'landmark-one-main', 'landmark-no-duplicate-main', 'landmark-main-is-top-level', 'region', 'landmark-unique',
     'page-has-heading-one', 'empty-heading', 'heading-order',

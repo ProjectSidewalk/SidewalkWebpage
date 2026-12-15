@@ -264,7 +264,7 @@ export class ReportMap {
       maxPitch: 0,
       attributionControl: false,
       locale: {
-        // The container's label is already translated. A still has none, being hidden.
+        // Already translated. A still has none because it's hidden.
         'Map.Title': container.getAttribute('aria-label') ?? '',
         'Popup.Close': i18next.t('report:worst.close'),
         'CooperativeGesturesHandler.MobileHelpText': i18next.t('report:map.gesture-touch'),

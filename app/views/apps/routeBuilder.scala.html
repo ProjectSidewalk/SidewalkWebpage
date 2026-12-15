@@ -18,7 +18,7 @@
      show (see route-builder.css); the Start/End address block is always present so DirectionsPanel can mount its two
      MapboxSearchBox controls into the slots once. Modals live outside the map wrapper. *@
   <main id="routebuilder-map-area">
-    @* Hidden like LabelMap's: the panel's own titles change with its state, so none of them can be the page's h1. *@
+    @* The panel's titles change with its state, so none of them can be the page's h1. *@
     <h1 class="sr-only">@Messages("routebuilder.name")</h1>
     <div id="routebuilder-map"></div>
     <div id="routebuilder-panel" data-state="empty">

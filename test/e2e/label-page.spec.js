@@ -301,7 +301,7 @@ test.describe('label page on a desktop', () => {
   });
 });
 
-// A crawler that runs no script must still find the page's one <h1>, and site scanners flag an empty one.
+// Crawlers that run no JS must still find one filled-in <h1>.
 test('label page names its label type in its only <h1>, before any script runs', async ({page, context}) => {
   const labelId = await firstGalleryLabelId(page, context);
   const html = await (await page.request.get(`/label/${labelId}`)).text();

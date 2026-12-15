@@ -1,6 +1,6 @@
 /**
- * Accessibility gate (issue #5060): axe-core over every page the browser suite covers, failing on any WCAG 2.1 AA
- * violation, or break of the page-structure rules added to it (#6167), that a11y-allowlist.js does not already track.
+ * Accessibility gate (issue #5060): axe-core over every page the browser suite covers, failing on any WCAG 2.1 AA or
+ * page-structure (#6167) violation that a11y-allowlist.js does not already track.
  *
  * This is the mechanical half of WCAG only — a green run is not a claim of conformance, just that nothing
  * mechanically detectable regressed. The manual half is the checklist in docs/accessibility.md.

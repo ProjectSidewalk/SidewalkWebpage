@@ -193,7 +193,7 @@
   <section class="label-detail__comments-section">
     @* The count badge signals that comments exist before the reader reaches the list; data-i18n lives on the inner
        span so the i18n pass doesn't overwrite the badge. *@
-    @* Deleting your comment moves focus to this heading, rather than dropping it to the document (#5015). *@
+    @* Deleting your comment moves focus here, so a keyboard user keeps their place (#5015). *@
     @common.heading(titleLevel + 1, "label-detail__col-title label-detail__comments-title", jsFocus = true){
       <span data-i18n="common:comments">Validator Comments</span>
       <span class="label-detail__comments-count" hidden></span>

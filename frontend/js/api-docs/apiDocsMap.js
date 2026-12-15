@@ -26,7 +26,7 @@ export const ApiDocsMap = (function () {
    *
    * @param {object} options - Map options.
    * @param {HTMLElement} options.container - Map container element.
-   * @param {string} options.title - The map's accessible name. Each map on a page needs its own.
+   * @param {string} options.title - The map's accessible name, unique on the page.
    * @param {string} options.mapboxApiKey - Mapbox access token.
    * @param {string} [options.style=STYLE_PROJECT_SIDEWALK] - Mapbox style URL.
    * @param {mapboxgl.LngLatBoundsLike} [options.bounds] - Bounds to frame the initial view on.

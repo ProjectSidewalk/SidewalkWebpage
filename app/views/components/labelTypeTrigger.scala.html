@@ -4,7 +4,7 @@
 * components/labelTypePopover. Shared by LabelDetail's header and Expert Validate's label card (#3671, #5409).
 *
 * @param nameId Id for the plain name, for a dialog that takes its accessible name from it.
-* @param name   The type's name, for a page that knows it up front, so the title isn't empty before the JS runs.
+* @param name   The type's name, if the page knows it, so the title isn't empty before the JS runs.
 *@
 @(nameId: Option[String] = None, name: String = "")(using assets: AssetsFinder)
 

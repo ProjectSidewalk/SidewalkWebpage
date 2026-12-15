@@ -126,7 +126,9 @@ function pageEntry(path) {
 for (const s of STATES.filter((state) => !(state.path in EXEMPT_PAGES))) {
   const key = `${s.path} [${s.state}]`;
 
-  test(`a11y: ${s.path} in its '${s.state}' state meets WCAG 2.1 AA and the structure rules`, async ({page, context, consoleErrors}) => {
+  test(`a11y: ${s.path} in its '${s.state}' state meets WCAG 2.1 AA and the structure rules`, async ({
+    page, context, consoleErrors,
+  }) => {
     // Has to be in place before loadAndSettle navigates, since the preview fetches during init. The stubs it
     // installs afterwards match third-party hosts only, so nothing here competes with them for a request.
     await context.route(s.route, (route) => route.fulfill(s.fulfill));

@@ -17,7 +17,7 @@
   BigDecimal(value).setScale(2, BigDecimal.RoundingMode.HALF_UP).toDouble
 }
 @unit = @{ControllerUtils.distanceUnitWords.abbr}
-@* Two stretches of one street can both be listed, and only the cross streets tell their maps apart. *@
+@* A street can be listed more than once, and only the cross streets tell its maps apart. *@
 @nameAndBlock(stretch: ReportStretch) = @{
   (RankedStreetRow.displayName(stretch) +: RankedStreetRow.between(stretch).toSeq).mkString(" ")
 }

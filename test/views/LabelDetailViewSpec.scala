@@ -2,7 +2,7 @@ package views
 
 import util.SidewalkSpec
 
-/** The label card's headings, which start at h1 where the card is the page and at h2 where a page hosts it (#6167). */
+/** The label card's headings, which start at h1 on /label/:id and at h2 on every other page (#6167). */
 class LabelDetailViewSpec extends SidewalkSpec with ViewSpecFixtures {
 
   /** The card's heading levels in order: title, five sections, admin section. */
