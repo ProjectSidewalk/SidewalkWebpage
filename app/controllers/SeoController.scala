@@ -128,12 +128,13 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
    * don't cover it, and `Baiduspider-render` in case Baidu's page renderer reads only its own name.
    *
    * The traffic watch on the server (`traffic-watch.py` in sidewalk-server-tools) emails when a crawler missing
-   * from this list turns up in volume; its `KNOWN_BOTS` holds the same names.
+   * from this list turns up in volume. Its `KNOWN_BOTS` holds these names plus the preview fetchers and our uptime
+   * monitor, so a crawler added to one list goes in the other too.
    */
   private val namedCrawlers: Seq[String] = Seq(
     "Googlebot", "GoogleOther", "bingbot", "Applebot", "DuckDuckBot", "YandexBot", "Baiduspider", "Baiduspider-render",
-    "PetalBot", "SemrushBot", "KeenableBot", "GPTBot", "OAI-SearchBot", "ClaudeBot", "LinkupBot", "ExaSearchBot",
-    "Bytespider", "pircrawl"
+    "PetalBot", "SemrushBot", "KeenableBot", "GPTBot", "OAI-SearchBot", "ClaudeBot", "Claude-SearchBot",
+    "PerplexityBot", "meta-externalagent", "LinkupBot", "ExaSearchBot", "Bytespider", "pircrawl"
   )
 
   /**
