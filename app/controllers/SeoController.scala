@@ -18,8 +18,7 @@ import scala.concurrent.{ExecutionContext, Future}
  * robots meta tag and the `X-Robots-Tag` header from [[filters.SeoRobotsFilter]] (#5120).
  *
  * Both actions are plain (non-Silhouette) Actions on purpose: crawlers hit these URLs constantly, and a SecuredAction
- * would create an anonymous user + session DB writes per hit. robots.txt is derived from static config alone. The
- * sitemap adds the neighborhood report pages from `ReportService.regionSlugs`, which is cached.
+ * would create an anonymous user + session DB writes per hit.
  */
 @Singleton
 class SeoController @Inject() (cc: CustomControllerComponents, config: Configuration, reportService: ReportService)(
@@ -46,8 +45,7 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
     config.get[String](s"city-params.pano-viewer-type.$cityId") == PanoSource.Infra3d.name
 
   /**
-   * Public, indexable pages promoted in the sitemap, before the neighborhood reports are added (see `sitemap`).
-   * Duplicate route aliases are excluded (see SeoUtils).
+   * Public, indexable pages promoted in the sitemap. Duplicate route aliases are excluded (see SeoUtils).
    *
    * The invariant is that every entry renders for a cookie-less crawler. /explore and /validate are absent because
    * they are still SecuredAction pages and 303 into the disallowed /anonSignUp — promoting them would only manufacture
@@ -88,13 +86,11 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
   private val hasSitemap: Boolean = indexable && sitemapPaths.nonEmpty
 
   /**
-   * The rules every crawler gets. A group that names a crawler replaces the default group for it, so both groups
-   * in `robotsBody` are built from these lines.
+   * The rules every crawler gets. A group that names a crawler replaces the default one for it, so both repeat these.
    *
    * /anonSignUp is disallowed because a crawler hitting it mints a throwaway anonymous account (a DB user + a session
    * write) per hit, and the sitemap surface reaches every indexable page without it (#4643). SecuredAction pages
-   * (/explore, /validate) 303 into it, which is why they stay out of the sitemap above. /profile/ is one of those
-   * too, and is listed because every username is its own address.
+   * (/explore, /validate) 303 into it, which is why they stay out of the sitemap above.
    *
    * /v3/api/ is disallowed because the docs pages link to example calls, and crawlers following those pulled whole
    * cities of data and drowned out real use in the API numbers (#5533). The trailing slash matters: without it the
@@ -120,16 +116,10 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
        |$aliasDisallowLines""".stripMargin
 
   /**
-   * Search and AI crawlers that name themselves, obey robots.txt, and crawl prod in volume (#6170). They get
-   * `sharedRules` plus `endlessUrlRules`; none is blocked outright.
-   *
-   * Never add a link-preview fetcher (X, LinkedIn, Facebook, Slack, Discord, …). Those read the default group, and
-   * a shared label, Gallery or AccessScore link must keep its card. `GoogleOther` is here because Googlebot's rules
-   * don't cover it, and `Baiduspider-render` in case Baidu's page renderer reads only its own name.
-   *
-   * The traffic watch on the server (`traffic-watch.py` in sidewalk-server-tools) emails when a crawler missing
-   * from this list turns up in volume. Its `KNOWN_BOTS` holds these names plus the preview fetchers and our uptime
-   * monitor, so a crawler added to one list goes in the other too.
+   * Search and AI crawlers that crawl prod in volume (#6170). Never add a link-preview fetcher (X, LinkedIn, Slack,
+   * …): those read the default group, and a shared link must keep its card. `GoogleOther` and `Baiduspider-render`
+   * have their own lines because a crawler may only match its exact name. Add a new crawler to `KNOWN_BOTS` in
+   * sidewalk-server-tools' `traffic-watch.py` too.
    */
   private val namedCrawlers: Seq[String] = Seq(
     "Googlebot", "GoogleOther", "bingbot", "Applebot", "DuckDuckBot", "YandexBot", "Baiduspider", "Baiduspider-render",
@@ -138,10 +128,9 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
   )
 
   /**
-   * Keeps the named crawlers off addresses where every label, set of labels or street is its own URL, so a crawler
-   * never runs out of them; most of their page loads on prod were these (#6170). Label pages don't need to be in
-   * search. Neighborhood reports do, so the label data a rendered Gallery or report page fetches stays allowed, and
-   * those Allow lines come first for the crawlers that stop at the first rule that matches.
+   * Keeps the named crawlers off addresses that never run out, which were most of their page loads on prod (#6170).
+   * The Allow lines keep the label data a rendered report page fetches, and come first for the crawlers that stop at
+   * the first rule that matches.
    */
   private val endlessUrlRules: String =
     """Allow: /label/id/
@@ -154,8 +143,7 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
       |Disallow: /labelMap?*labelId=""".stripMargin
 
   /**
-   * The robots.txt body is fully determined by construction-time config, so build it once: the default group, then
-   * the group for `namedCrawlers`.
+   * The robots.txt body is fully determined by construction-time config, so build it once.
    *
    * A **private** prod city keeps this permissive body rather than getting `Disallow: /` (#5120). Its pages are kept
    * out of the index by the noindex meta tag and the `X-Robots-Tag` header instead, and a crawler only ever sees
@@ -174,12 +162,7 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
          |${if (hasSitemap) s"\nSitemap: $baseUrl/sitemap.xml\n" else ""}""".stripMargin
     else "User-agent: *\nDisallow: /\n"
 
-  /**
-   * Builds the sitemap document for these paths.
-   *
-   * @param paths Site-relative paths of the pages to list.
-   * @return      The sitemap XML, each page as an absolute prod URL.
-   */
+  /** Builds the sitemap XML for these site-relative paths, each as an absolute prod URL. */
   private def sitemapBody(paths: Seq[String]): String = {
     // Each <loc> goes through SeoUtils.canonicalUrl so the sitemap and the pages' rel=canonical tags agree by
     // construction — notably the root, which canonicalizes with a trailing slash ("https://host/").
@@ -206,9 +189,6 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
    * a cookie-less crawler can actually reach those pages: a sitemap on a test/local host would list cross-host (prod)
    * URLs, which search engines reject, a private city must not advertise its pages at all (#5120), and a
    * sign-in-walled city has nothing to promote (see `sitemapPaths`).
-   *
-   * Every neighborhood's report is listed after the fixed pages (#6170): reports are what we want found in a search,
-   * and a crawler has no other list of them.
    */
   def sitemap: Action[AnyContent] = Action.async {
     if (hasSitemap)

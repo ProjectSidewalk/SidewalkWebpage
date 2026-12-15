@@ -126,7 +126,6 @@ class SeoProdSpec extends SidewalkSpec with GuiceOneAppPerSuite with SeoSpecHelp
           "Allow: /v3/api/accessScoreSpotlight",
           "Allow: /v3/api/*utm_source=apiDocs"
         )
-      // Every username is its own address, and a profile 303s a crawler into the disallowed /anonSignUp anyway.
       body must include("Disallow: /profile/\n")
       // Aliases are prefix matches, so /v3/api-docs must not appear: it would block the /v3/api-docs/* doc pages.
       body must not include "Disallow: /v3/api-docs"
@@ -141,19 +140,16 @@ class SeoProdSpec extends SidewalkSpec with GuiceOneAppPerSuite with SeoSpecHelp
       val Array(defaultGroup, namedGroup)   = body.split("\n\n").take(2)
       def rules(group: String): Seq[String] = group.linesIterator.filterNot(_.startsWith("User-agent:")).toSeq
 
-      // Link-preview fetchers read the default group, and a shared label, Gallery or AccessScore link must keep its
-      // card, so that group blocks none of those pages and no preview fetcher is ever named.
       defaultGroup.linesIterator.next() mustBe "User-agent: *"
       Seq("/label/", "/gallery?", "/accessScore?", "/labelMap?").foreach { page => defaultGroup must not include page }
       Seq("Twitterbot", "facebookexternalhit", "LinkedInBot", "Slackbot", "Discordbot", "WhatsApp", "TelegramBot")
         .foreach { fetcher => body must not include s"User-agent: $fetcher" }
 
-      // Googlebot's rules don't cover GoogleOther, so each crawler is named on its own line.
       namedGroup must include("User-agent: Googlebot\n")
       namedGroup must include("User-agent: GoogleOther\n")
       // A named group replaces the default one for its crawlers, so it has to repeat every default rule.
       rules(namedGroup).take(rules(defaultGroup).size) mustBe rules(defaultGroup)
-      // The label data a rendered Gallery or report page fetches stays open, ahead of the rule that blocks label pages.
+      // Allow lines first: some crawlers stop at the first rule that matches.
       rules(namedGroup).drop(rules(defaultGroup).size) mustBe
         Seq(
           "Allow: /label/id/", "Allow: /label/labels", "Allow: /label/tags", "Disallow: /label/",
