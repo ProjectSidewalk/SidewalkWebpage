@@ -65,7 +65,7 @@
   "cluster-effect": "{{type}} dans cette rue : {{value}}",
   "crossing-effect": "{{type}} à cette traversée : {{value}}",
   "cluster-open": "Cliquez pour l’ouvrir dans les images",
-  "zoom-in-for-clusters": "Zoomez pour voir les groupes",
+  "zoom-in-for-clusters": "Zoomez pour voir les groupes d’étiquettes",
   "loading-clusters": "Chargement des groupes…",
   "dock-title": "Analyses",
   "count-streets_one": "{{count}} rue",

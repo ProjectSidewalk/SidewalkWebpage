@@ -65,7 +65,7 @@
   "cluster-effect": "{{type}} in deze straat: {{value}}",
   "crossing-effect": "{{type}} bij deze oversteek: {{value}}",
   "cluster-open": "Klik om het in de beelden te openen",
-  "zoom-in-for-clusters": "Zoom in om de clusters te zien",
+  "zoom-in-for-clusters": "Zoom in om de labelclusters te zien",
   "loading-clusters": "Clusters laden…",
   "dock-title": "Inzichten",
   "count-streets_one": "{{count}} straat",

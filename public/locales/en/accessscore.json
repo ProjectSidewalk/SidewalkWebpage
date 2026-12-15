@@ -65,7 +65,7 @@
   "cluster-effect": "{{type}} on this street: {{value}}",
   "crossing-effect": "{{type}} at this crossing: {{value}}",
   "cluster-open": "Click to open it in the imagery",
-  "zoom-in-for-clusters": "Zoom in to see the clusters",
+  "zoom-in-for-clusters": "Zoom in to see the label clusters",
   "loading-clusters": "Loading clusters…",
   "dock-title": "Insights",
   "count-streets_one": "{{count}} street",

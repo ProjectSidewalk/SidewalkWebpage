@@ -63,7 +63,7 @@
   "cluster-effect": "本街道的{{type}}：{{value}}",
   "crossing-effect": "此路口的{{type}}：{{value}}",
   "cluster-open": "點選以在影像中開啟",
-  "zoom-in-for-clusters": "放大以查看群組",
+  "zoom-in-for-clusters": "放大以查看標記群組",
   "loading-clusters": "正在載入群組…",
   "dock-title": "洞察",
   "count-streets_other": "{{count}} 條街道",
