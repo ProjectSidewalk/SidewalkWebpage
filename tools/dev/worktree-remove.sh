@@ -46,7 +46,7 @@ WT_DIR="$MAIN_REPO/.claude/worktrees/$WT"
 
 # True when git still has a registration for $WT_DIR, whether or not the directory is still there.
 worktree_is_registered() {
-  git -C "$MAIN_REPO" worktree list --porcelain | grep -qxF "worktree $WT_DIR"
+  grep -qxF "worktree $WT_DIR" < <(git -C "$MAIN_REPO" worktree list --porcelain)
 }
 
 # A live Claude Code worktree session locks its worktree, and git refuses to remove a locked one even with --force —
@@ -74,7 +74,7 @@ stop_qa_session() {
     echo "==> docker not found; skipping QA-session stop"
     return
   fi
-  if ! docker ps --format '{{.Names}}' | grep -qxF "$CONTAINER"; then
+  if ! grep -qxF "$CONTAINER" < <(docker ps --format '{{.Names}}'); then
     echo "==> $CONTAINER not running; skipping QA-session stop"
     return
   fi
@@ -107,7 +107,7 @@ clean_up_branch() {
   local branch="$1"
   if [ -z "$branch" ]; then
     echo "==> HEAD was detached; no branch to clean up"
-  elif printf '%s\n' develop main staging | grep -qxF "$branch"; then
+  elif [[ "$branch" == develop || "$branch" == main || "$branch" == staging ]]; then
     echo "==> kept branch $branch (long-lived branch)"
   elif branch_is_merged "$branch"; then
     # -D, not -d: merged-ness is settled above against develop, while -d judges it against this checkout's HEAD.
