@@ -60,12 +60,13 @@ worktree_is_locked() {
 }
 
 # Short branch name, empty when HEAD is detached. Comes from the registration rather than the worktree so it's still
-# answerable once the directory is gone.
+# answerable once the directory is gone. awk reads the whole list on purpose: quitting at the match can cut git off
+# mid-write, and the script then stops with no message.
 registered_branch() {
   git -C "$MAIN_REPO" worktree list --porcelain | awk -v target="worktree $WT_DIR" '
     $0 == target { in_block = 1; next }
     /^$/ { in_block = 0 }
-    in_block && $1 == "branch" { sub(/^branch refs\/heads\//, ""); print; exit }'
+    in_block && $1 == "branch" { sub(/^branch refs\/heads\//, ""); print }'
 }
 
 # Best-effort: no docker or no container means nothing can be running, so neither is an error.
