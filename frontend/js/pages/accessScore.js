@@ -5,6 +5,7 @@ import '../../css/components/filter-sidebar.css';
 import '../../css/components/map-frame.css';
 import '../../css/components/info-button.css';
 import '../../css/components/tool-header.css';
+import '../../css/components/ps-segmented.css';
 import '../../css/pages/access-score.css';
 
 const data = document.getElementById('page-entry').dataset;

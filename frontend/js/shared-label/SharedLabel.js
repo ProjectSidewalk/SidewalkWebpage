@@ -183,6 +183,7 @@ export class SharedLabelPage {
     try {
       const rendered = await createPSMap({
         mapName: 'spotlight-map',
+        titleKey: 'labelmap:nearby-map-title',
         navigationControlPosition: 'top-right',
         scrollWheelZoom: false,
         // On a phone the map spans the stacked page, so a one-finger drag over it has to scroll the page; two pan.

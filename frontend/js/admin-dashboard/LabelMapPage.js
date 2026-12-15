@@ -46,6 +46,7 @@ export class LabelMapPage {
     // points, and the popup wired in. mapData (index 4 of the resolved array) is what MapSidebarFilter filters on.
     const params = {
       mapName: 'admin-labelmap-choropleth',
+      titleKey: 'labelmap:map-title',
       regionsURL: '/regions',
       completionRatesURL: '/regions/completionRates',
       streetsURL: '/contribution/streets/all?filterLowQuality=true',

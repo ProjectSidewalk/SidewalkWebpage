@@ -22,7 +22,7 @@
     .withLocale(messages.lang.toLocale))
 }
 
-@common.main(commonData, Messages("seo.title.stories"), i18Namespaces = Seq("common", "labelmap")) {
+@common.main(commonData, Messages("seo.title.stories", commonData.currentCity.cityNameShort), i18Namespaces = Seq("common", "labelmap")) {
   @common.navbar(commonData, Some(user))
 
   <main class="community-page" id="story-list-page">

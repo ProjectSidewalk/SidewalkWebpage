@@ -462,7 +462,7 @@ describe('AccessScoreModel', () => {
     expect(clusterMeans.CurbRamp).toBe(1);
     expect(means.CurbRamp).toBeCloseTo((0.75 - 0.75) / 2, 12);
     expect(clusterMeans.Obstacle).toBe(0);
-    const n2 = model.notable('streets', 3);
+    const n2 = model.notable(3);
     expect(n2.hurt.type).toBe('CurbRamp');
     expect(n2.helped).toBeNull();
   });
@@ -569,8 +569,24 @@ describe('AccessScoreModel', () => {
     const cityC = model.contributions();
     expect(cityC.intersections).toBe(2);
     expect(cityC.means.CurbRamp).toBeCloseTo((3 * segmentTerm + 2 * cornerTerm) / 3, 12);
-    // A region's standout compares its pooled per-street terms with the city's.
-    expect(model.notable('regions', 2).helped.type).toBe('CurbRamp');
+    // The per-region roll-up, made in one pass, matches the scoped call region by region.
+    for (const id of [1, 2]) {
+      const scoped = model.contributions({ regionIds: new Set([id]) });
+      const rolled = model.regionContributions(id);
+      expect(rolled.streets).toBe(scoped.streets);
+      expect(rolled.intersections).toBe(scoped.intersections);
+      for (const t of FIXTURE.config.scored_types) {
+        expect(rolled.means[t]).toBeCloseTo(scoped.means[t], 12);
+        expect(rolled.clusterMeans[t]).toBeCloseTo(scoped.clusterMeans[t], 12);
+      }
+    }
+    expect(model.regionContributions(999)).toBeNull();
+    // And it is dropped on a recompute: a new weight shows in the next ask.
+    const before = model.regionContributions(2).means.CurbRamp;
+    model.setState({ weights: { CurbRamp: 2 } });
+    expect(model.regionContributions(2).means.CurbRamp)
+      .toBeCloseTo(model.contributions({ regionIds: new Set([2]) }).means.CurbRamp, 12);
+    expect(model.regionContributions(2).means.CurbRamp).not.toBeCloseTo(before, 6);
     // Missing curb ramps are problems; give intersection 11 some and the KPI counts them where they are.
     const noRamps = FIXTURE.intersections.find((c) => c.cluster_counts.NoCurbRamp > 0);
     const withProblems = new AccessScoreModel(FIXTURE.config, { type: 'FeatureCollection', features }, {
@@ -650,6 +666,79 @@ describe('AccessScoreModel', () => {
     model.setState({ weights: { CurbRamp: 0 } });
     expect(model.rankedStreets().map((s) => s.score))
       .toEqual([...model.rankedStreets().map((s) => s.score)].sort((a, b) => b - a));
+  });
+
+  test('rankedStreets({regionId}) filters before the cut, so a region keeps its own worst (#6152)', () => {
+    const regions = [
+      { region_id: 1, name: 'A', rate: 1, total_distance_m: 600, completed_distance_m: 600 },
+      { region_id: 2, name: 'B', rate: 1, total_distance_m: 600, completed_distance_m: 600 },
+    ];
+    // The city's two worst streets are both in region 1; region 2's streets are all better than them.
+    const features = [
+      feature(FIXTURE.streets[2], 0, { region_id: 1 }), // a bad curb ramp
+      feature(FIXTURE.streets[2], 1, { region_id: 1 }),
+      feature(FIXTURE.streets[1], 2, { region_id: 2 }), // a good one
+      feature(FIXTURE.streets[1], 3, { region_id: 2, length_meters: 200 }),
+    ];
+    const model = new AccessScoreModel(FIXTURE.config, { type: 'FeatureCollection', features },
+      NO_INTERSECTIONS, regions);
+    expect(model.rankedStreets({ worst: true, limit: 2 }).map((s) => s.regionId)).toEqual([1, 1]);
+    expect(model.rankedStreets({ worst: true, limit: 2, regionId: 2 }).map((s) => s.streetId)).toEqual([4, 3]);
+    expect(model.rankedStreets({ regionId: 99 })).toEqual([]);
+  });
+
+  test('gradeMean is the mean slope term over audited streets only (#6152)', () => {
+    const gradient = (max) => ({
+      mean_grade: 0.02, max_grade: max, net_grade: 0.02, meters_over_5pct: 0, meters_over_8pct: 0,
+      grade_confidence: 'high', grade_quality: 'measured', dem_source: 'fixture',
+    });
+    const weight = FIXTURE.config.grade_scoring.defaults.weight;
+    // A steep audited street, a flat audited one, and a steep unaudited one that must not count.
+    const features = [
+      feature(FIXTURE.streets[1], 0, { region_id: 1, ...gradient(0.3) }),
+      feature(FIXTURE.streets[1], 1, { region_id: 1, ...gradient(0.01) }),
+      feature(FIXTURE.streets[1], 2, { region_id: 1, audit_count: 0, ...gradient(0.3) }),
+    ];
+    const model = new AccessScoreModel(FIXTURE.config, { type: 'FeatureCollection', features },
+      NO_INTERSECTIONS, [REGION]);
+    expect(model.explainStreet(1).slopeTerm).toBe(-weight);
+    // Over the two audited streets, not three, and negative: grade only ever lowers a score.
+    expect(model.contributions().gradeMean).toBeCloseTo(-weight / 2, 12);
+    expect(model.regionContributions(1).gradeMean).toBeCloseTo(-weight / 2, 12);
+    expect(model.contributions({ streetIds: new Set([3]) }).gradeMean).toBe(0);
+    model.setState({ slope: { weight: 0 } });
+    expect(model.regionContributions(1).gradeMean).toBe(0);
+  });
+
+  test('typical contributions and the score baseline are medians over scored regions only (#6152)', () => {
+    expect(AccessScoreModel.median([])).toBe(0);
+    expect(AccessScoreModel.median([3, 1, 2])).toBe(2);
+    expect(AccessScoreModel.median([4, 1, 2, 3])).toBe(2.5);
+    const seg = (i, region, c) => feature(c, i, { region_id: region });
+    // Regions 1–3 are scored; region 3 is the skewed one, with four bad ramps where the others have one good one.
+    // Region 4 is under the floor and as skewed as can be: a median over scored regions must ignore it.
+    const features = [
+      seg(0, 1, FIXTURE.streets[1]), seg(1, 2, FIXTURE.streets[1]),
+      seg(2, 3, FIXTURE.streets[2]), seg(3, 4, FIXTURE.streets[2]),
+    ];
+    const regions = [1, 2, 3].map((id) => ({ region_id: id, name: `R${id}`, rate: 1 }))
+      .concat([{ region_id: 4, name: 'Thin', rate: 0.05 }]);
+    const model = new AccessScoreModel(FIXTURE.config, { type: 'FeatureCollection', features },
+      NO_INTERSECTIONS, regions);
+    const term = (id) => model.regionContributions(id).means.CurbRamp;
+    expect(model.rankedRegions().map((r) => r.regionId)).not.toContain(4);
+    const typical = model.typicalRegionContributions();
+    // The median of the three scored values is the good-ramp one, which a mean would not be.
+    expect(typical.means.CurbRamp).toBeCloseTo(term(1), 12);
+    const mean = (term(1) + term(2) + term(3)) / 3;
+    expect(typical.means.CurbRamp).not.toBeCloseTo(mean, 6);
+    const scores = model.rankedRegions().map((r) => r.score).sort((a, b) => a - b);
+    expect(model.medianRegionScore()).toBeCloseTo(scores[1], 12);
+    // None scored: no typical values and no baseline.
+    const empty = new AccessScoreModel(FIXTURE.config, { type: 'FeatureCollection', features: [] },
+      NO_INTERSECTIONS, [REGION]);
+    expect(empty.typicalRegionContributions()).toBeNull();
+    expect(empty.medianRegionScore()).toBeNull();
   });
 
   test('an empty city yields no NaN anywhere', () => {

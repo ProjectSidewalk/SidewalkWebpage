@@ -11,6 +11,7 @@ window.appManager.ready(() => {
   new AccessScoreSpotlight(document.getElementById('access-score-spotlight-container'), { crossCity: true });
   createPSMap({
     mapName: 'cities-map',
+    titleKey: 'common:cities-map.title',
     scrollWheelZoom: true,
     loadCities: true,
     logClicks: true,

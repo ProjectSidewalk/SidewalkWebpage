@@ -1,5 +1,6 @@
 import maplibregl from '../common/maplibregl.js';
 import i18next from 'i18next';
+import { FilterSidebar } from '../common/filter-sidebar/FilterSidebar.js';
 import { featureCollectionBounds, unionBounds } from '../common/geoBounds.js';
 import { util } from '../common/utilities.js';
 import { BasemapStyle } from './BasemapStyle.js';
@@ -32,6 +33,7 @@ export function basemapStyle(map, { dark = false } = {}) {
  *
  * @param {object} params - Properties that can change the process of choropleth creation.
  * @param {string} params.mapName - Name of the HTML ID of the map.
+ * @param {string} params.titleKey - i18n key of the map's accessible name, unique on the page.
  * @param {boolean} [params.dark=false] - Whether the basemap is the dark flavor.
  * @param {string} [params.regionFillMode] - One of 'singleColor' or 'completionRate'.
  * @param {string|URL} [params.regionsURL] - URL of the endpoint containing region boundaries.
@@ -64,10 +66,17 @@ export function basemapStyle(map, { dark = false } = {}) {
  *     viewports collapse it regardless, since there it covers the map.
  * @param {string} [params.uiSource] - Records the UI used when submitting a validation through the popup.
  * @param {{showLabel: Function}} [params.popupLabelViewer] - Shows a validation popup on labels on the map.
+ * @param {boolean} [params.regionHover=true] - False when the page draws its own region hover (see addRegionsToMap).
+ * @param {boolean} [params.deferLabelLoading=false] - With viewportLabelLoading, build the loader but leave starting
+ *     it to the page (`mapData.labelLoader.start()`), for a page that may open on a view with no labels (#6150).
+ * @param {Function} [params.onRegionsReady] - Called with the map and the region FeatureCollection, its completion
+ *     numbers merged onto each feature, as soon as the regions are on the map: before the streets and labels, which
+ *     can take far longer.
  * @param {Function} [params.onMapReady] - Called with the map as soon as it has loaded, BEFORE the
  *     (potentially large) regions/streets/labels layers render. Use this to mount map-bound UI
  *     early (e.g. the LabelMap search box) instead of waiting on the returned all-loaded promise.
- * @returns {Promise} - Promise that resolves once all components of the map have loaded.
+ * @returns {Promise} - Promise that resolves once all components of the map have loaded, with
+ *     `[map, regions, cities, streetCounts, mapData]`; `regions` is the FeatureCollection `onRegionsReady` got.
  */
 export function createPSMap(params) {
   // Set default parameters.
@@ -86,6 +95,9 @@ export function createPSMap(params) {
     // Also shift the map center to account for the sidebar covering part of the map.
     const sidebar = document.getElementById('filter-sidebar');
     if (sidebar) {
+      // Before it shows: the sections a reader folded (#6150) would otherwise sit open until the label feed lands
+      // and MapSidebarFilter builds the controller, then fold under their eyes.
+      FilterSidebar.restoreFolds(sidebar);
       sidebar.classList.remove('ps-invisible');
       sidebar.classList.add('filter-sidebar--loading');
       // Built here, not alongside MapSidebarFilter: that waits on the label feed, and the drawer's reopen button
@@ -131,6 +143,15 @@ export function createPSMap(params) {
     renderRegions = Promise.all([mapLoaded, loadRegions, loadCompletionRates]).then((data) => {
       addRegionsToMap(map, data[1], data[2], params);
       extendLabelDataBounds(data[1]);
+      // Guarded like onMapReady: a failure in the page's callback must not take the streets and labels with it.
+      if (params.onRegionsReady) {
+        try {
+          params.onRegionsReady(map, data[1]);
+        } catch (e) {
+          console.error('onRegionsReady callback failed', e);
+        }
+      }
+      return data[1];
     });
   }
 
@@ -169,7 +190,7 @@ export function createPSMap(params) {
       loader.onData((featureCollection) => setLabelData(map, mapData, featureCollection));
       // The page drives its own UI (loading overlay, counts, retry, zoom hint) off the loader's events.
       mapData.labelLoader = loader;
-      loader.start();
+      if (!params.deferLabelLoading) loader.start();
       return mapData;
     });
   } else if (params.labelsURL) {
@@ -215,7 +236,10 @@ export function createPSMap(params) {
       ],
       scrollZoom: params.scrollWheelZoom,
       cooperativeGestures: params.cooperativeGestures,
-      locale: { 'CooperativeGesturesHandler.MobileHelpText': i18next.t('common:map-two-finger-pan') },
+      locale: {
+        'Map.Title': i18next.t(params.titleKey),
+        'CooperativeGesturesHandler.MobileHelpText': i18next.t('common:map-two-finger-pan'),
+      },
     });
     basemaps.set(newMap, mapParamData.basemap);
     const navPosition = params.navigationControlPosition || 'top-left';

@@ -194,10 +194,29 @@ vocabulary mirrors the Gallery filter events (`SeverityApply`, `TagApply`, `Vali
 `MapSidebar_ValidationOptionApply_option=<correct|incorrect|unsure|unvalidated>`,
 `MapSidebar_TagApply_labelType=<type>_tag=<tag>`, `MapSidebar_StreetApply_street=<audited|unaudited>` (each with an
 `Unapply` twin), `MapSidebar_SelectAll_section=<…>` / `…DeselectAll…`, `MapSidebar_Only_section=<…>_value=<…>`,
-`MapSidebar_NotAdminValidated_checked=<bool>`, and `MapSidebar_Open` / `MapSidebar_Close`. These fire on every page
-that renders the sidebar; use the accompanying page-visit events to segment by page. The admin-only block on the
+`MapSidebar_NotAdminValidated_checked=<bool>`, and `MapSidebar_Open` / `MapSidebar_Close`. Folding a section by its
+heading (#6150) logs `MapSidebar_SectionCollapse_section=<severity|label-type|label-validations|streets>` /
+`MapSidebar_SectionExpand_section=<…>`; only a click logs, not the folds a browser restores from its last visit.
+These fire on every page that renders the sidebar; use the accompanying page-visit events to segment by page. The admin-only block on the
 Label Map and the admin Map tab (#6105) adds `MapSidebar_Source_source=<all|ai|human>` (the "Placed by" select) and
 `MapSidebar_IncludeLowQuality_checked=<bool>`; both are rendered for admin roles only.
+
+The Label Map's two views (#6150, `ps-map/LabelMapViews.js`) log the switch between them as
+`Click_module=MapSidebar_View_view=<labels|progress>`, and everything about a neighborhood as the
+**`LabelMapProgress_<Action>`** family, in either view (a neighborhood's card opens from both):
+
+| Activity | When |
+|---|---|
+| `Click_module=LabelMapProgress_Region_regionId=<id>_source=<map\|list>_view=<labels\|progress>` | A neighborhood's card was opened, by a click on an empty part of the neighborhood on the map or from a row of the "Needs help most" list. A click that lands on a label or a street is that feature's own event, never this one. |
+| `Click_module=LabelMapProgress_CardClose_regionId=<id>_via=<button\|map>` | The card was closed by its ✕, or by a click on the map outside every neighborhood. A card that makes way for a label or street popup logs nothing of its own. |
+| `KeyboardShortcut_module=LabelMapProgress_CardClose_regionId=<id>` | The card was closed with Escape. |
+| `Click_module=LabelMapProgress_ShowAll_expanded=<bool>` | The list's "Show all N" / "Show fewer". |
+| `Click_module=LabelMapProgress_Measure_measure=<explored\|current>` | The Progress panel's "Show progress for" radios: `explored` for "All explored streets", `current` for "Streets on current imagery", which recounts the map and the list by the streets explored on current imagery (`?current=1`). Logged for a choice the reader makes, by a radio or by the list's "See where newer imagery is waiting" link (which chooses `current`), not for one a URL arrives with. Opening the "i" explanation logs nothing. |
+| `LabelMapProgress_Find` | The reader began looking a neighborhood up by name in the list's "Find a neighborhood" field (offered in a city with more than fifteen neighborhoods). Logged once per search, when the field stops being empty, and again only after it has been emptied; what was typed is never logged. Picking a match is the `LabelMapProgress_Region` event with `source=list`. |
+| `Click_module=LabelMapProgress_Report_regionId=<id>_as=<primary\|secondary>` | The card's "View report" button, which leads to the neighborhood's report (`/report/neighborhood/<id>`). `as` says how the card offered it: `secondary`, the outlined button beside a filled Explore, while streets are left to explore; `primary`, the filled one, once every street is explored, and always on a phone. |
+| `Click_module=labelmap-choropleth_regionId=<id>_distanceLeft=<0\|<1\|1\|>1>_needsReaudit=<bool>_target=audit_cta=<explore\|reexplore\|anyway>` | The card's way into Explore. The same activity the landing map's neighborhood popup logs (with its map's own module name), plus what the neighborhood needed when it was pressed: `explore` while streets are unexplored, `reexplore` when all are explored but some need a re-audit, `anyway` when nothing is left. The button always reads "Explore"; it is the filled one only for `explore`, and the outlined one beside the report button otherwise. A phone gets a note in its place, so it logs none. |
+
+The hover tooltip and the hover highlight are not logged.
 
 The LabelMap's "Download" control (`ps-map/MapDownloadControl.js`, #4095) logs the
 **`Click_module=MapDownload_<Action>`** family: `MapDownload_Open` when the panel opens,
@@ -271,7 +290,8 @@ under its own names, one `<Section>Apply` / `<Section>Unapply` pair per section 
 `LabelTypeApply` with `Label_Type:<type>`, `SeverityApply` with `Severity:<null|1|2|3>`, `ValidationOptionApply` with
 `ValidationOption:<option>`, and `TagApply` with `Tag:<tag>,Label_Type:<type>`. The batch affordances follow the same
 stems — `LabelTypeOnly` / `SeverityOnly` / `ValidationOptionOnly` (same notes) and `<Section>SelectAll` /
-`<Section>DeselectAll`. Two events appear only in older data: `Filter_LabelType=<type>`, from when Gallery showed
+`<Section>DeselectAll`. Folding a section by its heading (#6150) logs `FilterSectionCollapse` / `FilterSectionExpand`
+with a `Section:<severity|label-type|label-validations>` note. Two events appear only in older data: `Filter_LabelType=<type>`, from when Gallery showed
 one label type at a time, and `Filter_City=<url>`, from before the navbar's city picker.
 The admin-only "Sort by" select below the filters (#2705) logs `SortApply` with a `Sort:<random|newest|oldest|most_severe|least_severe|most_disputed>`
 note on every change; it is rendered for admin roles only, so the event never comes from anyone else. The same
@@ -401,7 +421,7 @@ ones whose meaning, parameters, or history aren't obvious:
 | `Visit_Welcome` | Server-logged in `UserController.welcome` when the post-registration `/welcome` page renders (#4375); every fresh registration lands there, so its volume tracks completed sign-ups. |
 | `SignUp_Rejected_AlreadySignedIn` | Server-logged in `UserController.signUpPost` when the sign-up form is submitted by a session that already has a non-anonymous account, typically a dialog left open in one tab after signing in from another. The caller is sent on to the page they were on. Also logged for the second of two submissions racing to register the same anonymous account. |
 | `Visit_MobileSignIn` / `Visit_MobileSignUp` | **Retired in #4884** (the forked `/signInMobile`·`/signUpMobile` pages were removed; those URLs now 301 to the responsive pages). Historical data only — and **not** continued by `Visit_SignIn` / `Visit_SignUp`: the taps that used to navigate to the forked pages (the `/mobile` mission-modal button was the dominant source) now open the shared auth dialog in place, which logs `ModalAuth_Show=SignIn\|SignUp` instead, while `Visit_SignIn` / `Visit_SignUp` count only full-page loads (direct links, redirects, the no-JS fallback). To track mobile sign-in *intent* across the boundary, compare `Visit_MobileSignIn` before it against `ModalAuth_Show=SignIn` from mobile UAs after it. |
-| `Visit_LabelMap[_Regions=<ids>][_Source=<ai\|human>]` | Server-logged in `ApplicationController.labelMap` on every `/labelMap` page load. `_Regions` carries the parsed `?regions=` ids; `_Source` (#6105) appears when the link carried a non-default `?source=`. Non-admins have no "Placed by" control, so this suffix is the only record of a shared source link being used. |
+| `Visit_LabelMap[_Regions=<ids>][_Source=<ai\|human>][_View=progress]` | Server-logged in `ApplicationController.labelMap` on every `/labelMap` page load. `_Regions` carries the parsed `?regions=` ids; `_Source` (#6105) appears when the link carried a non-default `?source=`. Non-admins have no "Placed by" control, so this suffix is the only record of a shared source link being used. `_View=progress` (#6150) appears when the page opened on the Progress view, which a `?labelId=` or `?routes=` link never does; a later switch on the page is `MapSidebar_View`. |
 | `Visit_LabelMap_RedirectMobileLanding` | **Retired** with the responsive `/labelMap` conversion (#4875 phase 2): mobile UAs are now served the page instead of bouncing to `/mobileLanding`. Historical data only — the visits it counted continue as ordinary `Visit_LabelMap` / `Visit_LabelMap_Regions=<ids>` events, which now include mobile UAs. |
 | `Visit_Gallery_RedirectMobileLanding` | **Retired** with the responsive `/gallery` conversion (#4691, #4875 phase 2): mobile UAs are now served the page instead of bouncing to `/mobileLanding`. Historical data only — the visits it counted continue as the ordinary `Visit_Gallery_LabelType=…` events, which now include mobile UAs. |
 | `Visit_Help` | **Retired in #5092** (the `/help` FAQ page was removed and the path 404s). Historical data only, and **not** continued by another event: the Labeling Guide the navbar's How-to button points at logs `Visit_Labeling_Guide`, which existed alongside the help page, so it counts guide visits in both eras rather than absorbing these. The rows still count toward official service hours, so the `Visit_Help` clause stays in `AuditTaskInteractionTable`'s hour query — dropping it would shrink hours already credited to users. |

@@ -57,7 +57,7 @@ let panoManager;
 let menu;
 
 beforeEach(() => {
-  window.matchMedia = () => /** @type {MediaQueryList} */ ({ matches: true }); // jsdom has none; act as a mouse.
+  window.matchMedia = () => /** @type {MediaQueryList} */ ({ matches: true }); // Act as a mouse.
   loading = false;
   renderedAt = Date.now() - 5000; // Long enough ago that a verdict counts.
   tracker = fakeTracker();

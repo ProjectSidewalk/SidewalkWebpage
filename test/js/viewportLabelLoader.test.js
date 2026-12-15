@@ -399,6 +399,58 @@ describe('ViewportLabelLoader', () => {
     expect(seen.errors).toHaveLength(0);
   });
 
+  // #6150: the Label Map's Progress view shows the map without labels, so moving around it must not download any.
+  describe('paused', () => {
+    test('moves fetch nothing while paused, and resuming fetches the view as it is by then', async () => {
+      const map = stubMap();
+      const { loader } = build(map);
+      fetches[0].resolve(FC);
+      await flush();
+
+      loader.setPaused(true);
+      map.view = bounds(5, 5, 5.1, 5.1);
+      await settleMove(map);
+      map.view = bounds(9, 9, 9.1, 9.1);
+      await settleMove(map);
+      expect(fetches).toHaveLength(1);
+
+      loader.setPaused(false);
+      expect(fetches).toHaveLength(2);
+      expect(bboxOf(1)[0]).toBeCloseTo(8.95);
+    });
+
+    test('resuming where the view is still covered fetches nothing', async () => {
+      const { loader } = build(stubMap());
+      fetches[0].resolve(FC);
+      await flush();
+      loader.setPaused(true);
+      loader.setPaused(true);
+      loader.setPaused(false);
+      loader.setPaused(false);
+      expect(fetches).toHaveLength(1);
+    });
+
+    test('a loader paused before it starts waits for start, then for the resume', async () => {
+      const loader = new ViewportLabelLoader(stubMap(), 'http://localhost/labels/all', { floorApplies: () => false });
+      loader.setPaused(true);
+      loader.setPaused(false);
+      expect(fetches).toHaveLength(0);
+      loader.setPaused(true);
+      loader.start();
+      expect(fetches).toHaveLength(0);
+      loader.setPaused(false);
+      expect(fetches).toHaveLength(1);
+    });
+
+    test('a fetch already in flight still lands', async () => {
+      const { loader, seen } = build(stubMap());
+      loader.setPaused(true);
+      fetches[0].resolve(FC);
+      await flush();
+      expect(seen.data).toHaveLength(1);
+    });
+  });
+
   test('destroy() unbinds from the map', async () => {
     const map = stubMap();
     const { loader } = build(map);

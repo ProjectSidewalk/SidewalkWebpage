@@ -14,6 +14,8 @@ import { AccessScoreDock } from './AccessScoreDock.js';
 import { FetchWithRetry } from '../common/FetchWithRetry.js';
 import { AccessScoreMapView } from './AccessScoreMapView.js';
 import { AccessScoreModel } from './AccessScoreModel.js';
+import { regionCardHtml } from './AccessScoreRegionCard.js';
+import { regionProfile } from './AccessScoreRegionProfile.js';
 import { AccessScorePlacesLayer } from './AccessScorePlacesLayer.js';
 import { AccessScoreSidebar } from './AccessScoreSidebar.js';
 import { AccessScoreStreetPanel } from './AccessScoreStreetPanel.js';
@@ -129,6 +131,7 @@ export const AccessScoreApp = (function () {
     let placeSearch = null;
     const mapPromise = createPSMap({
       mapName: 'acs-map',
+      titleKey: 'accessscore:map-title',
       dark,
       navigationControlPosition: 'top-right',
       onMapReady: (readyMap) => {
@@ -280,6 +283,8 @@ export const AccessScoreApp = (function () {
         const lngLat = regionCenter(id);
         if (lngLat) select({ unit: 'regions', id, lngLat });
       },
+      // A neighborhood's row calls up its map card, so a keyboard reader gets what a pointer on the map gets.
+      onRankHover: (id) => mapView.showRegionCard(id),
       onOpenLabel: (labelId, ids) => evidence.openLabel(labelId, ids),
       onStateChange: () => urlSync.setDock(dock.state),
       log,
@@ -805,22 +810,11 @@ export const AccessScoreApp = (function () {
       el.textContent = i18next.t('accessscore:updated-at', { date });
     }
 
-    /** The lines that say what is behind a score: the biggest help, the biggest drag, and what stands out. */
-    function notableHtml(unit, id) {
-      const n = model.notable(unit, id);
+    /** The lines that say what is behind a street's score: the biggest help and the biggest drag. */
+    function notableHtml(id) {
+      const n = model.notable(id);
       if (!n) return '';
       const lines = [];
-      if (n.standout) {
-        // Four phrasings: a problem that costs less here is good news, a feature that helps less here is not.
-        const tone = n.standout.better ? 'better' : 'worse';
-        const kind = config.type_weights[n.standout.type].base_weight < 0 ? 'problem' : 'feature';
-        lines.push(`<li class="acs-tooltip__standout acs-tooltip__standout--${tone}">${
-          i18next.t(`accessscore:tip-standout-${kind}-${tone}`, {
-            type: util.misc.labelTypeName(n.standout.type), value: signed(n.standout.value),
-            city: signed(n.standout.cityValue),
-            interpolation: { escapeValue: true },
-          })}</li>`);
-      }
       if (n.helped) {
         lines.push(`<li>${i18next.t('accessscore:tip-helped', {
           type: util.misc.labelTypeName(n.helped.type), value: signed(n.helped.value),
@@ -861,7 +855,7 @@ export const AccessScoreApp = (function () {
         <div class="acs-tooltip__meta">${i18next.t('accessscore:tooltip-meta', {
     problems, features, interpolation: { escapeValue: true },
   })}</div>
-        ${notableHtml('streets', id)}
+        ${notableHtml(id)}
         ${clickHintHtml()}`;
     }
 
@@ -870,20 +864,6 @@ export const AccessScoreApp = (function () {
       return i18next.t('accessscore:grade-share-insufficient', {
         percent: AccessScoreGradeRamp.percent(grade.coverage), interpolation: { escapeValue: true },
       });
-    }
-
-    /** The neighborhood tooltip's grade line (#6151), shown only while grade is what the map is colored by. */
-    function regionGradeTooltipHtml(id) {
-      const grade = mapView.showingRegionGrade ? model.explainRegionGrade(id) : null;
-      if (!grade) return '';
-      const text = grade.sufficient
-        ? i18next.t('accessscore:grade-share-tooltip', {
-            share: AccessScoreGradeRamp.percent(grade.over5Share),
-            limit: AccessScoreGradeRamp.percent(config.grade.walking_surface_limit),
-            interpolation: { escapeValue: true },
-          })
-        : regionGradeInsufficientHtml(grade);
-      return `<div class="acs-tooltip__meta">${text}</div>`;
     }
 
     /**
@@ -919,24 +899,15 @@ export const AccessScoreApp = (function () {
         ${lines.map((line) => `<p class="acs-popup__meta">${line}</p>`).join('')}`;
     }
 
-    // Region names come from the database, not from a user, but they are text and go into markup as text.
+    /** A neighborhood's hover card (#6152), on the map and for a ranked row under the pointer or focus. */
     function regionTooltipHtml(id) {
-      const r = model.explainRegion(id);
-      if (!r) return null;
-      const percent = Math.round(r.completion * 100);
-      if (r.score === null || r.belowFloor) {
-        return `<strong>${util.escapeHTML(r.name)}</strong><br>${i18next.t('accessscore:insufficient', {
-          percent, interpolation: { escapeValue: true },
-        })}${regionGradeTooltipHtml(id)}`;
-      }
-      return `<strong>${util.escapeHTML(r.name)}</strong>
-        <div class="acs-tooltip__score">${formatScore(r.score)}</div>
-        ${regionGradeTooltipHtml(id)}
-        <div class="acs-tooltip__meta">${i18next.t('accessscore:completion', {
-    percent, interpolation: { escapeValue: true },
-  })}</div>
-        ${notableHtml('regions', id)}
-        ${clickHintHtml()}`;
+      const profile = regionProfile(model, id);
+      if (!profile) return null;
+      return regionCardHtml(profile, {
+        customWeights: !model.weightsAreDefault || !model.slopeIsDefault,
+        showingGrade: mapView.showingRegionGrade,
+        walkingLimit: config.grade?.walking_surface_limit ?? null,
+      });
     }
 
     /** The line that says a hover can become a click; without it nothing marks these features as selectable. */

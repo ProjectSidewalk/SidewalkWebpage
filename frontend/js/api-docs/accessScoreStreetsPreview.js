@@ -86,6 +86,7 @@ export const AccessScoreStreetsPreview = {
     const bounds = features.length ? featureCollectionBounds({ type: 'FeatureCollection', features }) : null;
     const map = await ApiDocsMap.create({
       container: mapElement,
+      title: 'Map of street AccessScores',
       mapboxApiKey: config.mapboxApiKey,
       ...(bounds ? { bounds } : { center: [0, 0], zoom: 1 }),
     });
@@ -139,7 +140,7 @@ export const AccessScoreStreetsPreview = {
       // The name is the OSM way's `name` tag, which anyone can edit, so it is never trusted into markup.
       const name = p.street_name ? `${util.escapeHTML(p.street_name)} · ` : '';
       ApiDocsMap.popup(map, e.lngLat, `
-        <h4>${name}Street ${util.escapeHTML(p.street_edge_id)}</h4>
+        <h3>${name}Street ${util.escapeHTML(p.street_edge_id)}</h3>
         <p><span class="as-score">${score}</span> AccessScore</p>
         <p><strong>Audits:</strong> ${util.escapeHTML(p.audit_count)} &nbsp;
           <strong>Labels:</strong> ${util.escapeHTML(p.label_count)}</p>

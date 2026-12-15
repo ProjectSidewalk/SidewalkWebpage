@@ -153,7 +153,7 @@ let tracker;
 let panoManager;
 
 beforeAll(async () => {
-  window.matchMedia = () => /** @type {MediaQueryList} */ ({ matches: true }); // jsdom has none; act as a mouse.
+  window.matchMedia = () => /** @type {MediaQueryList} */ ({ matches: true }); // Act as a mouse.
   window.structuredClone ??= (v) => JSON.parse(JSON.stringify(v)); // Missing from this jsdom.
   useUtil({
     // jsdom lays nothing out, so the real one would size the tool from empty computed styles.

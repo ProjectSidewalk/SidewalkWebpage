@@ -96,6 +96,13 @@ object PanoSource extends PgEnumCompanion[PanoSource]("pano_source") {
    */
   val clientSubmittableSources: Set[PanoSource] = Set(Gsv, Mapillary, Infra3d, Panoramax)
 
+  /**
+   * Sources on which Explore shows a street's newest imagery (#6150). Explore asks the provider for the pano nearest
+   * each point, and only Google answers with its current one for the spot: Mapillary and Panoramax pick a pano by a
+   * score in which recency is one weight among several, and Infra3d takes the nearest frame.
+   */
+  val exploreOpensNewest: Set[PanoSource] = Set(Gsv)
+
   /** Only what a client may name, so no submission format can let one claim `Tutorial` by oversight. */
   override protected def readable: Seq[PanoSource] = values.toSeq.filter(clientSubmittableSources.contains)
 

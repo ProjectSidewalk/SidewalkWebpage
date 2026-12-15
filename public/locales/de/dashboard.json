@@ -93,6 +93,7 @@
   "routes-deleted": "\"{{name}}\" gelöscht.",
   "routes-delete-confirm": "\"{{name}}\" löschen? Personen, mit denen Sie den Link geteilt haben, können ihn dann nicht mehr verwenden.",
   "routes-error": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
+  "contribution-map-title": "Karte der erkundeten Straßen und Beschriftungen",
   "cities": {
     "intro": "Sie haben in {{cities}} Project-Sidewalk-Städten beigetragen — insgesamt {{labels}} Beschriftungen.",
     "intro-single": "Ihre bisherige Arbeit in {{city}}. Ein Konto funktioniert in jeder Project-Sidewalk-Stadt.",
@@ -111,6 +112,7 @@
     "nudge-link": "Alle Städte ansehen",
     "trophy-sub": "In {{cities}} Städten aktiv",
     "map-popup": "{{labels}} Beschriftungen · {{validations}} Validierungen",
+    "map-title": "Karte der Städte, die Sie kartiert haben",
     "section-added": "Neuer Abschnitt verfügbar: {{section}}."
   }
 }

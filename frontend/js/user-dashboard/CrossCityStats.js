@@ -276,6 +276,7 @@ export class CrossCityStats {
       zoom: 0.8,
       minZoom: 0.5,
       projection: 'mercator',
+      locale: { 'Map.Title': i18next.t('dashboard:cities.map-title') },
     });
     map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
     const popup = new mapboxgl.Popup({ closeButton: false, closeOnClick: false, className: 'ud-cities-popup' });

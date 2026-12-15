@@ -93,6 +93,7 @@
   "routes-deleted": "\"{{name}}\" verwijderd.",
   "routes-delete-confirm": "\"{{name}}\" verwijderen? Mensen met wie je de link hebt gedeeld, kunnen hem daarna niet meer gebruiken.",
   "routes-error": "Er ging iets mis. Probeer het opnieuw.",
+  "contribution-map-title": "Kaart van verkende straten en labels",
   "cities": {
     "intro": "Je hebt in {{cities}} Project Sidewalk-steden bijgedragen — {{labels}} labels in totaal.",
     "intro-single": "Je werk in {{city}} tot nu toe. Eén account werkt in elke Project Sidewalk-stad.",
@@ -111,6 +112,7 @@
     "nudge-link": "Bekijk alle steden",
     "trophy-sub": "Actief in {{cities}} steden",
     "map-popup": "{{labels}} labels · {{validations}} validaties",
+    "map-title": "Kaart van de steden waar je hebt gewerkt",
     "section-added": "Nieuwe sectie beschikbaar: {{section}}."
   }
 }

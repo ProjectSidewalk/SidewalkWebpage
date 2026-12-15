@@ -52,7 +52,7 @@ describe('a city with regions', () => {
     const { container } = await renderPreview();
     expect(container.querySelector('#region-metric-select').value).toBe('label_count');
     const legend = container.querySelector('.map-legend');
-    expect(textOf(legend.querySelector('h4'))).toBe('Labels per region');
+    expect(textOf(legend.querySelector('h3'))).toBe('Labels per region');
     expect(rows(legend.querySelector('.map-legend-ticks'))).toEqual(['1', '1,200']);
     expect(textOf(legend.querySelector('.map-legend-item'))).toBe('No labels');
   });
@@ -66,7 +66,7 @@ describe('a city with regions', () => {
     const color = map.paint['region-fill.fill-color'];
     expect(color[1][1]).toEqual(['coalesce', ['get', 'user_count'], 0]);
     const legend = container.querySelector('.map-legend');
-    expect(textOf(legend.querySelector('h4'))).toBe('Contributors per region');
+    expect(textOf(legend.querySelector('h3'))).toBe('Contributors per region');
     expect(rows(legend.querySelector('.map-legend-ticks'))).toEqual(['1', '5']);
     expect(textOf(legend.querySelector('.map-legend-item'))).toBe('No contributors');
   });
@@ -92,7 +92,7 @@ describe('a city with regions', () => {
     const { map } = await renderPreview();
     map.fireOn('region-fill', 'click', [{ properties: regions().features[1].properties }]);
     const popup = world.popups.at(-1);
-    expect(textOf(popup.element.querySelector('h4'))).toBe('Region 8');
+    expect(textOf(popup.element.querySelector('h3'))).toBe('Region 8');
     expect(popup.text()).toContain('First Label: No labels Last Label: No labels');
   });
 

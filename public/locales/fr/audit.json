@@ -82,6 +82,7 @@
     "title-route-complete": "Bravo ! Vous avez terminé votre itinéraire !",
     "subtitle": "Explorez {{distance}} de {{regionName}}",
     "badge-alt": "Votre badge de missions",
+    "map-title": "Carte de la progression de votre mission",
     "legend-title": "Progression de la mission",
     "legend-this-mission": "Cette mission",
     "legend-previous-missions": "Missions précédentes",

@@ -52,6 +52,7 @@
   "zoom-out": "Hinauszoomen",
   "more-options": "Mehr Optionen",
   "map": {
+    "title": "Karte der Quartiere",
     "distance-left_one": "Nur {{count}} {{unitNameSingular}} übrig!",
     "distance-left_other": "Nur {{count}} {{unitName}} übrig!",
     "less-than-one-unit-left": "Weniger als 1 {{unitNameSingular}} übrig!",
@@ -63,6 +64,7 @@
     "percent-complete": "{{percent}}% abgeschlossen"
   },
   "cities-map": {
+    "title": "Karte der Städte mit Project Sidewalk",
     "explore": "Entdecken {{cityName}}",
     "loading-stats": "Statistiken werden geladen …",
     "private-deployment": "Private Bereitstellung"

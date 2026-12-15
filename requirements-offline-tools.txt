@@ -15,7 +15,7 @@ tqdm==4.70.1
 # onboard_city.py's geo stack. osmnx imports scipy unconditionally; requirements.txt pins it so pip can't resolve to a
 # build mismatched with the numpy it picks.
 osmnx==2.2.0
-geopandas==1.2.0
+geopandas==1.2.1
 pyogrio==0.13.0
 
 # street_gradient.py's raster stack. The rasterio wheel bundles its own GDAL, so nothing is needed from the OS. pyproj

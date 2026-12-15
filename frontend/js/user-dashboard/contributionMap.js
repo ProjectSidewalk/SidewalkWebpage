@@ -21,6 +21,7 @@ export function loadContributionMap({ mapId, streetsURL, labelsURL }) {
     window.appManager.ready(async () => {
       const params = {
         mapName: mapId,
+        titleKey: 'dashboard:contribution-map-title',
         zoomCorrection: -0.5,
         regionsURL: '/regions',
         completionRatesURL: '/regions/completionRates',

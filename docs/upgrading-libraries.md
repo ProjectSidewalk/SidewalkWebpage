@@ -28,7 +28,7 @@ listed separately and are *expected* to differ; the goal is skew that's written 
 | Python | **3.12** (noble's `python3`; prod's `python3.12`) | 3.14.7 | Oct 2028 | web base image ([details](#interpreter)), `ci.yml` |
 | web image | **`eclipse-temurin:21-jdk-noble`** | noble | Apr 2029 (Ubuntu 24.04) | `Dockerfile` |
 | db image | **`postgres:18-trixie`** + PGDG `postgresql-18-postgis-3` (the `postgis/postgis` images are amd64-only, #5789) | 18 / PostGIS 3.7 | ~Aug 2028 (Debian 13) | `db/Dockerfile` |
-| ShellCheck image | **`koalaman/shellcheck:v0.11.0`** | 0.11.0 | — | `docker/shellcheck/Dockerfile` (never built; the pin `make shellcheck` and CI run, kept where Dependabot looks) |
+| ShellCheck image | **`koalaman/shellcheck:v0.12.0`** | 0.12.0 | — | `docker/shellcheck/Dockerfile` (never built; the pin `make shellcheck` and CI run, kept where Dependabot looks) |
 
 - **The base image's Ubuntu release picks the Python.** Noble's `python3` is 3.12, chosen to match the `python3.12`
   prod's app shells out to ([#4396](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4396)); a later Ubuntu
@@ -140,8 +140,8 @@ no pano viewer and draws one map from two tiles (`basemap-tiles.spec.js`): try t
 version hold needs an `ignore` entry there**, or Dependabot bumps straight past it; mapbox-gl has one.
 
 - **basemap-glyphs** and **basemap-sprites** (`public/vendor/`, from protomaps/basemaps-assets at `028c18f`) — the
-  third-party assets served as files, each with its license: the Noto Sans Regular, Italic and Devanagari glyphs for
-  the maps' labels (#5716, #6164), and the light and dark icon sheets (road shields, town dots) for the full-page
+  third-party assets served as files, each with its license: the Noto Sans Regular, Medium, Italic and Devanagari
+  glyphs for the maps' labels (#5716, #6164, #6180), and the light and dark icon sheets (road shields, town dots) for the full-page
   maps. MapLibre requests them by URL pattern, so they're served from `/basemap/glyphs/` and `/basemap/sprites/`, not
   `assets.path`. To upgrade, copy the font folders and the `sprites/v4/{light,dark}*` files from a newer commit of the
   [repo](https://github.com/protomaps/basemaps-assets) and update the commit here.
@@ -149,8 +149,9 @@ version hold needs an `ignore` entry there**, or Dependabot bumps straight past 
   written for one version of the tiles' schema, so its major version moves together with
   `BasemapService.SchemaMajorVersion` and the minimap's `MinimapBasemapStyle.js`. A bump can also ask for a font or
   an icon we don't serve: `test/js/basemapStyle.test.js` fails on a new font, and a missing icon only logs a warning,
-  so open LabelMap and Access Score's dark map after one. We serve no Medium or Bold weight (7 MB each), so
-  `BasemapStyle` asks for Regular throughout.
+  so open LabelMap and Access Score's dark map after one. We serve Regular and Medium (#6180; Medium is 3.4 MB in
+  the repo, and a browser fetches only the 256-character ranges a label uses), no Bold: the basemap's own layers ask
+  for Regular, and a page's own text layers pick `BasemapStyle.TEXT_FONT` or `TEXT_FONT_MEDIUM`.
 - **chart.js** — the API docs' preview charts. Chart.js is modular, and `frontend/js/api-docs/apiDocsChart.js`
   registers only the chart types, scales and plugins the previews use, so a new kind of chart means adding its pieces
   there, or it fails at draw time.

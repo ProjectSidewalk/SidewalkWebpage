@@ -3,7 +3,7 @@
  *
  * The layers are Protomaps' own, from the package it publishes for the tile schema BasemapService cuts
  * (`SchemaMajorVersion`); only the colors are chosen here. Light is grays from the main.css tokens, so the streets,
- * regions and labels drawn over the map are the only color on it. Dark is Protomaps' own dark flavor.
+ * regions and labels drawn over the map are the only color on it. Dark is Protomaps' dark flavor with darker water.
  */
 
 import { layers, namedFlavor } from '@protomaps/basemaps';
@@ -22,10 +22,13 @@ export class BasemapStyle {
   static SOURCE_ID = 'basemap';
 
   /**
-   * The `text-font` for a page's own text layers. It has to be a font the server has, and Regular is the one weight
-   * it does; see docs/upgrading-libraries.md → basemap-glyphs.
+   * The `text-font` for a page's own text layers. It has to be a font the server has: Regular and Medium are the
+   * weights it does (#6180); see docs/upgrading-libraries.md → basemap-glyphs.
    */
   static TEXT_FONT = ['Noto Sans Regular'];
+
+  /** The heavier `text-font` for a page's own text layers, for what a label stresses (#6180). */
+  static TEXT_FONT_MEDIUM = ['Noto Sans Medium'];
 
   /**
    * The tiles' name for a UI language: names are keyed by bare language, except Chinese, which comes by script.
@@ -109,6 +112,19 @@ export class BasemapStyle {
   }
 
   /**
+   * Protomaps' dark flavor with the water darker than the land, which is where the data is. The land's color is
+   * also what shows before the tiles arrive, so water doesn't start out lighter than the land and then flip.
+   * @returns {import('@protomaps/basemaps').Flavor} Every color the layers ask for.
+   */
+  static #darkFlavor() {
+    const token = MinimapStyle.token;
+    const dark = namedFlavor('dark');
+    const water = BasemapStyle.#between(
+      token('--color-neutral-900', '#242424'), token('--color-neutral-black', '#000000'));
+    return { ...dark, background: dark.earth, water };
+  }
+
+  /**
    * @param {Basemap} basemap - The tiles, glyphs and icons to draw from.
    * @param {object} options
    * @param {string} options.language - The UI language; place names show in it where the tiles have them.
@@ -117,7 +133,7 @@ export class BasemapStyle {
    */
   static build(basemap, { language, dark = false }) {
     const flavorName = dark ? 'dark' : 'light';
-    const colors = dark ? namedFlavor('dark') : BasemapStyle.#lightFlavor();
+    const colors = dark ? BasemapStyle.#darkFlavor() : BasemapStyle.#lightFlavor();
     const flavor = { ...colors, bold: BasemapStyle.TEXT_FONT[0] };
     if (basemap.archives.length === 0) {
       const background = { id: 'background', type: 'background', paint: { 'background-color': flavor.background } };

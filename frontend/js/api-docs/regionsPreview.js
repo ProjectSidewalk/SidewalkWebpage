@@ -113,6 +113,7 @@ export const RegionsPreview = {
     const bounds = features.length ? featureCollectionBounds({ type: 'FeatureCollection', features }) : null;
     const map = await ApiDocsMap.create({
       container: mapElement,
+      title: 'Map of regions',
       mapboxApiKey: config.mapboxApiKey,
       ...(bounds ? { bounds } : { center: [0, 0], zoom: 1 }),
     });
@@ -208,7 +209,7 @@ export const RegionsPreview = {
         : 'No labels';
 
       ApiDocsMap.popup(map, e.lngLat, `
-        <h4>${util.escapeHTML(props.name) || `Region ${util.escapeHTML(props.region_id)}`}</h4>
+        <h3>${util.escapeHTML(props.name) || `Region ${util.escapeHTML(props.region_id)}`}</h3>
         <p><strong>Region ID:</strong> ${util.escapeHTML(props.region_id)}</p>
         <p><strong>Labels:</strong> ${util.escapeHTML(props.label_count)}</p>
         <p><strong>Streets:</strong> ${util.escapeHTML(props.street_count)}</p>

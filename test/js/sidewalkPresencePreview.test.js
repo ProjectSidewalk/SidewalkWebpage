@@ -89,7 +89,7 @@ describe('a region with block faces', () => {
     const data = { type: 'FeatureCollection', features: [face(1, 'left', { presence: 'present' }), face(1, 'right')] };
     const { container } = await renderPreview({ faceData: data });
     const legend = container.querySelector('.map-legend');
-    expect(textOf(legend.querySelector('h4'))).toBe('Sidewalk presence');
+    expect(textOf(legend.querySelector('h3'))).toBe('Sidewalk presence');
     expect([...legend.querySelectorAll('.map-legend-item')].map(textOf))
       .toEqual(['Sidewalk', 'Unknown (street not audited)']);
     expect(textOf(legend.querySelector('.map-legend-note')))
