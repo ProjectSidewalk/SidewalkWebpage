@@ -49,6 +49,8 @@ export class MapStatusPill {
   #suppressLoading;
   /** @type {{belowFloor: string, loading: string}} */
   #keys;
+  #hintOnce;
+  #hintShown = false;
 
   /**
    * @param {HTMLElement} mapContainer - The map's container element (position: relative); the pill is appended
@@ -60,9 +62,12 @@ export class MapStatusPill {
    *     labels — the AccessScore tool draws label *clusters*, and the pill has to say what will appear.
    * @param {string} [options.keys.belowFloor] - Key for the "zoom in" message.
    * @param {string} [options.keys.loading] - Key for the "loading" message.
+   * @param {boolean} [options.hintOnce] - Show the zoom hint once per page visit: for a map still useful zoomed out,
+   *     where repeating the tip on every fly-to is noise.
    */
-  constructor(mapContainer, { suppressLoading = () => false, keys = {} } = {}) {
+  constructor(mapContainer, { suppressLoading = () => false, keys = {}, hintOnce = false } = {}) {
     this.#suppressLoading = suppressLoading;
+    this.#hintOnce = hintOnce;
     this.#keys = {
       belowFloor: keys.belowFloor || 'labelmap:zoom-in-for-labels',
       loading: keys.loading || 'labelmap:loading-labels',
@@ -122,6 +127,11 @@ export class MapStatusPill {
     this.#hintTimer = null;
 
     if (state === 'belowFloor') {
+      if (this.#hintOnce && this.#hintShown) {
+        this.#hide();
+        return;
+      }
+      this.#hintShown = true;
       this.#show(i18next.t(this.#keys.belowFloor), { closable: true });
       this.#startHintTimer();
     } else if (state === 'loading') {

@@ -693,6 +693,7 @@ export const AccessScoreApp = (function () {
       });
       const pill = new MapStatusPill(document.getElementById('acs-map'), {
         keys: { belowFloor: 'accessscore:zoom-in-for-clusters', loading: 'accessscore:loading-clusters' },
+        hintOnce: true,
       });
       let visible = model.state.showClusters;
       // The sheet's arrows tour the clusters on the map as LabelMap's tour its labels: nearest unvisited next,

@@ -58,6 +58,18 @@ describe('MapStatusPill', () => {
     expect(pillEl().classList.contains('map-status-pill--leaving')).toBe(false);
   });
 
+  test('with hintOnce, the zoom hint shows the first time only, while the loading note still shows', () => {
+    const pill = new MapStatusPill(container, { hintOnce: true });
+    pill.setState('belowFloor');
+    expect(pillEl().hidden).toBe(false);
+    pill.setState('idle');
+    pill.setState('belowFloor');
+    expect(pillEl().hidden).toBe(true);
+    pill.setState('loading');
+    vi.advanceTimersByTime(400);
+    expect(pillEl().hidden).toBe(false);
+  });
+
   test('loading shows only after the anti-flicker delay', () => {
     const pill = new MapStatusPill(container);
     pill.setState('loading');
