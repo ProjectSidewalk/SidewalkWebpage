@@ -6,13 +6,15 @@ with [`requirements-offline-tools.txt`](../../requirements-offline-tools.txt); i
 [`test/python/test_build_snapshot.py`](../../test/python/test_build_snapshot.py).
 
 ```bash
-make snapshot version=2027-Q1                            # every public city
-make snapshot version=trial args="--city newberg-or"     # a trial with one city (repeat --city for more)
-make snapshot version=2027-Q1 args="--build-only"        # repack what is already downloaded
-make snapshot version=2027-Q1 args="--refetch"           # throw the downloads away and start over
+make snapshot version=2027-Q1 args="--first"                         # every public city
+make snapshot version=trial args="--first --city newberg-or"         # a trial with one city (repeat --city for more)
+make snapshot version=2027-Q1 args="--first --build-only"            # repack what is already downloaded
+make snapshot version=2027-Q1 args="--first --refetch"               # throw the downloads away and start over
 # From the second snapshot on, name the one before it, so the changelog says what changed:
 make snapshot version=2027-Q2 args="--previous snapshots/2027-Q1/project-sidewalk-data-2027-Q1"
 ```
+
+Every run takes `--first` or `--previous`, so a rerun can't quietly start the changelog over.
 
 Everything lands in `snapshots/<version>/` (git-ignored) of the checkout the command is run from:
 
@@ -21,9 +23,13 @@ Everything lands in `snapshots/<version>/` (git-ignored) of the checkout the com
 | `raw/` | The downloads, one folder per city, plus the city list and `columns.json` |
 | `project-sidewalk-data-<version>/` | The package to publish |
 
-A run takes about 22 minutes for every city (49 of them in December 2026) and needs about 6 GB of disk. One that fails
+A run takes about 26 minutes for every city (49 of them in December 2026) and needs about 7 GB of disk. One that fails
 halfway picks up where it stopped: a city whose download finished is not fetched again. To fetch one city again,
 delete its folder under `raw/`.
+
+The package holds the public cities, or only those named with `--city`, and the build fails if one of them is not
+downloaded. So `--build-only` after a `--city` run needs the same `--city` again. A downloaded city that has since
+gone private stays in `raw/` and out of the package.
 
 ## Where the data comes from
 
@@ -33,9 +39,11 @@ them is defined a second time here.
 - **Cities:** those `/v3/api/cities` marks `public`.
 - **Tables:** `rawLabels`, `validations`, `labelEdits`, `labelClusters`, `streets`, `regions`, `userStats`,
   `labelTypes` and `labelTags` from each city, with no filters, and the city list. Each is downloaded once, as GeoJSON
-  or JSON, and both output formats are made from that one download.
-- **Columns:** the API's CSV header for the endpoint, read from the city with the most labels. That city's CSV also
-  shows which columns hold decimal numbers, which JSON can't tell from whole ones.
+  or JSON, and both output formats are made from that one download. `rawLabels` is asked with
+  `includeTagsConfidence=true`, the one column the API leaves empty by default.
+- **Columns:** the API's CSV header for the endpoint, read from the city with the most labels, and read again
+  whenever a run downloads a city. That city's CSV also shows which columns hold decimal numbers, which JSON can't
+  tell from whole ones. A record whose fields differ from the first one read fails the build, so no field is dropped.
 - **Requests** carry `utm_source=team`, so the API's log doesn't count them as outside use.
 
 A city's tables are read about a minute apart, not at one instant.
@@ -55,5 +63,6 @@ A city's tables are read about a minute apart, not at one instant.
 
 Each city's row counts for labels, validations, label edits, clusters, streets and regions are compared with the
 counts its `/v3/api/dataset` reported. That summary is a few minutes old, so a table may hold more rows than it counted
-only by the rows made since, give or take five. Anything else fails the build and names the city: delete its folder
-under `raw/` and run again.
+only by the rows made since, give or take five. Streets and regions must match exactly, and a table with no rows
+where the API counted some always fails, however few. A failure names the city: delete its folder under `raw/` and
+run again. The usual cause is the city's clustering running while its tables were being downloaded.

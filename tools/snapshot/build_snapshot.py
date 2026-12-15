@@ -2,10 +2,12 @@
 Builds a data snapshot (#5054): every public city's data, downloaded from the public API and packed into one folder
 of files that can be published under a DOI.
 
-    make snapshot version=2027-Q1                                  # every public city
-    make snapshot version=trial args="--city newberg-or"           # a trial run with one city
-    make snapshot version=2027-Q1 args="--build-only"              # repack what is already downloaded
+    make snapshot version=2027-Q1 args="--first"                       # every public city
+    make snapshot version=trial args="--first --city newberg-or"       # a trial run with one city
+    make snapshot version=2027-Q1 args="--first --build-only"          # repack what is already downloaded
     make snapshot version=2027-Q2 args="--previous snapshots/2027-Q1/project-sidewalk-data-2027-Q1"
+
+Every run says where its changelog starts: `--first` for the first snapshot, `--previous <package folder>` after it.
 
 Everything lands in `snapshots/<version>/` (git-ignored): `raw/` holds the downloads, one folder per city, and
 `project-sidewalk-data-<version>/` is the package. A city whose download finished is not fetched again, so a run that
@@ -15,8 +17,9 @@ The API is the only source, so the files hold exactly the fields and rows the AP
 per city, as GeoJSON or JSON, and both output formats are made from that one download: GeoParquet 1.1 and gzipped CSV.
 A city's tables are read about a minute apart, not at one instant.
 
-Exit status: 0 when the package is complete, 1 on any error, including a table whose row count disagrees with the
-city's `/v3/api/dataset`. `checksums.sha256` is written last, so a package without it is not complete.
+Exit status: 0 when the package is complete, 1 on any error, including a city that is not downloaded and a table
+whose row count disagrees with the city's `/v3/api/dataset`. `checksums.sha256` is written last, so a package without
+it is not complete.
 """
 
 import argparse
@@ -29,7 +32,7 @@ import re
 import shutil
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -54,7 +57,7 @@ RETRY_WAITS_S = (10, 60)
 FETCH_MARKER = 'fetch.json'
 # Rows per piece of work, which caps memory however large a city is.
 PART_ROWS = 50_000
-# The city's dataset summary is a few minutes old, so a table may be this many rows off it.
+# The city's dataset summary is a few minutes old, so a table people add to may be this many rows off it.
 COUNT_SLACK = 5
 TIMESTAMP = pa.timestamp('us', 'UTC')
 TIME_LIKE = r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}'
@@ -78,6 +81,8 @@ class Table:
 
     count_key: The table's key under `record_counts` in `/v3/api/dataset`, when the API counts it.
     time_column: The column that says when a row was made, for telling which rows are newer than that count.
+    count_slack: How many rows the table may be off that count; none for one that only changes when a city is set up.
+    options: Query parameters the download needs for every column to come filled in.
     has_csv: False for an endpoint that only serves JSON, whose columns are then the JSON's own keys.
     per_city: False for the city list, which one request returns whole.
     """
@@ -86,6 +91,8 @@ class Table:
     filetype: str = 'json'
     count_key: str | None = None
     time_column: str | None = None
+    count_slack: int = COUNT_SLACK
+    options: dict = field(default_factory=dict)
     has_csv: bool = True
     per_city: bool = True
 
@@ -101,12 +108,13 @@ class Table:
 
 
 TABLES = (
-    Table('labels', 'rawLabels', 'geojson', 'labels', 'time_created'),
+    # The API leaves the tagger's score for each tag empty unless asked for it.
+    Table('labels', 'rawLabels', 'geojson', 'labels', 'time_created', options={'includeTagsConfidence': 'true'}),
     Table('validations', 'validations', 'json', 'validations', 'end_timestamp'),
     Table('label_edits', 'labelEdits', 'json', 'label_edits', 'edit_time'),
     Table('label_clusters', 'labelClusters', 'geojson', 'label_clusters'),
-    Table('streets', 'streets', 'geojson', 'streets'),
-    Table('regions', 'regions', 'geojson', 'regions'),
+    Table('streets', 'streets', 'geojson', 'streets', count_slack=0),
+    Table('regions', 'regions', 'geojson', 'regions', count_slack=0),
     Table('user_stats', 'userStats'),
     Table('label_types', 'labelTypes', has_csv=False),
     Table('label_tags', 'labelTags', has_csv=False),
@@ -203,7 +211,8 @@ def fetch_city(session, city, raw, sleep=time.sleep, now=utc_now):
     for table in TABLES:
         if table.per_city:
             url = api_url(city['url'], table.endpoint)
-            files[table.file] = download(session, url, {'filetype': table.filetype}, folder / table.file, sleep)
+            params = {'filetype': table.filetype, **table.options}
+            files[table.file] = download(session, url, params, folder / table.file, sleep)
     write_json(marker, {'city_id': city['city_id'], 'url': city['url'], 'started_at': started, 'finished_at': now(),
                         'files': files})
     return True
@@ -226,8 +235,6 @@ def fetch_columns(session, api, cities, raw, sleep=time.sleep):
     Saves each table's CSV column names to `columns.json`, read from the city with the most labels: the API's CSV
     header is its own list of a table's columns, and the largest city leaves the fewest columns empty.
     """
-    if (raw / 'columns.json').exists():
-        return
     largest = max(cities, key=lambda city: read_json(raw / city['city_id'] / 'dataset.json')['record_counts']['labels'])
     columns = {}
     for table in TABLES:
@@ -245,10 +252,14 @@ def fetch_all(session, api, raw, only, sleep=time.sleep, now=utc_now, log=print)
     raw.mkdir(parents=True, exist_ok=True)
     download(session, api_url(api, 'cities'), {'filetype': 'json'}, raw / 'cities.json', sleep)
     cities = public_cities(read_json(raw / 'cities.json')['cities'], only)
+    fetched_any = False
     for number, city in enumerate(cities, 1):
         fetched = fetch_city(session, city, raw, sleep, now)
+        fetched_any = fetched_any or fetched
         log(f'[{number}/{len(cities)}] {city["city_id"]}: {"downloaded" if fetched else "already downloaded"}')
-    fetch_columns(session, api, cities, raw, sleep)
+    # A fresh download may carry a column the API has gained since the names were last read.
+    if fetched_any or not (raw / 'columns.json').exists():
+        fetch_columns(session, api, cities, raw, sleep)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -282,7 +293,7 @@ def iter_records(path, chunk_chars=1 << 20):
             yield record
 
 
-def resolve_columns(names, fields, geometry):
+def resolve_columns(names, fields, has_shapes):
     """
     A table's columns as (name, key) pairs, in the order of the API's CSV header `names`. A tuple key is the path to
     the value in a record, so a nested object's fields are named as the API's CSV names them; an int key is the
@@ -293,13 +304,12 @@ def resolve_columns(names, fields, geometry):
     unknown = sorted(set(fields) - {name.split('.')[0] for name in names})
     if unknown:
         raise SnapshotError(f'the JSON has fields the CSV header lacks: {", ".join(unknown)}')
-    is_point = geometry is not None and geometry['type'] == 'Point'
     columns = []
     for name in names:
         path = tuple(name.split('.'))
         if path[0] in fields:
             columns.append((name, path))
-        elif is_point and name.endswith(('longitude', 'latitude')):
+        elif has_shapes and name.endswith(('longitude', 'latitude')):
             columns.append((name, int(name.endswith('latitude'))))
     return columns
 
@@ -307,7 +317,7 @@ def resolve_columns(names, fields, geometry):
 def cell(fields, geometry, key, decimal):
     """One column's value for one record. An object becomes JSON text, since its keys vary from row to row."""
     if isinstance(key, int):
-        return float(geometry['coordinates'][key]) if geometry else None
+        return float(geometry['coordinates'][key]) if geometry and geometry['type'] == 'Point' else None
     value = fields
     for step in key:
         if not isinstance(value, dict):
@@ -378,10 +388,11 @@ def flatten_table(table, sources, hint, parts_dir, csv_path):
     Reads a table's downloads, one per `(city_id, path, as_of)` in `sources`, and writes its CSV and Arrow parts.
 
     Returns the parts' facts and, per city, how many rows are newer than the city's dataset summary (`as_of`).
+    The first record read decides the columns, so a record with other fields would lose them: it raises instead.
     """
     parts_dir.mkdir(parents=True, exist_ok=True)
     names, decimal = (hint['names'], set(hint['decimal'])) if hint else (None, set())
-    columns, parts, newer = None, [], {}
+    columns, expected, parts, newer = None, None, [], {}
     with open(csv_path, 'wb') as raw, gzip.GzipFile(fileobj=raw, mode='wb', mtime=0) as zipped, \
             io.TextIOWrapper(zipped, encoding='utf-8', newline='') as text:
         writer = csv.writer(text)
@@ -394,9 +405,12 @@ def flatten_table(table, sources, hint, parts_dir, csv_path):
             for record in iter_records(path):
                 fields, geometry = (record['properties'], record['geometry']) if table.has_shapes else (record, None)
                 if columns is None:
-                    columns = resolve_columns(names, fields, geometry)
+                    columns, expected = resolve_columns(names, fields, table.has_shapes), set(fields)
                     writer.writerow((['city_id'] if city_id is not None else []) + [name for name, _ in columns]
                                     + (['geometry'] if table.has_shapes else []))
+                elif fields.keys() != expected:
+                    raise SnapshotError(f'{path} has a record whose fields are not the first record\'s: '
+                                        f'{", ".join(sorted(expected ^ fields.keys()))}')
                 for name, key in columns:
                     values.setdefault(name, []).append(cell(fields, geometry, key, name in decimal))
                 if table.has_shapes:
@@ -458,11 +472,15 @@ def write_parquet(parts, schema, path):
 # ---------------------------------------------------------------------------------------------------------------------
 
 def count_problems(table, rows, newer, datasets):
-    """Where a table's rows per city disagree with the count the city's `/v3/api/dataset` gave, beyond new rows."""
+    """
+    Where a table's rows per city disagree with the count the city's `/v3/api/dataset` gave, beyond new rows. A city
+    with no rows at all where the API counted some always disagrees, however few it counted.
+    """
     problems = []
     for city_id, dataset in datasets.items():
         expected, actual = dataset['record_counts'][table.count_key], rows.get(city_id, 0)
-        if not -COUNT_SLACK <= actual - expected <= newer.get(city_id, 0) + COUNT_SLACK:
+        emptied = expected > 0 and actual == 0
+        if emptied or not -table.count_slack <= actual - expected <= newer.get(city_id, 0) + table.count_slack:
             problems.append(f'{city_id} {table.name}: the API counted {expected} rows at {dataset["data_as_of"]}, '
                             f'the download has {actual} ({newer.get(city_id, 0)} newer than that)')
     return problems
@@ -527,8 +545,13 @@ The data is in the public domain under [{datasets[0]["license"]["name"]}]({LICEN
 
 - A city's tables were downloaded about a minute apart, not at one instant, so a vote cast in that minute can show in
   `labels` and not in `validations`, or the other way round. `sources.json` has each city's times.
-- The files hold what the API serves with no filters: labels from every contributor, with `high_quality_user` and the
-  validation counts there to filter on. Tutorial and deleted labels are never served.
+- The files hold what the API serves with no filters; `high_quality_user` and the validation counts are there to
+  filter labels on. The API never serves a label that was deleted, was placed in the tutorial, or was placed by a
+  contributor the project team has excluded.
+- A vote in `validations` or an edit in `label_edits` can point to a label that is not in `labels`, because the label
+  was left out by that rule.
+- `user_stats` lists registered contributors only. The `user_id` of an anonymous contributor appears in `labels` and
+  `validations` with no row there.
 - Only cities that are public on Project Sidewalk are included, and no street-level imagery is.
 
 ## Cities
@@ -616,10 +639,11 @@ def provenance(version, built_at, sources, commit):
     }
 
 
-def build_package(raw, work, version, previous=None, commit='unknown', now=utc_now, log=print):
+def build_package(raw, work, version, only=(), previous=None, commit='unknown', now=utc_now, log=print):
     """
-    Turns the downloads in `raw` into the package folder; returns its path. `previous` is the package folder of the
-    snapshot before this one, for the changelog, and `commit` names the code doing the building.
+    Turns the downloads in `raw` into the package folder; returns its path. The package covers the public cities,
+    narrowed to the ids in `only` when it names any, and every one of them must be downloaded. `previous` is the
+    package folder of the snapshot before this one, for the changelog; `commit` names the code doing the building.
     """
     earlier = read_previous(previous) if previous else None
     package = work / f'project-sidewalk-data-{version}'
@@ -627,10 +651,13 @@ def build_package(raw, work, version, previous=None, commit='unknown', now=utc_n
     for folder in (package, parts_root):
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir(parents=True)
-    listed = read_json(raw / 'cities.json')['cities']
-    cities = [city for city in listed if (raw / city['city_id'] / FETCH_MARKER).exists()]
+    cities = public_cities(read_json(raw / 'cities.json')['cities'], only)
     if not cities:
-        raise SnapshotError(f'no city is downloaded in {raw}')
+        raise SnapshotError('the city list has no public city')
+    missing = [city['city_id'] for city in cities if not (raw / city['city_id'] / FETCH_MARKER).exists()]
+    if missing:
+        raise SnapshotError(f'not downloaded: {", ".join(missing)}. Run without --build-only to fetch them, or pass '
+                            '--city for each city the package should hold.')
     hints = read_json(raw / 'columns.json')
     datasets = {city['city_id']: read_json(raw / city['city_id'] / 'dataset.json') for city in cities}
     as_of = {city_id: datetime.fromisoformat(dataset['data_as_of']) for city_id, dataset in datasets.items()}
@@ -646,17 +673,17 @@ def build_package(raw, work, version, previous=None, commit='unknown', now=utc_n
             sources = [(None, included, None)]
         parts, newer = flatten_table(table, sources, hints.get(table.name), parts_root / table.name,
                                      package / f'{table.name}.csv.gz')
+        rows = {}
+        for part in parts:
+            rows[part['city_id']] = rows.get(part['city_id'], 0) + part['rows']
+        if table.count_key:
+            problems += count_problems(table, rows, newer, datasets)
         if not parts:
             (package / f'{table.name}.csv.gz').unlink()
             log(f'{table.name}: no rows, left out')
             continue
         schema = final_schema(parts)
         write_parquet(parts, schema, package / f'{table.name}.parquet')
-        rows = {}
-        for part in parts:
-            rows[part['city_id']] = rows.get(part['city_id'], 0) + part['rows']
-        if table.count_key:
-            problems += count_problems(table, rows, newer, datasets)
         if table.per_city:
             rows_by_city[table.name] = rows
         tables[table.name] = {
@@ -667,7 +694,8 @@ def build_package(raw, work, version, previous=None, commit='unknown', now=utc_n
         }
         log(f'{table.name}: {tables[table.name]["rows"]:,} rows')
     if problems:
-        raise SnapshotError('row counts disagree with the API:\n  ' + '\n  '.join(problems))
+        raise SnapshotError('row counts disagree with the API (delete these cities\' folders under raw/ and run '
+                            'again):\n  ' + '\n  '.join(problems))
 
     built_at = now()
     sources = [{
@@ -698,7 +726,10 @@ def parse_args(argv):
     parser.add_argument('--city', action='append', default=[], help='only this city id; repeat for more')
     parser.add_argument('--build-only', action='store_true', help='download nothing; repack what is there')
     parser.add_argument('--refetch', action='store_true', help='throw away earlier downloads first')
-    parser.add_argument('--previous', help='the package folder of the snapshot before this one, for the changelog')
+    # Required on every run, so a rerun can't quietly start the changelog over.
+    start = parser.add_mutually_exclusive_group(required=True)
+    start.add_argument('--first', action='store_true', help='this is the first snapshot; its changelog starts here')
+    start.add_argument('--previous', help='the package folder of the snapshot before this one, for the changelog')
     parser.add_argument('--commit', default='unknown', help='the git commit of this code, recorded in the package')
     args = parser.parse_args(argv)
     if not VERSION.fullmatch(args.version):
@@ -716,7 +747,7 @@ def main(argv=None, session=None, sleep=time.sleep, now=utc_now):
             shutil.rmtree(raw, ignore_errors=True)
         if not args.build_only:
             fetch_all(session or new_session(), args.api, raw, args.city, sleep, now)
-        package = build_package(raw, work, args.version, args.previous, args.commit, now)
+        package = build_package(raw, work, args.version, args.city, args.previous, args.commit, now)
     except SnapshotError as error:
         print(f'ERROR: {error}', file=sys.stderr)
         return 1

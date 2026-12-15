@@ -153,8 +153,9 @@ def read_csv(path):
 
 
 def run(tmp_path, *args, session=None, version='test'):
-    return bs.main(['--version', version, '--out', str(tmp_path), '--api', API, *args], session=session or fake_api(),
-                   sleep=lambda _: None, now=lambda: NOW)
+    start = [] if '--previous' in args else ['--first']
+    return bs.main(['--version', version, '--out', str(tmp_path), '--api', API, *start, *args],
+                   session=session or fake_api(), sleep=lambda _: None, now=lambda: NOW)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -216,6 +217,9 @@ def test_fetch_city_downloads_once(tmp_path):
     assert marker['started_at'] == marker['finished_at'] == NOW
     assert sorted(marker['files']) == sorted(
         ['dataset.json'] + [table.file for table in bs.TABLES if table.per_city])
+    options = {url.rsplit('/', 1)[1]: params for url, params in session.requests}
+    assert options['rawLabels'] == {'filetype': 'geojson', 'includeTagsConfidence': 'true', 'utm_source': 'team'}
+    assert options['streets'] == {'filetype': 'geojson', 'utm_source': 'team'}
     asked = len(session.requests)
     assert not bs.fetch_city(session, city_row('alpha'), tmp_path)
     assert len(session.requests) == asked
@@ -228,14 +232,17 @@ def test_csv_columns_names_the_decimal_ones(tmp_path):
                                     'decimal': ['zoom', 'grade', 'tiny']}
 
 
-def test_fetch_all_reads_the_column_names_from_the_largest_city_once(tmp_path):
+def csv_requests(session):
+    return [url for url, params in session.requests if params.get('filetype') == 'csv']
+
+
+def test_fetch_all_reads_the_column_names_from_the_largest_city(tmp_path):
     session = fake_api(beta_dataset_labels=50)
     lines = []
     bs.fetch_all(session, API, tmp_path, [], sleep=lambda _: None, now=lambda: NOW, log=lines.append)
     assert lines == ['[1/2] alpha: downloaded', '[2/2] beta: downloaded']
-    csv_requests = [url for url, params in session.requests if params.get('filetype') == 'csv']
-    assert len(csv_requests) == 8
-    assert all(url.startswith('https://beta.example') for url in csv_requests if 'cities' not in url)
+    assert len(csv_requests(session)) == 8
+    assert all(url.startswith('https://beta.example') for url in csv_requests(session) if 'cities' not in url)
     columns = bs.read_json(tmp_path / 'columns.json')
     assert columns['labels']['decimal'] == ['zoom', 'latitude', 'longitude']
     assert 'label_types' not in columns
@@ -245,6 +252,22 @@ def test_fetch_all_reads_the_column_names_from_the_largest_city_once(tmp_path):
     bs.fetch_all(session, API, tmp_path, [], sleep=lambda _: None, now=lambda: NOW, log=lines.append)
     assert lines[2:] == ['[1/2] alpha: already downloaded', '[2/2] beta: already downloaded']
     assert len(session.requests) == asked + 1   # Only the city list is asked for again.
+
+
+def test_fetch_all_reads_the_column_names_again_with_any_new_download(tmp_path):
+    session = fake_api()
+    quiet = {'sleep': lambda _: None, 'now': lambda: NOW, 'log': lambda _: None}
+    bs.fetch_all(session, API, tmp_path, [], **quiet)
+    stale = {'labels': {'names': ['label_id'], 'decimal': []}}
+    bs.write_json(tmp_path / 'columns.json', stale)
+
+    bs.shutil.rmtree(tmp_path / 'alpha')
+    bs.fetch_all(session, API, tmp_path, [], **quiet)
+    assert len(csv_requests(session)) == 16 and bs.read_json(tmp_path / 'columns.json') != stale
+
+    (tmp_path / 'columns.json').unlink()
+    bs.fetch_all(session, API, tmp_path, [], **quiet)
+    assert len(csv_requests(session)) == 24
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -286,24 +309,22 @@ def test_iter_records_refuses_a_broken_download(tmp_path, text, message):
 def test_resolve_columns_follows_the_csv_header():
     fields = {'label_id': 1, 'ai_label': None, 'tag_counts': {'narrow': 1}}
     names = ['label_id', 'ai_label.model_id', 'tag_counts', 'start_point', 'latitude', 'avg_longitude']
-    assert bs.resolve_columns(names, fields, point(1, 2)) == [
+    assert bs.resolve_columns(names, fields, True) == [
         ('label_id', ('label_id',)), ('ai_label.model_id', ('ai_label', 'model_id')), ('tag_counts', ('tag_counts',)),
         ('latitude', 1), ('avg_longitude', 0),
     ]
-    line = {'type': 'LineString', 'coordinates': [[0, 0], [1, 1]]}
-    for geometry in (line, None):
-        assert [name for name, _ in bs.resolve_columns(names, fields, geometry)] == [
-            'label_id', 'ai_label.model_id', 'tag_counts']
+    assert [name for name, _ in bs.resolve_columns(names, fields, False)] == [
+        'label_id', 'ai_label.model_id', 'tag_counts']
 
 
 def test_resolve_columns_without_a_header_takes_the_json_keys():
-    assert bs.resolve_columns(None, {'name': 'CurbRamp', 'color': '#90C31F'}, None) == [
+    assert bs.resolve_columns(None, {'name': 'CurbRamp', 'color': '#90C31F'}, False) == [
         ('name', ('name',)), ('color', ('color',))]
 
 
 def test_resolve_columns_refuses_a_field_the_header_lacks():
     with pytest.raises(bs.SnapshotError, match='fields the CSV header lacks: extra, more'):
-        bs.resolve_columns(['label_id'], {'label_id': 1, 'more': 2, 'extra': 3}, None)
+        bs.resolve_columns(['label_id'], {'label_id': 1, 'more': 2, 'extra': 3}, False)
 
 
 def test_cell_reads_a_record():
@@ -319,6 +340,7 @@ def test_cell_reads_a_record():
     assert bs.cell(fields, point(-122.5, 47.25), 1, True) == 47.25
     assert bs.cell(fields, point(-122.5, 47.25), 0, True) == -122.5
     assert bs.cell(fields, None, 0, True) is None
+    assert bs.cell(fields, {'type': 'LineString', 'coordinates': [[0, 0], [1, 1]]}, 0, True) is None
 
 
 def test_csv_cell_matches_the_apis_csv():
@@ -399,6 +421,17 @@ def test_flatten_table_splits_big_cities_and_counts_newer_rows(tmp_path, monkeyp
     assert len(rows) == 8
 
 
+@pytest.mark.parametrize('later', [{'label_id': 2, 'severity': 3}, {'label_id': 2, 'time_created': None, 'new': 1}])
+def test_flatten_table_refuses_a_record_with_other_fields_than_the_first(tmp_path, later):
+    first = {'label_id': 1, 'time_created': None, 'severity': None}
+    (tmp_path / 'alpha.geojson').write_text(collection(feature(first, point(1, 1))))
+    (tmp_path / 'beta.geojson').write_text(collection(feature(later, point(2, 2))))
+    sources = [(name, tmp_path / f'{name}.geojson', None) for name in ('alpha', 'beta')]
+    hint = {'names': ['label_id', 'time_created', 'severity', 'new'], 'decimal': []}
+    with pytest.raises(bs.SnapshotError, match="beta.geojson has a record whose fields are not the first record's"):
+        bs.flatten_table(bs.TABLES[0], sources, hint, tmp_path / 'parts', tmp_path / 'labels.csv.gz')
+
+
 def test_flatten_table_of_plain_records_without_a_city(tmp_path):
     (tmp_path / 'cities.json').write_text(json.dumps([city_row('alpha'), city_row('beta')]))
     hint = {'names': ['city_id', 'url', 'visibility', 'bounds.north', 'bounds.south'],
@@ -463,6 +496,20 @@ def test_count_problems_allows_only_rows_newer_than_the_summary():
         'long labels: the API counted 100 rows at 2026-01-01T12:00:00Z, the download has 126 (20 newer than that)',
         'empty labels: the API counted 100 rows at 2026-01-01T12:00:00Z, the download has 0 (0 newer than that)',
     ]
+
+
+def test_count_problems_never_lets_a_small_table_vanish():
+    labels, regions = bs.TABLES[0], next(table for table in bs.TABLES if table.name == 'regions')
+    datasets = {name: dataset(name, 3) for name in ('few', 'none')}
+    datasets['none']['record_counts'].update(labels=0, regions=0)
+    assert bs.count_problems(labels, {'few': 2}, {}, datasets) == []
+    assert [line.split(':')[0] for line in bs.count_problems(labels, {}, {}, datasets)] == ['few labels']
+
+    for city in ('few', 'none'):
+        datasets[city]['record_counts']['regions'] = 40
+    wrong = bs.count_problems(regions, {'few': 39, 'none': 41}, {}, datasets)
+    assert [line.split(':')[0] for line in wrong] == ['few regions', 'none regions']
+    assert bs.count_problems(regions, {'few': 40, 'none': 40}, {}, datasets) == []
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -535,6 +582,7 @@ def test_main_builds_a_complete_package(tmp_path, capsys):
     assert '| `labels.parquet`, `labels.csv.gz` | 3 | `/v3/api/rawLabels` |' in text
     assert '| Alpha | `alpha` | 2026-01-01T12:00:00Z | 1 |' in text
     assert 'Cite the paper.' in text and 'https://alpha.example/api' in text
+    assert 'the project team has excluded' in text and 'registered contributors only' in text
 
     checksums = dict(reversed(line.split('  ')) for line in (package / 'checksums.sha256').read_text().splitlines())
     assert sorted(checksums) == [name for name in names if name != 'checksums.sha256']
@@ -549,11 +597,39 @@ def test_main_can_repack_or_start_over(tmp_path):
     assert bs.read_json(package / 'schema.json')['tables']['labels']['rows'] == 2
 
     (package / 'stale.txt').write_text('from the last build')
-    assert run(tmp_path, '--build-only', session=session) == 0
+    assert run(tmp_path, '--build-only', '--city', 'alpha', session=session) == 0
     assert len(session.requests) == asked and not (package / 'stale.txt').exists()
 
     assert run(tmp_path, '--refetch', session=session) == 0
     assert bs.read_json(package / 'schema.json')['tables']['labels']['rows'] == 3
+
+
+def test_main_packs_only_the_cities_asked_for_and_still_public(tmp_path, capsys):
+    session = fake_api()
+    assert run(tmp_path, session=session) == 0
+    package = tmp_path / 'test' / 'project-sidewalk-data-test'
+
+    assert run(tmp_path, '--build-only', '--city', 'beta', session=session) == 0
+    assert [source['city_id'] for source in bs.read_json(package / 'sources.json')] == ['beta']
+    assert [row[0] for row in read_csv(package / 'cities.csv.gz')[1:]] == ['beta']
+
+    cities = {'cities': [city_row('alpha'), city_row('beta', 'private')]}
+    session.routes[(f'{API}/v3/api/cities', 'json')] = json.dumps(cities)
+    assert run(tmp_path, session=session) == 0
+    assert [source['city_id'] for source in bs.read_json(package / 'sources.json')] == ['alpha']
+    assert (tmp_path / 'test' / 'raw' / 'beta' / bs.FETCH_MARKER).exists()
+
+    capsys.readouterr()
+    assert run(tmp_path, '--build-only', '--city', 'beta', session=session) == 1
+    assert 'not a public city: beta' in capsys.readouterr().err
+
+
+def test_main_fails_when_a_city_is_not_downloaded(tmp_path, capsys):
+    session = fake_api()
+    assert run(tmp_path, '--city', 'alpha', session=session) == 0
+    capsys.readouterr()
+    assert run(tmp_path, '--build-only', session=session) == 1
+    assert 'ERROR: not downloaded: beta. Run without --build-only' in capsys.readouterr().err
 
 
 def table_facts(rows, **columns):
@@ -615,14 +691,30 @@ def test_main_fails_when_a_count_disagrees(tmp_path, capsys):
     assert not (tmp_path / 'test' / 'project-sidewalk-data-test' / 'checksums.sha256').exists()
 
 
-def test_main_fails_with_nothing_downloaded(tmp_path, capsys):
+def test_main_fails_when_a_table_comes_back_empty_everywhere(tmp_path, capsys):
+    session = fake_api()
+    for city in ('alpha', 'beta'):
+        session.routes[(f'https://{city}.example/v3/api/validations', 'json')] = '[]'
+    assert run(tmp_path, session=session) == 1
+    error = capsys.readouterr().err
+    assert 'alpha validations: the API counted 1 rows' in error and 'beta validations' in error
+
+
+def test_main_fails_without_a_public_city(tmp_path, capsys):
     raw = tmp_path / 'test' / 'raw'
     raw.mkdir(parents=True)
-    (raw / 'cities.json').write_text(json.dumps({'cities': [city_row('alpha')]}))
+    (raw / 'cities.json').write_text(json.dumps({'cities': [city_row('hidden', 'private')]}))
     assert run(tmp_path, '--build-only') == 1
-    assert 'no city is downloaded' in capsys.readouterr().err
+    assert 'the city list has no public city' in capsys.readouterr().err
 
 
 def test_version_must_be_a_plain_name():
     with pytest.raises(SystemExit):
-        bs.parse_args(['--version', '../elsewhere'])
+        bs.parse_args(['--version', '../elsewhere', '--first'])
+    assert bs.parse_args(['--version', '2027-Q1', '--first']).first
+
+
+@pytest.mark.parametrize('start', [[], ['--first', '--previous', 'snapshots/earlier']])
+def test_a_run_must_say_where_its_changelog_starts(start):
+    with pytest.raises(SystemExit):
+        bs.parse_args(['--version', '2027-Q1', *start])

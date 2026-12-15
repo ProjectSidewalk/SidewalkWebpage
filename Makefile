@@ -318,8 +318,8 @@ import-osm-lineage:
 	@docker exec -it $(db-container) sh -c "/opt/scripts/import-osm-lineage.sh $(args)"
 
 # A data snapshot of every public city, built from the public API into snapshots/<version>/ (#5054;
-# tools/snapshot/README.md): `make snapshot version=2027-Q1`, or a one-city trial with
-# `make snapshot version=trial args="--city newberg-or"`.
+# tools/snapshot/README.md): `make snapshot version=2027-Q1 args="--first"`, or a one-city trial with
+# `make snapshot version=trial args="--first --city newberg-or"`.
 snapshot:
 	@docker exec $(tty-flags) $(web-container) sh -c "cd $(container-dir) && python3 tools/snapshot/build_snapshot.py --version $(version) --commit $$(git -C $(host-dir) describe --always --dirty --abbrev=40) $(args)"
 
