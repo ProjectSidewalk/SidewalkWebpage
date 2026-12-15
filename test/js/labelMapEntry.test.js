@@ -24,7 +24,29 @@ mockModule('frontend/js/labelMapLocationSearch.js', () => ({
   initLabelMapLocationSearch: (...args) => { h.locationSearch = args; },
 }));
 mockModule('frontend/js/ps-map/MapDownloadControl.js', () => ({
-  MapDownloadControl: class { constructor(opts) { h.download = opts; } },
+  MapDownloadControl: class {
+    constructor(opts) { h.download = opts; }
+
+    setHidden(hidden) { h.downloadHidden.push(hidden); }
+  },
+}));
+mockModule('frontend/js/ps-map/LabelMapViews.js', () => ({
+  LabelMapViews: class {
+    static PROGRESS = 'progress';
+
+    constructor(map, opts) {
+      if (h.viewsFail) throw new Error('views failed');
+      h.views = { map, opts, current: opts.sidebar.dataset.mapView, calls: [] };
+    }
+
+    view() { return h.views.current; }
+
+    isProgress() { return h.views.current === 'progress'; }
+
+    attachFilter(filter) { h.views.calls.push(['filter', filter, Boolean(h.urlSync)]); }
+
+    attachUrlSync(sync) { h.views.calls.push(['urlSync', sync]); }
+  },
 }));
 mockModule('frontend/js/ps-map/MapLoadingOverlay.js', () => ({
   MapLoadingOverlay: class {
@@ -60,7 +82,7 @@ mockModule('frontend/js/ps-map/MapSidebarFilter.js', () => ({
 }));
 mockModule('frontend/js/ps-map/MapSidebarUrlSync.js', () => ({
   MapSidebarUrlSync: class {
-    constructor(...args) { h.urlSync = args; }
+    constructor(...args) { h.urlSync = args; h.urlSyncInstance = this; }
 
     static applyUrlViewport() { return h.hasUrlViewport; }
   },
@@ -88,6 +110,7 @@ mockModule('frontend/js/ps-map/nearbyLabelNavigator.js', () => ({
 }));
 mockModule('frontend/js/ps-map/psMapUtilities.js', () => ({
   setRegionFocus: (map) => { h.regionFocus.push(map); },
+  layersAtPoint: (...args) => { h.hitTests.push(args); return true; },
 }));
 
 /**
@@ -111,7 +134,7 @@ function fakeMap() {
  * @returns {object} The fake loader.
  */
 function fakeLabelLoader() {
-  const loader = { refetch: vi.fn() };
+  const loader = { refetch: vi.fn(), start: vi.fn(), setPaused: vi.fn() };
   for (const name of ['onData', 'onError', 'onStateChange']) loader[name] = (fn) => { loader[name].fn = fn; };
   return loader;
 }
@@ -119,14 +142,19 @@ function fakeLabelLoader() {
 /**
  * Loads the entry with the given page-entry data and lets its ready handler run to the end.
  * @param {Record<string, string>} [dataset] - The page-entry `data-*` values, camelCased.
+ * @param {?string} [view=null] - The view the sidebar was rendered on (#6150); null for a routes link, whose sidebar
+ *     has no views.
  * @returns {Promise<void>} Resolves once the page has started.
  */
-async function boot(dataset = {}) {
+async function boot(dataset = {}, view = null) {
   const attrs = Object.entries({ mapboxApiKey: 'pk.test', imagerySource: 'gsv', imageryAccessToken: 'tok', ...dataset })
     .map(([k, v]) => `data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${v}"`).join(' ');
   document.body.innerHTML = `
     <div id="page-entry" ${attrs}></div>
     <dialog id="label-modal"></dialog>
+    <div id="filter-sidebar" ${view ? `data-map-view="${view}"` : ''}>
+      ${view ? '<section class="filter-sidebar__view"></section>' : ''}
+    </div>
     <div id="labelmap-choropleth"></div>`;
   await loadModules('frontend/js/pages/labelMap.js');
   await flush();
@@ -139,6 +167,9 @@ const loader = () => h.mapData.labelLoader;
 beforeEach(() => {
   h = {
     overlay: [],
+    downloadHidden: [],
+    hitTests: [],
+    viewsFail: false,
     regionFocus: [],
     deepLinkLabelId: null,
     source: 'all',
@@ -368,6 +399,128 @@ describe('once the map\'s data is in', () => {
     await boot();
     expect(error).toHaveBeenCalledWith('LabelMap failed to load', failure);
     expect(h.overlay.at(-1)).toBe('error');
+  });
+});
+
+// The two views (#6150): the page builds them as soon as the regions are in, hands them the filter and the URL sync
+// once those exist, and shows the label-only chrome (download, overlay, pill, the feed itself) per view.
+describe('the Label Map\'s views', () => {
+  const REGIONS = { type: 'FeatureCollection', features: [] };
+  /** Runs the page's onRegionsReady the way createPSMap does, before its promise settles. */
+  const withRegions = () => {
+    const settle = h.mapResult;
+    h.mapResult = () => { h.params.onRegionsReady(h.map, REGIONS); return settle(); };
+  };
+
+  test('a routes link has none: the map hovers its own regions and starts its labels as before', async () => {
+    withRegions();
+    await boot();
+    expect(h.views).toBeUndefined();
+    expect(h.params).toMatchObject({ regionHover: true, deferLabelLoading: false, mobileZoomedStart: true });
+    expect(loader().start).not.toHaveBeenCalled();
+    expect(h.downloadHidden).toEqual([]);
+  });
+
+  test('builds the views on the regions, and takes over the region hover and the label feed\'s start', async () => {
+    withRegions();
+    await boot({}, 'labels');
+    expect(h.params).toMatchObject({ regionHover: false, deferLabelLoading: true, mobileZoomedStart: true });
+    expect(h.views.map).toBe(h.map);
+    expect(h.views.opts).toMatchObject({
+      sidebar: document.getElementById('filter-sidebar'), regions: REGIONS, mapName: 'labelmap-choropleth',
+    });
+  });
+
+  test('hands the views the filter before the URL is read, then the URL sync', async () => {
+    withRegions();
+    await boot({}, 'labels');
+    expect(h.views.calls).toEqual([['filter', h.sidebar, false], ['urlSync', h.urlSyncInstance]]);
+  });
+
+  test('lets labels and streets claim the pointer over a neighborhood', async () => {
+    withRegions();
+    h.mapData.layerNames = { CurbRamp: 'labels-CurbRamp' };
+    await boot({}, 'labels');
+    expect(h.views.opts.claims({ point: { x: 3, y: 4 } })).toBe(true);
+    expect(h.hitTests).toEqual([[h.map, ['labels-CurbRamp', 'streets'], { x: 3, y: 4 }]]);
+  });
+
+  test('asks only the streets before the label layers exist', async () => {
+    h.mapResult = () => { h.params.onRegionsReady(h.map, REGIONS); return new Promise(() => {}); };
+    await boot({}, 'labels');
+    h.views.opts.claims({ point: { x: 1, y: 1 } });
+    expect(h.hitTests[0][1]).toEqual(['streets']);
+    expect(() => h.views.opts.onViewChange('progress')).not.toThrow();
+  });
+
+  test('opening on Labels starts the feed once, under the overlay already showing', async () => {
+    withRegions();
+    await boot({}, 'labels');
+    expect(h.overlay).toEqual(['show']);
+    expect(loader().start).toHaveBeenCalledTimes(1);
+    expect(loader().setPaused).toHaveBeenLastCalledWith(false);
+    expect(h.downloadHidden).toEqual([false]);
+    expect(h.regionFocus).toEqual([h.map]);
+  });
+
+  test('opening on Progress shows no overlay, asks for no labels, and keeps the whole city in frame', async () => {
+    withRegions();
+    await boot({}, 'progress');
+    expect(h.params.mobileZoomedStart).toBe(false);
+    expect(h.overlay).toEqual(['hide']);
+    expect(loader().start).not.toHaveBeenCalled();
+    expect(loader().setPaused).toHaveBeenLastCalledWith(true);
+    expect(h.downloadHidden).toEqual([true]);
+    expect(h.pill.states).toEqual(['idle']);
+    expect(h.regionFocus).toEqual([]);
+  });
+
+  test('the first switch to Labels starts the feed under the overlay; later ones only resume it', async () => {
+    withRegions();
+    await boot({}, 'progress');
+    h.views.current = 'labels';
+    h.views.opts.onViewChange('labels');
+    expect(h.overlay).toEqual(['hide', 'show']);
+    expect(loader().start).toHaveBeenCalledTimes(1);
+    expect(h.downloadHidden).toEqual([true, false]);
+
+    loader().onStateChange.fn('belowFloor');
+    h.views.current = 'progress';
+    h.views.opts.onViewChange('progress');
+    expect(loader().setPaused).toHaveBeenLastCalledWith(true);
+    expect(h.pill.states.at(-1)).toBe('idle');
+
+    h.views.current = 'labels';
+    h.views.opts.onViewChange('labels');
+    expect(loader().start).toHaveBeenCalledTimes(1);
+    expect(loader().setPaused).toHaveBeenLastCalledWith(false);
+    expect(h.pill.states.at(-1)).toBe('belowFloor');
+  });
+
+  test('the Progress view hears nothing of the label feed: no pill, no zoom hint, no error card', async () => {
+    withRegions();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await boot({}, 'progress');
+    loader().onStateChange.fn('belowFloor');
+    loader().onError.fn(new Error('feed down'));
+    expect(h.pill.states).toEqual(['idle']);
+    expect(window.logWebpageActivity).not.toHaveBeenCalled();
+    expect(h.overlay).toEqual(['hide']);
+  });
+
+  test('views that fail to build leave a working label map', async () => {
+    h.viewsFail = true;
+    h.mapResult = () => {
+      try { h.params.onRegionsReady(h.map, REGIONS); } catch { /* createPSMap logs and carries on */ }
+      return Promise.resolve([h.map, null, null, null, h.mapData]);
+    };
+    await boot({}, 'progress');
+    expect(loader().start).toHaveBeenCalledTimes(1);
+    expect(h.downloadHidden).toEqual([false]);
+    // The sidebar goes back to the label filters, with no switch that does nothing.
+    const sidebar = document.getElementById('filter-sidebar');
+    expect(sidebar.hasAttribute('data-map-view')).toBe(false);
+    expect(sidebar.querySelector('.filter-sidebar__view').hidden).toBe(true);
   });
 });
 

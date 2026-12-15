@@ -3,6 +3,7 @@ import * as turf from '@turf/turf';
 import i18next from 'i18next';
 import { util } from '../common/utilities.js';
 import { logPopupLinkClicks } from './psMapUtilities.js';
+import { regionCtaActivity } from './regionProgress.js';
 
 /**
  * Adds regions to the map and returns a promise.
@@ -17,6 +18,9 @@ import { logPopupLinkClicks } from './psMapUtilities.js';
  * @param {boolean} [params.logClicks=true] - Whether clicks should be logged when it takes you to the explore page.
  * @param {string} [params.regionFillColor] - Fill color to use if regionFillMode='singleColor'.
  * @param {number} [params.regionFillOpacity] - Fill opacity to use if regionFillMode='singleColor'
+ * @param {boolean} [params.regionHover=true] - Whether this file outlines the hovered region and shows its tooltip.
+ *     False for a map whose page owns those itself (the Label Map, #6150), so two sets of handlers never fight over
+ *     the same feature state.
  * @returns {Promise<void>} Promise that resolves when the regions have been added to the map.
  */
 export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
@@ -30,6 +34,15 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
       return r.region_id === region.properties.region_id;
     });
     region.properties.completionRate = Math.min(100, 100.0 * compRate.rate);
+    // The percent to show and whether work is left, as the backend decides both (#6150): no page rounds for itself.
+    region.properties.explored_percent = compRate.explored_percent;
+    region.properties.needs_exploring = compRate.needs_exploring;
+    region.properties.current_imagery_percent = compRate.current_imagery_percent;
+    region.properties.needs_current_imagery = compRate.needs_current_imagery;
+    region.properties.current_imagery_distance_m = compRate.current_imagery_distance_m;
+    // The neighborhood's report, addressed by the backend (#6150); absent from a feed that does not offer one.
+    if (compRate.report_url) region.properties.report_url = compRate.report_url;
+    if (compRate.label_point) region.properties.label_point = compRate.label_point;
     region.properties.completed_distance_m = compRate.completed_distance_m;
     region.properties.total_distance_m = compRate.total_distance_m;
     region.properties.outdated_distance_m = compRate.outdated_distance_m || 0;
@@ -51,7 +64,7 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
   }
 
   initializeMapRegionPolygons();
-  addRegionClickAndHoverEvents();
+  if (params.regionHover !== false) addRegionClickAndHoverEvents();
 
   // Return promise that is resolved once all the layers have been added to the map.
   return new Promise((/** @type {(value?: void) => void} */ resolve) => {
@@ -244,15 +257,7 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
         const region = regionGeoJSON.features.find((x) => {
           return regionId === x.properties.region_id;
         });
-        const distanceLeftRounded = Math.round(region.properties.dist_remaining_converted);
-        let distanceLeftStr;
-        if (region.properties.completionRate === 100) distanceLeftStr = '0';
-        else if (distanceLeftRounded === 0) distanceLeftStr = '<1';
-        else if (distanceLeftRounded === 1) distanceLeftStr = '1';
-        else distanceLeftStr = '>1';
-        const needsReaudit = (region.properties.outdated_distance_m || 0) > 0;
-        return `Click_module=${params.mapName}_regionId=${regionId}`
-          + `_distanceLeft=${distanceLeftStr}_needsReaudit=${needsReaudit}_target=audit`;
+        return regionCtaActivity(params.mapName, /** @type {any} */ (region.properties));
       });
     }
   }

@@ -32,6 +32,7 @@ declare namespace mapboxgl {
 declare namespace maplibregl {
   type ControlPosition = import('maplibre-gl').ControlPosition;
   type GeoJSONSource = import('maplibre-gl').GeoJSONSource;
+  type LngLat = import('maplibre-gl').LngLat;
   type LngLatBounds = import('maplibre-gl').LngLatBounds;
   type LngLatLike = import('maplibre-gl').LngLatLike;
   type Map = import('maplibre-gl').Map;

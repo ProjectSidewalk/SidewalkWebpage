@@ -22,10 +22,13 @@ export class BasemapStyle {
   static SOURCE_ID = 'basemap';
 
   /**
-   * The `text-font` for a page's own text layers. It has to be a font the server has, and Regular is the one weight
-   * it does; see docs/upgrading-libraries.md → basemap-glyphs.
+   * The `text-font` for a page's own text layers. It has to be a font the server has: Regular and Medium are the
+   * weights it does (#6180); see docs/upgrading-libraries.md → basemap-glyphs.
    */
   static TEXT_FONT = ['Noto Sans Regular'];
+
+  /** The heavier `text-font` for a page's own text layers, for what a label stresses (#6180). */
+  static TEXT_FONT_MEDIUM = ['Noto Sans Medium'];
 
   /**
    * The tiles' name for a UI language: names are keyed by bare language, except Chinese, which comes by script.
