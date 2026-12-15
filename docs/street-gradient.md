@@ -283,7 +283,7 @@ browser works it out once at load (`AccessScoreModel.explainRegionGrade`), from 
 - **Why this statistic.** On production data of 2026-12-14, coloring Teaneck's 23 neighborhoods by their steepest
   street put 14 of them in one class of the street map. The length-weighted median of `max_grade` put 18 in one, and the
   weighted mean of `mean_grade` 19, since flat streets cancel steep ones. The share spread them from 2% to 32%. The
-  steepest street is in the popup, as a fact.
+  steepest street is in the neighborhood panel (#6152), as a fact and a button that opens that street.
 - **Classes: 5, 15, 30 and 50% of street length** (`StreetGradientStats.RegionSteepShareClassBreaks`), fixed for every
   city, so a flat city reads as flat. They wear the street classes' own colors (`--color-grade-ramp-*`), so one
   color order means steeper in both units. The number is a share of length and not a grade, and the legend's title,

@@ -244,13 +244,20 @@ was reached for), `AccessScore_Reset` (the weights),
 (weights, slope settings, view options, selection, brush, band, basemap and camera back to the page as first opened),
 `AccessScore_Select_streetId_value=<id>` / `AccessScore_Select_regionId_value=<id>` (a click on a street or neighborhood;
 every AccessScore event that carries an id spells it `_<idName>_value=<id>`, the page's one `log(kind, value)` helper),
-the street panel's (#5748) `AccessScore_Panel_value=open` (the panel opened by a click on a street or a place; a
-selection a link carried in is not logged, nor is a street swapped for another while it is open),
+the panel's (#5748; since #6152 one panel shows a street, a place or a neighborhood) `AccessScore_Panel_value=open`
+(the panel opened from closed by a click on a street, a place or a neighborhood; a selection a link carried in is not
+logged, nor is one view swapped for another while it is open),
 `AccessScore_PanelClose_value=<button|escape>` (closed by the reader; a deselect by a click on bare map is not logged),
 `AccessScore_PanelRow_value=<labelType|grade>` (a row in "What drives this score" hovered or focused, which keeps only
 that type's tiles, once per type per open), `AccessScore_PanelPinRow_value=<labelType>` /
 `AccessScore_PanelUnpinRow_value=<labelType>` (a row pressed, pinning that filter past the pointer, and the pin lifted by
-the row or the chip under the evidence heading), `AccessScore_PanelContinue_streetId_value=<id>` (the "continues as"
+the row or the chip under the evidence heading; in the neighborhood panel the pin also keeps the map's cluster dots to
+that type), the neighborhood panel's (#6152) `AccessScore_PanelRegionStep_value=<better|worse>` (a step to the
+neighbor just above or below in rank), `AccessScore_PanelRegionStreet_streetId_value=<id>` (one of its lowest-scoring
+streets, or its steepest, opening that street's panel in the streets unit) and, from the street panel,
+`AccessScore_PanelStreetRegion_regionId_value=<id>` (the neighborhood's name in the street panel's meta line, opening
+that neighborhood's panel in the neighborhoods unit; neither hand-off logs `AccessScore_Unit`, which is kept for the
+reader's own toggle), `AccessScore_PanelContinue_streetId_value=<id>` (the "continues as"
 button at a street end with no crossing, which selects the next segment), `AccessScore_PanelHoverCluster_labelClusterId_value=<id>` (an evidence tile, or its pin on the elevation
 profile, hovered or focused, once per cluster per open), `AccessScore_PanelOpenLabel_labelId_value=<id>` (a tile opening the full label card),
 `AccessScore_PanelSheet_labelClusterId_value=<id>` (a tile's "N labels" opening the cluster sheet) and
@@ -261,9 +268,11 @@ crossing's dot or the block pressed, which flies the map there),
 `AccessScore_SelectCluster_labelType_value=<type>` (a click on a cluster dot, which opens the cluster sheet) and
 `AccessScore_SheetPage_value=<prev|next>` (the sheet's arrows or arrow keys stepping to the nearest cluster not yet
 visited, or back along the trail), `AccessScore_SheetOpenLabel_labelId_value=<id>` (a card in that sheet opening the full label card), `AccessScore_ClearVote_result=<Agree|Disagree|Unsure>_labelId=<id>` (a vote cleared from a mini-card's chips in the sheet, the photo strip or the panel — casting one lands in `label_validation` with `source = 'AccessScoreSheet'`, `'AccessScoreStrip'` or `'AccessScorePanel'` and is not logged here, the label card's rule),
-the panel's and popup's hop `AccessScore_ExploreHere`, the links to a neighborhood's report (#6046)
-`AccessScore_OpenReport_value=<popup|panel>` (the neighborhood popup's button, or the street panel's link to the report
-of the neighborhood its street or place is in), and the links to the City Report
+the panel's hops `AccessScore_ExploreHere` and `AccessScore_HelpExplore` (the neighborhood panel's lead button for a
+neighborhood not yet explored enough to score), the links to a neighborhood's report (#6046)
+`AccessScore_OpenReport_value=<neighborhood|neighborhood-streets|panel>` (the neighborhood panel's button, its link to
+every explored street at the foot of the lowest-scoring list, or the street panel's link to the report of the
+neighborhood its street or place is in), and the links to the City Report
 `AccessScore_OpenCityReport_value=<sidebar|dock>` (the sidebar's, or the line over the neighborhoods rank list). The
 places layer (#5311) adds
 `AccessScore_PlaceCategory_value=<category>_value=<bool>` (one category's row),
