@@ -68,9 +68,9 @@ const STUB_GLYPH_PBF = Buffer.from([
 ]);
 
 /**
- * Stubs all Mapbox network traffic for a browser context. Use on pages that build a map at init: with CI's
- * dummy MAPBOX_API_KEY the style request would 401, the map's `load` event would never fire, and the
- * `#page-loading` overlay would hang forever. Intercepting even when a real key is configured (local dev)
+ * Stubs all Mapbox network traffic for a browser context. Use on pages that build a Mapbox map at init, or carry
+ * Mapbox's search box: with CI's dummy MAPBOX_API_KEY the style request would 401, the map's `load` event would
+ * never fire, and the page would wait on it forever. Intercepting even when a real key is configured (local dev)
  * keeps the suite deterministic in both environments.
  *
  * @param {import('@playwright/test').BrowserContext} context - The context whose requests to intercept.
@@ -148,6 +148,15 @@ async function serveAnyPano(context) {
 }
 
 /**
+ * Makes a person's first input, which a label opened from its link waits for before building its pano (#6161). A
+ * spec that clicks its way to a label has already made one.
+ * @param {import('@playwright/test').Page} page - The loaded page.
+ */
+async function actAsPerson(page) {
+  await page.mouse.move(1, 1);
+}
+
+/**
  * Gives this context's pages a street whose imagery the spec lays out itself, links and gaps included (the stub's
  * header has the contract). Must run before navigation: it is an init script the stub reads at install.
  *
@@ -210,7 +219,7 @@ async function stubMakeabilityLab(context) {
 /**
  * Stubs the region and street layers that createPSMap loads before a map's label feed.
  *
- * On a seeded schema those are ~7.4 MB (Seattle) that must download, parse, and reach mapbox-gl before
+ * On a seeded schema those are ~7.4 MB (Seattle) that must download, parse, and reach the map before
  * createPSMap resolves — and only then can a label-feed assertion become true. That doesn't reliably fit the
  * 5s default expect timeout with four workers competing at the start of a run, and CI's empty database hides
  * it (#5081). Specs asserting feed behavior never read this data, so serving none of it costs them nothing.
@@ -577,6 +586,8 @@ module.exports = {
   stubMapbox,
   stubGoogleMaps,
   serveAnyPano,
+  TRANSPARENT_PIXEL,
+  actAsPerson,
   scriptStreetImagery,
   csrfTokenFrom,
   signInAsAdmin,

@@ -9,15 +9,14 @@
 
 import { loadModules, mockModule, useUtil } from './loader.js';
 import { flush, routeFetch } from './support/routeFetch.js';
-import { fakeMapboxgl } from './support/psMapHarness.js';
+import { fakeMapLibrary } from './support/psMapHarness.js';
 
-const mapboxgl = fakeMapboxgl();
-mockModule('frontend/js/common/mapboxgl.js', () => ({ default: mapboxgl }));
-mockModule('i18next', () => ({ default: { t: (key) => key } }));
-mockModule('@mapbox/mapbox-gl-language', () => ({
-  default: class {
-    constructor(options) { this.options = options; }
-  },
+const maplibregl = fakeMapLibrary();
+mockModule('frontend/js/common/maplibregl.js', () => ({ default: maplibregl }));
+mockModule('i18next', () => ({ default: { t: (key) => key, language: 'pt-BR' } }));
+// The style has its own suite; here it only says what it was built from.
+mockModule('frontend/js/ps-map/BasemapStyle.js', () => ({
+  BasemapStyle: { build: (basemap, options) => ({ basemap, ...options }) },
 }));
 
 const drawers = [];
@@ -61,7 +60,9 @@ mockModule('frontend/js/ps-map/addLabelsToMap.js',
   () => ({ addLabelsToMap: layers.addLabelsToMap, setLabelData: layers.setLabelData }));
 mockModule('frontend/js/ps-map/psMapUtilities.js', () => ({ fetchLabelFeed: layers.fetchLabelFeed }));
 
-const { createPSMap } = await loadModules('frontend/js/ps-map/createPSMap.js');
+const { basemapStyle, createPSMap } = await loadModules('frontend/js/ps-map/createPSMap.js');
+
+const BASEMAP = { archives: ['/basemap/basemap-1.pmtiles'], glyphsUrl: '/glyphs', spriteUrl: '/sprites/{flavor}' };
 
 /** /cityMapParams for a city, as ConfigController sends it. */
 const CITY_PARAMS = {
@@ -69,6 +70,7 @@ const CITY_PARAMS = {
   southwest_boundary: { lat: 47.4, lng: -122.5 },
   northeast_boundary: { lat: 47.8, lng: -122.1 },
   default_zoom: 12,
+  basemap: BASEMAP,
 };
 
 /**
@@ -104,59 +106,58 @@ const ROUTES = {
  *   all-loaded promise resolved with.
  */
 async function start(params, { loadedAtOnce = false } = {}) {
-  mapboxgl.Map.prototype.loaded = () => loadedAtOnce;
+  maplibregl.Map.prototype.loaded = () => loadedAtOnce;
   const done = createPSMap({ mapName: 'ps-map', ...params });
   await flush();
-  const map = mapboxgl.maps.at(-1);
+  const map = maplibregl.maps.at(-1);
   if (!loadedAtOnce) await map.fire('load');
   return { map, result: await done };
 }
 
 describe('createPSMap', () => {
   let fetches;
-  let resizeObservers;
 
   beforeEach(() => {
-    document.body.innerHTML = `
-      <div id="page-loading"></div>
-      <div id="ps-map">
-        <div class="mapboxgl-ctrl-bottom-left"><div class="logo-holder"><a class="mapboxgl-ctrl-logo"></a></div></div>
-        <div class="mapboxgl-ctrl-bottom-right"><div class="mapboxgl-ctrl-attrib"></div></div>
-        <div class="mapboxgl-ctrl-top-right"></div>
-      </div>`;
+    document.body.innerHTML = '<div id="page-loading"></div><div id="ps-map"></div>';
     fetches = routeFetch(ROUTES);
     useUtil({ isMobile: () => false });
-    mapboxgl.maps.length = 0;
+    maplibregl.maps.length = 0;
     drawers.length = 0;
     loaders.length = 0;
     calls.length = 0;
-    resizeObservers = [];
-    vi.stubGlobal('ResizeObserver', class {
-      constructor(callback) { this.callback = callback; resizeObservers.push(this); }
-
-      observe(target) { this.target = target; }
-    });
     vi.stubGlobal('requestAnimationFrame', (fn) => { fn(); return 1; });
-    vi.stubGlobal('cancelAnimationFrame', () => {});
   });
 
   const fetched = () => fetches.mock.calls.map(([url]) => url);
 
   test('builds the map on the city, with the default controls and gestures', async () => {
-    const { map } = await start({ mapStyle: 'style.json', mapboxApiKey: 'pk.test' });
-    expect(mapboxgl.accessToken).toBe('pk.test');
+    const { map } = await start({});
     expect(map.options).toEqual(expect.objectContaining({
       container: 'ps-map',
-      style: 'style.json',
       center: [-122.3, 47.6],
       zoom: 12,
       maxBounds: [[-122.5, 47.4], [-122.1, 47.8]],
       scrollZoom: true,
-      locale: { 'TouchPanBlocker.Message': 'common:map-two-finger-pan' },
+      locale: { 'CooperativeGesturesHandler.MobileHelpText': 'common:map-two-finger-pan' },
     }));
-    expect(map.controls.map((c) => c.position)).toEqual([undefined, 'top-left']);
-    expect(map.controls[0].control.options).toEqual({ defaultLanguage: 'common:mapbox-language-code' });
+    expect(map.controls.map((c) => c.position)).toEqual(['top-left']);
     expect(document.getElementById('page-loading').style.display).toBe('none');
+  });
+
+  test('draws the basemap the server named, light and in the reader\'s language', async () => {
+    const { map } = await start({});
+    expect(map.options.style).toEqual({ basemap: BASEMAP, language: 'pt-BR', dark: false });
+  });
+
+  test('a page with a dark theme opens on the dark basemap', async () => {
+    const { map } = await start({ dark: true });
+    expect(map.options.style.dark).toBe(true);
+  });
+
+  test('hands a page the map\'s basemap again in either flavor, for a live switch or a second map', async () => {
+    const { map } = await start({});
+    expect(basemapStyle(map, { dark: true })).toEqual({ basemap: BASEMAP, language: 'pt-BR', dark: true });
+    expect(basemapStyle(map)).toEqual({ basemap: BASEMAP, language: 'pt-BR', dark: false });
   });
 
   test('applies the zoom correction, the control corner and the scroll-zoom choice a page asks for', async () => {
@@ -165,7 +166,7 @@ describe('createPSMap', () => {
     });
     expect(map.options.zoom).toBe(11.5);
     expect(map.options.scrollZoom).toBe(false);
-    expect(map.controls[1].position).toBe('top-right');
+    expect(map.controls[0].position).toBe('top-right');
   });
 
   test('on a phone, a zoomed-in start opens on a few blocks rather than the whole city', async () => {
@@ -181,41 +182,7 @@ describe('createPSMap', () => {
 
   test('a map that is already loaded when built is ready without waiting for its load event', async () => {
     const { result } = await start({}, { loadedAtOnce: true });
-    expect(result[0]).toBe(mapboxgl.maps[0]);
-  });
-
-  describe('the Mapbox logo', () => {
-    const logoCorner = () => document.querySelector('.logo-holder').parentElement.className;
-
-    test('stays put in the bottom-left corner by default', async () => {
-      await start({});
-      expect(logoCorner()).toBe('mapboxgl-ctrl-bottom-left');
-    });
-
-    test('moves above the attribution when it shares the attribution corner', async () => {
-      await start({ mapboxLogoLocation: 'bottom-right' });
-      const corner = document.querySelector('.mapboxgl-ctrl-bottom-right');
-      expect([...corner.children].map((c) => c.className)).toEqual(['logo-holder', 'mapboxgl-ctrl-attrib']);
-    });
-
-    test('moves into an empty corner on its own', async () => {
-      await start({ mapboxLogoLocation: 'top-right' });
-      expect(logoCorner()).toBe('mapboxgl-ctrl-top-right');
-    });
-  });
-
-  test('resizes the map, once per frame, whenever its container changes size', async () => {
-    const { map } = await start({});
-    const [observer] = resizeObservers;
-    expect(observer.target).toBe(document.getElementById('ps-map'));
-    observer.callback();
-    expect(map.resizes).toBe(1);
-  });
-
-  test('a container that is not on the page watches nothing', async () => {
-    document.getElementById('ps-map').id = 'elsewhere';
-    await start({});
-    expect(resizeObservers).toEqual([]);
+    expect(result[0]).toBe(maplibregl.maps[0]);
   });
 
   describe('the filter sidebar', () => {
@@ -342,7 +309,7 @@ describe('createPSMap', () => {
 
     test('tells the loader the extent the streets and regions cover, so it stops once that is loaded', async () => {
       await start({ ...viewport, regionsURL: '/regions', completionRatesURL: '/rates', streetsURL: '/streets' });
-      expect(loaders[0].options.dataBounds.toArray()).toEqual([[-122.45, 47.5], [-122.2, 47.75]]);
+      expect(loaders[0].options.dataBounds).toEqual([[-122.45, 47.5], [-122.2, 47.75]]);
     });
 
     test('with empty feeds, gives the loader no extent to stop at', async () => {

@@ -159,12 +159,13 @@ export class AccessScoreStreetPanel {
    * @param {object} options - Data and callbacks.
    * @param {AccessScoreModel} options.model - The scoring model.
    * @param {AccessScoreConfig} options.config - The engine config.
-   * @param {mapboxgl.Map} options.map - The map, for its padding and for keeping the street in view.
+   * @param {maplibregl.Map} options.map - The map, for its padding and for keeping the street in view.
    * @param {AccessScoreClusterFeed} options.feed - The page's cluster cache.
    * @param {Array<{dem_source: string, credit: string}>} [options.gradeSources] - The city's elevation models.
    * @param {(id: number) => ?{lng: number, lat: number}} options.streetCenter - A street's midpoint, for the hop.
    * @param {(id: number) => ?number[][]} [options.streetLine] - A street's line as `[lng, lat]` vertices in its
    *   digitized order, the order the elevation profile runs in; what pins a cluster along the profile.
+   * @param {(regionId: number) => string} options.reportHref - A neighborhood's report under the weights in force.
    * @param {(reason: string) => void} options.onClose - Called when the reader closes the panel; the host
    *   deselects, which closes it.
    * @param {(labelId: number, labelIds: number[]) => void} options.onOpenLabel - Opens the full label card.
@@ -175,7 +176,7 @@ export class AccessScoreStreetPanel {
    *   hovered: its clusters, for the map to light together; null as the pointer leaves.
    * @param {(lngLat: {lng: number, lat: number}, where: string) => void} [options.onFlyTo] - A dot or the block
    *   pressed: where the map should fly, and 'start', 'end' or 'block'.
-   * @param {string} [options.cardStyleUrl] - The basemap style for the crossing card's inset.
+   * @param {maplibregl.StyleSpecification} [options.cardStyle] - The basemap style for the crossing card's inset.
    * @param {(id: number, end: 'start'|'end') => ?{next: ?number, others: number}} [options.continuation] - What
    *   is at an end of this street where there is no crossing: the one street that carries on from it as `next`,
    *   and how many other streets meet there; null, or none, for a dead end.
@@ -184,8 +185,8 @@ export class AccessScoreStreetPanel {
    * @param {(kind: string, value?: string|number) => void} [options.log] - Called for an interaction worth logging.
    */
   constructor(root, {
-    model, config, map, feed, gradeSources = [], streetCenter, streetLine = () => null, onClose, onOpenLabel,
-    onOpenSheet, onHoverCluster = () => {}, onHoverGroup = () => {}, onFlyTo = () => {}, cardStyleUrl = '',
+    model, config, map, feed, gradeSources = [], streetCenter, streetLine = () => null, reportHref, onClose,
+    onOpenLabel, onOpenSheet, onHoverCluster = () => {}, onHoverGroup = () => {}, onFlyTo = () => {}, cardStyle,
     continuation = () => null, onHoverStreet = () => {}, onSelectStreet = () => {}, log = () => {},
   }) {
     this.#root = root;
@@ -195,8 +196,8 @@ export class AccessScoreStreetPanel {
     this.#feed = feed;
     this.#gradeSources = gradeSources;
     this.#callbacks = {
-      streetCenter, streetLine, onClose, onOpenLabel, onOpenSheet, onHoverCluster, onHoverGroup, onFlyTo,
-      continuation, onHoverStreet, onSelectStreet, log,
+      streetCenter, streetLine, reportHref, onClose, onOpenLabel, onOpenSheet, onHoverCluster, onHoverGroup,
+      onFlyTo, continuation, onHoverStreet, onSelectStreet, log,
     };
     this.#narrowMq = window.matchMedia ? window.matchMedia(AccessScoreStreetPanel.NARROW_QUERY) : { matches: false };
     this.#els = {
@@ -214,7 +215,7 @@ export class AccessScoreStreetPanel {
     // Resting on the card keeps it open, as resting on a tooltip does.
     this.#cardEl.addEventListener('mouseenter', () => this.#cancelEndTimer());
     this.#cardEl.addEventListener('mouseleave', () => this.#leaveEnd());
-    this.#card = new AccessScoreCrossingCard(this.#cardEl, { feed, types: model.types, styleUrl: cardStyleUrl });
+    this.#card = new AccessScoreCrossingCard(this.#cardEl, { feed, types: model.types, style: cardStyle });
     this.#els.close.addEventListener('click', () => this.#requestClose('button'));
     root.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
@@ -510,19 +511,21 @@ export class AccessScoreStreetPanel {
     const esc = util.escapeHTML;
     const street = this.#street;
     const place = this.#place;
+    const region = this.#region();
+    // Its address is `#renderExplanation`'s to write, since that is what runs again under new weights.
+    const report = region
+      ? `<a data-acs-report data-acs-hop="OpenReport_value=panel">${
+        i18next.t('accessscore:panel-neighborhood-report')}</a>`
+      : null;
     if (place) {
       const category = i18next.t(`accessscore:place-${place.category}`, { defaultValue: place.category });
-      const region = place.region_id === null || place.region_id === undefined
-        ? null
-        : this.#model.explainRegion(place.region_id);
       this.#els.title.innerHTML = place.name ? esc(place.name) : esc(category);
       // An unnamed place is already titled by its category, so the meta line does not repeat it.
-      this.#els.meta.innerHTML = [place.name ? esc(category) : null, region ? esc(region.name) : null]
+      this.#els.meta.innerHTML = [place.name ? esc(category) : null, region ? esc(region.name) : null, report]
         .filter(Boolean).join(' · ');
     } else {
-      const region = this.#model.explainRegion(street.regionId);
       this.#els.title.innerHTML = streetTitle(street);
-      this.#els.meta.innerHTML = [region ? esc(region.name) : null, formatLength(street.lengthM)]
+      this.#els.meta.innerHTML = [region ? esc(region.name) : null, formatLength(street.lengthM), report]
         .filter(Boolean).join(' · ');
     }
     const evidenceTitle = i18next.t('accessscore:panel-evidence');
@@ -545,6 +548,15 @@ export class AccessScoreStreetPanel {
     this.#els.body.querySelector('[data-acs-filter-clear]').addEventListener('click', () => this.pin(null));
   }
 
+  /**
+   * The panel's neighborhood: a place's own, which need not be its nearest street's.
+   * @returns {?ReturnType<AccessScoreModel['explainRegion']>} Null for none, or for one the model does not hold.
+   */
+  #region() {
+    const id = this.#place ? this.#place.region_id : this.#street.regionId;
+    return id === null || id === undefined ? null : this.#model.explainRegion(id);
+  }
+
   /** "scored Oct 29, 2026", or nothing before the first clustering run. */
   #updatedHtml() {
     const iso = this.#config.clusters_updated_at;
@@ -554,7 +566,7 @@ export class AccessScoreStreetPanel {
   }
 
   /**
-   * Everything that follows from the explanation: the verdict, the rows, the grade's figures, the hop. The
+   * Everything that follows from the explanation: the verdict, the rows, the grade's figures, the hops. The
    * elevation profile, fetched once, survives a re-render of the verdict around it.
    */
   #renderExplanation() {
@@ -585,6 +597,8 @@ export class AccessScoreStreetPanel {
     q('[data-acs-credits]').hidden = credits === '';
     const lngLat = this.#hopLngLat();
     if (this.#els.actions) this.#els.actions.innerHTML = lngLat ? hopLinksHtml(lngLat) : '';
+    this.#els.meta.querySelector('[data-acs-report]')
+      ?.setAttribute('href', this.#callbacks.reportHref(this.#region().regionId));
     for (const row of this.#els.body.querySelectorAll('.acs-row')) this.#bindRow(row);
     this.#markRows();
   }

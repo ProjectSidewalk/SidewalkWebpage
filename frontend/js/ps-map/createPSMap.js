@@ -1,9 +1,9 @@
-import MapboxLanguage from '@mapbox/mapbox-gl-language';
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import i18next from 'i18next';
 import { FilterSidebar } from '../common/filter-sidebar/FilterSidebar.js';
-import { featureCollectionBounds } from '../common/geoBounds.js';
+import { featureCollectionBounds, unionBounds } from '../common/geoBounds.js';
 import { util } from '../common/utilities.js';
+import { BasemapStyle } from './BasemapStyle.js';
 import { MapSidebarDrawer } from './MapSidebarDrawer.js';
 import { ViewportLabelLoader } from './ViewportLabelLoader.js';
 import { addCitiesToMap } from './addCitiesToMap.js';
@@ -13,13 +13,27 @@ import { addStreetsToMap } from './addStreetsToMap.js';
 import { fetchLabelFeed } from './psMapUtilities.js';
 import '../../css/components/choropleth.css';
 
+/** @type {WeakMap<maplibregl.Map, import('./BasemapStyle.js').Basemap>} What each map made here draws from. */
+const basemaps = new WeakMap();
+
+/**
+ * A createPSMap map's basemap style in either flavor, for `map.setStyle` or for a second map that should match.
+ *
+ * @param {maplibregl.Map} map - A map createPSMap made.
+ * @param {object} [options]
+ * @param {boolean} [options.dark=false] - The dark flavor.
+ * @returns {maplibregl.StyleSpecification} The style.
+ */
+export function basemapStyle(map, { dark = false } = {}) {
+  return BasemapStyle.build(basemaps.get(map), { language: i18next.language, dark });
+}
+
 /**
  * Central function that handles the creation of choropleths and maps.
  *
  * @param {object} params - Properties that can change the process of choropleth creation.
  * @param {string} params.mapName - Name of the HTML ID of the map.
- * @param {string} params.mapStyle - URL of a Mapbox style.
- * @param {string} [params.mapboxApiKey] - Mapbox API key to use for the map.
+ * @param {boolean} [params.dark=false] - Whether the basemap is the dark flavor.
  * @param {string} [params.regionFillMode] - One of 'singleColor' or 'completionRate'.
  * @param {string|URL} [params.regionsURL] - URL of the endpoint containing region boundaries.
  * @param {string|URL} [params.completionRatesURL] - URL of the endpoint containing region completion rates.
@@ -39,7 +53,6 @@ import '../../css/components/choropleth.css';
  * @param {number} [params.zoomCorrection=0] - Amount to increase default zoom to account for different map dimensions.
  * @param {boolean} [params.scrollWheelZoom=true] - Whether to allow zooming with the scroll wheel.
  * @param {boolean} [params.cooperativeGestures=false] - Whether panning on touch takes two fingers.
- * @param {string} [params.mapboxLogoLocation=bottom-left] - 'top-left', 'top-right', 'bottom-left', or 'bottom-right'.
  * @param {string} [params.regionTooltip='none'] - One of 'none' or 'completionRate'.
  * @param {boolean} [params.logClicks=true] - Whether clicks should be logged when it takes you to the explore page.
  * @param {string} [params.regionFillColor] - Fill color to use if regionFillMode='singleColor'.
@@ -76,19 +89,6 @@ export function createPSMap(params) {
   const loadMapParams = util.fetchJson('/cityMapParams');
   const mapLoaded = loadMapParams.then(createMap).then((newMap) => {
     map = newMap; // Assign the returned map to the map variable.
-
-    // mapbox-gl resizes itself only on the window's resize event, but a full-window map is sized in dvh, which
-    // changes when a mobile browser's toolbar collapses — the layout viewport doesn't move, so no resize event
-    // fires and the GL canvas is left at a stale size with mis-hit-tested clicks. Observing the container catches
-    // that as well as every case the window event already covered.
-    const mapContainer = document.getElementById(params.mapName);
-    if (mapContainer && window.ResizeObserver) {
-      let resizeFrame = null;
-      new ResizeObserver(() => {
-        cancelAnimationFrame(resizeFrame);
-        resizeFrame = requestAnimationFrame(() => map.resize());
-      }).observe(mapContainer);
-    }
 
     // Show the sidebar early (in its disabled/loading state) so it's visible while data loads.
     // Also shift the map center to account for the sidebar covering part of the map.
@@ -134,9 +134,7 @@ export function createPSMap(params) {
   // then simply never latches.
   let labelDataBounds = null;
   const extendLabelDataBounds = (featureCollection) => {
-    const bounds = featureCollectionBounds(featureCollection);
-    if (bounds.isEmpty()) return;
-    labelDataBounds = labelDataBounds ? labelDataBounds.extend(bounds) : bounds;
+    labelDataBounds = unionBounds(labelDataBounds, featureCollectionBounds(featureCollection));
   };
   if (params.regionsURL && params.completionRatesURL) {
     const loadRegions = util.fetchJson(params.regionsURL);
@@ -209,9 +207,8 @@ export function createPSMap(params) {
   return Promise.all([mapLoaded, renderRegions, renderCities, renderStreets, renderLabels]);
 
   /**
-   * Create the Mapbox map object and attach a custom logging function to it.
    * @param {Record<string, any>} mapParamData - Map configuration parameters from the /cityMapParams endpoint.
-   * @returns {Promise} - Promise that resolves with the Mapbox map once it has loaded.
+   * @returns {Promise} - Promise that resolves with the map once it has loaded.
    */
   function createMap(mapParamData) {
     params.zoomCorrection ||= 0;
@@ -225,10 +222,9 @@ export function createPSMap(params) {
       mapParamData.default_zoom = Math.max(mapParamData.default_zoom, 14);
     }
 
-    mapboxgl.accessToken = params.mapboxApiKey;
-    const newMap = new mapboxgl.Map({
+    const newMap = new maplibregl.Map({
       container: params.mapName, // HTML container ID
-      style: params.mapStyle,
+      style: BasemapStyle.build(mapParamData.basemap, { language: i18next.language, dark: Boolean(params.dark) }),
       center: [mapParamData.city_center.lng, mapParamData.city_center.lat],
       zoom: mapParamData.default_zoom,
       minZoom: 8.25,
@@ -239,25 +235,12 @@ export function createPSMap(params) {
       ],
       scrollZoom: params.scrollWheelZoom,
       cooperativeGestures: params.cooperativeGestures,
-      locale: { 'TouchPanBlocker.Message': i18next.t('common:map-two-finger-pan') },
+      locale: { 'CooperativeGesturesHandler.MobileHelpText': i18next.t('common:map-two-finger-pan') },
     });
-    newMap.addControl(new MapboxLanguage({ defaultLanguage: i18next.t('common:mapbox-language-code') }));
+    basemaps.set(newMap, mapParamData.basemap);
     const navPosition = params.navigationControlPosition || 'top-left';
-    newMap.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }),
-      /** @type {mapboxgl.ControlPosition} */ (navPosition));
-
-    // Move the Mapbox logo if necessary.
-    if (['top-left', 'top-right', 'bottom-right'].includes(params.mapboxLogoLocation)) {
-      const mapboxLogoElem = document.querySelector(`#${params.mapName} .mapboxgl-ctrl-logo`).parentElement;
-      const newParentElement = document.querySelector(`#${params.mapName} .mapboxgl-ctrl-${params.mapboxLogoLocation}`);
-      const attributionElem = newParentElement.querySelector(`#${params.mapName} .mapboxgl-ctrl-attrib`);
-      // Add above the other attribution if they are in the same corner, o/w just add it to that corner.
-      if (attributionElem) {
-        newParentElement.insertBefore(mapboxLogoElem, attributionElem);
-      } else {
-        newParentElement.appendChild(mapboxLogoElem);
-      }
-    }
+    newMap.addControl(new maplibregl.NavigationControl({ visualizePitch: true }),
+      /** @type {maplibregl.ControlPosition} */ (navPosition));
 
     // From manual testing, it looks best to hide the loading spinner at this point.
     document.getElementById('page-loading')?.style.setProperty('display', 'none');

@@ -6,7 +6,7 @@
  */
 
 import { loadModules, useUtil } from './loader.js';
-import { ProgressMap, region, stubI18n, stubImageryAge, stubMapbox } from './support/regionProgressHarness.js';
+import { ProgressMap, region, stubI18n, stubImageryAge, stubMapLibre } from './support/regionProgressHarness.js';
 
 describe('RegionCard', () => {
   let RegionCard;
@@ -21,7 +21,7 @@ describe('RegionCard', () => {
     document.body.innerHTML = '';
     window.logWebpageActivity = vi.fn();
     stubI18n({ services: { formatter: { format: (meters) => `${meters} m` } } });
-    mapbox = stubMapbox();
+    mapbox = stubMapLibre();
     stubImageryAge();
     useUtil({
       isMobile: () => mobile, isMetric: () => true,

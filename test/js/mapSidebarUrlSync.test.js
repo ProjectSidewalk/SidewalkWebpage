@@ -14,7 +14,7 @@ import { loadModules, mockModule } from './loader.js';
 
 mockModule('i18next', () => ({ default: { t: (key) => key, language: 'en' } }));
 
-// The layer helpers drive a Mapbox map; here they only record that the restore reached them.
+// The layer helpers drive a MapLibre map; here they only record that the restore reached them.
 const filterLabelLayers = vi.fn();
 const filterStreetLayer = vi.fn();
 const toggleLabelLayer = vi.fn();

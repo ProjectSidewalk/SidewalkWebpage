@@ -64,7 +64,7 @@ describe('a region with block faces', () => {
   it('draws every face, each with an id of its own, on a map framed on the region', async () => {
     const { map, container } = await renderPreview();
     expect(container.querySelector('.loading-message')).toBeNull();
-    expect(map.options.bounds.toArray()).toEqual([[0, 0], [0.01, 0.01]]);
+    expect(map.options.bounds).toEqual([[0, 0], [0.01, 0.01]]);
     expect(textOf(container.querySelector('.map-chip'))).toBe('Region: Fremont');
     const ids = map.sources['sidewalk-presence'].data.features.map((f) => f.properties.face_id);
     expect(ids).toEqual(['1:left', '1:right', '2:left', '3:left', '3:right', '4:left', '4:right']);

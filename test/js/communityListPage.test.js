@@ -386,7 +386,7 @@ describe('StoryListPage', () => {
           return `shared:${escapes ? esc(opts.excerpt) : opts.excerpt}`;
         },
       });
-      window.matchMedia = vi.fn().mockReturnValue({ matches: false }); // jsdom has none; act as desktop.
+      window.matchMedia = vi.fn().mockReturnValue({ matches: false }); // Act as desktop.
     }
 
 

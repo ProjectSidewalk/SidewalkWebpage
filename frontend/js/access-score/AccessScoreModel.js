@@ -40,6 +40,11 @@ import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
  * @property {number} walking_surface_limit - 1:20, the running-slope limit for a walking surface.
  * @property {number} ramp_limit - 1:12, the running-slope limit for a ramp.
  * @property {number[]} map_class_breaks - Ascending grades dividing the map's slope classes.
+ * @property {number[]} [region_steep_share_class_breaks] - Ascending shares of street length (0.05 is 5% of it)
+ *     dividing the neighborhoods' classes (#6151); optional, with the floor below, so a config from before them leaves
+ *     neighborhoods colored by score.
+ * @property {number} [region_min_grade_coverage] - The share of a neighborhood's street length that must be measured
+ *     before its steep share is shown.
  * @property {Array<{dem_source: string, title: string, credit: string, licence: string, url: ?string,
  *     street_count: number, confidence: string}>} sources - The city's elevation models, most streets first, each
  *     with the `grade_confidence` of its streets; empty where none is sampled.
@@ -103,7 +108,7 @@ import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
  *     meaning the engine's defaults; the model fills it in at construction.
  * @property {boolean} showUnaudited - Whether unaudited streets are drawn faintly rather than left off the map.
  * @property {boolean} showClusters - Whether the cluster evidence layer is drawn.
- * @property {boolean} showGrade - Whether streets are colored by slope instead of by score (#5223).
+ * @property {boolean} showGrade - Whether the active unit is colored by grade instead of by score (#5223, #6151).
  * @property {?AccessScoreSlopeSettings} slope - How slope enters the score. Null only in `DEFAULT_STATE`, meaning
  *     the engine's defaults; the model fills it in at construction, as it does `weights`.
  * @property {?string[]} placeCategories - The place categories drawn: null for every one the config lists, an
@@ -171,6 +176,20 @@ import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
  */
 
 /**
+ * How steep a neighborhood's streets are, from `explainRegionGrade` (#6151): a fact about the land, so no weight and
+ * no audit moves it. "Graded" length is that of the streets whose length over the limits was measured, which leaves
+ * out bridges, gaps in the elevation model, and every street of a coarse one.
+ * @typedef {object} AccessScoreRegionGrade
+ * @property {number} lengthM - All of its street length, audited or not.
+ * @property {number} gradedLengthM - The part of it that is graded.
+ * @property {number} coverage - `gradedLengthM` over `lengthM`; 0 with no streets.
+ * @property {?number} over5Share - The share of graded length steeper than the walking-surface limit; null with none.
+ * @property {?number} over8Share - The share of graded length steeper than the ramp limit; null with none.
+ * @property {?number} steepestGrade - The steepest stretch of any graded street, as a fraction; null with none.
+ * @property {boolean} sufficient - Whether `coverage` reaches the configured floor, so the share stands for the place.
+ */
+
+/**
  * One street's place in the rank list, from `rankedStreets` (#5223).
  * @typedef {object} AccessScoreStreetRank
  * @property {number} streetId
@@ -207,7 +226,7 @@ import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
  * crossings alone, while here such a street stays unscored. The tool's "unaudited" means nobody has looked at the
  * block yet, and a color borrowed from its corners would hide exactly that.
  *
- * No DOM, no Mapbox: inputs in, typed arrays out, so a slider move costs one pass over the arrays (~28k streets
+ * No DOM, no MapLibre: inputs in, typed arrays out, so a slider move costs one pass over the arrays (~28k streets
  * in Seattle, about a millisecond) and the map/chart adapters read the results.
  */
 export class AccessScoreModel {
@@ -299,6 +318,8 @@ export class AccessScoreModel {
 
   #regions = [];
   #regionIndexById = new Map();
+  /** @type {Map<number, AccessScoreRegionGrade>} By region id, filled once at load: no state changes it. */
+  #regionGrades = new Map();
 
   /** @type {AccessScoreState} */
   #state;
@@ -366,6 +387,7 @@ export class AccessScoreModel {
     this.#loadIntersections((intersections && intersections.features) || []);
     this.#loadStreets(streets.features || []);
     this.#loadRegions(regions || []);
+    this.#rollUpRegionGrades();
 
     this.#state = { ...AccessScoreModel.DEFAULT_STATE, ...initialState };
     if (!this.#state.weights) this.#state.weights = { ...config.presets.default };
@@ -859,6 +881,29 @@ export class AccessScoreModel {
   explainRegion(regionId) {
     const r = this.#regionIndexById.get(regionId);
     return r === undefined ? null : this.#regionStats[r];
+  }
+
+  /**
+   * How steep a region's streets are.
+   * @param {number} regionId - The region's id.
+   * @returns {?AccessScoreRegionGrade} The roll-up, or null for an unknown id.
+   */
+  explainRegionGrade(regionId) {
+    return this.#regionGrades.get(regionId) ?? null;
+  }
+
+  /**
+   * Whether neighborhoods can be colored by grade here at all: the config says how, with the two limits the legend and
+   * the cards quote, and at least one neighborhood is measured well enough to wear a color. False in a city on a
+   * coarse elevation model, whose streets carry no length over a limit, so that the map can't come up hatched from
+   * edge to edge.
+   * @returns {boolean}
+   */
+  get regionGradeAvailable() {
+    const grade = this.#config.grade;
+    return (grade?.region_steep_share_class_breaks ?? []).length > 0
+      && typeof grade.walking_surface_limit === 'number' && typeof grade.ramp_limit === 'number'
+      && [...this.#regionGrades.values()].some((r) => r.sufficient);
   }
 
   /**
@@ -1399,6 +1444,38 @@ export class AccessScoreModel {
   #loadRegions(rows) {
     this.#regions = rows;
     rows.forEach((r, k) => this.#regionIndexById.set(r.region_id, k));
+  }
+
+  /** Sums each region's measured steep length, once: the streets' grades and lengths never change after load. */
+  #rollUpRegionGrades() {
+    const sums = new Map(this.#regions.map((r) => [
+      r.region_id, { length: 0, graded: 0, over5: 0, over8: 0, steepest: null },
+    ]));
+    for (let i = 0; i < this.#n; i++) {
+      const sum = sums.get(this.#regionIds[i]);
+      if (!sum) continue;
+      sum.length += this.#lengths[i];
+      const g = this.#gradients[i];
+      // Null on a bridge, a gap and a coarse-model row; counting one as level would draw the unmeasured as flat.
+      if (!g || g.metersOver5pct === null) continue;
+      sum.graded += this.#lengths[i];
+      sum.over5 += g.metersOver5pct;
+      sum.over8 += g.metersOver8pct ?? 0;
+      if (g.maxGrade !== null) sum.steepest = Math.max(sum.steepest ?? 0, g.maxGrade);
+    }
+    const floor = this.#config.grade?.region_min_grade_coverage;
+    for (const [id, sum] of sums) {
+      const coverage = sum.length > 0 ? sum.graded / sum.length : 0;
+      this.#regionGrades.set(id, {
+        lengthM: sum.length,
+        gradedLengthM: sum.graded,
+        coverage,
+        over5Share: sum.graded > 0 ? sum.over5 / sum.graded : null,
+        over8Share: sum.graded > 0 ? sum.over8 / sum.graded : null,
+        steepestGrade: sum.steepest,
+        sufficient: typeof floor === 'number' && sum.graded > 0 && coverage >= floor,
+      });
+    }
   }
 
   /** The engine's multiplier for a cluster in `bucket` under a scoring mode; 1 for modes that ignore the rating. */

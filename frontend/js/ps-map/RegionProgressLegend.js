@@ -1,5 +1,5 @@
 /**
- * The Progress view's key (#6150), a Mapbox control above the zoom buttons: the ramp between 0% and 100% explored
+ * The Progress view's key (#6150), a MapLibre control above the zoom buttons: the ramp between 0% and 100% explored
  * and a caret at the hovered or selected neighborhood's value. It reuses the AccessScore legend's stylesheet, so
  * the two maps' keys read as one family.
  *
@@ -51,13 +51,13 @@ export class RegionProgressLegend {
   }
 
   /**
-   * Mapbox `IControl` hook: builds the legend's DOM and starts following the map's zoom.
-   * @param {mapboxgl.Map} map - The map the control is added to.
-   * @returns {HTMLElement} The control's root, which Mapbox places in the chosen corner.
+   * MapLibre `IControl` hook: builds the legend's DOM and starts following the map's zoom.
+   * @param {maplibregl.Map} map - The map the control is added to.
+   * @returns {HTMLElement} The control's root, which MapLibre places in the chosen corner.
    */
   onAdd(map) {
     const root = document.createElement('div');
-    root.className = 'mapboxgl-ctrl ps-map-legend ps-region-legend';
+    root.className = 'maplibregl-ctrl ps-map-legend ps-region-legend';
     root.innerHTML = `
       <div class="ps-region-legend__key" role="img">
         <div class="ps-map-legend__title"></div>
@@ -84,7 +84,7 @@ export class RegionProgressLegend {
     return root;
   }
 
-  /** Mapbox `IControl` hook. */
+  /** MapLibre `IControl` hook. */
   onRemove() {
     this.#map?.off('zoom', this.#onZoom);
     this.#root?.remove();

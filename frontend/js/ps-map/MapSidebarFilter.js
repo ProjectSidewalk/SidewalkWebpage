@@ -1,5 +1,5 @@
 /**
- * Applies the shared filter sidebar's state to a Mapbox map.
+ * Applies the shared filter sidebar's state to a MapLibre map.
  *
  * The sidebar itself is FilterSidebar (`common/filter-sidebar/`), which owns the controls and their interaction
  * rules; this class is the map's half of that split. It mirrors the sidebar's state into the `mapData` tracker,
@@ -16,7 +16,7 @@ import { emphasizeStreetState, filterLabelLayers, filterStreetLayer, toggleLabel
 /** @typedef {import('../common/filter-sidebar/FilterSidebar.js').SidebarFilterState} SidebarFilterState */
 
 export class MapSidebarFilter {
-  /** @type {mapboxgl.Map} */
+  /** @type {maplibregl.Map} */
   #map;
   /** @type {MapLayerTracker} */
   #mapData;
@@ -59,7 +59,7 @@ export class MapSidebarFilter {
 
   /**
    * Initializes the sidebar filter, binding all event handlers and enabling controls.
-   * @param {mapboxgl.Map} map - The Mapbox map instance.
+   * @param {maplibregl.Map} map - The map.
    * @param {MapLayerTracker} mapData - The layer tracker from CreateMapLayerTracker.
    * @param {object} [options] - Configuration options.
    * @param {boolean} [options.highQualityFilter=true] - Whether to apply the high-quality user filter.
@@ -422,7 +422,7 @@ export class MapSidebarFilter {
   #onFilterChange(change) {
     this.#log(change);
 
-    // Streets are a separate Mapbox layer with its own filter, and they carry no label counts.
+    // Streets are a separate MapLibre layer with its own filter, and they carry no label counts.
     if (change.section === 'streets') {
       this.#streetsChosen = true;
       this.#applyStreets();
@@ -442,7 +442,7 @@ export class MapSidebarFilter {
   }
 
   /**
-   * Mirrors the sidebar's state into the mapData tracker that the Mapbox filter expressions are built from.
+   * Mirrors the sidebar's state into the mapData tracker that the MapLibre filter expressions are built from.
    * @param {SidebarFilterState} state - The state from FilterSidebar.getState().
    */
   #syncMapData(state) {
@@ -535,7 +535,7 @@ export class MapSidebarFilter {
     this.#filters.setCounts({ ...typeCounts, ...validationCounts, ...streetCounts });
   }
 
-  /** @returns {?mapboxgl.LngLatBounds} The current viewport under viewportCounts, else null (no restriction). */
+  /** @returns {?maplibregl.LngLatBounds} The current viewport under viewportCounts, else null (no restriction). */
   #countBounds() {
     return this.#viewportCounts ? this.#map.getBounds() : null;
   }
@@ -580,7 +580,7 @@ export class MapSidebarFilter {
   }
 
   /**
-   * Returns which validation checkbox a label falls under. Mirrors the Mapbox expressions in filterLabelLayers.
+   * Returns which validation checkbox a label falls under. Mirrors the MapLibre expressions in filterLabelLayers.
    * @param {Record<string, any>} props - The label's GeoJSON properties.
    * @returns {string} One of 'correct', 'incorrect', 'unsure', 'unvalidated'.
    */

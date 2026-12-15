@@ -154,8 +154,9 @@
 
 /* The docs link opens the API docs in a new tab, so it carries the external-link glyph beside its text. */
 .acs-actions__docs {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  width: fit-content;
   gap: var(--space-xxs);
   margin-top: var(--space-xs);
   font: var(--text-caption-medium);
@@ -175,10 +176,10 @@
   margin: var(--space-sm) 0 0;
 }
 
-/* ---- Tooltip and selection popup (Mapbox popups) ---- */
+/* ---- Tooltip and selection popup (map popups) ---- */
 
-.acs-tooltip .mapboxgl-popup-content,
-.acs-popup .mapboxgl-popup-content {
+.acs-tooltip .maplibregl-popup-content,
+.acs-popup .maplibregl-popup-content {
   font: var(--text-small-regular);
   color: var(--color-neutral-900);
   border-radius: var(--border-radius);
@@ -186,9 +187,58 @@
   padding: var(--space-sm) var(--space-md);
 }
 
+/* Half the map above the dock, so a popup that opens over or under its point always clears the dock and its buttons
+   stay reachable. A stopgap until a neighborhood gets a panel of its own (#6152). */
+.acs-popup.maplibregl-popup {
+  max-height: max(calc(180px * var(--ui-scale, 1)), calc((100% - var(--acs-dock-height, 0px)) / 2));
+}
+
+/* The gutter is for overlay scrollbars, as on a Mac: without it Chromium leaves the map beside a scrolling card
+   unpainted. A flex column so the close button can be moved first and pinned (below). */
+.acs-popup .maplibregl-popup-content {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-bottom: 0;
+}
+
+/* MapLibre appends the close button after the content, inside the card that scrolls, so it would scroll away with the
+   heading. Pinned to the top right instead, over the heading's line rather than a row of its own. */
+.acs-popup .maplibregl-popup-close-button {
+  order: -1;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex-shrink: 0;
+  align-self: flex-end;
+  width: calc(24px * var(--ui-scale, 1));
+  height: calc(24px * var(--ui-scale, 1));
+  margin-bottom: calc(-24px * var(--ui-scale, 1));
+  border-radius: var(--border-radius);
+  background: var(--color-neutral-white);
+}
+
+.acs-popup .maplibregl-popup-close-button:hover {
+  background: var(--color-neutral-100);
+}
+
+.acs-popup .maplibregl-popup-content:focus-visible {
+  outline: 2px solid var(--color-link-200);
+  outline-offset: 1px;
+}
+
+.acs-popup .acs-popup__links {
+  position: sticky;
+  bottom: 0;
+  margin-top: 0;
+  padding: var(--space-sm) 0;
+  background: var(--color-neutral-white);
+}
+
 /* The hover tooltip follows the pointer, so it must never catch the click meant for the feature under it. */
 .acs-tooltip,
-.acs-tooltip .mapboxgl-popup-content {
+.acs-tooltip .maplibregl-popup-content {
   pointer-events: none;
 }
 
@@ -281,6 +331,11 @@
   text-align: right;
 }
 
+/* The table is as wide as its content in a narrow card, so nothing else holds adjacent figures apart. */
+.acs-popup__table .acs-popup__num {
+  padding-left: var(--space-sm);
+}
+
 .acs-popup__term--feature {
   color: var(--color-jade-700);
 }
@@ -300,7 +355,9 @@
 
 .acs-popup__links {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--space-xs);
   margin-top: var(--space-sm);
 }
 
@@ -396,9 +453,9 @@
 
 /* ---- Map legend: a card beside the zoom buttons ---- */
 
-/* Mapbox floats its corner controls into a column; a reversed flex row puts the legend beside the zoom buttons
+/* MapLibre floats its corner controls into a column; a reversed flex row puts the legend beside the zoom buttons
    (the navigation control is added first, so it stays at the corner). */
-#acs-map .mapboxgl-ctrl-top-right {
+#acs-map .maplibregl-ctrl-top-right {
   right: var(--acs-panel-width, 0);
   display: flex;
   flex-direction: row-reverse;
@@ -408,7 +465,7 @@
 /* ---- Insights dock: a band along the bottom of the map ---- */
 
 /* From the drawer's edge to the window's edge. Between the drawer's resize handle (11) and the status pill (15);
-   the loading overlay (20) covers it. Mapbox's attribution and logo lift above it (below). */
+   the loading overlay (20) covers it. The map's attribution lifts above it (below). */
 .acs-dock {
   position: absolute;
 
@@ -430,10 +487,10 @@
   left: var(--filter-sidebar-width, 350px);
 }
 
-/* The band covers the map's bottom edge, where Mapbox keeps its attribution and logo; the dock publishes its
+/* The band covers the map's bottom edge, where MapLibre keeps its attribution; the dock publishes its
    height on the holder and the controls ride up by it. */
-#acs-map .mapboxgl-ctrl-bottom-left,
-#acs-map .mapboxgl-ctrl-bottom-right {
+#acs-map .maplibregl-ctrl-bottom-left,
+#acs-map .maplibregl-ctrl-bottom-right {
   bottom: var(--acs-dock-height, 0);
 }
 
@@ -809,6 +866,13 @@
   color: var(--color-neutral-700);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Wraps, so the link's end isn't cut off; the space under it keeps the rows out of its 24px target. */
+.acs-rank__caption {
+  flex: none;
+  margin: 0 0 var(--space-xs);
+  font: var(--text-tiny-regular);
 }
 
 /* The chart and its rows fill the panel; spare height spreads between the rows rather than pooling under them. */
@@ -1296,6 +1360,11 @@
   margin: 2px 0 0;
   font: var(--text-caption-regular);
   color: var(--color-neutral-700);
+}
+
+/* Underlined, since the link blue alone is too close to the gray around it to tell them apart. */
+.acs-panel__meta a {
+  text-decoration: underline;
 }
 
 .acs-panel__close {
@@ -1960,8 +2029,8 @@ button.acs-row {
 
 /* The band, the legend card and the popups stay light; only the chrome drawn on the map itself changes, and the
    ramp swaps through ScoreRamp. A light popup needs a deeper shadow to lift off near-black land. */
-.acs-map-holder--dark .acs-tooltip .mapboxgl-popup-content,
-.acs-map-holder--dark .acs-popup .mapboxgl-popup-content {
+.acs-map-holder--dark .acs-tooltip .maplibregl-popup-content,
+.acs-map-holder--dark .acs-popup .maplibregl-popup-content {
   box-shadow: 0 2px 8px rgb(0 0 0 / 45%);
 }
 
@@ -1984,7 +2053,7 @@ button.acs-row {
   }
 
   .acs-dock,
-  #acs-map .mapboxgl-ctrl-top-right {
+  #acs-map .maplibregl-ctrl-top-right {
     right: 0;
   }
 

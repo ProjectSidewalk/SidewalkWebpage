@@ -86,7 +86,6 @@ class LabelApiController @Inject() (
    * @return JSON response with a `label_cards` array, one item per card.
    */
   def getLabelCards = silhouette.UserAwareAction.async { implicit request =>
-    logApiRequest()
     labelService.getTagsForCurrentCity
       .map { tags =>
         val cards = LabelCardCatalog.forCity(tags.map(t => t.labelType -> t.tag).toSet)

@@ -12,6 +12,7 @@ import { AccessScorePhotoStrip } from './AccessScorePhotoStrip.js';
 import { AccessScoreRankBars } from './AccessScoreRankBars.js';
 import { AccessScoreWhatsHere } from './AccessScoreWhatsHere.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
+import { boundsCenter } from '../common/geoBounds.js';
 import { util } from '../common/utilities.js';
 import { setPaddingEdges } from '../ps-map/mapPadding.js';
 /** @typedef {import('./AccessScoreSidebar.js').AccessScoreChangeMeta} AccessScoreChangeMeta */
@@ -61,7 +62,7 @@ export class AccessScoreDock {
   #model;
   /** @type {AccessScoreMapView} */
   #mapView;
-  /** @type {mapboxgl.Map} */
+  /** @type {maplibregl.Map} */
   #map;
   #callbacks;
   #els;
@@ -116,7 +117,7 @@ export class AccessScoreDock {
    * @param {object} options - Collaborators and callbacks.
    * @param {AccessScoreModel} options.model - The scoring model.
    * @param {AccessScoreMapView} options.mapView - The map view, for the dim.
-   * @param {mapboxgl.Map} options.map - The map, for the bottom padding.
+   * @param {maplibregl.Map} options.map - The map, for the bottom padding.
    * @param {string} [options.cityName] - The city's short name, as the backend states it, for the needle label.
    * @param {(row: {unit: AccessScoreUnit, id: number}) => void} options.onRankSelect - Called when a rank row is
    *   clicked, with the id in the unit the list is ranking.
@@ -162,6 +163,7 @@ export class AccessScoreDock {
       rankInfo: root.querySelector('.acs-dock__panel--rank .acs-info'),
       rankOrder: root.querySelector('#acs-rank-order'),
       rankPanel: root.querySelector('.acs-dock__panel--rank'),
+      rankCaption: root.querySelector('.acs-rank__caption'),
     };
     // The collapsed band keeps a slim ramp, so the legend is never off screen. The ramp is data, not styling.
     if (this.#els.stripBar) this.#els.stripBar.style.background = ScoreRamp.cssGradient();
@@ -481,6 +483,8 @@ export class AccessScoreDock {
       this.#els.rankInfo.setAttribute('data-ps-tooltip', help);
       this.#els.rankInfo.setAttribute('aria-label', help);
     }
+    // The City Report compares neighborhoods, so its link has nothing to say over a list of streets.
+    if (this.#els.rankCaption) this.#els.rankCaption.hidden = streets;
     if (this.#els.rankOrder) {
       this.#els.rankOrder.hidden = !streets;
       this.#els.rankOrder.textContent
@@ -611,7 +615,8 @@ export class AccessScoreDock {
     const center = this.#map.getCenter();
     const regionIds = [...visible]
       .map((id) => {
-        const c = this.#mapView.regionBoundsOf(id)?.getCenter() ?? center;
+        const bounds = this.#mapView.regionBoundsOf(id);
+        const c = bounds ? boundsCenter(bounds) : center;
         return { id, d: (c.lng - center.lng) ** 2 + (c.lat - center.lat) ** 2 };
       })
       .sort((a, b) => a.d - b.d)
@@ -940,7 +945,7 @@ export class AccessScoreDock {
 
   /**
    * A grade brush's classes as the legend words them, so the two say the same thing. Built here rather than read
-   * off the legend's DOM, which belongs to a Mapbox control the dock does not own.
+   * off the legend's DOM, which belongs to a MapLibre control the dock does not own.
    * @param {number[]} selected - The brushed class indices.
    * @returns {string[]} Gentlest first, the no-grade class last.
    */
@@ -966,9 +971,8 @@ export class AccessScoreDock {
   }
 
   /**
-   * Publishes the dock's height as `--acs-dock-height` on the map holder — Mapbox's attribution and logo lift
-   * above the band by it — and as the map's bottom padding, so a fly-to frames its target above the dock rather
-   * than behind it.
+   * Publishes the dock's height as `--acs-dock-height` on the map holder — MapLibre's attribution lifts above the
+   * band by it — and as the map's bottom padding, so a fly-to frames its target above the dock rather than behind it.
    */
   #observeHeight() {
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => this.#publishHeight()).observe(this.#root);

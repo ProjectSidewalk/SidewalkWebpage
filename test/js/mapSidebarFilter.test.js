@@ -9,7 +9,7 @@ import { loadModules, mockModule } from './loader.js';
 
 mockModule('i18next', () => ({ default: { t: (key) => key, language: 'en' } }));
 
-// The layer helpers drive a real Mapbox map; here we only check what they're asked to do.
+// The layer helpers drive a real MapLibre map; here we only check what they're asked to do.
 const toggleLabelLayer = vi.fn();
 const filterLabelLayers = vi.fn();
 mockModule('frontend/js/ps-map/psMapUtilities.js', async (importOriginal) => ({

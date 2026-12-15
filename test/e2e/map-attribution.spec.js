@@ -1,8 +1,9 @@
 /**
  * Map credit links open in a new tab rather than leaving Project Sidewalk (#5856).
  *
- * The fix keys on Mapbox's `.mapboxgl-ctrl-attrib` class, which isn't public API, so this catches an upgrade that
- * renames it; the fix would otherwise stop working without an error.
+ * Both map libraries drop a credit link's `target`, so each fix sets it on click, keyed on the library's own class
+ * (`.maplibregl-ctrl-attrib`, `.mapboxgl-ctrl-attrib`). Neither class is public API, so this catches an upgrade
+ * that renames one; the fix would otherwise stop working without an error.
  */
 const {test, expect, stubMapbox, stubMapBaseLayers, waitForAppReady} = require('./fixtures');
 
@@ -29,6 +30,29 @@ const TILEJSON = {
   ].join(' '),
 };
 
+/**
+ * Follows a credit link and checks it opened in a new tab, with the map's page left where it was.
+ *
+ * @param {import('@playwright/test').Page} page - The page showing the map.
+ * @param {import('@playwright/test').BrowserContext} context - Its context, where the new tab appears.
+ * @param {string} library - The map library's class prefix: `maplibregl` or `mapboxgl`.
+ * @param {string} name - The credit link's text.
+ */
+async function followCredit(page, context, library, name) {
+  const path = new URL(page.url()).pathname;
+  const link = page.locator(`.${library}-ctrl-attrib a`, {hasText: name});
+  await expect(link).toBeAttached();
+  // A narrow map collapses the credits behind an "i" button.
+  if (!(await link.isVisible())) await page.locator(`.${library}-ctrl-attrib-button`).click();
+
+  const [newTab] = await Promise.all([context.waitForEvent('page'), link.click()]);
+
+  await newTab.waitForLoadState();
+  expect(new URL(newTab.url()).host).toBe(new URL(await link.getAttribute('href')).host);
+  expect(new URL(page.url()).pathname).toBe(path);
+  await newTab.close();
+}
+
 test.describe('map credit links', () => {
   test.beforeEach(async ({context}) => {
     await stubMapbox(context);
@@ -39,26 +63,23 @@ test.describe('map credit links', () => {
     await context.route('**/labels/all*', (route) =>
       route.fulfill({json: {type: 'FeatureCollection', features: []}}));
     // The new tab never reaches the real sites.
-    await context.route(/^https:\/\/(www\.openstreetmap\.org|www\.mapbox\.com|apps\.mapbox\.com)\//, (route) =>
-      route.fulfill({contentType: 'text/html', body: '<!doctype html><title>stub</title>'}));
+    await context.route(/^https:\/\/(www\.openstreetmap\.org|www\.mapbox\.com|apps\.mapbox\.com|maplibre\.org)\//,
+      (route) => route.fulfill({contentType: 'text/html', body: '<!doctype html><title>stub</title>'}));
   });
 
+  // LabelMap is a MapLibre map. Its own credit is there with or without a tile archive, which CI's app lacks.
+  test('"MapLibre" on LabelMap opens in a new tab and leaves the map where it was', async ({page, context}) => {
+    await page.goto('/labelMap');
+    await waitForAppReady(page);
+    await followCredit(page, context, 'maplibregl', 'MapLibre');
+  });
+
+  // RouteBuilder is one of the maps still drawn by Mapbox.
   for (const name of ['© OpenStreetMap', '© Mapbox', 'Improve this map']) {
-    test(`"${name}" opens in a new tab and leaves the map where it was`, async ({page, context}) => {
-      await page.goto('/labelMap');
+    test(`"${name}" on RouteBuilder opens in a new tab and leaves the map where it was`, async ({page, context}) => {
+      await page.goto('/routeBuilder');
       await waitForAppReady(page);
-      const link = page.locator('.mapboxgl-ctrl-attrib a', {hasText: name});
-      await expect(link).toBeAttached();
-      // A narrow map collapses the credits behind an "i" button.
-      const toggle = page.locator('.mapboxgl-ctrl-attrib-button');
-      if (await toggle.isVisible()) await toggle.click();
-
-      const [newTab] = await Promise.all([context.waitForEvent('page'), link.click()]);
-
-      await newTab.waitForLoadState();
-      expect(new URL(newTab.url()).host).toBe(new URL(await link.getAttribute('href')).host);
-      expect(new URL(page.url()).pathname).toBe('/labelMap');
-      await newTab.close();
+      await followCredit(page, context, 'mapboxgl', name);
     });
   }
 });

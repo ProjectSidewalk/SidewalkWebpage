@@ -41,7 +41,7 @@ GET     /forgotPassword                                 controllers.UserControll
 GET     /resetPassword                                  controllers.UserController.resetPasswordPage(token: String)
 GET     /anonSignUp                                     controllers.UserController.signUpAnon(url: String ?= "/")
 GET     /welcome                                        controllers.UserController.welcome(next: Option[String] ?= None)
-GET     /changeLanguage                                 controllers.ApplicationController.changeLanguage(url: String ?= "/", language: String, clickLocation: Option[String] ?= None)
+POST    /changeLanguage                                 controllers.ApplicationController.changeLanguage()
 POST    /signUp                                         controllers.UserController.signUpPost()
 POST    /authenticate/credentials                       controllers.UserController.authenticate()
 POST    /forgotPassword                                 controllers.UserController.submitForgottenPassword
@@ -259,8 +259,9 @@ POST    /userapi/createTeam                             controllers.UserProfileC
 # Map resources from the /public folder to the /assets URL path. Prefix must match `play.assets.urlPrefix`
 GET     /assets/*file                                   controllers.Assets.versioned(file)
 
-# Explore minimap basemap (#5716): the tile archive and the label glyphs
+# The maps' own basemap (#5716, #6164): the tile archives, the label glyphs and the icons
 GET     /basemap/glyphs/*file                           controllers.Assets.at(path="/public/vendor/basemap-glyphs", file)
+GET     /basemap/sprites/*file                          controllers.Assets.at(path="/public/vendor/basemap-sprites", file)
 GET     /basemap/:name                                  controllers.BasemapController.archive(name: String)
 
 # Clustering

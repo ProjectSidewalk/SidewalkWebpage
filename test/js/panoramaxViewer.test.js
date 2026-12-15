@@ -457,13 +457,14 @@ describe('caches and preloading', () => {
   test('preloading warms the browser cache with the base image of the picture a move would land on', async () => {
     const requested = [];
     vi.stubGlobal('Image', class {
-      set src(url) { requested.push(url); }
+      set src(url) { requested.push({ url, crossOrigin: this.crossOrigin }); }
     });
     items = [stacItem('A', metersFrom(HERE, 3))];
     const viewer = await create();
 
     await viewer.preloadPanoNear(HERE);
-    expect(requested).toEqual(['https://pics.example/A/sd.jpg']);
+    // With CORS, or the cached copy is one PSV's own fetch of the same URL gets refused.
+    expect(requested).toEqual([{ url: 'https://pics.example/A/sd.jpg', crossOrigin: 'anonymous' }]);
 
     items[0].assets = {};
     viewer.clearPrefetchCache();

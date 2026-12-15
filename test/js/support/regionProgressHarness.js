@@ -1,6 +1,6 @@
 /**
  * Shared fixtures for the Label Map's neighborhood-progress suites (#6150): a handful of neighborhoods, the sidebar
- * markup `filterSidebar.scala.html` renders for the views, and a `mapboxgl` stand-in whose
+ * markup `filterSidebar.scala.html` renders for the views, and a `maplibregl` stand-in whose
  * popups land in the document, so a suite can read and press what a reader would.
  */
 
@@ -139,17 +139,17 @@ export function sidebarHtml({ view = 'labels' } = {}) {
     <div id="map"></div>`;
 }
 
-/** A popup that lives in the document while open, as Mapbox's does. */
+/** A popup that lives in the document while open, as MapLibre's does. */
 export class DomPopup {
-  /** @param {object} [options] - What `new mapboxgl.Popup` was given. */
+  /** @param {object} [options] - What `new maplibregl.Popup` was given. */
   constructor(options = {}) {
     this.options = options;
     this.lngLat = null;
     this.open = false;
     this.root = document.createElement('div');
-    this.root.className = `mapboxgl-popup ${options.className ?? ''}`.trim();
+    this.root.className = `maplibregl-popup ${options.className ?? ''}`.trim();
     this.body = document.createElement('div');
-    this.body.className = 'mapboxgl-popup-content';
+    this.body.className = 'maplibregl-popup-content';
     this.root.append(this.body);
   }
 
@@ -236,12 +236,12 @@ export function stubImageryAge(byRegion = {}) {
 }
 
 /**
- * Replaces `mapboxgl` with one whose maps record and whose popups are in the document.
+ * Replaces `maplibregl` with one whose maps record and whose popups are in the document.
  * @returns {{popups: DomPopup[]}} Every popup made since, oldest first.
  */
-export function stubMapbox() {
+export function stubMapLibre() {
   const popups = [];
-  mockModule('frontend/js/common/mapboxgl.js', () => ({
+  mockModule('frontend/js/common/maplibregl.js', () => ({
     default: {
       Popup: class extends DomPopup {
         constructor(options) { super(options); popups.push(this); }

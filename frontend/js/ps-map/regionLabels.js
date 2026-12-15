@@ -1,9 +1,9 @@
 /**
- * The Progress view's map labels (#6150): a neighborhood's name over its percent. Pure: builds GeoJSON and Mapbox
+ * The Progress view's map labels (#6150): a neighborhood's name over its percent. Pure: builds GeoJSON and MapLibre
  * layer specifications.
  *
  * A label hangs on the backend's `label_point`, the point inside the neighborhood furthest from its boundary, so it
- * cannot read as the neighbor's. Under the named label there is always a bare percent at the same point. Mapbox
+ * cannot read as the neighbor's. Under the named label there is always a bare percent at the same point. MapLibre
  * places a higher layer's symbols first, so the percent shows exactly where the named label found no room: that is
  * how a crowded map falls back to percents alone.
  */
@@ -22,8 +22,6 @@ export const NAME_MAX_EMS = 10;
 /** A name that needs more lines than this stays off the map; the tooltip and the card have it in full. */
 export const NAME_MAX_LINES = 2;
 
-const BOLD = ['DIN Pro Bold', 'Arial Unicode MS Bold'];
-const MEDIUM = ['DIN Pro Medium', 'Arial Unicode MS Regular'];
 /** Characters drawn a full em wide. */
 const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
@@ -84,8 +82,8 @@ export function labelPoint(props, anchor, percent, percentText) {
 export function basemapNameLayers(styleLayers) {
   return styleLayers
     .filter((layer) => layer.type === 'symbol' && (
-      (layer['source-layer'] === 'place_label' && layer.id.includes('subdivision'))
-      || layer['source-layer'] === 'poi_label'))
+      (layer['source-layer'] === 'places' && layer.id.includes('subplace'))
+      || layer['source-layer'] === 'pois'))
     .map((layer) => layer.id);
 }
 
@@ -103,10 +101,12 @@ export function markedFilter(regionIds) {
  * @param {{strong: string, quiet: string, halo: string}} options.colors - Text, quieter text, and the halo.
  * @param {any} options.opacity - The labels' opacity, an expression on zoom: they fade out with the shading.
  * @param {number} options.maxzoom - The zoom from which no label is drawn at all.
+ * @param {string[]} options.font - The `text-font`: one the basemap's glyph server has. It serves one weight, so a
+ *     name and its percent differ by size and color, not weight.
  * @returns {object[]} Layer specifications, bottom to top: percents, names, the marked label. None visible yet,
  *     and `MARKED_LAYER` matches nothing until `markedFilter` says which neighborhoods it draws.
  */
-export function labelLayers({ source, colors, opacity, maxzoom }) {
+export function labelLayers({ source, colors, opacity, maxzoom, font }) {
   // A neighborhood without streets has no percent to show.
   const hasStreets = ['>', ['get', 'total_distance_m'], 0];
   const paint = {
@@ -122,14 +122,14 @@ export function labelLayers({ source, colors, opacity, maxzoom }) {
     'visibility': 'none',
     // Where two labels collide the neighborhood further from done keeps its own: it is the one being looked for.
     'symbol-sort-key': ['get', 'percent'],
-    'text-font': BOLD,
+    'text-font': font,
     'text-size': ['interpolate', ['linear'], ['zoom'], 10, 14, 14, 19],
   };
 
   /**
    * The name over the percent, hung by its last line: the percent then sits where the bare one would, and does not
    * jump when the name comes or goes.
-   * @param {object} nameStyle - The name's section of the text: its font, and a color where it is to be quieter.
+   * @param {object} nameStyle - The name's section of the text: a color where it is to be quieter.
    * @returns {Record<string, any>} Layout properties.
    */
   const stacked = (nameStyle) => ({
@@ -151,13 +151,13 @@ export function labelLayers({ source, colors, opacity, maxzoom }) {
     {
       ...base, id: NAME_LAYER, paint,
       filter: ['all', hasStreets, ['==', ['get', 'name_fits'], true]],
-      layout: { ...layout, ...stacked({ 'text-font': ['literal', MEDIUM], 'text-color': colors.quiet }) },
+      layout: { ...layout, ...stacked({ 'text-color': colors.quiet }) },
     },
     {
       ...base, id: MARKED_LAYER, filter: markedFilter([]),
       paint: { ...paint, 'text-halo-width': paint['text-halo-width'] + 0.5 },
       // The name at full strength and at any length, over everything: the reader is pointing at this one.
-      layout: { ...layout, ...stacked({ 'text-font': ['literal', BOLD] }), 'text-allow-overlap': true },
+      layout: { ...layout, ...stacked({}), 'text-allow-overlap': true },
     },
   ];
 }

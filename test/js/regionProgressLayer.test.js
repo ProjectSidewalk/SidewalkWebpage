@@ -5,7 +5,7 @@
  */
 
 import { loadModules } from './loader.js';
-import { mapWithRegions, regionCollection, regionProps, stubMapbox } from './support/regionProgressHarness.js';
+import { mapWithRegions, regionCollection, regionProps, stubMapLibre } from './support/regionProgressHarness.js';
 
 describe('RegionProgressLayer', () => {
   let RegionProgressLayer;
@@ -25,7 +25,7 @@ describe('RegionProgressLayer', () => {
     root.setProperty('--color-progress-ramp-low', 'low');
     root.setProperty('--color-progress-ramp-high', 'high');
     root.setProperty('--color-neutral-200', 'none');
-    mapbox = stubMapbox();
+    mapbox = stubMapLibre();
     ({ RegionProgressLayer } = await loadModules('frontend/js/ps-map/RegionProgressLayer.js'));
     ({ HANDOFF_ZOOM } = await loadModules('frontend/js/ps-map/regionProgress.js'));
     map = mapWithRegions();
@@ -220,41 +220,41 @@ describe('RegionProgressLayer', () => {
     it('slides the fill beneath the first road layer, and raises the labels in their order', () => {
       map.style.layers = [
         { id: 'land', type: 'fill' },
-        { id: 'road-simple', type: 'line', 'source-layer': 'road' },
+        { id: 'roads_minor', type: 'line', 'source-layer': 'roads' },
         { id: 'place-label', type: 'symbol' },
       ];
       const layer = build();
       layer.setView('progress');
-      expect(map.moves).toContainEqual({ id: 'region-polygons', before: 'road-simple' });
+      expect(map.moves).toContainEqual({ id: 'region-polygons', before: 'roads_minor' });
       expect(map.moves.slice(-3).map((move) => move.id))
         .toEqual(['region-progress-percent', 'region-progress-name', 'region-progress-marked']);
     });
 
     it('hides the basemap\'s neighborhood and place names, and puts them back as they were for the Labels view', () => {
       map.style.layers = [
-        { id: 'settlement-subdivision-label', type: 'symbol', 'source-layer': 'place_label' },
-        { id: 'poi-label', type: 'symbol', 'source-layer': 'poi_label' },
-        { id: 'settlement-major-label', type: 'symbol', 'source-layer': 'place_label' },
+        { id: 'places_subplace', type: 'symbol', 'source-layer': 'places' },
+        { id: 'pois', type: 'symbol', 'source-layer': 'pois' },
+        { id: 'places_locality', type: 'symbol', 'source-layer': 'places' },
       ];
-      map.layout['poi-label.visibility'] = 'none';
+      map.layout['pois.visibility'] = 'none';
       const layer = build();
       layer.setView('progress');
-      expect(layout('settlement-subdivision-label', 'visibility')).toBe('none');
-      expect(layout('settlement-major-label', 'visibility')).toBeUndefined();
+      expect(layout('places_subplace', 'visibility')).toBe('none');
+      expect(layout('places_locality', 'visibility')).toBeUndefined();
       layer.setView('labels');
-      expect(layout('settlement-subdivision-label', 'visibility')).toBe('visible');
+      expect(layout('places_subplace', 'visibility')).toBe('visible');
       // Hidden before the view was: it stays hidden.
-      expect(layout('poi-label', 'visibility')).toBe('none');
+      expect(layout('pois', 'visibility')).toBe('none');
       layer.setView('progress');
       layer.setView('labels');
-      expect(layout('settlement-subdivision-label', 'visibility')).toBe('visible');
+      expect(layout('places_subplace', 'visibility')).toBe('visible');
       // Repainted while the view shows, by a change of measure or a second switch to it: still what it was before.
       layer.setView('progress');
       layer.setMeasure('current');
       layer.setView('progress');
       layer.setView('labels');
-      expect(layout('settlement-subdivision-label', 'visibility')).toBe('visible');
-      expect(layout('poi-label', 'visibility')).toBe('none');
+      expect(layout('places_subplace', 'visibility')).toBe('visible');
+      expect(layout('pois', 'visibility')).toBe('none');
     });
 
     it('shows every label layer with the view, and none without it', () => {

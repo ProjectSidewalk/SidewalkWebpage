@@ -991,7 +991,7 @@ describe('AboutPage', () => {
 
     beforeEach(() => {
       document.body.innerHTML = '<main id="about-page">'
-        + '<div id="about-deployment-map" data-mapbox-api-key="pk.test"></div></main>';
+        + '<div id="about-deployment-map"></div></main>';
       stubFetch({});
       // The page pulls ps-map in through a dynamic import, so the fake stands in for the module.
       createPSMap = vi.fn(() => Promise.resolve([{}]));
@@ -1023,7 +1023,6 @@ describe('AboutPage', () => {
       expect(createPSMap).toHaveBeenCalledTimes(1);
       expect(createPSMap.mock.calls[0][0]).toMatchObject({
         mapName: 'about-deployment-map',
-        mapboxApiKey: 'pk.test',
         loadCities: true,
         // Neither swallowing the scroll of a reader passing through nor performing a zoom-out on arrival.
         scrollWheelZoom: false,

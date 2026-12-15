@@ -69,9 +69,10 @@ function renderNavbar(languages = ['es', 'nl']) {
               <button type="button" class="navbar-button" id="language-button" data-nav-dropdown
                       aria-haspopup="true" aria-expanded="false" aria-controls="nav-language-menu">English</button>
               <ul id="nav-language-menu" class="navbar-menu">
-                ${languages.map((lang) => `<li><a class="navbar-language-btn" href="/changeLanguage?lang=${lang}">
-                  ${lang}</a></li>`).join('')}
+                ${languages.map((lang) => `<li><button type="submit" form="language-form" name="language"
+                  value="${lang}" class="navbar-language-btn">${lang}</button></li>`).join('')}
               </ul>
+              <form id="language-form" method="post" action="/changeLanguage" hidden></form>
             </li>
           </ul>
         </div>
@@ -281,6 +282,18 @@ describe('moving through an open menu', () => {
     expect(press(document.activeElement, 'ArrowUp').defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(el('nav-tools-dropdown'));
     expect(menu.contains(document.activeElement)).toBe(false);
+  });
+
+  it('steps through the language menu\'s buttons the same way, leaving Enter to submit their form', () => {
+    openFromKeyboard('language-button');
+    const [spanish, dutch] = el('nav-language-menu').querySelectorAll('button');
+
+    expect(document.activeElement).toBe(spanish);
+    press(document.activeElement, 'ArrowDown');
+    expect(document.activeElement).toBe(dutch);
+    expect(press(document.activeElement, 'Enter').defaultPrevented).toBe(false);
+    press(document.activeElement, 'ArrowUp');
+    expect(document.activeElement).toBe(spanish);
   });
 
   it('leaves other keys to the link', () => {

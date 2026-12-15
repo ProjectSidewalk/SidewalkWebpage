@@ -268,7 +268,7 @@
 /* The legend sits over the zoom buttons, both against the map's right edge. It joins the corner after them (it
    comes and goes with the view), so `order`, not the order of arrival, puts it first. Only while it is there: the
    Labels view keeps the corner as a row, with the Download pill beside the zoom buttons. */
-.mapboxgl-ctrl-top-right:has(> .ps-region-legend) {
+.maplibregl-ctrl-top-right:has(> .ps-region-legend) {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -277,7 +277,7 @@
 /* The room the zoomed-in note will take is held open under the legend until the note shows, so the zoom buttons
    stay where they are as the map crosses the handoff: a button that moved as it was being pressed would be missed
    on the next press. */
-.mapboxgl-ctrl-top-right > .ps-map-legend.ps-region-legend {
+.maplibregl-ctrl-top-right > .ps-map-legend.ps-region-legend {
   order: -2;
   margin-bottom: calc(2px + 36px * var(--ui-scale, 1));
 }
@@ -293,7 +293,7 @@
   font: var(--text-small-medium);
 }
 
-.mapboxgl-ctrl-top-right > .ps-map-legend.ps-region-legend:has(> .ps-region-legend__note:not([hidden])) {
+.maplibregl-ctrl-top-right > .ps-map-legend.ps-region-legend:has(> .ps-region-legend__note:not([hidden])) {
   margin-bottom: 0;
 }
 
@@ -336,7 +336,7 @@
 
 /* It follows the pointer, so it must never catch the click meant for the neighborhood under it. */
 .ps-region-tooltip,
-.ps-region-tooltip .mapboxgl-popup-content {
+.ps-region-tooltip .maplibregl-popup-content {
   pointer-events: none;
 }
 
@@ -346,7 +346,7 @@
   z-index: 2;
 }
 
-.ps-region-tooltip .mapboxgl-popup-content {
+.ps-region-tooltip .maplibregl-popup-content {
   padding: var(--space-xxs) var(--space-xs);
   border-radius: var(--border-radius);
   background: var(--color-asphalt-500);
@@ -360,13 +360,13 @@
 }
 
 /* A tooltip that trails the pointer points at nothing, so it has no tip. */
-.ps-region-tooltip .mapboxgl-popup-tip {
+.ps-region-tooltip .maplibregl-popup-tip {
   display: none;
 }
 
 /* ---- Neighborhood card ---- */
 
-/* Above the hover tooltip and the map's own controls' popups, below the sidebar, which Mapbox's container already
+/* Above the hover tooltip and the map's own controls' popups, below the sidebar, which MapLibre's container already
    sits under. */
 .ps-region-card-popup {
   z-index: 3;

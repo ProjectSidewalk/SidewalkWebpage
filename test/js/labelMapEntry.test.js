@@ -195,7 +195,7 @@ describe('what the map is asked for', () => {
   test('a city-wide visit asks for every region, street and label, viewport-scoped', async () => {
     await boot();
     expect(h.params).toMatchObject({
-      mapName: 'labelmap-choropleth', mapboxApiKey: 'pk.test', uiSource: 'LabelMap', popupLabelViewer: h.popup,
+      mapName: 'labelmap-choropleth', uiSource: 'LabelMap', popupLabelViewer: h.popup,
       viewportLabelLoading: true, mobileZoomedStart: true, highQualityFilter: true,
     });
     expect(String(h.params.regionsURL)).toBe('http://localhost/regions');

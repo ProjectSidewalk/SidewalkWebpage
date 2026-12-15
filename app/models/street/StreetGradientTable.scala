@@ -108,6 +108,22 @@ object StreetGradientStats {
   val MapClassBreaks: Seq[Double] = Seq(1.0 / 48.0, WalkingSurfaceLimit, RampLimit, 1.0 / 8.0)
 
   /**
+   * The shares of street length a map of neighborhoods is classed at, ascending (#6151): how much of a neighborhood is
+   * steeper than [[WalkingSurfaceLimit]], so 0.15 is 15% of its length and not a 15% grade. Fixed rather than taken
+   * from each city's own spread, so that a flat city reads as flat. On production data the fullest class holds 34% of
+   * Pittsburgh's neighborhoods, 41% of Seattle's and 57% of Teaneck's; breaks of 5, 10, 20 and 40% put 58% of Seattle's
+   * in one.
+   */
+  val RegionSteepShareClassBreaks: Seq[Double] = Seq(0.05, 0.15, 0.30, 0.50)
+
+  /**
+   * The share of a neighborhood's street length that must be measured before its steep share is shown. Below half, the
+   * unmeasured streets outweigh the measured: one Amsterdam neighborhood would be the city's steepest on the strength
+   * of a single street, 6% of its length.
+   */
+  val RegionMinGradeCoverage: Double = 0.5
+
+  /**
    * A grade as the percentage a page states it by, to two decimals with no trailing zeros: 0.05 is "5%", 1/12 is
    * "8.33%". For the pages that quote these constants, so each reads them off the engine and formats them one way.
    */

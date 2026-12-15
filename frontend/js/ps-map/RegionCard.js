@@ -27,7 +27,7 @@
  */
 
 import i18next from 'i18next';
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import { util } from '../common/utilities.js';
 import { measureInfo, tooltipShowing } from './measureInfo.js';
 import {
@@ -60,7 +60,7 @@ export class RegionCard {
   #props = null;
 
   /**
-   * @param {mapboxgl.Map} map - The map the card opens on.
+   * @param {maplibregl.Map} map - The map the card opens on.
    * @param {object} options
    * @param {string} options.mapName - The map's HTML id, which names the module in the button's log entry.
    * @param {boolean} [options.exploreOpensNewest=false] - Whether Explore shows this city's newest imagery, as the
@@ -72,9 +72,9 @@ export class RegionCard {
     this.#mapName = mapName;
     this.#exploreOpensNewest = exploreOpensNewest;
     this.#onClose = onClose;
-    // The page owns closing: Mapbox's close-on-click would shut the card on the very click that moves it to
+    // The page owns closing: MapLibre's close-on-click would shut the card on the very click that moves it to
     // another neighborhood, and its own close button would come first in the tab order.
-    this.#popup = new mapboxgl.Popup({
+    this.#popup = new maplibregl.Popup({
       closeButton: false, closeOnClick: false, focusAfterOpen: false, maxWidth: 'none', offset: 8,
       className: 'ps-explore-here-popup ps-region-card-popup',
     });
@@ -98,7 +98,7 @@ export class RegionCard {
   /**
    * Opens the card for a neighborhood, replacing the one already open.
    * @param {RegionProgressProps} props - The neighborhood's properties.
-   * @param {mapboxgl.LngLatLike} at - Where to anchor it: the click, or the neighborhood's own anchor.
+   * @param {maplibregl.LngLatLike} at - Where to anchor it: the click, or the neighborhood's own anchor.
    * @param {object} [options]
    * @param {boolean} [options.focus=false] - Move focus into the card: true when it was opened from the keyboard.
    */

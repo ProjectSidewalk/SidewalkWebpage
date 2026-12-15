@@ -1,6 +1,6 @@
 /**
  * Tests for AccessScorePlacesLayer (frontend/js/access-score/AccessScorePlacesLayer.js, #5311): the place
- * markers beside the scores. A fake Mapbox map records what the layer adds, so the suite pins one symbol layer per
+ * markers beside the scores. A fake MapLibre map records what the layer adds, so the suite pins one symbol layer per
  * category at its zoom, the visibility of the master toggle and the category set, the data buffered until the icons
  * are drawn, the remount after a basemap swap, and the lookups the page uses (counts, a place by id, the marker
  * nearest a link's position), plus the score-colored discs: one image per category and score bin, the `score_bin`
@@ -23,7 +23,7 @@ function place(id, category, lng, lat, name = `Place ${id}`) {
   };
 }
 
-/** A Mapbox map stand-in that records sources, layers, images, and layout changes. */
+/** A MapLibre map stand-in that records sources, layers, images, and layout changes. */
 function fakeMap() {
   const sources = new Map();
   const layers = new Map();
@@ -61,7 +61,7 @@ describe('AccessScorePlacesLayer', () => {
   const scoreRamp = { at: vi.fn((score, { mode } = {}) => RAMP[mode ?? 'light'][score < 0.5 ? 0 : 1]) };
 
   beforeAll(async () => {
-    mockModule('frontend/js/common/mapboxgl.js', () => ({
+    mockModule('frontend/js/common/maplibregl.js', () => ({
       default: {
         Popup: class { setLngLat() { return this; } setHTML() { return this; } addTo() { return this; } remove() {} },
       },

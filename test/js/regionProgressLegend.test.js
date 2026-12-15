@@ -37,7 +37,7 @@ describe('RegionProgressLegend', () => {
     expect(key(root).getAttribute('aria-label')).toBe('progress-legend-description');
     expect(title(root)).toBe('progress-legend');
     expect([...root.querySelectorAll('.ps-map-legend__end')].map((end) => end.textContent)).toEqual(['0%', '100%']);
-    expect(root.classList.contains('mapboxgl-ctrl')).toBe(true);
+    expect(root.classList.contains('maplibregl-ctrl')).toBe(true);
     // Only the colors: what they count is chosen in the sidebar.
     expect(root.querySelectorAll('input, button, [role="button"], [tabindex]')).toHaveLength(0);
   });

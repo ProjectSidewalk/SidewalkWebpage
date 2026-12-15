@@ -9,7 +9,7 @@
  */
 
 import mapboxgl from '../common/mapboxgl.js';
-import { featureCollectionBounds, geometryBounds } from '../common/geoBounds.js';
+import { featureCollectionBounds, geometryBounds, unionBounds } from '../common/geoBounds.js';
 import { util } from '../common/utilities.js';
 import { AdminShell } from './AdminShell.js';
 
@@ -75,7 +75,7 @@ export class SidewalkPresenceMap {
   #map;
   #mapboxToken;
   #popup;
-  /** @type {Map<number, mapboxgl.LngLatBounds>} Each street's bounds, by street_edge_id. */
+  /** @type {Map<number, import('../common/geoBounds.js').Bounds>} Each street's bounds, by street_edge_id. */
   #boundsByStreet = new Map();
   #hoverId = null;
   #loaded = false;
@@ -235,8 +235,7 @@ export class SidewalkPresenceMap {
   fitStreets(streetEdgeIds, maxZoom) {
     const boxes = streetEdgeIds.map((id) => this.#boundsByStreet.get(Number(id))).filter(Boolean);
     if (!this.#map || boxes.length === 0) return;
-    const box = boxes.reduce((all, b) => all.extend(b), new mapboxgl.LngLatBounds());
-    this.#map.fitBounds(box, { padding: 48, maxZoom });
+    this.#map.fitBounds(boxes.reduce(unionBounds), { padding: 48, maxZoom });
   }
 
   /**

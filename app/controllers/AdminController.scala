@@ -1395,7 +1395,7 @@ class AdminController @Inject() (
     }
   }
 
-  /** Cuts a new minimap basemap now (#5716), e.g. after a region change; the run row reports the result. */
+  /** Cuts the city's basemap archives now (#5716), e.g. after a region change; the run row reports the result. */
   def refreshBasemap = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>
     cc.loggingService.insert(request.identity.userId, request.ipAddress, request.toString)
     if (basemapService.isRunning) {

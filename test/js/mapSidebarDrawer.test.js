@@ -6,7 +6,7 @@
  * what has to be pinned is that the state machine is complete on its own: the chrome, the accessibility state, and
  * the map padding all follow the drawer, in both directions, including across a breakpoint crossing.
  *
- * jsdom has no layout and no matchMedia, so the viewport is a stub the test controls and the sidebar's width is fixed.
+ * jsdom has no layout, so the viewport is a stub the test controls and the sidebar's width is fixed.
  */
 
 import { loadModules } from './loader.js';
@@ -29,7 +29,7 @@ function installViewport() {
   };
 }
 
-/** A stand-in for the mapbox map, recording the padding the drawer asks for. */
+/** A stand-in for the map, recording the padding the drawer asks for. */
 function fakeMap() {
   return {
     easeTo: vi.fn(),
@@ -307,21 +307,10 @@ describe('MapSidebarDrawer', () => {
      * @param {number} [clientX] Where the pointer is.
      */
     const pointer = (handle, type, clientX = 0) =>
-      handle.dispatchEvent(Object.assign(new MouseEvent(type, {clientX, cancelable: true}), {pointerId: 1}));
-
-    /**
-     * Builds a wide drawer whose handle accepts pointer capture, which jsdom doesn't implement.
-     * @returns {Promise<object>} What build returns.
-     */
-    async function buildDraggable() {
-      const built = await build();
-      built.handle.setPointerCapture = vi.fn();
-      built.handle.releasePointerCapture = vi.fn();
-      return built;
-    }
+      handle.dispatchEvent(new PointerEvent(type, {clientX, cancelable: true, pointerId: 1}));
 
     it('resizes the panel, moves the handle, and keeps the map centred beside it', async () => {
-      const {handle, map, sidebar} = await buildDraggable();
+      const {handle, map, sidebar} = await build();
 
       pointer(handle, 'pointerdown');
       expect(document.body.classList.contains('filter-sidebar-resizing')).toBe(true);
@@ -334,7 +323,7 @@ describe('MapSidebarDrawer', () => {
     });
 
     it('keeps a dragged width when another overlay later sets its own edge', async () => {
-      const {handle, map, setPaddingEdges} = await buildDraggable();
+      const {handle, map, setPaddingEdges} = await build();
       pointer(handle, 'pointerdown');
       pointer(handle, 'pointermove', 450);
 
@@ -345,7 +334,7 @@ describe('MapSidebarDrawer', () => {
     });
 
     it('keeps the panel between its narrowest and widest sizes', async () => {
-      const {handle, sidebar} = await buildDraggable();
+      const {handle, sidebar} = await build();
 
       pointer(handle, 'pointerdown');
       pointer(handle, 'pointermove', 100);
@@ -355,7 +344,8 @@ describe('MapSidebarDrawer', () => {
     });
 
     it('stops following the pointer once it is released', async () => {
-      const {handle, sidebar} = await buildDraggable();
+      const {handle, sidebar} = await build();
+      const release = vi.spyOn(handle, 'releasePointerCapture');
 
       pointer(handle, 'pointerdown');
       pointer(handle, 'pointermove', 400);
@@ -363,7 +353,7 @@ describe('MapSidebarDrawer', () => {
       pointer(handle, 'pointermove', 500);
 
       expect(sidebar.style.width).toBe('400px');
-      expect(handle.releasePointerCapture).toHaveBeenCalledWith(1);
+      expect(release).toHaveBeenCalledWith(1);
       expect(document.body.classList.contains('filter-sidebar-resizing')).toBe(false);
     });
   });

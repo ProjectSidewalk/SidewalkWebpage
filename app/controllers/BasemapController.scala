@@ -7,7 +7,7 @@ import service.BasemapService
 
 import javax.inject.{Inject, Singleton}
 
-/** Serves the minimap's tile archive (#5716), which MapLibre reads in pieces by byte-range requests. */
+/** Serves the maps' tile archives (#5716, #6164), which MapLibre reads in pieces by byte-range requests. */
 @Singleton
 class BasemapController @Inject() (cc: CustomControllerComponents, basemapService: BasemapService)
     extends CustomBaseController(cc) {
@@ -32,12 +32,25 @@ class BasemapController @Inject() (cc: CustomControllerComponents, basemapServic
 object BasemapController {
 
   /** The glyph URL pattern; its own route, since no fingerprinted asset name can match a pattern. */
-  val GlyphsUrl: String = s"${routes.Assets.at("").url}{fontstack}/{range}.pbf"
+  val GlyphsUrl: String = s"${routes.Assets.at("/public/vendor/basemap-glyphs", "").url}{fontstack}/{range}.pbf"
+
+  /** The map icons' URL, less the `.json` or `.png` MapLibre adds; `{flavor}` is the style's `light` or `dark`. */
+  val SpriteUrl: String = s"${routes.Assets.at("/public/vendor/basemap-sprites", "").url}{flavor}"
 
   /**
-   * @param archive The current archive's file name, or None before the city's first build.
+   * @param archive The current city archive's file name, or None before the city's first build.
    * @return        The minimap's `{tilesUrl, glyphsUrl}`, with `tilesUrl` null when there's no archive.
    */
   def pageData(archive: Option[String]): JsObject =
     Json.obj("tilesUrl" -> archive.map(routes.BasemapController.archive(_).url), "glyphsUrl" -> GlyphsUrl)
+
+  /**
+   * @param archives `BasemapService.currentArchives`: file names, most detailed first.
+   * @return         A full-page map's `{archives, glyphsUrl, spriteUrl}`.
+   */
+  def mapData(archives: Seq[String]): JsObject = Json.obj(
+    "archives"  -> archives.map(routes.BasemapController.archive(_).url),
+    "glyphsUrl" -> GlyphsUrl,
+    "spriteUrl" -> SpriteUrl
+  )
 }

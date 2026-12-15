@@ -17,8 +17,9 @@
  */
 
 import * as turf from '@turf/turf';
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import { geometryBounds } from '../common/geoBounds.js';
+import { BasemapStyle } from './BasemapStyle.js';
 import { HANDOFF_ZOOM, percentOf } from './regionProgress.js';
 import {
   MARKED_LAYER, NAME_LAYER, PERCENT_LAYER, basemapNameLayers, labelAnchor, labelLayers, labelPoint, markedFilter,
@@ -90,7 +91,8 @@ export class RegionProgressLayer {
   #basemapNames = new Map();
   /** The tooltip in use: one of `#tooltips`, by where on the map the pointer is. */
   #tooltip;
-  /** @type {Map<string, mapboxgl.Popup>} A tooltip per corner it can hang from; a popup's anchor is fixed for life. */
+  /** @type {Map<string, maplibregl.Popup>} A tooltip per corner it can hang from; a popup's anchor is fixed for
+   *  life. */
   #tooltips = new Map();
   /** Whether the device's pointer can hover at all. A touch screen's taps arrive as a mousemove with no mouseout. */
   #hovers;
@@ -101,15 +103,15 @@ export class RegionProgressLayer {
   #moveQueued = false;
 
   /**
-   * @param {mapboxgl.Map} map - The map, with `addRegionsToMap`'s source and layers already on it.
+   * @param {maplibregl.Map} map - The map, with `addRegionsToMap`'s source and layers already on it.
    * @param {object} options
    * @param {GeoJSON.FeatureCollection} options.regions - The neighborhoods, completion numbers merged on.
    * @param {(percent: number) => string} options.percentText - A whole percent as the reader's language writes one,
    *     so the map's labels match the list, the card and the tooltip to the character.
-   * @param {(e: mapboxgl.MapMouseEvent) => boolean} [options.claims] - True when something drawn above the
+   * @param {(e: maplibregl.MapMouseEvent) => boolean} [options.claims] - True when something drawn above the
    *     neighborhoods (a label, a street) is under the pointer and owns the hover and the click.
    * @param {(regionId: ?number) => void} [options.onHover] - Called when the hovered neighborhood changes.
-   * @param {(regionId: ?number, at: ?mapboxgl.LngLat, cause: 'region'|'claimed'|'map') => void} options.onSelect
+   * @param {(regionId: ?number, at: ?maplibregl.LngLat, cause: 'region'|'claimed'|'map') => void} options.onSelect
    *     - Called on a click: with the neighborhood and where it was clicked, or with null when the click belonged to
    *     something above ('claimed') or landed outside every neighborhood ('map').
    * @param {(regionId: number) => string} options.tooltipText - The hover tooltip's one line for a neighborhood.
@@ -147,7 +149,7 @@ export class RegionProgressLayer {
   setMeasure(measure) {
     if (measure === this.#measure) return;
     this.#measure = measure;
-    /** @type {mapboxgl.GeoJSONSource} */ (this.#map.getSource(RegionProgressLayer.LABEL_SOURCE))
+    /** @type {maplibregl.GeoJSONSource} */ (this.#map.getSource(RegionProgressLayer.LABEL_SOURCE))
       .setData(this.#labelPoints());
     this.#applyView();
   }
@@ -266,6 +268,7 @@ export class RegionProgressLayer {
       // Gone, not just transparent, once faded out: a symbol at opacity 0 still claims its place in the map's
       // collision index, and would hide the street and place names under it at the zooms where they matter most.
       maxzoom: HANDOFF_ZOOM.to,
+      font: BasemapStyle.TEXT_FONT,
     });
     for (const layer of layers) this.#map.addLayer(layer);
   }
@@ -362,7 +365,7 @@ export class RegionProgressLayer {
    */
   #firstRoadLayer() {
     const layers = this.#map.getStyle()?.layers ?? [];
-    const road = layers.find((layer) => layer['source-layer'] === 'road' && layer.type === 'line');
+    const road = layers.find((layer) => layer['source-layer'] === 'roads' && layer.type === 'line');
     const ours = RegionProgressLayer.LABEL_LAYERS;
     const symbol = layers.find((layer) => layer.type === 'symbol' && !ours.includes(layer.id));
     return (road ?? symbol)?.id ?? null;
@@ -372,11 +375,11 @@ export class RegionProgressLayer {
    * The tooltip that hangs from a given corner, made on first use. Pointer-transparent (ps-region-progress.css) and
    * off to one side of the pointer: it must never catch a click meant for the map, nor cover what the pointer is on.
    * @param {'top-left'|'top-right'|'bottom-left'|'bottom-right'} corner - The tooltip's corner nearest the pointer.
-   * @returns {mapboxgl.Popup}
+   * @returns {maplibregl.Popup}
    */
   #tooltipHungFrom(corner) {
     if (!this.#tooltips.has(corner)) {
-      this.#tooltips.set(corner, new mapboxgl.Popup({
+      this.#tooltips.set(corner, new maplibregl.Popup({
         closeButton: false,
         closeOnClick: false,
         focusAfterOpen: false,
@@ -392,7 +395,7 @@ export class RegionProgressLayer {
   /**
    * Hangs the tooltip below and right of the pointer, turning it to the other side near the map's right or bottom
    * edge, where it would otherwise be cut off. Carries an open tooltip over to the new corner.
-   * @param {mapboxgl.MapMouseEvent} e - The pointer's latest move.
+   * @param {maplibregl.MapMouseEvent} e - The pointer's latest move.
    */
   #aimTooltip({ point, lngLat }) {
     const { clientWidth, clientHeight } = this.#map.getContainer();
@@ -442,7 +445,7 @@ export class RegionProgressLayer {
   }
 
   /**
-   * @param {mapboxgl.Point} point - A point on the canvas.
+   * @param {maplibregl.Point} point - A point on the canvas.
    * @returns {?number} The neighborhood drawn there, or null.
    */
   #regionAt(point) {
@@ -453,7 +456,7 @@ export class RegionProgressLayer {
   /**
    * Follows the pointer: highlights the neighborhood under it and starts or moves its tooltip, unless a label or
    * street is there, which then keeps the pointer to itself.
-   * @param {mapboxgl.MapMouseEvent} e - The latest mousemove.
+   * @param {maplibregl.MapMouseEvent} e - The latest mousemove.
    */
   #onPointerMove(e) {
     const claimed = this.#claims(e);

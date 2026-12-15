@@ -83,14 +83,14 @@ export class LabelMapViews {
   #escapeTaken = false;
 
   /**
-   * @param {mapboxgl.Map} map - The map, with the neighborhoods already on it.
+   * @param {maplibregl.Map} map - The map, with the neighborhoods already on it.
    * @param {object} options
    * @param {HTMLElement} options.sidebar - The filter sidebar, carrying `data-map-view` and `data-map-views`.
    * @param {GeoJSON.FeatureCollection} options.regions - The neighborhoods, completion numbers merged on.
    * @param {string} options.mapName - The map's HTML id, which names the module in the card's log entry.
    * @param {boolean} [options.exploreOpensNewest=false] - Whether Explore shows this city's newest imagery, as the
    *     backend says of its imagery source; the card says so under its buttons.
-   * @param {(e: mapboxgl.MapMouseEvent) => boolean} options.claims - True when a label or street is under the
+   * @param {(e: maplibregl.MapMouseEvent) => boolean} options.claims - True when a label or street is under the
    *     pointer and owns it.
    * @param {(view: string) => void} [options.onViewChange] - Called after a switch, for what the page itself
    *     shows per view (the download control, the label loader).
@@ -285,7 +285,7 @@ export class LabelMapViews {
   /**
    * A click on the map.
    * @param {?number} regionId - The neighborhood clicked, or null.
-   * @param {?mapboxgl.LngLat} at - Where.
+   * @param {?maplibregl.LngLat} at - Where.
    * @param {'region'|'claimed'|'map'} cause - What the click landed on.
    */
   #onMapClick(regionId, at, cause) {
@@ -327,7 +327,7 @@ export class LabelMapViews {
   /**
    * Selects a neighborhood and opens its card.
    * @param {number} regionId - The neighborhood.
-   * @param {?mapboxgl.LngLat} at - Where to anchor the card; null for the neighborhood's own anchor.
+   * @param {?maplibregl.LngLat} at - Where to anchor the card; null for the neighborhood's own anchor.
    * @param {object} options
    * @param {boolean} options.focus - Whether focus moves into the card.
    */
@@ -346,11 +346,11 @@ export class LabelMapViews {
   }
 
   /**
-   * Nudges the map so the card clears the sidebar. Mapbox flips a popup away from the canvas's edges, but the
+   * Nudges the map so the card clears the sidebar. MapLibre flips a popup away from the canvas's edges, but the
    * sidebar lies over the canvas, and a card under it could not be read or reached (WCAG 2.4.11).
    */
   #uncoverCard() {
-    const card = this.#card.element()?.closest('.mapboxgl-popup');
+    const card = this.#card.element()?.closest('.maplibregl-popup');
     if (!card || this.#sidebar.classList.contains('filter-sidebar--hidden')) return;
     const overlap = this.#sidebar.getBoundingClientRect().right - card.getBoundingClientRect().left;
     if (overlap <= -LabelMapViews.CARD_CLEARANCE_PX) return;

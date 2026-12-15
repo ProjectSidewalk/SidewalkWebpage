@@ -1,4 +1,4 @@
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import * as turf from '@turf/turf';
 import i18next from 'i18next';
 import { util } from '../common/utilities.js';
@@ -8,7 +8,7 @@ import { regionCtaActivity } from './regionProgress.js';
 /**
  * Adds regions to the map and returns a promise.
  *
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  * @param {GeoJSON.FeatureCollection} regionGeoJSON - GeoJSON object containing region polygons to draw on the map.
  * @param {Array<Record<string, any>>} completionRates - Completion rates for each region.
  * @param {object} params - Properties that can change the process of choropleth creation.
@@ -121,7 +121,7 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
     let hoveredRegionId = null;
     let tooltipTimeout;
 
-    const regionTooltip = new mapboxgl.Popup({ maxWidth: '300px', focusAfterOpen: false, closeOnClick: false });
+    const regionTooltip = new maplibregl.Popup({ maxWidth: '300px', focusAfterOpen: false, closeOnClick: false });
     map.on('mousemove', REGION_LAYER_NAME, (event) => {
       const currRegion = event.features[0];
       let addOrUpdatePopup = false;
@@ -217,7 +217,7 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
         };
 
         // Make sure the region outline is removed when the popup close button is clicked.
-        regionTooltip._content.querySelector('.mapboxgl-popup-close-button').onclick = function () {
+        regionTooltip._content.querySelector('.maplibregl-popup-close-button').onclick = function () {
           map.setFeatureState({ source: REGION_LAYER_NAME, id: hoveredRegionId }, { hover: false });
           regionTooltip.remove();
           hoveredRegionId = null;
@@ -227,9 +227,10 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
 
     // Remove region polygon outline when mouse no longer on any region.
     map.on('mouseleave', REGION_LAYER_NAME, (e) => {
-      const pageLostFocus = !e.originalEvent || !e.originalEvent.toElement;
-      const isOverTooltip = e.originalEvent && e.originalEvent.toElement
-        && e.originalEvent.toElement.closest('.mapboxgl-popup');
+      // Where the pointer went, when it left the map's canvas for another element (the tooltip, say).
+      const enteredElement = e.originalEvent?.relatedTarget;
+      const pageLostFocus = !enteredElement;
+      const isOverTooltip = enteredElement instanceof Element && enteredElement.closest('.maplibregl-popup');
 
       if (hoveredRegionId !== null && (pageLostFocus || !isOverTooltip)) {
         tooltipTimeout = setTimeout(() => {

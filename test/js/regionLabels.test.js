@@ -10,6 +10,7 @@ describe('regionLabels', () => {
   let lib;
   const options = {
     source: 'points', colors: { strong: '#111111', quiet: '#555555', halo: '#FFFFFF' }, opacity: ['opacity'], maxzoom: 14.5,
+    font: ['Noto Sans Regular'],
   };
 
   beforeAll(async () => {
@@ -68,13 +69,13 @@ describe('regionLabels', () => {
 
   it('picks out the basemap\'s neighborhood and place-of-interest names, and no other layer', () => {
     expect(lib.basemapNameLayers([
-      { id: 'road-simple', type: 'line', 'source-layer': 'road' },
-      { id: 'settlement-subdivision-label', type: 'symbol', 'source-layer': 'place_label' },
-      { id: 'settlement-major-label', type: 'symbol', 'source-layer': 'place_label' },
-      { id: 'poi-label', type: 'symbol', 'source-layer': 'poi_label' },
-      { id: 'poi-fill', type: 'fill', 'source-layer': 'poi_label' },
-      { id: 'road-label-simple', type: 'symbol', 'source-layer': 'road' },
-    ])).toEqual(['settlement-subdivision-label', 'poi-label']);
+      { id: 'roads_minor', type: 'line', 'source-layer': 'roads' },
+      { id: 'places_subplace', type: 'symbol', 'source-layer': 'places' },
+      { id: 'places_locality', type: 'symbol', 'source-layer': 'places' },
+      { id: 'pois', type: 'symbol', 'source-layer': 'pois' },
+      { id: 'landuse_park', type: 'fill', 'source-layer': 'landuse' },
+      { id: 'roads_labels_minor', type: 'symbol', 'source-layer': 'roads' },
+    ])).toEqual(['places_subplace', 'pois']);
   });
 
   it('builds the filter that marks the neighborhoods pointed at', () => {

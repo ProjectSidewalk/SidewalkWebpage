@@ -7,7 +7,7 @@
 
 import { loadModules, mockModule } from './loader.js';
 
-/** A Mapbox map stand-in that records sources, layers, handlers and feature state. */
+/** A MapLibre map stand-in that records sources, layers, handlers and feature state. */
 function fakeMap() {
   const sources = new Map();
   const layers = new Map();
@@ -35,7 +35,7 @@ describe('AccessScoreClusterLayer', () => {
   beforeAll(async () => {
     popup.setLngLat.mockReturnValue(popup);
     popup.setHTML.mockReturnValue(popup);
-    mockModule('frontend/js/common/mapboxgl.js', () => ({
+    mockModule('frontend/js/common/maplibregl.js', () => ({
       default: { Popup: class { constructor() { return popup; } } },
     }));
     ({ AccessScoreClusterLayer } = await loadModules('frontend/js/access-score/AccessScoreClusterLayer.js'));

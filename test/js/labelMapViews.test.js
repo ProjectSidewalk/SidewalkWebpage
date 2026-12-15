@@ -7,7 +7,7 @@
 
 import { loadModules, useUtil } from './loader.js';
 import {
-  mapWithRegions, region, regionCollection, regionProps, sidebarHtml, stubI18n, stubImageryAge, stubMapbox,
+  mapWithRegions, region, regionCollection, regionProps, sidebarHtml, stubI18n, stubImageryAge, stubMapLibre,
 } from './support/regionProgressHarness.js';
 
 describe('LabelMapViews', () => {
@@ -25,7 +25,7 @@ describe('LabelMapViews', () => {
     window.logWebpageActivity = vi.fn();
     window.history.replaceState({}, '', '/labelMap');
     stubI18n();
-    stubMapbox();
+    stubMapLibre();
     stubImageryAge();
     useUtil({
       isMobile: () => false, isMetric: () => true,
@@ -393,7 +393,7 @@ describe('LabelMapViews', () => {
       sidebar().getBoundingClientRect = () => ({ right: 350 });
       const realRect = Element.prototype.getBoundingClientRect;
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
-        return this.classList.contains('mapboxgl-popup') ? { left: 300 } : realRect.call(this);
+        return this.classList.contains('maplibregl-popup') ? { left: 300 } : realRect.call(this);
       });
       await clickMap(1);
       expect(map.pans).toEqual([{ offset: [-62, 0], options: { duration: 200 } }]);

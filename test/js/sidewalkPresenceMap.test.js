@@ -84,7 +84,7 @@ describe('SidewalkPresenceMap', () => {
   test('opens on every side, keyed by face, colored by verdict from the page\'s color tokens', async () => {
     const { state } = await loaded();
     expect(mapboxgl.accessToken).toBe('pk.test');
-    expect(state.options.bounds.toArray()).toEqual([[-122.5, 47], [-121.5, 47.75]]);
+    expect(state.options.bounds).toEqual([[-122.5, 47], [-121.5, 47.75]]);
     expect(state.sources['sidewalk-faces']).toMatchObject({ data: FACES, promoteId: 'face_id' });
     expect(state.layers['sidewalk-face-line'].paint['line-color']).toEqual(['match', ['get', 'presence'],
       'absent', '#BE87D8', 'present', '#1a7f37', 'unknown', '#c62828', '#555555']);

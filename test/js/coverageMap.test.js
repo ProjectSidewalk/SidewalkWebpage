@@ -79,7 +79,7 @@ describe('CoverageMap', () => {
   test('opens on the regions, filled by coverage, keyed by region id', async () => {
     const { state } = await loadMap();
     expect(mapboxgl.accessToken).toBe('pk.test');
-    expect(state.options.bounds.toArray()).toEqual([[-122.4, 47.5], [-122.3, 47.7]]);
+    expect(state.options.bounds).toEqual([[-122.4, 47.5], [-122.3, 47.7]]);
     expect(state.sources['coverage-regions']).toMatchObject({ data: REGIONS, promoteId: 'region_id' });
     expect(Object.keys(state.layers)).toEqual(['coverage-fill', 'coverage-outline', 'coverage-selected']);
     expect(state.layers['coverage-fill'].paint['fill-color']).toEqual(CoverageColors.mapboxExpression());

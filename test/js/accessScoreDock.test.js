@@ -58,7 +58,7 @@ describe('AccessScoreDock', () => {
       setBrush: vi.fn(),
       setGradeSelection: vi.fn(),
       visibleRegionIds: vi.fn(() => new Set()),
-      regionBoundsOf: (id) => ({getCenter: () => ({lng: id, lat: 0})}),
+      regionBoundsOf: (id) => [[id, 0], [id, 0]],
     };
     map = {
       on: vi.fn(),
@@ -674,6 +674,19 @@ describe('AccessScoreDock', () => {
     expect(document.querySelector('.acs-whats-here__caption').textContent).toBe('scope-street-named name=Cedar Lane');
     expect(document.querySelector('.acs-photos__caption').textContent)
       .toBe('photos-from scope=popup-street-named name=Cedar Lane id=1');
+  });
+
+  test('the City Report line sits over the neighborhoods list, not the street leaderboard (#6046)', () => {
+    const caption = document.querySelector('.acs-dock__panel--rank .acs-rank__caption');
+    expect(caption.hidden).toBe(true);
+    model.setState({unit: 'regions'});
+    dock.applyChange({kind: 'Unit', final: true});
+    flush();
+    expect(caption.hidden).toBe(false);
+    model.setState({unit: 'streets'});
+    dock.applyChange({kind: 'Unit', final: true});
+    flush();
+    expect(caption.hidden).toBe(true);
   });
 
   test('a city with one neighborhood ranks its streets but drops the neighborhoods list', async () => {

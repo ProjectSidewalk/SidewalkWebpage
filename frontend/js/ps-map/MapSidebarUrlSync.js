@@ -35,7 +35,7 @@ import '../common/urlQuery.js';
 export class MapSidebarUrlSync {
   /** @type {MapSidebarFilter} */
   #filter;
-  /** @type {mapboxgl.Map} */
+  /** @type {maplibregl.Map} */
   #map;
   /** @type {HTMLElement} */
   #sidebar;
@@ -48,7 +48,7 @@ export class MapSidebarUrlSync {
   /**
    * Parses the URL's viewport params. A viewport needs both coordinates to mean anything, so a lone lat or lng
    * is treated as no viewport at all; zoom is optional and left to the map when absent.
-   * @returns {?{center: number[], zoom: ?number}} The viewport as jumpTo takes it, or null if there isn't one.
+   * @returns {?{center: [number, number], zoom: ?number}} The viewport as jumpTo takes it, or null if there isn't one.
    */
   static #urlViewport() {
     const params = new URLSearchParams(window.location.search);
@@ -70,7 +70,7 @@ export class MapSidebarUrlSync {
   /**
    * Applies the URL's ?lat/?lng (and optional ?zoom) to the map via jumpTo. Called from onMapReady — before the
    * label layers stream in — so a deep-linked user isn't parked on the city-wide view while they load.
-   * @param {mapboxgl.Map} map - The Mapbox map instance.
+   * @param {maplibregl.Map} map - The map.
    * @returns {boolean} Whether a viewport was applied.
    */
   static applyUrlViewport(map) {
@@ -82,7 +82,7 @@ export class MapSidebarUrlSync {
 
   /**
    * @param {MapSidebarFilter} sidebarFilter - The sidebar filter to read state from and apply URL state through.
-   * @param {mapboxgl.Map} map - The Mapbox map instance, for viewport read/write.
+   * @param {maplibregl.Map} map - The map, for viewport read/write.
    */
   constructor(sidebarFilter, map) {
     this.#filter = sidebarFilter;

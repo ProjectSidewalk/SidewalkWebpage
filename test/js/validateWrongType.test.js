@@ -50,7 +50,7 @@ let DesktopValidationMenu;
 let util;
 
 beforeAll(async () => {
-  window.matchMedia = () => /** @type {MediaQueryList} */ ({ matches: true }); // jsdom has none; act as a mouse.
+  window.matchMedia = () => /** @type {MediaQueryList} */ ({ matches: true }); // Act as a mouse.
   ({ Label, LabelContainer, LabelTypePicker, LabelTypeDropdown, buildReasonButtonInfo, DesktopValidationMenu, util,
     validationReasons } = await loadModules(
     'frontend/js/common/LabelTypePicker.js',

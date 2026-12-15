@@ -2,7 +2,7 @@
  * The spotlight tying the label popup to its dot (frontend/js/ps-map/labelSpotlight.js, #4572) (#5840), used by
  * LabelMap and AccessScore: where the camera parks the dot beside or below the dialog, the beacon over it and the
  * flash after the popup closes, the chat-bubble tail from the dialog to the dot, and the filter bypass that keeps
- * an asked-for label visible. Mapbox needs WebGL, which jsdom lacks, so the map and marker are stand-ins and the
+ * an asked-for label visible. MapLibre needs WebGL, which jsdom lacks, so the map and marker are stand-ins and the
  * dialog's and dot's screen positions are set by each test.
  */
 
@@ -11,7 +11,7 @@ import { loadModules, mockModule } from './loader.js';
 /** Every beacon marker made, newest last. */
 let markers = [];
 
-/** A Mapbox marker stand-in that remembers its element, position, and whether it was taken off. */
+/** A MapLibre marker stand-in that remembers its element, position, and whether it was taken off. */
 class FakeMarker {
   /** @param {{element: HTMLElement}} options - Marker options. */
   constructor({ element }) {
@@ -38,13 +38,13 @@ class FakeMarker {
   remove() { this.removed = true; }
 }
 
-mockModule('frontend/js/common/mapboxgl.js', () => ({ default: { Marker: FakeMarker } }));
+mockModule('frontend/js/common/maplibregl.js', () => ({ default: { Marker: FakeMarker } }));
 
 /** The callback the module handed ResizeObserver, so a test can play a dialog resize. */
 let resizeCallback = null;
 
 /**
- * A Mapbox map stand-in filling the window, whose projected dot position each test sets.
+ * A MapLibre map stand-in filling the window, whose projected dot position each test sets.
  * @param {object} [options]
  * @param {object} [options.padding] - What getPadding reports.
  * @param {number} [options.zoom] - What getZoom reports.
@@ -83,7 +83,7 @@ function setWindow(width, height) {
 }
 
 /**
- * Where `coords` sits relative to a camera's center, in screen pixels, by the same web-mercator math Mapbox draws
+ * Where `coords` sits relative to a camera's center, in screen pixels, by the same web-mercator math MapLibre draws
  * with, so a test can say where the dot ends up on screen.
  * @param {Array<number>} coords - [lng, lat].
  * @param {{center: Array<number>, zoom: number}} camera - The camera the module asked for.
@@ -225,7 +225,7 @@ describe('createLabelSpotlight', () => {
       openDialogAt(475, 100, 1125, 800);
       build().spotlight(7, true);
 
-      // Mapbox centers within the padded area, 400–1600, so its center is at 1000.
+      // MapLibre centers within the padded area, 400–1600, so its center is at 1000.
       expect(offsetFromCenter(COORDS, map.jumpTo.mock.calls[0][0]).x).toBeCloseTo(1362.5 - 1000, 3);
     });
 

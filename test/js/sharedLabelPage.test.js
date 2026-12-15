@@ -13,9 +13,9 @@ let detailCreates;
 let shownLabels;
 /** What the fake LabelDetail.create does; a test swaps it to make the mount fail. */
 let createDetail;
-/** Markers built by the fake mapboxgl, newest last. */
+/** Markers built by the fake maplibregl, newest last. */
 let markers;
-/** Popups built by the fake mapboxgl, newest last. */
+/** Popups built by the fake maplibregl, newest last. */
 let popups;
 /** The fake map createPSMap hands back, or the error it throws. */
 let mapResult;
@@ -56,7 +56,7 @@ mockModule('frontend/js/ps-map/addLabelsToMap.js', () => ({
     return { layerNames };
   },
 }));
-mockModule('frontend/js/common/mapboxgl.js', () => ({
+mockModule('frontend/js/common/maplibregl.js', () => ({
   default: {
     Marker: class {
       constructor(opts) { this.opts = opts; markers.push(this); }
@@ -78,7 +78,7 @@ mockModule('frontend/js/common/mapboxgl.js', () => ({
 }));
 
 /**
- * A stand-in for the Mapbox map with the few calls the page makes, recording handlers so tests can fire them.
+ * A stand-in for the MapLibre map with the few calls the page makes, recording handlers so tests can fire them.
  * @param {string[]} [renderedLayers] - Layer names the map reports as drawn.
  * @returns {object} The fake map.
  */
@@ -124,7 +124,6 @@ const config = (overrides = {}) => ({
   lng: -122.3,
   imagerySource: 'gsv',
   imageryAccessToken: 'token',
-  mapboxApiKey: 'mapbox-key',
   username: 'alice',
   labelTypeNames: { CurbRamp: 'Curb Ramp', Obstacle: 'Obstacle' },
   i18n: { viewThisLabel: 'View this label' },
