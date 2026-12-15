@@ -49,8 +49,9 @@ async function loadLabelPage(page, context) {
   const response = await page.goto(`/label/${labelId}`);
   expect(response.status(), `/label/${labelId} responded ${response.status()}`).toBeLessThan(400);
   await actAsPerson(page);
+  // Only the date proves the label arrived: the title is served with the page, and the loading notice starts hidden.
+  await expect(page.locator('.spotlight__detail .label-detail__timestamp')).not.toBeEmpty({timeout: 30_000});
   await expect(page.locator('.spotlight__detail .label-detail__pano-loading')).toBeHidden({timeout: 30_000});
-  await expect(page.locator('.spotlight__detail .label-detail__title')).not.toBeEmpty();
   await expect(page.locator('#spotlight-stats')).toBeVisible();
   // A label with a location gets the nearby map. Its canvas means the map was built, so an error building it is logged
   // before the console check; the nearby-labels fetch that follows may still be in flight.

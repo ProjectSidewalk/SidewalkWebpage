@@ -1114,8 +1114,9 @@ button.label-detail__meta-cell:focus-visible {
 .label-detail__details-list dd { margin: 0; }
 
 /* Admin flag controls */
-.label-detail__flag-controls h4 {
+.label-detail__flag-title {
   margin: 12px 0 4px;
+  font: var(--text-title-medium);
   font-size: 13px;
   font-weight: 600;
 }

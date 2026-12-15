@@ -9,20 +9,13 @@
 *@
 @(admin: Boolean = false, withPaging: Boolean = false, pageTitle: Option[String] = None)(using assets: AssetsFinder)
 
+@titleLevel = @{ if (pageTitle.isDefined) 1 else 2 }
+
 <header class="label-detail__header">
   <div class="label-detail__title-wrap">
     @* The title is the type: a button opening the type picker for those who may edit (#3671), a span otherwise. *@
-    @pageTitle match {
-      case Some(name) => {
-        <h1 class="label-detail__title">
-          @components.labelTypeTrigger(name = name)
-        </h1>
-      }
-      case None => {
-        <h2 class="label-detail__title">
-          @components.labelTypeTrigger()
-        </h2>
-      }
+    @common.heading(titleLevel, "label-detail__title"){
+      @components.labelTypeTrigger(name = pageTitle.getOrElse(""))
     }
     @* Delete (#3591): LabelDetail shows it to the labeler and admins and confirms first. *@
     <button type="button" class="label-detail__delete" hidden data-i18n-aria-label="labelmap:delete-label"
@@ -122,7 +115,7 @@
 
 <div class="label-detail__columns">
   <section class="label-detail__col label-detail__col--validations">
-    <h3 class="label-detail__col-title" data-i18n="labelmap:validations">Validations</h3>
+    @common.heading(titleLevel + 1, "label-detail__col-title", i18nKey = "labelmap:validations"){Validations}
     @* Validation count display. Each icon's `src` is swapped by JS between the four variants — outline / filled / outline-ai / filled-ai — depending on whether the user (filled) and/or the AI (ai badge) validated this option; LabelDetail builds those URLs with util.assetPath. *@
     <div class="label-detail__vote-display">
       @* Each vote is icon + count with the action word beneath, mirroring the severity faces' icon-over-word
@@ -156,7 +149,7 @@
        viewer's own label, where the column is titled "Your Rating" (#5047). The status span voices the outcome of
        a rating save; it mirrors the one in the tags column so each confirmation lands beside what it describes. *@
     <div class="label-detail__col-header">
-      <h3 class="label-detail__col-title label-detail__severity-title">Severity</h3>
+      @common.heading(titleLevel + 1, "label-detail__col-title label-detail__severity-title"){Severity}
       <span class="label-detail__edit-status" role="status" aria-live="polite"></span>
     </div>
     @* Read-only unless LabelDetail drops `--static`/`aria-disabled` for the labeler or an admin (#2575). *@
@@ -181,7 +174,7 @@
        failed save. LabelDetail picks the word and its aria-label per label, and marks the button aria-disabled
        (never `disabled`, which would swallow the hover its tooltip needs) when there's no imagery to judge by. *@
     <div class="label-detail__col-header">
-      <h3 class="label-detail__col-title label-detail__tags-title" data-i18n="common:tags">Tags</h3>
+      @common.heading(titleLevel + 1, "label-detail__col-title label-detail__tags-title", i18nKey = "common:tags"){Tags}
       <button type="button" class="label-detail__tags-edit" hidden aria-expanded="false" data-i18n="labelmap:edit-tags">Edit</button>
       <span class="label-detail__edit-status" role="status" aria-live="polite"></span>
     </div>
@@ -193,19 +186,18 @@
   @* Both sources are attributed (#4572): the description comes from whoever placed the label, the comments from
      the people who validated it. *@
   <section class="label-detail__description-section">
-    <h3 class="label-detail__col-title" data-i18n="labelmap:labeler-description">Labeler's Description</h3>
+    @common.heading(titleLevel + 1, "label-detail__col-title", i18nKey = "labelmap:labeler-description"){Labeler's Description}
     <div class="label-detail__description"></div>
   </section>
 
   <section class="label-detail__comments-section">
     @* The count badge signals that comments exist before the reader reaches the list; data-i18n lives on the inner
        span so the i18n pass doesn't overwrite the badge. *@
-    @* tabindex="-1" is not for tabbing — it makes the heading a programmatic focus target, so deleting your comment
-       can land focus on the section it was in rather than dropping it to the document (#5015). *@
-    <h3 class="label-detail__col-title label-detail__comments-title" tabindex="-1">
+    @* Deleting your comment moves focus to this heading, rather than dropping it to the document (#5015). *@
+    @common.heading(titleLevel + 1, "label-detail__col-title label-detail__comments-title", jsFocus = true){
       <span data-i18n="common:comments">Validator Comments</span>
       <span class="label-detail__comments-count" hidden></span>
-    </h3>
+    }
     @* The input leads the section it adds to (newest comments render right beneath it). It appears alongside the
        user's vote (#5015); LabelDetail toggles it and sets the per-vote prompt on the label + placeholder, and
        CSS hides the list's "None" while the input is up. Open-ended notes about a place belong to
@@ -321,7 +313,7 @@
       <dd class="label-detail__admin-prev-validations"></dd>
     </dl>
     <div class="label-detail__flag-controls">
-      <h4>Manually set work quality for street</h4>
+      @common.heading(titleLevel + 2, "label-detail__flag-title"){Manually set work quality for street}
       <p>Click on a button to apply or remove that flag from the <b>audit task</b> (street) the label belongs to. Incomplete means they didn't finish or didn't use all label types. Stale means imagery is out of date.</p>
       <div class="label-detail__flag-buttons">
         <button type="button" class="label-detail__flag-button" data-flag="low_quality">Low Quality</button>
