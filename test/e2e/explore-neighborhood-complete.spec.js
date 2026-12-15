@@ -16,7 +16,8 @@ test('finishing a neighborhood\'s last unexplored street is celebrated when the 
 
   // One street of the neighborhood is left unexplored, whatever the database says.
   let lastStreetId = null;
-  await context.route(/\/tasks\?regionId=/, async (route) => {
+  const tasksUrl = /\/tasks\?regionId=/;
+  await context.route(tasksUrl, async (route) => {
     const response = await route.fetch();
     const tasks = await response.json();
     for (const feature of tasks.features) feature.properties.priority = 0.5;
@@ -87,6 +88,8 @@ test('finishing a neighborhood\'s last unexplored street is celebrated when the 
   // Nothing is left to explore here, so the primary button moves on to the neighborhood that most needs it.
   const primary = page.locator('#modal-mission-complete-close-button-primary');
   await expect(primary).toHaveText('Explore a new neighborhood');
+  // The next page asks for tasks too, and the test could end while still rewriting that answer, which fails it.
+  await context.unroute(tasksUrl);
   await Promise.all([page.waitForURL(/\/explore\?newRegion=true/), primary.click()]);
 
   expect(consoleErrors).toEqual([]);
