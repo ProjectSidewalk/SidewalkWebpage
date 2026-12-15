@@ -195,6 +195,9 @@ export const AccessScoreApp = (function () {
     let selected = null;
 
     /** Drops the selection's own state (outline, `sel`, dock scope) without touching the panel. */
+    /** @type {?AccessScoreSelection} The selection being cleared, while its close runs. */
+    let closing = null;
+
     const clearSelection = () => {
       selected = null;
       mapView.setSelection(null);
@@ -223,8 +226,11 @@ export const AccessScoreApp = (function () {
      */
     const select = (selection, { fromUrl = false, focus = true, reveal = false } = {}) => {
       if (!selection) {
+        // Kept through the close so the focus fallback can still find this selection's ranked row.
+        closing = selected;
         clearSelection();
         closePanel();
+        closing = null;
         return;
       }
       // One card at a time: a street or a neighborhood takes the place card's spot, in the same panel.
@@ -333,7 +339,9 @@ export const AccessScoreApp = (function () {
       // Where focus goes when what opened the panel is gone: the selection's row in the ranked list, which a rank
       // step or a hand-off may have changed, then the dock's toggle.
       focusFallbacks: () => [
-        selected ? document.querySelector(`#acs-rank-bars [data-row-id="${selected.id}"]`) : null,
+        (selected ?? closing)
+          ? document.querySelector(`#acs-rank-bars [data-row-id="${(selected ?? closing).id}"]`)
+          : null,
         document.getElementById('acs-dock-toggle'),
       ],
       log,
