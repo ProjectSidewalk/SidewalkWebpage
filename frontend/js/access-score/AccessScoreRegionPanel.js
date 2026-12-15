@@ -1,7 +1,7 @@
 /**
  * The neighborhood panel (#6152): what opens when a neighborhood is clicked in the AccessScore tool, in the same frame
- * as the street panel (`AccessScorePanelShell`). It replaces the popup the Neighborhoods unit had, which covered the
- * place it described and closed on every slider move. This one stays open and recomputes as the weights change.
+ * as the street panel (`AccessScorePanelShell`). It sits beside the neighborhood rather than over it, and stays open
+ * and recomputes as the weights change, so a reader can watch one neighborhood respond to them.
  *
  * Top to bottom: the score with where it stands among the city's neighborhoods (rank, a strip of every score with
  * the median, the difference from the median, how much is explored), two buttons to the neighbors in rank, what drives
@@ -22,7 +22,7 @@ import { util } from '../common/utilities.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
 import { AccessScorePanelShell } from './AccessScorePanelShell.js';
 import { AccessScorePhotoStrip } from './AccessScorePhotoStrip.js';
-import { floorBarHtml, scoreStripHtml } from './AccessScoreRegionCard.js';
+import { floorBarHtml, scoreStripHtml, stripLegendHtml } from './AccessScoreRegionCard.js';
 import { GRADE_DRIVER, regionProfile } from './AccessScoreRegionProfile.js';
 import { formatScore, regionActionsHtml, signed, streetTitle } from './AccessScoreText.js';
 import '../common/utilitiesSidewalk.js';
@@ -93,7 +93,7 @@ export class AccessScoreRegionPanel {
     this.#photosEl = document.createElement('div');
     this.#photosEl.className = 'acs-photos acs-panel__photos';
     this.#photos = new AccessScorePhotoStrip(this.#photosEl, {
-      types: config.scored_types, onOpenLabel, log, feed,
+      types: config.scored_types, onOpenLabel, log, feed, grid: true,
     });
     // Delegated once on the shell's body, which outlives every render; the street view's markup never carries these
     // attributes, and a click while another view holds the shell is not this view's.
@@ -340,7 +340,7 @@ export class AccessScoreRegionPanel {
       : '';
     const pairs = [];
     if (!p.single) {
-      pairs.push(pair(t('region-rank'), t('card-rank', { rank: p.rank, count: p.count })));
+      pairs.push(pair(t('region-rank'), t('region-rank-value', { rank: p.rank, count: p.count })));
       if (p.median !== null) {
         const diff = (p.score - p.median) * 100;
         const text = `${diff >= 0 ? '+' : '−'}${Math.abs(diff).toFixed(1)}`;
@@ -353,20 +353,29 @@ export class AccessScoreRegionPanel {
     return `<div class="acs-panel__headline">
         <span class="acs-panel__score">${formatScore(p.score)}</span>${custom}
       </div>
-      ${p.single ? '' : scoreStripHtml(p)}
+      ${p.single ? '' : `${scoreStripHtml(p)}${stripLegendHtml()}`}
       <dl class="acs-card__pairs acs-region__facts">${pairs.join('')}</dl>
       ${p.single ? '' : this.#stepsHtml()}`;
   }
 
-  /** The two neighbors in rank, each a button; the one at an end of the list is left out. */
+  /**
+   * The two neighbors in rank, each a button showing its score. Lower sits left and higher right, as on the strip
+   * above them; the one at an end of the list is left out, its slot kept so the other stays on its own side.
+   * @returns {string} The buttons' markup.
+   */
   #stepsHtml() {
     const p = this.#profile;
-    const button = (dir, n) => (n
-      ? `<button type="button" class="button button--small button--secondary acs-region__step"
+    const button = (dir, n) => {
+      if (!n) return '<span></span>';
+      const arrow = `<span aria-hidden="true">${dir === 'better' ? '→' : '←'}</span>`;
+      const text = t(dir === 'better' ? 'region-step-better' : 'region-step-worse', {
+        name: n.name, score: formatScore(n.score),
+      });
+      return `<button type="button" class="button button--small button--secondary acs-region__step"
           data-acs-step="${dir}" data-acs-key="step-${dir}" data-region-id="${n.regionId}">${
-        t(dir === 'better' ? 'region-step-better' : 'region-step-worse', { name: n.name, rank: n.rank })}</button>`
-      : '');
-    return `<div class="acs-region__steps">${button('better', p.better)}${button('worse', p.worse)}</div>`;
+            dir === 'better' ? `${text} ${arrow}` : `${arrow} ${text}`}</button>`;
+    };
+    return `<div class="acs-region__steps">${button('worse', p.worse)}${button('better', p.better)}</div>`;
   }
 
   /**

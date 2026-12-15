@@ -165,3 +165,15 @@ export function scoreStripHtml(p) {
     <span class="acs-strip__self" style="left: ${at(p.score)}; background-color: ${ScoreRamp.at(p.score)}"></span>
   </div>`;
 }
+
+/**
+ * A key to the strip's three marks. The panel shows it; the hover card has no room, and its rank line says the same.
+ * @returns {string} Decorative markup: the strip's own label already says all of this to a screen reader.
+ */
+export function stripLegendHtml() {
+  return `<div class="acs-strip-legend" aria-hidden="true">
+    <span><span class="acs-strip-legend__mark acs-strip-legend__mark--self"></span>${t('strip-legend-self')}</span>
+    <span><span class="acs-strip-legend__mark acs-strip-legend__mark--median"></span>${t('strip-legend-median')}</span>
+    <span><span class="acs-strip-legend__mark acs-strip-legend__mark--other"></span>${t('strip-legend-other')}</span>
+  </div>`;
+}

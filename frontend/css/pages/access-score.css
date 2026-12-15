@@ -339,14 +339,47 @@
   transform: translateX(-1px);
 }
 
+/* A tick like the others, rising from the same baseline, only taller, wider and in its score's color, so it reads as
+   "this one of them" rather than a separate marker. */
 .acs-strip__self {
   position: absolute;
-  bottom: -4px;
-  width: 9px;
-  height: 9px;
+  bottom: 0;
+  width: 4px;
+  height: 14px;
   border: 1px solid var(--color-neutral-black);
-  border-radius: 50%;
   transform: translateX(-50%);
+}
+
+.acs-strip-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-sm);
+  margin-bottom: var(--space-xxs);
+  color: var(--color-neutral-700);
+  font: var(--text-small-regular);
+}
+
+.acs-strip-legend__mark {
+  display: inline-block;
+  margin-right: var(--space-xxs);
+  vertical-align: baseline;
+}
+
+.acs-strip-legend__mark--self {
+  width: 4px;
+  height: 12px;
+  border: 1px solid var(--color-neutral-black);
+  background-color: var(--color-neutral-500);
+}
+
+.acs-strip-legend__mark--median {
+  height: 12px;
+  border-left: 2px solid var(--color-neutral-900);
+}
+
+.acs-strip-legend__mark--other {
+  height: 6px;
+  border-left: 1px solid var(--color-neutral-500);
 }
 
 .acs-popup__swatch {
@@ -1979,18 +2012,23 @@ button.acs-row {
   font: var(--text-small-regular);
 }
 
+/* Lower on the left and higher on the right, matching the strip's axis. */
 .acs-region__steps {
   display: flex;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: var(--space-xs);
   margin-top: var(--space-sm);
 }
 
 /* A neighbor's name can be long: the button wraps rather than running off the panel. */
 .acs-region__step {
-  max-width: 100%;
+  max-width: 50%;
   white-space: normal;
   text-align: left;
+}
+
+.acs-region__step[data-acs-step="better"] {
+  text-align: right;
 }
 
 /* No count column: the cluster count is in the row's note, beside the per-street rate it explains. */
@@ -2106,9 +2144,23 @@ button.acs-row {
   margin-top: var(--space-xxs);
 }
 
-/* The dock's strip takes the band's height; in the panel there is none to take, so the ribbon gets its own. */
-.acs-panel__photos .acs-photos__ribbon {
-  height: calc(120px * var(--ui-scale, 1));
+/* The neighborhood panel's photos are a 3 × 3 grid, not a ribbon (#6152): nine at a glance, no sideways scroll. Each
+   cell is a 3:2 thumbnail as wide as its column. */
+.acs-photos__ribbon--grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow-x: visible;
+}
+
+.acs-photos__ribbon--grid .lmc--strip {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+/* Picked across types, so the cells are not a ranking and wear no numbers. */
+.acs-photos__ribbon--grid .acs-photos__item::before {
+  content: none;
 }
 
 /* ---- The evidence: a tile per cluster, in three groups ---- */

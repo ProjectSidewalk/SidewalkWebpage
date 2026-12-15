@@ -612,6 +612,28 @@ describe('AccessScoreDock', () => {
       .toEqual(['9900']);
   });
 
+  test('the neighborhood grid spreads its picks across types, validated first, worst first within each (#6152)', () => {
+    const pick = AccessScorePhotoStrip.pickAcrossTypes;
+    let n = 0;
+    const c = (type, severity, agree = 1, disagree = 0) => ({
+      label_type: type, median_severity: severity, agree_count: agree, disagree_count: disagree, cluster_size: 1,
+      label_ids: [++n],
+    });
+    const ramp3 = c('NoCurbRamp', 3);
+    const ramp2 = c('NoCurbRamp', 2);
+    const ramp1 = c('NoCurbRamp', 1);
+    const obstacle = c('Obstacle', 2);
+    const surfaceUnchecked = c('SurfaceProblem', 3, 0, 0);
+    const pool = [ramp1, surfaceUnchecked, obstacle, ramp2, ramp3];
+    // One of each validated type first, worse first; then the next round; the unvalidated one never jumps the queue.
+    expect(pick(pool, 3)).toEqual([ramp3, obstacle, ramp2]);
+    // With room left, the unvalidated cluster follows every validated one.
+    expect(pick(pool, 9)).toEqual([ramp3, obstacle, ramp2, ramp1, surfaceUnchecked]);
+    // A single type fills the grid with its worst, rather than leaving cells empty.
+    expect(pick([ramp1, ramp2, ramp3], 2)).toEqual([ramp3, ramp2]);
+    expect(pick([], 9)).toEqual([]);
+  });
+
   test('zoomed in with nothing selected, the strip follows the area in view and a settled pan refreshes it', async () => {
     const moveend = map.on.mock.calls.find(([name]) => name === 'moveend')[1];
     const captionEl = () => document.querySelector('.acs-photos__caption').textContent;

@@ -146,9 +146,12 @@ describe('AccessScoreRegionPanel', () => {
     const facts = [...root.querySelectorAll('.acs-region__facts dt')].map((el) => el.textContent);
     expect(facts).toEqual(['region-rank', 'region-against-median', 'card-explored']);
     expect(root.querySelector('.acs-strip')).not.toBeNull();
-    // Rank 2 of 3: a step each way, named for the neighbor.
+    // Rank 2 of 3: a step each way, lower on the left and higher on the right as on the strip, each showing its score.
     expect([...root.querySelectorAll('[data-acs-step]')].map((b) => [b.dataset.acsStep, b.dataset.regionId]))
-      .toEqual([['better', '1'], ['worse', '3']]);
+      .toEqual([['worse', '3'], ['better', '1']]);
+    expect(root.querySelector('[data-acs-step="better"]').textContent).toMatch(/region-step-better name=Best score=/);
+    expect(root.querySelector('.acs-region__facts dd').textContent).toBe('region-rank-value rank=2 count=3');
+    expect(root.querySelector('.acs-strip-legend')).not.toBeNull();
     expect(root.querySelectorAll('.acs-row__tick').length).toBeGreaterThan(0);
     expect(panel.show(99)).toBe(false);
   });
