@@ -244,7 +244,8 @@ package goes in is decided by **where it has to be installed**, not which Python
   deploy installs on the server (`sidewalk-tools/lib/build.sh`, into `python3.12`), so only what that script needs.
 - **`requirements-offline-tools.txt`** (`check_streets_for_imagery.py`, `onboard_city.py`, `street_gradient.py`, the
   OSM lineage pair; shapely, geopy, tenacity, tqdm, the onboarding geo stack of osmnx, geopandas and pyogrio, and the
-  street-gradient raster stack of rasterio, whose wheel bundles GDAL so nothing comes from the OS, and pyproj) — layers
+  street-gradient raster stack of rasterio, whose wheel bundles GDAL so nothing comes from the OS, and pyproj; and
+  pyarrow, which writes the data snapshot's Parquet files in `tools/snapshot/`) — layers
   on `requirements.txt` with `-r`, and is installed only in the container. **Requires Python ≥ 3.12**, set by scipy,
   rasterio, pyproj and osmnx: re-check that floor when bumping any of them, and update the docs that quote it.
 - **osmnx** — resends some Overpass refusals itself, with no limit, and which ones changes between releases (2.2

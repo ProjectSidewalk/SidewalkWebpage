@@ -5,7 +5,7 @@
 # Only collect the Python utility tests; keep pytest away from the Scala/JS test trees.
 testpaths = ["test/python"]
 # Put the script folders on sys.path so tests can `import label_clustering` / `import onboard_city` without packaging.
-pythonpath = ["scripts", "tools/city", "tools/validation_queue"]
+pythonpath = ["scripts", "tools/city", "tools/snapshot", "tools/validation_queue"]
 python_files = ["test_*.py"]
 # Coverage is on for every invocation, so no run can quietly skip the gate. Branch coverage means both sides of a
 # decision must be exercised, not just every line. Bare `--cov` defers scoping to [tool.coverage.run] below.
