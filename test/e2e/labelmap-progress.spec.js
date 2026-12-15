@@ -400,7 +400,7 @@ test.describe('/labelMap views', () => {
     await expect(legend.locator('input, [role="button"]')).toHaveCount(0);
     const corner = await page.evaluate(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-      const [key, zoom] = [box('.ps-region-legend'), box('.mapboxgl-ctrl-top-right .mapboxgl-ctrl-group')];
+      const [key, zoom] = [box('.ps-region-legend'), box('.maplibregl-ctrl-top-right .maplibregl-ctrl-group')];
       return {keyBottom: key.bottom, keyWidth: key.width, zoomTop: zoom.top, zoomRight: zoom.right, keyRight: key.right};
     });
     expect(corner.zoomTop).toBeGreaterThan(corner.keyBottom);
@@ -412,7 +412,7 @@ test.describe('/labelMap views', () => {
     await expect(info).toHaveAttribute('aria-expanded', 'false');
     await info.click();
     await expect(explanation(page)).toBeVisible();
-    await expect(explanation(page)).toContainText('shows where newer imagery has arrived');
+    await expect(explanation(page)).toContainText('excluding streets explored only with older imagery');
     await expect(info).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Escape');
     await expect(explanation(page)).toBeHidden();
@@ -475,7 +475,7 @@ test.describe('/labelMap views', () => {
     /** Where the legend and the zoom buttons stand in the map's top-right corner. */
     const corner = () => page.evaluate(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-      const [key, zoom] = [box('.ps-region-legend'), box('.mapboxgl-ctrl-top-right .mapboxgl-ctrl-group')];
+      const [key, zoom] = [box('.ps-region-legend'), box('.maplibregl-ctrl-top-right .maplibregl-ctrl-group')];
       return {keyRight: key.right, keyBottom: key.bottom, zoomRight: zoom.right, zoomTop: zoom.top};
     });
 
@@ -674,8 +674,8 @@ test.describe('/labelMap views', () => {
       await page.keyboard.press('ArrowDown');
       await expect(rows(page).nth(6)).toBeFocused();
       await page.keyboard.press('End');
-      await expect(rows(page).nth(134)).toBeFocused();
-      await expect(rows(page).nth(134)).toBeInViewport();
+      await expect(rows(page).nth(104)).toBeFocused();
+      await expect(rows(page).nth(104)).toBeInViewport();
       await expect(list(page)).toHaveAttribute('data-more-above', '');
       await expect(list(page)).not.toHaveAttribute('data-more-below', '');
 
