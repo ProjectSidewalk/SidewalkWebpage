@@ -243,7 +243,7 @@ import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
  * crossings alone, while here such a street stays unscored. The tool's "unaudited" means nobody has looked at the
  * block yet, and a color borrowed from its corners would hide exactly that.
  *
- * No DOM, no Mapbox: inputs in, typed arrays out, so a slider move costs one pass over the arrays (~28k streets
+ * No DOM, no MapLibre: inputs in, typed arrays out, so a slider move costs one pass over the arrays (~28k streets
  * in Seattle, about a millisecond) and the map/chart adapters read the results.
  */
 export class AccessScoreModel {

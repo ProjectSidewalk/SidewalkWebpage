@@ -99,7 +99,7 @@ describe("the busiest region's streets", () => {
   it('draws them, framed on them, in the backend-sourced slope classes, with a count', async () => {
     const { map, container } = await renderPreview();
     expect(container.querySelector('.loading-message')).toBeNull();
-    expect(map.options.bounds.toArray()).toEqual([[0, 0], [0.002, 0.004]]);
+    expect(map.options.bounds).toEqual([[0, 0], [0.002, 0.004]]);
     expect(map.sources['street-grade-streets'].data.features).toHaveLength(3);
     expect(map.sources['street-grade-streets'].attribution).toBeUndefined();
     const color = map.layers['street-grade-lines'].paint['line-color'];

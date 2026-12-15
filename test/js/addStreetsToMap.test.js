@@ -7,10 +7,10 @@
  */
 
 import { loadModules, mockModule } from './loader.js';
-import { FakeMap, fakeMapboxgl } from './support/psMapHarness.js';
+import { FakeMap, fakeMapLibrary } from './support/psMapHarness.js';
 
-const mapboxgl = fakeMapboxgl();
-mockModule('frontend/js/common/mapboxgl.js', () => ({ default: mapboxgl }));
+const maplibregl = fakeMapLibrary();
+mockModule('frontend/js/common/maplibregl.js', () => ({ default: maplibregl }));
 mockModule('i18next', () => ({ default: { t: (key, opts) => `${key}:${opts?.streetId}` } }));
 
 /** The re-audit card the layer was built with, newest last. */
@@ -50,7 +50,7 @@ const streets = () => ({
 });
 
 /**
- * A pointer event over one street of the layer, as Mapbox hands it to a layer handler.
+ * A pointer event over one street of the layer, as MapLibre hands it to a layer handler.
  * @param {GeoJSON.Feature} feature - The street under the pointer.
  * @returns {object} The event.
  */
@@ -61,12 +61,12 @@ describe('addStreetsToMap', () => {
   let logged;
 
   beforeEach(() => {
-    document.body.innerHTML = '<div id="streets-map"><canvas class="mapboxgl-canvas"></canvas></div>';
+    document.body.innerHTML = '<div id="streets-map"></div>';
     document.documentElement.style.setProperty('--color-street-audited', '#111111');
     document.documentElement.style.setProperty('--color-street-unaudited', '#eeeeee');
     map = new FakeMap({ container: 'streets-map' });
     cards.length = 0;
-    mapboxgl.popups.length = 0;
+    maplibregl.popups.length = 0;
     logged = [];
     vi.stubGlobal('logWebpageActivity', (activity) => logged.push(activity));
   });
@@ -118,12 +118,12 @@ describe('addStreetsToMap', () => {
      */
     const addInteractive = (params = {}) => addStreetsToMap(map, streets(),
       { mapName: 'streets-map', interactiveStreets: true, logClicks: true, ...params });
-    const canvasCursor = () => document.querySelector('.mapboxgl-canvas').style.cursor;
+    const canvasCursor = () => map.getCanvas().style.cursor;
 
     test('clicking a street opens a popup linking to Explore on it', async () => {
       await addInteractive();
       await map.fire('click:streets', over(street(3)));
-      const [popup] = mapboxgl.popups;
+      const [popup] = maplibregl.popups;
       expect(popup.open).toBe(true);
       expect(popup.lngLat).toEqual({ lng: 1, lat: 2 });
       expect(popup.html).toBe('common:explore-street-link:3');
@@ -133,7 +133,7 @@ describe('addStreetsToMap', () => {
       await addInteractive();
       cards[0].showingFor = 2;
       await map.fire('click:streets', over(street(2, { outdated: true })));
-      expect(mapboxgl.popups[0].open).toBe(false);
+      expect(maplibregl.popups[0].open).toBe(false);
     });
 
     test('hovering lights one street at a time and shows the pointer', async () => {

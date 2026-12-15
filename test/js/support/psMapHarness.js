@@ -1,7 +1,8 @@
 /**
- * A recording `mapboxgl` for the ps-map suites (#5840). Mapbox GL needs WebGL, which jsdom lacks, so the fake map
- * keeps what it was asked to do (sources, layers, filters, feature states, fits) for a test to read back, and lets a
- * test fire the map's events the way a pointer or the style loader would.
+ * A recording map library for the ps-map suites (#5840): `maplibregl` to them, and `mapboxgl` to the suites of the
+ * pages still on Mapbox, since what it records is the same in both. Either needs WebGL, which jsdom lacks, so the
+ * fake map keeps what it was asked to do (sources, layers, filters, feature states, fits) for a test to read back,
+ * and lets a test fire the map's events the way a pointer or the style loader would.
  */
 
 import { FakeLngLatBounds } from '../lngLatBoundsStub.js';
@@ -9,7 +10,7 @@ import { FakeLngLatBounds } from '../lngLatBoundsStub.js';
 /** A map that records instead of drawing. */
 export class FakeMap {
   /**
-   * @param {object} [options] - What `new mapboxgl.Map` was given; `container` is a DOM id, as the pages pass it.
+   * @param {object} [options] - What `new Map` was given; `container` is a DOM id, as the pages pass it.
    */
   constructor(options = {}) {
     this.options = options;
@@ -30,7 +31,7 @@ export class FakeMap {
   }
 
   /**
-   * Records a handler under `event` or `event:layer`, as Mapbox keys a layer-scoped one.
+   * Records a handler under `event` or `event:layer`, as the library keys a layer-scoped one.
    * @param {string} event - The event name.
    * @param {string|Function} layerOrHandler - The layer id, or the handler for a map-wide event.
    * @param {Function} [handler] - The handler, for a layer-scoped event.
@@ -41,7 +42,7 @@ export class FakeMap {
   }
 
   /**
-   * Calls every handler for an event, as Mapbox would when it happens.
+   * Calls every handler for an event, as the library would when it happens.
    * @param {string} key - `event` or `event:layer`.
    * @param {object} [e] - The event object handed to each handler.
    * @returns {Promise<void>} Settles once every (possibly async) handler has.
@@ -74,13 +75,11 @@ export class FakeMap {
 
   setPaintProperty(layer, name, value) { this.paint[`${layer}.${name}`] = value; }
 
-  fitBounds(bounds, options) { this.fits.push({ bounds: bounds.toArray(), options }); }
+  fitBounds(bounds, options) { this.fits.push({ bounds: bounds.toArray?.() ?? bounds, options }); }
 
   setMinZoom(zoom) { this.view.minZoom = zoom; }
 
   setMaxZoom(zoom) { this.view.maxZoom = zoom; }
-
-  setProjection(projection) { this.view.projection = projection; }
 
   setMaxBounds(bounds) { this.view.maxBounds = bounds; }
 
@@ -95,7 +94,7 @@ export class FakeMap {
 
 /** A popup that remembers its position, content, and whether it is open. */
 export class FakePopup {
-  /** @param {object} [options] - What `new mapboxgl.Popup` was given. */
+  /** @param {object} [options] - What `new Popup` was given. */
   constructor(options = {}) {
     this.options = options;
     this.lngLat = null;
@@ -114,11 +113,11 @@ export class FakePopup {
 }
 
 /**
- * Builds a fresh `mapboxgl` stand-in that keeps every map and popup it makes.
+ * Builds a fresh stand-in for the map library that keeps every map and popup it makes.
  * @returns {{Map: Function, Popup: Function, NavigationControl: Function, LngLatBounds: Function, maps: FakeMap[],
  *   popups: FakePopup[], accessToken: ?string}} The stand-in, to hand out as the mock's default export.
  */
-export function fakeMapboxgl() {
+export function fakeMapLibrary() {
   const maps = [];
   const popups = [];
   return {

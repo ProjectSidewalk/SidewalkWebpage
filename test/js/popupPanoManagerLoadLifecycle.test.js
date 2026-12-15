@@ -8,9 +8,10 @@
  */
 
 import { loadModules, mockModule, useUtil } from './loader.js';
-import { fakePanoOverlays } from './fakes.js';
+import { fakePanoOverlays, fakePersonInput } from './fakes.js';
 
 mockModule('i18next', () => ({ default: { t: (k) => k } }));
+fakePersonInput();
 
 fakePanoOverlays();
 

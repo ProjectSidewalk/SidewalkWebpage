@@ -43,7 +43,7 @@ export class AccessScoreUrlSync {
 
   /** @type {AccessScoreModel} */
   #model;
-  /** @type {mapboxgl.Map} */
+  /** @type {maplibregl.Map} */
   #map;
   #writeTimer = null;
   #selection = null;
@@ -148,7 +148,7 @@ export class AccessScoreUrlSync {
 
   /**
    * @param {AccessScoreModel} model - The model whose state is written.
-   * @param {mapboxgl.Map} map - The map, for the viewport params.
+   * @param {maplibregl.Map} map - The map, for the viewport params.
    */
   constructor(model, map) {
     this.#model = model;

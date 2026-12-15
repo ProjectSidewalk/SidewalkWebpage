@@ -16,7 +16,7 @@ export class LabelMapPage {
   #overlay = null;
 
   /**
-   * @param {{mapboxToken: string, viewerType: Function, accessToken: string, username: string}} opts
+   * @param {{viewerType: Function, accessToken: string, username: string}} opts
    */
   constructor(opts) {
     this.#opts = opts;
@@ -46,9 +46,6 @@ export class LabelMapPage {
     // points, and the popup wired in. mapData (index 4 of the resolved array) is what MapSidebarFilter filters on.
     const params = {
       mapName: 'admin-labelmap-choropleth',
-      mapStyle: 'mapbox://styles/mapbox/light-v11?optimize=true',
-      mapboxApiKey: this.#opts.mapboxToken,
-      mapboxLogoLocation: 'bottom-right',
       regionsURL: '/regions',
       completionRatesURL: '/regions/completionRates',
       streetsURL: '/contribution/streets/all?filterLowQuality=true',

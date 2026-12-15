@@ -70,9 +70,13 @@ const VALIDATIONS = [];
 async function stubFeeds(context) {
   VALIDATIONS.length = 0;
   // The map is fenced to the city's bounds; a dev database holding another city would leave the fixture outside them.
+  // No tile archive, as on CI's app: the tool's own layers draw over a plain background, with the server's fonts.
   await context.route((url) => url.pathname === '/cityMapParams', (route) => route.fulfill({json: {
     city_center: {lat: 40.88, lng: -74.01}, southwest_boundary: {lat: 40.8, lng: -74.1},
     northeast_boundary: {lat: 40.95, lng: -73.9}, default_zoom: 12,
+    basemap: {
+      archives: [], glyphsUrl: '/basemap/glyphs/{fontstack}/{range}.pbf', spriteUrl: '/basemap/sprites/{flavor}',
+    },
   }}));
   await context.route('**/labelmap/validate', (route) => {
     VALIDATIONS.push(route.request().postDataJSON());
@@ -240,7 +244,7 @@ const regionPaint = (page) => page.evaluate(() => {
 
 /**
  * Hovers a neighborhood. The stubbed style draws nothing hit-testable, so the map is told what lies under the pointer
- * and handed the event Mapbox would raise.
+ * and handed the event MapLibre would raise.
  */
 const hoverRegion = (page, id) => page.evaluate((regionId) => {
   const {map} = window.accessScore;
@@ -269,7 +273,7 @@ const cityReportLinks = (page) => page.locator('[data-acs-city-report]')
 
 /**
  * Moves the map so the open neighborhood popup's point sits at a height within the map above the dock, then measures
- * the card. The move is also what makes Mapbox re-anchor the popup around a change in its size.
+ * the card. The move is also what makes MapLibre re-anchor the popup around a change in its size.
  * @param {import('@playwright/test').Page} page - A page with region 1 selected.
  * @param {number} fraction - How far down the uncovered map to put the point, 0 to 1.
  * @returns {Promise<{height: number, overflows: boolean, buttonsClearDock: boolean, buttonsInCard: boolean}>}
@@ -281,9 +285,9 @@ const popupWithPointAt = (page, fraction) => page.evaluate(async (f) => {
   map.stop();
   // The fixture region's center, which is where its popup is anchored.
   map.panBy([0, map.project([-74.01, 40.88]).y - (dockTop() - mapTop) * f], {animate: false});
-  // Mapbox writes the popup's position on a frame of its own.
+  // MapLibre writes the popup's position on a frame of its own.
   await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
-  const card = document.querySelector('.acs-popup .mapboxgl-popup-content');
+  const card = document.querySelector('.acs-popup .maplibregl-popup-content');
   const box = card.getBoundingClientRect();
   const buttons = [...card.querySelectorAll('.acs-popup__links a')].map((a) => a.getBoundingClientRect());
   return {
@@ -551,7 +555,7 @@ test.describe('/accessScore', () => {
       };
       await expectClear();
 
-      const card = page.locator('.acs-popup .mapboxgl-popup-content');
+      const card = page.locator('.acs-popup .maplibregl-popup-content');
       await card.locator('[data-acs-hop="OpenReport_value=popup"]').focus();
       expect(await card.evaluate((el) => el.scrollTop)).toBe(0);
       await page.keyboard.press('ArrowDown');
@@ -594,10 +598,10 @@ test.describe('/accessScore', () => {
       for (const [side, fraction] of [['top', 0.48], ['bottom', 0.8]]) {
         await expect.poll(async () => {
           const {overflows} = await popupWithPointAt(page, fraction);
-          const box = await page.locator('.acs-popup .mapboxgl-popup-content').boundingBox();
+          const box = await page.locator('.acs-popup .maplibregl-popup-content').boundingBox();
           const y = Math.round(side === 'top' ? box.y - 25 : box.y + box.height + 25);
           const [beside, open] = await colorsAt(page, [[Math.round(box.x + 30), y], [Math.round(box.x - 50), y]]);
-          const anchored = await page.locator(`.acs-popup.mapboxgl-popup-anchor-${side}`).count();
+          const anchored = await page.locator(`.acs-popup.maplibregl-popup-anchor-${side}`).count();
           return {overflows, anchored, painted: beside === open};
         }, {message: `popup opening from its ${side}`}).toEqual({overflows: true, anchored: 1, painted: true});
       }
@@ -787,7 +791,7 @@ test.describe('/accessScore', () => {
       await expect(legendCaret).toBeVisible();
       expect(Number.parseFloat(await legendCaret.evaluate((el) => el.style.left))).toBeCloseTo(81.8, 0);
       const [legendBox, zoomBox] = await Promise.all([
-        legend.boundingBox(), page.locator('.mapboxgl-ctrl-zoom-in').boundingBox()]);
+        legend.boundingBox(), page.locator('.maplibregl-ctrl-zoom-in').boundingBox()]);
       expect(legendBox.x + legendBox.width).toBeLessThanOrEqual(zoomBox.x);
       expect(Math.abs(legendBox.y - zoomBox.y)).toBeLessThan(2);
       // In the regions unit the swatch is the hatch, since the no-score case there is the completion floor.
@@ -943,14 +947,14 @@ test.describe('/accessScore', () => {
       await start.hover();
       await expect(card).toBeVisible();
       await expect(card).toHaveAttribute('role', 'tooltip');
-      // The inset is a real map, built once; the stubbed style draws it blank, which is fine.
-      await expect(card.locator('.acs-crossing-card__map .mapboxgl-canvas')).toHaveCount(1);
+      // The inset is a real map, built once; with no tile archive it draws blank, which is fine.
+      await expect(card.locator('.acs-crossing-card__map .maplibregl-canvas')).toHaveCount(1);
       await expect(card.locator('.acs-crossing-card__row .acs-crossing-card__type')).toHaveText('Curb Ramp');
       await expect(card.locator('.acs-crossing-card__row .acs-row__effect')).toHaveText('+0.75');
       await expect(card.locator('.acs-crossing-card__crop')).toHaveCount(1);
       await expect(card.locator('.acs-crossing-card__crop img.acs-crossing-card__image')).toBeVisible();
-      // Nothing to press in a tooltip, bar the Mapbox wordmark the inset must carry.
-      await expect(card.locator('button, a:not(.mapboxgl-ctrl-logo)')).toHaveCount(0);
+      // Nothing to press in a tooltip.
+      await expect(card.locator('button, a')).toHaveCount(0);
       // The crossing's group is the lit one; the block's tile dims.
       await expect(panel.locator('[data-acs-group="start"]')).toHaveClass(/is-on/);
       await expect(panel.locator('[data-acs-group="block"] .acs-tile')).toHaveClass(/is-dim/);
@@ -962,7 +966,7 @@ test.describe('/accessScore', () => {
       // By keyboard: focus opens the same card; Escape closes it and leaves the panel up.
       await start.focus();
       await expect(card).toBeVisible();
-      await expect(card.locator('.acs-crossing-card__map .mapboxgl-canvas')).toHaveCount(1);
+      await expect(card.locator('.acs-crossing-card__map .maplibregl-canvas')).toHaveCount(1);
       await page.keyboard.press('Escape');
       await expect(card).toBeHidden();
       await expect(panel).toBeVisible();
@@ -1026,8 +1030,8 @@ test.describe('/accessScore', () => {
       // Slope is drawn for every street, so the toggle that would decide nothing is off until the score returns.
       await expect(page.locator('#acs-show-unaudited')).toBeDisabled();
       await expect.poll(() => urlParam(page, 'grade')).toBe('1');
-      // The credit rides on the street source, so Mapbox's own attribution control carries it.
-      await expect(page.locator('.mapboxgl-ctrl-attrib')).toContainText('Elevation: Fixture Survey');
+      // The credit rides on the street source, so the map's own attribution control carries it.
+      await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('Elevation: Fixture Survey');
 
       // The choice holds in Neighborhoods, under classes of its own: shares of street length, not grades.
       await page.locator('label[for="acs-unit-regions"]').click();
@@ -1291,7 +1295,7 @@ test.describe('/accessScore', () => {
       // Measured in full, so there is nothing to say about coverage.
       await expect(popup).not.toContainText('Grade measured on');
       await expect(marked).toHaveText(['15% – 30%']);
-      await expect(page.locator('.mapboxgl-ctrl-attrib')).toContainText('Elevation: Fixture Survey');
+      await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('Elevation: Fixture Survey');
       // The popup of a neighborhood explored too little to score has its grade facts all the same.
       await page.goto('/accessScore?unit=regions&grade=1&sel=3');
       await waitForAppReady(page);

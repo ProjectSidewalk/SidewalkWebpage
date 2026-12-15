@@ -163,7 +163,7 @@ export class MapStatusPill {
     this.#hovered = false;
     this.#focused = false;
     // A close button hidden while it held focus would drop keyboard focus to <body>, the top of the page; the map
-    // is where the reader was, so focus goes back to its canvas (Mapbox makes it focusable). This runs after
+    // is where the reader was, so focus goes back to its canvas (MapLibre makes it focusable). This runs after
     // `hidden` is set, so the focusout it causes can't restart the hint's countdown.
     if (hadFocus) this.#mapContainer.querySelector('canvas[tabindex]')?.focus();
   }

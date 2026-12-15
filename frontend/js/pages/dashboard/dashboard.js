@@ -24,7 +24,6 @@ window.udLabelPopupReady = new Promise((resolve) => {
 // The signed-in user's own streets and labels; map labels open the same label-detail popup the mistake cards use.
 const contributionMapReady = loadContributionMap({
   mapId: 'user-dashboard-choropleth',
-  mapboxApiKey: data.mapboxApiKey,
   streetsURL: data.streetsUrl,
   labelsURL: data.labelsUrl,
 });

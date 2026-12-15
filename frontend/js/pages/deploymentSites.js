@@ -6,16 +6,11 @@ import { peopleCount, showAiCaptions } from '../common/statCaption.js';
 import { util } from '../common/utilities.js';
 import '../../css/components/deployment-map.css';
 
-const data = document.getElementById('page-entry').dataset;
-
 window.appManager.ready(() => {
   // Ranks every publicly launched deployment against the others, and lights the row's city on the map above.
   new AccessScoreSpotlight(document.getElementById('access-score-spotlight-container'), { crossCity: true });
   createPSMap({
     mapName: 'cities-map',
-    mapStyle: 'mapbox://styles/mapbox/light-v11?optimize=true',
-    mapboxApiKey: data.mapboxApiKey,
-    mapboxLogoLocation: 'bottom-left',
     scrollWheelZoom: true,
     loadCities: true,
     logClicks: true,

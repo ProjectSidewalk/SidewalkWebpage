@@ -8,11 +8,12 @@
  */
 
 import { loadModules, mockModule } from './loader.js';
-import { fakeTracker, fakePanoOverlays } from './fakes.js';
+import { fakeTracker, fakePanoOverlays, fakePersonInput } from './fakes.js';
 
 mockModule('i18next', () => ({ default: { t: (k) => k } }));
 
 fakePanoOverlays();
+fakePersonInput();
 
 /** A stand-in for a GSV/Mapillary/Pannellum viewer whose POV setPov() really changes. */
 function fakeViewer(zoom = 1) {

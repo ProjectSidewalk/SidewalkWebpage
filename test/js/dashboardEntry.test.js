@@ -90,7 +90,7 @@ describe('the user dashboard', () => {
     window.appManager = { ready: () => {} };
     await boot('dashboard.js');
     expect(h.contributionMap).toEqual({
-      mapId: 'user-dashboard-choropleth', mapboxApiKey: 'pk.test', streetsURL: '/streets', labelsURL: '/labels',
+      mapId: 'user-dashboard-choropleth', streetsURL: '/streets', labelsURL: '/labels',
     });
   });
 
@@ -179,7 +179,7 @@ describe('the public profile', () => {
   test('draws the mapper\'s contribution map and badges, with a user-view popup', async () => {
     await boot('publicProfile.js', { username: 'viewer' });
     expect(h.contributionMap).toEqual({
-      mapId: 'public-profile-choropleth', mapboxApiKey: 'pk.test', streetsURL: '/streets', labelsURL: '/labels',
+      mapId: 'public-profile-choropleth', streetsURL: '/streets', labelsURL: '/labels',
     });
     expect(h.badges.rendered).toBe(true);
     expect(h.popupArgs)

@@ -63,7 +63,7 @@ describe('a region with streets', () => {
     expect(world.maps).toHaveLength(3);
     world.maps.forEach((map, i) => {
       expect(map.container).toBe(container(i));
-      expect(map.options.bounds.toArray()).toEqual([[0, 0], [0.01, 0.01]]);
+      expect(map.options.bounds).toEqual([[0, 0], [0.01, 0.01]]);
       expect(textOf(map.container.querySelector('.map-chip'))).toBe('Region: Fremont');
       expect(map.container.querySelector('.loading-message')).toBeNull();
     });

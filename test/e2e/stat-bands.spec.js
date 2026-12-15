@@ -43,7 +43,7 @@ const STUB_AGGREGATE_STATS = {
 const BANDS = [
   {
     name: '/about stats band',
-    page: {path: '/about', makeabilityLab: true, mapbox: true},
+    page: {path: '/about', makeabilityLab: true},
     stubJson: {url: '**/v3/api/aggregateStats*', body: STUB_AGGREGATE_STATS},
     selectors: {
       band: '.about-stats-row',

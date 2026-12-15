@@ -58,7 +58,7 @@ describe('AccessScoreDock', () => {
       setBrush: vi.fn(),
       setGradeSelection: vi.fn(),
       visibleRegionIds: vi.fn(() => new Set()),
-      regionBoundsOf: (id) => ({getCenter: () => ({lng: id, lat: 0})}),
+      regionBoundsOf: (id) => [[id, 0], [id, 0]],
     };
     map = {
       on: vi.fn(),
