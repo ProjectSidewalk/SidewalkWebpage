@@ -57,6 +57,11 @@ one predicate drives every indexing signal:
 `Disallow` lines only), because a URL blocked by robots.txt is never fetched, so the crawler never sees the
 `noindex` and can still list the bare URL from an inbound link. Only non-prod stages get `Disallow: /`.
 
+`robots.txt` has two groups (#6170): the default one, which link-preview fetchers read, and one for the crawlers in
+`SeoController.namedCrawlers`, which also keeps them off the addresses that never run out (`/label/<id>`,
+`/gallery?labelIds=`, …). A new crawler goes in that list. A preview fetcher never does, or shared links lose their
+cards.
+
 Some crawlers ignore robots.txt, so an action offered on every page is a button that posts a form, never a link. The
 navbar's language menu posts to `/changeLanguage`: as one link per language, it had a crawler asking for every page
 once per language (#6163).
