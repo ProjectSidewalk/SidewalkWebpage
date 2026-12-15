@@ -12,14 +12,16 @@ mockModule('i18next', () => ({ default: {
   language: 'en', exists: () => true, t: (key, { limit = '' } = {}) => `${key}${limit && ` limit=${limit}`}`,
 } }));
 const tooltipRemoved = vi.fn();
+/** Where the tooltip was last put, and what it showed. */
+const tooltipShown = { lngLat: null, html: null };
 mockModule('frontend/js/common/maplibregl.js', () => {
   class LngLatBounds {
     extend() { return this; }
   }
   class Popup {
     remove() { tooltipRemoved(); return this; }
-    setLngLat() { return this; }
-    setHTML() { return this; }
+    setLngLat(lngLat) { tooltipShown.lngLat = lngLat; return this; }
+    setHTML(html) { tooltipShown.html = html; return this; }
     addTo() { return this; }
   }
   return { default: { LngLatBounds, Popup } };
@@ -85,6 +87,12 @@ class FakeMap {
   setFilter(id, filter) { this.layers[id].filter = filter; }
   setFeatureState() {}
   getCanvas() { return document.createElement('canvas'); }
+  padding = { left: 0, top: 0, right: 0, bottom: 0 };
+  getPadding() { return this.padding; }
+  getContainer() { return { getBoundingClientRect: () => ({ width: 1000, height: 1000 }) }; }
+  /** 100 px a degree, origin at the top left, so a position reads straight back as a coordinate. */
+  project({ lng, lat }) { return { x: lng * 100, y: lat * 100 }; }
+  unproject([x, y]) { return { lng: x / 100, lat: y / 100 }; }
   on(type, layer, handler) { this.#handlers.push({ type, layer, handler }); }
   fire(type, layer, event) {
     for (const h of this.#handlers) if (h.type === type && h.layer === layer) h.handler(event);
@@ -252,5 +260,23 @@ describe('AccessScoreMapView, neighborhoods by steep share', () => {
     expect(marked()).toEqual(['4']);
     view.setSelection(null);
     expect(marked()).toEqual([]);
+  });
+
+  test('a ranked row\'s card sits at its neighborhood\'s center, pulled clear of the drawer, and comes down on null '
+    + '(#6152)', () => {
+    mount({}, { tooltipHtml: ({ id }) => `card ${id}` });
+    view.showRegionCard(1);
+    expect(tooltipShown.html).toBe('card 1');
+    expect(tooltipShown.lngLat).toEqual({ lng: 0.5, lat: 0.5 });
+    // A drawer 200 px wide on the left: the card moves right to stay in the part of the map a reader can see.
+    map.padding = { left: 200, top: 0, right: 0, bottom: 0 };
+    view.showRegionCard(2);
+    expect(tooltipShown.lngLat).toEqual({ lng: 2.08, lat: 0.5 });
+    tooltipRemoved.mockClear();
+    tooltipShown.html = null;
+    view.showRegionCard(null);
+    view.showRegionCard(99);
+    expect(tooltipRemoved).toHaveBeenCalledTimes(2);
+    expect(tooltipShown.html).toBeNull();
   });
 });

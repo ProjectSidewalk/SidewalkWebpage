@@ -269,19 +269,133 @@
   font: var(--text-caption-regular);
 }
 
-.acs-tooltip__standout--better {
-  color: var(--color-jade-800);
-}
-
-.acs-tooltip__standout--worse {
-  color: var(--color-orange-800);
-}
-
 .acs-tooltip__score,
 .acs-popup__score {
   font: var(--text-h3-bold);
   color: var(--color-neutral-black);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- The neighborhood card (#6152): label and value pairs, on hover and on a ranked row's focus ---- */
+
+.acs-card {
+  min-width: calc(200px * var(--ui-scale, 1));
+}
+
+.acs-card__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xxs) var(--space-xs);
+}
+
+/* Set apart from the name: the score and rank under it are the reader's own weighting, not the published one. */
+.acs-card__stamp {
+  padding: 0 var(--space-xxs);
+  border-radius: var(--border-radius-sm);
+  background: var(--color-neutral-100);
+  font: var(--text-tiny-semibold);
+  color: var(--color-neutral-800);
+}
+
+.acs-card__headline {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+}
+
+.acs-card__score {
+  font: var(--text-h3-bold);
+  color: var(--color-neutral-black);
+  font-variant-numeric: tabular-nums;
+}
+
+.acs-card__rank,
+.acs-card__lead {
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-800);
+}
+
+.acs-card__state {
+  font: var(--text-small-bold);
+  margin-top: var(--space-xxs);
+}
+
+.acs-card__pairs {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 var(--space-sm);
+  margin: var(--space-xs) 0 0;
+  font: var(--text-caption-regular);
+}
+
+.acs-card__pairs dt {
+  font-weight: 400;
+  color: var(--color-neutral-700);
+}
+
+.acs-card__pairs dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-neutral-900);
+  font-variant-numeric: tabular-nums;
+}
+
+/* How far a neighborhood under the floor has to go: its share explored, with the floor as a mark. */
+.acs-card__progress {
+  position: relative;
+  height: 6px;
+  margin: var(--space-xs) 0 2px;
+  border-radius: 3px;
+  background: var(--color-neutral-100);
+}
+
+.acs-card__progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--color-neutral-600);
+}
+
+.acs-card__progress-floor {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  border-left: 2px solid var(--color-neutral-900);
+  transform: translateX(-1px);
+}
+
+/* Every scored neighborhood as a tick on 0–100, the median as a taller line, and this one as a dot in its color. */
+.acs-strip {
+  position: relative;
+  height: 14px;
+  margin: var(--space-xxs) 0 2px;
+  border-bottom: 1px solid var(--color-neutral-300);
+}
+
+.acs-strip__tick {
+  position: absolute;
+  bottom: 0;
+  height: 6px;
+  border-left: 1px solid var(--color-neutral-500);
+}
+
+.acs-strip__median {
+  position: absolute;
+  bottom: 0;
+  height: 12px;
+  border-left: 2px solid var(--color-neutral-900);
+  transform: translateX(-1px);
+}
+
+.acs-strip__self {
+  position: absolute;
+  bottom: -4px;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--color-neutral-black);
+  border-radius: 50%;
+  transform: translateX(-50%);
 }
 
 .acs-popup__title {
@@ -1119,6 +1233,12 @@
 
 .acs-rank__row--out {
   opacity: 0.35;
+}
+
+/* Listed after the scored ones so a reader can still reach them: no position, no bar, a dash for the score. */
+.acs-rank__row--unscored .acs-rank__name,
+.acs-rank__row--unscored .acs-rank__score {
+  color: var(--color-neutral-700);
 }
 
 .acs-rank__pos {

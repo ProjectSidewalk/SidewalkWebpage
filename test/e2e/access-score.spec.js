@@ -632,7 +632,7 @@ test.describe('/accessScore', () => {
       await page.goto('/accessScore?unit=regions&sel=1&lat=40.88&lng=-74.01&zoom=15');
       await waitForAppReady(page);
       await waitForTool(page);
-      await expect(page.locator('.acs-popup .acs-popup__score')).toContainText('Not enough data');
+      await expect(page.locator('.acs-popup .acs-popup__score')).toContainText('Not scored yet');
       for (const fraction of [0.1, 0.48, 0.95]) {
         await expect.poll(() => popupWithPointAt(page, fraction), {message: `point at ${fraction}`})
           .toMatchObject({buttonsClearDock: true, buttonsInCard: true});
@@ -1198,6 +1198,44 @@ test.describe('/accessScore', () => {
       expect(consoleErrors).toEqual([]);
     });
 
+  test('a ranked row shows its neighborhood\'s card to the keyboard, and lists the unscored ones last (#6152)',
+    async ({page, context, consoleErrors}) => {
+      await stubRegionGrades(context);
+      await page.goto('/accessScore?unit=regions');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      const rows = page.locator('.acs-rank__row');
+      await expect(rows).toHaveCount(3);
+      // The barely explored neighborhood is still reachable: last, with no position and no score.
+      const third = rows.nth(2);
+      await expect(third).toHaveAttribute('data-row-id', '3');
+      await expect(third.locator('.acs-rank__score')).toHaveText('—');
+      await expect(page.locator('.acs-rank__note')).toHaveText('1 not scored yet (under 80% explored)');
+
+      // From the keyboard, a row shows the card the map shows on hover, and Escape puts it away.
+      const card = page.locator('.acs-tooltip .acs-card');
+      await page.locator('[data-acs-city-report="rank-city-report"]').focus();
+      await page.keyboard.press('Tab');
+      await expect(rows.first()).toBeFocused();
+      await expect(card).toBeVisible();
+      await expect(card.locator('.acs-card__rank')).toHaveText('Rank 1 of 2');
+      await expect(card.locator('.acs-strip')).toHaveAttribute('role', 'img');
+      await page.keyboard.press('Escape');
+      await expect(card).toHaveCount(0);
+      await expect(rows.first()).toBeFocused();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      await expect(third).toBeFocused();
+      await expect(card.locator('.acs-card__state')).toHaveText('Not scored yet');
+      await expect(card).toContainText('Scored at80%');
+
+      // A click opens the neighborhood; the card does not stay over it.
+      await rows.first().click();
+      await expect(page.locator('.acs-popup')).toBeVisible();
+      await expect(card).toHaveCount(0);
+      expect(consoleErrors).toEqual([]);
+    });
+
   test('coloring neighborhoods by grade paints the steep share, hatches the unmeasured, and rides in the URL (#6151)',
     async ({page, context, consoleErrors}) => {
       await stubRegionGrades(context);
@@ -1237,7 +1275,8 @@ test.describe('/accessScore', () => {
       await expect(tooltip).toContainText('23.3% of street length steeper than 5%');
       await expect(marked).toHaveText(['15% – 30%']);
       await hoverRegion(page, 3);
-      await expect(tooltip).toContainText('Not enough data (10% explored)');
+      await expect(tooltip.locator('.acs-card__state')).toHaveText('Not scored yet');
+      await expect(tooltip.locator('.acs-card__pairs')).toContainText('Explored10%');
       await expect(tooltip).toContainText('60% of street length steeper than 5%');
       await expect(marked).toHaveText(['Over 50%']);
       await hoverRegion(page, 2);
@@ -1261,7 +1300,7 @@ test.describe('/accessScore', () => {
       await page.goto('/accessScore?unit=regions&grade=1&sel=3');
       await waitForAppReady(page);
       await waitForTool(page);
-      await expect(popup).toContainText('Not enough data (10% explored)');
+      await expect(popup).toContainText('Not scored yet (10% explored)');
       await expect(popup).toContainText('Steeper than 5%: 60% of street length');
       await page.reload();
       await waitForAppReady(page);
@@ -1649,7 +1688,7 @@ test.describe('/accessScore', () => {
       await page.evaluate(() => window.accessScore.selectPlace(3));
       await expect(card.locator('#acs-panel-title')).toHaveText('Transit stops');
       await expect(card.locator('#acs-panel-meta')).toHaveText('Fixture · Neighborhood Report');
-      await expect(card.locator('.acs-panel__score')).toHaveText('Not yet audited');
+      await expect(card.locator('.acs-panel__score')).toHaveText('Not explored yet');
       await expect(card.locator('.acs-row')).toHaveCount(0);
       await page.evaluate(() => window.accessScore.selectPlace(2));
       await expect(card).toContainText('No street within 250 m.');
