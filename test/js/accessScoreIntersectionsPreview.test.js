@@ -61,7 +61,7 @@ describe("the busiest region's intersections", () => {
     expect(map.sources['access-score-intersections'].data.features).toHaveLength(3);
     expect(textOf(container.querySelector('.map-chip'))).toBe('3 intersections');
     const legend = container.querySelector('.map-legend');
-    expect(textOf(legend.querySelector('h4'))).toBe('AccessScore (0 = low, 1 = high)');
+    expect(textOf(legend.querySelector('h3'))).toBe('AccessScore (0 = low, 1 = high)');
     expect(textOf(legend.querySelector('.map-legend-item'))).toBe('Unscored');
   });
 

@@ -26,6 +26,7 @@ export const ApiDocsMap = (function () {
    *
    * @param {object} options - Map options.
    * @param {HTMLElement} options.container - Map container element.
+   * @param {string} options.title - The map's accessible name. Each map on a page needs its own.
    * @param {string} options.mapboxApiKey - Mapbox access token.
    * @param {string} [options.style=STYLE_PROJECT_SIDEWALK] - Mapbox style URL.
    * @param {mapboxgl.LngLatBoundsLike} [options.bounds] - Bounds to frame the initial view on.
@@ -52,7 +53,10 @@ export const ApiDocsMap = (function () {
       scrollZoom: false,
       // The touch counterpart: two fingers to pan instead of one.
       cooperativeGestures: true,
-      locale: { 'TouchPanBlocker.Message': i18next.t('common:map-two-finger-pan') },
+      locale: {
+        'Map.Title': options.title,
+        'TouchPanBlocker.Message': i18next.t('common:map-two-finger-pan'),
+      },
       // Bottom-left is the legend's, so the logo joins the attribution on the right.
       logoPosition: 'bottom-right',
       attributionControl: true,
@@ -272,7 +276,7 @@ export const ApiDocsMap = (function () {
            ${util.escapeHTML(none.label)}
          </div>`;
     element.innerHTML = `
-      <h4>${util.escapeHTML(title)}</h4>
+      <h3>${util.escapeHTML(title)}</h3>
       <div class="map-legend-gradient"></div>
       <div class="map-legend-ticks">
         ${tickLabels.map((label) => `<span>${util.escapeHTML(label)}</span>`).join('')}
@@ -299,7 +303,7 @@ export const ApiDocsMap = (function () {
       </div>
     `).join('');
     element.innerHTML = `
-      <h4>${util.escapeHTML(title)}</h4>
+      <h3>${util.escapeHTML(title)}</h3>
       ${rows}
       <div class="map-legend-note">${util.escapeHTML(note)}</div>
     `;
@@ -329,7 +333,7 @@ export const ApiDocsMap = (function () {
       })
       .join('');
     element.innerHTML = `
-      <h4>${util.escapeHTML(heading)}</h4>
+      <h3>${util.escapeHTML(heading)}</h3>
       ${rows}
     `;
   }

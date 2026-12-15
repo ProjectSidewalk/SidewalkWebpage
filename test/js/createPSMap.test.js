@@ -99,7 +99,7 @@ const ROUTES = {
 
 /**
  * Starts a map and lets the style finish loading.
- * @param {object} params - createPSMap's params, over a bare `mapName`.
+ * @param {object} params - createPSMap's params, over a bare `mapName` and `titleKey`.
  * @param {object} [options]
  * @param {boolean} [options.loadedAtOnce=false] - Whether the map reports itself loaded as soon as it is built.
  * @returns {Promise<{map: import('./support/psMapHarness.js').FakeMap, result: Array}>} The map and what the
@@ -107,7 +107,7 @@ const ROUTES = {
  */
 async function start(params, { loadedAtOnce = false } = {}) {
   maplibregl.Map.prototype.loaded = () => loadedAtOnce;
-  const done = createPSMap({ mapName: 'ps-map', ...params });
+  const done = createPSMap({ mapName: 'ps-map', titleKey: 'common:map.title', ...params });
   await flush();
   const map = maplibregl.maps.at(-1);
   if (!loadedAtOnce) await map.fire('load');
@@ -138,7 +138,10 @@ describe('createPSMap', () => {
       zoom: 12,
       maxBounds: [[-122.5, 47.4], [-122.1, 47.8]],
       scrollZoom: true,
-      locale: { 'CooperativeGesturesHandler.MobileHelpText': 'common:map-two-finger-pan' },
+      locale: {
+        'Map.Title': 'common:map.title',
+        'CooperativeGesturesHandler.MobileHelpText': 'common:map-two-finger-pan',
+      },
     }));
     expect(map.controls.map((c) => c.position)).toEqual(['top-left']);
     expect(document.getElementById('page-loading').style.display).toBe('none');

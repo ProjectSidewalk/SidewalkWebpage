@@ -162,6 +162,7 @@ export const StreetGradePreview = {
     const bounds = features.length ? featureCollectionBounds({ type: 'FeatureCollection', features }) : null;
     const map = await ApiDocsMap.create({
       container: mapElement,
+      title: 'Map of street grades',
       mapboxApiKey: config.mapboxApiKey,
       ...(bounds ? { bounds } : { center: [0, 0], zoom: 1 }),
     });
@@ -372,7 +373,7 @@ export const StreetGradePreview = {
     const hasProfile = typeof p.mean_grade === 'number';
     const loading = util.escapeHTML(i18next.t('accessscore:profile-loading'));
     return `
-      <h4>${name}Street ${p.street_edge_id}</h4>
+      <h3>${name}Street ${p.street_edge_id}</h3>
       ${figures}
       ${this.qualityNote(p.grade_quality)}
       ${hasProfile ? `<div class="map-popup__profile" aria-live="polite">${loading}</div>` : ''}

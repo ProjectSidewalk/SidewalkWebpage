@@ -85,6 +85,7 @@ export class ModalMissionCompleteMap {
             [data.southwest_boundary.lng, data.southwest_boundary.lat],
             [data.northeast_boundary.lng, data.northeast_boundary.lat],
           ],
+          locale: { 'Map.Title': i18next.t('audit:mission-complete.map-title') },
         });
         map.addControl(new MapboxLanguage({ defaultLanguage: i18next.t('common:mapbox-language-code') }));
         map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), 'bottom-right');

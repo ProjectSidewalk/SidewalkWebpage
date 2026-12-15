@@ -1,5 +1,6 @@
 {
   "controls": "AccessScore controls",
+  "map-title": "AccessScore map",
   "resize": "Resize panel",
   "actions": "Actions",
   "legend": "AccessScore legend",
@@ -253,6 +254,7 @@
   "panel-crossing-fly": "Zoom the map to this crossing",
   "panel-block-fly": "Zoom the map to this block",
   "panel-crossing-card": "{{name}}: what is there",
+  "panel-crossing-map": "Map of this crossing",
   "panel-crossing-no-clusters": "No scored clusters at this crossing.",
   "panel-crossing-more": "+{{count}} more below",
   "panel-continues": "Continues as",

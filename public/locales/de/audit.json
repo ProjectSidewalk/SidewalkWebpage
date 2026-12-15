@@ -112,6 +112,7 @@
     "title-route-complete": "Bravo! Sie haben Ihre Route beendet!",
     "subtitle": "Erkunden Sie {{distance}} von {{regionName}}",
     "badge-alt": "Ihr Missions-Abzeichen",
+    "map-title": "Karte Ihres Missionsfortschritts",
     "legend-title": "Missionsfortschritt",
     "legend-this-mission": "Diese Mission",
     "legend-previous-missions": "Frühere Missionen",

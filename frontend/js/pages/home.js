@@ -16,6 +16,7 @@ util.onFirstInteractionOrIdle(() => {
     window.appManager.ready(() => {
       createPSMap({
         mapName: 'landing-choropleth',
+        titleKey: 'common:map.title',
         scrollWheelZoom: false,
         regionsURL: '/regions',
         completionRatesURL: '/regions/completionRates',
@@ -26,6 +27,7 @@ util.onFirstInteractionOrIdle(() => {
       });
       createPSMap({
         mapName: 'deployment-map',
+        titleKey: 'common:cities-map.title',
         scrollWheelZoom: false,
         loadCities: true,
         logClicks: true,

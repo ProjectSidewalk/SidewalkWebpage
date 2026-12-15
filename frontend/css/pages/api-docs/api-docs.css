@@ -466,8 +466,7 @@ pre > code.language-csv {
   border-radius: 0 var(--border-radius-lg) 0 0;
 }
 
-.map-popup h3,
-.map-popup h4 {
+.map-popup h3 {
   margin: 0 0 6px;
   padding-bottom: 4px;
   border-bottom: 1px solid var(--color-neutral-200);
@@ -521,8 +520,8 @@ pre > code.language-csv {
   font: var(--text-caption-regular);
 }
 
-.map-legend h4,
-.map-stats h4 {
+.map-legend h3,
+.map-stats h3 {
   margin: 0 0 5px;
   font: var(--text-small-bold);
 }
@@ -583,8 +582,8 @@ pre > code.language-csv {
     max-height: 150px;
   }
 
-  .map-legend h4,
-  .map-stats h4 {
+  .map-legend h3,
+  .map-stats h3 {
     font: var(--text-caption-semibold);
   }
 
@@ -615,8 +614,7 @@ pre > code.language-csv {
     max-width: 70cqw;
   }
 
-  .map-popup h3,
-  .map-popup h4 {
+  .map-popup h3 {
     font: var(--text-caption-semibold);
   }
 

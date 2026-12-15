@@ -70,6 +70,7 @@ window.appManager.ready(async () => {
 
   const params = {
     mapName: 'labelmap-choropleth',
+    titleKey: 'labelmap:map-title',
     regionFillMode: 'singleColor',
     regionFillColor: '#808080',
     regionFillOpacity: 0.1,

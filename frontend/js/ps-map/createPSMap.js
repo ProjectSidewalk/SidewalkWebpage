@@ -32,6 +32,7 @@ export function basemapStyle(map, { dark = false } = {}) {
  *
  * @param {object} params - Properties that can change the process of choropleth creation.
  * @param {string} params.mapName - Name of the HTML ID of the map.
+ * @param {string} params.titleKey - i18n key of the map's accessible name. Each map on a page needs its own.
  * @param {boolean} [params.dark=false] - Whether the basemap is the dark flavor.
  * @param {string} [params.regionFillMode] - One of 'singleColor' or 'completionRate'.
  * @param {string|URL} [params.regionsURL] - URL of the endpoint containing region boundaries.
@@ -215,7 +216,10 @@ export function createPSMap(params) {
       ],
       scrollZoom: params.scrollWheelZoom,
       cooperativeGestures: params.cooperativeGestures,
-      locale: { 'CooperativeGesturesHandler.MobileHelpText': i18next.t('common:map-two-finger-pan') },
+      locale: {
+        'Map.Title': i18next.t(params.titleKey),
+        'CooperativeGesturesHandler.MobileHelpText': i18next.t('common:map-two-finger-pan'),
+      },
     });
     basemaps.set(newMap, mapParamData.basemap);
     const navPosition = params.navigationControlPosition || 'top-left';

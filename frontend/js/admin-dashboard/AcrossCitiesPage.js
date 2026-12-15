@@ -566,6 +566,7 @@ export class AcrossCitiesPage {
         zoom: 1.2,
         minZoom: 1,
         projection: 'mercator',
+        locale: { 'Map.Title': 'Map of Project Sidewalk cities' },
       });
     } catch (err) {
       // Mapbox throws when the browser has no WebGL; left to init's catch, that would blank every section after this.

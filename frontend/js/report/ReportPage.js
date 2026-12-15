@@ -616,6 +616,7 @@ export class ReportPage {
     const pane = item.querySelector('[data-fix-map]');
     const host = document.createElement('div');
     host.className = 'report-fix__live';
+    host.setAttribute('aria-hidden', 'true'); // Only here to be photographed.
     pane.append(host);
     let map = null;
     try {

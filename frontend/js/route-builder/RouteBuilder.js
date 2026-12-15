@@ -247,6 +247,7 @@ export class RouteBuilder {
         [mapParams.northeast_boundary.lng, mapParams.northeast_boundary.lat],
       ],
       doubleClickZoom: false,
+      locale: { 'Map.Title': i18next.t('routebuilder:map-title') },
     });
     this.#map.addControl(new MapboxLanguage({ defaultLanguage: i18next.t('common:mapbox-language-code') }));
     this.#map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), 'top-right');

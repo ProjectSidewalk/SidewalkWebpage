@@ -1,5 +1,6 @@
 {
   "controls": "Controles do AccessScore",
+  "map-title": "Mapa do AccessScore",
   "resize": "Redimensionar painel",
   "actions": "Ações",
   "legend": "Legenda do AccessScore",
@@ -253,6 +254,7 @@
   "panel-crossing-fly": "Aproximar o mapa deste cruzamento",
   "panel-block-fly": "Aproximar o mapa deste quarteirão",
   "panel-crossing-card": "{{name}}: o que há ali",
+  "panel-crossing-map": "Mapa deste cruzamento",
   "panel-crossing-no-clusters": "Nenhum grupo pontuado neste cruzamento.",
   "panel-crossing-more": "+{{count}} mais abaixo",
   "panel-continues": "Continua como",

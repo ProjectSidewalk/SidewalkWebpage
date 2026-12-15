@@ -52,6 +52,7 @@
   "zoom-out": "Uitzoomen",
   "more-options": "Meer opties",
   "map": {
+    "title": "Kaart van wijken",
     "distance-left_one": "Nog maar {{count}} {{unitNameSingular}} te gaan!",
     "distance-left_other": "Nog maar {{count}} {{unitName}} te gaan!",
     "less-than-one-unit-left": "Minder dan een {{unitNameSingular}} te gaan!",
@@ -63,6 +64,7 @@
     "percent-complete": "{{percent}}% Voltooid"
   },
   "cities-map": {
+    "title": "Kaart van Project Sidewalk-steden",
     "explore": "Ontdek {{cityName}}",
     "loading-stats": "Statistieken laden...",
     "private-deployment": "Privé-implementatie"

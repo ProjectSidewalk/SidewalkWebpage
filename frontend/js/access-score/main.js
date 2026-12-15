@@ -129,6 +129,7 @@ export const AccessScoreApp = (function () {
     let placeSearch = null;
     const mapPromise = createPSMap({
       mapName: 'acs-map',
+      titleKey: 'accessscore:map-title',
       dark,
       navigationControlPosition: 'top-right',
       onMapReady: (readyMap) => {

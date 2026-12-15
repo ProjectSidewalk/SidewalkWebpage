@@ -36,7 +36,7 @@ const AXE_OPTIONS = {
   // A rule turned on here runs whatever its tags (axe checks `rules` before `runOnly`).
   rules: Object.fromEntries([
     'landmark-one-main', 'landmark-no-duplicate-main', 'landmark-main-is-top-level', 'region', 'landmark-unique',
-    'page-has-heading-one', 'empty-heading',
+    'page-has-heading-one', 'empty-heading', 'heading-order',
   ].map((id) => [id, {enabled: true}])),
 };
 
@@ -48,25 +48,12 @@ const OTHER_FORCED_STATES = {
   galleryExpandedCard: '/gallery [expanded card]', // label-card-paging.spec.js (#5135).
 };
 
-/** The map library names every map "Map", so a page with two has two landmarks of the same name. */
-const MAPS_BOTH_NAMED_MAP = 'two maps, both named "Map"; to be named apart once the move to MapLibre (#6169) lands';
-
 /** Known, tracked violations keyed by page path (or `path [state]`), as `{rule, selector?, issue, note}`. */
 const A11Y_ALLOWLIST = {
   '/': [
     {rule: 'color-contrast', selector: '#text', issue: '#6085', note: 'white text over the video; left for the redesign'},
     {rule: 'color-contrast', selector: '#new-deployment-link', issue: '#6085',
       note: 'white text over the video; left for the redesign'},
-    {rule: 'landmark-unique', issue: '#6167', note: MAPS_BOTH_NAMED_MAP},
-  ],
-  '/report/neighborhood/tyron-park': [
-    {rule: 'landmark-unique', issue: '#6167', note: MAPS_BOTH_NAMED_MAP},
-  ],
-  '/v3/api-docs/streets': [
-    {rule: 'landmark-unique', selector: '#streets-user-count-preview', issue: '#6167', note: MAPS_BOTH_NAMED_MAP},
-  ],
-  '/v3/api-docs/streets [no streets in region]': [
-    {rule: 'landmark-unique', selector: '#streets-user-count-preview', issue: '#6167', note: MAPS_BOTH_NAMED_MAP},
   ],
 };
 
