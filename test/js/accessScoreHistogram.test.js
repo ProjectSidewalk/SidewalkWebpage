@@ -127,8 +127,9 @@ describe('AccessScoreHistogram', () => {
 
   test('pointer: a click toggles one bin, a drag sweeps a range and commits on release', () => {
     bars().getBoundingClientRect = () => ({left: 0, width: 200});
-    const pointer = (type, el, clientX) =>
-      el.dispatchEvent(new MouseEvent(type, {bubbles: true, clientX, button: 0}));
+    // Pointer 1 is the mouse, the one pointer jsdom lets an element capture.
+    const pointer = (type, el, clientX, shiftKey = false) =>
+      el.dispatchEvent(new PointerEvent(type, {bubbles: true, clientX, button: 0, pointerId: 1, shiftKey}));
     pointer('pointerdown', buttons()[3], 70);
     pointer('pointerup', buttons()[3], 70);
     expect(onBrush).toHaveBeenLastCalledWith({from: 3, to: 4, final: true});
@@ -146,7 +147,7 @@ describe('AccessScoreHistogram', () => {
     draw({brush: {from: 1, to: 4}});
     onBrush.mockClear();
     pointer('pointerdown', buttons()[8], 170);
-    buttons()[8].dispatchEvent(new MouseEvent('pointerup', {bubbles: true, clientX: 170, button: 0, shiftKey: true}));
+    pointer('pointerup', buttons()[8], 170, true);
     expect(onBrush).toHaveBeenLastCalledWith({from: 1, to: 9, final: true});
 
     // Resting on a bin reports a hover; leaving the bars ends it.

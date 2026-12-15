@@ -117,7 +117,7 @@ export class AccessScoreUrlSync {
     const focus = Number.parseInt(params.get('focus'), 10);
     // Open by default on a wide window; below the drawer's breakpoint the band's four stacked panels would cover
     // the whole map, so it starts collapsed there like the drawer does, unless the link says `dock=1`.
-    const narrow = typeof window.matchMedia === 'function' && window.matchMedia(MapSidebarDrawer.NARROW_QUERY).matches;
+    const narrow = window.matchMedia(MapSidebarDrawer.NARROW_QUERY).matches;
     /** @type {{open: boolean, brush: ?AccessScoreBrush, focus: ?number}} */
     const dock = {
       open: params.has('dock') ? params.get('dock') !== '0' : !narrow,

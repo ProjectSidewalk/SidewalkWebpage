@@ -803,7 +803,7 @@ function UtilitiesMisc(JSON) {
    */
   function animateVoteChange(els, previous, current) {
     if (previous === current) return;
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const blink = [{ opacity: 1 }, { opacity: 0.25 }, { opacity: 1 }];
     const pop = [{ transform: 'scale(1)' }, { transform: 'scale(1.5) rotate(-10deg)', offset: 0.4 },
       { transform: 'scale(1)' }];
