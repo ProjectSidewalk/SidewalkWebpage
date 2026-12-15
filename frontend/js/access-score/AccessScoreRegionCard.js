@@ -149,9 +149,10 @@ export function floorBarHtml(p) {
  * Where a neighborhood's score sits among all the scored ones: a tick per neighborhood on a 0–100 track, the city
  * median, and this one marked in its ramp color. One image with a sentence for its accessible name.
  *
- * The panel asks for `labeled`: this neighborhood's and the median's ticks are named right above them, which is what
- * makes the plain ticks read as "the other neighborhoods" with no legend, and a row under the track is kept for
- * `peekStrip` to name a third. The hover card has no room for either and leaves them out.
+ * The panel asks for `labeled`: its headline score sits right above this neighborhood's tick, which rises to meet it,
+ * and the median is named under the track. Above and below can never collide, however close the two scores are, and
+ * naming those two is what makes the plain ticks read as "the other neighborhoods" with no legend. `peekStrip` uses
+ * the row under the track to name a third. The hover card has no room for either and leaves them out.
  * @param {AccessScoreRegionProfileData} p - A scored profile.
  * @param {{labeled?: boolean}} [options] - `labeled` for the panel's named version.
  * @returns {string} The strip's markup, or '' unless scored.
@@ -170,15 +171,19 @@ export function scoreStripHtml(p, { labeled = false } = {}) {
     ${labeled ? '<span class="acs-strip__peek" hidden></span>' : ''}
   </div>`;
   if (!labeled) return track;
-  // Decorative: the track's own name already says all of this to a screen reader.
-  const mark = (kind, score, text) => `<span class="acs-strip__label acs-strip__label--${kind}" style="left: ${
-    stripAt(score)}; --acs-strip-shift: ${stripShift(score)}">${text} <strong>${formatScore(score)}</strong></span>`;
+  // Decorative: the track's own name says all of this to a screen reader.
+  const medianLabel = p.median === null
+    ? ''
+    : `<span class="acs-strip__label acs-strip__label--median"
+      ${placed(p.median)}>${t('strip-mark-median')} <strong>${formatScore(p.median)}</strong></span>`;
   return `<div class="acs-strip-wrap">
-    <div class="acs-strip__labels" aria-hidden="true">
-      ${mark('self', p.score, t('strip-mark-self'))}
-      ${p.median === null ? '' : mark('median', p.median, t('strip-mark-median'))}
+    <div class="acs-strip__hero" aria-hidden="true" ${placed(p.score)}>
+      <span class="acs-strip__hero-caption">${t('strip-mark-self')}</span>
+      <span class="acs-panel__score">${formatScore(p.score)}</span>
     </div>
     ${track}
+    <div class="acs-strip__below" aria-hidden="true">${medianLabel}<span class="acs-strip__label acs-strip__label--peek"
+      hidden></span></div>
   </div>`;
 }
 
@@ -192,47 +197,45 @@ function stripAt(score) {
 }
 
 /**
- * How far a label is pulled left of its tick: centered on it, except near an end, where it lines up with the end
- * instead of running off the track.
+ * Which way a label hangs from its tick: centered on it, except near an end, where it lines up with that end rather
+ * than running off the track.
  * @param {number} score - 0 to 1.
- * @returns {string} A CSS percentage of the label's own width, for `translateX`.
+ * @returns {string} 'start', 'center' or 'end'.
  */
-function stripShift(score) {
-  if (score < 0.15) return '0%';
-  if (score > 0.85) return '-100%';
-  return '-50%';
+function stripAlign(score) {
+  if (score < 0.15) return 'start';
+  if (score > 0.85) return 'end';
+  return 'center';
 }
 
 /**
- * Stacks the two labels of a labeled strip when they would overlap, this neighborhood's above the median's. Measured
- * after the strip is in the page, since how wide a label is depends on the language and the font.
- * @param {ParentNode} root - Where the strip was rendered.
+ * The attributes that put a label at a score: its `left` and which way it hangs.
+ * @param {number} score - 0 to 1.
+ * @returns {string} Attribute markup.
  */
-export function fitStripLabels(root) {
-  const wrap = root.querySelector('.acs-strip-wrap');
-  if (!wrap) return;
-  wrap.classList.remove('is-stacked');
-  const self = wrap.querySelector('.acs-strip__label--self')?.getBoundingClientRect();
-  const median = wrap.querySelector('.acs-strip__label--median')?.getBoundingClientRect();
-  if (!self || !median || self.width === 0) return;
-  const overlaps = self.left < median.right + 4 && median.left < self.right + 4;
-  wrap.classList.toggle('is-stacked', overlaps);
+function placed(score) {
+  return `style="left: ${stripAt(score)}" data-align="${stripAlign(score)}"`;
 }
 
 /**
- * Marks another neighborhood on a labeled strip, under the track, or clears the mark: what the rank step buttons
- * show while the pointer or focus is on one.
+ * Marks another neighborhood on a labeled strip and names it under the track, in the median's place while it shows,
+ * or clears the mark: what the rank step buttons show while the pointer or focus is on one.
  * @param {ParentNode} root - Where the strip was rendered.
  * @param {?{name: string, score: number}} neighbor - The neighborhood to mark, or null to clear.
  */
 export function peekStrip(root, neighbor) {
-  const peek = /** @type {?HTMLElement} */ (root.querySelector('.acs-strip__peek'));
-  if (!peek) return;
-  peek.hidden = !neighbor;
+  const tick = /** @type {?HTMLElement} */ (root.querySelector('.acs-strip__peek'));
+  const label = /** @type {?HTMLElement} */ (root.querySelector('.acs-strip__label--peek'));
+  const median = /** @type {?HTMLElement} */ (root.querySelector('.acs-strip__label--median'));
+  if (!tick || !label) return;
+  tick.hidden = !neighbor;
+  label.hidden = !neighbor;
+  if (median) median.hidden = Boolean(neighbor);
   if (!neighbor) return;
-  peek.style.left = stripAt(neighbor.score);
-  peek.style.setProperty('--acs-strip-shift', stripShift(neighbor.score));
+  tick.style.left = stripAt(neighbor.score);
+  label.style.left = stripAt(neighbor.score);
+  label.dataset.align = stripAlign(neighbor.score);
   const name = util.escapeHTML(neighbor.name);
   // eslint-disable-next-line ps/escape-in-markup -- a formatted number, which can never hold markup
-  peek.innerHTML = `<span class="acs-strip__peek-label">${name} <strong>${formatScore(neighbor.score)}</strong></span>`;
+  label.innerHTML = `${name} <strong>${formatScore(neighbor.score)}</strong>`;
 }

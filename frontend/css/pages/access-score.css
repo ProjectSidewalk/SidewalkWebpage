@@ -350,64 +350,80 @@
   transform: translateX(-50%);
 }
 
-/* The panel's strip names this neighborhood's tick and the median's right above them (#6152). Each label hangs from
-   its tick's `left`; `--acs-strip-shift` centers it there, or lines it up with the end it is near. */
+/* The panel's strip (#6152): the score over this neighborhood's tick, the median named under the track. A label
+   hangs from its tick's `left`, centered, or lined up with the end it is near (`data-align`). */
 .acs-strip-wrap {
   margin-top: var(--space-xs);
-  padding-bottom: calc(18px * var(--ui-scale, 1));
 }
 
-.acs-strip__labels {
+/* In the flow, so the row is as tall as the score. `left` is a share of the strip's width; the transform then
+   hangs the block from that point by a share of its own. */
+.acs-strip__hero {
   position: relative;
-  height: calc(18px * var(--ui-scale, 1));
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  line-height: 1;
 }
 
-/* Too close to share a line: this neighborhood's label goes up a line, the median's stays next to the track. */
-.acs-strip-wrap.is-stacked .acs-strip__labels {
-  height: calc(36px * var(--ui-scale, 1));
+.acs-strip__hero-caption {
+  color: var(--color-neutral-700);
+  font: var(--text-small-regular);
+}
+
+.acs-strip__hero .acs-panel__score {
+  line-height: 1;
+}
+
+.acs-strip__hero[data-align="center"],
+.acs-strip__label[data-align="center"] {
+  align-items: center;
+  transform: translateX(-50%);
+}
+
+.acs-strip__hero[data-align="end"],
+.acs-strip__label[data-align="end"] {
+  align-items: flex-end;
+  transform: translateX(-100%);
+}
+
+.acs-strip-wrap .acs-strip {
+  margin: var(--space-xs) 0 0;
+}
+
+/* This neighborhood's tick rises above the others' to meet the score over it. */
+.acs-strip-wrap .acs-strip__self {
+  height: calc(14px + var(--space-xs));
+}
+
+.acs-strip__below {
+  position: relative;
+  height: calc(20px * var(--ui-scale, 1));
 }
 
 .acs-strip__label {
   position: absolute;
-  bottom: 0;
+  top: 2px;
   color: var(--color-neutral-700);
   font: var(--text-small-regular);
   white-space: nowrap;
-  transform: translateX(var(--acs-strip-shift, -50%));
+}
+
+.acs-strip__label[hidden] {
+  display: none;
 }
 
 .acs-strip__label strong {
   color: var(--color-neutral-black);
 }
 
-.acs-strip-wrap.is-stacked .acs-strip__label--self {
-  bottom: calc(18px * var(--ui-scale, 1));
-}
-
-.acs-strip-wrap .acs-strip {
-  margin: 0;
-}
-
-/* A step button's neighbor, marked while the button has the pointer or focus: a dark tick, named under the track. */
+/* A step button's neighbor, marked while the button has the pointer or focus. */
 .acs-strip__peek {
   position: absolute;
   bottom: 0;
   height: 14px;
   border-left: 2px solid var(--color-neutral-black);
   transform: translateX(-1px);
-}
-
-.acs-strip__peek-label {
-  position: absolute;
-  top: calc(100% + 2px);
-  color: var(--color-neutral-700);
-  font: var(--text-small-regular);
-  white-space: nowrap;
-  transform: translateX(var(--acs-strip-shift, -50%));
-}
-
-.acs-strip__peek-label strong {
-  color: var(--color-neutral-black);
 }
 
 .acs-region__step-arrow {

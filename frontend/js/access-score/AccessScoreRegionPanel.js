@@ -22,7 +22,7 @@ import { util } from '../common/utilities.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
 import { AccessScorePanelShell } from './AccessScorePanelShell.js';
 import { AccessScorePhotoStrip } from './AccessScorePhotoStrip.js';
-import { fitStripLabels, floorBarHtml, peekStrip, scoreStripHtml } from './AccessScoreRegionCard.js';
+import { floorBarHtml, peekStrip, scoreStripHtml } from './AccessScoreRegionCard.js';
 import { GRADE_DRIVER, regionProfile } from './AccessScoreRegionProfile.js';
 import { formatScore, regionActionsHtml, signed, streetTitle } from './AccessScoreText.js';
 import '../common/utilitiesSidewalk.js';
@@ -308,7 +308,6 @@ export class AccessScoreRegionPanel {
   #renderFigures() {
     const q = (sel) => this.#els.body.querySelector(sel);
     q('[data-acs-verdict]').innerHTML = this.#verdictHtml();
-    fitStripLabels(q('[data-acs-verdict]'));
     const drivers = q('[data-acs-drivers]');
     if (drivers) drivers.innerHTML = this.#driversHtml();
     const streets = q('[data-acs-streets]');
@@ -363,10 +362,11 @@ export class AccessScoreRegionPanel {
       }
     }
     pairs.push(pair(t('card-explored'), explored));
-    return `<div class="acs-panel__headline">
-        <span class="acs-panel__score">${formatScore(p.score)}</span>${custom}
-      </div>
-      ${p.single ? '' : scoreStripHtml(p, { labeled: true })}
+    // With others to compare against, the score is drawn over its own tick on the strip instead of on its own line.
+    const headline = p.single
+      ? `<div class="acs-panel__headline"><span class="acs-panel__score">${formatScore(p.score)}</span>${custom}</div>`
+      : `${custom ? `<div class="acs-panel__headline">${custom}</div>` : ''}${scoreStripHtml(p, { labeled: true })}`;
+    return `${headline}
       <dl class="acs-card__pairs acs-region__facts">${pairs.join('')}</dl>
       ${p.single ? '' : this.#stepsHtml()}`;
   }

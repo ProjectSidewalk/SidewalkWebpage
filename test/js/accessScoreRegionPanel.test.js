@@ -152,15 +152,16 @@ describe('AccessScoreRegionPanel', () => {
     expect(root.querySelector('[data-acs-step="better"]').textContent).toMatch(/^region-step-better name=Best\d/);
     expect(root.querySelector('.acs-region__facts dd').textContent).toBe('region-rank-value rank=2 count=3');
     // The strip names this neighborhood's tick and the median's itself; a step button marks its neighbor while hovered.
-    expect([...root.querySelectorAll('.acs-strip__label')].map((el) => el.className))
-      .toEqual(['acs-strip__label acs-strip__label--self', 'acs-strip__label acs-strip__label--median']);
-    const peek = root.querySelector('.acs-strip__peek');
-    expect(peek.hidden).toBe(true);
+    expect(root.querySelector('.acs-strip__hero').textContent).toMatch(/strip-mark-self\s+\d/);
+    const median = root.querySelector('.acs-strip__label--median');
+    const peek = root.querySelector('.acs-strip__label--peek');
+    expect([median.hidden, peek.hidden]).toEqual([false, true]);
+    // Hovering a step names its neighbor in the median's place under the track; leaving puts the median back.
     root.querySelector('[data-acs-step="better"]').dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
-    expect(peek.hidden).toBe(false);
+    expect([median.hidden, peek.hidden]).toEqual([true, false]);
     expect(peek.textContent).toMatch(/^Best /);
     root.querySelector('[data-acs-step="better"]').dispatchEvent(new FocusEvent('focusout', {bubbles: true}));
-    expect(peek.hidden).toBe(true);
+    expect([median.hidden, peek.hidden]).toEqual([false, true]);
     expect(root.querySelectorAll('.acs-row__tick').length).toBeGreaterThan(0);
     expect(panel.show(99)).toBe(false);
   });
