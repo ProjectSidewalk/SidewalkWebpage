@@ -8,12 +8,14 @@
  * that order, whatever the sidebar's "Show progress for" says: a card that rearranged itself with the map's
  * shading would have to be read again each time. An "i" beside the second explains what current imagery is.
  *
- * Under the bars, a small chart of imagery years (`regionImageryYears.js`): the years of the imagery the streets
- * were explored on over the years of the newest imagery they have now. It is asked for when a card opens, and its
- * place is held meanwhile so the card does not jump when it arrives.
+ * Under the bars, the neighborhood's imagery years (`regionImageryYears.js`): the years of the imagery the streets
+ * were explored on, beside the years of the newest imagery there is now. They are asked for when a card opens, and
+ * their place is held meanwhile so the card does not jump when they arrive.
  *
  * It offers two buttons side by side, Explore and the neighborhood's report, and `cardActions` decides which is
- * filled: Explore while streets are left to explore, the report once the neighborhood reads 100% explored.
+ * filled: Explore while streets are left to explore, the report once the neighborhood reads 100% explored. Under
+ * them, where the backend says so of the city's imagery source, a line says that Explore opens the newest imagery:
+ * that is why exploring again is worth it.
  *
  * A non-modal dialog. Opened by a pointer it takes no focus; opened from the list it takes focus on its filled
  * button, and closing it from inside hands focus back to whoever asked for it. Reading order is name, numbers,
@@ -30,7 +32,9 @@ import { currentImageryInfo, tooltipShowing } from './currentImageryInfo.js';
 import {
   cardActions, hasStreets, leftMeters, needOf, percentOf, regionCtaActivity, reportUrl,
 } from './regionProgress.js';
-import { fetchImageryYears, imageryYearsChart } from './regionImageryYears.js';
+import {
+  fetchImageryYears, fitImageryYears, imageryYearsElement, imageryYearsVariant,
+} from './regionImageryYears.js';
 import { barText, distanceText } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
 
@@ -43,11 +47,13 @@ export class RegionCard {
   static #NAME_ID = 'ps-region-card-name';
   static #NOTE_ID = 'ps-region-card-note';
   static #LEFT_ID = 'ps-region-card-left';
+  static #NEWEST_ID = 'ps-region-card-newest';
   /** Each bar's wording (`labelmap:<key>`), by the measure it shows. */
   static #BAR_LABELS = Object.freeze({ explored: 'progress-bar-explored', current: 'progress-bar-current' });
 
   #map;
   #mapName;
+  #exploreOpensNewest;
   #onClose;
   #popup;
   /** @type {?RegionProgressProps} */
@@ -57,11 +63,14 @@ export class RegionCard {
    * @param {mapboxgl.Map} map - The map the card opens on.
    * @param {object} options
    * @param {string} options.mapName - The map's HTML id, which names the module in the button's log entry.
+   * @param {boolean} [options.exploreOpensNewest=false] - Whether Explore shows this city's newest imagery, as the
+   *     backend says of its imagery source.
    * @param {(regionId: number, via: 'button'|'keyboard') => void} options.onClose - The reader closed the card.
    */
-  constructor(map, { mapName, onClose }) {
+  constructor(map, { mapName, exploreOpensNewest = false, onClose }) {
     this.#map = map;
     this.#mapName = mapName;
+    this.#exploreOpensNewest = exploreOpensNewest;
     this.#onClose = onClose;
     // The page owns closing: Mapbox's close-on-click would shut the card on the very click that moves it to
     // another neighborhood, and its own close button would come first in the tab order.
@@ -101,7 +110,7 @@ export class RegionCard {
   }
 
   /**
-   * Fills the place held for the imagery-year chart, or gives the place up when there is nothing to chart.
+   * Fills the place held for the imagery years, or gives the place up when there are none to show.
    * @param {RegionProgressProps} props - The neighborhood the card was opened on.
    */
   async #loadYears(props) {
@@ -110,9 +119,13 @@ export class RegionCard {
     // The reader may have closed the card, or moved it to another neighborhood, while the answer was on its way.
     if (this.#props !== props) return;
     const slot = this.element()?.querySelector('.ps-region-card__years');
-    const chart = years === null ? null : imageryYearsChart(years);
-    if (chart) slot?.replaceWith(chart);
-    else slot?.remove();
+    const element = years === null ? null : imageryYearsElement(years, imageryYearsVariant());
+    if (!slot || !element) {
+      slot?.remove();
+      return;
+    }
+    slot.replaceWith(element);
+    fitImageryYears(element);
   }
 
   /** Closes the card without telling the host: for a close the host itself decided on. */
@@ -147,6 +160,7 @@ export class RegionCard {
       <h2 class="ps-region-card__name" id="${RegionCard.#NAME_ID}"></h2>
       <div class="ps-region-card__stats"></div>
       <div class="ps-region-card__actions"></div>
+      <p class="ps-region-card__newest" hidden></p>
       <p class="ps-region-card__note" hidden></p>
       <button type="button" class="ps-region-card__close">
         <span aria-hidden="true">&times;</span>
@@ -172,9 +186,9 @@ export class RegionCard {
   }
 
   /**
-   * Fills in what the reader can do from the card: its buttons, and on a phone a line saying where exploring
-   * happens. An element the card has no use for is removed, not hidden, so nothing empty is left in the tab order
-   * or the reading order.
+   * Fills in what the reader can do from the card: its buttons, a line on which imagery Explore opens where that
+   * can be said, and on a phone a line saying where exploring happens. An element the card has no use for is
+   * removed, not hidden, so nothing empty is left in the tab order or the reading order.
    * @param {HTMLElement} card - The card being built.
    * @param {RegionProgressProps} props - The neighborhood.
    */
@@ -184,6 +198,15 @@ export class RegionCard {
     const note = /** @type {HTMLElement} */ (card.querySelector('.ps-region-card__note'));
     row.append(...actions.map((action) => this.#action(props, action)));
     if (actions.length === 0) row.remove();
+    const newest = /** @type {HTMLElement} */ (card.querySelector('.ps-region-card__newest'));
+    if (this.#exploreOpensNewest && actions.some((action) => action.kind === 'explore')) {
+      newest.hidden = false;
+      newest.textContent = i18next.t('labelmap:progress-explore-newest');
+      newest.id = RegionCard.#NEWEST_ID;
+      newest.dataset.cardSays = '';
+    } else {
+      newest.remove();
+    }
     if (!mobileNote) {
       note.remove();
       return;

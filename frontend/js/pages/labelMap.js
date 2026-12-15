@@ -158,6 +158,7 @@ window.appManager.ready(async () => {
       sidebar: document.getElementById('filter-sidebar'),
       regions,
       mapName: params.mapName,
+      exploreOpensNewest: data.exploreOpensNewest === 'true',
       claims: (e) => layersAtPoint(map, [...Object.values(self.mapData?.layerNames ?? {}), 'streets'], e.point),
       onViewChange: (view) => self.showViewChrome?.(view),
     });

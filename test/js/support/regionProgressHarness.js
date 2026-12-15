@@ -223,7 +223,7 @@ export class ProgressMap extends FakeMap {
  * Answers the neighborhood card's request for imagery years (`/regions/:regionId/imageryYears`), which it makes
  * every time it opens.
  * @param {Record<number, object>} [byRegion] - The answer for each region id; any other region gets a 404, which
- *     the card takes as nothing to chart.
+ *     the card takes as nothing to show.
  * @returns {import('vitest').Mock} The `fetch` stand-in, to read what was asked.
  */
 export function stubImageryYears(byRegion = {}) {

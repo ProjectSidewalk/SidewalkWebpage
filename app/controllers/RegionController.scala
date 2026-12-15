@@ -105,8 +105,8 @@ class RegionController @Inject() (
   }
 
   /**
-   * One region's street length by imagery year, for the chart on the Label Map's neighborhood card (#6150). Its own
-   * request because only an open card needs it.
+   * One region's street length by imagery year, for the imagery years on the Label Map's neighborhood card (#6150).
+   * Its own request because only an open card needs it.
    *
    * @param regionId The region.
    * @return JSON object: `explored` and `newest` are arrays of `{year, distance_m}`, oldest year first: street

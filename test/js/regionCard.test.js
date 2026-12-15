@@ -1,8 +1,8 @@
 /**
  * Tests for the Label Map's neighborhood card (frontend/js/ps-map/RegionCard.js, #6150): what it says in each state
  * of a neighborhood, its two bars in their fixed order, the explanation beside "current imagery", its two buttons
- * (Explore, the neighborhood's report) and which is filled, the place it holds for the imagery-year chart, the
- * phone's note where Explore would be, and how it closes.
+ * (Explore, the neighborhood's report) and which is filled, the line on which imagery Explore opens, the place it
+ * holds for the imagery years, the phone's note where Explore would be, and how it closes.
  */
 
 import { loadModules, useUtil } from './loader.js';
@@ -37,8 +37,8 @@ describe('RegionCard', () => {
   });
 
   /** @returns {object} A card on the fake map. */
-  const build = () => new RegionCard(map, {
-    mapName: 'labelmap-choropleth', onClose: (id, via) => closed.push([id, via]),
+  const build = (more = {}) => new RegionCard(map, {
+    mapName: 'labelmap-choropleth', onClose: (id, via) => closed.push([id, via]), ...more,
   });
   const el = () => document.querySelector('.ps-region-card');
   const text = (selector) => [...el().querySelectorAll(selector)].map((node) => node.textContent.trim());
@@ -149,7 +149,7 @@ describe('RegionCard', () => {
     });
   });
 
-  describe('the imagery-year chart', () => {
+  describe('the imagery years', () => {
     const years = {
       region_id: 1,
       explored: [{ year: 2022, distance_m: 6400 }],
@@ -163,7 +163,7 @@ describe('RegionCard', () => {
     /** Lets the request and what follows it finish. */
     const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
 
-    it('holds a place under the bars while it asks, then puts the chart there', async () => {
+    it('hold a place under the bars while the card asks, then stand there', async () => {
       const fetched = stubImageryYears({ 1: years });
       build().open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [1, 2]);
       expect(slot().previousElementSibling).toBe(bars()[1]);
@@ -172,11 +172,20 @@ describe('RegionCard', () => {
       expect(fetched.mock.calls.map(([url]) => url)).toEqual(['/regions/1/imageryYears']);
       expect(slot()).toBeNull();
       expect(chart().previousElementSibling).toBe(bars()[1]);
-      expect(chart().querySelector('[role="img"]').getAttribute('aria-label'))
-        .toBe('progress-years-summary explored=2022 newest=2026');
+      expect(chart().classList.contains('ps-region-years--rails')).toBe(true);
+      expect([...chart().querySelectorAll('[data-year]')].map((chip) => chip.dataset.year)).toEqual(['2022', '2026']);
     });
 
-    it('gives the place up when there is nothing to chart, or no answer', async () => {
+    it('are one sentence when the address asks for that form', async () => {
+      window.history.replaceState(null, '', '/labelMap?imagery=line');
+      stubImageryYears({ 1: years });
+      build().open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [1, 2]);
+      await settle();
+      window.history.replaceState(null, '', '/');
+      expect(chart().classList.contains('ps-region-years--line')).toBe(true);
+    });
+
+    it('give the place up when there is nothing to show, or no answer', async () => {
       build().open(region(1, 'Cedar Lane', 0.64), [1, 2]);
       await settle();
       expect(slot()).toBeNull();
@@ -189,7 +198,7 @@ describe('RegionCard', () => {
       card.open(region(1, 'Cedar Lane', 0.64), [1, 2]);
       card.open(region(2, 'Argonne Park', 0.2), [1, 2]);
       await settle();
-      // Argonne Park has no answer, so its card holds no chart; Cedar Lane's never lands on it.
+      // Argonne Park has no answer, so its card holds no years; Cedar Lane's never land on it.
       expect(chart()).toBeNull();
       expect(text('.ps-region-card__name')).toEqual(['Argonne Park']);
     });
@@ -200,6 +209,28 @@ describe('RegionCard', () => {
       await settle();
       expect(fetched).not.toHaveBeenCalled();
       expect(slot()).toBeNull();
+    });
+  });
+
+  describe('the line on which imagery Explore opens', () => {
+    const newest = () => el().querySelector('.ps-region-card__newest');
+
+    it('sits under the buttons where the backend says Explore opens the newest imagery, as part of what the card says', () => {
+      build({ exploreOpensNewest: true }).open(region(1, 'Cedar Lane', 0.64), [1, 2]);
+      expect(newest().textContent).toBe('progress-explore-newest');
+      expect(newest().previousElementSibling).toBe(el().querySelector('.ps-region-card__actions'));
+      expect(el().getAttribute('aria-describedby').split(' ')).toContain(newest().id);
+    });
+
+    it('is left out where that cannot be said of the city\u2019s imagery', () => {
+      build().open(region(1, 'Cedar Lane', 0.64), [1, 2]);
+      expect(newest()).toBeNull();
+    });
+
+    it('is left out on a phone, where the card has no way into Explore', () => {
+      mobile = true;
+      build({ exploreOpensNewest: true }).open(region(1, 'Cedar Lane', 0.64), [1, 2]);
+      expect(newest()).toBeNull();
     });
   });
 

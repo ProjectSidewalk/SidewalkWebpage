@@ -973,18 +973,24 @@ loaded by the corresponding Twirl view:
   after a pause. The card draws two bars on one scale, "Explored" and "On current imagery", each with its percent
   and its distance over the neighborhood's whole length ("26% · 25.4 / 97.6 mi", in the city's units), so the
   two read against the same total. The card is the same whatever "Show progress for" says: it shows both counts,
-  so it has nothing to swap. Under the bars sits a small mirrored chart of imagery years
-  (`ps-map/regionImageryYears.js`): above one axis of years, street length by the year of the imagery it was
-  explored on; below it, street length by the year of the newest imagery the streets have now
-  (`street_imagery.newest_capture`). The card asks for it when it opens (`/regions/:regionId/imageryYears`,
-  cached an hour per region), and the backend also sends the two years a sentence may name and whether the
-  streets were explored on the newest imagery, in which case a sentence stands in for the chart. The year a
-  street was explored on is the median capture date of the panos labeled in its most recent good audit
+  so it has nothing to swap. Under the bars sit the neighborhood's imagery years
+  (`ps-map/regionImageryYears.js`), both in imagery capture years and never in the dates anyone explored: the
+  years of the imagery the streets were explored on, beside the years of the newest imagery there is now
+  (`street_imagery.newest_capture`, for every counted street, since that is what Explore would show). Two forms
+  are on trial, picked by `?imagery=`: `rails` (the default), two rows of year chips on one shared axis, and
+  `line`, one sentence with the years as chips. A row shows its three largest years at most, folding older ones
+  into "+ older", and a chip's length is hidden from the eye where the rail has no room for it. The card asks for
+  the years when it opens (`/regions/:regionId/imageryYears`, cached an hour per region), and the backend also
+  says whether the streets were explored on the newest imagery, which the card then notes. The year a street was
+  explored on is the median capture date of the panos labeled in its most recent good audit
   (`RegionTable.imageryYears`), since nothing cheaper records which panos an audit walked; a street whose good
-  audits labeled no dated pano is left out of that series. It has two buttons side by side, Explore and "View report", always in that order,
+  audits labeled no dated pano is left out of that series. It has two buttons side by side, Explore and "View
+  report", always in that order,
   and what is left to explore says which is filled (`cardActions`): Explore while streets are left, the
-  Neighborhood Report once every street is explored. A phone gets a note where Explore would be, and the report
-  as its one button. The report's address comes with the
+  Neighborhood Report once every street is explored. Under them a line says that Explore opens the newest
+  imagery, in a city whose imagery source the backend lists as doing so (`PanoSource.exploreOpensNewest`: Google,
+  whose nearest-pano search answers with its current pano; the other sources pick by score or distance). A phone
+  gets a note where Explore would be, and the report as its one button. The report's address comes with the
   neighborhood on `/regions/completionRates` (`report_url`, from `ReportLinks`), so the frontend assembles no
   report URL. Labels and streets are drawn above the neighborhoods and own the pointer wherever they are
   (`layersAtPoint`), which is what keeps the tooltip out of the way of reading labels. Street rows

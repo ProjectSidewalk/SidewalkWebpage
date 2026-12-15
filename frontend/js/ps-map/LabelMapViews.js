@@ -88,12 +88,14 @@ export class LabelMapViews {
    * @param {HTMLElement} options.sidebar - The filter sidebar, carrying `data-map-view` and `data-map-views`.
    * @param {GeoJSON.FeatureCollection} options.regions - The neighborhoods, completion numbers merged on.
    * @param {string} options.mapName - The map's HTML id, which names the module in the card's log entry.
+   * @param {boolean} [options.exploreOpensNewest=false] - Whether Explore shows this city's newest imagery, as the
+   *     backend says of its imagery source; the card says so under its buttons.
    * @param {(e: mapboxgl.MapMouseEvent) => boolean} options.claims - True when a label or street is under the
    *     pointer and owns it.
    * @param {(view: string) => void} [options.onViewChange] - Called after a switch, for what the page itself
    *     shows per view (the download control, the label loader).
    */
-  constructor(map, { sidebar, regions, mapName, claims, onViewChange = () => {} }) {
+  constructor(map, { sidebar, regions, mapName, exploreOpensNewest = false, claims, onViewChange = () => {} }) {
     this.#map = map;
     this.#sidebar = sidebar;
     this.#onViewChange = onViewChange;
@@ -122,7 +124,9 @@ export class LabelMapViews {
       measure: this.#measure(),
       onMeasure: (measure) => this.#onMeasure(measure),
     });
-    this.#card = new RegionCard(map, { mapName, onClose: (regionId, via) => this.#closeCard(via) });
+    this.#card = new RegionCard(map, {
+      mapName, exploreOpensNewest, onClose: (regionId, via) => this.#closeCard(via),
+    });
     this.#legend = new RegionProgressLegend({ measure: this.#measure() });
 
     this.#viewRadios().forEach((radio) => {
