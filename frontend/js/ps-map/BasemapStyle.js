@@ -109,14 +109,16 @@ export class BasemapStyle {
   }
 
   /**
-   * Protomaps' dark flavor with the water made darker than the land, which is where the data is.
+   * Protomaps' dark flavor with the water darker than the land, which is where the data is. The land's color is
+   * also what shows before the tiles arrive, so water doesn't start out lighter than the land and then flip.
    * @returns {import('@protomaps/basemaps').Flavor} Every color the layers ask for.
    */
   static #darkFlavor() {
     const token = MinimapStyle.token;
+    const dark = namedFlavor('dark');
     const water = BasemapStyle.#between(
       token('--color-neutral-900', '#242424'), token('--color-neutral-black', '#000000'));
-    return { ...namedFlavor('dark'), water };
+    return { ...dark, background: dark.earth, water };
   }
 
   /**
