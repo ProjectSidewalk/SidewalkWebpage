@@ -196,7 +196,9 @@
 .acs-tooltip__hint {
   margin-top: var(--space-xxs);
   font: var(--text-tiny-regular);
-  color: var(--color-neutral-600);
+
+  /* 600 is 3.2:1 on the card's white, short of AA for tiny text. */
+  color: var(--color-neutral-700);
 }
 
 /* The block and its two crossings under the headline, in the hover card. */
