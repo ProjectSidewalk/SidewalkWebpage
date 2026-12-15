@@ -68,6 +68,8 @@
   "progress-measure-legend": "Mostrar el progreso de",
   "progress-measure-explored": "Todas las calles exploradas",
   "progress-measure-current": "Calles con imágenes actuales",
+  "progress-explored-info-name": "Acerca de las calles exploradas",
+  "progress-explored-info": "Calles que se han explorado al menos una vez, con las imágenes que tenían entonces. Algunas ya tienen imágenes más recientes: siguen contando como exploradas, pero no como con imágenes actuales hasta que alguien las explore de nuevo.",
   "progress-current-info-name": "Acerca de las imágenes actuales",
   "progress-current-info": "Las imágenes de las calles se renuevan con el tiempo. Esta vista muestra dónde han llegado imágenes más recientes, para que esas calles se puedan explorar de nuevo y ver qué ha cambiado.",
   "progress-age-behind": "<strong>Hay imágenes más recientes (hasta {{newest}})</strong> para {{distance}} de calles exploradas.",

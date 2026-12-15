@@ -19,7 +19,7 @@
  */
 
 import i18next from 'i18next';
-import { currentImageryInfo } from './currentImageryInfo.js';
+import { measureInfo } from './measureInfo.js';
 import { findRegions, foldName, listRegions, needOf, percentOf } from './regionProgress.js';
 import { percentText, rowName } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
@@ -165,7 +165,7 @@ export class RegionProgressPanel {
       label.textContent = i18next.t(`labelmap:${key}`);
       option.append(radio, label);
       // Out over the map, where it covers nothing of the choice it explains.
-      if (measure === 'current') option.append(currentImageryInfo({ placement: 'right' }));
+      option.append(measureInfo(/** @type {RegionMeasure} */ (measure), { placement: 'right' }));
       group.append(option);
       return radio;
     });

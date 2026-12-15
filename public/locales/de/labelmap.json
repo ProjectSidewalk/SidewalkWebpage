@@ -68,6 +68,8 @@
   "progress-measure-legend": "Fortschritt anzeigen für",
   "progress-measure-explored": "Alle erkundeten Straßen",
   "progress-measure-current": "Straßen auf aktuellen Bildern",
+  "progress-explored-info-name": "Über erkundete Straßen",
+  "progress-explored-info": "Straßen, die mindestens einmal erkundet wurden, mit den Bildern, die es damals gab. Für manche gibt es inzwischen neuere Bilder: Sie zählen weiter als erkundet, aber erst dann als mit aktuellen Bildern erkundet, wenn jemand sie erneut erkundet.",
   "progress-current-info-name": "Über aktuelle Bilder",
   "progress-current-info": "Straßenbilder werden mit der Zeit erneuert. Diese Ansicht zeigt, wo neuere Bilder eingetroffen sind, damit diese Straßen erneut erkundet werden können, um zu sehen, was sich verändert hat.",
   "progress-age-behind": "Für {{distance}} erkundeter Straßen gibt es <strong>neuere Bilder (bis {{newest}})</strong>.",

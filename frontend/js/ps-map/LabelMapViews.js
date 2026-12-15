@@ -31,7 +31,7 @@ import { RegionCard } from './RegionCard.js';
 import { RegionProgressLayer } from './RegionProgressLayer.js';
 import { RegionProgressLegend } from './RegionProgressLegend.js';
 import { RegionProgressPanel } from './RegionProgressPanel.js';
-import { tooltipShowing } from './currentImageryInfo.js';
+import { tooltipShowing } from './measureInfo.js';
 import { hasStreets, percentOf } from './regionProgress.js';
 import { percentText, tooltipText } from './regionProgressText.js';
 import '../../css/components/ps-segmented.css';

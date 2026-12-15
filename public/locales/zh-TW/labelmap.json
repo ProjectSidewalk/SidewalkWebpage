@@ -66,6 +66,8 @@
   "progress-measure-legend": "顯示以下街道的進度",
   "progress-measure-explored": "所有已探索的街道",
   "progress-measure-current": "目前影像上的街道",
+  "progress-explored-info-name": "關於已探索的街道",
+  "progress-explored-info": "至少探索過一次的街道，用的是當時的影像。其中有些現在已有較新的影像：它們仍算已探索，但要等有人再探索一次，才算使用目前的影像。",
   "progress-current-info-name": "關於目前影像",
   "progress-current-info": "街景影像會隨時間更新。這個檢視顯示哪裡有了較新的影像，讓這些街道可以再探索一次，看看有什麼改變。",
   "progress-age-behind": "已探索的街道中有 {{distance}} <strong>有較新的影像（最新到 {{newest}} 年）</strong>。",

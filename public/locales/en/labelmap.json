@@ -68,6 +68,8 @@
   "progress-measure-legend": "Show progress for",
   "progress-measure-explored": "All explored streets",
   "progress-measure-current": "Streets on current imagery",
+  "progress-explored-info-name": "About explored streets",
+  "progress-explored-info": "Streets that have been explored at least once, on whatever imagery they had then. Some now have newer imagery: they still count as explored, but not as on current imagery until someone explores them again.",
   "progress-current-info-name": "About current imagery",
   "progress-current-info": "Street imagery gets updated over time. This view shows where newer imagery has arrived, so those streets can be explored again to see what's changed.",
   "progress-age-behind": "<strong>Newer imagery (up to {{newest}})</strong> is available for {{distance}} of explored streets.",

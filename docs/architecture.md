@@ -960,7 +960,8 @@ loaded by the corresponding Twirl view:
   neighborhood with streets on older imagery is listed only under the second option. Where every neighborhood is
   explored the first option's list is empty and says so, with a link to the second ("See where newer imagery is
   waiting"). The legend only explains the colors. The words are plain on purpose: a reader is never told a street is "outdated" or needs a "re-audit" here, only
-  what "current imagery" means, by an "i" button beside the phrase (`ps-map/currentImageryInfo.js`, the site's
+  what each measure means, by an "i" button beside "Explored" and beside "current imagery", each saying how it
+  differs from the other (`ps-map/measureInfo.js`, the site's
   `data-ps-tooltip-pinnable` tooltip, so hover, focus, a press and a tap all reach it). The list is sized for a
   city of a hundred
   neighborhoods: five rows, then "Show all" opens the rest in a box about ten rows tall that scrolls, and a city

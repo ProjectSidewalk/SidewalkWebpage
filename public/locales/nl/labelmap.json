@@ -68,6 +68,8 @@
   "progress-measure-legend": "Voortgang tonen voor",
   "progress-measure-explored": "Alle verkende straten",
   "progress-measure-current": "Straten op actuele beelden",
+  "progress-explored-info-name": "Over verkende straten",
+  "progress-explored-info": "Straten die minstens één keer zijn verkend, met de beelden die er toen waren. Sommige hebben nu nieuwere beelden: ze tellen nog als verkend, maar niet als verkend met actuele beelden tot iemand ze opnieuw verkent.",
   "progress-current-info-name": "Over actuele beelden",
   "progress-current-info": "Straatbeelden worden in de loop van de tijd vernieuwd. Deze weergave toont waar nieuwere beelden zijn binnengekomen, zodat die straten opnieuw kunnen worden verkend om te zien wat er is veranderd.",
   "progress-age-behind": "<strong>Er zijn nieuwere beelden (tot {{newest}})</strong> voor {{distance}} aan verkende straten.",

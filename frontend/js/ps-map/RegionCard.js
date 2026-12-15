@@ -29,7 +29,7 @@
 import i18next from 'i18next';
 import mapboxgl from '../common/mapboxgl.js';
 import { util } from '../common/utilities.js';
-import { currentImageryInfo, tooltipShowing } from './currentImageryInfo.js';
+import { measureInfo, tooltipShowing } from './measureInfo.js';
 import {
   cardActions, hasStreets, leftMeters, needOf, percentOf, regionCtaActivity, reportUrl,
 } from './regionProgress.js';
@@ -325,7 +325,7 @@ export class RegionCard {
     value.dataset.cardSays = '';
     label.append(name);
     // Its explanation opens downward, over the bars it explains and clear of the neighborhood's name.
-    if (measure === 'current') label.append(currentImageryInfo({ placement: 'bottom' }));
+    label.append(measureInfo(measure, { placement: 'bottom' }));
     caption.append(label, value);
 
     const percent = Number(percentOf(props, measure));

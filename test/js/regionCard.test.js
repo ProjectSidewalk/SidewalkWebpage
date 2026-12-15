@@ -61,7 +61,9 @@ describe('RegionCard', () => {
   /** @returns {string[]} What the dialog is described by, in order. */
   const described = () => el().getAttribute('aria-describedby').split(' ')
     .map((id) => document.getElementById(id).textContent);
-  const info = () => el().querySelector('.info-button');
+  const infos = () => [...el().querySelectorAll('.info-button')];
+  /** @returns {HTMLElement} The first "i": the one beside "Explored". */
+  const info = () => infos()[0];
 
   it('is a labelled, non-modal dialog that reads name, numbers, buttons, close', () => {
     const card = build();
@@ -116,9 +118,9 @@ describe('RegionCard', () => {
     it('are pictures of the captions over them, which a screen reader reads in their place', () => {
       build().open(region(1, 'Cedar Lane', 0.64, { outdated: 1400 }), [0, 0]);
       expect(bars().map((bar) => bar.getAttribute('aria-hidden'))).toEqual(['true', 'true']);
-      // Nothing of a caption is hidden but the "i" glyph, whose button has a name of its own.
+      // Nothing of a caption is hidden but the "i" glyphs, whose buttons have names of their own.
       expect([...el().querySelectorAll('.ps-region-card__caption[aria-hidden], .ps-region-card__caption [aria-hidden]')])
-        .toEqual([info().firstElementChild]);
+        .toEqual(infos().map((button) => button.firstElementChild));
     });
 
     it('draw a full bar and an empty bar with one part each, and say nothing is left to explore', () => {
@@ -255,21 +257,26 @@ describe('RegionCard', () => {
     });
   });
 
-  describe('the explanation of current imagery', () => {
-    it('is a button beside those words that psTooltip opens on hover, focus, press and tap', () => {
+  describe('the explanations of the two measures', () => {
+    it('are buttons beside each bar\'s words that psTooltip opens on hover, focus, press and tap', () => {
       build().open(region(1, 'Cedar Lane', 0.64), [0, 0]);
-      expect(el().querySelectorAll('.info-button')).toHaveLength(1);
-      expect(info().closest('.ps-region-card__caption').querySelector('.ps-region-card__measure > span').textContent)
-        .toBe('progress-bar-current');
-      expect(info().getAttribute('role')).toBe('button');
-      expect(info().tabIndex).toBe(0);
-      expect(info().getAttribute('aria-label')).toBe('progress-current-info-name');
-      expect(info().getAttribute('data-ps-tooltip')).toBe('progress-current-info');
-      // Downward, over the bars: above it is the neighborhood's name, which must stay readable.
-      expect(info().getAttribute('data-ps-tooltip-placement')).toBe('bottom');
-      expect(info().hasAttribute('data-ps-tooltip-pinnable')).toBe(true);
-      expect(info().getAttribute('aria-haspopup')).toBe('dialog');
-      expect(info().getAttribute('aria-expanded')).toBe('false');
+      expect(infos().map((button) => button.closest('.ps-region-card__caption')
+        .querySelector('.ps-region-card__measure > span').textContent))
+        .toEqual(['progress-bar-explored', 'progress-bar-current']);
+      expect(infos().map((button) => [button.getAttribute('aria-label'), button.getAttribute('data-ps-tooltip')]))
+        .toEqual([
+          ['progress-explored-info-name', 'progress-explored-info'],
+          ['progress-current-info-name', 'progress-current-info'],
+        ]);
+      for (const button of infos()) {
+        expect(button.getAttribute('role')).toBe('button');
+        expect(button.tabIndex).toBe(0);
+        // Downward, over the bars: above it is the neighborhood's name, which must stay readable.
+        expect(button.getAttribute('data-ps-tooltip-placement')).toBe('bottom');
+        expect(button.hasAttribute('data-ps-tooltip-pinnable')).toBe(true);
+        expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(button.getAttribute('aria-expanded')).toBe('false');
+      }
     });
 
     it('takes Escape for itself while it is open, and the card stays', () => {

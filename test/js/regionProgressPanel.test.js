@@ -69,15 +69,17 @@ describe('RegionProgressPanel', () => {
       expect(new Set(radios().map((radio) => radio.name)).size).toBe(1);
     });
 
-    it('explains current imagery beside the second option, outside the label it would otherwise choose', () => {
+    it('explains each option beside it, outside the label it would otherwise choose', () => {
       build();
-      const info = group().querySelectorAll('.info-button');
-      expect(info).toHaveLength(1);
-      expect(info[0].parentElement).toBe(radios()[1].parentElement);
-      expect(info[0].closest('label')).toBeNull();
-      expect(info[0].getAttribute('data-ps-tooltip')).toBe('progress-current-info');
-      expect(info[0].getAttribute('data-ps-tooltip-placement')).toBe('right');
-      info[0].click();
+      const info = [...group().querySelectorAll('.info-button')];
+      expect(info.map((button) => button.parentElement)).toEqual(radios().map((radio) => radio.parentElement));
+      expect(info.map((button) => button.getAttribute('data-ps-tooltip')))
+        .toEqual(['progress-explored-info', 'progress-current-info']);
+      for (const button of info) {
+        expect(button.closest('label')).toBeNull();
+        expect(button.getAttribute('data-ps-tooltip-placement')).toBe('right');
+        button.click();
+      }
       expect(calls.measure).toEqual([]);
     });
 

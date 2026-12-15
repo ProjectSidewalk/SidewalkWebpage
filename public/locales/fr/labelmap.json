@@ -68,6 +68,8 @@
   "progress-measure-legend": "Afficher la progression pour",
   "progress-measure-explored": "Toutes les rues explorées",
   "progress-measure-current": "Rues sur les images actuelles",
+  "progress-explored-info-name": "À propos des rues explorées",
+  "progress-explored-info": "Rues explorées au moins une fois, avec les images qu'elles avaient alors. Certaines ont maintenant des images plus récentes : elles comptent toujours comme explorées, mais pas comme explorées sur les images actuelles tant que personne ne les a explorées à nouveau.",
   "progress-current-info-name": "À propos des images actuelles",
   "progress-current-info": "Les images des rues sont renouvelées au fil du temps. Cette vue montre où des images plus récentes sont arrivées, pour que ces rues puissent être explorées à nouveau et voir ce qui a changé.",
   "progress-age-behind": "<strong>Des images plus récentes (jusqu'à {{newest}})</strong> sont disponibles pour {{distance}} de rues explorées.",
