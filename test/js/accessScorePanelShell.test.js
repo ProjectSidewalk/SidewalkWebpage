@@ -181,6 +181,65 @@ describe('AccessScorePanelShell', () => {
     expect(only.release).toHaveBeenCalledTimes(1);
   });
 
+  test('close returns focus to the opener, else each fallback in turn, else the map (#6152)', () => {
+    const opener = document.createElement('button');
+    const row = document.createElement('button');
+    const toggle = document.createElement('button');
+    document.body.append(opener, row, toggle);
+    let fallbacks = [row, toggle];
+    const shell = new AccessScorePanelShell(root, {map, onClose, log, focusFallbacks: () => fallbacks});
+    const openFrom = (el) => {
+      el.focus();
+      shell.claim(view());
+      shell.show();
+      expect(document.activeElement).toBe(document.getElementById('acs-panel-title'));
+    };
+
+    openFrom(opener);
+    // A change of view while open keeps the first opener.
+    shell.claim(view());
+    shell.show();
+    shell.close();
+    expect(document.activeElement).toBe(opener);
+
+    // The opener gone: the first fallback.
+    openFrom(opener);
+    opener.remove();
+    shell.close();
+    expect(document.activeElement).toBe(row);
+
+    // The opener and the row both hidden: the next fallback.
+    document.body.appendChild(opener);
+    openFrom(opener);
+    opener.hidden = true;
+    row.hidden = true;
+    shell.close();
+    expect(document.activeElement).toBe(toggle);
+
+    // Nothing left: the map.
+    toggle.focus();
+    shell.claim(view());
+    shell.show();
+    toggle.remove();
+    fallbacks = [null];
+    shell.close();
+    expect(document.activeElement).toBe(canvas);
+
+    // A link's selection had no opener, and a close with focus outside the panel moves nothing.
+    row.hidden = false;
+    fallbacks = [row];
+    shell.claim(view());
+    shell.show({fromUrl: true});
+    shell.els.title.focus();
+    shell.close();
+    expect(document.activeElement).toBe(row);
+    shell.claim(view());
+    shell.show();
+    canvas.focus();
+    shell.close();
+    expect(document.activeElement).toBe(canvas);
+  });
+
   test('the "i" button names itself by its explanation, escaped', () => {
     const holder = document.createElement('div');
     holder.innerHTML = AccessScorePanelShell.infoHtml('Scores <b>blocks</b> & crossings');

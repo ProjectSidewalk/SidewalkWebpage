@@ -46,6 +46,9 @@ export class AccessScorePanelShell {
   #paddingRight = 0;
   /** @type {?AccessScorePanelView} */
   #view = null;
+  #focusFallbacks;
+  /** What held focus when the panel opened from closed, where focus goes back to on close. @type {?HTMLElement} */
+  #opener = null;
 
   /**
    * @param {HTMLElement} root - The `<aside id="acs-panel">` the page ships, hidden.
@@ -54,12 +57,16 @@ export class AccessScorePanelShell {
    * @param {(reason: string) => void} options.onClose - Called when the reader closes the panel, with 'button' or
    *   'escape'; the host deselects, which comes back as `close()`.
    * @param {(kind: string, value?: string|number) => void} [options.log] - Called for an interaction worth logging.
+   * @param {() => Array<?Element>} [options.focusFallbacks] - Where focus goes on close when the element that
+   *   opened the panel is gone or hidden, in order of preference (the selection's ranked row, the dock's toggle).
+   *   Read at close time, since the rows are rebuilt as the selection changes; the map is always the last resort.
    */
-  constructor(root, { map, onClose, log = () => {} }) {
+  constructor(root, { map, onClose, log = () => {}, focusFallbacks = () => [] }) {
     this.#root = root;
     this.#map = map;
     this.#onClose = onClose;
     this.#log = log;
+    this.#focusFallbacks = focusFallbacks;
     this.#narrowMq = window.matchMedia
       ? window.matchMedia(AccessScorePanelShell.NARROW_QUERY)
       : { matches: false };
@@ -119,6 +126,13 @@ export class AccessScorePanelShell {
    */
   show({ reveal = null, fromUrl = false } = {}) {
     const wasOpen = this.open;
+    if (!wasOpen) {
+      const active = document.activeElement;
+      // A link's selection was opened by nothing, and a change of view keeps the first opener: that is where the
+      // reader came from.
+      this.#opener = !fromUrl && active instanceof HTMLElement && active !== document.body
+        && !this.#root.contains(active) ? active : null;
+    }
     this.#setShown(true);
     this.applyPadding(reveal);
     if (fromUrl) return;
@@ -128,8 +142,8 @@ export class AccessScorePanelShell {
 
   /**
    * Closes the panel, if open: releases the view, empties the body and the actions, gives back the map's right edge,
-   * and moves focus to the map if it was inside the panel. The host calls this from its deselect; a reader's close
-   * goes through `onClose`.
+   * and, if focus was inside the panel, returns it to the first of: the element that opened the panel, the host's
+   * fallbacks, the map. The host calls this from its deselect; a reader's close goes through `onClose`.
    */
   close() {
     if (this.#root.hidden) return;
@@ -141,8 +155,27 @@ export class AccessScorePanelShell {
     this.els.body.innerHTML = '';
     if (this.els.actions) this.els.actions.innerHTML = '';
     this.applyPadding();
+    const opener = this.#opener;
+    this.#opener = null;
     // Focus went into the panel on open; it must not vanish into the document when the panel does.
-    if (hadFocus) this.#map.getCanvas?.()?.focus?.();
+    if (!hadFocus) return;
+    for (const el of [opener, ...this.#focusFallbacks(), this.#map.getCanvas?.()]) {
+      if (AccessScorePanelShell.#focusable(el)) {
+        el.focus();
+        if (document.activeElement === el) return;
+      }
+    }
+  }
+
+  /**
+   * Whether focus can land on an element: still on the page, not inside anything hidden or inert, and rendered.
+   * @param {?Element} el - A candidate.
+   * @returns {boolean}
+   */
+  static #focusable(el) {
+    if (!(el instanceof HTMLElement) || !el.isConnected || el.closest('[hidden], [inert]')) return false;
+    // A browser without `checkVisibility` (and jsdom, which lays nothing out) gets the checks above alone.
+    return typeof el.checkVisibility === 'function' ? el.checkVisibility() : true;
   }
 
   /**
