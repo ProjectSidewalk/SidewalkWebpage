@@ -72,8 +72,8 @@ describe('RegionCard', () => {
     // Described by its numbers and sentences, and not by the name of the "i" button among them.
     expect(described()).toEqual([
       'progress-bar-explored', 'progress-bar-value percent=64% covered=6.4 total=10.0 km',
-      'progress-bar-current', 'progress-bar-value percent=50% covered=5.0 total=10.0 km',
       'progress-left distance=3.6 km',
+      'progress-bar-current', 'progress-bar-value percent=50% covered=5.0 total=10.0 km',
     ]);
     expect([...el().children].map((child) => child.className.split(' ').pop()))
       .toEqual(['ps-region-card__name', 'ps-region-card__stats', 'ps-region-card__actions', 'ps-region-card__close']);
@@ -170,7 +170,9 @@ describe('RegionCard', () => {
       expect(fetched.mock.calls.map(([url]) => url)).toEqual(['/regions/1/imageryAge']);
       expect(age().classList.contains('ps-region-card__age--pending')).toBe(false);
       expect(age().textContent).toBe('progress-age-behind distance=3.1 km newest=2026');
-      expect(age().previousElementSibling).toBe(el().querySelector('.ps-region-card__left'));
+      // Under the second bar, whose shortfall it explains; what nobody has explored yet sits under the first.
+      expect(age().previousElementSibling).toBe(bars()[1]);
+      expect(el().querySelector('.ps-region-card__left').previousElementSibling).toBe(bars()[0]);
       expect(el().getAttribute('aria-describedby').split(' ')).toContain(age().id);
     });
 

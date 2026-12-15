@@ -33,7 +33,7 @@ import { currentImageryInfo, tooltipShowing } from './currentImageryInfo.js';
 import {
   cardActions, hasStreets, leftMeters, needOf, percentOf, regionCtaActivity, reportUrl,
 } from './regionProgress.js';
-import { fetchImageryAge, imageryAgeText } from './regionImageryAge.js';
+import { fetchImageryAge, imageryAgeHtml } from './regionImageryAge.js';
 import { barText, distanceText } from './regionProgressText.js';
 import '../../css/components/ps-region-progress.css';
 
@@ -123,12 +123,14 @@ export class RegionCard {
     if (!card || !slot) return;
     // The line on which imagery Explore opens is there only where an invitation to explore again would be true.
     const newest = card.querySelector('.ps-region-card__newest');
-    const text = age === null ? null : imageryAgeText(age, { exploreAgain: newest !== null });
+    const text = age === null ? null : imageryAgeHtml(age, { exploreAgain: newest !== null });
     if (text === null) {
       slot.remove();
     } else {
-      slot.textContent = text;
+      // Markup from the translation (its bold lead), with every value in it escaped by imageryAgeHtml.
+      slot.innerHTML = text;
       slot.classList.remove('ps-region-card__age--pending');
+      slot.classList.toggle('ps-region-card__age--current', age.state === 'current');
       slot.dataset.cardSays = '';
       if (age.state === 'behind') newest?.remove();
     }
@@ -272,8 +274,9 @@ export class RegionCard {
   }
 
   /**
-   * The card's numbers, as elements: the two bars, what is left to explore, and the place for the imagery-age
-   * sentence.
+   * The card's numbers, as elements. Each bar is followed by what it leaves to do, so the two kinds of work never
+   * read as one: under "Explored", the length nobody has explored yet; under "On current imagery", the place for the
+   * imagery-age callout, which says how much to explore again.
    * @param {RegionProgressProps} props - The neighborhood.
    * @returns {HTMLElement[]}
    */
@@ -287,11 +290,12 @@ export class RegionCard {
     };
     if (!hasStreets(props)) return [sentence(i18next.t('labelmap:progress-no-streets'))];
 
-    const stats = [...RegionCard.#bar(props, 'explored', true), ...RegionCard.#bar(props, 'current', false)];
+    const stats = [...RegionCard.#bar(props, 'explored', true)];
     const left = leftMeters(props);
     if (left > 0) stats.push(sentence(i18next.t('labelmap:progress-left', { distance: distanceText(left) })));
+    stats.push(...RegionCard.#bar(props, 'current', false));
     // Said only once it is true both ways: explored, with streets on older imagery, is not the end of the work.
-    else if (needOf(props, 'current') === null) stats.push(sentence(i18next.t('labelmap:progress-done')));
+    if (left <= 0 && needOf(props, 'current') === null) stats.push(sentence(i18next.t('labelmap:progress-done')));
     // Filled in by #loadAge once the numbers arrive. Polite, so a screen reader hears the sentence when it does.
     // Part of what the card says only once it says something: #loadAge marks it then.
     const age = el('p', 'ps-region-card__age ps-region-card__age--pending');

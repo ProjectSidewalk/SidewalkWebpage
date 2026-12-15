@@ -973,24 +973,22 @@ loaded by the corresponding Twirl view:
   after a pause. The card draws two bars on one scale, "Explored" and "On current imagery", each with its percent
   and its distance over the neighborhood's whole length ("26% · 25.4 / 97.6 mi", in the city's units), so the
   two read against the same total. The card is the same whatever "Show progress for" says: it shows both counts,
-  so it has nothing to swap. Under the bars, one sentence says how much of the neighborhood was explored on
-  imagery that newer imagery has since replaced (`ps-map/regionImageryAge.js`): "Newer imagery (up to 2026) is
-  available for 46.5 km of explored streets." A length, not a percent, since a third percent beside the bars'
-  would invite subtracting them; and only the latest year of the newest imagery, an imagery capture year, never
-  the years the streets were explored on: streets left off years apart, and any one such year or range misleads
-  for some mix of them. The card asks for it when it opens (`/regions/:regionId/imageryAge`, cached an hour per
-  region), and the backend decides the state: `unexplored` (no sentence), `current` (every explored street is on
-  the newest imagery, by the same tolerance that makes a region done), or `behind`. A street is behind when its
-  newest imagery (`street_imagery.newest_capture`) is from a later year than the imagery it was explored on,
-  which is the median capture date of the panos labeled in its most recent good audit (`RegionTable.imageryAge`),
-  since nothing cheaper records which panos an audit walked. A street whose good audits labeled no dated pano has
-  no explored year and is never counted as behind, and a street nobody explored
-  never is either. It has two buttons side by side, Explore and "View report", always in that order,
+  so it has nothing to swap. Each bar is followed by what it leaves to do, so the two kinds of work never read
+  as one: under "Explored", the length nobody has explored yet ("48.3 km not explored yet"); under "On current
+  imagery", a callout on imagery age (`ps-map/regionImageryAge.js`): "**Newer imagery (up to 2026)** is available
+  for 43.6 km of explored streets." Its length is the streets needing a re-audit (`streetsNeedingReaudit`, as
+  `outdated_distance_m` counts them), so it is exactly what the two bars differ by. It gives a length, not a
+  percent, since a third percent beside the bars' would invite subtracting them; and only the latest year of the
+  newest imagery, never the years the streets were explored on: streets left off years apart, and any one such
+  year or range misleads for some mix of them. The card asks for it when it opens (`/regions/:regionId/imageryAge`,
+  `RegionTable.imageryAge`, cached an hour per region), and the backend decides the state: `unexplored` (no
+  callout), `current` (green: every explored street is on the newest imagery, by the same tolerance that makes a
+  region done), or `behind`. It has two buttons side by side, Explore and "View report", always in that order,
   and what is left to explore says which is filled (`cardActions`): Explore while streets are left, the
   Neighborhood Report once every street is explored. Under them a line says that Explore opens the newest
   imagery, in a city whose imagery source the backend lists as doing so (`PanoSource.exploreOpensNewest`: Google,
   whose nearest-pano search answers with its current pano; the other sources pick by score or distance). Where
-  the card offers Explore in such a city and streets are behind, the imagery sentence ends "Explore again to see
+  the card offers Explore in such a city and streets are behind, the imagery callout ends "Explore again to see
   what's changed." in place of that line. A phone
   gets a note where Explore would be, and the report as its one button. The report's address comes with the
   neighborhood on `/regions/completionRates` (`report_url`, from `ReportLinks`), so the frontend assembles no

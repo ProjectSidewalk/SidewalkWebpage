@@ -50,24 +50,27 @@ export function fetchImageryAge(regionId) {
 }
 
 /**
- * What the card says of a neighborhood's imagery age.
+ * What the card says of a neighborhood's imagery age, as HTML: the translation bolds its lead, and every value in it
+ * is escaped.
  * @param {RegionImageryAge} age - The neighborhood's imagery age.
  * @param {object} [options]
  * @param {boolean} [options.exploreAgain=false] - Whether to ask the reader to explore the streets again: only where
  *     Explore opens the newest imagery and the card offers Explore, or the invitation would lead to the old imagery.
- * @returns {?string} The sentence, or null when there is nothing to say.
+ * @returns {?string} The sentence's HTML, or null when there is nothing to say.
  *
  * @example
- * imageryAgeText({ region_id: 7, state: 'behind', behind_distance_m: 46468, newest_year: 2026 },
+ * imageryAgeHtml({ region_id: 7, state: 'behind', behind_distance_m: 46468, newest_year: 2026 },
  *   { exploreAgain: true });
- * // "Newer imagery (up to 2026) is available for 46.5 km of explored streets. Explore again to see what's changed."
+ * // "<strong>Newer imagery (up to 2026)</strong> is available for 46.5 km of explored streets. Explore again to
+ * //  see what's changed."
  */
-export function imageryAgeText(age, { exploreAgain = false } = {}) {
+export function imageryAgeHtml(age, { exploreAgain = false } = {}) {
   if (age.state === 'current') return i18next.t('labelmap:progress-age-current');
   if (age.state !== 'behind' || age.newest_year === undefined) return null;
   // One message with the invitation and one without, not two joined: a language decides how its sentences meet.
   return i18next.t(`labelmap:${exploreAgain ? 'progress-age-behind-explore' : 'progress-age-behind'}`, {
     distance: distanceText(age.behind_distance_m),
     newest: age.newest_year,
+    interpolation: { escapeValue: true },
   });
 }

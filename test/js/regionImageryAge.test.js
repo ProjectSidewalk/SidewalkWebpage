@@ -27,24 +27,24 @@ describe('regionImageryAge', () => {
     ...more,
   });
 
-  describe('imageryAgeText', () => {
+  describe('imageryAgeHtml', () => {
     it('says how much is behind and how new the imagery now is', () => {
-      expect(age.imageryAgeText(behind())).toBe(
+      expect(age.imageryAgeHtml(behind())).toBe(
         'progress-age-behind distance=31.0 km newest=2026',
       );
     });
 
     it('invites exploring again only when asked to, in a message of its own', () => {
-      expect(age.imageryAgeText(behind(), { exploreAgain: true })).toMatch(/^progress-age-behind-explore /);
+      expect(age.imageryAgeHtml(behind(), { exploreAgain: true })).toMatch(/^progress-age-behind-explore /);
     });
 
     it('says a neighborhood explored on the newest imagery is current', () => {
-      expect(age.imageryAgeText({ region_id: 7, state: 'current' })).toBe('progress-age-current');
+      expect(age.imageryAgeHtml({ region_id: 7, state: 'current' })).toBe('progress-age-current');
     });
 
     it('says nothing of a neighborhood nobody has explored, or of an answer missing its years', () => {
-      expect(age.imageryAgeText({ region_id: 7, state: 'unexplored' })).toBeNull();
-      expect(age.imageryAgeText(behind({ newest_year: undefined }))).toBeNull();
+      expect(age.imageryAgeHtml({ region_id: 7, state: 'unexplored' })).toBeNull();
+      expect(age.imageryAgeHtml(behind({ newest_year: undefined }))).toBeNull();
     });
   });
 

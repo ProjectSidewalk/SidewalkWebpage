@@ -12,10 +12,10 @@ import scala.concurrent.{ExecutionContext, Future}
 
 /**
  * How much of a region was explored on imagery that newer imagery has since replaced (#6150), as
- * [[RegionTable.imageryAge]] reads it: what the Label Map's neighborhood card says in one sentence.
+ * [[RegionTable.imageryAge]] reads it: what the Label Map's neighborhood card says in its imagery callout.
  *
- * @param exploredDistance Length of the region's streets with a known year of imagery they were explored on.
- * @param behindDistance   Length of them whose newest imagery is from a later year than the one they were explored on.
+ * @param exploredDistance Length of the region's explored (mapped) streets.
+ * @param behindDistance   Length of them needing a re-audit: every good audit was on imagery since replaced.
  * @param behindNewestYear The latest year of the newest imagery among the streets behind. Not a range, and nothing of
  *                         the years they were explored on: streets behind can have left off years apart, and any one
  *                         year or range of those misleads for some mix of them.
@@ -23,7 +23,7 @@ import scala.concurrent.{ExecutionContext, Future}
 case class RegionImageryAge(exploredDistance: Double, behindDistance: Double, behindNewestYear: Option[Int]) {
 
   /**
-   * What can be said of the region: `unexplored` when no explored street has a known imagery year, `current` when
+   * What can be said of the region: `unexplored` when no street is explored, `current` when
    * the streets behind are too few to mention by the tolerance that makes a region "done"
    * ([[NamedRegionCompletion.hasLeft]]), and `behind` otherwise.
    */

@@ -3,7 +3,6 @@ package models.region
 import com.google.inject.ImplementedBy
 import models.api.{RegionDataForApi, RegionFiltersForApi}
 import models.audit.AuditTaskTableDef
-import models.pano.PanoDataTable
 import models.street.{StreetEdgePriorityTableDef, StreetEdgeRegionTable}
 import models.utils.MyPostgresProfile.api.*
 import models.utils.{FilteredTables, LatLngBBox, MyPostgresProfile, SqlFragments}
@@ -300,57 +299,30 @@ class RegionTable @Inject() (
   }
 
   /**
-   * How much of a region was explored on imagery that newer imagery has since replaced (#6150), for the one sentence
-   * the Label Map's neighborhood card says about imagery age.
-   *
-   * The imagery a street was explored on is read from the panos labeled in its most recent good audit
-   * ([[FilteredTables.goodAudits]], the audits that make a street count as explored): the median capture date of
-   * those panos. Nothing cheaper records which panos an audit walked (`audit_task` holds none, and the interaction
-   * log is far too large to read per card). So a street whose good audits placed no label on a dated pano has no
-   * explored year, and is never counted as behind: nothing says what it was explored on. The newest imagery is
-   * `street_imagery.newest_capture`. A street is behind when its newest imagery is from a later year than the one
-   * it was explored on; a street nobody explored is never behind.
+   * How much of a region was explored on imagery that newer imagery has since replaced (#6150), for the callout the
+   * Label Map's neighborhood card shows about imagery age. The same streets as the card's bars count: mapped streets
+   * ([[FilteredTables.mappedStreets]]) and, among them, the ones needing a re-audit
+   * ([[FilteredTables.streetsNeedingReaudit]], as [[outdatedDistanceByRegion]] counts them), so the callout's length
+   * is what the two bars differ by.
    *
    * @param regionId The region.
-   * @return One row: (meters with an explored year, meters behind, and the latest year of newest imagery among the
-   *         streets behind, None when no street is behind).
+   * @return One row: (meters explored, meters needing a re-audit, and the latest year of newest imagery among the
+   *         streets needing one, None when none does or none has a known capture date).
    */
   def imageryAge(regionId: Int): DBIO[(Double, Double, Option[Int])] = {
-    val capture: String = PanoDataTable.captureDateSql("pano_data.capture_date")
     sql"""
-      WITH region_street AS (
-        SELECT street_edge.street_edge_id, ST_Length(street_edge.geom::geography) AS length_m
-        FROM street_edge_region
-        JOIN #${FilteredTables.streets()} ON street_edge.street_edge_id = street_edge_region.street_edge_id
-        WHERE street_edge_region.region_id = $regionId
-      ), audit_pano AS (
-        SELECT DISTINCT audit_task.street_edge_id, audit_task.audit_task_id, audit_task.task_end, label.pano_id
-        FROM #${FilteredTables.goodAudits()}
-        JOIN region_street ON region_street.street_edge_id = audit_task.street_edge_id
-        JOIN label ON label.audit_task_id = audit_task.audit_task_id
-      ), audit_capture AS (
-        SELECT audit_pano.street_edge_id, audit_pano.audit_task_id, audit_pano.task_end,
-               percentile_disc(0.5) WITHIN GROUP (ORDER BY #$capture) AS capture
-        FROM audit_pano
-        JOIN pano_data ON pano_data.pano_id = audit_pano.pano_id
-        WHERE #$capture IS NOT NULL
-        GROUP BY audit_pano.street_edge_id, audit_pano.audit_task_id, audit_pano.task_end
-      ), explored AS (
-        SELECT DISTINCT ON (audit_capture.street_edge_id)
-               audit_capture.street_edge_id, EXTRACT(YEAR FROM audit_capture.capture)::int AS year
-        FROM audit_capture
-        ORDER BY audit_capture.street_edge_id, audit_capture.task_end DESC NULLS LAST, audit_capture.audit_task_id DESC
-      ), street_age AS (
-        SELECT region_street.length_m, explored.year AS explored_year,
-               EXTRACT(YEAR FROM street_imagery.newest_capture)::int AS newest_year
-        FROM region_street
-        LEFT JOIN explored ON explored.street_edge_id = region_street.street_edge_id
-        LEFT JOIN street_imagery ON street_imagery.street_edge_id = region_street.street_edge_id
-      )
-      SELECT COALESCE(SUM(street_age.length_m) FILTER (WHERE street_age.explored_year IS NOT NULL), 0),
-             COALESCE(SUM(street_age.length_m) FILTER (WHERE street_age.explored_year < street_age.newest_year), 0),
-             MAX(street_age.newest_year) FILTER (WHERE street_age.explored_year < street_age.newest_year)
-      FROM street_age
+      SELECT
+        (SELECT COALESCE(SUM(ST_Length(street_edge.geom::geography)), 0)
+         FROM street_edge_region
+         JOIN #${FilteredTables.mappedStreets()} ON street_edge.street_edge_id = street_edge_region.street_edge_id
+         WHERE street_edge_region.region_id = $regionId),
+        COALESCE(SUM(ST_Length(street_edge.geom::geography)), 0),
+        MAX(EXTRACT(YEAR FROM street_imagery.newest_capture))::int
+      FROM street_edge_region
+      JOIN #${FilteredTables.streetsNeedingReaudit()}
+          ON street_edge.street_edge_id = street_edge_region.street_edge_id
+      LEFT JOIN street_imagery ON street_imagery.street_edge_id = street_edge.street_edge_id
+      WHERE street_edge_region.region_id = $regionId
     """.as[(Double, Double, Option[Int])].head
   }
 

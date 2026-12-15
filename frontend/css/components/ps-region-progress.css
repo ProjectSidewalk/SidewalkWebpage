@@ -468,21 +468,41 @@
    Zero wide until laid out, then the card's full width: a sentence this long would otherwise widen the card to its
    max-width, where the bars and buttons set its width. */
 .ps-region-card__age {
+  box-sizing: border-box;
   width: 0;
   min-width: 100%;
-  margin: var(--space-xxs) 0 0;
-  color: var(--color-neutral-800);
+  margin: var(--space-xs) 0 0;
+  padding: calc(8px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  border-left: calc(3px * var(--ui-scale, 1)) solid var(--color-banana-800);
+  border-radius: 0 calc(6px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1)) 0;
+  background: var(--color-banana-100);
+  color: var(--color-neutral-900);
   font: var(--text-caption-regular);
 }
 
+/* A callout only once it says something: until then an empty place of about its usual height. */
 .ps-region-card__age--pending {
-  min-height: calc(48px * var(--ui-scale, 1));
+  min-height: calc(56px * var(--ui-scale, 1));
+  border-left-color: transparent;
+  background: none;
+}
+
+/* Nothing to explore again: the bars' own green, not a call to action. */
+.ps-region-card__age--current {
+  border-left-color: var(--color-pine-700);
+  background: var(--color-pine-100);
 }
 
 .ps-region-card__left {
   margin: var(--space-xxs) 0 0;
   font: var(--text-caption-regular);
   color: var(--color-neutral-800);
+}
+
+/* What nobody has explored yet sits under the first bar, set off from the second bar's caption so it reads as the
+   first bar's. */
+.ps-region-card__left + .ps-region-card__caption {
+  margin-top: var(--space-sm);
 }
 
 /* The two buttons share a row in equal halves, and take a row each in a language whose words do not fit one. */
@@ -560,6 +580,10 @@
   .ps-region-card__part--left {
     border-color: CanvasText;
     background: Canvas;
+  }
+
+  .ps-region-card__age:not(.ps-region-card__age--pending) {
+    border-left-color: CanvasText;
   }
 
   .ps-region-progress__row[aria-current="true"] {
