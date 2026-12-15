@@ -389,13 +389,19 @@
   transform: translateX(-100%);
 }
 
+/* A shorter track than the card's, to spend less height; the gap above keeps the score clear of its tick. */
 .acs-strip-wrap .acs-strip {
+  height: 12px;
   margin: var(--space-xs) 0 0;
 }
 
-/* This neighborhood's tick rises above the others' to meet the score over it. */
+/* This neighborhood's tick stands as tall as the track, the median's a little shorter. */
 .acs-strip-wrap .acs-strip__self {
-  height: calc(14px + var(--space-xs));
+  height: 12px;
+}
+
+.acs-strip-wrap .acs-strip__median {
+  height: 10px;
 }
 
 .acs-strip__below {
@@ -423,7 +429,7 @@
 .acs-strip__peek {
   position: absolute;
   bottom: 0;
-  height: 14px;
+  height: 12px;
   border-left: 2px solid var(--color-neutral-black);
   transform: translateX(-1px);
 }
