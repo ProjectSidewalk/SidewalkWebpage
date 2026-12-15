@@ -277,6 +277,9 @@
   "region-chip-better": "優於社區中位數",
   "region-chip-worse": "劣於社區中位數",
   "region-streets-title": "分數最低的街道",
+  "region-photos": "範例照片",
+  "region-photos-note": "此處發現的部分最嚴重問題。",
+  "region-photos-note-type": "此處發現的部分最嚴重{{type}}群集。",
   "region-streets-all_other": "報告中全部 {{count}} 條已評分街道",
   "region-unexplored-note": "還沒有人探索這些街道，所以沒有可評分的內容。社區的街道長度有 {{percent}}% 被探索後，就會得到 AccessScore。",
   "panel-open-region": "開啟 {{name}} 社區"

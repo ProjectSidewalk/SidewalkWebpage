@@ -258,7 +258,7 @@ export class AccessScoreRegionPanel {
     const photos = explored
       ? `<section class="acs-panel__section" aria-labelledby="acs-region-photos-title" data-acs-region-photos>
           <div class="acs-panel__heading-row">
-            <h3 class="acs-panel__subtitle" id="acs-region-photos-title" tabindex="-1">${t('chart-photos')}</h3>
+            <h3 class="acs-panel__subtitle" id="acs-region-photos-title" tabindex="-1">${t('region-photos')}</h3>
             <button type="button" class="acs-panel__filter button button--small button--secondary"
               data-acs-filter-clear data-acs-key="filter-clear" hidden></button>
           </div>
@@ -541,12 +541,17 @@ export class AccessScoreRegionPanel {
     }
   }
 
-  /** The photos for the neighborhood, kept to the pinned type if one is. */
+  /**
+   * The photos for the neighborhood, kept to the pinned type if one is. The caption says they are a sample, so nine
+   * pictures are not read as everything found here.
+   */
   #loadPhotos() {
     const p = this.#profile;
     if (!p || p.state === 'unexplored') return;
     this.#photos.show({
-      caption: i18next.t('accessscore:photos-from', { scope: p.name }),
+      caption: this.#pinnedType === null
+        ? i18next.t('accessscore:region-photos-note')
+        : i18next.t('accessscore:region-photos-note-type', { type: util.misc.labelTypeName(this.#pinnedType) }),
       regionId: p.regionId,
       labelType: this.#pinnedType,
     });
