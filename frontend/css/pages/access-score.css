@@ -351,9 +351,10 @@
 }
 
 /* The panel's strip (#6152): the score over this neighborhood's tick, the median named under the track. A label
-   hangs from its tick's `left`, centered, or lined up with the end it is near (`data-align`). */
-.acs-strip-wrap {
-  margin-top: var(--space-xs);
+   hangs from its tick's `left`, centered, or lined up with the end it is near (`data-align`). The strip leads the
+   verdict, so the verdict starts right under the panel's head. */
+.acs-region__verdict:has(> .acs-strip-wrap:first-child) {
+  padding-top: var(--space-xxs);
 }
 
 /* In the flow, so the row is as tall as the score. `left` is a share of the strip's width; the transform then
@@ -369,6 +370,7 @@
 .acs-strip__hero-caption {
   color: var(--color-neutral-700);
   font: var(--text-small-regular);
+  line-height: 1.2;
 }
 
 .acs-strip__hero .acs-panel__score {
