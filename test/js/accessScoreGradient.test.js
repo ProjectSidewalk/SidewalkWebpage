@@ -180,11 +180,14 @@ describe('street slope in the AccessScore tool', () => {
       expect(r.over5Share).toBeCloseTo(70 / 400, 12);
       expect(r.over8Share).toBeCloseTo(10 / 400, 12);
       expect(r.steepestGrade).toBe(0.12);
+      // The street that stretch is on, the panel's button target (#6152): never the steeper-than-0.091 neighbor's.
+      expect(r.steepestStreetId).toBe(2);
+      expect(model.explainRegionGrade(2).steepestStreetId).toBe(6);
       expect(r.sufficient).toBe(true);
       // A neighborhood with no streets has no share, rather than a flat one; an unknown id has no entry.
       expect(model.explainRegionGrade(3)).toEqual({
         lengthM: 0, gradedLengthM: 0, coverage: 0, over5Share: null, over8Share: null, steepestGrade: null,
-        sufficient: false,
+        steepestStreetId: null, sufficient: false,
       });
       expect(model.explainRegionGrade(99)).toBeNull();
       // One measured neighborhood is enough to offer the coloring, whatever its neighbors lack.

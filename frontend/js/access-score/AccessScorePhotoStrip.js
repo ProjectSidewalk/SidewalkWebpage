@@ -84,9 +84,13 @@ export class AccessScorePhotoStrip {
    * @param {?Array<number>} [scope.bounds] - `[west, south, east, north]`; keep only the clusters inside.
    * @param {?number} [scope.streetId] - Keep only the clusters on this street…
    * @param {Set<number>} [scope.intersectionIds] - …or at these intersections (its ends).
+   * @param {?string} [scope.labelType] - Keep only this type's clusters, before the cap: the neighborhood panel's
+   *   pressed driver row (#6152) asks for its type's worst twelve, not the few of them among everyone's worst twelve.
    * @returns {Promise<void>} Resolves once the strip is drawn (or superseded by a later call).
    */
-  async show({ caption, regionId = null, regionIds = null, bounds = null, streetId = null, intersectionIds = null }) {
+  async show({
+    caption, regionId = null, regionIds = null, bounds = null, streetId = null, intersectionIds = null, labelType = null,
+  }) {
     const token = ++this.#token;
     this.#els.caption.textContent = caption;
     const ids = regionIds ?? (regionId === null || regionId === undefined ? [] : [regionId]);
@@ -118,6 +122,7 @@ export class AccessScorePhotoStrip {
       clusters = clusters.filter((p) => (at(p) === null && p.street_edge_id === streetId)
         || (intersectionIds && at(p) !== null && intersectionIds.has(at(p))));
     }
+    if (labelType !== null) clusters = clusters.filter((p) => p.label_type === labelType);
     if (bounds !== null) {
       const [west, south, east, north] = bounds;
       clusters = clusters.filter((p) => Array.isArray(p.coordinates)

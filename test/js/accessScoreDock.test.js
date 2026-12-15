@@ -588,6 +588,30 @@ describe('AccessScoreDock', () => {
     expect(callbacks.onOpenLabel).toHaveBeenCalledWith(401, [401, 501, 601]);
   });
 
+  test('a strip asked for one label type filters before the cap of twelve (#6152)', async () => {
+    // Twelve worse clusters of another type would fill the whole ribbon if the filter ran after the cap.
+    const worse = Array.from({length: 12}, (_, k) => ({label_cluster_id: 900 + k, label_type: 'Obstacle',
+      street_edge_id: 1, intersection_id: null, region_id: 7, median_severity: 3, cluster_size: 1,
+      label_ids: [9000 + k]}));
+    const ramp = {label_cluster_id: 990, label_type: 'CurbRamp', street_edge_id: 1, intersection_id: null,
+      region_id: 7, median_severity: 1, cluster_size: 1, label_ids: [9900]};
+    const labels = {9900: {label_id: 9900, label_type: 'CurbRamp', severity: 1, crop_url: null,
+      backup_image_url: null}};
+    worse.forEach((c) => {
+      labels[c.label_ids[0]] = {label_id: c.label_ids[0], label_type: 'Obstacle', severity: 3, crop_url: null,
+        backup_image_url: null};
+    });
+    stubFetch({clustersByRegion: {7: [...worse, ramp]}, labels});
+    const holder = document.createElement('div');
+    document.body.appendChild(holder);
+    const strip = new AccessScorePhotoStrip(holder, {types: FIXTURE.config.scored_types, onOpenLabel: vi.fn()});
+    const done = strip.show({caption: 'x', regionId: 7, labelType: 'CurbRamp'});
+    await settle();
+    await done;
+    expect(Array.from(holder.querySelectorAll('.acs-photos__item')).map((el) => el.dataset.labelId))
+      .toEqual(['9900']);
+  });
+
   test('zoomed in with nothing selected, the strip follows the area in view and a settled pan refreshes it', async () => {
     const moveend = map.on.mock.calls.find(([name]) => name === 'moveend')[1];
     const captionEl = () => document.querySelector('.acs-photos__caption').textContent;
