@@ -70,8 +70,13 @@ export class AccessScorePanelShell {
     this.#narrowMq = window.matchMedia
       ? window.matchMedia(AccessScorePanelShell.NARROW_QUERY)
       : { matches: false };
-    /** The fixed parts of the panel a view fills. */
+    /**
+     * The fixed parts of the panel a view fills. `eyebrow` names what kind of thing the title is, where that is not
+     * obvious ("Neighborhood"); `status` is a polite live region for a change made without moving focus.
+     */
     this.els = Object.freeze({
+      eyebrow: root.querySelector('#acs-panel-eyebrow'),
+      status: root.querySelector('#acs-panel-status'),
       title: root.querySelector('#acs-panel-title'),
       meta: root.querySelector('#acs-panel-meta'),
       actions: root.querySelector('#acs-panel-actions'),
@@ -116,27 +121,41 @@ export class AccessScorePanelShell {
     const previous = this.#view;
     this.#view = view;
     previous?.release?.();
+    this.#resetHead();
+  }
+
+  /** Puts the head's optional parts back as a view that uses none of them expects: no eyebrow, no status, no kind. */
+  #resetHead() {
+    if (this.els.eyebrow) {
+      this.els.eyebrow.textContent = '';
+      this.els.eyebrow.hidden = true;
+    }
+    if (this.els.status) this.els.status.textContent = '';
+    delete this.#root.dataset.acsKind;
   }
 
   /**
    * Shows the panel for the view that claimed it: pads the map, moves focus to the title and logs the open, unless a
    * link carried the selection in. Logs only from closed, so a change of view is not a second open.
-   * @param {{reveal?: ?{lng: number, lat: number}, fromUrl?: boolean}} [options] - `reveal` a point to keep in view;
-   *   `fromUrl` for a selection a link carried in.
+   * @param {{reveal?: ?{lng: number, lat: number}, fromUrl?: boolean, focus?: boolean}} [options] - `reveal` a point
+   *   to keep in view; `fromUrl` for a selection a link carried in; `focus` false to leave focus where it is, for a
+   *   change made from a control inside the panel that the view puts focus back on (the rank step buttons).
    */
-  show({ reveal = null, fromUrl = false } = {}) {
+  show({ reveal = null, fromUrl = false, focus = true } = {}) {
     const wasOpen = this.open;
     if (!wasOpen) {
       const active = document.activeElement;
       // A link's selection was opened by nothing, and a change of view keeps the first opener: that is where the
       // reader came from.
       this.#opener = !fromUrl && active instanceof HTMLElement && active !== document.body
-        && !this.#root.contains(active) ? active : null;
+        && !this.#root.contains(active)
+        ? active
+        : null;
     }
     this.#setShown(true);
     this.applyPadding(reveal);
     if (fromUrl) return;
-    this.els.title.focus();
+    if (focus || !wasOpen) this.els.title.focus();
     if (!wasOpen) this.#log('Panel', 'open');
   }
 
@@ -154,6 +173,7 @@ export class AccessScorePanelShell {
     view?.release?.();
     this.els.body.innerHTML = '';
     if (this.els.actions) this.els.actions.innerHTML = '';
+    this.#resetHead();
     this.applyPadding();
     const opener = this.#opener;
     this.#opener = null;

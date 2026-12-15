@@ -89,7 +89,8 @@ export class AccessScorePhotoStrip {
    * @returns {Promise<void>} Resolves once the strip is drawn (or superseded by a later call).
    */
   async show({
-    caption, regionId = null, regionIds = null, bounds = null, streetId = null, intersectionIds = null, labelType = null,
+    caption, regionId = null, regionIds = null, bounds = null, streetId = null, intersectionIds = null,
+    labelType = null,
   }) {
     const token = ++this.#token;
     this.#els.caption.textContent = caption;

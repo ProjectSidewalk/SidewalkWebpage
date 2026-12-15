@@ -1,6 +1,6 @@
 /**
  * What the AccessScore tool says about one neighborhood (#6152): its state, its place among the others, and what
- * drives its score, grade included. The hover card reads it now, and the neighborhood panel will. Pure: it reads the
+ * drives its score, grade included. The hover card and the neighborhood panel both read it. Pure: it reads the
  * model and returns data, so the wording stays in AccessScoreRegionCard.js and every rule here is testable alone.
  */
 

@@ -1,7 +1,7 @@
 /**
  * The neighborhood hover card (#6152): a few label and value pairs from `regionProfile`, rather than sentences in
- * model units. The map shows it on hover and on a ranked row's keyboard focus; the neighborhood panel will reuse its
- * strip. Every string it interpolates is escaped.
+ * model units. The map shows it on hover and on a ranked row's keyboard focus; the neighborhood panel reuses its
+ * strip and its floor bar. Every string it interpolates is escaped.
  */
 
 import i18next from 'i18next';
@@ -133,11 +133,12 @@ function gradeLeadHtml(p, walkingLimit, pairs) {
 }
 
 /**
- * How far a neighborhood under the floor has to go: a bar of its share explored, with the floor marked.
+ * How far a neighborhood under the floor has to go: a bar of its share explored, with the floor marked. The card and
+ * the neighborhood panel both draw it.
  * @param {AccessScoreRegionProfileData} p - The profile.
  * @returns {string} Decorative markup: the pairs beside it say the same in words.
  */
-function floorBarHtml(p) {
+export function floorBarHtml(p) {
   return `<div class="acs-card__progress" aria-hidden="true">
     <span class="acs-card__progress-fill" style="width: ${Math.min(100, p.percent)}%"></span>
     <span class="acs-card__progress-floor" style="left: ${Math.min(100, p.floorPercent)}%"></span>
