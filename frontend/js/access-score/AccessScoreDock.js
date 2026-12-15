@@ -264,6 +264,10 @@ export class AccessScoreDock {
    */
   setSelection(selection) {
     this.#selection = selection ? { unit: selection.unit, id: selection.id } : null;
+    if (this.#selection && this.#rankHoverId !== null) {
+      this.#rankHoverId = null;
+      this.#callbacks.onRankHover(null);
+    }
     // A map selection is the reader's newer choice of scope.
     if (this.#selection) this.setFocusRegion(null);
     this.#schedule({ dim: true });
@@ -877,8 +881,10 @@ export class AccessScoreDock {
       const r = this.#model.explainRegion(id);
       this.#hover = { ids: [id] };
       this.#markCaret(r && !r.belowFloor ? r.score : null);
-      this.#rankHoverId = id;
-      this.#callbacks.onRankHover(id);
+      // The open neighborhood's popup already says what its card would, and the card would sit on top of it.
+      const open = this.#selection?.unit === 'regions' && this.#selection.id === id;
+      this.#rankHoverId = open ? null : id;
+      this.#callbacks.onRankHover(this.#rankHoverId);
     }
     this.#applyMapDim();
   }

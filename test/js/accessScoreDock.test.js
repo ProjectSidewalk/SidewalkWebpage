@@ -746,6 +746,24 @@ describe('AccessScoreDock', () => {
     expect(onRankHover).toHaveBeenLastCalledWith(null);
   });
 
+  test('opening a neighborhood takes its card down, and the open one gets none while its popup shows (#6152)', () => {
+    const onRankHover = vi.fn();
+    dockWithUnscored();
+    document.body.innerHTML = DOCK_HTML;
+    dock = new AccessScoreDock(document.getElementById('acs-dock'), {model, mapView, map,
+      config: FIXTURE.config, ...callbacks, onRankHover});
+    flush();
+    const row = (id) => document.querySelector(`.acs-rank__row[data-row-id="${id}"]`);
+    row(4).dispatchEvent(new Event('pointerover', {bubbles: true}));
+    expect(onRankHover).toHaveBeenLastCalledWith(4);
+    dock.setSelection({unit: 'regions', id: 4});
+    expect(onRankHover).toHaveBeenLastCalledWith(null);
+    row(4).dispatchEvent(new Event('pointerover', {bubbles: true}));
+    expect(onRankHover).toHaveBeenLastCalledWith(null);
+    row(1).dispatchEvent(new Event('pointerover', {bubbles: true}));
+    expect(onRankHover).toHaveBeenLastCalledWith(1);
+  });
+
   test('only focus the browser shows calls up a row\'s card, so focus put back after a click does not (#6152)', () => {
     const onRankHover = vi.fn();
     dockWithUnscored();
