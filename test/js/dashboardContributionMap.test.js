@@ -23,14 +23,14 @@ mockModule('frontend/js/ps-map/MapSidebarFilter.js', () => ({
 
 const { loadContributionMap } = await loadModules('frontend/js/user-dashboard/contributionMap.js');
 
-/** @returns {object} A Mapbox map with just the scroll-zoom handler, recording whether it's on. */
+/** @returns {object} A map with just the scroll-zoom handler, recording whether it's on. */
 const fakeMap = () => {
   const map = { zoomOnScroll: true };
   map.scrollZoom = { enable: () => { map.zoomOnScroll = true; }, disable: () => { map.zoomOnScroll = false; } };
   return map;
 };
 
-const OPTS = { mapId: 'user-dashboard-choropleth', mapboxApiKey: 'pk.test', streetsURL: '/s', labelsURL: '/l' };
+const OPTS = { mapId: 'user-dashboard-choropleth', streetsURL: '/s', labelsURL: '/l' };
 
 beforeEach(() => {
   h = { map: fakeMap(), layers: { tracker: true } };
@@ -50,7 +50,7 @@ test('waits for the app to be ready before building anything', () => {
 test('draws the mapper\'s streets and labels, legend tucked away, without the high-quality filter', async () => {
   await expect(loadContributionMap(OPTS)).resolves.toBe(h.map);
   expect(h.params).toMatchObject({
-    mapName: 'user-dashboard-choropleth', mapboxApiKey: 'pk.test', streetsURL: '/s', labelsURL: '/l',
+    mapName: 'user-dashboard-choropleth', streetsURL: '/s', labelsURL: '/l',
     regionsURL: '/regions', uiSource: 'UserMap', sidebarStartsCollapsed: true, differentiateUnauditedStreets: true,
   });
   expect(h.filterArgs).toEqual([h.map, h.layers, { highQualityFilter: false }]);

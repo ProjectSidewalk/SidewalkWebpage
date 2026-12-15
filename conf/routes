@@ -258,8 +258,9 @@ POST    /userapi/createTeam                             controllers.UserProfileC
 # Map resources from the /public folder to the /assets URL path. Prefix must match `play.assets.urlPrefix`
 GET     /assets/*file                                   controllers.Assets.versioned(file)
 
-# Explore minimap basemap (#5716): the tile archive and the label glyphs
+# The maps' own basemap (#5716, #6164): the tile archives, the label glyphs and the icons
 GET     /basemap/glyphs/*file                           controllers.Assets.at(path="/public/vendor/basemap-glyphs", file)
+GET     /basemap/sprites/*file                          controllers.Assets.at(path="/public/vendor/basemap-sprites", file)
 GET     /basemap/:name                                  controllers.BasemapController.archive(name: String)
 
 # Clustering

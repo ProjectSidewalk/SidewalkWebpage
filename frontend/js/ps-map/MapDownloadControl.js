@@ -4,7 +4,7 @@
  * "Download" map control: a labeled pill that opens a panel for downloading the labels currently shown on the map
  * via the public /v3/api/rawLabels endpoint, in the user's choice of format.
  *
- * Implements the Mapbox IControl interface (onAdd/onRemove) so it stacks with the built-in controls in a map corner.
+ * Implements the MapLibre IControl interface (onAdd/onRemove) so it stacks with the built-in controls in a map corner.
  * The host page supplies accessors for the live filter state and visible-label count; the control turns that state
  * into rawLabels query parameters at click time, so the file always reflects the current sidebar selections.
  *
@@ -160,7 +160,7 @@ export class MapDownloadControl {
   }
 
   /**
-   * Builds the control's DOM and wires its event handlers. Called by Mapbox when the control is added to a map;
+   * Builds the control's DOM and wires its event handlers. Called by MapLibre when the control is added to a map;
    * the map argument the interface passes is not needed.
    * @returns {HTMLElement} The control's root element.
    */
@@ -173,7 +173,7 @@ export class MapDownloadControl {
     const describedBy = this.#showsPartialFilterCaveat ? `${countId} ${caveatId}` : countId;
 
     this.#container = document.createElement('div');
-    this.#container.className = 'mapboxgl-ctrl map-download-control';
+    this.#container.className = 'maplibregl-ctrl map-download-control';
     const formatItems = MapDownloadControl.#FORMATS.map(({ format, name, hintKey, hintFallback }) => `
         <button type="button" class="map-download-control__item" data-format="${format}">
           <span class="map-download-control__format">${name}</span>
@@ -227,7 +227,7 @@ export class MapDownloadControl {
     return this.#container;
   }
 
-  /** Tears down the control. Called by Mapbox when the control is removed from the map. */
+  /** Tears down the control. Called by MapLibre when the control is removed from the map. */
   onRemove() {
     clearTimeout(this.#outsideClickTimer);
     clearTimeout(this.#busyTimer);

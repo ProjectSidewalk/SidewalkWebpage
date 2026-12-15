@@ -70,9 +70,6 @@ window.appManager.ready(async () => {
 
   const params = {
     mapName: 'labelmap-choropleth',
-    mapStyle: 'mapbox://styles/mapbox/light-v11?optimize=true',
-    mapboxApiKey: data.mapboxApiKey,
-    mapboxLogoLocation: 'bottom-right',
     regionFillMode: 'singleColor',
     regionFillColor: '#808080',
     regionFillOpacity: 0.1,
@@ -149,7 +146,7 @@ window.appManager.ready(async () => {
     // parked on the city-wide view while they load (#4696).
     self.hasUrlViewport = MapSidebarUrlSync.applyUrlViewport(map);
     map.on('move', spotlight.updateTail); // Keep the tail pinned to the dot through pans/zooms/eases.
-    initLabelMapLocationSearch(map, params.mapboxApiKey);
+    initLabelMapLocationSearch(map, data.mapboxApiKey);
     labelMapOverlay.show();
     // A deep-linked popup's metadata fetch races map init; if it already arrived, place the camera now
     // instead of leaving the city-wide view up while the label layer streams in.

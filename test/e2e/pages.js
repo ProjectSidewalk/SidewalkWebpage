@@ -15,7 +15,7 @@
  */
 const PAGES = [
   // Deferred landing maps (#4486): wait until they're built so their init errors land inside the settle window.
-  {path: '/', mapbox: true, waitFor: (page) => page.waitForFunction(() => window.choropleth && window.deploymentMap)},
+  {path: '/', waitFor: (page) => page.waitForFunction(() => window.choropleth && window.deploymentMap)},
   {path: '/signIn'},
   {path: '/signUp'},
   {path: '/forgotPassword'},
@@ -24,8 +24,8 @@ const PAGES = [
   // the issue it frames is a stand-in, so what the browser loads doesn't change with each issue.
   {path: '/newsletter', newsletterIssue: true},
   {path: '/serviceHoursInstructions'},
-  // /about hydrates from the Makeability Lab API (stubbed for determinism) and lazy-builds a Mapbox map.
-  {path: '/about', makeabilityLab: true, mapbox: true},
+  // /about hydrates from the Makeability Lab API (stubbed for determinism) and lazy-builds its map.
+  {path: '/about', makeabilityLab: true},
   {path: '/leaderboard'},
   {path: '/routes'},
   {path: '/stories'},
@@ -44,9 +44,9 @@ const PAGES = [
   {path: '/v3/api-docs'},
   {path: '/v3/api-docs/dataset'},
   {path: '/v3/api-docs/labelTypes'},
-  // Every api-docs page below that carries `mapbox` builds a live preview map (in its own Twirl view for
-  // /cities, in frontend/js/api-docs/*Preview.js for the rest), so each needs the style/tile stub.
-  {path: '/v3/api-docs/cities', mapbox: true},
+  // Every api-docs page below that carries `mapbox` builds a live Mapbox preview map (in
+  // frontend/js/api-docs/*Preview.js), so each needs the style/tile stub. The cities page's map is MapLibre.
+  {path: '/v3/api-docs/cities'},
   {path: '/v3/api-docs/labelTags'},
   {path: '/v3/api-docs/labelCards'},
   {path: '/v3/api-docs/rawLabels', mapbox: true},
@@ -72,7 +72,7 @@ const PAGES = [
   {path: '/labelMap', mapbox: true, loadingOverlay: true},
   {path: '/accessScore', mapbox: true, loadingOverlay: true},
   {path: '/routeBuilder', mapbox: true},
-  {path: '/cities', mapbox: true},
+  {path: '/cities'},
   {path: '/mobileLanding'},
 ];
 
