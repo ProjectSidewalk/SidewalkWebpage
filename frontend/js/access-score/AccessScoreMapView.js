@@ -23,7 +23,7 @@ import maplibregl from '../common/maplibregl.js';
 import { ScoreRamp } from '../common/scoreRamp.js';
 import { AccessScoreMapLegend } from './AccessScoreMapLegend.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
-import { geometryBounds } from '../common/geoBounds.js';
+import { boundsCenter, geometryBounds } from '../common/geoBounds.js';
 import { BasemapStyle } from '../ps-map/BasemapStyle.js';
 /** @typedef {import('./AccessScoreModel.js').AccessScoreModel} AccessScoreModel */
 
@@ -366,7 +366,7 @@ export class AccessScoreMapView {
     const [[x0, y0], [x1, y1]] = this.#visibleBox();
     const inset = 8;
     const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
-    const center = this.#map.project(bounds.getCenter());
+    const center = this.#map.project(boundsCenter(bounds));
     const at = this.#map.unproject([clamp(center.x, x0 + inset, x1 - inset), clamp(center.y, y0 + inset, y1 - inset)]);
     this.#tooltip.setLngLat(at).setHTML(html).addTo(this.#map);
   }
