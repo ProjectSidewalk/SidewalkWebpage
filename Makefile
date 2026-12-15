@@ -1,7 +1,7 @@
 .PHONY: dev docker-up docker-up-db docker-run docker-stop npm-sync ssh qa-worktree qa-worktree-stop worktree-remove \
         lease-status lease-take lease-release \
         test-js test-e2e test-e2e-host \
-        test-python \
+        test-python snapshot \
         import-users import-dump create-new-schema fill-new-schema onboard-city build-city-data check-imagery \
         hide-streets-without-imagery disable-streets-outside-area \
         import-street-imagery export-street-gradient-input street-gradient import-street-gradient \
@@ -20,6 +20,7 @@ db-container  ?= projectsidewalk-db
 db ?= sidewalk
 dir ?= ./
 args ?=
+version ?=
 wt ?=
 only ?=
 clean ?=
@@ -315,6 +316,12 @@ osm-lineage:
 
 import-osm-lineage:
 	@docker exec -it $(db-container) sh -c "/opt/scripts/import-osm-lineage.sh $(args)"
+
+# A data snapshot of every public city, built from the public API into snapshots/<version>/ (#5054;
+# tools/snapshot/README.md): `make snapshot version=2027-Q1`, or a one-city trial with
+# `make snapshot version=trial args="--city newberg-or"`.
+snapshot:
+	@docker exec $(tty-flags) $(web-container) sh -c "cd $(container-dir) && python3 tools/snapshot/build_snapshot.py --version $(version) --commit $$(git -C $(host-dir) describe --always --dirty --abbrev=40) $(args)"
 
 # Python utility tests (test/python/) in the web container; extra pytest flags via args=, e.g. args="-k bbox -v".
 test-python:
