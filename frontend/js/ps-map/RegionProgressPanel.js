@@ -362,11 +362,13 @@ export class RegionProgressPanel {
 
   /**
    * @returns {string} The translation key of the line under the heading: an invitation to explore, or the news
-   *     that nothing is left by the measure in force.
+   *     that nothing is left by the measure in force. On current imagery the invitation speaks of the newest
+   *     imagery and not of exploring again, since a street nobody has explored is on that list too.
    */
   #noteKey() {
-    if (this.#ranked.length > 0) return 'labelmap:progress-pick';
-    return this.#measure === 'current' ? 'labelmap:progress-none-current' : 'labelmap:progress-none';
+    const current = this.#measure === 'current';
+    if (this.#ranked.length > 0) return current ? 'labelmap:progress-pick-current' : 'labelmap:progress-pick';
+    return current ? 'labelmap:progress-none-current' : 'labelmap:progress-none';
   }
 
   /**

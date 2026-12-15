@@ -38,6 +38,7 @@
   "view-announce-progress": "正在顯示各社區的進度。標記篩選條件已隱藏。",
   "progress-heading": "最需要協助",
   "progress-pick": "選擇一個社區開始探索。",
+  "progress-pick-current": "選擇一個社區，探索它最新的影像。",
   "progress-none": "所有社區都已完全探索。",
   "progress-none-current": "所有社區都已在目前影像上完全探索。",
   "progress-see-current": "查看哪裡有較新的影像",

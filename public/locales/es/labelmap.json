@@ -38,6 +38,7 @@
   "view-announce-progress": "Se muestra el progreso por barrio. Los filtros de etiquetas están ocultos.",
   "progress-heading": "Dónde hace más falta",
   "progress-pick": "Elige un barrio para empezar a explorar.",
+  "progress-pick-current": "Elige un barrio para explorar sus imágenes más recientes.",
   "progress-none": "Todos los barrios están explorados por completo.",
   "progress-none-current": "Todos los barrios están explorados por completo con imágenes actuales.",
   "progress-see-current": "Ver dónde hay imágenes más recientes",

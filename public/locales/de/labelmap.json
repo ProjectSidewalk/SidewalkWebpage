@@ -38,6 +38,7 @@
   "view-announce-progress": "Der Fortschritt je Viertel wird angezeigt. Die Beschriftungsfilter sind ausgeblendet.",
   "progress-heading": "Am meisten Hilfe nötig",
   "progress-pick": "Wählen Sie ein Viertel aus, um es zu erkunden.",
+  "progress-pick-current": "Wählen Sie ein Viertel aus, um seine neuesten Bilder zu erkunden.",
   "progress-none": "Alle Viertel sind vollständig erkundet.",
   "progress-none-current": "Alle Viertel sind auf aktuellen Bildern vollständig erkundet.",
   "progress-see-current": "Zeigen, wo neuere Bilder warten",

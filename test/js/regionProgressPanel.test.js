@@ -141,7 +141,7 @@ describe('RegionProgressPanel', () => {
       expect(radio('current').checked).toBe(true);
       expect(document.activeElement).toBe(radio('current'));
       expect(names()).toEqual(['A']);
-      expect(note()).toBe('progress-pick');
+      expect(note()).toBe('progress-pick-current');
       expect(seeCurrent().hidden).toBe(true);
       panel.setMeasure('explored');
       expect(seeCurrent().hidden).toBe(false);
@@ -174,6 +174,17 @@ describe('RegionProgressPanel', () => {
       expect(rows()[0].querySelector('.ps-region-progress__fill').style.width).toBe('10%');
       expect(rows()[0].getAttribute('aria-label'))
         .toBe('progress-row name=Stale value=progress-explored-current percent=10% distance=9.0 km');
+      expect(note()).toBe('progress-pick-current');
+    });
+
+    it('keeps the heading, and invites by the newest imagery, which is true of an unexplored street too', () => {
+      const panel = build();
+      const heading = () => document.querySelector('#labelmap-progress-heading').textContent;
+      const before = heading();
+      panel.setMeasure('current');
+      expect(heading()).toBe(before);
+      expect(note()).toBe('progress-pick-current');
+      panel.setMeasure('explored');
       expect(note()).toBe('progress-pick');
     });
 

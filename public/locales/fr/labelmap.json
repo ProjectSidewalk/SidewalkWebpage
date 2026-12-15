@@ -38,6 +38,7 @@
   "view-announce-progress": "La progression par quartier est affichée. Les filtres d'étiquettes sont masqués.",
   "progress-heading": "Besoin d'aide en priorité",
   "progress-pick": "Choisissez un quartier pour commencer à explorer.",
+  "progress-pick-current": "Choisissez un quartier pour explorer ses images les plus récentes.",
   "progress-none": "Tous les quartiers sont entièrement explorés.",
   "progress-none-current": "Tous les quartiers sont entièrement explorés sur les images actuelles.",
   "progress-see-current": "Voir où des images plus récentes attendent",

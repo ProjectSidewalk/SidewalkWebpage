@@ -38,6 +38,7 @@
   "view-announce-progress": "Showing neighborhood progress. The label filters are hidden.",
   "progress-heading": "Needs help most",
   "progress-pick": "Pick a neighborhood to start exploring.",
+  "progress-pick-current": "Pick a neighborhood to explore its newest imagery.",
   "progress-none": "Every neighborhood is fully explored.",
   "progress-none-current": "Every neighborhood is fully explored on current imagery.",
   "progress-see-current": "See where newer imagery is waiting",

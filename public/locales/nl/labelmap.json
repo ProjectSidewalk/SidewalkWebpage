@@ -38,6 +38,7 @@
   "view-announce-progress": "Voortgang per buurt wordt getoond. De etiketfilters zijn verborgen.",
   "progress-heading": "Hulp het hardst nodig",
   "progress-pick": "Kies een buurt om te gaan verkennen.",
+  "progress-pick-current": "Kies een buurt om de nieuwste beelden ervan te verkennen.",
   "progress-none": "Elke buurt is volledig verkend.",
   "progress-none-current": "Elke buurt is volledig verkend op actuele beelden.",
   "progress-see-current": "Bekijk waar nieuwere beelden wachten",
