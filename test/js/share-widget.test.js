@@ -43,8 +43,7 @@ describe('ShareWidget', () => {
       '<div class="label-detail__share"><button type="button" class="label-detail__share-trigger"></button></div>';
     trigger = document.querySelector('.label-detail__share-trigger');
 
-    // The widget reserves the native share sheet for touch-primary devices, which jsdom can't answer for —
-    // it has no matchMedia at all. Default to a desktop pointer; the touch tests override per-case.
+    // The native share sheet is for touch-primary devices; default to a desktop pointer (touch tests override).
     window.matchMedia = vi.fn().mockReturnValue({ matches: false });
     window.logWebpageActivity = vi.fn();
     window.open = vi.fn();

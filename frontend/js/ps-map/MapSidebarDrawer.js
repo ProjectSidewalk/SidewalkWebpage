@@ -198,7 +198,7 @@ export class MapSidebarDrawer {
     };
 
     const onPointerUp = (e) => {
-      handle.releasePointerCapture?.(e.pointerId);
+      handle.releasePointerCapture(e.pointerId);
       handle.classList.remove('filter-sidebar__resize-handle--dragging');
       document.body.classList.remove('filter-sidebar-resizing');
       handle.removeEventListener('pointermove', onPointerMove);

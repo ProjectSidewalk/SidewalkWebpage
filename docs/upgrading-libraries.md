@@ -28,7 +28,7 @@ listed separately and are *expected* to differ; the goal is skew that's written 
 | Python | **3.12** (noble's `python3`; prod's `python3.12`) | 3.14.7 | Oct 2028 | web base image ([details](#interpreter)), `ci.yml` |
 | web image | **`eclipse-temurin:21-jdk-noble`** | noble | Apr 2029 (Ubuntu 24.04) | `Dockerfile` |
 | db image | **`postgres:18-trixie`** + PGDG `postgresql-18-postgis-3` (the `postgis/postgis` images are amd64-only, #5789) | 18 / PostGIS 3.7 | ~Aug 2028 (Debian 13) | `db/Dockerfile` |
-| ShellCheck image | **`koalaman/shellcheck:v0.11.0`** | 0.11.0 | — | `docker/shellcheck/Dockerfile` (never built; the pin `make shellcheck` and CI run, kept where Dependabot looks) |
+| ShellCheck image | **`koalaman/shellcheck:v0.12.0`** | 0.12.0 | — | `docker/shellcheck/Dockerfile` (never built; the pin `make shellcheck` and CI run, kept where Dependabot looks) |
 
 - **The base image's Ubuntu release picks the Python.** Noble's `python3` is 3.12, chosen to match the `python3.12`
   prod's app shells out to ([#4396](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4396)); a later Ubuntu
