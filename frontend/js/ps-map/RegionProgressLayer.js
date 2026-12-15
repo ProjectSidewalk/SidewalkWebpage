@@ -268,7 +268,7 @@ export class RegionProgressLayer {
       // Gone, not just transparent, once faded out: a symbol at opacity 0 still claims its place in the map's
       // collision index, and would hide the street and place names under it at the zooms where they matter most.
       maxzoom: HANDOFF_ZOOM.to,
-      font: BasemapStyle.TEXT_FONT,
+      fonts: { regular: BasemapStyle.TEXT_FONT, medium: BasemapStyle.TEXT_FONT_MEDIUM },
     });
     for (const layer of layers) this.#map.addLayer(layer);
   }

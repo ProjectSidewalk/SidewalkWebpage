@@ -10,7 +10,7 @@ describe('regionLabels', () => {
   let lib;
   const options = {
     source: 'points', colors: { strong: '#111111', quiet: '#555555', halo: '#FFFFFF' }, opacity: ['opacity'], maxzoom: 14.5,
-    font: ['Noto Sans Regular'],
+    fonts: { regular: ['Noto Sans Regular'], medium: ['Noto Sans Medium'] },
   };
 
   beforeAll(async () => {
@@ -106,12 +106,17 @@ describe('regionLabels', () => {
     it('draws a bare percent for every neighborhood with streets', () => {
       expect(percent().layout['text-field']).toEqual(['get', 'label_percent']);
       expect(percent().filter).toEqual(hasStreets);
+      expect(percent().layout['text-font']).toEqual(['Noto Sans Medium']);
     });
 
     it('sets the name, quieter and smaller, over the percent, hung so the percent stays where the bare one is', () => {
       const [, nameText, nameStyle, , , percentText] = name().layout['text-field'];
       expect(nameText).toEqual(['get', 'name']);
-      expect(nameStyle).toMatchObject({ 'text-color': '#555555', 'font-scale': 0.8 });
+      expect(nameStyle).toMatchObject({
+        'text-color': '#555555', 'font-scale': 0.8, 'text-font': ['literal', ['Noto Sans Regular']],
+      });
+      // The percent under it keeps the layer's heavier weight.
+      expect(name().layout['text-font']).toEqual(['Noto Sans Medium']);
       expect(percentText).toEqual(['get', 'label_percent']);
       expect(name().layout['text-anchor']).toBe('bottom');
       // The wrap width is in ems of the layer's size, the name's in ems of its own.
@@ -127,6 +132,7 @@ describe('regionLabels', () => {
       expect(marked().filter).toEqual(lib.markedFilter([]));
       expect(marked().layout['text-allow-overlap']).toBe(true);
       expect(marked().layout['text-field'][2]['text-color']).toBeUndefined();
+      expect(marked().layout['text-field'][2]['text-font']).toEqual(['literal', ['Noto Sans Medium']]);
       expect(marked().paint['text-halo-width']).toBeGreaterThan(name().paint['text-halo-width']);
     });
   });

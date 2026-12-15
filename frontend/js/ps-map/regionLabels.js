@@ -101,12 +101,12 @@ export function markedFilter(regionIds) {
  * @param {{strong: string, quiet: string, halo: string}} options.colors - Text, quieter text, and the halo.
  * @param {any} options.opacity - The labels' opacity, an expression on zoom: they fade out with the shading.
  * @param {number} options.maxzoom - The zoom from which no label is drawn at all.
- * @param {string[]} options.font - The `text-font`: one the basemap's glyph server has. It serves one weight, so a
- *     name and its percent differ by size and color, not weight.
+ * @param {{regular: string[], medium: string[]}} options.fonts - The `text-font` stacks, ones the basemap's glyph
+ *     server has: the percent and the marked label in Medium, a name over its percent in Regular and quieter.
  * @returns {object[]} Layer specifications, bottom to top: percents, names, the marked label. None visible yet,
  *     and `MARKED_LAYER` matches nothing until `markedFilter` says which neighborhoods it draws.
  */
-export function labelLayers({ source, colors, opacity, maxzoom, font }) {
+export function labelLayers({ source, colors, opacity, maxzoom, fonts }) {
   // A neighborhood without streets has no percent to show.
   const hasStreets = ['>', ['get', 'total_distance_m'], 0];
   const paint = {
@@ -122,14 +122,14 @@ export function labelLayers({ source, colors, opacity, maxzoom, font }) {
     'visibility': 'none',
     // Where two labels collide the neighborhood further from done keeps its own: it is the one being looked for.
     'symbol-sort-key': ['get', 'percent'],
-    'text-font': font,
+    'text-font': fonts.medium,
     'text-size': ['interpolate', ['linear'], ['zoom'], 10, 14, 14, 19],
   };
 
   /**
    * The name over the percent, hung by its last line: the percent then sits where the bare one would, and does not
    * jump when the name comes or goes.
-   * @param {object} nameStyle - The name's section of the text: a color where it is to be quieter.
+   * @param {object} nameStyle - The name's section of the text: its font, and a color where it is to be quieter.
    * @returns {Record<string, any>} Layout properties.
    */
   const stacked = (nameStyle) => ({
@@ -151,13 +151,13 @@ export function labelLayers({ source, colors, opacity, maxzoom, font }) {
     {
       ...base, id: NAME_LAYER, paint,
       filter: ['all', hasStreets, ['==', ['get', 'name_fits'], true]],
-      layout: { ...layout, ...stacked({ 'text-color': colors.quiet }) },
+      layout: { ...layout, ...stacked({ 'text-font': ['literal', fonts.regular], 'text-color': colors.quiet }) },
     },
     {
       ...base, id: MARKED_LAYER, filter: markedFilter([]),
       paint: { ...paint, 'text-halo-width': paint['text-halo-width'] + 0.5 },
       // The name at full strength and at any length, over everything: the reader is pointing at this one.
-      layout: { ...layout, ...stacked({}), 'text-allow-overlap': true },
+      layout: { ...layout, ...stacked({ 'text-font': ['literal', fonts.medium] }), 'text-allow-overlap': true },
     },
   ];
 }
