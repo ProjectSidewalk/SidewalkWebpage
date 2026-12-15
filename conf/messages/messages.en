@@ -120,6 +120,7 @@ navbar.servicehours = Volunteer Info
 navbar.timecheck = Time Check
 navbar.cities = Cities
 navbar.menu.toggle = Toggle navigation menu
+navbar.skip.to.content = Skip to content
 navbar.tools.analyze = Analyze
 navbar.tools.community = Community
 navbar.tools.build = Build

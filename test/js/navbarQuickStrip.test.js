@@ -25,7 +25,9 @@ const LABELLED_WIDTH = 90;
 /** Builds the navbar markup the template renders, reduced to what the responsive code reads. */
 function buildNavbar() {
   document.body.innerHTML = `
+      <main></main>
       <nav id="header">
+        <a id="navbar-skip-link" href="#main-content"></a>
         <div class="navbar-container">
           <div class="navbar-brand-area">
             <div class="navbar-logo"><a id="navbar-brand" href="/"></a></div>

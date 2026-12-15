@@ -16,8 +16,9 @@ import { NAVBAR_CITY_DROPDOWN } from './support/pageChromeHarness.js';
 /** Builds a navbar with one quick item (the account control) and one panel-only dropdown (language). */
 function buildNavbar() {
   document.body.innerHTML = `
-      <div id="page">page content</div>
+      <main id="page">page content</main>
       <nav id="header">
+        <a id="navbar-skip-link" href="#main-content"></a>
         <div class="navbar-container">
           <div class="navbar-brand-area">
             <div class="navbar-logo"><a id="navbar-brand" href="/"></a></div>

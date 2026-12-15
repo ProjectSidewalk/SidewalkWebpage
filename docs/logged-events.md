@@ -138,7 +138,8 @@ filter, which logs no `Filter` event), `Report_City_OpenReport_Region=<id>` and 
 does any hover that explains a column, a bar or a fact),
 `Report_City_Feedback` (the Beta note's email link), and `Report_City_SidebarToggle_Open=<bool>` (the phone strip's
 button that opens the sidebar's controls). The Tools menu's Reports item, on
-every page, logs `Click_module=Reports` with the navbar's usual `_location=<…>_route=<…>`.
+every page, logs `Click_module=Reports` with the navbar's usual `_location=<…>_route=<…>`. The navbar's "Skip to
+content" link, which only shows to someone moving by keyboard, logs `Click_module=SkipToContent` the same way (#4236).
 Follow these when adding a page or action. A settings save that actually moves the measurement units also logs
 `Click_module=ChangeUnits_from=<auto|metric|imperial>_to=<auto|metric|imperial>` beside the `SaveSettings` event, in the
 shape of the navbar's `Click_module=ChangeLanguage_from=<lang>_to=<lang>_location=<…>_route=<…>`, so units adoption can

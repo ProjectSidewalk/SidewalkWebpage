@@ -49,7 +49,8 @@ The exception is its page-structure rules (#6167), listed in `AXE_OPTIONS` in `a
 navigate by that structure, search engines read it, and UW's DubBot site scanner reports on it. Every page needs:
 
 - **One `<main>`, with all content inside a landmark.** Each page adds its own, since the shared layout has none: the
-  navbar is rendered inside each page's content.
+  navbar is rendered inside each page's content. The navbar's skip link leads there, or to a screen covering it that is
+  marked `data-skip-target`.
 - **One `<h1>`, no empty headings, and no skipped levels.** A page with no room for a title, such as a full-window
   map, gets an `.sr-only` `<h1>`.
 - **A different name for each landmark of the same kind.** The map libraries name every map "Map", so give each its
