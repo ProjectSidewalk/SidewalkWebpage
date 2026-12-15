@@ -350,36 +350,68 @@
   transform: translateX(-50%);
 }
 
-.acs-strip-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px var(--space-sm);
-  margin-bottom: var(--space-xxs);
+/* The panel's strip names this neighborhood's tick and the median's right above them (#6152). Each label hangs from
+   its tick's `left`; `--acs-strip-shift` centers it there, or lines it up with the end it is near. */
+.acs-strip-wrap {
+  margin-top: var(--space-xs);
+  padding-bottom: calc(18px * var(--ui-scale, 1));
+}
+
+.acs-strip__labels {
+  position: relative;
+  height: calc(18px * var(--ui-scale, 1));
+}
+
+/* Too close to share a line: this neighborhood's label goes up a line, the median's stays next to the track. */
+.acs-strip-wrap.is-stacked .acs-strip__labels {
+  height: calc(36px * var(--ui-scale, 1));
+}
+
+.acs-strip__label {
+  position: absolute;
+  bottom: 0;
   color: var(--color-neutral-700);
   font: var(--text-small-regular);
+  white-space: nowrap;
+  transform: translateX(var(--acs-strip-shift, -50%));
 }
 
-.acs-strip-legend__mark {
-  display: inline-block;
-  margin-right: var(--space-xxs);
-  vertical-align: baseline;
+.acs-strip__label strong {
+  color: var(--color-neutral-black);
 }
 
-.acs-strip-legend__mark--self {
-  width: 4px;
-  height: 12px;
-  border: 1px solid var(--color-neutral-black);
-  background-color: var(--color-neutral-500);
+.acs-strip-wrap.is-stacked .acs-strip__label--self {
+  bottom: calc(18px * var(--ui-scale, 1));
 }
 
-.acs-strip-legend__mark--median {
-  height: 12px;
-  border-left: 2px solid var(--color-neutral-900);
+.acs-strip-wrap .acs-strip {
+  margin: 0;
 }
 
-.acs-strip-legend__mark--other {
-  height: 6px;
-  border-left: 1px solid var(--color-neutral-500);
+/* A step button's neighbor, marked while the button has the pointer or focus: a dark tick, named under the track. */
+.acs-strip__peek {
+  position: absolute;
+  bottom: 0;
+  height: 14px;
+  border-left: 2px solid var(--color-neutral-black);
+  transform: translateX(-1px);
+}
+
+.acs-strip__peek-label {
+  position: absolute;
+  top: calc(100% + 2px);
+  color: var(--color-neutral-700);
+  font: var(--text-small-regular);
+  white-space: nowrap;
+  transform: translateX(var(--acs-strip-shift, -50%));
+}
+
+.acs-strip__peek-label strong {
+  color: var(--color-neutral-black);
+}
+
+.acs-region__step-arrow {
+  margin-inline: var(--space-xxs);
 }
 
 .acs-popup__swatch {
@@ -2004,10 +2036,6 @@ button.acs-row {
   outline-offset: 2px;
 }
 
-.acs-region__verdict .acs-strip {
-  margin-top: var(--space-xs);
-}
-
 .acs-region__facts {
   font: var(--text-small-regular);
 }
@@ -2020,15 +2048,22 @@ button.acs-row {
   margin-top: var(--space-sm);
 }
 
-/* A neighbor's name can be long: the button wraps rather than running off the panel. */
+/* One line, always: a long name is cut short with an ellipsis, and the score after it stays whole. */
 .acs-region__step {
+  min-width: 0;
   max-width: 50%;
-  white-space: normal;
-  text-align: left;
+  white-space: nowrap;
 }
 
-.acs-region__step[data-acs-step="better"] {
-  text-align: right;
+.acs-region__step-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acs-region__step-score {
+  flex: none;
+  margin-left: var(--space-xxs);
 }
 
 /* No count column: the cluster count is in the row's note, beside the per-street rate it explains. */

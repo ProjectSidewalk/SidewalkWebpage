@@ -22,7 +22,7 @@ import { util } from '../common/utilities.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
 import { AccessScorePanelShell } from './AccessScorePanelShell.js';
 import { AccessScorePhotoStrip } from './AccessScorePhotoStrip.js';
-import { floorBarHtml, scoreStripHtml, stripLegendHtml } from './AccessScoreRegionCard.js';
+import { fitStripLabels, floorBarHtml, peekStrip, scoreStripHtml } from './AccessScoreRegionCard.js';
 import { GRADE_DRIVER, regionProfile } from './AccessScoreRegionProfile.js';
 import { formatScore, regionActionsHtml, signed, streetTitle } from './AccessScoreText.js';
 import '../common/utilitiesSidewalk.js';
@@ -100,6 +100,18 @@ export class AccessScoreRegionPanel {
     shell.els.body.addEventListener('click', (e) => {
       if (this.open) this.#onClick(e);
     });
+    // A rank step names its neighbor on the strip while the pointer or focus is on it, so the reader sees where the
+    // step goes before taking it.
+    const peek = (e) => {
+      if (!this.open) return;
+      const step = /** @type {?HTMLElement} */ (/** @type {?Element} */ (e.target)?.closest?.('[data-acs-step]'));
+      const n = step ? this.#profile?.[step.dataset.acsStep] : null;
+      peekStrip(shell.els.body, n ? { name: n.name, score: n.score } : null);
+    };
+    shell.els.body.addEventListener('mouseover', peek);
+    shell.els.body.addEventListener('focusin', peek);
+    shell.els.body.addEventListener('mouseleave', () => peekStrip(shell.els.body, null));
+    shell.els.body.addEventListener('focusout', () => peekStrip(shell.els.body, null));
   }
 
   /** @returns {boolean} Whether the panel is on screen showing this view. */
@@ -296,6 +308,7 @@ export class AccessScoreRegionPanel {
   #renderFigures() {
     const q = (sel) => this.#els.body.querySelector(sel);
     q('[data-acs-verdict]').innerHTML = this.#verdictHtml();
+    fitStripLabels(q('[data-acs-verdict]'));
     const drivers = q('[data-acs-drivers]');
     if (drivers) drivers.innerHTML = this.#driversHtml();
     const streets = q('[data-acs-streets]');
@@ -353,7 +366,7 @@ export class AccessScoreRegionPanel {
     return `<div class="acs-panel__headline">
         <span class="acs-panel__score">${formatScore(p.score)}</span>${custom}
       </div>
-      ${p.single ? '' : `${scoreStripHtml(p)}${stripLegendHtml()}`}
+      ${p.single ? '' : scoreStripHtml(p, { labeled: true })}
       <dl class="acs-card__pairs acs-region__facts">${pairs.join('')}</dl>
       ${p.single ? '' : this.#stepsHtml()}`;
   }
@@ -367,13 +380,14 @@ export class AccessScoreRegionPanel {
     const p = this.#profile;
     const button = (dir, n) => {
       if (!n) return '<span></span>';
-      const arrow = `<span aria-hidden="true">${dir === 'better' ? '→' : '←'}</span>`;
-      const text = t(dir === 'better' ? 'region-step-better' : 'region-step-worse', {
-        name: n.name, score: formatScore(n.score),
-      });
+      const arrow = `<span class="acs-region__step-arrow" aria-hidden="true">${dir === 'better' ? '→' : '←'}</span>`;
+      // One line always: a long name is cut short, never the score after it.
+      const key = dir === 'better' ? 'region-step-better' : 'region-step-worse';
+      const text = `<span class="acs-region__step-name">${t(key, { name: n.name })}</span><span
+        class="acs-region__step-score">${formatScore(n.score)}</span>`;
       return `<button type="button" class="button button--small button--secondary acs-region__step"
           data-acs-step="${dir}" data-acs-key="step-${dir}" data-region-id="${n.regionId}">${
-            dir === 'better' ? `${text} ${arrow}` : `${arrow} ${text}`}</button>`;
+            dir === 'better' ? `${text}${arrow}` : `${arrow}${text}`}</button>`;
     };
     return `<div class="acs-region__steps">${button('worse', p.worse)}${button('better', p.better)}</div>`;
   }

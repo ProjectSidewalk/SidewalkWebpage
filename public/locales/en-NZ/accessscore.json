@@ -41,6 +41,5 @@
   "region-chip-worse": "Worse than the median neighbourhood",
   "region-unexplored-note": "Nobody has explored these streets yet, so there is nothing to score. A neighbourhood gets an AccessScore once {{percent}}% of its street length is explored.",
   "panel-open-region": "Open the {{name}} neighbourhood",
-  "strip-legend-self": "This neighbourhood",
-  "strip-legend-other": "Other neighbourhoods"
+  "strip-mark-self": "This neighbourhood"
 }
