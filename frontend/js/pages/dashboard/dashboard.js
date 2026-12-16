@@ -21,11 +21,13 @@ window.udLabelPopupReady = new Promise((resolve) => {
   labelPopupReadyResolve = resolve;
 });
 
-// The signed-in user's own streets and labels; map labels open the same label-detail popup the mistake cards use.
+// The signed-in user's own streets and labels; map labels open the same label-detail popup the mistake cards use. On
+// an admin's view, the popup's arrows step through this user's labels in the order they were added (#6191).
 const contributionMapReady = loadContributionMap({
   mapId: 'user-dashboard-choropleth',
   streetsURL: data.streetsUrl,
   labelsURL: data.labelsUrl,
+  sequentialPaging: adminView,
 });
 
 // Accuracy-bar widths are data-driven per label type; set from the data attribute because inline style

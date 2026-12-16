@@ -5,6 +5,7 @@
  */
 import { createPSMap } from '../ps-map/createPSMap.js';
 import { MapSidebarFilter } from '../ps-map/MapSidebarFilter.js';
+import { createSequentialLabelNavigator } from '../ps-map/sequentialLabelNavigator.js';
 
 /**
  * Loads the map into the existing `#<mapId>` holder once translations are ready.
@@ -13,10 +14,13 @@ import { MapSidebarFilter } from '../ps-map/MapSidebarFilter.js';
  * expose `window.udLabelPopupReady`, a Promise resolving to its LabelPopup instance (or null if its init failed, which
  * leaves clicks as harmless no-ops).
  *
- * @param {{mapId: string, streetsURL: string, labelsURL: string}} opts
+ * With `sequentialPaging`, the popup's prev/next arrows step through the map's labels in the order they were added,
+ * within the sidebar's filters (#6191). The page must render those arrows (`withPaging` on its labelPopup include).
+ *
+ * @param {{mapId: string, streetsURL: string, labelsURL: string, sequentialPaging?: boolean}} opts
  * @returns {Promise<?object>} The map, or null if it failed to load, so an awaiting section is never left hanging.
  */
-export function loadContributionMap({ mapId, streetsURL, labelsURL }) {
+export function loadContributionMap({ mapId, streetsURL, labelsURL, sequentialPaging = false }) {
   return new Promise((resolve) => {
     window.appManager.ready(async () => {
       const params = {
@@ -50,7 +54,15 @@ export function loadContributionMap({ mapId, streetsURL, labelsURL }) {
       };
       try {
         const m = await createPSMap(params);
-        new MapSidebarFilter(m[0], m[4], { highQualityFilter: false });
+        const sidebarFilter = new MapSidebarFilter(m[0], m[4], { highQualityFilter: false });
+        if (sequentialPaging) {
+          // The feed is loaded whole by now and never refetched, so the navigator reads it once.
+          const nav = createSequentialLabelNavigator(m[4], {
+            isCandidate: (type, feature) => Boolean(sidebarFilter.matchesFilters(type, feature)),
+          });
+          // Not awaited, so the map's own setup below never waits on the popup; a failed popup has no arrows.
+          window.udLabelPopupReady.then((popup) => popup?.setNearbyNavigator(nav));
+        }
         resolve(m[0]);
         // Wheel/trackpad zooms the map whenever the pointer is over it, and scrolls the page everywhere else.
         const map = m[0];
