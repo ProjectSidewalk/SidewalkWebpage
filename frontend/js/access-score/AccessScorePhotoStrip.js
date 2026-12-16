@@ -130,7 +130,7 @@ export class AccessScorePhotoStrip {
    * @param {?number} [scope.streetId] - Keep only the clusters on this street…
    * @param {Set<number>} [scope.intersectionIds] - …or at these intersections (its ends).
    * @param {?string} [scope.labelType] - Keep only this type's clusters, before the cap: the neighborhood panel's
-   *   pressed driver row (#6152) asks for its type's worst twelve, not the few of them among everyone's worst twelve.
+   *   pressed driver row (#6152) asks for a grid of its type's worst, not the few of them among every type's.
    * @returns {Promise<void>} Resolves once the strip is drawn (or superseded by a later call).
    */
   async show({

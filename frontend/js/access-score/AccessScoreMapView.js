@@ -267,7 +267,7 @@ export class AccessScoreMapView {
     });
   }
 
-  /** Hides the hover tooltip, e.g. when a selection popup opens where the pointer sits. */
+  /** Hides the hover tooltip, e.g. when a selection opens the panel while the pointer sits on the map. */
   hideTooltip() {
     this.#tooltip.remove();
   }

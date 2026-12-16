@@ -4,7 +4,7 @@
  * publish the panel's width, follows the narrow-window rule, and handles the close button, Escape, where focus goes,
  * and the `Panel` and `PanelClose` logs.
  *
- * What fills it is a view: the street panel today, the neighborhood panel next. The shell holds one view at a time.
+ * What fills it is a view: the street panel or the neighborhood panel. The shell holds one view at a time.
  * A view claims the shell before it renders, which releases the view it replaces without closing in between, so a
  * change of view neither flickers nor logs a second open. A view may implement:
  * - `release()`: drop its state; called when another view claims the shell or the shell closes.
