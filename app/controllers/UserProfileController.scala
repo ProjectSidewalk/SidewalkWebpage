@@ -10,6 +10,7 @@ import models.label.LabelType
 import models.user.Role
 import models.utils.CommonUtils.METERS_TO_MILES
 import models.utils.ProfanityGuard
+import org.apache.pekko.stream.Materializer
 import org.postgresql.util.{PSQLException, PSQLState}
 import models.utils.MyPostgresProfile.api.given
 import play.api.i18n.Messages
@@ -34,7 +35,7 @@ class UserProfileController @Inject() (
     streetService: service.StreetService,
     panoDataService: service.PanoDataService,
     cropService: service.CropService
-)(using ec: ExecutionContext)
+)(using ec: ExecutionContext, mat: Materializer)
     extends CustomBaseController(cc) {
 
   given Configuration = config
@@ -123,7 +124,7 @@ class UserProfileController @Inject() (
    *
    * Streamed so a big city's streets never sit in memory all at once (#3932).
    */
-  def getAllStreets(filterLowQuality: Boolean, regions: Option[String], routes: Option[String]) = Action {
+  def getAllStreets(filterLowQuality: Boolean, regions: Option[String], routes: Option[String]) = Action.async {
     val regionIds: Seq[Int] = parseIntegerSeq(regions)
     val routeIds: Seq[Int]  = parseIntegerSeq(routes)
 
