@@ -19,8 +19,7 @@ Two things this target is *not*:
 
 - It is not a claim about the **street-view tools**. Explore and Validate are built on a mouse-driven panorama
   canvas, and making the core labeling action reachable without a mouse is open design work
-  ([#4227](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4227),
-  [#4233](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4233)), not a bug fix. They are held to the same
+  ([#4227](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4227)), not a bug fix. They are held to the same
   standard as a goal and are not in the gate yet — see [Tool UIs](#tool-uis-explore-and-validate).
 - It is not satisfied by a green automated run. Automated rules catch on the order of a third of WCAG failures. The
   [manual checklist](#manual-audit-checklist) is the other part of the commitment.
@@ -229,11 +228,9 @@ Run this against any page you substantially change, and against the whole set pe
 
 The content pages and the tool pages are held to the same standard but handled differently.
 
-Explore and Validate center on a street-view panorama the user labels by clicking, and much of their chrome is
-non-semantic `div`s from the pre-2024 codebase. Bringing them to AA is a sequence of design questions — what a
-keyboard path to "place a label at this point in the image" even looks like — tracked as
+Explore and Validate center on a street-view panorama the user labels by clicking. Bringing them to AA is a sequence
+of design questions — what a keyboard path to "place a label at this point in the image" even looks like — tracked as
 [#4227](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4227),
-[#4233](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4233),
 [#4234](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4234), and
 [#4235](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4235).
 

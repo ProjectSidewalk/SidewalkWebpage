@@ -7,9 +7,15 @@
 }
 
 .label-type-button-holder {
-  cursor: pointer;
   position: relative;
   width: calc(77px * var(--ui-scale));
+  padding: 0;
+  border: none;
+  background: none;
+
+  /* A button centers its content, which would put the icon of a one-line name lower than its neighbors'. */
+  display: flex;
+  flex-direction: column;
 }
 
 #label-type-divider-major {
@@ -20,8 +26,7 @@
 }
 
 .label-type-icon {
-  display: block;
-  margin: auto;
+  margin: 0 auto;
   height: calc(66px * var(--ui-scale));
   border-color: transparent;
   border-style: solid;
@@ -109,7 +114,13 @@
   align-items: stretch;          /* buttons in the row share a height so their icons line up */
 }
 
+#ribbon-menu-other {
+  position: relative;
+}
+
 #ribbon-menu-other-subcategory-holder {
+  display: flex;
+  flex-direction: column;
   position: absolute;
   top: calc(54px * var(--ui-scale));
   left: calc(-10px * var(--ui-scale));
@@ -120,6 +131,7 @@
 }
 
 .ribbon-menu-other-subcategory {
+  text-align: left;
   padding: calc(10px * var(--ui-scale)) calc(5px * var(--ui-scale));
   margin: calc(5px * var(--ui-scale)) calc(5px * var(--ui-scale)) 0;
   background: var(--color-neutral-white);

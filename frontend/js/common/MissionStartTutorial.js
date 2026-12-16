@@ -274,7 +274,7 @@ export class MissionStartTutorial {
       for (const tab of document.querySelectorAll('.explore-mission-start-tab')) {
         const lesson = MissionStartTutorial.#LABEL_TYPE_LESSONS[tab.dataset.labelType];
         tab.querySelector('.explore-mission-start-tab-text').innerHTML = i18next.t(lesson.nameKey);
-        tab.classList.toggle('is-active', tab.dataset.labelType === this.#labelType);
+        tab.setAttribute('aria-pressed', String(tab.dataset.labelType === this.#labelType));
       }
       document.querySelector('.explore-mission-start-tab-bar').classList.remove('ps-hidden');
     }
@@ -335,8 +335,6 @@ export class MissionStartTutorial {
     mstSlide.classList.remove(...Object.values(MissionStartTutorial.#EXAMPLE_TYPES));
     mstSlideImage.src = '';
     labelTypeSubtitle.textContent = '';
-    prevButton.classList.remove('is-disabled');
-    nextButton.classList.remove('is-disabled');
     labelOnImage.style.display = 'none';
     mstDoneButton.classList.remove('focus');
 
@@ -381,17 +379,14 @@ export class MissionStartTutorial {
 
     renderLabelOnImage(slide.labelOnImage.position, labelOnImageTitle, labelOnImageDescriptionText);
 
-    // Disable the previous/next buttons based on the current slide idx
-    if (idx === 0) {
-      prevButton.classList.add('is-disabled');
-    } else if (idx === this.#nSlides - 1) {
-      // We want users to explore other label types after they finish one in 'Explore Mission Screens'.
-      // So we don't want to draw attention to the start button.
-      if (this.#missionType === MissionStartTutorial.#MISSION_TYPES.VALIDATE) {
-        mstDoneButton.classList.add('focus');
-      }
+    // `aria-disabled`, not `disabled`, which would take keyboard focus off the arrow that reached the last slide.
+    const isLastSlide = idx === this.#nSlides - 1;
+    prevButton.setAttribute('aria-disabled', String(idx === 0));
+    nextButton.setAttribute('aria-disabled', String(isLastSlide));
 
-      nextButton.classList.add('is-disabled');
+    // Not on Explore, where we'd rather they look at the other label types than start right away.
+    if (isLastSlide && this.#missionType === MissionStartTutorial.#MISSION_TYPES.VALIDATE) {
+      mstDoneButton.classList.add('focus');
     }
   }
 
@@ -442,14 +437,14 @@ export class MissionStartTutorial {
     };
 
     document.querySelector('.previous-slide-button').addEventListener('click', (e) => {
-      if (/** @type {HTMLElement} */ (e.currentTarget).classList.contains('is-disabled')) return;
+      if (/** @type {HTMLElement} */ (e.currentTarget).getAttribute('aria-disabled') === 'true') return;
       this.#currentSlideIdx = Math.max(this.#currentSlideIdx - 1, 0);
       this.#renderSlide(this.#currentSlideIdx);
       this.#hooks.tracker.push('PreviousSlideButton_Click', { currentSlideIdx: this.#currentSlideIdx }, null);
     }, { signal });
 
     document.querySelector('.next-slide-button').addEventListener('click', (e) => {
-      if (/** @type {HTMLElement} */ (e.currentTarget).classList.contains('is-disabled')) return;
+      if (/** @type {HTMLElement} */ (e.currentTarget).getAttribute('aria-disabled') === 'true') return;
       this.#currentSlideIdx = Math.min(this.#currentSlideIdx + 1, this.#nSlides - 1);
       this.#renderSlide(this.#currentSlideIdx);
       this.#hooks.tracker.push('NextSlideButton_Click', { currentSlideIdx: this.#currentSlideIdx }, null);

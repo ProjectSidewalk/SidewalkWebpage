@@ -1,3 +1,4 @@
+@import models.label.LabelType.*
 @()(using assets: AssetsFinder)
 @* Every icon here sits next to text that already names it, hence the empty alt. *@
 <div class="mission-start-tutorial-overlay" data-skip-target>
@@ -7,69 +8,24 @@
 
     @* This is hidden by default. Shown only for 'Explore Mission Screens' by JS. *@
     <div class="explore-mission-start-tab-bar ps-hidden">
-      <div class="explore-mission-start-tab" data-label-type="CurbRamp">
-        <div class="explore-mission-start-tab-content">
-          <div class="explore-mission-start-tab-icon">
-            <img src='@assets.path("images/icons/label_type_icons/CurbRamp_small.svg")' alt="" loading="lazy">
-          </div>
-          <div class="explore-mission-start-tab-text">Curb Ramp</div>
-        </div>
-      </div>
-      <div class="explore-mission-start-tab" data-label-type="NoCurbRamp">
-        <div class="explore-mission-start-tab-content">
-          <div class="explore-mission-start-tab-icon">
-            <img src='@assets.path("images/icons/label_type_icons/NoCurbRamp_small.svg")' alt="" loading="lazy">
-          </div>
-          <div class="explore-mission-start-tab-text">No Curb Ramp</div>
-        </div>
-      </div>
-      <div class="explore-mission-start-tab" data-label-type="Obstacle">
-        <div class="explore-mission-start-tab-content">
-          <div class="explore-mission-start-tab-icon">
-            <img src='@assets.path("images/icons/label_type_icons/Obstacle_small.svg")' alt="" loading="lazy">
-          </div>
-          <div class="explore-mission-start-tab-text">Obstacle</div>
-        </div>
-      </div>
-      <div class="explore-mission-start-tab" data-label-type="SurfaceProblem">
-        <div class="explore-mission-start-tab-content">
-          <div class="explore-mission-start-tab-icon">
-            <img src='@assets.path("images/icons/label_type_icons/SurfaceProblem_small.svg")' alt="" loading="lazy">
-          </div>
-          <div class="explore-mission-start-tab-text">Surface Problem</div>
-        </div>
-      </div>
-      <div class="explore-mission-start-tab" data-label-type="NoSidewalk">
-        <div class="explore-mission-start-tab-content">
-          <div class="explore-mission-start-tab-icon">
-            <img src='@assets.path("images/icons/label_type_icons/NoSidewalk_small.svg")' alt="" loading="lazy">
-          </div>
-          <div class="explore-mission-start-tab-text">No Sidewalk</div>
-        </div>
-      </div>
-      <div class="explore-mission-start-tab" data-label-type="Crosswalk">
-        <div class="explore-mission-start-tab-content">
-          <div class="explore-mission-start-tab-icon">
-            <img src='@assets.path("images/icons/label_type_icons/Crosswalk_small.svg")' alt="" loading="lazy">
-          </div>
-          <div class="explore-mission-start-tab-text">Crosswalk</div>
-        </div>
-      </div>
-      <div class="explore-mission-start-tab" data-label-type="Signal">
-        <div class="explore-mission-start-tab-content">
-          <div class="explore-mission-start-tab-icon">
-            <img src='@assets.path("images/icons/label_type_icons/Signal_small.svg")' alt="" loading="lazy">
-          </div>
-          <div class="explore-mission-start-tab-text">Signal</div>
-        </div>
-      </div>
+      @* In the order of Explore's ribbon, which isn't the order LabelType lists them in. *@
+      @for(labelType <- Seq(CurbRamp, NoCurbRamp, Obstacle, SurfaceProblem, NoSidewalk, Crosswalk, Signal)) {
+        <button type="button" class="explore-mission-start-tab" data-label-type="@labelType.name" aria-pressed="false">
+          <span class="explore-mission-start-tab-content">
+            <span class="explore-mission-start-tab-icon">
+              <img src='@assets.path(labelType.smallIconSvgPath)' alt="" loading="lazy">
+            </span>
+            <span class="explore-mission-start-tab-text"></span>
+          </span>
+        </button>
+      }
     </div>
 
     <div class="mst-carousel">
 
-      <div class="previous-slide-button">
+      <button type="button" class="previous-slide-button" aria-label="Previous example" data-i18n-aria-label="common:mission-start-tutorial.previous-example">
         <span class="mst-arrow-icon ps-mask-icon"></span>
-      </div>
+      </button>
 
       <div class="mst-slide">
         <div class="msts-image-area">
@@ -82,7 +38,7 @@
             <div class="label-on-image-description"></div>
           </div>
         </div>
-        <div class="mst-text-area">
+        <div class="mst-text-area" aria-live="polite">
           <div class="example-type-area">
             <div class="example-type-icon ps-mask-icon"></div>
             <div class="example-type-label"></div>
@@ -94,9 +50,9 @@
           <button type="button" class="button button--large button--primary mission-start-tutorial-done-btn">Start mission</button>
         </div>
       </div>
-      <div class="next-slide-button">
+      <button type="button" class="next-slide-button" aria-label="Next example" data-i18n-aria-label="common:mission-start-tutorial.next-example">
         <span class="mst-arrow-icon ps-mask-icon"></span>
-      </div>
+      </button>
     </div>
     <div class="mst-carousel-location-indicator-area">
       <template id="mst-carousel-location-indicator-template">

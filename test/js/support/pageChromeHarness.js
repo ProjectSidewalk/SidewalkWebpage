@@ -53,15 +53,15 @@ export function renderMissionStartTutorial() {
         <div class="mst-instruction-1"></div>
         <div class="mst-instruction-2"></div>
         <div class="explore-mission-start-tab-bar ps-hidden">
-          <div class="explore-mission-start-tab" data-label-type="CurbRamp">
-            <div class="explore-mission-start-tab-text">Curb Ramp</div>
-          </div>
-          <div class="explore-mission-start-tab" data-label-type="NoCurbRamp">
-            <div class="explore-mission-start-tab-text">No Curb Ramp</div>
-          </div>
+          <button type="button" class="explore-mission-start-tab" data-label-type="CurbRamp" aria-pressed="false">
+            <span class="explore-mission-start-tab-text"></span>
+          </button>
+          <button type="button" class="explore-mission-start-tab" data-label-type="NoCurbRamp" aria-pressed="false">
+            <span class="explore-mission-start-tab-text"></span>
+          </button>
         </div>
         <div class="mst-carousel">
-          <div class="previous-slide-button"></div>
+          <button type="button" class="previous-slide-button"></button>
           <div class="mst-slide">
             <div class="msts-image-area">
               <img class="msts-image" alt="">
@@ -75,10 +75,10 @@ export function renderMissionStartTutorial() {
               <div class="label-type-title"></div>
               <div class="label-type-subtitle"></div>
               <div class="label-type-description"></div>
-              <div class="button mission-start-tutorial-done-btn" role="button">Start mission</div>
+              <button type="button" class="button mission-start-tutorial-done-btn">Start mission</button>
             </div>
           </div>
-          <div class="next-slide-button"></div>
+          <button type="button" class="next-slide-button"></button>
         </div>
         <div class="mst-carousel-location-indicator-area">
           <template id="mst-carousel-location-indicator-template">

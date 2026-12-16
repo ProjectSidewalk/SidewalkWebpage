@@ -155,7 +155,7 @@ describe('LabelModes.switchTo and the explore-labeling class', () => {
   beforeEach(async () => {
     document.body.className = '';
     // Only the containers modeSwitch styles; the ribbon's own markup isn't under test.
-    document.body.innerHTML = `<div id="mode-switch-button-other"></div><div id="ribbon-menu-holder"></div>
+    document.body.innerHTML = `<div id="ribbon-menu-other"></div><div id="ribbon-menu-holder"></div>
             <div id="pano-border-frame"></div><div id="ribbon-menu-other-subcategory-holder"></div>`;
     const { LabelModes, RibbonMenu } = await loadModules('frontend/js/explore/menu/LabelModes.js',
       'frontend/js/explore/menu/RibbonMenu.js');

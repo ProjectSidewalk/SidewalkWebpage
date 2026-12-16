@@ -85,7 +85,7 @@ const PAGE = `
       <div id="context-menu-tag-section"><div id="context-menu-tag-holder"></div></div>
     </div>
   </div>
-  <div class="label-type-button-holder" val="CurbRamp"></div>
+  <button type="button" class="label-type-button-holder" val="CurbRamp"></button>
   <template id="onboarding-outro">
     <video class="tutorial-complete__hero" data-poster="still.jpg"></video>
     <button type="button" class="motion-toggle" aria-pressed="false"></button>

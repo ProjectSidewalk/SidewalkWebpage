@@ -39,6 +39,8 @@ test('a curb ramp labeled in the Explore tutorial is saved with its severity and
   await page.mouse.click(layer.x + target.x, layer.y + target.y);
   // Only an accepted click reaches the rating step; a miss asks the user to delete the label.
   await expect(page.locator('#severity-menu'), 'the tutorial rejected the click as off target').toBeVisible();
+  // Or Enter, which closes the label's menu, would also press the ribbon button and arm another curb ramp.
+  await expect(page.locator('#mode-switch-button-curb-ramp')).not.toBeFocused();
   const labelIds = (await (await placed).json()).label_ids;
   expect(labelIds).toHaveLength(1);
   const labelId = labelIds[0].label_id;

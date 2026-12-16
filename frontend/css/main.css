@@ -1944,24 +1944,6 @@ kbd {
   font-weight: bold;
 }
 
-.overlay-option {
-  margin: 20px 5px;
-  padding: 7px;
-  border: 1px solid var(--color-neutral-white);
-  border-radius: 5px;
-  display: inline-block;
-}
-
-.overlay-option:hover {
-  background-color: var(--color-neutral-white);
-  color: var(--color-neutral-black);
-  cursor: pointer;
-}
-
-#accept-redirect {
-  width: 75px;
-}
-
 /* Overlay box - end */
 
 .anchor {

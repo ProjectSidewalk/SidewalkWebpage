@@ -372,6 +372,8 @@ audit.center.ui.tags.info = Ajoutez des tags à vos étiquettes pour enrichir le
 audit.center.ui.description.header = Décrire (facultatif)
 audit.center.ui.description.placeholder = Description
 
+audit.region.finished.title = Quartier déjà terminé !
+audit.region.finished.body = Vous avez déjà exploré tout ce quartier ! Nous allons vous emmener dans un quartier qui reste à explorer.
 audit.all.regions.finished.title = Vous avez exploré tous les quartiers de {0} !
 audit.all.regions.finished.body = Merci ! Vous avez vérifié toutes les rues que nous avons à {0}. Vous pouvez continuer à aider en validant les étiquettes des autres, ou en explorant une autre ville.
 audit.all.regions.finished.validate = Valider des étiquettes

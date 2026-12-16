@@ -1,6 +1,7 @@
 /**
  * The label-type ribbon above the pano: the buttons that switch LabelModes, lit for the armed type, dimmed while
- * they can't be used, and the frame around the pano that takes the armed type's color.
+ * they can't be used, and the frame around the pano that takes the armed type's color. The Other button's menu is open
+ * while the pointer or keyboard focus is on it.
  */
 
 import i18next from 'i18next';
@@ -31,6 +32,8 @@ export class RibbonMenu {
       holder: document.getElementById('ribbon-menu-holder'),
       panoFrame: document.getElementById('pano-border-frame'),
       buttons: Array.from(document.querySelectorAll('.label-type-button-holder')),
+      other: document.getElementById('ribbon-menu-other'),
+      otherButton: document.getElementById('mode-switch-button-other'),
       subcategoryHolder: document.getElementById('ribbon-menu-other-subcategory-holder'),
       subcategories: Array.from(document.querySelectorAll('.ribbon-menu-other-subcategory')),
     };
@@ -58,24 +61,35 @@ export class RibbonMenu {
   }
 
   #init() {
+    const { buttons, subcategories, other, otherButton } = this.#uiRibbonMenu;
     this.#initTooltipAttributes();
+    this.#setPressed(this.#labelModes.getMode());
     this.#setLabelTypeButtonBorderColors(this.#labelModes.getMode());
 
-    for (const button of this.#uiRibbonMenu.buttons) {
+    for (const button of buttons) {
       button.addEventListener('click', (e) => this.#handleModeSwitchClick(e.currentTarget));
-      button.addEventListener('mouseenter', (e) => this.#handleModeSwitchMouseEnter(e.currentTarget));
-      button.addEventListener('mouseleave', () => this.#handleModeSwitchMouseLeave());
+      // Other stays lit while the pointer is on its menu.
+      const hoverArea = button === otherButton ? other : button;
+      hoverArea.addEventListener('mouseenter', () => this.#handleModeSwitchMouseEnter(button));
+      hoverArea.addEventListener('mouseleave', () => this.#handleModeSwitchMouseLeave());
     }
-    for (const subcategory of this.#uiRibbonMenu.subcategories) {
-      subcategory.addEventListener('click', (e) => this.#handleSubcategoryClick(e));
+    for (const subcategory of subcategories) {
+      subcategory.addEventListener('click', (e) => this.#handleSubcategoryClick(e.currentTarget));
     }
+
+    other.addEventListener('focusin', () => this.#showSubcategories());
+    other.addEventListener('focusout', (e) => {
+      if (!other.contains(/** @type {?Node} */ (e.relatedTarget))) this.#hideSubcategories();
+    });
+    other.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') this.#closeSubcategories();
+    });
 
     // TODO For some reason the Other label type button doesn't show in Safari if we don't reset the display attr??
     // https://github.com/ProjectSidewalk/SidewalkWebpage/issues/3180
-    const otherButton = document.getElementById('mode-switch-button-other');
-    otherButton.style.display = 'block';
+    other.style.display = 'block';
     setTimeout(() => {
-      otherButton.style.display = 'inline-block';
+      other.style.display = 'inline-block';
     }, 500);
   }
 
@@ -86,6 +100,7 @@ export class RibbonMenu {
   #showMode(mode) {
     // Lets a toast over the pano go click-through while a label type is armed (svl-canvas.css, #5496).
     document.body.classList.toggle('explore-labeling', mode !== 'Walk');
+    this.#setPressed(mode);
     this.#setLabelTypeButtonBorderColors(mode);
     const borderColor = util.misc.getLabelColors()[mode].fillStyle;
     if (this.#uiRibbonMenu.panoFrame) this.#uiRibbonMenu.panoFrame.style.borderColor = borderColor;
@@ -97,7 +112,7 @@ export class RibbonMenu {
     for (const el of [...buttons, ...subcategories]) {
       const enabled = this.#labelModes.isUsable(RibbonMenu.#modeOf(el));
       el.style.opacity = enabled ? '1' : '0.4';
-      el.style.cursor = enabled ? 'pointer' : 'default';
+      el.setAttribute('aria-disabled', String(!enabled));
     }
   }
 
@@ -113,16 +128,15 @@ export class RibbonMenu {
   }
 
   /**
-   * @param {Event} e - The subcategory click event (currentTarget is the clicked subcategory).
+   * @param {Element} target - The clicked entry in the Other menu.
    */
-  #handleSubcategoryClick(e) {
-    e.stopPropagation();
-    const subcategory = /** @type {Element} */ (e.currentTarget).getAttribute('val');
+  #handleSubcategoryClick(target) {
+    const subcategory = target.getAttribute('val');
     if (!this.#labelModes.isUsable(subcategory)) return;
     this.#tracker.push(`Click_Subcategory_${subcategory}`);
     this.#keyboardShortcutAlert.modeSwitchButtonClicked(subcategory);
     this.#labelModes.switchTo(subcategory);
-    this.#hideSubcategories();
+    this.#closeSubcategories();
   }
 
   /**
@@ -141,22 +155,45 @@ export class RibbonMenu {
    */
   #handleModeSwitchMouseEnter(target) {
     if (!this.#labelModes.isUsable(RibbonMenu.#modeOf(target))) return;
-    const labelType = target.getAttribute('val');
-    this.#setLabelTypeButtonBorderColors(labelType);
-    if (labelType === 'Other') this.#showSubcategories();
+    this.#setLabelTypeButtonBorderColors(target.getAttribute('val'));
+    if (target === this.#uiRibbonMenu.otherButton) this.#showSubcategories();
   }
 
   #handleModeSwitchMouseLeave() {
+    const { subcategoryHolder } = this.#uiRibbonMenu;
     this.#setLabelTypeButtonBorderColors(this.#labelModes.getMode());
-    this.#hideSubcategories();
+    // Hiding a focused entry would drop the keyboard user's place on the page.
+    if (!subcategoryHolder.contains(document.activeElement)) this.#hideSubcategories();
   }
 
   #hideSubcategories() {
     this.#uiRibbonMenu.subcategoryHolder.style.visibility = 'hidden';
+    this.#uiRibbonMenu.otherButton.setAttribute('aria-expanded', 'false');
   }
 
   #showSubcategories() {
-    this.#uiRibbonMenu.subcategoryHolder.style.visibility = 'visible';
+    const { subcategoryHolder, otherButton } = this.#uiRibbonMenu;
+    if (!this.#labelModes.isUsable(RibbonMenu.#modeOf(otherButton))) return;
+    subcategoryHolder.style.visibility = 'visible';
+    otherButton.setAttribute('aria-expanded', 'true');
+  }
+
+  /** Closes the Other menu, leaving focus on its button if it was inside. */
+  #closeSubcategories() {
+    const { subcategoryHolder, otherButton } = this.#uiRibbonMenu;
+    // Before hiding, since focus landing on the button opens the menu.
+    if (subcategoryHolder.contains(document.activeElement)) otherButton.focus({ preventScroll: true });
+    this.#hideSubcategories();
+  }
+
+  /**
+   * Tells screen readers which type is armed. Apart from the lit color, which also follows the pointer.
+   * @param {string} mode - 'Walk' or a label type.
+   */
+  #setPressed(mode) {
+    for (const el of [...this.#uiRibbonMenu.buttons, ...this.#uiRibbonMenu.subcategories]) {
+      el.setAttribute('aria-pressed', String(el.getAttribute('val') === mode));
+    }
   }
 
   /**

@@ -5,7 +5,6 @@
  */
 
 import { loadModules, mockModule, useUtil } from './loader.js';
-import { navigationAttempts } from './fakes.js';
 import { flush } from './support/routeFetch.js';
 
 /** What the fakes saw during one page load; rebuilt per test. */
@@ -35,7 +34,7 @@ const MARKUP = `
   <div class="audit-selectable"><span id="sidebar-text">Street name</span></div>
   <label id="severity-word">Severe</label>
   <input id="search-box">
-  <div id="already-completed-region-overlay" style="display: none"><button id="accept-redirect"></button></div>
+  <div id="already-completed-region-overlay" style="display: none"></div>
   <dialog id="all-regions-finished">
     <a id="all-regions-finished-validate"></a><a id="all-regions-finished-cities"></a>
   </dialog>`;
@@ -108,6 +107,7 @@ describe('starting a visit', () => {
     expect(h.main).toBeUndefined();
     expect(document.querySelector('.tool-ui').classList.contains('ps-invisible')).toBe(false);
     expect(el('already-completed-region-overlay').style.display).toBe('block');
+    expect(el('page-loading').style.visibility).toBe('hidden');
   });
 
   test('a city with no street left opens the all-finished dialog, whose links are logged', async () => {
@@ -122,15 +122,6 @@ describe('starting a visit', () => {
     expect(window.logWebpageActivity.mock.calls).toEqual([
       ['Click_AllRegionsFinished_Validate'], ['Click_AllRegionsFinished_OtherCities'],
     ]);
-  });
-});
-
-describe('the already-completed region overlay', () => {
-  test('its OK button leaves for Explore, which picks a region that needs work', async () => {
-    await boot();
-    const navigations = navigationAttempts();
-    el('accept-redirect').click();
-    expect(navigations).toHaveBeenCalledTimes(1);
   });
 });
 

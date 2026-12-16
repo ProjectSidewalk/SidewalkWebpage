@@ -319,8 +319,8 @@ worth knowing about are the **families assembled at runtime**, which you won't f
   was involved.
 - **`ModeSwitch_<LabelType>`**, **`Click_ModeSwitch_<LabelType>`**, **`KeyboardShortcut_ModeSwitch_<LabelType>`** —
   labeling-mode changes; suffix is the label type (`CurbRamp`, `NoSidewalk`, …) or `Walk`. The prefix encodes *how*
-  the switch happened: programmatic vs. a mouse click (emitted in `explore/menu/RibbonMenu.js`) vs. a keyboard
-  shortcut (`explore/keyboard/KeyboardManager.js`).
+  the switch happened: programmatic vs. a click, or Enter, on the ribbon's button (emitted in
+  `explore/menu/RibbonMenu.js`) vs. a keyboard shortcut (`explore/keyboard/KeyboardManager.js`).
 - **`Click_Subcategory_<Subcategory>`**, **`KeyboardShortcut_Severity_<n>`** — suffix is the chosen subcategory /
   severity value (also `RibbonMenu.js` / `KeyboardManager.js`); the severity one never fires for unrated label
   types.

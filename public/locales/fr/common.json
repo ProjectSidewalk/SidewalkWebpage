@@ -235,6 +235,8 @@
     "label-on-image-title-correct": "Étiquette correcte",
     "start-mission": "Commencer la mission",
     "resume-mission": "Reprendre la mission",
+    "previous-example": "Exemple précédent",
+    "next-example": "Exemple suivant",
     "curb-ramp": {
       "slide-1": {
         "title": "{{- labelType}}",

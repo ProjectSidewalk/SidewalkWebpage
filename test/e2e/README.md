@@ -281,6 +281,7 @@ things about it shape this suite:
 | `gallery-sidebar.spec.js` | Gallery's filter column fits a short window and scrolls on its own; stacked on a phone, it doesn't (#5967). Tab reaches a filter's "Only" button (#5999) |
 | `admin-only-controls.spec.js` | The marked admin block on Gallery, `/labelMap` and `/admin/label-map` (#6105): who gets it, "Placed by" and "Include low-quality users" reaching the card query, the map's counts and the URL, the "Admin" pill by keyboard, axe on the block, the platform checkbox under forced colors, and Gallery's #5967 fit with the block in. Saves the three blocks' screenshots to `test-results/admin-only-controls/` |
 | `skip-link.spec.js` | The navbar's "Skip to content" link, on one page per kind of layout (#4236) |
+| `tool-keyboard.spec.js` | Explore's and Validate's opening screens, and Explore's label-type ribbon, worked from the keyboard alone (#4233) |
 | `tool-header.spec.js` | The tool logo and name atop the four tools' sidebars, and each page's one `<h1>` (#5958) |
 | `phone-viewport.spec.js` | The same pages at a 390×844 phone viewport: no horizontal overflow (#4883) |
 | `chrome-ui-scale.spec.js` | The navbar (menus closed and open, signed out and in, inline and hamburger) and the test-server banner keep their size when `--ui-scale` on `<html>` changes, as Explore and Validate set it (#6093) |

@@ -35,11 +35,6 @@ util.onDomReady(() => {
     return false;
   };
   enableTouchSupport();
-
-  // Already Completed Region Overlay
-  document.getElementById('accept-redirect').addEventListener('click', () => {
-    window.location.href = '/explore';
-  });
 });
 
 /** Replays touches as mouse events, so the tool's mouse handlers work on a touch screen. */
@@ -81,6 +76,7 @@ window.appManager.ready(async () => {
   }
   if (!exploreSession.task) {
     // The user has finished their assigned region, so there is nothing to explore until they pick a new one.
+    document.getElementById('page-loading').style.visibility = 'hidden';
     document.querySelectorAll('.tool-ui').forEach((el) => el.classList.remove('ps-invisible'));
     document.getElementById('already-completed-region-overlay').style.display = 'block';
     return;

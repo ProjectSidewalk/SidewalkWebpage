@@ -59,6 +59,7 @@ const openExplore = (extra = {}) => new MissionStartTutorial(
 const $ = (selector) => document.querySelector(selector);
 const next = () => $('.next-slide-button').click();
 const previous = () => $('.previous-slide-button').click();
+const isOff = (arrow) => $(arrow).getAttribute('aria-disabled') === 'true';
 /** @returns {string[]} The index each location dot stands for, the current one marked with a star. */
 const dots = () => [...document.querySelectorAll('.mst-carousel-location-indicator')]
   .map((dot) => (dot.classList.contains('current-location') ? `*${dot.dataset.idx}` : dot.dataset.idx));
@@ -76,8 +77,8 @@ describe('the first slide', () => {
       .toBe('common:mission-start-tutorial.curb-ramp.slide-1.title|labelType=common:curb-ramp');
     expect(textOf($('.label-type-subtitle'))).toBe('');
     expect($('.msts-image').getAttribute('src')).toBe('/assets/images/tutorials/curbramp-correct-1.png');
-    expect($('.previous-slide-button').classList.contains('is-disabled')).toBe(true);
-    expect($('.next-slide-button').classList.contains('is-disabled')).toBe(false);
+    expect(isOff('.previous-slide-button')).toBe(true);
+    expect(isOff('.next-slide-button')).toBe(false);
     expect(dots()).toEqual(['*0', '1', '2']);
   });
 
@@ -130,7 +131,7 @@ describe('paging through the slides', () => {
     expect(textOf($('.label-on-image-type-title')))
       .toBe('validate:mission-start-tutorial.label-on-image-title-incorrect');
     expect($('.msts-image').getAttribute('src')).toBe('/assets/images/tutorials/curbramp-incorrect-1.png');
-    expect($('.previous-slide-button').classList.contains('is-disabled')).toBe(false);
+    expect(isOff('.previous-slide-button')).toBe(false);
     expect(dots()).toEqual(['0', '*1', '2']);
     expect(hooks.tracker.push).toHaveBeenCalledWith('NextSlideButton_Click', { currentSlideIdx: 1 }, null);
   });
@@ -143,7 +144,7 @@ describe('paging through the slides', () => {
     next();
 
     expect(dots()).toEqual(['0', '1', '*2']);
-    expect($('.next-slide-button').classList.contains('is-disabled')).toBe(true);
+    expect(isOff('.next-slide-button')).toBe(true);
     expect($('.mission-start-tutorial-done-btn').classList.contains('focus')).toBe(true);
     // The click on the disabled arrow is not logged.
     expect(logged()).toEqual(['NextSlideButton_Click', 'NextSlideButton_Click']);
@@ -155,7 +156,7 @@ describe('paging through the slides', () => {
     next();
     next();
 
-    expect($('.next-slide-button').classList.contains('is-disabled')).toBe(true);
+    expect(isOff('.next-slide-button')).toBe(true);
     expect($('.mission-start-tutorial-done-btn').classList.contains('focus')).toBe(false);
   });
 
@@ -218,7 +219,7 @@ describe('Explore\'s label-type tabs', () => {
     expect($('.explore-mission-start-tab-bar').classList.contains('ps-hidden')).toBe(false);
     const tabs = [...document.querySelectorAll('.explore-mission-start-tab')];
     expect(tabs.map((tab) => textOf(tab))).toEqual(['common:curb-ramp', 'common:no-curb-ramp']);
-    expect(tabs.map((tab) => tab.classList.contains('is-active'))).toEqual([true, false]);
+    expect(tabs.map((tab) => tab.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
   });
 
   it('teaches another label type from its tab, from its first slide, with one set of dots', () => {
@@ -229,7 +230,7 @@ describe('Explore\'s label-type tabs', () => {
 
     expect(dots()).toEqual(['*0', '1', '2', '3']);
     expect($('.msts-image').getAttribute('src')).toBe('/assets/images/tutorials/no-curbramp-correct-1.png');
-    expect($('.explore-mission-start-tab[data-label-type="NoCurbRamp"]').classList.contains('is-active')).toBe(true);
+    expect($('.explore-mission-start-tab[aria-pressed="true"]').dataset.labelType).toBe('NoCurbRamp');
     // The old instance's arrows are unhooked, so one click is one step and one log line.
     hooks.tracker.push.mockClear();
     next();

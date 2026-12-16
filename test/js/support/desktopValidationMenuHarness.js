@@ -42,7 +42,7 @@ export function renderDesktopMenu({ adminVersion = false } = {}) {
         <div id="sidewalk-ai-suggestions-block">
           <div class="sidewalk-ai-suggestions-list-holder">
             <template id="sidewalk-ai-suggested-tag-template">
-              <div class="sidewalk-ai-suggested-tag tag-pill"></div>
+              <button type="button" class="sidewalk-ai-suggested-tag tag-pill"></button>
             </template>
           </div>
         </div>

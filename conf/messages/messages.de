@@ -361,6 +361,8 @@ audit.center.ui.tags.info = Fügen Sie Ihren Etiketten Tags hinzu, um die Daten 
 audit.center.ui.description.header = Beschreiben (optional)
 audit.center.ui.description.placeholder = Beschreibung
 
+audit.region.finished.title = Viertel bereits abgeschlossen!
+audit.region.finished.body = Sie haben dieses Viertel bereits vollständig erkundet! Wir schicken Sie in ein Viertel, das noch erkundet werden muss.
 audit.all.regions.finished.title = Sie haben jedes Viertel in {0} erkundet!
 audit.all.regions.finished.body = Vielen Dank! Sie haben jede Straße überprüft, die wir in {0} haben. Sie können weiter helfen, indem Sie die Labels anderer Personen validieren oder eine andere Stadt erkunden.
 audit.all.regions.finished.validate = Labels validieren

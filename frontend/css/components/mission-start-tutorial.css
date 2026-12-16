@@ -54,12 +54,18 @@
   height: 100%;
   width: var(--arrow-button-width);
   display: flex;
+  padding: 0;
+  border: none;
+  background: none;
   color: var(--color-neutral-700);
-  cursor: pointer;
 }
 
-.previous-slide-button:not(.is-disabled):hover, .next-slide-button:not(.is-disabled):hover {
+.previous-slide-button:not([aria-disabled="true"]):hover, .next-slide-button:not([aria-disabled="true"]):hover {
   color: var(--color-neutral-black);
+}
+
+.previous-slide-button[aria-disabled="true"], .next-slide-button[aria-disabled="true"] {
+  opacity: 0.5;
 }
 
 .previous-slide-button {
@@ -315,12 +321,13 @@
   height: 100%;
   width: 100%;
   color: var(--color-neutral-black);
-  cursor: pointer;
+  background: none;
   display: flex;
   justify-content: center;
   align-items: center;
   font: var(--text-tiny-semibold);
   text-align: left;
+  border: none;
   border-bottom: calc(3px * var(--ui-scale, 1)) solid var(--color-neutral-200);
   padding: 0 calc(3px * var(--ui-scale, 1));
   white-space: nowrap;
@@ -328,7 +335,9 @@
   transition: all 0.25s;
 }
 
-.explore-mission-start-tab:hover, .explore-mission-start-tab.is-active {
+.explore-mission-start-tab:hover,
+.explore-mission-start-tab:focus-visible,
+.explore-mission-start-tab[aria-pressed="true"] {
   filter: saturate(1);
 }
 
@@ -361,37 +370,37 @@
 }
 
 /* Selected tabs */
-.explore-mission-start-tab[data-label-type="CurbRamp"].is-active {
+.explore-mission-start-tab[data-label-type="CurbRamp"][aria-pressed="true"] {
   background: rgb(from var(--color-label-curb-ramp) r g b / 15%);
   border-bottom-color: var(--color-label-curb-ramp);
 }
 
-.explore-mission-start-tab[data-label-type="NoCurbRamp"].is-active {
+.explore-mission-start-tab[data-label-type="NoCurbRamp"][aria-pressed="true"] {
   background: rgb(from var(--color-label-no-curb-ramp) r g b / 15%);
   border-bottom-color: var(--color-label-no-curb-ramp);
 }
 
-.explore-mission-start-tab[data-label-type="Obstacle"].is-active {
+.explore-mission-start-tab[data-label-type="Obstacle"][aria-pressed="true"] {
   background: rgb(from var(--color-label-obstacle) r g b / 15%);
   border-bottom-color: var(--color-label-obstacle);
 }
 
-.explore-mission-start-tab[data-label-type="SurfaceProblem"].is-active {
+.explore-mission-start-tab[data-label-type="SurfaceProblem"][aria-pressed="true"] {
   background: rgb(from var(--color-label-surface-problem) r g b / 15%);
   border-bottom-color: var(--color-label-surface-problem);
 }
 
-.explore-mission-start-tab[data-label-type="NoSidewalk"].is-active {
+.explore-mission-start-tab[data-label-type="NoSidewalk"][aria-pressed="true"] {
   background: rgb(from var(--color-label-no-sidewalk) r g b / 15%);
   border-bottom-color: var(--color-label-no-sidewalk);
 }
 
-.explore-mission-start-tab[data-label-type="Crosswalk"].is-active {
+.explore-mission-start-tab[data-label-type="Crosswalk"][aria-pressed="true"] {
   background: rgb(from var(--color-label-crosswalk) r g b / 15%);
   border-bottom-color: var(--color-label-crosswalk);
 }
 
-.explore-mission-start-tab[data-label-type="Signal"].is-active {
+.explore-mission-start-tab[data-label-type="Signal"][aria-pressed="true"] {
   background: rgb(from var(--color-label-signal) r g b / 15%);
   border-bottom-color: var(--color-label-signal);
 }

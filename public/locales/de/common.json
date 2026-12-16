@@ -235,6 +235,8 @@
     "label-on-image-title-correct": "Richtige Beschriftung",
     "start-mission": "Mission starten",
     "resume-mission": "Mission fortsetzen",
+    "previous-example": "Vorheriges Beispiel",
+    "next-example": "Nächstes Beispiel",
     "curb-ramp": {
       "slide-1": {
         "title": "{{- labelType}}",

@@ -434,6 +434,8 @@ audit.center.ui.tags.info = 請為您的標籤新增標籤，以便為資料提�
 audit.center.ui.description.header = 描述（可選）
 audit.center.ui.description.placeholder = 描述
 
+audit.region.finished.title = 此社區已完成！
+audit.region.finished.body = 您已探索完這整個社區！我們將帶您前往另一個仍需探索的社區。
 audit.all.regions.finished.title = 您已探索完{0}的所有社區！
 audit.all.regions.finished.body = 謝謝您！您已檢查完我們在{0}的每一條街道。您可以繼續協助驗證其他人的標籤，或探索另一個城市。
 audit.all.regions.finished.validate = 驗證標籤

@@ -372,6 +372,8 @@ audit.center.ui.tags.info = Añade etiquetas a tus etiquetas para enriquecer los
 audit.center.ui.description.header = Describe (opcional)
 audit.center.ui.description.placeholder = Descripción
 
+audit.region.finished.title = ¡Barrio ya completado!
+audit.region.finished.body = ¡Ya has explorado todo este barrio! Te llevaremos a otro que aún falta por explorar.
 audit.all.regions.finished.title = ¡Has explorado todos los barrios de {0}!
 audit.all.regions.finished.body = ¡Gracias! Has revisado todas las calles que tenemos en {0}. Puedes seguir ayudando validando las etiquetas de otras personas o explorando otra ciudad.
 audit.all.regions.finished.validate = Validar etiquetas

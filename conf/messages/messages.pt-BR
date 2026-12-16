@@ -367,6 +367,8 @@ audit.center.ui.tags.info = Adicione etiquetas aos seus rótulos para enriquecer
 audit.center.ui.description.header = Descreva (opcional)
 audit.center.ui.description.placeholder = Descrição
 
+audit.region.finished.title = Bairro já concluído!
+audit.region.finished.body = Você já explorou este bairro inteiro! Vamos levar você a um bairro que ainda precisa ser explorado.
 audit.all.regions.finished.title = Você explorou todos os bairros de {0}!
 audit.all.regions.finished.body = Obrigado! Você verificou todas as ruas que temos em {0}. Você pode continuar ajudando validando os rótulos de outras pessoas ou explorando outra cidade.
 audit.all.regions.finished.validate = Validar rótulos

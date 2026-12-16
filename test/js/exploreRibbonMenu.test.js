@@ -1,8 +1,8 @@
 /**
  * Tests for the label-type ribbon above Explore's pano (frontend/js/explore/menu/RibbonMenu.js, #5840): the buttons
  * switch LabelModes and light up for the armed type, dim while the tutorial or a pop-up holds switching, open the
- * Other menu on hover, and carry the tutorial's attention halo. explorePanoExitToast.test.js pins the
- * `explore-labeling` body class, so it is not repeated here.
+ * Other menu on hover or keyboard focus (#4233), and carry the tutorial's attention halo.
+ * explorePanoExitToast.test.js pins the `explore-labeling` body class, so it is not repeated here.
  */
 
 import { loadModules, mockModule } from './loader.js';
@@ -10,19 +10,21 @@ import { fakeTracker } from './fakes.js';
 
 mockModule('i18next', () => ({ default: { t: (key, opts) => (opts?.key ? `${key}:${opts.key}` : key) } }));
 
-/** The ribbon as explore.scala.html lays it out: the Other button holds its own menu of subcategories. */
+/** The ribbon as explore.scala.html lays it out: the Other button sits beside its own menu of subcategories. */
 const RIBBON = `
   <div id="ribbon-menu-holder">
-    <span id="mode-switch-button-walk" class="label-type-button-holder" val="Walk"><img class="label-type-icon"></span>
-    <span class="label-type-button-holder" val="CurbRamp"><img class="label-type-icon"></span>
-    <span class="label-type-button-holder" val="Obstacle"><img class="label-type-icon"></span>
-    <span id="mode-switch-button-other" class="label-type-button-holder" val="Other">
-      <img class="label-type-icon">
+    <button class="label-type-button-holder" val="Walk"><img class="label-type-icon"></button>
+    <button class="label-type-button-holder" val="CurbRamp"><img class="label-type-icon"></button>
+    <button class="label-type-button-holder" val="Obstacle"><img class="label-type-icon"></button>
+    <div id="ribbon-menu-other">
+      <button id="mode-switch-button-other" class="label-type-button-holder" val="Other" aria-expanded="false">
+        <img class="label-type-icon">
+      </button>
       <div id="ribbon-menu-other-subcategory-holder">
-        <div class="ribbon-menu-other-subcategory" val="Occlusion"></div>
-        <div class="ribbon-menu-other-subcategory" val="Other"></div>
+        <button class="ribbon-menu-other-subcategory" val="Occlusion"></button>
+        <button class="ribbon-menu-other-subcategory" val="Other"></button>
       </div>
-    </span>
+    </div>
   </div>
   <div id="pano-border-frame"></div>`;
 
@@ -46,6 +48,14 @@ describe('RibbonMenu', () => {
   const subcategoryHolder = () => document.getElementById('ribbon-menu-other-subcategory-holder');
   const hover = (el) => el.dispatchEvent(new MouseEvent('mouseenter'));
   const unhover = (el) => el.dispatchEvent(new MouseEvent('mouseleave'));
+  const otherArea = () => document.getElementById('ribbon-menu-other');
+  /** @returns {boolean} Whether the Other menu is showing, checked against what its button tells screen readers. */
+  const menuIsOpen = () => {
+    const open = subcategoryHolder().style.visibility === 'visible';
+    expect(buttonFor('Other').getAttribute('aria-expanded')).toBe(String(open));
+    return open;
+  };
+  const pressed = () => [...document.querySelectorAll('[aria-pressed="true"]')].map((el) => el.getAttribute('val'));
 
   beforeEach(async () => {
     document.body.innerHTML = RIBBON;
@@ -77,6 +87,7 @@ describe('RibbonMenu', () => {
     test('lights the Walk button for the starting mode and no other', () => {
       expect(iconColor('Walk')).toBe(cssColor('Walk'));
       expect(iconColor('CurbRamp')).toBe('transparent');
+      expect(pressed()).toEqual(['Walk']);
     });
 
     test('resets the Other button\'s display for Safari (#3180)', async () => {
@@ -86,10 +97,9 @@ describe('RibbonMenu', () => {
         'frontend/js/explore/menu/RibbonMenu.js');
       new RibbonMenu(new LabelModes(fakeTracker()), keyboardShortcutAlert, tracker);
 
-      const other = document.getElementById('mode-switch-button-other');
-      expect(other.style.display).toBe('block');
+      expect(otherArea().style.display).toBe('block');
       vi.advanceTimersByTime(500);
-      expect(other.style.display).toBe('inline-block');
+      expect(otherArea().style.display).toBe('inline-block');
     });
   });
 
@@ -100,6 +110,7 @@ describe('RibbonMenu', () => {
       expect(labelModes.getMode()).toBe('CurbRamp');
       expect(iconColor('CurbRamp')).toBe(cssColor('CurbRamp'));
       expect(iconColor('Walk')).toBe('transparent');
+      expect(pressed()).toEqual(['CurbRamp']);
       expect(document.getElementById('pano-border-frame').style.borderColor).toBe(cssColor('CurbRamp'));
       expect(tracker.push).toHaveBeenCalledWith('Click_ModeSwitch_CurbRamp');
       expect(keyboardShortcutAlert.modeSwitchButtonClicked).toHaveBeenCalledWith('CurbRamp');
@@ -116,13 +127,14 @@ describe('RibbonMenu', () => {
     });
 
     test('an Other menu entry arms that type and closes the menu, without the Other button also firing', () => {
-      hover(buttonFor('Other'));
-      expect(subcategoryHolder().style.visibility).toBe('visible');
+      hover(otherArea());
+      expect(menuIsOpen()).toBe(true);
 
       entryFor('Occlusion').click();
 
       expect(labelModes.getMode()).toBe('Occlusion');
-      expect(subcategoryHolder().style.visibility).toBe('hidden');
+      expect(pressed()).toEqual(['Occlusion']);
+      expect(menuIsOpen()).toBe(false);
       expect(tracker.push).toHaveBeenCalledTimes(1);
       expect(tracker.push).toHaveBeenCalledWith('Click_Subcategory_Occlusion');
       expect(keyboardShortcutAlert.modeSwitchButtonClicked).toHaveBeenCalledWith('Occlusion');
@@ -158,6 +170,7 @@ describe('RibbonMenu', () => {
       hover(buttonFor('Obstacle'));
       expect(iconColor('Obstacle')).toBe(cssColor('Obstacle'));
       expect(iconColor('CurbRamp')).toBe('transparent');
+      expect(pressed()).toEqual(['CurbRamp']);
 
       unhover(buttonFor('Obstacle'));
       expect(iconColor('Obstacle')).toBe('transparent');
@@ -165,19 +178,69 @@ describe('RibbonMenu', () => {
     });
 
     test('Other opens its menu, and leaving closes it', () => {
-      hover(buttonFor('Other'));
-      expect(subcategoryHolder().style.visibility).toBe('visible');
-      unhover(buttonFor('Other'));
-      expect(subcategoryHolder().style.visibility).toBe('hidden');
+      hover(otherArea());
+      expect(iconColor('Other')).toBe(cssColor('Other'));
+      expect(menuIsOpen()).toBe(true);
+      unhover(otherArea());
+      expect(iconColor('Other')).toBe('transparent');
+      expect(menuIsOpen()).toBe(false);
     });
 
     test('a dimmed button shows no preview', () => {
       labelModes.switching.hold('popup');
 
-      hover(buttonFor('Other'));
+      hover(otherArea());
 
       expect(iconColor('Other')).toBe('transparent');
-      expect(subcategoryHolder().style.visibility).toBe('');
+      expect(menuIsOpen()).toBe(false);
+    });
+  });
+
+  describe('the Other menu from the keyboard', () => {
+    test('opens when focus reaches the Other button, stays open inside, and closes once focus moves on', () => {
+      buttonFor('Other').focus();
+      expect(menuIsOpen()).toBe(true);
+      entryFor('Occlusion').focus();
+      expect(menuIsOpen()).toBe(true);
+
+      buttonFor('Obstacle').focus();
+      expect(menuIsOpen()).toBe(false);
+    });
+
+    test('picking an entry closes the menu and leaves focus on the Other button', () => {
+      buttonFor('Other').focus();
+      entryFor('Occlusion').focus();
+
+      entryFor('Occlusion').click();
+
+      expect(labelModes.getMode()).toBe('Occlusion');
+      expect(menuIsOpen()).toBe(false);
+      expect(document.activeElement).toBe(buttonFor('Other'));
+    });
+
+    test('Escape closes it from an entry, back to the Other button; other keys leave it open', () => {
+      const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      buttonFor('Other').focus();
+      entryFor('Other').focus();
+
+      press('Tab');
+      expect(menuIsOpen()).toBe(true);
+      press('Escape');
+      expect(menuIsOpen()).toBe(false);
+      expect(document.activeElement).toBe(buttonFor('Other'));
+    });
+
+    test('a pointer passing over doesn\'t close it under a focused entry', () => {
+      entryFor('Occlusion').focus();
+      hover(otherArea());
+      unhover(otherArea());
+      expect(menuIsOpen()).toBe(true);
+    });
+
+    test('stays closed while the Other button is dimmed', () => {
+      labelModes.switching.hold('popup');
+      buttonFor('Other').focus();
+      expect(menuIsOpen()).toBe(false);
     });
   });
 
@@ -186,13 +249,13 @@ describe('RibbonMenu', () => {
       labelModes.switching.hold('popup');
       for (const el of document.querySelectorAll('.label-type-button-holder, .ribbon-menu-other-subcategory')) {
         expect(el.style.opacity).toBe('0.4');
-        expect(el.style.cursor).toBe('default');
+        expect(el.getAttribute('aria-disabled')).toBe('true');
       }
 
       labelModes.switching.release('popup');
       for (const el of document.querySelectorAll('.label-type-button-holder, .ribbon-menu-other-subcategory')) {
         expect(el.style.opacity).toBe('1');
-        expect(el.style.cursor).toBe('pointer');
+        expect(el.getAttribute('aria-disabled')).toBe('false');
       }
     });
 

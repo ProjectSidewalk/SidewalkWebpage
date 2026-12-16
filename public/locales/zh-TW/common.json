@@ -233,6 +233,8 @@
     "label-on-image-title-correct": "正確的標記",
     "start-mission": "開始任務",
     "resume-mission": "繼續任務",
+    "previous-example": "上一個範例",
+    "next-example": "下一個範例",
     "curb-ramp": {
       "slide-1": {
         "title": "{{- labelType}}",

@@ -51,4 +51,6 @@ leaderboard.intro.you = Every label makes footpaths more accessible and safe for
 # Community listing pages: /stories and /routes (#4688).
 community.page.sort.region = Neighbourhood
 stories.page.intro = Personal stories that community members have attached to footpath labels — real accounts of how accessibility barriers and features affect people''s lives.
+audit.region.finished.title = Neighbourhood already complete!
+audit.region.finished.body = You''ve already explored this entire neighbourhood! We''ll send you to one that still needs exploring.
 audit.all.regions.finished.title = You''ve explored every neighbourhood in {0}!

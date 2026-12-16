@@ -358,6 +358,8 @@ audit.center.ui.tags.info = Voeg tags toe aan uw labels om de gegevens te verrij
 audit.center.ui.description.header = Beschrijf (optioneel)
 audit.center.ui.description.placeholder = Beschrijving
 
+audit.region.finished.title = Buurt al voltooid!
+audit.region.finished.body = Je hebt deze hele buurt al verkend! We sturen je naar een buurt die nog verkend moet worden.
 audit.all.regions.finished.title = Je hebt elke buurt in {0} verkend!
 audit.all.regions.finished.body = Bedankt! Je hebt elke straat die we in {0} hebben gecontroleerd. Je kunt blijven helpen door de labels van anderen te valideren, of door een andere stad te verkennen.
 audit.all.regions.finished.validate = Labels valideren
