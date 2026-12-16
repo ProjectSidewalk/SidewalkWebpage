@@ -38,7 +38,7 @@ import { util } from '../common/utilities.js';
  * This view answers "where does this one sit among the others", so it is never reduced to the selection: a
  * selected row is marked in place (`aria-current`) and a brush mutes the rows outside its range rather
  * than removing them. Rows keep their identity across updates — a weight change reorders the existing buttons
- * rather than rebuilding them, so focus and hover survive a slider drag.
+ * rather than rebuilding them, so hover survives a slider drag, and a redraw that keeps the order keeps focus.
  *
  * Callbacks: `onSelect(id)` on a click; `onHover(id)` and `onHoverEnd()` as the pointer or focus rests on a row.
  * Focus counts only where it is `:focus-visible`: focus put back on a row after a mouse click would otherwise call up
@@ -87,10 +87,11 @@ export class AccessScoreRankBars extends AccessScoreChart {
   /** @param {AccessScoreRankBarsData} data - What to draw, over the rows of the last render. */
   update(data) {
     const list = this.#els.list;
-    // Appending an existing node moves it, so the reorder is the sort itself, with no teardown.
+    // A browser drops focus from a node it moves, even back to where it was, so only rows out of place move: a
+    // redraw that keeps the order (a selection cleared, focus just put back on its row) keeps focus too.
     data.rows.forEach((r, i) => {
       const row = this.#rows.get(r.id);
-      list.appendChild(row.li);
+      if (list.children[i] !== row.li) list.insertBefore(row.li, list.children[i] ?? null);
       const scored = r.score !== null;
       row.pos.textContent = scored ? AccessScoreChart.number(i + 1) : '';
       row.bar.style.width = scored ? `${r.score * 100}%` : '0%';

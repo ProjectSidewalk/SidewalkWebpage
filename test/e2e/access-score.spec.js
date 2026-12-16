@@ -1531,6 +1531,38 @@ test.describe('/accessScore', () => {
         await expect(page.locator('#acs-panel .acs-photos__item')).toHaveCount(2);
       });
 
+    test('the host logs one open per opening and each rank step, and a close puts focus back on the ranked row',
+      async ({page}) => {
+        await page.goto('/accessScore?unit=regions');
+        await waitForAppReady(page);
+        await waitForTool(page);
+        const activities = logActivities(page);
+        const opens = () => activities.filter((a) => a === 'Click_module=AccessScore_Panel_value=open').length;
+        await page.locator('.acs-rank__row[data-row-id="2"]').click();
+        await expect(page.locator('#acs-panel-title')).toHaveText('Second');
+        await page.locator('#acs-panel [data-acs-step="worse"]').click();
+        await expect(page.locator('#acs-panel-title')).toHaveText('Fixture');
+        await expect.poll(() => activities).toContain('Click_module=AccessScore_PanelRegionStep_value=worse');
+        await expect.poll(opens).toBe(1);
+        // Closed from the keyboard, focus goes back to the ranked row that opened it, and stays there through the
+        // rank list's redraw for the cleared selection.
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#acs-panel')).toBeHidden();
+        const opener = page.locator('#acs-rank-bars [data-row-id="2"]');
+        await expect(opener).toBeFocused();
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect(opener).toBeFocused();
+
+        // A place's card, then its neighborhood's name: one panel, one open, the view changed in place.
+        await page.evaluate(() => window.accessScore.selectPlace(1));
+        await expect(page.locator('#acs-panel-title')).toHaveText('Fixture High School');
+        await expect.poll(opens).toBe(2);
+        await page.locator('#acs-panel .acs-panel__region-link').click();
+        await expect(page.locator('#acs-panel')).toHaveAttribute('data-acs-kind', 'region');
+        await expect.poll(() => activities).toContain('Click_module=AccessScore_PanelStreetRegion_regionId_value=1');
+        expect(opens()).toBe(2);
+      });
+
     test('a pinned row keeps the cluster sheet\'s arrows to the dots it leaves drawn', async ({page}) => {
       await page.goto('/accessScore?unit=regions&sel=1');
       await waitForAppReady(page);
