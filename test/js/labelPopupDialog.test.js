@@ -297,6 +297,16 @@ describe('LabelPopup dialog', () => {
         expect(position().textContent).toBe('');
       });
 
+      test('a navigator with no position, handed over after one with, leaves no stale count', async () => {
+        const popup = await buildPopup();
+        popup.setNearbyNavigator({ ...lineNav(), position: (id) => ({ k: id, n: 3 }) });
+        await popup.showLabel(2, 'AdminUserDashboard');
+        popup.setNearbyNavigator(lineNav());
+        await popup.showLabel(3, 'AdminUserDashboard');
+        expect(position().hidden).toBe(true);
+        expect(position().textContent).toBe('');
+      });
+
       test('stays hidden for a navigator with no position, like the map\'s nearby tour', async () => {
         const popup = await buildPopup();
         popup.setNearbyNavigator(lineNav());

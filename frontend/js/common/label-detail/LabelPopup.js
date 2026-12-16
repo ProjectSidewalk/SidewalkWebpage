@@ -126,8 +126,9 @@ export async function LabelPopup(admin, viewerType, viewerAccessToken, currUsern
     if (!nearbyNav) return;
     prevBtn.setAttribute('aria-disabled', String(!nearbyNav.hasPrev(currentLabelId)));
     nextBtn.setAttribute('aria-disabled', String(!nearbyNav.hasNext(currentLabelId)));
-    if (positionEl && typeof nearbyNav.position === 'function') {
-      const at = nearbyNav.position(currentLabelId);
+    if (positionEl) {
+      // A navigator without a fixed sequence has no N, so the slot is cleared rather than left on a prior count.
+      const at = typeof nearbyNav.position === 'function' ? nearbyNav.position(currentLabelId) : null;
       positionEl.hidden = !at;
       positionEl.textContent = at ? i18next.t('common:list-position', { k: at.k, n: at.n }) : '';
     }
