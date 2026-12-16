@@ -18,6 +18,7 @@ import { regionCardHtml } from './AccessScoreRegionCard.js';
 import { regionProfile } from './AccessScoreRegionProfile.js';
 import { AccessScorePlacesLayer } from './AccessScorePlacesLayer.js';
 import { AccessScoreSidebar } from './AccessScoreSidebar.js';
+import { AccessScorePanelShell } from './AccessScorePanelShell.js';
 import { AccessScoreStreetPanel } from './AccessScoreStreetPanel.js';
 import {
   componentsHtml, effectText, formatScore, hopLinksHtml, signed, streetTitle, syncCityReportLinks,
@@ -291,20 +292,23 @@ export const AccessScoreApp = (function () {
       gradeBreaks,
       feed,
     });
-    panel = new AccessScoreStreetPanel(document.getElementById('acs-panel'), {
-      model,
-      config,
+    const panelShell = new AccessScorePanelShell(document.getElementById('acs-panel'), {
       map,
-      feed,
-      gradeSources,
-      streetCenter,
-      streetLine,
-      reportHref: (regionId) => urlSync.reportHref(regionId),
       // A reader's close is a deselect: the street or the place, whichever the panel is headed by.
       onClose: () => {
         if (places?.selected) places.select(null);
         else select(null);
       },
+      log,
+    });
+    panel = new AccessScoreStreetPanel(panelShell, {
+      model,
+      config,
+      feed,
+      gradeSources,
+      streetCenter,
+      streetLine,
+      reportHref: (regionId) => urlSync.reportHref(regionId),
       onOpenLabel: (labelId, ids) => evidence.openLabel(labelId, ids),
       onOpenSheet: (props) => evidence.openSheet(props),
       onHoverCluster: (props) => evidence.layer.setHovered(props),
