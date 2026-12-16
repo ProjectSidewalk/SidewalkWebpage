@@ -109,4 +109,15 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
     SeasonalTheme.timeZone(using Configuration("seasonal-logos.time-zone" -> "Asia/Taipei")) shouldBe
       ZoneId.of("Asia/Taipei")
   }
+
+  test("the off switch, ?season= and the own-logo guard decide before the date is read") {
+    def noDate: LocalDate = throw new IllegalStateException("the date was read")
+    val on: Configuration = Configuration("seasonal-logos.enabled" -> true)
+    SeasonalTheme.forRequest(noDate)(using
+      FakeRequest("GET", "/"),
+      Configuration("seasonal-logos.enabled" -> false)
+    ) shouldBe None
+    SeasonalTheme.forRequest(noDate)(using FakeRequest("GET", "/?season=none"), on) shouldBe None
+    SeasonalTheme.forLogo("sidewalk-logo2.png", noDate)(using FakeRequest("GET", "/"), on) shouldBe None
+  }
 }

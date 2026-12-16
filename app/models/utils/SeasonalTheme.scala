@@ -109,10 +109,11 @@ object SeasonalTheme {
    * The season for this request: the `?season=<id>` override if given (`none` forces the plain logo, for QA), else
    * the one active today. Always None when `seasonal-logos.enabled` is false.
    *
-   * @param today The date to use when there is no override.
+   * @param today The date to use when there is no override. By-name, so the off switch and `?season=` decide without
+   *              reading it.
    * @return      The season to render, if any.
    */
-  def forRequest(today: LocalDate)(using request: RequestHeader, config: Configuration): Option[Season] = {
+  def forRequest(today: => LocalDate)(using request: RequestHeader, config: Configuration): Option[Season] = {
     if (!config.getOptional[Boolean]("seasonal-logos.enabled").getOrElse(true)) None
     else
       request.getQueryString("season") match {
@@ -132,11 +133,14 @@ object SeasonalTheme {
    * (CDMX's, for one) keeps it all year rather than having it swapped for a decorated standard one.
    *
    * @param logoImg The city's `city-params.logo-img` file name.
-   * @param today   The date to use when there is no override.
+   * @param today   The date to use when there is no override. By-name, so a city with its own logo never reads it.
    * @return        The season to render on the navbar logo, if any.
    */
-  def forLogo(logoImg: String, today: LocalDate)(using request: RequestHeader, config: Configuration): Option[Season] =
-    forRequest(today).filter(_ => logoImg == StandardLogo)
+  def forLogo(logoImg: String, today: => LocalDate)(using
+      request: RequestHeader,
+      config: Configuration
+  ): Option[Season] =
+    if (logoImg == StandardLogo) forRequest(today) else None
 
   /** [[forLogo]] for today in the configured zone. */
   def forLogo(logoImg: String)(using request: RequestHeader, config: Configuration): Option[Season] =
