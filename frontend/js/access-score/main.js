@@ -194,10 +194,10 @@ export const AccessScoreApp = (function () {
      */
     let selected = null;
 
-    /** Drops the selection's own state (outline, `sel`, dock scope) without touching the panel. */
     /** @type {?AccessScoreSelection} The selection being cleared, while its close runs. */
     let closing = null;
 
+    /** Drops the selection's own state (outline, `sel`, dock scope) without touching the panel. */
     const clearSelection = () => {
       selected = null;
       mapView.setSelection(null);
