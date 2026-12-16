@@ -1345,11 +1345,12 @@ edge, never upscaled. An evolution that adds or renames a tag updates these file
 ## Seasonal logos
 
 During a few windows a year the logo wears a decoration (#6185): a Santa hat Dec 1–25, with a sleigh for a sidewalk
-on Dec 24–25 and a purple sidewalk on Dec 3 (International Day of Persons with Disabilities); a party hat with the
-new year's digits Dec 26–Jan 2; a lantern from Lunar New Year's eve to its third day; a sprout in bloom Apr 20–22
-(Earth Day); the Disability Pride colours Jul 20–26; a witch hat Oct 15–31. `models.utils.SeasonalTheme` holds the
-table and picks the season from the server's date, so the page renders already decorated and no client clock is
-involved. That date is today in `seasonal-logos.time-zone` (US Pacific by default, where the team is, rather than
+on Dec 24–25 and a purple sidewalk on Dec 3 (International Day of Persons with Disabilities); a party hat Dec 26–Jan 2,
+carrying the new year's digits on the loading icon (one file per year) but not in the navbar, where the hat is about
+4px wide (one file for every year, #6200); a lantern from Lunar New Year's eve to its third day; a sprout in bloom
+Apr 20–22 (Earth Day); the Disability Pride colours Jul 20–26; a witch hat Oct 15–31. `models.utils.SeasonalTheme`
+holds the table and picks the season from the server's date, so the page renders already decorated and no client
+clock is involved. That date is today in `seasonal-logos.time-zone` (US Pacific by default, where the team is, rather than
 the container's UTC), so a city far from that zone, in Europe or Taiwan say, can switch a day early or late; an
 invalid value falls back to the default with a logged warning. The Lunar New Year
 dates and the party-hat years are listed through 2031 and need extending before then.

@@ -36,7 +36,8 @@ async function loaded(img) {
 // Each season's navbar logo and loading icon (#6195) come from the same art, so they're served as a pair.
 const SEASONS = [
   {season: 'christmas', navbar: 'navbar-christmas', loader: 'seasonal/loader-christmas'},
-  {season: 'new-year', navbar: 'navbar-new-year-\\d{4}', loader: 'seasonal/loader-new-year-\\d{4}'},
+  // The navbar hat is too small for the year's digits, so one navbar file serves every year; the loader has them.
+  {season: 'new-year', navbar: 'navbar-new-year', loader: 'seasonal/loader-new-year-\\d{4}'},
   {season: 'earth-day', navbar: 'navbar-earth-day', loader: 'seasonal/loader-earth-day'},
 ];
 

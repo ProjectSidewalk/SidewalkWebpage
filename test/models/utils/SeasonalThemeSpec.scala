@@ -29,15 +29,17 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
     on(2027, 1, 2) shouldBe Some(Season.NewYear)
     on(2027, 1, 3) shouldBe None
     on(2031, 12, 26) shouldBe None // no 2032 hat yet
-    SeasonalTheme.navbarAsset(Season.NewYear, LocalDate.of(2026, 12, 31)) shouldBe
-      "images/seasonal/navbar-new-year-2027.svg"
     SeasonalTheme.loaderAsset(Some(Season.NewYear), LocalDate.of(2028, 1, 1)) shouldBe
       "images/seasonal/loader-new-year-2028.svg"
   }
 
+  test("the navbar's party hat is too small for the year's digits, so one navbar file serves every year") {
+    SeasonalTheme.navbarAsset(Season.NewYear) shouldBe "images/seasonal/navbar-new-year.svg"
+  }
+
   test("a ?season=new-year override outside the hat years still names a party hat that exists") {
-    SeasonalTheme.navbarAsset(Season.NewYear, LocalDate.of(2035, 6, 1)) shouldBe
-      "images/seasonal/navbar-new-year-2031.svg"
+    SeasonalTheme.loaderAsset(Some(Season.NewYear), LocalDate.of(2035, 6, 1)) shouldBe
+      "images/seasonal/loader-new-year-2031.svg"
     SeasonalTheme.loaderAsset(Some(Season.NewYear), LocalDate.of(2026, 6, 1)) shouldBe
       "images/seasonal/loader-new-year-2027.svg"
   }
@@ -72,11 +74,25 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
   test("every season's loader and navbar files exist") {
     val today = LocalDate.of(2027, 1, 1)
     for (season <- Season.values.toSeq) {
-      for (asset <- Seq(SeasonalTheme.loaderAsset(Some(season), today), SeasonalTheme.navbarAsset(season, today))) {
+      for (asset <- Seq(SeasonalTheme.loaderAsset(Some(season), today), SeasonalTheme.navbarAsset(season))) {
         withClue(asset)(new java.io.File(s"public/$asset").isFile shouldBe true)
       }
     }
     new java.io.File(s"public/${SeasonalTheme.PlainLoader}").isFile shouldBe true
+  }
+
+  test("public/images/seasonal holds exactly the files SeasonalTheme can name") {
+    // The generator never deletes, so a file it stopped writing lingers here unless removed by hand (#6200).
+    val named: Set[String] = (
+      Season.values.toSeq.map(SeasonalTheme.navbarAsset(_)) ++
+        (for {
+          season <- Season.values.toSeq
+          year   <- SeasonalTheme.PartyHatYears
+        } yield SeasonalTheme.loaderAsset(Some(season), LocalDate.of(year, 1, 1)))
+    ).toSet
+    val onDisk: Set[String] = new java.io.File("public/images/seasonal").list().toSet.map("images/seasonal/" + _)
+    withClue("not named by SeasonalTheme: ")((onDisk -- named).toSeq.sorted shouldBe empty)
+    withClue("named but missing: ")((named -- onDisk).toSeq.sorted shouldBe empty)
   }
 
   test("?season= overrides the date, ?season=none and the config switch turn it off") {
