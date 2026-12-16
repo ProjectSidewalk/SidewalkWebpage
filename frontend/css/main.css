@@ -1446,30 +1446,25 @@ kbd {
   margin-left: -50%;
 }
 
-#loading-animation img {
-  display: block;
-  margin: 0 auto;
-  width: 200px;
-  height: 200px;
-}
-
+/* The slot the loading icon fills; pages size it, the image inside overflows it on purpose. */
 .ps-loading-logo {
   position: relative;
   display: block;
-  width: fit-content;
+  width: 200px;
+  height: 200px;
   margin: 0 auto;
 }
 
-/* The seasonal hat (#6185) is drawn in the logo's padded coordinate frame; these offsets map it onto the WebP's,
-   measured from the rider's head in the animation. Keyed on the id to outrank the rule that sizes the WebP. */
-#loading-animation img.ps-loading-logo__hat {
+/* The loader SVG (#6195) leaves room above the rider for a seasonal hat: its box is 1456 units square, of which the
+   rider's frame (the old WebP's) is 1259.5, starting 70 units in and 211 down. So it is drawn at 115.6% of the slot
+   and shifted up and left, which puts the rider back in the slot and lets the hat rise above it. */
+.ps-loading-logo img {
   position: absolute;
   top: -16.75%;
   left: -5.57%;
   width: 115.6%;
-  height: auto;
-  margin: 0;
-  pointer-events: none;
+  height: 115.6%;
+  max-width: none;
 }
 
 .loading-text {

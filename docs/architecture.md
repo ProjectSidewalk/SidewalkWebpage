@@ -1361,14 +1361,15 @@ dates and the party-hat years are listed through 2031 and need extending before 
 - **The art.** `public/images/seasonal/` is generated, not drawn by hand: `Seasonal/src/build_web_assets.py` in the
   SidewalkDesign repo writes it from the locked designs there. Navbar files are the horizontal logo padded by 37 units
   on top and 16 on the left, which `main.css` undoes with a negative margin so the wordmark doesn't move; the 38px bar
-  leaves 4.5px above the logo, so navbar-size hats are scaled to paint no higher than that. Loader hats are drawn in
-  the logo's frame and placed over the WebP by percentage offsets measured from the rider's head, which stays still
-  while the animation plays; each carries its own sway, off under `prefers-reduced-motion`. Lunar New Year's loader
-  overlay is the raised front arm, pole and lantern rather than a hat; it stays attached because the WebP's torso
-  holds still while only the back arm pushes. The WebP can't be recoloured, so the loader keeps its usual sidewalk
-  colours, and Earth Day and Disability Pride, which are only colours, are navbar-only. The Lunar New Year navbar
-  file is the one navbar logo that moves: its lantern sways from the pole, with the same style block and
-  reduced-motion rule as the loader hats (an SVG shown as an `<img>` still honours the OS setting).
+  leaves 4.5px above the logo, so navbar-size hats are scaled to paint no higher than that. The full-page loading
+  icon is an SVG with CSS keyframes (#6195), translated from the After Effects comp's Lottie export by
+  `Seasonal/src/gen_loader.py`: a 1 s loop of the wheel turning, the arm pushing and the sidewalk filling in. There is
+  a plain one (`images/loader.svg`) and one per season (`images/seasonal/loader-<id>.svg`) built from the same art as
+  that season's navbar logo, colours, hat, sleigh, sprout, Pride fan and lantern included. Each holds still under
+  `prefers-reduced-motion` (an SVG shown as an `<img>` still honours the OS setting). Its box leaves room above the
+  rider for a hat, so `main.css` draws it at 115.6% of the loader slot and shifts it up and left. The Lunar New Year
+  navbar file is the one navbar logo that moves: its lantern sways from the pole, with the same reduced-motion rule.
+  The pano-loading spinners still use the plain animated WebP.
 - **QA and off switch.** `?season=<id>` (`christmas`, `christmas-eve`, `idpd`, `new-year`, `lunar-new-year`,
   `earth-day`, `disability-pride`, `halloween`, or `none`) overrides the date on any page but the landing page, which
   redirects its query string away. `seasonal-logos.enabled = false` in config turns the feature off.
