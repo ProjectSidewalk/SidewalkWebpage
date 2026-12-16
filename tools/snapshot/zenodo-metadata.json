@@ -36,6 +36,14 @@
     }
   ],
   "funding": [
+    {
+      "funder": {"id": "021nxhr62"},
+      "award": {
+        "number": "2623243",
+        "title": {"en": "Collaborative Research: Disciplinary Improvements: FAIR Pedestrian Accessibility Data for AI Research, Urban Analytics, and Civic Data Governance"},
+        "identifiers": [{"scheme": "url", "identifier": "https://www.nsf.gov/awardsearch/showAward?AWD_ID=2623243"}]
+      }
+    },
     {"funder": {"id": "021nxhr62"}, "award": {"id": "021nxhr62::2125087"}}
   ]
 }
