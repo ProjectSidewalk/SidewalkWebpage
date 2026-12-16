@@ -48,7 +48,6 @@ trait AuthenticationService extends IdentityService[SidewalkUserWithRole] {
   def signOutEverywhere(userId: String): Future[Int]
   def changePassword(userId: String, currentPassword: String, newPassword: String): Future[Boolean]
   def authenticate(email: String, pw: String): Future[LoginInfo]
-  def recordSignIn(userId: String): Future[Unit]
   def createToken(userID: String, expiryMinutes: Int = 60): Future[String]
   def validateToken(id: String): Future[Option[AuthToken]]
   def removeToken(id: String): Future[Int]
@@ -167,7 +166,7 @@ class AuthenticationServiceImpl @Inject() (
       providerId: String,
       pwInfo: PasswordInfo
   ): Future[SidewalkUserWithRole] = {
-    // A guest account is not a registration, so it gets neither date (#6196). Anyone else registers and signs in now.
+    // A guest account is not a registration, so it gets neither column (#6196). Anyone else registers now.
     val now        = OffsetDateTime.now.truncatedTo(ChronoUnit.MICROS)
     val registered = Option.when(user.role != Role.Anonymous)(now)
     val newUser    = SidewalkUser(
@@ -176,8 +175,7 @@ class AuthenticationServiceImpl @Inject() (
       user.email,
       now,
       registeredAt = registered,
-      registeredCityId = registered.map(_ => configService.getCityId),
-      lastSignInAt = registered
+      registeredCityId = registered.map(_ => configService.getCityId)
     )
     val dbActions = for {
       _                 <- sidewalkUserTable.insert(newUser)
@@ -351,15 +349,6 @@ class AuthenticationServiceImpl @Inject() (
       case None => throw IdentityNotFoundException(s"No account found for user with email: $email")
     }
   }
-
-  /**
-   * Records that the account just entered its credentials (#6196). Callers wait on it but must not fail a sign-in
-   * over it: it is bookkeeping, and the person's password was right.
-   *
-   * @param userId The account that signed in.
-   */
-  def recordSignIn(userId: String): Future[Unit] =
-    db.run(sidewalkUserTable.recordSignIn(userId, OffsetDateTime.now.truncatedTo(ChronoUnit.MICROS))).map(_ => ())
 
   /**
    * Creates a new auth token and saves it in the backing store.

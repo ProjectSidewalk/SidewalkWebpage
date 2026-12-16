@@ -49,16 +49,15 @@ class UserAuthControllerSpec
 
   /**
    * The account's dates in microseconds since the epoch, the precision Postgres stores, so equal means equal.
-   * @return (created_at, registered_at, registered_city_id, last_sign_in_at).
+   * @return (created_at, registered_at, registered_city_id).
    */
-  private def accountDates(userId: String): (Long, Option[Long], Option[String], Option[Long]) =
+  private def accountDates(userId: String): (Long, Option[Long], Option[String]) =
     runAccounts(
       sql"""SELECT (EXTRACT(EPOCH FROM created_at) * 1000000)::BIGINT,
                    (EXTRACT(EPOCH FROM registered_at) * 1000000)::BIGINT,
-                   registered_city_id,
-                   (EXTRACT(EPOCH FROM last_sign_in_at) * 1000000)::BIGINT
+                   registered_city_id
             FROM sidewalk_login.sidewalk_user WHERE user_id = $userId"""
-        .as[(Long, Option[Long], Option[String], Option[Long])]
+        .as[(Long, Option[Long], Option[String])]
     ).head
 
   /** @return The response to a credentials sign-in, as the sign-in dialog sends it. */
@@ -287,42 +286,35 @@ class UserAuthControllerSpec
       createdUserIds += userId
       keptItsDate mustBe true
 
-      // It registered later than it arrived, here, and registering signed it in (#6196).
-      val (createdAt, registeredAt, registeredCity, lastSignIn) = accountDates(userId)
+      // It registered later than it arrived, and here (#6196).
+      val (createdAt, registeredAt, registeredCity) = accountDates(userId)
       registeredAt.value must be > createdAt
       registeredCity mustBe Some(cityId)
-      lastSignIn mustBe registeredAt
     }
 
     "record registering on the spot when it signs up with no guest session (#6196)" in {
       // No cookies, so sign-up inserts a new account rather than converting a guest one.
-      val (userId, _, _)                                        = signUpFreshUser()
-      val (createdAt, registeredAt, registeredCity, lastSignIn) = accountDates(userId)
+      val (userId, _, _)                            = signUpFreshUser()
+      val (createdAt, registeredAt, registeredCity) = accountDates(userId)
       registeredAt mustBe Some(createdAt)
       registeredCity mustBe Some(cityId)
-      lastSignIn mustBe Some(createdAt)
     }
 
-    "record no registration or sign-in while it is a guest account (#6196)" in {
+    "record no registration while it is a guest account (#6196)" in {
       val userId = userIdOf(freshAnonSession())
       createdUserIds += userId
-      val (_, registeredAt, registeredCity, lastSignIn) = accountDates(userId)
-      (registeredAt, registeredCity, lastSignIn) mustBe ((None, None, None))
+      val (_, registeredAt, registeredCity) = accountDates(userId)
+      (registeredAt, registeredCity) mustBe ((None, None))
     }
   }
 
   "Signing in with credentials" should {
-    "move the last sign-in later and leave the registration alone, but not on a wrong password (#6196)" in {
+    "leave the registration alone (#6196)" in {
       val (userId, email, _) = signUpFreshUser()
       val atSignUp           = accountDates(userId)
 
-      status(signIn(email, "WrongPass9A")) mustBe UNAUTHORIZED
-      accountDates(userId) mustBe atSignUp
-
       status(signIn(email, signUpPassword)) mustBe OK
-      val (createdAt, registeredAt, registeredCity, lastSignIn) = accountDates(userId)
-      (createdAt, registeredAt, registeredCity) mustBe ((atSignUp._1, atSignUp._2, atSignUp._3))
-      lastSignIn.value must be > atSignUp._4.value
+      accountDates(userId) mustBe atSignUp
     }
   }
 

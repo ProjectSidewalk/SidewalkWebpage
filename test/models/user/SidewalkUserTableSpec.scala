@@ -12,8 +12,8 @@ import java.util.UUID
 import scala.util.{Failure, Try}
 
 /**
- * The registration and sign-in writes on `sidewalk_user` (#6196): an account registers once, a sign-in date never moves
- * back, and the schema refuses a registration city without its date. Every case runs in a rolled-back transaction.
+ * The registration writes on `sidewalk_user` (#6196): an account registers once, and the schema refuses a registration
+ * city without its date. Every case runs in a rolled-back transaction.
  *
  * Requires a Postgres+PostGIS database (DATABASE_URL / DATABASE_USER / DATABASE_PASSWORD, as in dev/CI).
  */
@@ -25,7 +25,7 @@ class SidewalkUserTableSpec extends SidewalkSpec with GuiceOneAppPerSuite with R
 
   private val firstDay: OffsetDateTime = OffsetDateTime.parse("2024-03-01T10:00:00Z")
 
-  /** A throwaway account with none of the three dates, inside the caller's transaction. */
+  /** A throwaway account with no registration, inside the caller's transaction. */
   private def newAccount: DBIO[String] = {
     val userId = UUID.randomUUID().toString
     table.insert(SidewalkUser(userId, s"spec-$userId", s"spec-$userId@example.com", firstDay))
@@ -48,24 +48,6 @@ class SidewalkUserTableSpec extends SidewalkSpec with GuiceOneAppPerSuite with R
       (firstWrite, secondWrite) mustBe ((1, 0))
       instant(user.registeredAt) mustBe Some(firstDay.plus(1, ChronoUnit.DAYS).toInstant)
       user.registeredCityId mustBe Some("seattle-wa")
-      instant(user.lastSignInAt) mustBe instant(user.registeredAt)
-    }
-  }
-
-  "recordSignIn" should {
-    "move the date forward only" in {
-      val (writes, user) = runRolledBack(for {
-        userId <- newAccount
-        first  <- table.recordSignIn(userId, firstDay.plus(5, ChronoUnit.DAYS))
-        older  <- table.recordSignIn(userId, firstDay.plus(3, ChronoUnit.DAYS))
-        same   <- table.recordSignIn(userId, firstDay.plus(5, ChronoUnit.DAYS))
-        newer  <- table.recordSignIn(userId, firstDay.plus(7, ChronoUnit.DAYS))
-        user   <- reload(userId)
-      } yield (Seq(first, older, same, newer), user))
-
-      writes mustBe Seq(1, 0, 0, 1)
-      instant(user.lastSignInAt) mustBe Some(firstDay.plus(7, ChronoUnit.DAYS).toInstant)
-      user.registeredAt mustBe None
     }
   }
 

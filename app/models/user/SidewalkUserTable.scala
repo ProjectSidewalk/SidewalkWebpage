@@ -20,8 +20,6 @@ import scala.concurrent.Future
  *                         column came from their earliest `SignUp` log row, and have None when there was none.
  * @param registeredCityId The city id (`city-id`, not the schema) of the deployment they registered on. The staging
  *                         deployment records `staging`, though backfilled rows for its schema say `zurich`.
- * @param lastSignInAt     When they last entered their credentials (or signed up). Cookie sign-ins don't count, so with
- *                         "remember me" this can trail their last visit by as long as the cookie lasts.
  */
 case class SidewalkUser(
     userId: String,
@@ -29,8 +27,7 @@ case class SidewalkUser(
     email: String,
     createdAt: OffsetDateTime,
     registeredAt: Option[OffsetDateTime] = None,
-    registeredCityId: Option[String] = None,
-    lastSignInAt: Option[OffsetDateTime] = None
+    registeredCityId: Option[String] = None
 )
 
 /**
@@ -80,8 +77,7 @@ class SidewalkUserTableDef(tag: Tag) extends Table[SidewalkUser](tag, "sidewalk_
   // CHECK (registered_city_id IS NULL OR registered_at IS NOT NULL) in the DB: a city never comes without its date.
   def registeredAt: Rep[Option[OffsetDateTime]] = column[Option[OffsetDateTime]]("registered_at")
   def registeredCityId: Rep[Option[String]]     = column[Option[String]]("registered_city_id")
-  def lastSignInAt: Rep[Option[OffsetDateTime]] = column[Option[OffsetDateTime]]("last_sign_in_at")
-  def * = (userId, username, email, createdAt, registeredAt, registeredCityId, lastSignInAt).mapTo[SidewalkUser]
+  def * = (userId, username, email, createdAt, registeredAt, registeredCityId).mapTo[SidewalkUser]
 
   // CHECK (email = lower(email)) and CHECK (username NOT LIKE '%@%') in the DB.
   def usernameUnique = index("sidewalk_user_username_key", username, unique = true)
@@ -239,8 +235,8 @@ class SidewalkUserTable @Inject() (
   }
 
   /**
-   * Stamps an anonymous account as registered, here and now (#6196). Registering also signs the person in, so the
-   * sign-in date moves with it. An account that already has a registration date keeps it: an account registers once.
+   * Stamps an anonymous account as registered, here and now (#6196). An account that already has a registration date
+   * keeps it: an account registers once.
    *
    * @param userId The account that just registered.
    * @param at     When it registered.
@@ -250,23 +246,8 @@ class SidewalkUserTable @Inject() (
   def markRegistered(userId: String, at: OffsetDateTime, cityId: String): DBIO[Int] = {
     sidewalkUser
       .filter(user => user.userId === userId && user.registeredAt.isEmpty)
-      .map(user => (user.registeredAt, user.registeredCityId, user.lastSignInAt))
-      .update((Some(at), Some(cityId), Some(at)))
-  }
-
-  /**
-   * Records that someone entered their credentials (#6196). Never moves the date back, so a slow request finishing
-   * after a later sign-in leaves the later date.
-   *
-   * @param userId The account that signed in.
-   * @param at     When it signed in.
-   * @return The number of rows updated, 0 if a later sign-in is already recorded.
-   */
-  def recordSignIn(userId: String, at: OffsetDateTime): DBIO[Int] = {
-    sidewalkUser
-      .filter(user => user.userId === userId && (user.lastSignInAt.isEmpty || user.lastSignInAt < at))
-      .map(_.lastSignInAt)
-      .update(Some(at))
+      .map(user => (user.registeredAt, user.registeredCityId))
+      .update((Some(at), Some(cityId)))
   }
 
   def insert(newUser: SidewalkUser): DBIO[String] = {

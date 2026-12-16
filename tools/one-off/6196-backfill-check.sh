@@ -13,15 +13,15 @@
 #   2. apply with one of the two schemas missing from the city list: it must refuse, saying why, and write nothing;
 #   3. apply as if evolution 440 were missing: it must refuse, saying why, and write nothing;
 #   4. apply in a directory psql can't write to: it must fail on the undo file and commit nothing;
-#   5. apply: each fixture must end up with its earliest SignUp's date and city, its latest sign-up or real sign-in,
-#      and any newer value the app had already written, and an anonymous account with nothing;
+#   5. apply: each fixture must end up with its earliest SignUp's date and city, or the registration the app had
+#      already written, and an anonymous account with nothing;
 #   6. apply again in the same directory: nothing may change and no file may appear;
-#   7. after one more sign-in is logged, apply a third time at once: a second undo file must appear, listing only that
+#   7. after one more sign-up is logged, apply a third time at once: a second undo file must appear, listing only that
 #      change, beside the first, which must be whole;
 #   8. undo with a file name the backfill never writes: it must refuse, saying why; then undo the latest apply:
 #      everything must be as after step 5;
-#   9. after the "app" changes three fixtures, undo the first apply: every other fixture must be back as seeded,
-#      including an earlier sign-in date, and the changed values (a date, a sign-in, a city alone) left alone.
+#   9. after the "app" changes two fixtures, undo the first apply: every other fixture must be back as seeded, and the
+#      changed values (a date, a city alone) left alone.
 # The backfill runs with username_prefix set to the fixtures' prefix, so no other account is touched. The fixtures and
 # the scratch directory are removed on exit, pass or fail, and the script confirms none are left.
 #
@@ -101,9 +101,9 @@ fail() {
   exit 1
 }
 
-# Each fixture's three columns, one line per account in username order.
+# Each fixture's two columns, one line per account in username order.
 snapshot() {
-  db / -At -F'|' -c "SELECT substr(username, length('$PREFIX') + 1), registered_at, registered_city_id, last_sign_in_at
+  db / -At -F'|' -c "SELECT substr(username, length('$PREFIX') + 1), registered_at, registered_city_id
                      FROM sidewalk_login.sidewalk_user WHERE left(username, length('$PREFIX')) = '$PREFIX'
                      ORDER BY username"
 }
@@ -137,20 +137,17 @@ undo_rows() {
 echo "Seeding fixtures with prefix $PREFIX in $SCHEMA_A (A) and $SCHEMA_B (B)"
 db / <<SQL
 BEGIN;
-CREATE TEMP TABLE fixture_users (who TEXT, role TEXT, registered_at TIMESTAMPTZ, registered_city_id TEXT,
-                                 last_sign_in_at TIMESTAMPTZ);
+CREATE TEMP TABLE fixture_users (who TEXT, role TEXT, registered_at TIMESTAMPTZ, registered_city_id TEXT);
 INSERT INTO fixture_users VALUES
-  ('a_multi', 'Registered', NULL, NULL, NULL),
-  ('b_live_reg', 'Registered', '2020-01-04Z', '$CITY_A', NULL),
-  ('c_newer_sign_in', 'Registered', NULL, NULL, '2020-01-31Z'),
-  ('d_no_sign_up', 'Registered', NULL, NULL, NULL),
-  ('e_sign_up_only', 'Registered', NULL, NULL, NULL),
-  ('f_older_sign_in', 'Registered', NULL, NULL, '2020-01-03Z'),
-  ('g_anonymous', 'Anonymous', NULL, NULL, NULL);
-INSERT INTO sidewalk_login.sidewalk_user (user_id, username, email, created_at, registered_at, registered_city_id,
-                                          last_sign_in_at)
+  ('a_multi', 'Registered', NULL, NULL),
+  ('b_live_reg', 'Registered', '2020-01-04Z', '$CITY_A'),
+  ('c_sign_up', 'Registered', NULL, NULL),
+  ('d_no_sign_up', 'Registered', NULL, NULL),
+  ('e_late_sign_up', 'Registered', NULL, NULL),
+  ('f_anonymous', 'Anonymous', NULL, NULL);
+INSERT INTO sidewalk_login.sidewalk_user (user_id, username, email, created_at, registered_at, registered_city_id)
 SELECT gen_random_uuid()::text, '$PREFIX' || who, '$PREFIX' || who || '@example.test', '2020-01-01Z', registered_at,
-       registered_city_id, last_sign_in_at
+       registered_city_id
 FROM fixture_users;
 INSERT INTO sidewalk_login.user_role (user_id, role)
 SELECT sidewalk_user.user_id, fixture_users.role::role
@@ -160,31 +157,22 @@ INNER JOIN sidewalk_login.sidewalk_user ON sidewalk_user.username = '$PREFIX' ||
 CREATE TEMP TABLE fixture_rows (who TEXT, city TEXT, activity TEXT, at TIMESTAMPTZ);
 INSERT INTO fixture_rows VALUES
   -- Signed up in both cities, B first, and again in B later, so the earliest has to win within a city and across
-  -- them. Signed in twice in A, so the latest has to win within a city too. The rejected sign-up is earlier still and
-  -- the failed sign-in later still, and neither may count.
+  -- them. The rejected sign-up and the sign-in are earlier still, and neither may count.
   ('a_multi', 'A', 'SignUp', '2020-01-03Z'),
   ('a_multi', 'B', 'SignUp', '2020-01-02Z'),
   ('a_multi', 'B', 'SignUp', '2020-01-09Z'),
-  ('a_multi', 'A', 'SignIn', '2020-01-04Z'),
-  ('a_multi', 'A', 'SignIn', '2020-01-11Z'),
-  ('a_multi', 'B', 'SignInSuccess_Email="x@example.test"', '2020-01-06Z'),
   ('a_multi', 'A', 'SignUp_Rejected_AlreadySignedIn', '2020-01-01 12:00Z'),
-  ('a_multi', 'A', 'SignInFailed_Email="x@example.test"_Reason="invalid credentials"', '2020-01-21Z'),
+  ('a_multi', 'B', 'SignIn', '2020-01-01 18:00Z'),
   -- The app already recorded a registration, which must stay.
   ('b_live_reg', 'B', 'SignUp', '2020-01-02Z'),
-  ('b_live_reg', 'A', 'SignIn', '2020-01-05Z'),
-  -- The app already recorded a later sign-in, which must stay.
-  ('c_newer_sign_in', 'A', 'SignUp', '2020-01-02Z'),
-  ('c_newer_sign_in', 'B', 'SignIn', '2020-01-07Z'),
-  -- No sign-up logged anywhere: no registration, but the sign-in counts.
+  -- One sign-up, one city.
+  ('c_sign_up', 'A', 'SignUp', '2020-01-02Z'),
+  -- No sign-up logged anywhere: a sign-in alone is no registration.
   ('d_no_sign_up', 'A', 'SignInSuccess_Email="x@example.test"', '2020-01-08Z'),
-  -- A sign-up with no sign-in row: signing up signed them in.
-  ('e_sign_up_only', 'A', 'SignUp', '2020-01-09Z'),
-  -- An earlier sign-in already recorded: it moves, and the undo must bring that date back, not NULL.
-  ('f_older_sign_in', 'A', 'SignIn', '2020-01-10Z'),
+  -- One sign-up, later than the rest.
+  ('e_late_sign_up', 'A', 'SignUp', '2020-01-09Z'),
   -- An anonymous account gets nothing, whatever its log says.
-  ('g_anonymous', 'A', 'SignUp', '2020-01-02Z'),
-  ('g_anonymous', 'A', 'SignIn', '2020-01-05Z');
+  ('f_anonymous', 'A', 'SignUp', '2020-01-02Z');
 
 INSERT INTO $SCHEMA_A.webpage_activity (user_id, activity, timestamp, ip_address)
 SELECT sidewalk_user.user_id, fixture_rows.activity, fixture_rows.at, '127.0.0.1'
@@ -199,13 +187,12 @@ WHERE fixture_rows.city = 'B';
 COMMIT;
 SQL
 
-SEEDED="a_multi|||
-b_live_reg|2020-01-04 00:00:00+00|$CITY_A|
-c_newer_sign_in|||2020-01-31 00:00:00+00
-d_no_sign_up|||
-e_sign_up_only|||
-f_older_sign_in|||2020-01-03 00:00:00+00
-g_anonymous|||"
+SEEDED="a_multi||
+b_live_reg|2020-01-04 00:00:00+00|$CITY_A
+c_sign_up||
+d_no_sign_up||
+e_late_sign_up||
+f_anonymous||"
 expect_snapshot "fixtures seeded" "$SEEDED"
 
 echo
@@ -234,7 +221,7 @@ echo "== 2. Apply with $SCHEMA_B missing from the city list"
 # A statement after the list is filled, so it works wherever in the list the schema sits.
 unmapped_copy() {
   awk -v drop="DELETE FROM city_ids WHERE city_schema = '$SCHEMA_B';" \
-    '/^-- Each account.s first sign-up and last sign-in in each city/ { print drop } { print }' "$BACKFILL"
+    '/^-- Each account.s first sign-up in each city/ { print drop } { print }' "$BACKFILL"
 }
 grep -qF "DELETE FROM city_ids WHERE city_schema = '$SCHEMA_B';" < <(unmapped_copy) ||
   fail "could not take $SCHEMA_B out of the city list"
@@ -260,21 +247,20 @@ expect_snapshot "the failed apply committed nothing" "$SEEDED"
 echo
 echo "== 5. Apply"
 run_script "$WORK/run" "$BACKFILL" "\\set username_prefix $PREFIX" "\\set apply 1"
-APPLIED="a_multi|2020-01-02 00:00:00+00|$CITY_B|2020-01-11 00:00:00+00
-b_live_reg|2020-01-04 00:00:00+00|$CITY_A|2020-01-05 00:00:00+00
-c_newer_sign_in|2020-01-02 00:00:00+00|$CITY_A|2020-01-31 00:00:00+00
-d_no_sign_up|||2020-01-08 00:00:00+00
-e_sign_up_only|2020-01-09 00:00:00+00|$CITY_A|2020-01-09 00:00:00+00
-f_older_sign_in|||2020-01-10 00:00:00+00
-g_anonymous|||"
+APPLIED="a_multi|2020-01-02 00:00:00+00|$CITY_B
+b_live_reg|2020-01-04 00:00:00+00|$CITY_A
+c_sign_up|2020-01-02 00:00:00+00|$CITY_A
+d_no_sign_up||
+e_late_sign_up|2020-01-09 00:00:00+00|$CITY_A
+f_anonymous||"
 expect_snapshot "apply filled each fixture" "$APPLIED"
 FILES=$(undo_files "$WORK/run")
 [[ $(wc -l <<<"$FILES") -eq 1 && -n "$FILES" ]] || fail "want one undo file, found: $FILES"
 UNDO_FILE=$FILES
-# Registered: a, c, e. Sign-in: a, b, d, e, f.
+# Registered: a, c, e.
 ROWS=$(undo_rows "$WORK/run/$UNDO_FILE")
-[[ "$ROWS" == "8" ]] || fail "undo file lists $ROWS rows, want 8"
-echo "ok: undo file $UNDO_FILE lists the 8 changed rows"
+[[ "$ROWS" == "3" ]] || fail "undo file lists $ROWS rows, want 3"
+echo "ok: undo file $UNDO_FILE lists the 3 changed rows"
 
 echo
 echo "== 6. Apply again in the same directory"
@@ -284,16 +270,16 @@ expect_snapshot "second apply changed nothing" "$APPLIED"
 echo "ok: second apply wrote no file"
 
 echo
-echo "== 7. One more sign-in logged, then a third apply at once in the same directory"
+echo "== 7. One more sign-up logged, then a third apply at once in the same directory"
 db / -c "INSERT INTO $SCHEMA_A.webpage_activity (user_id, activity, timestamp, ip_address)
-         SELECT user_id, 'SignIn', '2020-01-20Z', '127.0.0.1' FROM sidewalk_login.sidewalk_user
+         SELECT user_id, 'SignUp', '2020-01-20Z', '127.0.0.1' FROM sidewalk_login.sidewalk_user
          WHERE username = '${PREFIX}d_no_sign_up';"
 run_script "$WORK/run" "$BACKFILL" "\\set username_prefix $PREFIX" "\\set apply 1"
-expect_snapshot "third apply moved the one sign-in" "${APPLIED/d_no_sign_up|||2020-01-08 00:00:00+00/d_no_sign_up|||2020-01-20 00:00:00+00}"
+expect_snapshot "third apply registered the one new sign-up" "${APPLIED/d_no_sign_up||/d_no_sign_up|2020-01-20 00:00:00+00|$CITY_A}"
 NEW_FILE=$(undo_files "$WORK/run" | grep -vxF "$UNDO_FILE" || true)
 [[ -n "$NEW_FILE" && $(wc -l <<<"$NEW_FILE") -eq 1 ]] || fail "want a second undo file, found: $(undo_files "$WORK/run")"
 ROWS=$(undo_rows "$WORK/run/$UNDO_FILE")
-[[ "$ROWS" == "8" ]] || fail "after the third apply the first undo file lists $ROWS rows, want 8"
+[[ "$ROWS" == "3" ]] || fail "after the third apply the first undo file lists $ROWS rows, want 3"
 ROWS=$(undo_rows "$WORK/run/$NEW_FILE")
 [[ "$ROWS" == "1" ]] || fail "the third apply's undo file lists $ROWS rows, want 1"
 echo "ok: third apply wrote $NEW_FILE with its 1 row, and left the first file whole"
@@ -312,21 +298,18 @@ run_script "$WORK/run" "$UNDO" "\\set applied_csv $NEW_FILE" "\\set apply 1"
 expect_snapshot "undoing the latest apply returned to the first apply's state" "$APPLIED"
 
 echo
-echo "== 9. Undo the first apply, after the app has changed three fixtures since"
-db / -c "UPDATE sidewalk_login.sidewalk_user SET last_sign_in_at = '2020-02-01Z'
-         WHERE username = '${PREFIX}a_multi';
-         UPDATE sidewalk_login.sidewalk_user SET registered_at = '2020-01-15Z'
-         WHERE username = '${PREFIX}c_newer_sign_in';
+echo "== 9. Undo the first apply, after the app has changed two fixtures since"
+db / -c "UPDATE sidewalk_login.sidewalk_user SET registered_at = '2020-01-15Z'
+         WHERE username = '${PREFIX}c_sign_up';
          UPDATE sidewalk_login.sidewalk_user SET registered_city_id = '$CITY_B'
-         WHERE username = '${PREFIX}e_sign_up_only';"
+         WHERE username = '${PREFIX}e_late_sign_up';"
 run_script "$WORK/run" "$UNDO" "\\set applied_csv $UNDO_FILE" "\\set apply 1"
-expect_snapshot "undo restored every row it wrote except the three changed since" "a_multi|||2020-02-01 00:00:00+00
-b_live_reg|2020-01-04 00:00:00+00|$CITY_A|
-c_newer_sign_in|2020-01-15 00:00:00+00|$CITY_A|2020-01-31 00:00:00+00
-d_no_sign_up|||
-e_sign_up_only|2020-01-09 00:00:00+00|$CITY_B|
-f_older_sign_in|||2020-01-03 00:00:00+00
-g_anonymous|||"
+expect_snapshot "undo restored every row it wrote except the two changed since" "a_multi||
+b_live_reg|2020-01-04 00:00:00+00|$CITY_A
+c_sign_up|2020-01-15 00:00:00+00|$CITY_A
+d_no_sign_up||
+e_late_sign_up|2020-01-09 00:00:00+00|$CITY_B
+f_anonymous||"
 
 echo
 echo "PASS: 6196 backfill check"

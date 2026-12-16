@@ -1,6 +1,6 @@
 # --- !Ups
--- When an account registered, in which city, and when it last signed in with a password (#6196). Accounts that
--- registered before this get their dates from tools/one-off/6196-backfill-user-registration.sql.
+-- When an account registered, and in which city (#6196). Accounts that registered before this get theirs from
+-- tools/one-off/6196-backfill-user-registration.sql.
 -- This runs once per city on a shared table, and an ALTER takes an exclusive lock even when it has nothing to do,
 -- holding up sign-ins everywhere until that city's evolutions finish. Hence the check first, with the constraint
 -- inside it too, so later cities never take the lock again. The constraint is NOT VALID because validating it would
@@ -13,8 +13,7 @@ BEGIN
                    AND column_name = 'registered_at') THEN
     ALTER TABLE sidewalk_login.sidewalk_user
       ADD COLUMN IF NOT EXISTS registered_at TIMESTAMPTZ,
-      ADD COLUMN IF NOT EXISTS registered_city_id TEXT,
-      ADD COLUMN IF NOT EXISTS last_sign_in_at TIMESTAMPTZ;;
+      ADD COLUMN IF NOT EXISTS registered_city_id TEXT;;
     BEGIN
       ALTER TABLE sidewalk_login.sidewalk_user
         ADD CONSTRAINT sidewalk_user_registered_city_needs_date_check

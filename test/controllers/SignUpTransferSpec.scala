@@ -96,11 +96,11 @@ class SignUpTransferSpec
             WHERE sidewalk_user.user_id = $userId""".as[(String, String, String, String, String)]
     ).head
 
-  /** @return The account's registered_at (as text, to compare exactly), registered_city_id and last_sign_in_at. */
-  private def registrationOf(userId: String): (Option[String], Option[String], Option[String]) =
+  /** @return The account's registered_at (as text, to compare exactly) and registered_city_id. */
+  private def registrationOf(userId: String): (Option[String], Option[String]) =
     runAccounts(
-      sql"""SELECT registered_at::text, registered_city_id, last_sign_in_at::text FROM sidewalk_login.sidewalk_user
-            WHERE user_id = $userId""".as[(Option[String], Option[String], Option[String])]
+      sql"""SELECT registered_at::text, registered_city_id FROM sidewalk_login.sidewalk_user
+            WHERE user_id = $userId""".as[(Option[String], Option[String])]
     ).head
 
   private lazy val cityId: String = app.configuration.get[String]("city-id")
@@ -251,7 +251,6 @@ class SignUpTransferSpec
       val registered = registrationOf(anonId)
       registered._1 mustBe defined
       registered._2 mustBe Some(cityId)
-      registered._3 mustBe registered._1
       val again = authService.createUser(userWith(anonId), CredentialsProvider.ID, somePassword, Some(anonId))
       Await.result(again.failed, 60.seconds) mustBe an[AccountNotAnonymousException]
       registrationOf(anonId) mustBe registered
@@ -262,11 +261,11 @@ class SignUpTransferSpec
       val session = sessionAs(Role.Administrator)
       val adminId = userIdOf(session)
       createdUserIds += adminId
-      registrationOf(adminId) mustBe ((None, None, None))
+      registrationOf(adminId) mustBe ((None, None))
 
       val attempt = authService.createUser(userWith(adminId), CredentialsProvider.ID, somePassword, Some(adminId))
       Await.result(attempt.failed, 60.seconds) mustBe an[AccountNotAnonymousException]
-      registrationOf(adminId) mustBe ((None, None, None))
+      registrationOf(adminId) mustBe ((None, None))
     }
   }
 }
