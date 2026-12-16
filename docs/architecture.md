@@ -1357,7 +1357,9 @@ dates and the party-hat years are listed through 2031 and need extending before 
   leaves 4.5px above the logo, so navbar-size hats are scaled to paint no higher than that. Loader hats are drawn in
   the logo's frame and placed over the WebP by percentage offsets measured from the rider's head, which stays still
   while the animation plays; each carries its own sway, off under `prefers-reduced-motion`. Seasons that recolour the
-  sidewalk (Earth Day, Lunar New Year, Disability Pride) are navbar-only, since the WebP can't be recoloured.
+  sidewalk (Earth Day, Lunar New Year, Disability Pride) are navbar-only, since the WebP can't be recoloured. The
+  Lunar New Year navbar file is the one that moves: its lantern sways from the pole, with the same style block and
+  reduced-motion rule as the loader hats (an SVG shown as an `<img>` still honours the OS setting).
 - **QA and off switch.** `?season=<id>` (`christmas`, `christmas-eve`, `idpd`, `new-year`, `lunar-new-year`,
   `earth-day`, `disability-pride`, `halloween`, or `none`) overrides the date on any page but the landing page, which
   redirects its query string away. `seasonal-logos.enabled = false` in config turns the feature off.
