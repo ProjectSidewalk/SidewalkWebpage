@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import { LabelDetail } from './LabelDetail.js';
 import { PopupPanoManager } from './PopupPanoManager.js';
 import { PanoViewer } from '../pano-viewer/PanoViewer.js';
@@ -9,7 +10,7 @@ import { PanoViewer } from '../pano-viewer/PanoViewer.js';
  * labelDetail partial). This module just opens/closes the dialog and forwards showLabel() calls to the host-agnostic
  * LabelDetail controller. All rendering, fetching, validation, commenting, & admin-flag logic lives in LabelDetail.js.
  *
- * Used by LabelMap, the User Dashboard, and the admin Label Map.
+ * Used by LabelMap, the User Dashboard (with prev/next arrows on an admin's view of it), and the admin Label Map.
  *
  * @param {boolean} admin - If true, this is an admin UI, so additional info can be shown.
  * @param {typeof PanoViewer} viewerType - The type of pano viewer to initialize.
@@ -39,7 +40,8 @@ import { PanoViewer } from '../pano-viewer/PanoViewer.js';
  * @returns {Promise<Omit<LabelDetail, 'showLabel'> & {showLabel: (labelId: number, source: string) => Promise<void>,
  *     setNearbyNavigator: (nav: {next: (labelId: number) => ?number, prev: (labelId: number) => ?number,
  *     hasPrev: (labelId: number) => boolean, hasNext: (labelId: number) => boolean,
- *     onRefresh: (listener: () => void) => void}) => void}>} Resolves once the dialog is wired, with the LabelDetail
+ *     onRefresh?: (listener: () => void) => void,
+ *     position?: (labelId: number) => ?{k: number, n: number}}) => void}>} Resolves once the dialog is wired, with the LabelDetail
  *     whose showLabel() now takes an id only and opens the dialog first; the pano viewer is built on the first call.
  */
 export async function LabelPopup(admin, viewerType, viewerAccessToken, currUsername, opts = {}) {
@@ -81,6 +83,7 @@ export async function LabelPopup(admin, viewerType, viewerAccessToken, currUsern
   // arrives via setNearbyNavigator() — the map's label data loads after the popup is built.
   const prevBtn = /** @type {HTMLButtonElement} */ (dialog.querySelector('.label-detail__paging--prev'));
   const nextBtn = /** @type {HTMLButtonElement} */ (dialog.querySelector('.label-detail__paging--next'));
+  const positionEl = /** @type {?HTMLElement} */ (dialog.querySelector('.label-detail__position'));
   let nearbyNav = null;
   let currentLabelId = null;
   let lastSource = null;
@@ -88,15 +91,19 @@ export async function LabelPopup(admin, viewerType, viewerAccessToken, currUsern
   if (nextBtn) nextBtn.hidden = true;
 
   // A click whose `detail` is 0 didn't come from a pointer: it's the card's arrow-key or S shortcut (#5194, #5883),
-  // or Enter or Space on the focused arrow. The two input paths are logged apart, per docs/logged-events.md.
-  const pagingPrefix = (e) => (e.detail === 0 ? 'KeyboardShortcut' : 'Click');
+  // or Enter or Space on the focused arrow. The two input paths are logged apart, per docs/logged-events.md, and
+  // each names the host it happened on, as LabelDetail_Show does (#6191).
+  const pagingEvent = (e, action) => window.logWebpageActivity(
+    `${e.detail === 0 ? 'KeyboardShortcut' : 'Click'}_module=LabelPopup_action=${action}`
+    + `_labelId=${currentLabelId}_source=${lastSource}`,
+  );
 
   // Attached once here, guarded on the current navigator, so a repeat setNearbyNavigator() call can't stack
   // duplicate handlers that would double-advance the navigator on a single click. A switched-off arrow does nothing.
   if (prevBtn) {
     prevBtn.addEventListener('click', (e) => {
       if (!nearbyNav || prevBtn.getAttribute('aria-disabled') === 'true') return;
-      window.logWebpageActivity(`${pagingPrefix(e)}_module=LabelPopup_action=PrevLabel_labelId=${currentLabelId}`);
+      pagingEvent(e, 'PrevLabel');
       const id = nearbyNav.prev(currentLabelId);
       if (id) showLabel(id, lastSource);
     });
@@ -104,17 +111,25 @@ export async function LabelPopup(admin, viewerType, viewerAccessToken, currUsern
   if (nextBtn) {
     nextBtn.addEventListener('click', (e) => {
       if (!nearbyNav || nextBtn.getAttribute('aria-disabled') === 'true') return;
-      window.logWebpageActivity(`${pagingPrefix(e)}_module=LabelPopup_action=NextLabel_labelId=${currentLabelId}`);
+      pagingEvent(e, 'NextLabel');
       const id = nearbyNav.next(currentLabelId);
       if (id) showLabel(id, lastSource);
     });
   }
 
-  /** Switches off an arrow with nowhere to go; `aria-disabled` so the arrow just pressed keeps focus (#5135). */
+  /**
+   * Switches off an arrow with nowhere to go; `aria-disabled` so the arrow just pressed keeps focus (#5135). For a
+   * navigator with a fixed sequence, also shows "k of N" (#6191), hidden for a label with no place in it.
+   */
   function updatePagingState() {
     if (!nearbyNav) return;
     prevBtn.setAttribute('aria-disabled', String(!nearbyNav.hasPrev(currentLabelId)));
     nextBtn.setAttribute('aria-disabled', String(!nearbyNav.hasNext(currentLabelId)));
+    if (positionEl && typeof nearbyNav.position === 'function') {
+      const at = nearbyNav.position(currentLabelId);
+      positionEl.hidden = !at;
+      positionEl.textContent = at ? i18next.t('common:list-position', at) : '';
+    }
   }
 
   /**
@@ -165,18 +180,22 @@ export async function LabelPopup(admin, viewerType, viewerAccessToken, currUsern
   }
 
   /**
-   * Enables the prev/next arrows, stepping through labels via the given navigator (see nearbyLabelNavigator.js).
-   * Only a host that renders the arrows (`withPaging`) has anywhere to page, so only those call this.
+   * Enables the prev/next arrows, stepping through labels via the given navigator: nearbyLabelNavigator.js tours
+   * nearby labels on LabelMap and AccessScore, and sequentialLabelNavigator.js steps through a user's labels in the
+   * order they were added on the admin's view of their dashboard (#6191). Only a host that renders the arrows
+   * (`withPaging`) has anywhere to page, so only those call this.
    * @param {{next: (labelId: number) => ?number, prev: (labelId: number) => ?number,
    *     hasPrev: (labelId: number) => boolean, hasNext: (labelId: number) => boolean,
-   *     onRefresh: (listener: () => void) => void}} nav - Navigator over the host's label set. Its onRefresh is what
-   *     keeps the arrows honest on a host whose reachable set changes under them: LabelMap loads labels by viewport
-   *     (#5002), so a deep-linked popup opens over an empty set and has nowhere to page until the set fills (#5068),
-   *     and its sidebar filters narrow where "next" may land (#5124).
+   *     onRefresh?: (listener: () => void) => void,
+   *     position?: (labelId: number) => ?{k: number, n: number}}} nav - Navigator over the host's label set. Its
+   *     onRefresh is what keeps the arrows honest on a host whose reachable set changes under them: LabelMap loads
+   *     labels by viewport (#5002), so a deep-linked popup opens over an empty set and has nowhere to page until the
+   *     set fills (#5068), and its sidebar filters narrow where "next" may land (#5124). A navigator whose set never
+   *     changes while the popup is open leaves it out. Its position, if it has one, fills the "k of N" counter.
    */
   const setNearbyNavigator = (nav) => {
     // Subscribe only for a navigator we haven't seen, so a repeat call can't stack duplicate recomputes.
-    if (nav !== nearbyNav) nav.onRefresh(updatePagingState);
+    if (nav !== nearbyNav) nav.onRefresh?.(updatePagingState);
     nearbyNav = nav;
     prevBtn.hidden = false;
     nextBtn.hidden = false;

@@ -7,6 +7,7 @@
   "speed-limit-tooltip": "Connaître la limitation de vitesse d'une rue aide à mieux évaluer la sécurité des piétons, par exemple s'il est sûr de traverser à une intersection non régulée.",
   "speed-limit-aria-label": "Limitation de vitesse {{speed}} {{units}}",
   "format-number": "{{val, number}}",
+  "list-position": "{{k}} sur {{n}}",
   "cities-cta-join_one": "Rejoignez {{count, number}} autre communauté",
   "cities-cta-join_other": "Rejoignez {{count, number}} autres communautés",
   "agree": "D'accord",

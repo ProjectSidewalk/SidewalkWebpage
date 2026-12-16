@@ -7,6 +7,7 @@
   "speed-limit-tooltip": "Conocer el límite de velocidad de una calle puede ayudarte a evaluar mejor la seguridad peatonal, por ejemplo, si es seguro cruzar en una intersección no controlada.",
   "speed-limit-aria-label": "Límite de velocidad {{speed}} {{units}}",
   "format-number": "{{val, number}}",
+  "list-position": "{{k}} de {{n}}",
   "cities-cta-join_one": "Únete a {{count, number}} comunidad más",
   "cities-cta-join_other": "Únete a {{count, number}} comunidades más",
   "curb-ramp": "Rampa peatonal",
