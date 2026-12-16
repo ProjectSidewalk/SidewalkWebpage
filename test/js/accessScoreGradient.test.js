@@ -164,9 +164,10 @@ describe('street slope in the AccessScore tool', () => {
       new AccessScoreModel(config, { type: 'FeatureCollection', features }, EMPTY, regionIds.map(row));
 
     test('sums steep meters over graded meters, whatever was audited, and leaves ungraded streets to coverage', () => {
+      // The steepest street comes before a gentler graded one, so "the last graded" is not the steepest by accident.
       const model = modelOf([
-        inRegion(1, 1, 100, MEASURED),
         inRegion(2, 1, 300, { ...MEASURED, meters_over_5pct: 30, meters_over_8pct: 0, max_grade: 0.12 }, 0),
+        inRegion(1, 1, 100, MEASURED),
         inRegion(3, 1, 50, STRUCTURE),
         // Steep end to end, but a coarse row says nothing of how much of the street is over the limit.
         inRegion(4, 1, 150, { ...NET_ONLY, net_grade: -0.2 }),

@@ -636,6 +636,33 @@ describe('AccessScoreDock', () => {
     // A single type fills the grid with its worst, rather than leaving cells empty.
     expect(pick([ramp1, ramp2, ramp3], 2)).toEqual([ramp3, ramp2]);
     expect(pick([], 9)).toEqual([]);
+    // Each round puts its worse pick first, whichever type led the round before.
+    const obstacleB = c('Obstacle', 2);
+    expect(pick([ramp3, ramp1, obstacle, obstacleB], 4)).toEqual([ramp3, obstacle, obstacleB, ramp1]);
+  });
+
+  test('the grid strip shows its picks across types in pick order, not re-ranked worst first (#6152)', async () => {
+    const cluster = (id, type, agree) => ({label_cluster_id: id, label_type: type, street_edge_id: 1,
+      intersection_id: null, region_id: 8, median_severity: type === 'Obstacle' ? 3 : 1, cluster_size: 1,
+      agree_count: agree, disagree_count: 0, label_ids: [id * 10]});
+    const clusters = [cluster(1, 'Obstacle', 3), cluster(2, 'Obstacle', 2), cluster(3, 'Obstacle', 1),
+      cluster(4, 'CurbRamp', 1)];
+    // Each label's own rating runs against its cluster's, so a re-ranking by the labels would move the curb ramp first.
+    const labels = Object.fromEntries(clusters.map((c) => [c.label_ids[0], {label_id: c.label_ids[0],
+      label_type: c.label_type, severity: c.label_type === 'Obstacle' ? 1 : 3, crop_url: null,
+      backup_image_url: null}]));
+    stubFetch({clustersByRegion: {8: clusters}, labels});
+    const holder = document.createElement('div');
+    document.body.appendChild(holder);
+    const strip = new AccessScorePhotoStrip(holder, {
+      types: FIXTURE.config.scored_types, onOpenLabel: vi.fn(), grid: true,
+    });
+    const done = strip.show({caption: 'x', regionId: 8});
+    await settle();
+    await done;
+    // The curb ramp takes its turn in the first round, ahead of the second and third obstacles.
+    expect(Array.from(holder.querySelectorAll('.acs-photos__item')).map((el) => el.dataset.labelId))
+      .toEqual(['10', '40', '20', '30']);
   });
 
   test('zoomed in with nothing selected, the strip follows the area in view and a settled pan refreshes it', async () => {
