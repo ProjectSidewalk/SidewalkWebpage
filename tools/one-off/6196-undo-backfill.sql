@@ -1,13 +1,15 @@
 -- =====================================================================
--- Undo tools/one-off/6196-backfill-user-registration.sql (#6196) from the 6196-backfill-applied.csv it wrote.
+-- Undo tools/one-off/6196-backfill-user-registration.sql (#6196) from one 6196-backfill-applied-<UTC time>.csv it wrote.
 --
 -- Puts back exactly the rows that file lists: a registration it filled goes back to NULL, and a sign-in date it set
 -- or moved goes back to what it was. A row the app has changed since (someone registered or signed in again) still
 -- holds a newer, real value, so it is left alone and counted as skipped.
 --
 -- Run it ONCE, like the backfill (-m -c "seattle" through run-query-in-every-city.sh), from the directory that holds
--- 6196-backfill-applied.csv. DRY RUN BY DEFAULT: everything runs and is rolled back, so the counts are real. To
--- write, send the runner a copy with `\set apply 1` in place of `\set apply 0`.
+-- the file, in a copy with `\set applied_csv '<file name>'` below the header. Undo the latest apply first when there
+-- were several. DRY RUN BY DEFAULT: everything runs and is rolled back, so the counts are real, which means the dry
+-- run briefly locks the listed rows too (a sign-in that touches one waits for it). To write, send the runner a copy
+-- with `\set apply 1` in place of `\set apply 0`.
 -- =====================================================================
 \set ON_ERROR_STOP on
 SET default_transaction_read_only = off;
@@ -16,10 +18,16 @@ SET default_transaction_read_only = off;
 \else
   \set apply 0
 \endif
+\if :{?applied_csv}
+\else
+  DO $$ BEGIN RAISE EXCEPTION 'Set applied_csv to the 6196-backfill-applied-<UTC time>.csv to restore from.'; END $$;
+\endif
 
 BEGIN;
 CREATE TEMP TABLE undo_rows (user_id TEXT, field TEXT, old_at TIMESTAMPTZ, new_at TIMESTAMPTZ, new_city_id TEXT);
-\copy undo_rows FROM '6196-backfill-applied.csv' CSV HEADER
+-- \copy takes no variables, so the line is built here and run as :copy_cmd.
+SELECT format('\copy undo_rows FROM %s CSV HEADER', quote_literal(:'applied_csv')) AS copy_cmd \gset
+:copy_cmd
 
 CREATE TEMP TABLE restored (user_id TEXT, field TEXT);
 

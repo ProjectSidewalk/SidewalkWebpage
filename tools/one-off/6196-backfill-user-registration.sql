@@ -3,11 +3,12 @@
 -- in before those columns existed (#6196). Written against evolution 440.
 --
 -- Each account's registration is its EARLIEST SignUp row in any city (accounts were merged when cities stopped having
--- their own logins, so some have several), and its city is that row's city. Its last sign-in is its LATEST successful
--- credentials sign-in in any city, matched as WebpageActivityTable.isRealSignIn does (SignIn, SignInSuccess...), so
--- failed, attempted and throttled sign-ins don't count. A registration date the app already wrote is kept, and a
--- sign-in date only ever moves later, which is what makes a re-run safe. Accounts with no SignUp row stay NULL, and
--- the summary counts them.
+-- their own logins, so some have several), and its city is that row's city. Its last sign-in is its LATEST SignUp or
+-- successful credentials sign-in in any city (signing up signs you in, as the app records it now), matched as
+-- WebpageActivityTable.isRealSignIn does (SignIn, SignInSuccess...), so failed, attempted and throttled sign-ins don't
+-- count. A registration date the app already wrote is kept, and a sign-in date only ever moves later, which is what
+-- makes a re-run safe. Accounts with no SignUp row stay NULL, and the summary counts them. Anonymous accounts get
+-- nothing, as the app gives them nothing.
 --
 -- Looks across every city schema by itself, so run it ONCE: -m -c "seattle" through
 -- sidewalk-server-tools/run-query-in-every-city.sh, whose read-only connections are why the SET below is here. Run it
@@ -17,8 +18,11 @@
 --
 -- DRY RUN BY DEFAULT: prints a summary and writes nothing. To write, send the runner a copy with `\set apply 1` in
 -- place of `\set apply 0`. The write is one transaction. Before it commits, the rows it changed (with the sign-in
--- dates they had) go to 6196-backfill-applied.csv in the directory psql runs in, and if that file can't be written
--- nothing is committed. KEEP THAT FILE: tools/one-off/6196-undo-backfill.sql restores from it.
+-- dates they had) go to 6196-backfill-applied-<UTC time>.csv in the directory psql runs in, a new file per run, so a
+-- re-run never replaces an earlier run's file. If that file can't be written nothing is committed, and a run that
+-- changes nothing writes no file. KEEP EVERY SUCH FILE: tools/one-off/6196-undo-backfill.sql restores from one.
+--
+-- A refusal (evolution 440 missing, or an unmapped schema) raises an error, so psql exits non-zero.
 --
 -- `\set username_prefix <text>` limits the run to accounts whose username starts with it. Only the check script
 -- uses it, so that it touches nothing but its own fixtures.
@@ -44,8 +48,7 @@ SELECT EXISTS (
 ) AS has_columns \gset
 \if :has_columns
 \else
-  \echo 'Evolution 440 has not been applied yet, so there are no columns to fill. Nothing done.'
-  \quit
+  DO $$ BEGIN RAISE EXCEPTION 'Evolution 440 has not been applied yet, so there are no columns to fill. Nothing done.'; END $$;
 \endif
 
 -- Copied from city-params.db-schema in conf/cityparams.conf, the only place the mapping lives. staging is left out:
@@ -86,7 +89,7 @@ SELECT format(
   $sql$INSERT INTO activity_by_city
        SELECT user_id, %1$L,
               MIN(timestamp) FILTER (WHERE activity = 'SignUp'),
-              MAX(timestamp) FILTER (WHERE activity = 'SignIn' OR activity LIKE 'SignInSuccess%%')
+              MAX(timestamp)
        FROM %1$I.webpage_activity
        WHERE user_id IS NOT NULL
          AND (activity = 'SignUp' OR activity = 'SignIn' OR activity LIKE 'SignInSuccess%%')
@@ -117,15 +120,18 @@ INNER JOIN sidewalk_login.sidewalk_user ON sidewalk_user.user_id = last_sign_in.
 LEFT JOIN sidewalk_login.user_role ON user_role.user_id = last_sign_in.user_id
 LEFT JOIN first_sign_up ON first_sign_up.user_id = last_sign_in.user_id
 LEFT JOIN city_ids ON city_ids.city_schema = first_sign_up.city_schema
-WHERE starts_with(sidewalk_user.username, :'username_prefix');
+WHERE left(sidewalk_user.username, length(:'username_prefix')) = :'username_prefix';
 ALTER TABLE found ADD PRIMARY KEY (user_id);
 ANALYZE found;
 
+-- An anonymous account keeps all three NULL, as the app leaves it, so a later sign-up can still stamp it.
 CREATE TEMP TABLE to_register AS
-SELECT * FROM found WHERE signed_up_at IS NOT NULL AND live_registered_at IS NULL;
+SELECT * FROM found
+WHERE signed_up_at IS NOT NULL AND live_registered_at IS NULL AND role IS DISTINCT FROM 'Anonymous';
 CREATE TEMP TABLE to_sign_in AS
 SELECT * FROM found
-WHERE last_sign_in_at IS NOT NULL AND (live_last_sign_in_at IS NULL OR live_last_sign_in_at < last_sign_in_at);
+WHERE last_sign_in_at IS NOT NULL AND (live_last_sign_in_at IS NULL OR live_last_sign_in_at < last_sign_in_at)
+  AND role IS DISTINCT FROM 'Anonymous';
 
 -- SignUp rows of the accounts in scope that sit in a schema with no city id. Writing refuses while there are any.
 CREATE TEMP TABLE unmapped AS
@@ -147,9 +153,9 @@ SELECT measure, value FROM (
   INNER JOIN sidewalk_login.user_role ON user_role.user_id = sidewalk_user.user_id
   LEFT JOIN found ON found.user_id = sidewalk_user.user_id AND found.signed_up_at IS NOT NULL
   WHERE user_role.role::text NOT IN ('Anonymous', 'AI') AND found.user_id IS NULL
-    AND starts_with(sidewalk_user.username, :'username_prefix')
+    AND left(sidewalk_user.username, length(:'username_prefix')) = :'username_prefix'
   UNION ALL
-  SELECT 4, 'Anonymous accounts with a SignUp row (expect 0)', COUNT(*)::text
+  SELECT 4, 'Anonymous accounts with a SignUp row, left alone (expect 0)', COUNT(*)::text
   FROM found WHERE role = 'Anonymous' AND signed_up_at IS NOT NULL
   UNION ALL
   SELECT 5, 'new registered_at before created_at (expect 0 on prod)', COUNT(*)::text
@@ -178,8 +184,7 @@ ORDER BY sort, measure;
 \if :apply
   SELECT EXISTS (SELECT 1 FROM unmapped) AS has_unmapped \gset
   \if :has_unmapped
-    \echo 'Refusing to write: SignUp rows sit in a schema with no city id (listed above). Add it to city_ids and re-run.'
-    \quit
+    DO $$ BEGIN RAISE EXCEPTION 'Refusing to write: SignUp rows sit in a schema with no city id (listed above). Add it to city_ids and re-run.'; END $$;
   \endif
 
   BEGIN;
@@ -212,10 +217,22 @@ ORDER BY sort, measure;
   INSERT INTO applied SELECT user_id, 'last_sign_in', old_at, last_sign_in_at, NULL FROM signed_in;
 
   SELECT field, COUNT(*) AS rows_written FROM applied GROUP BY field ORDER BY field;
-  -- A failed write here ends psql (ON_ERROR_STOP) before the COMMIT, so nothing is written without its undo file.
-  \copy applied TO '6196-backfill-applied.csv' CSV HEADER
-  COMMIT;
-  \echo 'Written. Keep 6196-backfill-applied.csv: tools/one-off/6196-undo-backfill.sql restores from it.'
+  -- \copy takes no variables, so the line naming this run's file is built here and run as :copy_cmd.
+  SELECT EXISTS (SELECT 1 FROM applied) AS has_changes,
+         format('\copy applied TO %s CSV HEADER', quote_literal(applied_csv)) AS copy_cmd, applied_csv
+  FROM (
+    SELECT '6196-backfill-applied-' || to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYYMMDD"T"HH24MISS"Z"')
+           || '.csv' AS applied_csv
+  ) AS file_name \gset
+  \if :has_changes
+    -- A failed write here ends psql (ON_ERROR_STOP) before the COMMIT, so nothing is written without its undo file.
+    :copy_cmd
+    COMMIT;
+    \echo 'Written. Keep' :applied_csv ': tools/one-off/6196-undo-backfill.sql restores from it.'
+  \else
+    COMMIT;
+    \echo 'Nothing needed writing, so no undo file was written.'
+  \endif
 \else
   \echo 'Dry run: nothing written. Re-run with \set apply 1 to write.'
 \endif
