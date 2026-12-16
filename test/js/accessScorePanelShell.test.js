@@ -12,11 +12,13 @@ const PANEL_HTML = `
   <div id="acs-map-holder">
     <aside id="acs-panel" class="acs-panel" aria-labelledby="acs-panel-title" hidden>
       <div class="acs-panel__head">
+        <p class="acs-panel__eyebrow" id="acs-panel-eyebrow" hidden></p>
         <h2 class="acs-panel__title" id="acs-panel-title" tabindex="-1"></h2>
         <p class="acs-panel__meta" id="acs-panel-meta"></p>
         <div class="acs-panel__actions" id="acs-panel-actions"></div>
         <button type="button" id="acs-panel-close" class="acs-panel__close" aria-label="Close"></button>
       </div>
+      <p class="sr-only" id="acs-panel-status" role="status"></p>
       <div class="acs-panel__body" id="acs-panel-body"></div>
     </aside>
   </div>`;
@@ -153,6 +155,28 @@ describe('AccessScorePanelShell', () => {
     expect(shell.open).toBe(true);
     expect(map.easeTo).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalledWith('Panel', 'open');
+  });
+
+  test('a claim by another view, and a close, put back the head a view filled: eyebrow, status and kind', () => {
+    const shell = makeShell();
+    /** What the neighborhood view writes into the head's optional parts. */
+    const fillHead = () => {
+      shell.els.eyebrow.textContent = 'Neighborhood';
+      shell.els.eyebrow.hidden = false;
+      shell.els.status.textContent = 'Best: score 67.9';
+      root.dataset.acsKind = 'region';
+    };
+    const head = () => [shell.els.eyebrow.textContent, shell.els.eyebrow.hidden, shell.els.status.textContent,
+      root.dataset.acsKind];
+    const cleared = ['', true, '', undefined];
+    shell.claim(view());
+    fillHead();
+    shell.show();
+    shell.claim(view());
+    expect(head()).toEqual(cleared);
+    fillHead();
+    shell.close();
+    expect(head()).toEqual(cleared);
   });
 
   test('close releases the view, empties the panel, gives back the right edge and returns focus to the map', () => {

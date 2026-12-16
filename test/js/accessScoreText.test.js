@@ -38,6 +38,12 @@ describe('AccessScoreText hopLinksHtml and regionActionsHtml', () => {
     expect(actions('unscored')).toEqual([explore('HelpExplore', true), open(false)]);
     // More exploring would not score it, so only the report is offered.
     expect(actions('noScore')).toEqual([open(true)]);
+    // The report's address stays inside its attribute, whatever it carries.
+    const odd = '/report/neighborhood/3?w="><b>x</b>';
+    const root = document.createElement('div');
+    root.innerHTML = regionActionsHtml({state: 'noScore', regionId: 3}, odd);
+    expect(root.querySelector('a').getAttribute('href')).toBe(odd);
+    expect(root.querySelector('b')).toBeNull();
     expect(actions('unexplored')).toEqual([explore('HelpExplore', true)]);
   });
 });

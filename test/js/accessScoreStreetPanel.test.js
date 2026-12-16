@@ -571,6 +571,17 @@ describe('AccessScoreStreetPanel', () => {
     regionButton().click();
     expect(callbacks.onOpenRegion).toHaveBeenCalledTimes(1);
     expect(callbacks.onOpenRegion).toHaveBeenCalledWith(1);
+
+    // The name is the region table's, so it lands as text, never markup.
+    const streets = {type: 'FeatureCollection', features: FIXTURE.streets.map((c, i) => feature(c, i))};
+    const marked = new AccessScoreModel(FIXTURE.config, streets, {type: 'FeatureCollection', features: []},
+      [{...REGION, name: 'Fixture <b>'}]);
+    makePanel({
+      model: marked, config: FIXTURE.config, map, feed: new AccessScoreClusterFeed({types: FIXTURE.config.scored_types}),
+      ...callbacks,
+    }).showStreet(streetId('one good curb ramp'));
+    expect(regionButton().textContent).toBe('Fixture <b>');
+    expect(regionButton().querySelector('b')).toBeNull();
   });
 
   test('Escape and the close button ask the host to deselect; close() clears and returns focus to the map', () => {
