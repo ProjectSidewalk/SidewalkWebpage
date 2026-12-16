@@ -58,6 +58,41 @@ describe('MapStatusPill', () => {
     expect(pillEl().classList.contains('map-status-pill--leaving')).toBe(false);
   });
 
+  test('with hintOnce, the zoom hint shows the first time only, while the loading note still shows', () => {
+    const pill = new MapStatusPill(container, { hintOnce: true });
+    pill.setState('belowFloor');
+    expect(pillEl().hidden).toBe(false);
+    pill.setState('idle');
+    pill.setState('belowFloor');
+    expect(pillEl().hidden).toBe(true);
+    pill.setState('loading');
+    vi.advanceTimersByTime(400);
+    expect(pillEl().hidden).toBe(false);
+  });
+
+  test('remind brings a spent hintOnce hint back while below the floor, and does nothing above it (#6152)', () => {
+    const pill = new MapStatusPill(container, { hintOnce: true });
+    pill.remind();
+    expect(pillEl().hidden).toBe(true);
+    pill.setState('belowFloor');
+    closeEl().click();
+    expect(pillEl().hidden).toBe(true);
+    // A reader action whose effect the floor hides earns the explanation again, on the hint's usual clock.
+    pill.remind();
+    expect(pillEl().hidden).toBe(false);
+    expect(textEl().textContent).toBe('labelmap:zoom-in-for-labels');
+    expect(closeEl().hidden).toBe(false);
+    vi.advanceTimersByTime(MapStatusPill.HINT_DURATION_MS + MapStatusPill.FADE_MS);
+    expect(pillEl().hidden).toBe(true);
+    // The floor crossed back and forth is still not a new arrival under hintOnce.
+    pill.setState('idle');
+    pill.setState('belowFloor');
+    expect(pillEl().hidden).toBe(true);
+    pill.setState('idle');
+    pill.remind();
+    expect(pillEl().hidden).toBe(true);
+  });
+
   test('loading shows only after the anti-flicker delay', () => {
     const pill = new MapStatusPill(container);
     pill.setState('loading');

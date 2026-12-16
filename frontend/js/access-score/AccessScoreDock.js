@@ -534,6 +534,7 @@ export class AccessScoreDock {
       selectedId: this.#rankSelectedId(streets),
       note,
       empty: i18next.t(`accessscore:rank-empty${streets ? '-streets' : ''}`),
+      hasCard: !streets,
     });
   }
 
@@ -881,7 +882,7 @@ export class AccessScoreDock {
       const r = this.#model.explainRegion(id);
       this.#hover = { ids: [id] };
       this.#markCaret(r && !r.belowFloor ? r.score : null);
-      // The open neighborhood's popup already says what its card would, and the card would sit on top of it.
+      // The open neighborhood's panel already says what its card would, and the card would repeat it beside it.
       const open = this.#selection?.unit === 'regions' && this.#selection.id === id;
       this.#rankHoverId = open ? null : id;
       this.#callbacks.onRankHover(this.#rankHoverId);

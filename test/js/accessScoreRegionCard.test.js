@@ -90,8 +90,8 @@ describe('regionProfile and regionCardHtml', () => {
     expect(middle.median).toBeCloseTo(model.explainRegion(2).score, 12);
     expect(middle.scores).toHaveLength(3);
     expect(middle.scores).toEqual([...middle.scores].sort((a, b) => a - b));
-    expect(middle.better).toEqual({regionId: 1, name: 'Best', rank: 1});
-    expect(middle.worse).toEqual({regionId: 3, name: 'Worst', rank: 3});
+    expect(middle.better).toEqual({regionId: 1, name: 'Best', rank: 1, score: model.explainRegion(1).score});
+    expect(middle.worse).toEqual({regionId: 3, name: 'Worst', rank: 3, score: model.explainRegion(3).score});
     // The ends have one neighbor each.
     expect(regionProfile(model, 1).better).toBeNull();
     expect(regionProfile(model, 3).worse).toBeNull();

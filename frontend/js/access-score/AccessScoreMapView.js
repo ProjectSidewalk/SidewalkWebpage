@@ -25,6 +25,7 @@ import { AccessScoreMapLegend } from './AccessScoreMapLegend.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
 import { boundsCenter, geometryBounds } from '../common/geoBounds.js';
 import { BasemapStyle } from '../ps-map/BasemapStyle.js';
+import { paddingTarget } from '../ps-map/mapPadding.js';
 /** @typedef {import('./AccessScoreModel.js').AccessScoreModel} AccessScoreModel */
 
 export class AccessScoreMapView {
@@ -37,6 +38,8 @@ export class AccessScoreMapView {
   static REGION_OUTLINE_LAYER = 'acs-regions-outline';
   static REGION_LABEL_LAYER = 'acs-regions-labels';
   static HATCH_IMAGE = 'acs-hatch';
+  /** Pixels of map kept around a region a fly frames, inside whatever the overlays already cover. */
+  static REGION_FIT_MARGIN = 40;
 
   #map;
   /** @type {AccessScoreModel} */
@@ -264,7 +267,7 @@ export class AccessScoreMapView {
     });
   }
 
-  /** Hides the hover tooltip, e.g. when a selection popup opens where the pointer sits. */
+  /** Hides the hover tooltip, e.g. when a selection opens the panel while the pointer sits on the map. */
   hideTooltip() {
     this.#tooltip.remove();
   }
@@ -372,12 +375,24 @@ export class AccessScoreMapView {
   }
 
   /**
-   * Fits the map to a region's polygon.
+   * Flies the map to a region's polygon, framed inside the part of the map the drawer, the dock and the panel leave
+   * visible (#6152). The camera is computed against the padding the map is heading for, not the one it has drawn: a
+   * selection that just opened the panel starts the padding's ease in the same tick, and a fit against the old
+   * padding would leave the region under the panel. The fly then carries that target, so its landing is padded too.
    * @param {number} regionId - The region to frame.
    */
   flyToRegion(regionId) {
     const bounds = this.#regionBounds.get(regionId);
-    if (bounds) this.#map.fitBounds(bounds, { padding: 40, maxZoom: 15 });
+    if (!bounds) return;
+    const target = paddingTarget(this.#map);
+    const margin = AccessScoreMapView.REGION_FIT_MARGIN;
+    const fit = {
+      top: target.top + margin, right: target.right + margin,
+      bottom: target.bottom + margin, left: target.left + margin,
+    };
+    const camera = this.#map.cameraForBounds(bounds, { padding: fit, absolutePadding: true, maxZoom: 15 });
+    if (!camera) return;
+    this.#map.flyTo({ center: camera.center, zoom: camera.zoom, bearing: camera.bearing, padding: target });
   }
 
   /**

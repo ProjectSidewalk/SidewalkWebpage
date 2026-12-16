@@ -549,6 +549,41 @@ describe('AccessScoreStreetPanel', () => {
     expect(reportLinks()).toEqual([]);
   });
 
+  test('the neighborhood\'s name is a button that opens its panel, under a street or a place heading (#6152)', () => {
+    callbacks.onOpenRegion = vi.fn();
+    const withRegion = makePanel({
+      model, config: FIXTURE.config, map, feed: new AccessScoreClusterFeed({types: FIXTURE.config.scored_types}),
+      ...callbacks,
+    });
+    const regionButton = () => root.querySelector('#acs-panel-meta button[data-acs-open-region]');
+    withRegion.showStreet(streetId('one good curb ramp'));
+    expect(regionButton().textContent).toBe('Fixture');
+    expect(regionButton().getAttribute('aria-label')).toBe('panel-open-region name=Fixture');
+    regionButton().click();
+    expect(callbacks.onOpenRegion).toHaveBeenCalledWith(1);
+
+    callbacks.onOpenRegion.mockClear();
+    withRegion.showPlace({
+      place_id: 4, name: 'Fixture High School', category: 'school', region_id: 1,
+      nearest_street_edge_id: streetId('one good curb ramp'), nearest_street_distance_m: 25.4,
+      lngLat: {lng: -74.1, lat: 40.9},
+    });
+    regionButton().click();
+    expect(callbacks.onOpenRegion).toHaveBeenCalledTimes(1);
+    expect(callbacks.onOpenRegion).toHaveBeenCalledWith(1);
+
+    // The name is the region table's, so it lands as text, never markup.
+    const streets = {type: 'FeatureCollection', features: FIXTURE.streets.map((c, i) => feature(c, i))};
+    const marked = new AccessScoreModel(FIXTURE.config, streets, {type: 'FeatureCollection', features: []},
+      [{...REGION, name: 'Fixture <b>'}]);
+    makePanel({
+      model: marked, config: FIXTURE.config, map, feed: new AccessScoreClusterFeed({types: FIXTURE.config.scored_types}),
+      ...callbacks,
+    }).showStreet(streetId('one good curb ramp'));
+    expect(regionButton().textContent).toBe('Fixture <b>');
+    expect(regionButton().querySelector('b')).toBeNull();
+  });
+
   test('Escape and the close button ask the host to deselect; close() clears and returns focus to the map', () => {
     panel.showStreet(streetId('one good curb ramp'));
     root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));

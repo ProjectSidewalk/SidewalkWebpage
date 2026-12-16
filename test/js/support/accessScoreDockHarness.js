@@ -14,7 +14,14 @@ const read = (p) => fs.readFileSync(path.join(REPO_ROOT, p), 'utf8');
 const FIXTURE = JSON.parse(read('test/fixtures/accessScoreParity.json'));
 const RAMP = ['#a74d32', '#eb724e', '#c2c2c2', '#62c0ac', '#5f9e7b'];
 
-/** An i18next that returns the key (namespace stripped) followed by its arguments, so text stays inspectable. */
+/** What i18next's `escapeValue` does to an interpolated value, for the characters markup cares about. */
+const escapeValue = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/**
+ * An i18next that returns the key (namespace stripped) followed by its arguments, so text stays inspectable. Like the
+ * real one it escapes the arguments when asked to (`interpolation.escapeValue`), so a test can tell a name that was
+ * escaped on its way into markup from one that was not.
+ */
 function stubI18next() {
   mockModule('i18next', () => ({
     default: {
@@ -24,7 +31,8 @@ function stubI18next() {
         // `interpolation` is i18next's own escaping switch, not an argument the text would show.
         const args = Object.entries(opts || {}).filter(([k]) => k !== 'interpolation');
         if (args.length === 0) return bare;
-        return `${bare} ${args.map(([k, v]) => `${k}=${v}`).join(' ')}`;
+        const value = opts.interpolation?.escapeValue ? escapeValue : String;
+        return `${bare} ${args.map(([k, v]) => `${k}=${value(v)}`).join(' ')}`;
       },
     },
   }));

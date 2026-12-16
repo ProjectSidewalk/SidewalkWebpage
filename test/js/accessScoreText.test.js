@@ -8,27 +8,43 @@
 import {stubI18next} from './support/accessScoreDockHarness.js';
 import {loadModules} from './loader.js';
 
-describe('AccessScoreText hopLinksHtml', () => {
+describe('AccessScoreText hopLinksHtml and regionActionsHtml', () => {
   let hopLinksHtml;
+  let regionActionsHtml;
 
   beforeAll(async () => {
     stubI18next();
-    ({hopLinksHtml} = await loadModules('frontend/js/access-score/AccessScoreText.js'));
+    ({hopLinksHtml, regionActionsHtml} = await loadModules('frontend/js/access-score/AccessScoreText.js'));
   });
 
-  const hops = (...args) => {
+  const hops = (html) => {
     const root = document.createElement('div');
-    root.innerHTML = hopLinksHtml(...args);
+    root.innerHTML = html;
     return [...root.querySelectorAll('a')].map((a) => [a.dataset.acsHop, a.getAttribute('href'),
       a.classList.contains('button--primary')]);
   };
 
-  test('offers Explore alone, or second to the report on a card that names one (#6046)', () => {
-    const explore = ['ExploreHere', '/explore?lat=40.80000&lng=-74.00000'];
-    expect(hops({lat: 40.8, lng: -74})).toEqual([[...explore, true]]);
-    expect(hops({lat: 40.8, lng: -74}, '/report/neighborhood/3?w=CurbRamp%3A0&gs=w%3A0'))
-      .toEqual([['OpenReport_value=popup', '/report/neighborhood/3?w=CurbRamp%3A0&gs=w%3A0', true],
-        [...explore, false]]);
+  test('a street or a place offers Explore alone', () => {
+    expect(hops(hopLinksHtml({lat: 40.8, lng: -74})))
+      .toEqual([['ExploreHere', '/explore?lat=40.80000&lng=-74.00000', true]]);
+  });
+
+  test('a neighborhood leads with the report once scored, else with whatever would score it (#6152)', () => {
+    const report = '/report/neighborhood/3?w=CurbRamp%3A0&gs=w%3A0';
+    const open = (primary) => ['OpenReport_value=neighborhood', report, primary];
+    const explore = (hop, primary) => [hop, '/explore?regionId=3', primary];
+    const actions = (state) => hops(regionActionsHtml({state, regionId: 3}, report));
+    expect(actions('scored')).toEqual([open(true), explore('ExploreHere', false)]);
+    expect(actions('unscored')).toEqual([explore('HelpExplore', true), open(false)]);
+    // More exploring would not score it, so only the report is offered.
+    expect(actions('noScore')).toEqual([open(true)]);
+    // The report's address stays inside its attribute, whatever it carries.
+    const odd = '/report/neighborhood/3?w="><b>x</b>';
+    const root = document.createElement('div');
+    root.innerHTML = regionActionsHtml({state: 'noScore', regionId: 3}, odd);
+    expect(root.querySelector('a').getAttribute('href')).toBe(odd);
+    expect(root.querySelector('b')).toBeNull();
+    expect(actions('unexplored')).toEqual([explore('HelpExplore', true)]);
   });
 });
 

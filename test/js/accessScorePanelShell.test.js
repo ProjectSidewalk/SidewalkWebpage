@@ -12,11 +12,13 @@ const PANEL_HTML = `
   <div id="acs-map-holder">
     <aside id="acs-panel" class="acs-panel" aria-labelledby="acs-panel-title" hidden>
       <div class="acs-panel__head">
+        <p class="acs-panel__eyebrow" id="acs-panel-eyebrow" hidden></p>
         <h2 class="acs-panel__title" id="acs-panel-title" tabindex="-1"></h2>
         <p class="acs-panel__meta" id="acs-panel-meta"></p>
         <div class="acs-panel__actions" id="acs-panel-actions"></div>
         <button type="button" id="acs-panel-close" class="acs-panel__close" aria-label="Close"></button>
       </div>
+      <p class="sr-only" id="acs-panel-status" role="status"></p>
       <div class="acs-panel__body" id="acs-panel-body"></div>
     </aside>
   </div>`;
@@ -79,6 +81,21 @@ describe('AccessScorePanelShell', () => {
     expect(holderVar('--map-inset-right')).toBe('400px');
     expect(document.activeElement).toBe(document.getElementById('acs-panel-title'));
     expect(log).toHaveBeenCalledWith('Panel', 'open');
+  });
+
+  test('a show with focus false leaves focus inside the open panel where it is, but an opening still takes it', () => {
+    const shell = makeShell();
+    const control = document.createElement('button');
+    shell.els.body.appendChild(control);
+    shell.claim(view());
+    shell.show({focus: false});
+    // From closed there is nothing inside to keep focus on: the title takes it.
+    expect(document.activeElement).toBe(shell.els.title);
+    control.focus();
+    shell.show({focus: false});
+    expect(document.activeElement).toBe(control);
+    shell.show();
+    expect(document.activeElement).toBe(shell.els.title);
   });
 
   test('a selection a link carried in moves no focus and logs nothing', () => {
@@ -155,6 +172,28 @@ describe('AccessScorePanelShell', () => {
     expect(log).not.toHaveBeenCalledWith('Panel', 'open');
   });
 
+  test('a claim by another view, and a close, put back the head a view filled: eyebrow, status and kind', () => {
+    const shell = makeShell();
+    /** What the neighborhood view writes into the head's optional parts. */
+    const fillHead = () => {
+      shell.els.eyebrow.textContent = 'Neighborhood';
+      shell.els.eyebrow.hidden = false;
+      shell.els.status.textContent = 'Best: score 67.9';
+      root.dataset.acsKind = 'region';
+    };
+    const head = () => [shell.els.eyebrow.textContent, shell.els.eyebrow.hidden, shell.els.status.textContent,
+      root.dataset.acsKind];
+    const cleared = ['', true, '', undefined];
+    shell.claim(view());
+    fillHead();
+    shell.show();
+    shell.claim(view());
+    expect(head()).toEqual(cleared);
+    fillHead();
+    shell.close();
+    expect(head()).toEqual(cleared);
+  });
+
   test('close releases the view, empties the panel, gives back the right edge and returns focus to the map', () => {
     const shell = makeShell();
     const only = view();
@@ -179,6 +218,76 @@ describe('AccessScorePanelShell', () => {
     // Closing again is nothing: no second release.
     shell.close();
     expect(only.release).toHaveBeenCalledTimes(1);
+  });
+
+  test('close returns focus to the opener, else each fallback in turn, else the map (#6152)', () => {
+    const opener = document.createElement('button');
+    const row = document.createElement('button');
+    const toggle = document.createElement('button');
+    document.body.append(opener, row, toggle);
+    let fallbacks = [row, toggle];
+    const shell = new AccessScorePanelShell(root, {map, onClose, log, focusFallbacks: () => fallbacks});
+    const openFrom = (el) => {
+      el.focus();
+      shell.claim(view());
+      shell.show();
+      expect(document.activeElement).toBe(document.getElementById('acs-panel-title'));
+    };
+
+    openFrom(opener);
+    // A change of view while open keeps the first opener.
+    shell.claim(view());
+    shell.show();
+    shell.close();
+    expect(document.activeElement).toBe(opener);
+
+    // The opener gone: the first fallback.
+    openFrom(opener);
+    opener.remove();
+    shell.close();
+    expect(document.activeElement).toBe(row);
+
+    // The opener inside something inert (a folded dock): focus would land nowhere a reader can reach.
+    const inert = document.createElement('div');
+    inert.inert = true;
+    inert.setAttribute('inert', '');
+    document.body.appendChild(inert);
+    inert.appendChild(opener);
+    openFrom(opener);
+    shell.close();
+    expect(document.activeElement).toBe(row);
+    inert.remove();
+
+    // The opener and the row both hidden: the next fallback.
+    document.body.appendChild(opener);
+    openFrom(opener);
+    opener.hidden = true;
+    row.hidden = true;
+    shell.close();
+    expect(document.activeElement).toBe(toggle);
+
+    // Nothing left: the map.
+    toggle.focus();
+    shell.claim(view());
+    shell.show();
+    toggle.remove();
+    fallbacks = [null];
+    shell.close();
+    expect(document.activeElement).toBe(canvas);
+
+    // A link's selection had no opener, and a close with focus outside the panel moves nothing.
+    row.hidden = false;
+    fallbacks = [row];
+    shell.claim(view());
+    shell.show({fromUrl: true});
+    shell.els.title.focus();
+    shell.close();
+    expect(document.activeElement).toBe(row);
+    shell.claim(view());
+    shell.show();
+    canvas.focus();
+    shell.close();
+    expect(document.activeElement).toBe(canvas);
   });
 
   test('the "i" button names itself by its explanation, escaped', () => {

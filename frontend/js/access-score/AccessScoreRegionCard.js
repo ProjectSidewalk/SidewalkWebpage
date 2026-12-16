@@ -1,7 +1,7 @@
 /**
  * The neighborhood hover card (#6152): a few label and value pairs from `regionProfile`, rather than sentences in
- * model units. The map shows it on hover and on a ranked row's keyboard focus; the neighborhood panel will reuse its
- * strip. Every string it interpolates is escaped.
+ * model units. The map shows it on hover and on a ranked row's keyboard focus; the neighborhood panel reuses its
+ * strip and its floor bar. Every string it interpolates is escaped.
  */
 
 import i18next from 'i18next';
@@ -133,11 +133,12 @@ function gradeLeadHtml(p, walkingLimit, pairs) {
 }
 
 /**
- * How far a neighborhood under the floor has to go: a bar of its share explored, with the floor marked.
+ * How far a neighborhood under the floor has to go: a bar of its share explored, with the floor marked. The card and
+ * the neighborhood panel both draw it.
  * @param {AccessScoreRegionProfileData} p - The profile.
  * @returns {string} Decorative markup: the pairs beside it say the same in words.
  */
-function floorBarHtml(p) {
+export function floorBarHtml(p) {
   return `<div class="acs-card__progress" aria-hidden="true">
     <span class="acs-card__progress-fill" style="width: ${Math.min(100, p.percent)}%"></span>
     <span class="acs-card__progress-floor" style="left: ${Math.min(100, p.floorPercent)}%"></span>
@@ -147,20 +148,94 @@ function floorBarHtml(p) {
 /**
  * Where a neighborhood's score sits among all the scored ones: a tick per neighborhood on a 0–100 track, the city
  * median, and this one marked in its ramp color. One image with a sentence for its accessible name.
+ *
+ * The panel asks for `labeled`: its headline score sits right above this neighborhood's tick, which rises to meet it,
+ * and the median is named under the track. Above and below can never collide, however close the two scores are, and
+ * naming those two is what makes the plain ticks read as "the other neighborhoods" with no legend. `peekStrip` uses
+ * the row under the track to name a third. The hover card has no room for either and leaves them out.
  * @param {AccessScoreRegionProfileData} p - A scored profile.
+ * @param {{labeled?: boolean}} [options] - `labeled` for the panel's named version.
  * @returns {string} The strip's markup, or '' unless scored.
  */
-export function scoreStripHtml(p) {
+export function scoreStripHtml(p, { labeled = false } = {}) {
   if (p.state !== 'scored' || p.scores.length === 0) return '';
-  const at = (score) => `${(Math.min(1, Math.max(0, score)) * 100).toFixed(2)}%`;
-  const ticks = p.scores.map((s) => `<span class="acs-strip__tick" style="left: ${at(s)}"></span>`).join('');
-  const median = p.median === null ? '' : `<span class="acs-strip__median" style="left: ${at(p.median)}"></span>`;
+  const ticks = p.scores.map((s) => `<span class="acs-strip__tick" style="left: ${stripAt(s)}"></span>`).join('');
+  const median = p.median === null ? '' : `<span class="acs-strip__median" style="left: ${stripAt(p.median)}"></span>`;
   const label = t('strip-label', {
     name: p.name, score: formatScore(p.score), rank: p.rank, count: p.count,
     median: p.median === null ? '' : formatScore(p.median),
   });
-  return `<div class="acs-strip" role="img" aria-label="${label}">
+  const track = `<div class="acs-strip" role="img" aria-label="${label}">
     ${ticks}${median}
-    <span class="acs-strip__self" style="left: ${at(p.score)}; background-color: ${ScoreRamp.at(p.score)}"></span>
+    <span class="acs-strip__self" style="left: ${stripAt(p.score)}; background-color: ${ScoreRamp.at(p.score)}"></span>
+    ${labeled ? '<span class="acs-strip__peek" hidden></span>' : ''}
   </div>`;
+  if (!labeled) return track;
+  // Decorative: the track's own name says all of this to a screen reader.
+  const medianLabel = p.median === null
+    ? ''
+    : `<span class="acs-strip__label acs-strip__label--median"
+      ${placed(p.median)}>${t('strip-mark-median')} <strong>${formatScore(p.median)}</strong></span>`;
+  return `<div class="acs-strip-wrap">
+    <div class="acs-strip__hero" aria-hidden="true" ${placed(p.score)}>
+      <span class="acs-strip__hero-caption">${t('strip-mark-self')}</span>
+      <span class="acs-panel__score">${formatScore(p.score)}</span>
+    </div>
+    ${track}
+    <div class="acs-strip__below" aria-hidden="true">${medianLabel}<span class="acs-strip__label acs-strip__label--peek"
+      hidden></span></div>
+  </div>`;
+}
+
+/**
+ * Where on the track a score sits.
+ * @param {number} score - 0 to 1.
+ * @returns {string} A CSS `left`.
+ */
+function stripAt(score) {
+  return `${(Math.min(1, Math.max(0, score)) * 100).toFixed(2)}%`;
+}
+
+/**
+ * Which way a label hangs from its tick: centered on it, except near an end, where it lines up with that end rather
+ * than running off the track.
+ * @param {number} score - 0 to 1.
+ * @returns {string} 'start', 'center' or 'end'.
+ */
+function stripAlign(score) {
+  if (score < 0.15) return 'start';
+  if (score > 0.85) return 'end';
+  return 'center';
+}
+
+/**
+ * The attributes that put a label at a score: its `left` and which way it hangs.
+ * @param {number} score - 0 to 1.
+ * @returns {string} Attribute markup.
+ */
+function placed(score) {
+  return `style="left: ${stripAt(score)}" data-align="${stripAlign(score)}"`;
+}
+
+/**
+ * Marks another neighborhood on a labeled strip and names it under the track, in the median's place while it shows,
+ * or clears the mark: what the rank step buttons show while the pointer or focus is on one.
+ * @param {ParentNode} root - Where the strip was rendered.
+ * @param {?{name: string, score: number}} neighbor - The neighborhood to mark, or null to clear.
+ */
+export function peekStrip(root, neighbor) {
+  const tick = /** @type {?HTMLElement} */ (root.querySelector('.acs-strip__peek'));
+  const label = /** @type {?HTMLElement} */ (root.querySelector('.acs-strip__label--peek'));
+  const median = /** @type {?HTMLElement} */ (root.querySelector('.acs-strip__label--median'));
+  if (!tick || !label) return;
+  tick.hidden = !neighbor;
+  label.hidden = !neighbor;
+  if (median) median.hidden = Boolean(neighbor);
+  if (!neighbor) return;
+  tick.style.left = stripAt(neighbor.score);
+  label.style.left = stripAt(neighbor.score);
+  label.dataset.align = stripAlign(neighbor.score);
+  const name = util.escapeHTML(neighbor.name);
+  // eslint-disable-next-line ps/escape-in-markup -- a formatted number, which can never hold markup
+  label.innerHTML = `${name} <strong>${formatScore(neighbor.score)}</strong>`;
 }

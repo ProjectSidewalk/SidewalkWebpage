@@ -1285,6 +1285,17 @@ object ReportLinks {
   def accessScore(regionId: Int, weights: AccessScoreWeights = AccessScoreWeights.Default): String =
     s"/accessScore?focus=$regionId${weightParams(weights)}"
 
+  /**
+   * The tool with this neighborhood selected, so its panel opens on the score the report printed (#6152). The score's
+   * own link takes this; "Go deeper" keeps [[accessScore]], which lands on the city with the neighborhood in focus.
+   *
+   * @param regionId The region
+   * @param weights  The reader's weights, carried over so the panel shows the same number
+   * @return The tool in the Neighborhoods unit with the region selected.
+   */
+  def accessScoreRegion(regionId: Int, weights: AccessScoreWeights = AccessScoreWeights.Default): String =
+    s"/accessScore?unit=regions&sel=$regionId${weightParams(weights)}"
+
   def accessScoreStreet(streetEdgeId: Int, weights: AccessScoreWeights = AccessScoreWeights.Default): String =
     s"/accessScore?unit=streets&sel=$streetEdgeId${weightParams(weights)}"
 

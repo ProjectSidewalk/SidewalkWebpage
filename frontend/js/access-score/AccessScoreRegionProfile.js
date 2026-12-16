@@ -1,6 +1,6 @@
 /**
  * What the AccessScore tool says about one neighborhood (#6152): its state, its place among the others, and what
- * drives its score, grade included. The hover card reads it now, and the neighborhood panel will. Pure: it reads the
+ * drives its score, grade included. The hover card and the neighborhood panel both read it. Pure: it reads the
  * model and returns data, so the wording stays in AccessScoreRegionCard.js and every rule here is testable alone.
  */
 
@@ -34,6 +34,7 @@ const STANDOUT_FLOOR = 0.1;
  * @property {number} regionId
  * @property {string} name
  * @property {number} rank - 1-based, best first.
+ * @property {number} score - 0 to 1, which the rank step buttons show: a reader compares scores, not places.
  */
 
 /**
@@ -86,7 +87,7 @@ export function regionProfile(model, regionId) {
   const scored = state === 'scored';
   const at = scored && !single ? ranked.findIndex((x) => x.regionId === regionId) : -1;
   const neighbor = (k) => (k >= 0 && k < ranked.length
-    ? { regionId: ranked[k].regionId, name: ranked[k].name, rank: k + 1 }
+    ? { regionId: ranked[k].regionId, name: ranked[k].name, rank: k + 1, score: ranked[k].score }
     : null);
 
   const contributions = model.regionContributions(regionId);

@@ -171,12 +171,15 @@ export class AccessScoreStreetPanel {
    *   and how many other streets meet there; null, or none, for a dead end.
    * @param {(id: ?number) => void} [options.onHoverStreet] - The continuing street hovered, or none.
    * @param {(id: number) => void} [options.onSelectStreet] - The continuing street pressed: select it.
+   * @param {(regionId: number) => void} [options.onOpenRegion] - The neighborhood's name pressed: open its panel
+   *   (#6152), the way back from a street the neighborhood panel handed off to.
    * @param {(kind: string, value?: string|number) => void} [options.log] - Called for an interaction worth logging.
    */
   constructor(shell, {
     model, config, feed, gradeSources = [], streetCenter, streetLine = () => null, reportHref, onOpenLabel,
     onOpenSheet, onHoverCluster = () => {}, onHoverGroup = () => {}, onFlyTo = () => {}, cardStyle,
-    continuation = () => null, onHoverStreet = () => {}, onSelectStreet = () => {}, log = () => {},
+    continuation = () => null, onHoverStreet = () => {}, onSelectStreet = () => {}, onOpenRegion = () => {},
+    log = () => {},
   }) {
     this.#shell = shell;
     this.#model = model;
@@ -185,7 +188,7 @@ export class AccessScoreStreetPanel {
     this.#gradeSources = gradeSources;
     this.#callbacks = {
       streetCenter, streetLine, reportHref, onOpenLabel, onOpenSheet, onHoverCluster, onHoverGroup,
-      onFlyTo, continuation, onHoverStreet, onSelectStreet, log,
+      onFlyTo, continuation, onHoverStreet, onSelectStreet, onOpenRegion, log,
     };
     this.#els = shell.els;
     this.#cardEl = document.createElement('div');
@@ -436,17 +439,27 @@ export class AccessScoreStreetPanel {
       ? `<a data-acs-report data-acs-hop="OpenReport_value=panel">${
         i18next.t('accessscore:panel-neighborhood-report')}</a>`
       : null;
+    // The neighborhood's name opens its panel (#6152): one control, which also works from a deep link, and the only
+    // way back to a neighborhood once the reader has followed one of its streets here.
+    const regionButton = region
+      ? `<button type="button" class="acs-panel__region-link" data-acs-open-region="${region.regionId}"
+          aria-label="${esc(i18next.t('accessscore:panel-open-region', { name: region.name }))}">${
+            esc(region.name)}</button>`
+      : null;
     if (place) {
       const category = i18next.t(`accessscore:place-${place.category}`, { defaultValue: place.category });
       this.#els.title.innerHTML = place.name ? esc(place.name) : esc(category);
       // An unnamed place is already titled by its category, so the meta line does not repeat it.
-      this.#els.meta.innerHTML = [place.name ? esc(category) : null, region ? esc(region.name) : null, report]
+      this.#els.meta.innerHTML = [place.name ? esc(category) : null, regionButton, report]
         .filter(Boolean).join(' · ');
     } else {
       this.#els.title.innerHTML = streetTitle(street);
-      this.#els.meta.innerHTML = [region ? esc(region.name) : null, formatLength(street.lengthM), report]
+      this.#els.meta.innerHTML = [regionButton, formatLength(street.lengthM), report]
         .filter(Boolean).join(' · ');
     }
+    this.#els.meta.querySelector('[data-acs-open-region]')?.addEventListener('click', () => {
+      this.#callbacks.onOpenRegion(region.regionId);
+    });
     const evidenceTitle = i18next.t('accessscore:panel-evidence');
     this.#els.body.innerHTML = `
       ${place ? '<p class="acs-panel__place-street" data-acs-place-street></p>' : ''}
