@@ -31,15 +31,15 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
     on(2031, 12, 26) shouldBe None // no 2032 hat yet
     SeasonalTheme.navbarAsset(Season.NewYear, LocalDate.of(2026, 12, 31)) shouldBe
       "images/seasonal/navbar-new-year-2027.svg"
-    SeasonalTheme.loaderHatAsset(Season.NewYear, LocalDate.of(2028, 1, 1)) shouldBe
-      Some("images/seasonal/loader-hat-party-2028.svg")
+    SeasonalTheme.loaderAsset(Some(Season.NewYear), LocalDate.of(2028, 1, 1)) shouldBe
+      "images/seasonal/loader-new-year-2028.svg"
   }
 
   test("a ?season=new-year override outside the hat years still names a party hat that exists") {
     SeasonalTheme.navbarAsset(Season.NewYear, LocalDate.of(2035, 6, 1)) shouldBe
       "images/seasonal/navbar-new-year-2031.svg"
-    SeasonalTheme.loaderHatAsset(Season.NewYear, LocalDate.of(2026, 6, 1)) shouldBe
-      Some("images/seasonal/loader-hat-party-2027.svg")
+    SeasonalTheme.loaderAsset(Some(Season.NewYear), LocalDate.of(2026, 6, 1)) shouldBe
+      "images/seasonal/loader-new-year-2027.svg"
   }
 
   test("Lunar New Year runs from the eve to the third day, from the dated table") {
@@ -62,14 +62,21 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
     on(2027, 11, 1) shouldBe None
   }
 
-  test("the hat seasons and Lunar New Year decorate the loading icon; recolour-only seasons don't") {
-    SeasonalTheme.loaderHatAsset(Season.Idpd, LocalDate.of(2026, 12, 3)) shouldBe Some(
-      "images/seasonal/loader-hat-santa.svg"
-    )
-    SeasonalTheme.loaderHatAsset(Season.LunarNewYear, LocalDate.of(2027, 2, 6)) shouldBe Some(
-      "images/seasonal/loader-hat-lantern.svg"
-    )
-    SeasonalTheme.loaderHatAsset(Season.EarthDay, LocalDate.of(2027, 4, 22)) shouldBe None
+  test("every season has its own loading icon, and no season means the plain one") {
+    SeasonalTheme.loaderAsset(Some(Season.Idpd), LocalDate.of(2026, 12, 3)) shouldBe "images/seasonal/loader-idpd.svg"
+    SeasonalTheme.loaderAsset(Some(Season.EarthDay), LocalDate.of(2027, 4, 22)) shouldBe
+      "images/seasonal/loader-earth-day.svg"
+    SeasonalTheme.loaderAsset(None, LocalDate.of(2027, 6, 1)) shouldBe SeasonalTheme.PlainLoader
+  }
+
+  test("every season's loader and navbar files exist") {
+    val today = LocalDate.of(2027, 1, 1)
+    for (season <- Season.values.toSeq) {
+      for (asset <- Seq(SeasonalTheme.loaderAsset(Some(season), today), SeasonalTheme.navbarAsset(season, today))) {
+        withClue(asset)(new java.io.File(s"public/$asset").isFile shouldBe true)
+      }
+    }
+    new java.io.File(s"public/${SeasonalTheme.PlainLoader}").isFile shouldBe true
   }
 
   test("?season= overrides the date, ?season=none and the config switch turn it off") {

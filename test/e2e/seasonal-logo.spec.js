@@ -33,42 +33,50 @@ async function loaded(img) {
   return img.evaluate((el) => el.complete && el.naturalWidth > 0);
 }
 
-const HAT_SEASONS = [
-  {season: 'christmas', navbar: 'navbar-christmas', hat: 'loader-hat-santa'},
-  {season: 'new-year', navbar: 'navbar-new-year-\\d{4}', hat: 'loader-hat-party-\\d{4}'},
-  {season: 'halloween', navbar: 'navbar-halloween', hat: 'loader-hat-witch'},
+// Each season's navbar logo and loading icon (#6195) come from the same art, so they're served as a pair.
+const SEASONS = [
+  {season: 'christmas', navbar: 'navbar-christmas', loader: 'seasonal/loader-christmas'},
+  {season: 'new-year', navbar: 'navbar-new-year-\\d{4}', loader: 'seasonal/loader-new-year-\\d{4}'},
+  {season: 'earth-day', navbar: 'navbar-earth-day', loader: 'seasonal/loader-earth-day'},
 ];
 
-for (const s of HAT_SEASONS) {
-  test(`?season=${s.season} serves its navbar logo and loading-icon hat`, async ({page, context}) => {
+/**
+ * The full-page loading icon, checked to be served from the expected file and to have loaded.
+ * @param {import('@playwright/test').Page} page - The page.
+ * @param {string} file - Its path under images/, without `.svg`, as a regex source.
+ * @returns {Promise<void>}
+ */
+async function expectLoader(page, file) {
+  // A staged build serves files under their digest, `<digest>-<name>.svg`; the dev server under the plain name.
+  const loader = page.locator('#loading-animation .ps-loading-logo img');
+  await expect(loader).toHaveCount(1);
+  const slash = file.lastIndexOf('/') + 1;
+  const src = `/images/${file.slice(0, slash)}(?:[0-9a-f]+-)?${file.slice(slash)}\\.svg$`;
+  await expect(loader).toHaveAttribute('src', new RegExp(src));
+  await expect(loader).toHaveAttribute('alt', /^Loading/);
+  expect(await loaded(loader), `${file} did not load`).toBe(true);
+}
+
+for (const s of SEASONS) {
+  test(`?season=${s.season} serves its navbar logo and loading icon`, async ({page, context}) => {
     await openWithSeason(page, context, s.season);
-    // A staged build serves files under their digest, `<digest>-<name>.svg`; the dev server under the plain name.
     const logo = page.locator('#navbar-brand img');
     await expect(logo).toHaveAttribute('src', new RegExp(`/seasonal/(?:[0-9a-f]+-)?${s.navbar}\\.svg$`));
     await expect(logo).toHaveAttribute('alt', 'Project Sidewalk Logo');
     expect(await loaded(logo), `${s.navbar} did not load`).toBe(true);
-
-    const hat = page.locator('#loading-animation .ps-loading-logo__hat');
-    await expect(hat).toHaveAttribute('src', new RegExp(`/seasonal/(?:[0-9a-f]+-)?${s.hat}\\.svg$`));
-    // Decoration only: the WebP beside it already says "Loading".
-    await expect(hat).toHaveAttribute('alt', '');
-    await expect(hat).toHaveAttribute('aria-hidden', 'true');
-    expect(await loaded(hat), `${s.hat} did not load`).toBe(true);
+    await expectLoader(page, s.loader);
   });
 }
 
-test('a season that recolours the sidewalk decorates the navbar but puts no hat on the loading icon',
-  async ({page, context}) => {
-    await openWithSeason(page, context, 'earth-day');
-    await expect(page.locator('#navbar-brand img')).toHaveAttribute('src', /\/seasonal\/(?:[0-9a-f]+-)?navbar-earth-day\.svg$/);
-    await expect(page.locator('.ps-loading-logo__hat')).toHaveCount(0);
-  });
+test('outside every season the plain loading icon is served', async ({page, context}) => {
+  await openWithSeason(page, context, 'none');
+  await expectLoader(page, 'loader');
+});
 
 test('the seasonal navbar art puts the wordmark where the plain logo does', async ({page, context}) => {
   await openWithSeason(page, context, 'none');
   const plainLogo = page.locator('#navbar-brand img');
   await expect(plainLogo).not.toHaveClass(/navbar-logo--seasonal/);
-  await expect(page.locator('.ps-loading-logo__hat')).toHaveCount(0);
   const plain = await plainLogo.boundingBox();
 
   await openWithSeason(page, context, 'christmas-eve');

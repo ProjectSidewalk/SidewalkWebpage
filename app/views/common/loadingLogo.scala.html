@@ -1,14 +1,11 @@
 @import models.utils.SeasonalTheme
 @import play.api.Configuration
 @*
- * The animated loading icon used by the full-page loaders. In a seasonal window (#6185) the season's hat is laid over
- * the WebP; the rider's head stays still while it plays, so a static overlay holds its place. The hat file carries its
- * own sway animation, which stops under prefers-reduced-motion.
+ * The animated loading icon used by the full-page loaders: one SVG, plain or dressed for the season (#6185, #6195).
+ * Each file animates itself with CSS and holds still under prefers-reduced-motion. Its box leaves room above the
+ * rider for a hat, so the CSS sets it larger than the slot and shifts it up and left.
  *@
 @()(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 <span class="ps-loading-logo">
-  <img src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt='@Messages("loading")'>
-  @for(hat <- SeasonalTheme.forRequest().flatMap(SeasonalTheme.loaderHatAsset(_))) {
-    <img class="ps-loading-logo__hat" src='@assets.path(hat)' alt="" aria-hidden="true">
-  }
+  <img src='@assets.path(SeasonalTheme.loaderAsset(SeasonalTheme.forRequest()))' alt='@Messages("loading")'>
 </span>
