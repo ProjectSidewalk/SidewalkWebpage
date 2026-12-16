@@ -552,6 +552,10 @@ home: a `*Table.scala` DAO *produces* its DTOs but never *defines* them (issue #
   endpoint takes a place filter, only those inside the city's map bounds (`MapParams.bounds`): all a request with no
   filter gets. So the two can't drift. `taxonomy` is bumped with any label type or tag change (`DatasetVersionsSpec`
   fails until it is); `labelingProtocol` and `clustering` are checked at each release (`docs/deployment-and-stages.md`).
+- **Data snapshots are built from this API, not from the database** (#5054): `tools/snapshot/build_snapshot.py`
+  downloads every public city's tables and packs them as GeoParquet and CSV for a DOI, taking its column names from
+  the CSV headers and checking its row counts against `/v3/api/dataset`. So a field added to an endpoint reaches the
+  next snapshot with no change there. Runbook: [`tools/snapshot/README.md`](../tools/snapshot/README.md).
 - **Shared helpers:** reuse `ApiModelUtils` (`escapeCsvField`, `createGeoJsonPointGeometry`, `labelTypeOrdering`,
   `csvCell`, …) rather than re-rolling CSV/GeoJSON logic.
 - **Every `/v3` DTO's serialization lives in `models.api`.** There is no shared formats object for API output and no
@@ -1235,8 +1239,9 @@ production runtime shape, see [`docs/deployment-and-stages.md`](deployment-and-s
 
 A script lives where its caller is: [`scripts/`](../scripts/README.md) holds only what the running app shells out
 to (`label_clustering.py`, bundled into the staged package by `build.sbt`), [`tools/`](../tools/README.md) holds
-what a person or CI runs, sorted by caller (`lint/`, `dev/`, `city/`, `validation_queue/`, and the unmaintained
-`one-off/` and `experiments/`), and [`db/scripts/`](../db/scripts/README.md) holds what runs inside the DB container.
+what a person or CI runs, sorted by caller (`lint/`, `dev/`, `city/`, `snapshot/`, `validation_queue/`, and the
+unmaintained `one-off/` and `experiments/`), and [`db/scripts/`](../db/scripts/README.md) holds what runs inside
+the DB container.
 
 `label_clustering.py` is invoked **in-band** (`ClusterService.runMultiUserClustering` shells out to it per region
 during admin-triggered `/runClustering` and the nightly `ClusteringActor` run), so the deployed app must be able to

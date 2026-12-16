@@ -53,7 +53,7 @@ describe('MissionPanel', () => {
 
   beforeEach(async () => {
     document.body.innerHTML = `
-      <h1 id="current-mission-header"></h1>
+      <h2 id="current-mission-header"></h2>
       <a id="explore-sidebar__exit-route" href="/explore"></a>
       <p id="current-mission-description"></p>`;
     useUtil({ distanceToString: (meters) => `${Math.round(meters)} m` });

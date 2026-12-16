@@ -14,8 +14,9 @@ import { NAVBAR_CITY_DROPDOWN } from './support/pageChromeHarness.js';
  */
 function renderNavbar(languages = ['es', 'nl']) {
   document.body.innerHTML = `
-    <div id="page"><button id="page-button">Elsewhere</button></div>
+    <main id="page"><button id="page-button">Elsewhere</button></main>
     <nav id="header" aria-label="Main">
+      <a id="navbar-skip-link" href="#main-content">Skip to content</a>
       <div class="navbar-container">
         <div class="navbar-brand-area">
           <div class="navbar-logo"><a id="navbar-brand" href="/"><img alt="Project Sidewalk Logo"></a></div>
@@ -119,6 +120,7 @@ beforeAll(async () => {
   Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
     configurable: true, get() { return this.closest('[hidden]') ? null : document.body; },
   });
+  Element.prototype.scrollIntoView = vi.fn(); // jsdom has none.
   // jsdom can't follow a link, so a clicked one stays on the page.
   document.addEventListener('click', (e) => e.preventDefault());
   ({ NavbarController } = await loadModules('frontend/js/common/Navbar.js'));
@@ -157,6 +159,45 @@ const mouseClick = (target) => target.dispatchEvent(
 );
 /** @returns {Promise<void>} Once the re-fit queued for the next frame has run. */
 const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(() => resolve()); });
+
+describe('the skip link', () => {
+  const link = () => document.getElementById('navbar-skip-link');
+
+  it('names the page\'s <main> as its target, giving it an id only when it has none', () => {
+    start();
+    expect(link().getAttribute('href')).toBe('#page');
+
+    renderNavbar();
+    document.querySelector('main').removeAttribute('id');
+    new NavbarController();
+    expect(document.querySelector('main').id).toBe('main-content');
+    expect(link().getAttribute('href')).toBe('#main-content');
+  });
+
+  it('moves focus to <main> and leaves the URL alone', () => {
+    start();
+    const main = document.querySelector('main');
+    link().click();
+
+    expect(document.activeElement).toBe(main);
+    expect(main.scrollIntoView).toHaveBeenCalledOnce();
+    expect(window.location.hash).toBe('');
+    document.getElementById('page-button').focus();
+    expect(main.hasAttribute('tabindex'), '<main> is focusable only while it has focus').toBe(false);
+  });
+
+  it('goes to a screen that covers <main> instead, while one is up', () => {
+    start();
+    document.body.insertAdjacentHTML('beforeend', '<div id="cover" data-skip-target style="display: none"></div>');
+    const cover = document.getElementById('cover');
+    link().click();
+    expect(document.activeElement).toBe(document.querySelector('main'));
+
+    cover.style.display = 'flex';
+    link().click();
+    expect(document.activeElement).toBe(cover);
+  });
+});
 
 describe('opening and closing a dropdown', () => {
   beforeEach(() => start());
@@ -377,6 +418,7 @@ describe('logging navbar clicks', () => {
   });
 
   it.each([
+    ['navbar-skip-link', 'Click_module=SkipToContent_location=Navbar_route=/explore'],
     ['navbar-gallery-btn', 'Click_module=Gallery_location=Navbar_route=/explore'],
     ['navbar-sign-out-btn', 'Click_module=SignOut_location=Navbar_route=/explore'],
     ['navbar-cities-btn', 'Click_module=DeploymentSitesDashboard_location=Navbar_route=/explore'],

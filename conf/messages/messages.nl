@@ -121,6 +121,7 @@ navbar.servicehours = Vrijwilligersinformatie
 navbar.timecheck = Tijdcontrole
 navbar.cities = Steden
 navbar.menu.toggle = Navigatiemenu wisselen
+navbar.skip.to.content = Ga naar de inhoud
 navbar.tools.analyze = Analyseren
 navbar.tools.community = Community
 navbar.tools.build = Bouwen

@@ -411,6 +411,17 @@ html.chromeless body {
   padding-top: 0;
 }
 
+/* Where the skip link lands. No outline: it would ring the whole page, and Tab never stops here. */
+main,
+[data-skip-target] {
+  scroll-margin-top: calc(var(--navbar-height) + var(--test-banner-height, 0px));
+}
+
+main:focus,
+[data-skip-target]:focus {
+  outline: none;
+}
+
 /* No color: headings inherit it so they read on dark overlays and tinted sections. */
 h1, h2, h3, h4, h5, h6 {
   margin: var(--space-xl) 0 var(--space-md);
@@ -842,6 +853,23 @@ textarea.ps-input {
   background-color: var(--color-neutral-white);
   border-bottom: 1px solid #e7e7e7;
   display: flex;
+}
+
+/* A shared .button, held at its normal size since the navbar doesn't scale with a tool. The font size needs its own px:
+   --text-* tokens take --ui-scale from :root, so the reset here doesn't reach them. */
+.navbar-skip-link {
+  --ui-scale: 1;
+
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  z-index: 1;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.navbar-skip-link:not(:focus) {
+  clip-path: inset(50%);
 }
 
 .navbar-container {

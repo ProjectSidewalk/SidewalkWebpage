@@ -124,6 +124,7 @@ navbar.servicehours = Informationen zu Freiwilligen
 navbar.timecheck = Zeitkontrolle
 navbar.cities = Städte
 navbar.menu.toggle = Navigationsmenü umschalten
+navbar.skip.to.content = Zum Inhalt springen
 navbar.tools.analyze = Analysieren
 navbar.tools.community = Community
 navbar.tools.build = Erstellen

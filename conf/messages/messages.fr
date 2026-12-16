@@ -134,6 +134,7 @@ navbar.servicehours = Infos bénévolat
 navbar.timecheck = Suivi du temps
 navbar.cities = Villes
 navbar.menu.toggle = Afficher ou masquer le menu de navigation
+navbar.skip.to.content = Aller au contenu
 navbar.tools.analyze = Analyser
 navbar.tools.community = Communauté
 navbar.tools.build = Construire

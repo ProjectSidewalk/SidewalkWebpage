@@ -25,6 +25,7 @@
 
   @* ps-invisible until loading completes (Main.js unhides), so the raw UI never flashes. *@
   <main class="tool-ui ps-invisible">
+    <h1 class="sr-only">@Messages("navbar.validate")</h1>
     @* The training example's explanation (#1445, ModalGoldFeedback.js): a page-level modal like ConfirmDialog, so the
        crop has room; inside .tool-ui so it scales with the tool. *@
     <dialog id="svv-gold-feedback" class="gold-feedback gold-feedback--mobile" aria-labelledby="gold-feedback-heading" aria-describedby="gold-feedback-text">

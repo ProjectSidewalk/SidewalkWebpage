@@ -36,6 +36,8 @@
    for the same reason, so a label link can open the admin view for admins (util.isAdmin()). *@
 <nav id="header" aria-label="Main" data-has-session="@user.isDefined" data-viewer-admin="@isAdmin"
      @if(isLanding) { class="header--tall"}>
+  @* Hidden until it has keyboard focus; see #wireSkipLink in Navbar.js. *@
+  <a id="navbar-skip-link" class="button button--primary button--small navbar-skip-link" href="#main-content">@Messages("navbar.skip.to.content")</a>
   <div class="navbar-container">
     <div class="navbar-brand-area">
       <div class="navbar-logo">
