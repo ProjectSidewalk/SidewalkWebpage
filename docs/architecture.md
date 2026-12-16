@@ -1335,6 +1335,30 @@ edge, never upscaled. An evolution that adds or renames a tag updates these file
 `CurbRamp.es.json` or `CurbRamp.new-zealand.json`, overriding text fields per card, keyed the same way. See
 [`docs/internationalization.md`](internationalization.md).
 
+## Seasonal logos
+
+During a few windows a year the logo wears a decoration (#6185): a Santa hat Dec 1–25, with a sleigh for a sidewalk
+on Dec 24–25 and a purple sidewalk on Dec 3 (International Day of Persons with Disabilities); a party hat with the
+new year's digits Dec 26–Jan 2; a lantern from Lunar New Year's eve to its third day; a sprout in bloom Apr 20–22
+(Earth Day); the Disability Pride colours Jul 20–26; a witch hat Oct 15–31. `models.utils.SeasonalTheme` holds the
+table and picks the season from the server's date, so the page renders already decorated and no client clock is
+involved; the Lunar New Year dates and the party-hat years are listed through 2031 and need extending before then.
+
+- **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the full-page loading icon
+  (`common/loadingLogo.scala.html`, the one partial every full-page loader uses). The pano-loading spinners, auth
+  pages, error page, favicon, share images and JSON-LD stay plain. Cities whose `city-params.logo-img` is not the
+  standard `sidewalk-logo.png` keep their own logo all year.
+- **The art.** `public/images/seasonal/` is generated, not drawn by hand: `Seasonal/src/build_web_assets.py` in the
+  SidewalkDesign repo writes it from the locked designs there. Navbar files are the horizontal logo padded by 37
+  units on top and 16 on the left, which `main.css` undoes with a negative margin so the wordmark doesn't move; the
+  38px bar leaves 5px above the logo, so navbar-size hats are scaled to fit it. Loader hats are drawn in the logo's
+  frame and placed over the WebP by percentage offsets measured from the rider's head, which stays still while the
+  animation plays; each carries its own sway, off under `prefers-reduced-motion`. Seasons that recolour the
+  sidewalk (Earth Day, Lunar New Year, Disability Pride) are navbar-only, since the WebP can't be recoloured.
+- **QA and off switch.** `?season=<id>` (`christmas`, `christmas-eve`, `idpd`, `new-year`, `lunar-new-year`,
+  `earth-day`, `disability-pride`, `halloween`, or `none`) overrides the date on any page but the landing page, which
+  redirects its query string away. `seasonal-logos.enabled = false` in config turns the feature off.
+
 ## Where to go next
 
 - [`docs/dev-environment.md`](dev-environment.md) — get it running locally.

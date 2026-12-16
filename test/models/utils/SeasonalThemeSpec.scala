@@ -1,0 +1,73 @@
+package models.utils
+
+import org.scalatest.funsuite.AnyFunSuite
+import org.scalatest.matchers.should.Matchers
+import play.api.Configuration
+import play.api.test.FakeRequest
+
+import java.time.LocalDate
+
+/** Pure tests for which seasonal logo a day gets (#6185). */
+class SeasonalThemeSpec extends AnyFunSuite with Matchers {
+
+  private def on(y: Int, m: Int, d: Int): Option[Season] = SeasonalTheme.activeOn(LocalDate.of(y, m, d))
+
+  test("Christmas runs Dec 1-23, with Dec 3 and Dec 24-25 taking precedence") {
+    on(2026, 11, 30) shouldBe None
+    on(2026, 12, 1) shouldBe Some(Season.Christmas)
+    on(2026, 12, 3) shouldBe Some(Season.Idpd)
+    on(2026, 12, 23) shouldBe Some(Season.Christmas)
+    on(2026, 12, 24) shouldBe Some(Season.ChristmasEve)
+    on(2026, 12, 25) shouldBe Some(Season.ChristmasEve)
+  }
+
+  test("New Year wraps the year boundary and needs a party hat for the year it welcomes") {
+    on(2026, 12, 26) shouldBe Some(Season.NewYear)
+    on(2027, 1, 2) shouldBe Some(Season.NewYear)
+    on(2027, 1, 3) shouldBe None
+    on(2031, 12, 26) shouldBe None // no 2032 hat yet
+    SeasonalTheme.navbarAsset(Season.NewYear, LocalDate.of(2026, 12, 31)) shouldBe
+      "images/seasonal/navbar-new-year-2027.svg"
+    SeasonalTheme.loaderHatAsset(Season.NewYear, LocalDate.of(2028, 1, 1)) shouldBe
+      Some("images/seasonal/loader-hat-party-2028.svg")
+  }
+
+  test("Lunar New Year runs from the eve to the third day, from the dated table") {
+    on(2027, 2, 4) shouldBe None
+    on(2027, 2, 5) shouldBe Some(Season.LunarNewYear)
+    on(2027, 2, 9) shouldBe Some(Season.LunarNewYear)
+    on(2027, 2, 10) shouldBe None
+    on(2028, 1, 25) shouldBe Some(Season.LunarNewYear)
+  }
+
+  test("the fixed-date windows open and close on the right days") {
+    on(2027, 4, 19) shouldBe None
+    on(2027, 4, 20) shouldBe Some(Season.EarthDay)
+    on(2027, 4, 22) shouldBe Some(Season.EarthDay)
+    on(2027, 7, 20) shouldBe Some(Season.DisabilityPride)
+    on(2027, 7, 27) shouldBe None
+    on(2027, 10, 14) shouldBe None
+    on(2027, 10, 15) shouldBe Some(Season.Halloween)
+    on(2027, 10, 31) shouldBe Some(Season.Halloween)
+    on(2027, 11, 1) shouldBe None
+  }
+
+  test("only the hat seasons put a hat on the loading icon") {
+    SeasonalTheme.loaderHatAsset(Season.Idpd) shouldBe Some("images/seasonal/loader-hat-santa.svg")
+    SeasonalTheme.loaderHatAsset(Season.EarthDay) shouldBe None
+  }
+
+  test("?season= overrides the date, ?season=none and the config switch turn it off") {
+    val midDecember                         = LocalDate.of(2026, 12, 15)
+    given Configuration                      = Configuration("seasonal-logos.enabled" -> true)
+    def withQuery(q: String): Option[Season] =
+      SeasonalTheme.forRequest(midDecember)(using FakeRequest("GET", s"/$q"))
+    withQuery("") shouldBe Some(Season.Christmas)
+    withQuery("?season=halloween") shouldBe Some(Season.Halloween)
+    withQuery("?season=none") shouldBe None
+    SeasonalTheme.forRequest(midDecember)(using
+      FakeRequest("GET", "/"),
+      Configuration("seasonal-logos.enabled" -> false)
+    ) shouldBe None
+  }
+}
