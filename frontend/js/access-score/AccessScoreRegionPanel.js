@@ -302,6 +302,8 @@ export class AccessScoreRegionPanel {
     }
     const step = /** @type {?HTMLElement} */ (target?.closest('[data-acs-step]'));
     if (step) {
+      // Safari leaves focus where it was on a button click; the step's refocus and status read it from focus.
+      step.focus();
       this.#callbacks.log('PanelRegionStep', step.dataset.acsStep);
       this.#callbacks.onStep(Number(step.dataset.regionId));
       return;

@@ -419,6 +419,14 @@ describe('AccessScoreRegionPanel', () => {
     panel.show(2, {focus: false});
     panel.show(4, {focus: false});
     expect(status()).toBe('');
+
+    // Safari does not focus a button on click; the step still lands focus and the status on the steps.
+    panel.show(2);
+    document.activeElement.blur();
+    step('better').click();
+    panel.show(1, {focus: false});
+    expect(document.activeElement).toBe(step('worse'));
+    expect(status()).toMatch(/^region-status name=Best /);
   });
 
   test('a street in the list, or the steepest, opens the street panel; the report link carries #report-overview', () => {
