@@ -29,9 +29,9 @@ enum Season(val id: String, val loaderHat: Option[String]) {
 /**
  * Picks which seasonal logo, if any, a page shows. Uses the server's date rather than the visitor's, so a page
  * renders with its decoration (no flash of the plain logo) and a cached asset never outlives its window. The date is
- * read in one configured zone, `seasonal-logos.time-zone` (US Pacific by default, the team's and most cities'), not
- * the JVM's UTC, which would flip each window at 4pm Pacific; a city far from that zone can still switch a day early
- * or late.
+ * read in one configured zone, `seasonal-logos.time-zone` (US Pacific by default, where the team is), not the JVM's
+ * UTC, which would flip each window at 4pm Pacific; a city far from that zone, in Europe or Taiwan say, can switch a
+ * day early or late.
  */
 object SeasonalTheme {
   private val logger = Logger(this.getClass)

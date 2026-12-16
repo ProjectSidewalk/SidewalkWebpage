@@ -92,14 +92,12 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
     SeasonalTheme.forLogo("sidewalk-logo2.png", midDecember) shouldBe None
   }
 
-  test("today is read in the configured time zone, the team's by default") {
+  test("today is read in the configured time zone, US Pacific by default") {
     def dateIn(zone: String): LocalDate =
       SeasonalTheme.currentDate(using Configuration("seasonal-logos.time-zone" -> zone))
     // UTC+14 and UTC-11 are always on different calendar days.
     dateIn("Pacific/Kiritimati") should not be dateIn("Pacific/Pago_Pago")
-    val before: LocalDate  = LocalDate.now(ZoneId.of("America/Los_Angeles"))
-    val default: LocalDate = SeasonalTheme.currentDate(using Configuration.empty)
-    Set(before, LocalDate.now(ZoneId.of("America/Los_Angeles"))) should contain(default)
+    SeasonalTheme.timeZone(using Configuration.empty) shouldBe ZoneId.of("America/Los_Angeles")
   }
 
   test("a bad seasonal-logos.time-zone falls back to the default zone rather than failing every page") {
