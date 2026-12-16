@@ -353,12 +353,6 @@ class AuthenticationServiceImpl @Inject() (
   }
 
   /**
-   * Creates a new auth token and saves it in the backing store.
-   * @param userID The user ID for which the token should be created.
-   * @param expiryMinutes The number of minutes until a token expires.
-   * @return The saved auth token.
-   */
-  /**
    * Records that the account just entered its credentials (#6196). Callers wait on it but must not fail a sign-in
    * over it: it is bookkeeping, and the person's password was right.
    *
@@ -367,6 +361,12 @@ class AuthenticationServiceImpl @Inject() (
   def recordSignIn(userId: String): Future[Unit] =
     db.run(sidewalkUserTable.recordSignIn(userId, OffsetDateTime.now.truncatedTo(ChronoUnit.MICROS))).map(_ => ())
 
+  /**
+   * Creates a new auth token and saves it in the backing store.
+   * @param userID The user ID for which the token should be created.
+   * @param expiryMinutes The number of minutes until a token expires.
+   * @return The saved auth token.
+   */
   def createToken(userID: String, expiryMinutes: Int = 60): Future[String] = {
     val tokenId: String = UUID.randomUUID().toString
     val hashedTokenID   = sha256Hasher.digest(tokenId.getBytes)
