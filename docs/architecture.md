@@ -1361,8 +1361,11 @@ dates and the party-hat years are listed through 2031 and need extending before 
   standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
 - **The art.** `public/images/seasonal/` is generated, not drawn by hand: `Seasonal/src/build_web_assets.py` in the
   SidewalkDesign repo writes it from the locked designs there. Navbar files are the horizontal logo padded by 37 units
-  on top and 16 on the left, which `main.css` undoes with a negative margin so the wordmark doesn't move; the 38px bar
-  leaves 4.5px above the logo, so navbar-size hats are scaled to paint no higher than that. The full-page loading
+  on top for the hats, and 20 on the left and 12 below for the Christmas Eve sleigh runner (#6200). `main.css` undoes
+  every pad with a negative margin, so the image's margin box is the plain logo's and the wordmark doesn't move; the
+  38px bar leaves 4.5px above the logo, so navbar-size hats are scaled to paint no higher than that. The generator
+  never deletes a file it stops writing: remove one by hand (`SeasonalThemeSpec` fails until you do), and
+  `seasonal-logo.spec.js` fails if any navbar file paints outside its own viewBox. The full-page loading
   icon is an SVG with CSS keyframes (#6195), translated from the After Effects comp's Lottie export by
   `Seasonal/src/gen_loader.py`: a 1 s loop of the wheel turning, the arm pushing and the sidewalk filling in. There is
   a plain one (`images/loader.svg`) and one per season (`images/seasonal/loader-<id>.svg`) built from the same art as

@@ -1077,22 +1077,26 @@ textarea.ps-input {
   transition: height 0.2s ease 0s, margin 0.2s ease 0s, transform 0.2s ease 0s;
 }
 
-/* Seasonal navbar art (#6185) pads the 797.318 x 207.581-unit logo by 37 units on top for the hat and 16 on the left
-   for the sleigh runners. The 38px bar (border included) leaves 4.5px above the 28px logo; the hats paint no higher
-   than 32 units, 4.3px, so the pad's top sliver stays empty. Growing the height by that ratio and pulling the image up
-   and left by the padding leaves the wordmark exactly where the plain logo's is. */
+/* Seasonal navbar art (#6185) pads the 797.318 x 207.581-unit logo by 37 units on top for the hat, 20 on the left and
+   12 below for the Christmas Eve sleigh runner (#6200), which dips 9.4 units under the logo. The 38px bar (border
+   included) leaves 4.5px above the 28px logo; the hats paint no higher than 32 units, 4.3px, so the pad's top sliver
+   stays empty. Below, the runner needs 1.3px of the 4.5px. Growing the height by the padded ratio and pulling the
+   image's margin box in by every pad leaves that box the plain logo's, so `img { vertical-align: middle }` centres it
+   the same way and the wordmark doesn't move. These numbers mirror PAD in the Design repo's build_web_assets.py. */
 #navbar-brand img.navbar-logo--seasonal {
-  height: calc(28px * 244.581 / 207.581);
+  height: calc(28px * 256.581 / 207.581);
   margin-top: calc(28px * -37 / 207.581);
-  margin-left: calc(28px * -16 / 207.581);
+  margin-bottom: calc(28px * -12 / 207.581);
+  margin-left: calc(28px * -20 / 207.581);
 }
 
 /* At 40px a hat paints up to 6.1px above the logo, but the 50px bar has 4.5px: drop it 2px rather than clip the
-   tip. */
+   tip. That leaves 2.5px below for the runner's 1.8px. */
 #header.header--tall #navbar-brand img.navbar-logo--seasonal {
-  height: calc(40px * 244.581 / 207.581);
+  height: calc(40px * 256.581 / 207.581);
   margin-top: calc(40px * -37 / 207.581);
-  margin-left: calc(40px * -16 / 207.581);
+  margin-bottom: calc(40px * -12 / 207.581);
+  margin-left: calc(40px * -20 / 207.581);
   transform: translateY(2px);
 }
 

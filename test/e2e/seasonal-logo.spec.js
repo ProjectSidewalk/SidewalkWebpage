@@ -2,8 +2,11 @@
  * Seasonal logo decorations (#6185, models.utils.SeasonalTheme). SeasonalThemeSpec covers which season a date gets;
  * only a browser can say the season's files were served (a wrong path is a broken image with a clean console) and
  * that the padded navbar art leaves the wordmark exactly where the plain logo puts it. Gallery is used because it
- * carries both the navbar and the full-page loading icon.
+ * carries both the navbar and the full-page loading icon. The last group needs no app: it rasterises each navbar
+ * file and checks nothing is cut off at its edges (#6200, the Christmas Eve sleigh runner).
  */
+const fs = require('fs');
+const path = require('path');
 const {test, expect, stubMapbox, waitForAppReady} = require('./fixtures');
 const {PAGES} = require('./pages');
 
@@ -74,6 +77,21 @@ test('outside every season the plain loading icon is served', async ({page, cont
   await expectLoader(page, 'loader');
 });
 
+// The horizontal logo's size in the seasonal art's user units (build_web_assets.py's W and H): the navbar files draw
+// it at the origin and pad around it, so the logo's box inside a file follows from its viewBox.
+const LOGO_W = 797.318;
+const LOGO_H = 207.581;
+
+/**
+ * @param {string} svg - An SVG document's text.
+ * @returns {number[]} Its root viewBox as [x, y, width, height].
+ */
+function viewBoxOf(svg) {
+  const match = svg.match(/<svg[^>]*\sviewBox="([^"]+)"/);
+  expect(match, 'the SVG has no viewBox').not.toBeNull();
+  return match[1].trim().split(/[\s,]+/).map(Number);
+}
+
 test('the seasonal navbar art puts the wordmark where the plain logo does', async ({page, context}) => {
   await openWithSeason(page, context, 'none');
   const plainLogo = page.locator('#navbar-brand img');
@@ -81,8 +99,78 @@ test('the seasonal navbar art puts the wordmark where the plain logo does', asyn
   const plain = await plainLogo.boundingBox();
 
   await openWithSeason(page, context, 'christmas-eve');
-  const seasonal = await page.locator('#navbar-brand img').boundingBox();
-  // The art is padded on the top and left only, so its right and bottom edges are the wordmark's.
-  expect(Math.abs((seasonal.x + seasonal.width) - (plain.x + plain.width))).toBeLessThanOrEqual(1);
-  expect(Math.abs((seasonal.y + seasonal.height) - (plain.y + plain.height))).toBeLessThanOrEqual(1);
+  const seasonalLogo = page.locator('#navbar-brand img');
+  const seasonal = await seasonalLogo.boundingBox();
+  // Read the pads from the file actually served, so the art and main.css's margins can't drift apart unnoticed.
+  const response = await page.request.get(await seasonalLogo.evaluate((el) => el.currentSrc));
+  const [vbX, vbY, vbW] = viewBoxOf(await response.text());
+  const scale = seasonal.width / vbW;
+  const logo = {x: seasonal.x - vbX * scale, y: seasonal.y - vbY * scale};
+  expect(Math.abs(logo.x - plain.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(logo.y - plain.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs((logo.x + LOGO_W * scale) - (plain.x + plain.width))).toBeLessThanOrEqual(1);
+  expect(Math.abs((logo.y + LOGO_H * scale) - (plain.y + plain.height))).toBeLessThanOrEqual(1);
 });
+
+// Rasterising at this many pixels per unit puts the tolerance below at 2px, so anti-aliasing can't trip it.
+const PX_PER_UNIT = 4;
+// How far a mark may stray past the viewBox, in units: 0.5 is 0.07px at the 28px navbar size, under a pixel's fringe.
+const CROP_TOLERANCE = 0.5;
+// How far out to look past each edge, in units; well beyond anything the art draws.
+const SCAN_MARGIN = 60;
+
+const SEASONAL_DIR = path.join(__dirname, '../../public/images/seasonal');
+
+// Read from disk rather than through the app, so a new season's file is covered without listing it here.
+for (const file of fs.readdirSync(SEASONAL_DIR).filter((f) => /^navbar-.*\.svg$/.test(f)).sort()) {
+  test(`${file} paints nothing outside its own viewBox`, async ({page}) => {
+    const svg = fs.readFileSync(path.join(SEASONAL_DIR, file), 'utf8');
+    const [x, y, w, h] = viewBoxOf(svg);
+    const wide = [x - SCAN_MARGIN, y - SCAN_MARGIN, w + 2 * SCAN_MARGIN, h + 2 * SCAN_MARGIN];
+    // Widen the canvas so marks past the edge are drawn rather than clipped, and stop the Lunar New Year sway (its
+    // painted bounds are the same at both ends of the swing).
+    const widened = svg
+      .replace(/(<svg[^>]*\s)viewBox="[^"]+"/,
+        `$1viewBox="${wide.join(' ')}" width="${wide[2] * PX_PER_UNIT}" height="${wide[3] * PX_PER_UNIT}"`)
+      .replace(/animation:[^;}]+/g, 'animation:none');
+
+    const overflow = await page.evaluate(async ({widened, wide, inner, pxPerUnit}) => {
+      const img = new Image();
+      img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(widened)))}`;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(wide[2] * pxPerUnit);
+      canvas.height = Math.ceil(wide[3] * pxPerUnit);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const alpha = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      // The viewBox's own rectangle in canvas pixels; only the band outside it is scanned.
+      const left = (inner[0] - wide[0]) * pxPerUnit;
+      const top = (inner[1] - wide[1]) * pxPerUnit;
+      const right = left + inner[2] * pxPerUnit;
+      const bottom = top + inner[3] * pxPerUnit;
+      const over = {left: 0, top: 0, right: 0, bottom: 0};
+      for (let j = 0; j < canvas.height; j++) {
+        const insideRows = j >= top && j < bottom;
+        for (let i = 0; i < canvas.width; i++) {
+          if (insideRows && i >= left && i < right) {
+            i = Math.ceil(right) - 1;
+            continue;
+          }
+          if (alpha[(j * canvas.width + i) * 4 + 3] <= 8) continue;
+          over.left = Math.max(over.left, (left - i) / pxPerUnit);
+          over.top = Math.max(over.top, (top - j) / pxPerUnit);
+          over.right = Math.max(over.right, (i + 1 - right) / pxPerUnit);
+          over.bottom = Math.max(over.bottom, (j + 1 - bottom) / pxPerUnit);
+        }
+      }
+      return over;
+    }, {widened, wide, inner: [x, y, w, h], pxPerUnit: PX_PER_UNIT});
+
+    // Every edge at once, so a failure names all the cropped edges and by how many units.
+    const cropped = Object.fromEntries(Object.entries(overflow)
+      .filter(([, units]) => units > CROP_TOLERANCE)
+      .map(([edge, units]) => [edge, Number(units.toFixed(2))]));
+    expect(cropped, `${file} paints past its viewBox (units per edge)`).toEqual({});
+  });
+}
