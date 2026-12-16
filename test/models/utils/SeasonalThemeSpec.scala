@@ -23,6 +23,8 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
 
   test("New Year wraps the year boundary and needs a party hat for the year it welcomes") {
     on(2026, 12, 26) shouldBe Some(Season.NewYear)
+    on(2026, 12, 31) shouldBe Some(Season.NewYear)
+    on(2027, 1, 1) shouldBe Some(Season.NewYear)
     on(2027, 1, 2) shouldBe Some(Season.NewYear)
     on(2027, 1, 3) shouldBe None
     on(2031, 12, 26) shouldBe None // no 2032 hat yet
@@ -30,6 +32,13 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
       "images/seasonal/navbar-new-year-2027.svg"
     SeasonalTheme.loaderHatAsset(Season.NewYear, LocalDate.of(2028, 1, 1)) shouldBe
       Some("images/seasonal/loader-hat-party-2028.svg")
+  }
+
+  test("a ?season=new-year override outside the hat years still names a party hat that exists") {
+    SeasonalTheme.navbarAsset(Season.NewYear, LocalDate.of(2035, 6, 1)) shouldBe
+      "images/seasonal/navbar-new-year-2031.svg"
+    SeasonalTheme.loaderHatAsset(Season.NewYear, LocalDate.of(2026, 6, 1)) shouldBe
+      Some("images/seasonal/loader-hat-party-2027.svg")
   }
 
   test("Lunar New Year runs from the eve to the third day, from the dated table") {
@@ -65,6 +74,7 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
     withQuery("") shouldBe Some(Season.Christmas)
     withQuery("?season=halloween") shouldBe Some(Season.Halloween)
     withQuery("?season=none") shouldBe None
+    withQuery("?season=bogus") shouldBe None
     SeasonalTheme.forRequest(midDecember)(using
       FakeRequest("GET", "/"),
       Configuration("seasonal-logos.enabled" -> false)
