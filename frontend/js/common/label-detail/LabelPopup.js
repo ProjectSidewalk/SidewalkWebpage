@@ -41,8 +41,9 @@ import { PanoViewer } from '../pano-viewer/PanoViewer.js';
  *     setNearbyNavigator: (nav: {next: (labelId: number) => ?number, prev: (labelId: number) => ?number,
  *     hasPrev: (labelId: number) => boolean, hasNext: (labelId: number) => boolean,
  *     onRefresh?: (listener: () => void) => void,
- *     position?: (labelId: number) => ?{k: number, n: number}}) => void}>} Resolves once the dialog is wired, with the LabelDetail
- *     whose showLabel() now takes an id only and opens the dialog first; the pano viewer is built on the first call.
+ *     position?: (labelId: number) => ?{k: number, n: number}}) => void}>} Resolves once the dialog is wired,
+ *     with the LabelDetail whose showLabel() now takes an id only and opens the dialog first; the pano viewer is
+ *     built on the first call.
  */
 export async function LabelPopup(admin, viewerType, viewerAccessToken, currUsername, opts = {}) {
   const dialog = /** @type {HTMLDialogElement} */ (document.getElementById('label-modal'));
@@ -128,7 +129,7 @@ export async function LabelPopup(admin, viewerType, viewerAccessToken, currUsern
     if (positionEl && typeof nearbyNav.position === 'function') {
       const at = nearbyNav.position(currentLabelId);
       positionEl.hidden = !at;
-      positionEl.textContent = at ? i18next.t('common:list-position', at) : '';
+      positionEl.textContent = at ? i18next.t('common:list-position', { k: at.k, n: at.n }) : '';
     }
   }
 
