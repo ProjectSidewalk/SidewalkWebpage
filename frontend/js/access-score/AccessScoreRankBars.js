@@ -26,6 +26,8 @@ import { util } from '../common/utilities.js';
  *   2,134 scored streets"), or '' for none.
  * @property {string} empty - What to say instead of an empty list, which differs by unit: a neighborhood can be
  *   ranked once it is explored enough, a street once it is audited at all.
+ * @property {boolean} [hasCard] - Whether hovering a row opens a card naming it in full (neighborhoods, #6152); the
+ *   site tooltip would then be a second box saying less.
  */
 
 /**
@@ -97,8 +99,9 @@ export class AccessScoreRankBars extends AccessScoreChart {
       row.button.classList.toggle('acs-rank__row--unscored', !scored);
       row.button.classList.toggle('acs-rank__row--out', Boolean(data.outIds?.has(r.id)));
       row.button.setAttribute('aria-label', r.label);
-      // The name column is narrow enough to clip a long name; the tooltip carries the whole line.
-      row.button.setAttribute('data-ps-tooltip', r.label);
+      // The name column is narrow enough to clip a long name; the tooltip carries the whole line, unless a card does.
+      if (data.hasCard) row.button.removeAttribute('data-ps-tooltip');
+      else row.button.setAttribute('data-ps-tooltip', r.label);
     });
     this.#markSelected(data.selectedId);
     this.#els.note.hidden = data.note === '';

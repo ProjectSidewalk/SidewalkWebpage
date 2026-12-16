@@ -534,6 +534,7 @@ export class AccessScoreDock {
       selectedId: this.#rankSelectedId(streets),
       note,
       empty: i18next.t(`accessscore:rank-empty${streets ? '-streets' : ''}`),
+      hasCard: !streets,
     });
   }
 

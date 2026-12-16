@@ -111,6 +111,8 @@ describe('AccessScoreDock', () => {
     expect(document.querySelector('.acs-whats-here__caption').textContent).toBe('scope-city');
     // The streets unit ranks streets, and 66 fixture streets is more than the leaderboard holds.
     expect(document.querySelectorAll('.acs-rank__row')).toHaveLength(AccessScoreModel.RANK_LIMIT);
+    // A street row has no card, so the site tooltip carries a name the narrow column clips.
+    expect(document.querySelector('.acs-rank__row').hasAttribute('data-ps-tooltip')).toBe(true);
     expect(document.getElementById('acs-dock-body').classList).not.toContain('acs-dock__body--no-rank');
     // With nothing selected the strip reads the lowest-ranked region and says so.
     const ranked = model.rankedRegions();
@@ -383,6 +385,8 @@ describe('AccessScoreDock', () => {
     dock.applyChange({kind: 'Unit', final: true});
     flush();
     const second = document.querySelectorAll('.acs-rank__row')[1];
+    // A neighborhood row's card names it in full, so the site tooltip, a second box, is gone (#6152).
+    expect(second.hasAttribute('data-ps-tooltip')).toBe(false);
     const regionId = Number(second.dataset.rowId);
     const name = REGIONS.find((r) => r.region_id === regionId).name;
     second.click();
