@@ -301,6 +301,8 @@ describe('LabelPopup dialog', () => {
         const popup = await buildPopup();
         popup.setNearbyNavigator({ ...lineNav(), position: (id) => ({ k: id, n: 3 }) });
         await popup.showLabel(2, 'AdminUserDashboard');
+        expect(position().hidden).toBe(false);
+        expect(position().textContent).toBe('common:list-position(2/3)');
         popup.setNearbyNavigator(lineNav());
         await popup.showLabel(3, 'AdminUserDashboard');
         expect(position().hidden).toBe(true);
