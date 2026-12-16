@@ -92,7 +92,7 @@ object SqlFragments {
   /**
    * Lifts the time limit every query gets by default (`connectionInitSql` in `application.conf`) for `action`.
    *
-   * For whole-table work in a nightly job or an admin tool, and for big API downloads, never for a page's own query.
+   * For whole-table work in a nightly job or an admin tool, and for streamed downloads, never for a page's own query.
    *
    * @return The same action, wrapped in a transaction with no query time limit.
    */
