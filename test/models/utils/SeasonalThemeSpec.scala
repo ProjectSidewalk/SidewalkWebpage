@@ -58,7 +58,7 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
   }
 
   test("?season= overrides the date, ?season=none and the config switch turn it off") {
-    val midDecember                         = LocalDate.of(2026, 12, 15)
+    val midDecember                          = LocalDate.of(2026, 12, 15)
     given Configuration                      = Configuration("seasonal-logos.enabled" -> true)
     def withQuery(q: String): Option[Season] =
       SeasonalTheme.forRequest(midDecember)(using FakeRequest("GET", s"/$q"))
