@@ -271,7 +271,7 @@
   "region-so-far": "目前為止的發現",
   "region-so-far-note": "依據目前已探索的街道。隨著更多街道被探索，這些數字會改變。",
   "region-drivers-help": "在目前權重下，每種類型對每條已探索街道（含路口）的平均影響。負的影響會降低分數。刻度是所有已評分社區的中位數。按下一列即可只看該類型的照片與地圖上的點。",
-  "region-row-clusters_other": "{{count}} 個群組 · 每條街 {{perStreet}} 個",
+  "region-row-clusters_other": "{{count}} 個群集 · 每條街 {{perStreet}} 個",
   "region-row-grade": "{{share}} 的街道長度超過 {{limit}}",
   "region-tick": "社區中位數",
   "region-chip-better": "優於社區中位數",
