@@ -1,9 +1,10 @@
 package models.utils
 
-import play.api.Configuration
 import play.api.mvc.RequestHeader
+import play.api.{Configuration, Logger}
 
-import java.time.{LocalDate, MonthDay, ZoneId}
+import java.time.{DateTimeException, LocalDate, MonthDay, ZoneId}
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A seasonal decoration of the logo (#6185). Each one has a navbar logo, `images/seasonal/navbar-<id>.svg`, and
@@ -33,6 +34,7 @@ enum Season(val id: String, val loaderHat: Option[String]) {
  * or late.
  */
 object SeasonalTheme {
+  private val logger = Logger(this.getClass)
 
   /** Lunar New Year's Day (from timeanddate.com). Extend this, and the party-hat assets, before 2032. */
   private val LunarNewYearDay: Map[Int, LocalDate] = Map(
@@ -46,15 +48,35 @@ object SeasonalTheme {
   /** Years printed on the New Year party hat; build_web_assets.py writes one asset per year. */
   private val PartyHatYears: Range = 2027 to 2031
 
-  /** The zone used when `seasonal-logos.time-zone` is unset. */
+  /** The zone used when `seasonal-logos.time-zone` is unset or invalid. */
   private val DefaultTimeZone: String = "America/Los_Angeles"
+
+  /** Invalid zone values already warned about, so a bad config logs once rather than on every page view. */
+  private val warnedTimeZones = ConcurrentHashMap.newKeySet[String]()
+
+  /**
+   * The configured zone. An invalid value ("", "PST", a typo) falls back to the default with a warning, because a
+   * cosmetic setting must never take down every page that renders the navbar.
+   *
+   * @param config Supplies `seasonal-logos.time-zone`.
+   * @return       The zone whose calendar day picks the season.
+   */
+  def timeZone(using config: Configuration): ZoneId = {
+    val id: String = config.getOptional[String]("seasonal-logos.time-zone").getOrElse(DefaultTimeZone)
+    try ZoneId.of(id)
+    catch {
+      case e: DateTimeException =>
+        if (warnedTimeZones.add(id))
+          logger.warn(s"Invalid seasonal-logos.time-zone '$id' (${e.getMessage}); using $DefaultTimeZone.")
+        ZoneId.of(DefaultTimeZone)
+    }
+  }
 
   /**
    * @param config Supplies `seasonal-logos.time-zone`.
    * @return       Today's date in the configured zone.
    */
-  def currentDate(using config: Configuration): LocalDate =
-    LocalDate.now(ZoneId.of(config.getOptional[String]("seasonal-logos.time-zone").getOrElse(DefaultTimeZone)))
+  def currentDate(using config: Configuration): LocalDate = LocalDate.now(timeZone)
 
   /**
    * The season whose window contains `date`. Windows are checked most specific first, so the one-day and two-day

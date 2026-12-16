@@ -101,4 +101,12 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
     val default: LocalDate = SeasonalTheme.currentDate(using Configuration.empty)
     Set(before, LocalDate.now(ZoneId.of("America/Los_Angeles"))) should contain(default)
   }
+
+  test("a bad seasonal-logos.time-zone falls back to the default zone rather than failing every page") {
+    for (bad <- Seq("", "PST", "America/LosAngeles", "Mars/Olympus"))
+      SeasonalTheme.timeZone(using Configuration("seasonal-logos.time-zone" -> bad)) shouldBe
+        ZoneId.of("America/Los_Angeles")
+    SeasonalTheme.timeZone(using Configuration("seasonal-logos.time-zone" -> "Asia/Taipei")) shouldBe
+      ZoneId.of("Asia/Taipei")
+  }
 }
