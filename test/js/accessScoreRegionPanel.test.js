@@ -166,6 +166,20 @@ describe('AccessScoreRegionPanel', () => {
     expect(panel.show(99)).toBe(false);
   });
 
+  test('the difference from the median is signed above and below it, and the median itself reads 0.0', () => {
+    stubFetch();
+    const panel = makePanel(city());
+    const against = () => root.querySelectorAll('.acs-region__facts dd')[1].textContent;
+    panel.show(1);
+    expect(against()).toMatch(/^region-median-diff diff=\+\d+\.\d median=/);
+    expect(against()).not.toMatch(/diff=\+0\.0 /);
+    panel.show(3);
+    expect(against()).toMatch(/^region-median-diff diff=−\d+\.\d median=/);
+    // Neighborhood 2 is the median of three: no sign on a difference of nothing.
+    panel.show(2);
+    expect(against()).toMatch(/^region-median-diff diff=0\.0 median=/);
+  });
+
   test.each([
     [4, [['HelpExplore', true], ['OpenReport_value=neighborhood', false]], true],
     [5, [['OpenReport_value=neighborhood', true]], true],

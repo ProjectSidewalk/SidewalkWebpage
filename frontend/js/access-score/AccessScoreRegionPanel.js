@@ -366,8 +366,12 @@ export class AccessScoreRegionPanel {
     if (!p.single) {
       pairs.push(pair(t('region-rank'), t('region-rank-value', { rank: p.rank, count: p.count })));
       if (p.median !== null) {
-        const diff = (p.score - p.median) * 100;
-        const text = `${diff >= 0 ? '+' : '−'}${Math.abs(diff).toFixed(1)}`;
+        // Signed as printed: a difference that rounds to nothing reads "0.0", never "−0.0" or "+0.0".
+        const diff = Number(((p.score - p.median) * 100).toFixed(1));
+        let sign = '';
+        if (diff > 0) sign = '+';
+        else if (diff < 0) sign = '−';
+        const text = `${sign}${Math.abs(diff).toFixed(1)}`;
         pairs.push(pair(t('region-against-median'), t('region-median-diff', {
           diff: text, median: formatScore(p.median),
         })));
