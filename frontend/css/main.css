@@ -1077,16 +1077,18 @@ textarea.ps-input {
   transition: height 0.2s ease 0s, margin 0.2s ease 0s, transform 0.2s ease 0s;
 }
 
-/* Seasonal navbar art (#6185) pads the 797.318 x 207.581-unit logo by 37 units on top for the hat (5px at 28px, all
-   the room the 38px bar has above the logo) and 16 on the left for the sleigh runners. Growing the height by that ratio
-   and pulling the image up and left by the padding leaves the wordmark exactly where the plain logo's is. */
+/* Seasonal navbar art (#6185) pads the 797.318 x 207.581-unit logo by 37 units on top for the hat and 16 on the left
+   for the sleigh runners. The 38px bar (border included) leaves 4.5px above the 28px logo; the hats paint no higher
+   than 32 units, 4.3px, so the pad's top sliver stays empty. Growing the height by that ratio and pulling the image up
+   and left by the padding leaves the wordmark exactly where the plain logo's is. */
 #navbar-brand img.navbar-logo--seasonal {
   height: calc(28px * 244.581 / 207.581);
   margin-top: calc(28px * -37 / 207.581);
   margin-left: calc(28px * -16 / 207.581);
 }
 
-/* At 40px a hat needs 7px, but the 50px bar has 5px above the logo: drop it 2px rather than clip the tip. */
+/* At 40px a hat paints up to 6.1px above the logo, but the 50px bar has 4.5px: drop it 2px rather than clip the
+   tip. */
 #header.header--tall #navbar-brand img.navbar-logo--seasonal {
   height: calc(40px * 244.581 / 207.581);
   margin-top: calc(40px * -37 / 207.581);
