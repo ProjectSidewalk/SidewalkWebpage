@@ -145,6 +145,8 @@ export class AccessScoreRegionPanel {
     // Where focus was among the step buttons, read before the re-render removes them.
     const step = focus ? null : AccessScoreRegionPanel.#stepOf(document.activeElement);
     this.#shell.claim(this);
+    // The status speaks for one rank step; left in place it would name the step's neighborhood under the next title.
+    if (this.#els.status) this.#els.status.textContent = '';
     this.#setPinned(null);
     this.#regionId = regionId;
     this.#profile = profile;

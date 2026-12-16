@@ -343,6 +343,15 @@ describe('AccessScoreRegionPanel', () => {
     step('worse').click();
     panel.show(2, {focus: false});
     expect(document.activeElement).toBe(step('worse'));
+    // The status speaks for that step only: any other selection, scored or not, leaves it empty rather than naming
+    // the neighborhood the step landed on under another's title.
+    const status = () => document.getElementById('acs-panel-status').textContent;
+    expect(status()).toMatch(/^region-status name=Middle/);
+    panel.show(3);
+    expect(status()).toBe('');
+    panel.show(2, {focus: false});
+    panel.show(4, {focus: false});
+    expect(status()).toBe('');
   });
 
   test('a street in the list, or the steepest, opens the street panel; the report link carries #report-overview', () => {
