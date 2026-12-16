@@ -90,6 +90,14 @@ class CrossCityNewContributorsSpec extends SidewalkSpec {
       build(rows).past30Days.contributors.map(_.userId) mustBe Seq("a", "b", "c", "d")
     }
 
+    "break ties by user id whatever order the cities answered in" in {
+      // Enough people that grouping hashes them, so only the explicit tie-break can put them in id order.
+      val ids  = Seq("u05", "u03", "u08", "u01", "u07", "u04", "u02", "u06")
+      val rows = ids.map(id => "seattle" -> row(id, 2, 1, 1))
+      build(rows).past30Days.contributors.map(_.userId) mustBe ids.sorted
+      build(rows.reverse).past30Days.contributors.map(_.userId) mustBe ids.sorted
+    }
+
     "keep the role and the measurement time" in {
       val result = build(Seq("seattle" -> row("own", 1, 0, 1, role = "Owner")))
       result.asOf mustBe now
