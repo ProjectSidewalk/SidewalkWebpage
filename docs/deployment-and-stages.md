@@ -574,7 +574,8 @@ instead, which fingerprints for no benefit and roughly triples `target/web`.
 The liveness probe should be **`GET /health`**: 200 when the instance is up and its database answers (PostGIS included),
 503 when it is up but the database doesn't, and no response at all when the instance is down. It is a plain action, so a
 probe creates no user, session, or activity row, and it is never rate-limited. The body also names the build
-(`git_sha`), which is how a deploy is verified (step 8 of the release runbook above). Restart policy is the ops side's
+(`git_sha`), which is how a deploy is verified (step 8 of the release runbook above). Each prod city's UptimeRobot
+monitor (`tools/city/uptime_monitors.py`) checks it every 5 minutes. Restart policy is the ops side's
 call, with one thing to get right: a 503 from every city at once is the shared database, and restarting the instances
 won't help, so restart on no answer and alert on 503.
 
