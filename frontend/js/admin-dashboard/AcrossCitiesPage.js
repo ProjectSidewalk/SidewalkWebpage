@@ -1173,7 +1173,7 @@ export class AcrossCitiesPage {
           <td>${util.escapeHTML(p.username)}</td>
           <td>${util.escapeHTML(p.role)}</td>
           <td>${this.#personCityLinks(p)}</td>
-          <td class="ac-num">${AcrossCitiesPage.#signedUpCell(p)}</td>
+          <td class="ac-num ac-wrap">${AcrossCitiesPage.#signedUpCell(p)}</td>
           <td class="ac-num">${AcrossCitiesPage.#timeCell(p.first_contribution_at)}</td>
           <td class="ac-num">${this.#num(p.labels)}</td>
           <td class="ac-num">${this.#num(p.validations)}</td>
@@ -1257,9 +1257,9 @@ export class AcrossCitiesPage {
   static #signedUpCell(p) {
     if (p.signed_up_at) return AcrossCitiesPage.#timeCell(p.signed_up_at);
     if (!p.first_visit_at) return AcrossCitiesPage.#timeCell(null);
-    // One unit, so "(first visit)" never wraps away from the date it qualifies.
-    return `<span class="ac-nowrap">${AcrossCitiesPage.#timeCell(p.first_visit_at)} `
-      + '<span class="ac-muted">(first visit)</span></span>';
+    // Each piece stays whole, so a narrow table drops "(first visit)" under the date rather than splitting either.
+    return `<span class="ac-nowrap">${AcrossCitiesPage.#timeCell(p.first_visit_at)}</span> `
+      + '<span class="ac-muted ac-nowrap">(first visit)</span>';
   }
 
   // --- Activity section -------------------------------------------------------------------------------------------

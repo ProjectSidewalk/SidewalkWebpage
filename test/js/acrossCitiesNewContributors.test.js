@@ -23,7 +23,7 @@ function tableMarkup(windowKey) {
           <th scope="col" data-sort="role" data-sort-default="asc" class="ac-th-text">Role</th>
           <th scope="col" class="ac-th-text">Cities</th>
           <th scope="col" data-sort="signed_up_at">Signed up</th>
-          <th scope="col" data-sort="first_contribution_at">First contribution</th>
+          <th scope="col" data-sort="first_contribution_at" class="ac-th-wrap">First contribution</th>
           <th scope="col" data-sort="labels">Labels</th>
           <th scope="col" data-sort="validations">Validations</th>
         </tr>

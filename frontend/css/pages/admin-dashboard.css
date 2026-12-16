@@ -1769,6 +1769,12 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
 .ac-table thead th { text-align: right; }
 .ac-table thead th.ac-th-text { text-align: left; }
 
+/* A long header that may take two lines when its table is tight, rather than push the table into a scroll (#6194). */
+.ac-table thead th.ac-th-wrap {
+  white-space: normal;
+  text-wrap: balance;
+}
+
 /* The tier above the column headers: a size down from them, spaced and capitalized like the other small labels. */
 .ac-table thead tr.ac-th-group th {
   text-align: center;
@@ -1818,8 +1824,11 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
 }
 .ac-muted { color: var(--color-neutral-700); }
 
-/* A value and its qualifier that must stay on one line, e.g. a date and "(first visit)" (#6194). */
+/* A short value or label that must not break inside itself, e.g. a date or "(first visit)" (#6194). */
 .ac-nowrap { white-space: nowrap; }
+
+/* A numeric cell that may break between its .ac-nowrap pieces, e.g. a date and "(first visit)" (#6194). */
+.ps-table td.ac-wrap { white-space: normal; }
 
 .ac-td-city a {
   color: var(--color-link-200);
@@ -2271,6 +2280,9 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
   justify-content: space-between;
   gap: var(--space-xs);
 }
+
+/* A table heading straight after another table's foot, as in New contributors (#6194), needs air above it. */
+.ac-table-foot + .ac-chart-title { margin-top: var(--space-md); }
 
 .ac-see-all {
   font: var(--text-small-bold);
