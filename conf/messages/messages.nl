@@ -131,7 +131,6 @@ navbar.city.search = Steden zoeken…
 navbar.city.viewall = Alle steden op de kaart bekijken
 navbar.city.none = Geen overeenkomende steden
 
-# SEO (#4237): <title>-waarden en metabeschrijvingen per pagina. {0} is de stadsnaam waar aanwezig.
 seo.title.landing = Project Sidewalk — {0}
 seo.title.explore = Ontdek {0} — Project Sidewalk
 seo.title.validate = Labels bevestigen in {0} — Project Sidewalk
@@ -156,6 +155,7 @@ seo.title.forgot.password = Wachtwoord herstellen — Project Sidewalk
 seo.title.reset.password = Wachtwoord opnieuw instellen — Project Sidewalk
 seo.title.service.hours = Vrijwilligersinformatie — Project Sidewalk
 seo.title.unsubscribe = Afmelden — Project Sidewalk
+seo.title.continue = Doorgaan — Project Sidewalk
 seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = Tijdcontrole — Project Sidewalk
 seo.title.about = Over ons: team, onderzoek en partners — Project Sidewalk
@@ -172,9 +172,6 @@ seo.description.about = Maak kennis met Project Sidewalk: onze missie om de trot
 seo.description.newsletter = Lees eerdere edities van de nieuwsbrief van Project Sidewalk: projectnieuws, nieuwe steden en verhalen uit de community.
 seo.og.image.alt = Schermafbeelding van de virtuele straatverkenning van Project Sidewalk met toegankelijkheidslabels langs een trottoir.
 
-# Over-ons-pagina (#4237, herontwerp in #4631). Statische tekst wordt server-side gerenderd; getallen in
-# data-live-stat worden bijgewerkt vanuit /v3/api/aggregateStats, en team, publicaties en financiering vanuit de
-# Makeability Lab-API (aboutPage.js).
 about.title = Over Project Sidewalk
 about.hero.title = We brengen <span class="about-hero-accent">elk trottoir</span> ter wereld in kaart en beoordelen het.
 about.hero.subtitle = Project Sidewalk is een academisch opensource-onderzoeksproject van de University of Washington en de University of Illinois Chicago dat crowdsourcing en AI combineert om trottoirs in steden in kaart te brengen en te beoordelen — en elk datapunt openstelt voor onderzoekers, overheden en gemeenschappen.
@@ -492,6 +489,7 @@ servicehours.optedout.title = Je bent niet aangemeld voor maatschappelijke uren
 servicehours.optedout.body = Meld je aan om je vrijwilligers- of schooluren officieel te laten erkennen en door je begeleider te laten bevestigen.
 servicehours.optedout.cta = Meld me aan
 servicehours.supervisor = Je begeleider: {0}
+servicehours.supervisor.signin = Log in om het e-mailadres te zien
 servicehours.step1.title = Leer hoe goede labels eruitzien
 servicehours.step1.body = Lees eerst <a href="{0}" target="_blank">de gids met veelgemaakte fouten</a> — een paar minuten hier scheelt je later uren corrigeren.
 servicehours.step2.title = Karteer een uur lang
@@ -525,6 +523,10 @@ unsubscribe.done.title = Je bent afgemeld
 unsubscribe.done.intro = We sturen je geen projectnieuws meer. Van gedachten veranderd? Zet het weer aan bij <a href="{0}">Instellingen</a>.
 unsubscribe.invalid.title = Deze link is niet geldig
 unsubscribe.invalid.intro = De afmeldlink is misschien afgebroken bij het kopiëren. Je kunt e-mail ook beheren bij <a href="{0}">Instellingen</a>, of schrijven naar <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+continue.title = Bijna klaar
+continue.intro = Klik op Doorgaan om de pagina te openen. Zo zien we dat je een mens bent en geen robot.
+continue.submit = Doorgaan
+continue.cookies = We gebruiken een cookie om robots eruit te filteren. Sta cookies toe voor deze site en klik daarna op Doorgaan.
 newsletter.title = Nieuwsbrief
 newsletter.none = Er zijn nog geen nieuwsbrieven. Kom snel nog eens terug.
 newsletter.unavailable = De nieuwsbrieven kunnen nu niet worden geladen. Probeer het over een paar minuten opnieuw.
@@ -685,7 +687,6 @@ share.meta.description.tags = Tags: {0}.
 share.meta.description.cta = Verken de kaart en help stoepen toegankelijk te maken voor iedereen.
 share.meta.image.alt = Straatfoto met de gemarkeerde locatie: {0}
 
-# Openbare spotlight-/deelpagina voor een enkel label (#456).
 sharedlabel.nearby.title = Labels in de buurt
 sharedlabel.nearby.caption = Een greep uit toegankelijkheidslabels in de buurt. Zie de {0} voor de volledige kaart.
 sharedlabel.view.this.label = Bekijk dit label
@@ -696,7 +697,6 @@ sharedlabel.stat.labels = labels
 sharedlabel.stat.validations = validaties
 sharedlabel.stat.miles = mijl verkend
 sharedlabel.legend.title = Wat deze labels betekenen
-# User dashboard, leaderboard, settings, and public profile (#4323, #4475).
 dashboard.title = Je dashboard
 dashboard.you = Jij
 dashboard.hero.greeting = Welkom terug, {0} 👋
@@ -919,7 +919,6 @@ leaderboard.community.cities = Steden
 dashboard.rank.place.one = 1e plaats
 dashboard.rank.place.two = 2e plaats
 dashboard.rank.place.three = 3e plaats
-# Community listing pages: /stories and /routes (#4688).
 stories.page.search.placeholder = Typ om verhalen te filteren…
 routes.page.search.placeholder = Typ om routes te filteren…
 community.page.sort = Sorteren op
@@ -947,7 +946,6 @@ routes.page.sort.explored = Meest verkend
 routes.page.none = Er zijn in deze stad nog geen routes gemaakt.
 routes.page.none.cta = Maak de eerste route
 
-# Foutpagina's (404, 500), weergegeven door modules.CustomErrorHandler.
 error.404.heading = Pagina niet gevonden
 error.404.message = We konden de opgevraagde pagina niet vinden.
 error.404.route.heading = Route niet gevonden
@@ -960,7 +958,6 @@ error.500.report = Als dit blijft gebeuren, {0} en vermeld de bovenstaande foutc
 error.500.report.link = laat het ons dan weten
 error.home = Terug naar start
 
-# Buurtrapporten (#5876).
 report.seo.title = {0}: buurtrapport — Project Sidewalk
 report.tool.name = Rapporten
 report.eyebrow = Buurtrapport

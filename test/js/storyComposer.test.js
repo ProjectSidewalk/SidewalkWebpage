@@ -400,7 +400,7 @@ describe('publishing a new story', () => {
     await flush();
 
     expect(sentRequests(fetchStub).map((r) => `${r.method} ${r.url}`)).toEqual([
-      'GET /anonSignUp?url=%2F', 'POST /userapi/stories',
+      'POST /anonSignUp', 'POST /userapi/stories',
     ]);
   });
 

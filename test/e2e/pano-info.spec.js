@@ -5,6 +5,8 @@
 const {test, expect, stubMapbox, serveAnyPano, waitForAppReady, readLabel, withoutMissingBackups, openStreetSegment,
   firstGalleryLabelId} = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 /**
  * Opens the Details popover and reads its values.
  * @param {import('@playwright/test').Page} page - The page, its pano shown.

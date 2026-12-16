@@ -111,12 +111,12 @@ class SignUpTransferSpec
       .map(_.userId)
   }
 
-  /** Passes if a page that needs a session treats these cookies as none, sending the browser to make an account. */
+  /** Passes if a page that needs a signed-in session treats these cookies as none, sending the browser to sign in. */
   private def mustBeLoggedOut(session: Seq[Cookie]) = {
     signedInAs(session) mustBe None
     val page = route(app, FakeRequest(GET, "/dashboard").withCookies(session*)).get
     status(page) mustBe SEE_OTHER
-    redirectLocation(page).getOrElse("") must startWith("/anonSignUp")
+    redirectLocation(page).getOrElse("") must startWith("/signIn")
   }
 
   /** Passes if these cookies are a working session for `userId`, down to a page that needs one. */

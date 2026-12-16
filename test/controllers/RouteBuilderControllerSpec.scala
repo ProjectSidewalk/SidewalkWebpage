@@ -227,10 +227,8 @@ class RouteBuilderControllerSpec extends SidewalkSpec with BeforeAndAfterAll wit
       contentAsString(after) must not include name
     }
 
-    "redirect a cookie-less request into the anonymous sign-up flow (3xx, not 404)" in {
-      val sc = status(route(app, FakeRequest(GET, "/routes")).get)
-      sc must be >= 300
-      sc must be < 400
+    "render for a cookie-less request, since the routes are public and seeing them needs no account (#6145)" in {
+      status(route(app, FakeRequest(GET, "/routes")).get) mustBe OK
     }
   }
 

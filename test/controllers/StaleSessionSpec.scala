@@ -51,12 +51,12 @@ class StaleSessionSpec extends SidewalkSpec with RoleSession with GuiceOneAppPer
   private def fetch(path: String, cookies: Seq[Cookie]): Future[Result] =
     route(app, FakeRequest(GET, path).withCookies(cookies*).withHeaders("Sec-Fetch-Mode" -> "cors")).get
 
-  /** Passes if the cookies act as no session: refused another user's data, and sent off to make an anonymous one. */
+  /** Passes if the cookies act as no session: refused another user's data, and sent off to sign in. */
   private def mustBeLoggedOut(cookies: Seq[Cookie]): Assertion = {
     status(fetch(someoneElsesLabels, cookies)) mustBe UNAUTHORIZED
     val page = route(app, FakeRequest(GET, "/dashboard").withCookies(cookies*)).get
     status(page) mustBe SEE_OTHER
-    redirectLocation(page).getOrElse("") must startWith("/anonSignUp")
+    redirectLocation(page).getOrElse("") must startWith("/signIn")
   }
 
   "A session cookie" should {

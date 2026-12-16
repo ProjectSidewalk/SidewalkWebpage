@@ -51,6 +51,15 @@ The backend follows a consistent layering: **routes → Controller → Service �
     body is read only after that check: `signedInFirst(...)` for a browser route (`/task`, `/validationTask`,
     `/saveImage`, the story and partner-logo uploads), `internalKeyJson(...)` for a server-to-server one
     (`/clusteringResults`, `/ai/submitLabelsOnPano`). `RequestBodyLimitSpec` pins the limits.
+  - **Who gets an account.** A public page (`cc.securityService.UserAwareAction`) renders for a visitor with no account
+    and makes none (#4643); their first save asks for one (`util.lazyIdentityFetch`, #4442). A page that needs an
+    account (`SecuredAction`: Explore, Validate, a public profile) sends such a visitor to the Continue page,
+    `GET /anonSignUp`, which makes nothing by being opened: its script sends `POST /anonSignUp` at a person's first
+    input (`personInput.js`), so a crawler leaves no account behind (#6145). That input also leaves the
+    `sidewalk_person_acted` cookie, on any page, and `GET /anonSignUp` with the cookie makes the account and redirects
+    on, so someone already using the site never sees the Continue page. A visitor an anonymous account could not help
+    (the page takes a signed-in role, or the city is Infra3D) goes straight to `/signIn`
+    (`CustomSecurityService.noAccountHandler`). A fetch with no account gets a 401, never a redirect.
 - **`app/service/`** — business logic (e.g. `LabelService`, `ValidationService`, `ExploreService`,
   `AccessScoreService`, `ApiService`). This is where most non-trivial logic belongs.
 - **`app/models/`** — Slick table definitions and queries, grouped by domain (`label/`, `validation/`, `mission/`,

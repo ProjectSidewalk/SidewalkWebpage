@@ -4,8 +4,8 @@
  * the card shows the label's saved crop, or a "Show imagery" button when it has none. The Google Maps stub stands
  * in for Street View and marks each element a panorama is built in.
  */
-const {test, expect, stubMapbox, serveAnyPano, waitForAppReady, firstGalleryLabelId, withoutMissingBackups,
-  TRANSPARENT_PIXEL} = require('./fixtures');
+const {test, expect, stubMapbox, serveAnyPano, waitForAppReady, firstGalleryLabelId, forgetPersonActed,
+  withoutMissingBackups, TRANSPARENT_PIXEL} = require('./fixtures');
 
 // What the Google Maps stub leaves on an element a StreetViewPanorama was built in.
 const BUILT_PANO = '[data-google-maps-stub="streetview"]';
@@ -33,7 +33,11 @@ async function liveLabel(page, context, {crop = true} = {}) {
     const label = await response.json();
     await route.fulfill({response, json: {...label, expired: false, crop_url: crop ? STAND_IN_CROP : null}});
   });
-  return firstGalleryLabelId(page, context);
+  const labelId = await firstGalleryLabelId(page, context);
+  // Loading Gallery moves the mouse, which is remembered (#6145). Left alone, the label would open as it does for
+  // someone already using the site: with no wait.
+  await forgetPersonActed(context);
+  return labelId;
 }
 
 /**
@@ -86,6 +90,19 @@ test.describe('a label opened from a link', () => {
 
     await page.mouse.move(40, 40);
     await expectLivePano(card);
+    expect(withoutMissingBackups(consoleErrors)).toEqual([]);
+  });
+
+  test('/label/:id builds the pano without a wait for someone who has already acted on the site', async ({page,
+    context, consoleErrors}) => {
+    const labelId = await liveLabel(page, context);
+    await page.goto('/terms');
+    await waitForAppReady(page);
+    // A key press and not the mouse, so no pointer is left over the label's page to move by itself.
+    await page.keyboard.press('Shift');
+
+    await page.goto(`/label/${labelId}`);
+    await expectLivePano(page.locator('.spotlight__detail'));
     expect(withoutMissingBackups(consoleErrors)).toEqual([]);
   });
 

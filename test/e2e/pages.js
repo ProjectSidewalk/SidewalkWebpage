@@ -7,8 +7,8 @@
  * silently escaping them by not appearing on a list.
  *
  * Entry fields are `loadAndSettle`'s (fixtures.js): `mapbox` / `makeabilityLab` install network stubs before
- * navigating, `loadingOverlay` waits for the shared #page-loading overlay to hide, and `waitFor` is an extra
- * page-specific readiness wait.
+ * navigating, `loadingOverlay` waits for the shared #page-loading overlay to hide, `untouched` leaves the mouse
+ * still, and `waitFor` is an extra page-specific readiness wait.
  *
  * Registered-user pages are not here — they need a session, so they live in dashboard.spec.js with its storageState —
  * and neither are admin pages, which admin-pages.spec.js loads signed in as the admin.
@@ -19,6 +19,8 @@ const PAGES = [
   {path: '/signIn'},
   {path: '/signUp'},
   {path: '/forgotPassword'},
+  // The Continue page (#6145) makes an account and leaves at the first input, so it is checked untouched.
+  {path: '/anonSignUp', untouched: true},
   {path: '/terms'},
   // The list comes from the newsletter's bucket (the page still loads, with a notice, when that can't be reached);
   // the issue it frames is a stand-in, so what the browser loads doesn't change with each issue.

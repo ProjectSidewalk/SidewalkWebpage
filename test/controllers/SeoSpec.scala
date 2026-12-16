@@ -176,6 +176,7 @@ class SeoProdSpec extends SidewalkSpec with GuiceOneAppPerSuite with SeoSpecHelp
       val body = contentAsString(resp)
       body must include("<urlset")
       body must include("/about</loc>")
+      body must include("/stories</loc>")
       body must include("/v3/api-docs/rawLabels</loc>")
       body must include("/v3/api-docs/sidewalkPresence</loc>")
       body must include("/v3/api-docs/places</loc>")

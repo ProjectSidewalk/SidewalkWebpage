@@ -4,6 +4,8 @@
  */
 const {test, expect, stubMapbox, waitForAppReady, metersBetween, openStreetSegment} = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 test('a free-exploration pano with no links offers an arrow each way down the street', async ({page, context,
   consoleErrors}) => {
   await stubMapbox(context);

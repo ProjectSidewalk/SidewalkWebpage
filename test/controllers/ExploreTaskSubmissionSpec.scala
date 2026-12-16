@@ -70,7 +70,7 @@ class ExploreTaskSubmissionSpec extends SidewalkSpec with BeforeAndAfterAll with
 
   private lazy val (sessionCookies: Seq[Cookie], userId: String) = {
     val marker = UUID.randomUUID().toString
-    val resp   = route(app, FakeRequest(GET, s"/anonSignUp?url=%2F%3Fspec%3D$marker")).get
+    val resp   = route(app, FakeRequest(POST, s"/anonSignUp?url=%2F%3Fspec%3D$marker")).get
     status(resp) mustBe SEE_OTHER
     // The signup's activity-log write is async; poll for the marker to learn the fresh user's id.
     val id = eventually(timeout(Span(10, Seconds)), interval(Span(200, Millis))) {

@@ -140,7 +140,6 @@ navbar.city.search = Buscar cidades…
 navbar.city.viewall = Ver todas as cidades no mapa
 navbar.city.none = Nenhuma cidade correspondente
 
-# SEO (#4237): valores de <title> e metadescrições por página. {0} é o nome da cidade quando presente.
 seo.title.landing = Project Sidewalk — {0}
 seo.title.explore = Explorar {0} — Project Sidewalk
 seo.title.validate = Validar rótulos em {0} — Project Sidewalk
@@ -165,6 +164,7 @@ seo.title.forgot.password = Recuperar senha — Project Sidewalk
 seo.title.reset.password = Redefinir senha — Project Sidewalk
 seo.title.service.hours = Informação voluntária — Project Sidewalk
 seo.title.unsubscribe = Cancelar inscrição — Project Sidewalk
+seo.title.continue = Continuar — Project Sidewalk
 seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = Verificação de tempo — Project Sidewalk
 seo.title.about = Sobre nós: equipe, pesquisa e parceiros — Project Sidewalk
@@ -181,9 +181,6 @@ seo.description.about = Conheça o Project Sidewalk: nossa missão de mapear as 
 seo.description.newsletter = Leia as edições anteriores do boletim do Project Sidewalk: novidades do projeto, novas cidades e histórias da comunidade.
 seo.og.image.alt = Captura de tela da exploração virtual do Project Sidewalk com rótulos de acessibilidade ao longo de uma calçada.
 
-# Página "Sobre" (#4237, redesenhada em #4631). O texto estático é renderizado no servidor; os números em
-# data-live-stat são atualizados a partir de /v3/api/aggregateStats, e a equipe, as publicações e os financiamentos
-# vêm da API do Makeability Lab (aboutPage.js).
 about.title = Sobre o Project Sidewalk
 about.hero.title = Estamos mapeando e avaliando <span class="about-hero-accent">todas as calçadas</span> do mundo.
 about.hero.subtitle = O Project Sidewalk é um projeto de pesquisa acadêmica de código aberto da Universidade de Washington e da Universidade de Illinois em Chicago que combina colaboração coletiva e inteligência artificial para mapear e avaliar as calçadas das cidades — e abre cada dado para pesquisadores, governos e comunidades.
@@ -501,6 +498,7 @@ servicehours.optedout.title = Você não está inscrito para horas de serviço
 servicehours.optedout.body = Inscreva-se para que suas horas de voluntariado ou escolares sejam reconhecidas oficialmente e verificadas pelo seu supervisor.
 servicehours.optedout.cta = Quero me inscrever
 servicehours.supervisor = Seu supervisor de voluntariado: {0}
+servicehours.supervisor.signin = Faça login para ver o endereço de e-mail
 servicehours.step1.title = Aprenda como é um bom rótulo
 servicehours.step1.body = Leia primeiro <a href="{0}" target="_blank">o guia de erros comuns</a> — alguns minutos aqui poupam horas de correção depois.
 servicehours.step2.title = Mapeie por uma hora
@@ -534,6 +532,10 @@ unsubscribe.done.title = Inscrição cancelada
 unsubscribe.done.intro = Não enviaremos mais novidades do projeto para você. Mudou de ideia? Ative novamente em <a href="{0}">Configurações</a>.
 unsubscribe.invalid.title = Este link não é válido
 unsubscribe.invalid.intro = O link para cancelar a inscrição pode ter sido cortado ao ser copiado. Você também pode gerenciar e-mails em <a href="{0}">Configurações</a> ou escrever para <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+continue.title = Quase lá
+continue.intro = Pressione Continuar para abrir a página. Isso nos mostra que você é uma pessoa e não um robô.
+continue.submit = Continuar
+continue.cookies = Usamos um cookie para ajudar a filtrar robôs. Permita cookies para este site e pressione Continuar.
 newsletter.title = Boletim informativo
 newsletter.none = Ainda não há boletins. Volte em breve.
 newsletter.unavailable = Não foi possível carregar os boletins agora. Tente novamente em alguns minutos.
@@ -695,7 +697,6 @@ share.meta.description.tags = Etiquetas: {0}.
 share.meta.description.cta = Explore o mapa e ajude a tornar as calçadas acessíveis para todos.
 share.meta.image.alt = Foto no nível da rua com o local marcado: {0}
 
-# Página pública de destaque/compartilhamento de um único rótulo (#456).
 sharedlabel.nearby.title = Rótulos próximos
 sharedlabel.nearby.caption = Uma amostra de rótulos de acessibilidade próximos. Veja o {0} para o mapa completo.
 sharedlabel.view.this.label = Ver este rótulo
@@ -706,7 +707,6 @@ sharedlabel.stat.labels = rótulos
 sharedlabel.stat.validations = validações
 sharedlabel.stat.miles = milhas exploradas
 sharedlabel.legend.title = O que esses rótulos significam
-# User dashboard, leaderboard, settings, and public profile (#4323, #4475).
 dashboard.title = Seu painel
 dashboard.you = Você
 dashboard.hero.greeting = Bem-vindo(a) de volta, {0} 👋
@@ -929,7 +929,6 @@ leaderboard.community.cities = Cidades
 dashboard.rank.place.one = 1º lugar
 dashboard.rank.place.two = 2º lugar
 dashboard.rank.place.three = 3º lugar
-# Community listing pages: /stories and /routes (#4688).
 stories.page.search.placeholder = Digite para filtrar histórias…
 routes.page.search.placeholder = Digite para filtrar rotas…
 community.page.sort = Ordenar por
@@ -957,7 +956,6 @@ routes.page.sort.explored = Mais exploradas
 routes.page.none = Ainda não há rotas criadas nesta cidade.
 routes.page.none.cta = Crie a primeira rota
 
-# Páginas de erro (404, 500), renderizadas por modules.CustomErrorHandler.
 error.404.heading = Página não encontrada
 error.404.message = Não conseguimos encontrar a página que você solicitou.
 error.404.route.heading = Rota não encontrada
@@ -970,7 +968,6 @@ error.500.report = Se isso continuar acontecendo, {0} e inclua o ID do erro acim
 error.500.report.link = avise-nos
 error.home = Voltar ao início
 
-# Relatórios de bairro (#5876).
 report.seo.title = {0}: relatório do bairro — Project Sidewalk
 report.tool.name = Relatórios
 report.eyebrow = Relatório do bairro

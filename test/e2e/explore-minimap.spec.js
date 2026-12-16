@@ -4,6 +4,8 @@
  */
 const {test, expect, stubMapbox, waitForAppReady, openStreetSegment} = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 // Hides what is stacked over the map (fog, markers, buttons), so a screenshot holds only MapLibre's own canvas.
 const ONLY_THE_MAP = '#minimap-holder > :not(#minimap), #minimap .maplibregl-marker { visibility: hidden !important; }';
 
