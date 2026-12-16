@@ -12,10 +12,19 @@ import play.api.libs.json.{JsArray, JsNull, JsObject, JsValue}
 import play.api.mvc.{Cookie, Result}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import service.SwrCache
+import service.{
+  ConfigService,
+  CrossCityNewContributors,
+  NewContributor,
+  NewContributorCity,
+  NewContributorWindow,
+  SwrCache
+}
 import util.{AnonSession, ColdSwrCache, RoleSession, SidewalkSpec}
 
-import scala.concurrent.Future
+import java.time.{OffsetDateTime, ZoneOffset}
+import scala.concurrent.duration.DurationInt
+import scala.concurrent.{Await, Future}
 
 /**
  * The Across Cities endpoint, `GET /adminapi/cityScorecards` (#4329), on a warm and on a cold cross-city cache.
@@ -48,6 +57,7 @@ class AdminCityScorecardsSpec extends SidewalkSpec with RoleSession with GuiceOn
   )
   private val labelingSpeedKey     = "getCrossCityLabelingSpeed"
   private val contributorCountsKey = "getCrossCityContributorCounts"
+  private val newContributorsKey   = "getCrossCityNewContributors"
 
   private def get(cookies: Seq[Cookie] = ownerCookies): Future[Result] =
     route(app, FakeRequest(GET, "/adminapi/cityScorecards").withCookies(cookies*)).get
@@ -118,6 +128,60 @@ class AdminCityScorecardsSpec extends SidewalkSpec with RoleSession with GuiceOn
         val json = contentAsJson(resp)
         mustBeFullAnswer(json)
         (json \ "summary" \ "total_users").toOption.forall(_ == JsNull) mustBe true
+      }
+    }
+
+    "send the planted new contributors, every field named as the page reads it" in {
+      val asOf     = OffsetDateTime.of(2026, 12, 16, 12, 0, 0, 0, ZoneOffset.UTC)
+      val ann      = NewContributor(
+        userId = "u-ann", username = "ann <b>", role = "Owner", signedUpAt = None,
+        firstVisitAt = asOf.minusDays(9), firstAt = asOf.minusDays(3), labels = 40, validations = 12,
+        cities = Seq(
+          NewContributorCity("seattle-wa", 30, 10, asOf.minusDays(3)),
+          NewContributorCity("not-a-configured-city", 10, 2, asOf.minusDays(2))
+        )
+      )
+      val planted = CrossCityNewContributors(asOf, NewContributorWindow(Seq.empty, 0), NewContributorWindow(Seq(ann), 31))
+      Await.result(cache.put(newContributorsKey, planted, ConfigService.CrossCityMaxAge), 10.seconds)
+      withCold() {
+        val resp = get()
+        status(resp) mustBe OK
+        val nc = contentAsJson(resp) \ "new_contributors"
+        OffsetDateTime.parse((nc \ "as_of").as[String]).isEqual(asOf) mustBe true
+        (nc \ "limit").as[Int] mustBe ConfigService.NewContributorLimit
+        (nc \ "past_7_days" \ "total").as[Int] mustBe 0
+        (nc \ "past_7_days" \ "contributors").as[JsArray].value mustBe empty
+        (nc \ "past_30_days" \ "total").as[Int] mustBe 31
+        val person = (nc \ "past_30_days" \ "contributors").as[JsArray].value.head
+        (person \ "user_id").as[String] mustBe "u-ann"
+        (person \ "username").as[String] mustBe "ann <b>"
+        (person \ "role").as[String] mustBe "Owner"
+        (person \ "signed_up_at").get mustBe JsNull
+        OffsetDateTime.parse((person \ "first_visit_at").as[String]).isEqual(asOf.minusDays(9)) mustBe true
+        OffsetDateTime.parse((person \ "first_contribution_at").as[String]).isEqual(asOf.minusDays(3)) mustBe true
+        (person \ "labels").as[Int] mustBe 40
+        (person \ "validations").as[Int] mustBe 12
+        val cities = (person \ "cities").as[JsArray].value
+        cities.map(c => (c \ "city_id").as[String]) mustBe Seq("seattle-wa", "not-a-configured-city")
+        // A configured city carries its name and URL from config, whether or not its scorecard loaded.
+        (cities.head \ "city_name").as[String] must not be "seattle-wa"
+        (cities.head \ "url").as[String] must startWith("http")
+        (cities.head \ "labels").as[Int] mustBe 30
+        (cities.head \ "validations").as[Int] mustBe 10
+        OffsetDateTime.parse((cities.head \ "first_contribution_at").as[String]).isEqual(asOf.minusDays(3)) mustBe true
+        // An unknown city falls back to its id and no link, rather than dropping the person's work there.
+        (cities(1) \ "city_name").as[String] mustBe "not-a-configured-city"
+        (cities(1) \ "url").get mustBe JsNull
+      }
+    }
+
+    "send new_contributors as null, and the rest of the page, while that read is still computing" in {
+      withCold(newContributorsKey) {
+        val resp = get()
+        status(resp) mustBe OK
+        val json = contentAsJson(resp)
+        mustBeFullAnswer(json)
+        (json \ "new_contributors").get mustBe JsNull
       }
     }
 

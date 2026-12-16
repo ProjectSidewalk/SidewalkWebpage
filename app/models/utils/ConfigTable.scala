@@ -1023,7 +1023,7 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
    * user whose only earlier labels were tutorial ones can be hidden, never wrongly shown.
    *
    * @param schema   The city schema to read.
-   * @param userIds  The candidates, from every city; must not be empty.
+   * @param userIds  The candidates, from every city; an empty list yields no rows.
    * @param cutoff30 The start of the 30-day window.
    * @param cutoff7  The start of the 7-day window.
    * @return         DBIO yielding one row per candidate.
