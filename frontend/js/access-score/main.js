@@ -394,7 +394,7 @@ export const AccessScoreApp = (function () {
         mapView.flyToRegion(regionId);
       },
       onOpenStreet: (streetId) => openStreet(streetId),
-      onOnlyType: (type) => evidence.layer.setOnlyType(type),
+      onOnlyType: (type) => evidence.setOnlyType(type),
       log,
     });
 
@@ -730,6 +730,16 @@ export const AccessScoreApp = (function () {
           visible = show;
           layer.setVisible(show);
           if (!show) pill.setState('idle');
+        },
+        /**
+         * Keeps the map's dots to one type, the neighborhood panel's pinned driver row, or every type with null.
+         * Below the floor no dot is drawn at all, so a pin would change nothing the reader can see; the zoom hint,
+         * shown once per visit and likely spent at load, comes back to say why.
+         * @param {?string} type - A scored label type, or null for all.
+         */
+        setOnlyType(type) {
+          layer.setOnlyType(type);
+          if (type !== null && visible) pill.remind();
         },
       };
     }

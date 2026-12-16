@@ -1530,5 +1530,21 @@ test.describe('/accessScore', () => {
         expect(await page.evaluate(() => window.accessScore.clusterLayer.onlyType)).toBeNull();
         await expect(page.locator('#acs-panel .acs-photos__item')).toHaveCount(2);
       });
+
+    test('a row pinned below the cluster floor brings back the spent zoom hint, which says why no dots show',
+      async ({page}) => {
+        await page.goto('/accessScore?unit=regions&sel=1');
+        await waitForAppReady(page);
+        await waitForTool(page);
+        const pill = page.locator('.map-status-pill');
+        // Out past the floor the hint shows once; the reader closes it, so it is spent for the visit.
+        await page.evaluate(() => window.accessScore.map.jumpTo({zoom: 12}));
+        await expect(pill).toBeVisible();
+        await pill.locator('.map-status-pill__close').click();
+        await expect(pill).toBeHidden();
+        await page.locator('#acs-panel [data-acs-driver="Obstacle"]').click();
+        await expect(pill).toBeVisible();
+        await expect(pill).toContainText('Zoom in to see the label clusters');
+      });
   });
 });
