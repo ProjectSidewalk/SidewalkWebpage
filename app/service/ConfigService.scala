@@ -565,6 +565,93 @@ case class CityScorecardWithFlags(scorecard: CityScorecard, anomalies: Seq[Strin
 case class CrossCityContributorCounts(distinct: Int, multiCity: Int)
 
 /**
+ * One person's counted work in one city over the trailing 30 days, as a candidate for the "New contributors" tables
+ * (#6194). Anonymous and AI accounts never reach this row.
+ *
+ * @param userId       The global `user_id`, the only key that joins a person across cities.
+ * @param username     Their username.
+ * @param role         Their role now, e.g. "Registered" or "Owner"; "Registered" when they have no `user_role` row.
+ * @param signedUpAt   When the account registered; None until #6196 records it.
+ * @param firstVisitAt `sidewalk_user.created_at`: when the account first visited, which is not when it registered.
+ * @param firstAt      Their first counted label or vote in this city within the window.
+ * @param labels       Counted labels in this city within the window.
+ * @param validations  Counted votes in this city within the window.
+ */
+case class NewContributorCityRow(
+    userId: String,
+    username: String,
+    role: String,
+    signedUpAt: Option[OffsetDateTime],
+    firstVisitAt: OffsetDateTime,
+    firstAt: OffsetDateTime,
+    labels: Int,
+    validations: Int
+)
+
+/**
+ * Whether a candidate did any work in one city before each window opened (#6194). Read broadly, deleted labels and
+ * voided votes included, so a veteran is never listed as new.
+ *
+ * @param userId    The candidate's `user_id`.
+ * @param before30d Any work before the 30-day window opened.
+ * @param before7d  Any work before the 7-day window opened.
+ */
+case class PriorWork(userId: String, before30d: Boolean, before7d: Boolean)
+
+/**
+ * A new contributor's work in one city, for the per-city admin links in the "New contributors" tables (#6194).
+ *
+ * @param cityId      The city id.
+ * @param labels      Counted labels there within the window.
+ * @param validations Counted votes there within the window.
+ * @param firstAt     Their first counted contribution there.
+ */
+case class NewContributorCity(cityId: String, labels: Int, validations: Int, firstAt: OffsetDateTime)
+
+/**
+ * A person whose first contribution anywhere falls inside a window (#6194).
+ *
+ * @param userId       The global `user_id`.
+ * @param username     Their username.
+ * @param role         Their role now.
+ * @param signedUpAt   When the account registered, when known; None until #6196 records it.
+ * @param firstVisitAt When the account first visited, shown in place of `signedUpAt` when that is unknown.
+ * @param firstAt      Their first counted contribution, the earliest across cities.
+ * @param labels       Counted labels, summed across cities.
+ * @param validations  Counted votes, summed across cities.
+ * @param cities       Where they contributed, busiest first.
+ */
+case class NewContributor(
+    userId: String,
+    username: String,
+    role: String,
+    signedUpAt: Option[OffsetDateTime],
+    firstVisitAt: OffsetDateTime,
+    firstAt: OffsetDateTime,
+    labels: Int,
+    validations: Int,
+    cities: Seq[NewContributorCity]
+)
+
+/**
+ * One window's new contributors (#6194).
+ *
+ * @param contributors Busiest first, capped at [[ConfigService.NewContributorLimit]].
+ * @param total        How many there were before the cap.
+ */
+case class NewContributorWindow(contributors: Seq[NewContributor], total: Int)
+
+/**
+ * The "New contributors" tables on the Across Cities page (#6194): people whose first work in any city falls in the
+ * past 7 or past 30 days.
+ *
+ * @param asOf       When the windows were measured from.
+ * @param past7Days  First contribution within the last 168 hours.
+ * @param past30Days First contribution within the last 720 hours.
+ */
+case class CrossCityNewContributors(asOf: OffsetDateTime, past7Days: NewContributorWindow, past30Days: NewContributorWindow)
+
+/**
  * One city's lived-experience story counts, for the Across Cities Stories section (#5543).
  *
  * Counts every story, whoever wrote it: this feeds moderation, which has to see what excluded users post too. Story
@@ -721,8 +808,9 @@ object ConfigService {
   /**
    * Age beyond which a cross-city read is refreshed in the background when served (#4931).
    *
-   * One `/admin/across-cities` request triggers six of these reads (plus two more on their own longer clocks:
-   * labeling speed and the trailing-year baseline), and each fans a query out to every city schema —
+   * One `/admin/across-cities` request triggers seven of these reads (plus two more on their own longer clocks:
+   * labeling speed and the trailing-year baseline), and each fans a query out to every city schema (new contributors
+   * in two rounds) —
    * ~280 queries against one app's connection pool at ~56 deployments. What `staleWhileRevalidate` buys over a plain
    * expiring cache is that **no request ever waits on that fan-out once it is cached**: past this age the cached copy
    * is still served immediately and the refresh runs behind it, whereas an expiring entry makes whichever request
@@ -803,6 +891,15 @@ object ConfigService {
 
   /** How many contributors a day's hover card lists, with the untruncated count sent alongside as a total. */
   val DayContributorLimit: Int = 8
+
+  /** How many people each "New contributors" table lists (#6194); the uncapped count travels beside it. */
+  val NewContributorLimit: Int = 10
+
+  /**
+   * How long a page load waits for the "New contributors" tables when nothing is cached (#6194). Short, because the
+   * tables are optional: a cold read costs the page those two tables for one load, never the whole response.
+   */
+  val NewContributorsColdWait: FiniteDuration = Duration(5, "seconds")
 
   /**
    * Merges a person's rows from several cities into one row per person, summing their volumes.
@@ -1073,6 +1170,62 @@ object ConfigService {
   }
 
   /**
+   * Builds the two "New contributors" windows from every city's candidate rows (#6194).
+   *
+   * A person is new to a window when no city reports work by them from before it opened. Their rows from every city
+   * merge into one, counts summed and the first contribution the earliest, so someone who started in two cities this
+   * week is listed once. Sorted busiest first with the user id breaking ties, so the capped list doesn't depend on
+   * map iteration order and stays put across cache refreshes.
+   *
+   * @param rows           (cityId, row) for every candidate in every city, over the trailing 30 days.
+   * @param priorBefore30d Users with any work, in any city, before the 30-day window opened.
+   * @param priorBefore7d  Users with any work, in any city, before the 7-day window opened.
+   * @param now            When the windows were measured from.
+   * @param limit          How many people each window lists.
+   * @return               Both windows, each capped at `limit` with its uncapped size beside it.
+   * @example
+   * {{{
+   * // Ann labeled in two cities this week and never before: one row, both cities, in both windows.
+   * newContributors(Seq("a" -> annRow1, "b" -> annRow2), Set.empty, Set.empty, now, 10)
+   * }}}
+   */
+  def newContributors(
+      rows: Seq[(String, NewContributorCityRow)],
+      priorBefore30d: Set[String],
+      priorBefore7d: Set[String],
+      now: OffsetDateTime,
+      limit: Int
+  ): CrossCityNewContributors = {
+    val people: Seq[NewContributor] = rows
+      .groupBy { case (_, row) => row.userId }
+      .toSeq
+      .map { case (userId, userRows) =>
+        val cityRows = userRows.map { case (_, row) => row }
+        val cities   = userRows
+          .map { case (cityId, row) => NewContributorCity(cityId, row.labels, row.validations, row.firstAt) }
+          .sortBy(c => (-(c.labels + c.validations), c.cityId))
+        NewContributor(
+          userId = userId,
+          username = cityRows.head.username,
+          role = cityRows.head.role,
+          signedUpAt = cityRows.flatMap(_.signedUpAt).minByOption(_.toInstant),
+          firstVisitAt = cityRows.map(_.firstVisitAt).minBy(_.toInstant),
+          firstAt = cityRows.map(_.firstAt).minBy(_.toInstant),
+          labels = cityRows.map(_.labels).sum,
+          validations = cityRows.map(_.validations).sum,
+          cities = cities
+        )
+      }
+      .sortBy(p => (-(p.labels + p.validations), p.userId))
+
+    def window(prior: Set[String]): NewContributorWindow = {
+      val members = people.filterNot(p => prior.contains(p.userId))
+      NewContributorWindow(members.take(limit), members.size)
+    }
+    CrossCityNewContributors(now, window(priorBefore7d), window(priorBefore30d))
+  }
+
+  /**
    * Classifies a city's lifecycle/health into one of four states (#4329), so a quiet-but-finished deployment reads
    * very differently from one that never took off:
    *   - "active"       — activity within [[ActiveWithinDays]].
@@ -1297,6 +1450,32 @@ trait ConfigService {
    *         and the fan-out outlasted [[ConfigService.CrossCityColdWait]].
    */
   def getCrossCityContributorCounts(): Future[Option[CrossCityContributorCounts]]
+
+  /**
+   * Returns the people whose first label or validation in any city falls in the past 7 or past 30 days (#6194), for
+   * the "New contributors" tables on the Across Cities page.
+   *
+   * Counted work is the "Most active cities" basis (not deleted, not tutorial, not excluded in that city); anonymous
+   * and AI accounts are left out, every other role is listed with it. Two fan-outs run one after the other: each
+   * city's candidates over the trailing 30 days, then, for every candidate from any city, whether that city holds
+   * older work by them of any kind (deleted labels and voided votes included). Keyed on `user_id` alone.
+   *
+   * All or nothing on prod, like [[getCrossCityContributorCounts]]: a city missing from the second round would let a
+   * veteran through as new, so a refresh where any city fails keeps the last good list. Known limits:
+   *   - Only configured, readable deployments are checked, so work in a retired city's schema is invisible.
+   *   - Off prod a city that can't answer is skipped, and a skipped city can let a veteran through as new.
+   *   - If a changed vote rewrites `end_timestamp` on its row, a veteran whose only old work was a vote they later
+   *     changed would look new (not verified).
+   *   - The prior-work label probe doesn't check the audit's street the way counted labels do, so a user whose only
+   *     earlier labels were tutorial ones is occasionally hidden, never wrongly shown.
+   *
+   * @param coldWait How long to wait for the compute when nothing is cached; it keeps running past this and fills the
+   *                 cache for the next load.
+   * @return         Both windows, or None when nothing good is cached and the compute failed or outlasted `coldWait`.
+   */
+  def getCrossCityNewContributors(
+      coldWait: FiniteDuration = ConfigService.NewContributorsColdWait
+  ): Future[Option[CrossCityNewContributors]]
 
   /**
    * Returns the current city's labeling pace as minutes of active auditing per 100 m covered.
@@ -1979,6 +2158,44 @@ class ConfigServiceImpl @Inject() (
       }
       .recover { case e: Exception =>
         logger.warn(s"Cross-city contributor counts unavailable: ${e.getMessage}")
+        None
+      }
+  }
+
+  def getCrossCityNewContributors(coldWait: FiniteDuration): Future[Option[CrossCityNewContributors]] = {
+    swrCache
+      .staleWhileRevalidateWithin[CrossCityNewContributors](
+        "getCrossCityNewContributors", ConfigService.CrossCityFreshFor, ConfigService.CrossCityMaxAge, coldWait,
+        ConfigService.CrossCityFailureBackoff
+      ) {
+        // Both cutoffs are fixed once here and bound into every query, so no city measures from a different moment.
+        val now      = OffsetDateTime.now()
+        val cutoff30 = now.minusDays(30)
+        val cutoff7  = now.minusDays(7)
+        for {
+          perCity <- queryEveryCity("new contributors") { (_, schema) =>
+            db.run(configTable.getCityNewContributorWindowBySchema(schema, cutoff30))
+          }
+          candidates = perCity.flatMap { case (_, rows) => rows.map(_.userId) }.distinct
+          prior <-
+            if (candidates.isEmpty) Future.successful(Seq.empty)
+            else
+              queryEveryCity("new contributors prior work") { (_, schema) =>
+                db.run(configTable.getPriorWorkBySchema(schema, candidates, cutoff30, cutoff7))
+              }
+        } yield {
+          val priorRows = prior.flatMap { case (_, rows) => rows }
+          ConfigService.newContributors(
+            rows = perCity.flatMap { case (cityId, rows) => rows.map(cityId -> _) },
+            priorBefore30d = priorRows.filter(_.before30d).map(_.userId).toSet,
+            priorBefore7d = priorRows.filter(_.before7d).map(_.userId).toSet,
+            now = now,
+            limit = ConfigService.NewContributorLimit
+          )
+        }
+      }
+      .recover { case NonFatal(e) =>
+        logger.warn(s"Cross-city new contributors unavailable: ${e.getMessage}")
         None
       }
   }

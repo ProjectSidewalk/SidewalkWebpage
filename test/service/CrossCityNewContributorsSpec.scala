@@ -1,0 +1,99 @@
+package service
+
+import util.SidewalkSpec
+
+import java.time.{OffsetDateTime, ZoneOffset}
+
+/**
+ * Pure tests for the "New contributors" merge on the Across Cities page (#6194): one row per person across cities,
+ * window membership from the prior-work sets, and a stable, capped order.
+ */
+class CrossCityNewContributorsSpec extends SidewalkSpec {
+
+  private val now = OffsetDateTime.of(2026, 12, 16, 12, 0, 0, 0, ZoneOffset.UTC)
+
+  private def row(
+      userId: String,
+      labels: Int,
+      validations: Int,
+      firstDaysAgo: Int,
+      visitDaysAgo: Int = 40,
+      signedUpDaysAgo: Option[Int] = None,
+      role: String = "Registered"
+  ): NewContributorCityRow = NewContributorCityRow(
+    userId = userId, username = s"name-$userId", role = role, signedUpAt = signedUpDaysAgo.map(d => now.minusDays(d)),
+    firstVisitAt = now.minusDays(visitDaysAgo), firstAt = now.minusDays(firstDaysAgo), labels = labels,
+    validations = validations
+  )
+
+  private def build(
+      rows: Seq[(String, NewContributorCityRow)],
+      before30d: Set[String] = Set.empty,
+      before7d: Set[String] = Set.empty,
+      limit: Int = ConfigService.NewContributorLimit
+  ): CrossCityNewContributors = ConfigService.newContributors(rows, before30d, before7d, now, limit)
+
+  "ConfigService.newContributors" should {
+    "merge a person's cities into one row, counts summed and the first contribution the earliest" in {
+      val result = build(Seq("seattle" -> row("ann", 4, 1, firstDaysAgo = 2), "chicago" -> row("ann", 10, 0, 5)))
+      result.past30Days.contributors.map(_.userId) mustBe Seq("ann")
+      val ann = result.past30Days.contributors.head
+      ann.labels mustBe 14
+      ann.validations mustBe 1
+      ann.firstAt mustBe now.minusDays(5)
+      // Busiest city first, so the first link is where most of their work is.
+      ann.cities.map(_.cityId) mustBe Seq("chicago", "seattle")
+      ann.cities.map(_.firstAt) mustBe Seq(now.minusDays(5), now.minusDays(2))
+    }
+
+    "leave out of both windows a person with work from before 30 days ago" in {
+      val result = build(Seq("seattle" -> row("vet", 50, 0, 1)), before30d = Set("vet"), before7d = Set("vet"))
+      result.past7Days mustBe NewContributorWindow(Seq.empty, 0)
+      result.past30Days mustBe NewContributorWindow(Seq.empty, 0)
+    }
+
+    "list someone with uncounted work 20 days ago and counted work 3 days ago in the 30-day window only" in {
+      val result = build(Seq("seattle" -> row("mid", 3, 0, 3)), before7d = Set("mid"))
+      result.past7Days.contributors mustBe empty
+      result.past30Days.contributors.map(_.userId) mustBe Seq("mid")
+    }
+
+    "take the earliest sign-up across cities, and allow it to come after the first contribution" in {
+      val result = build(
+        Seq(
+          "seattle" -> row("ann", 1, 0, firstDaysAgo = 6, signedUpDaysAgo = Some(2)),
+          "chicago" -> row("ann", 1, 0, firstDaysAgo = 4, signedUpDaysAgo = Some(1))
+        )
+      )
+      val ann = result.past7Days.contributors.head
+      ann.signedUpAt mustBe Some(now.minusDays(2))
+      ann.signedUpAt.get.isAfter(ann.firstAt) mustBe true
+    }
+
+    "leave the sign-up empty when no city knows it, keeping the first visit to show in its place" in {
+      val ann = build(Seq("seattle" -> row("ann", 1, 0, 1, visitDaysAgo = 3))).past7Days.contributors.head
+      ann.signedUpAt mustBe None
+      ann.firstVisitAt mustBe now.minusDays(3)
+    }
+
+    "order busiest first with the user id breaking ties, cap each window, and report the uncapped total" in {
+      val rows = Seq(
+        "seattle" -> row("c", 5, 0, 1),
+        "seattle" -> row("b", 2, 3, 1),
+        "seattle" -> row("a", 1, 4, 1),
+        "seattle" -> row("d", 1, 0, 1)
+      )
+      val result = build(rows, limit = 2)
+      result.past7Days.contributors.map(_.userId) mustBe Seq("a", "b")
+      result.past7Days.total mustBe 4
+      result.past30Days.total mustBe 4
+      build(rows).past30Days.contributors.map(_.userId) mustBe Seq("a", "b", "c", "d")
+    }
+
+    "keep the role and the measurement time" in {
+      val result = build(Seq("seattle" -> row("own", 1, 0, 1, role = "Owner")))
+      result.asOf mustBe now
+      result.past7Days.contributors.head.role mustBe "Owner"
+    }
+  }
+}
