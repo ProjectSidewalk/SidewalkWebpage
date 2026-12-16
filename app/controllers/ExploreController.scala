@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.base.*
-import controllers.helper.ControllerUtils.{anonSignupRedirect, isAdmin, isMobile, isOverloaded}
+import controllers.helper.ControllerUtils.{anonSignupRedirect, holdUtmVisit, isAdmin, isMobile, isOverloaded}
 import formats.json.CommentSubmissionFormats.*
 import formats.json.ExploreFormats.{given, *}
 import formats.json.MissionFormats.given
@@ -62,7 +62,7 @@ class ExploreController @Inject() (
       // Labeling isn't supported on phones/tablets, so send mobile users to the mobile landing page instead.
       case user if isMobile =>
         cc.loggingService.insert(user.map(_.userId), request.ipAddress, "Visit_Audit_RedirectMobileLanding")
-        Future.successful(Redirect("/mobileLanding"))
+        Future.successful(holdUtmVisit(Redirect("/mobileLanding"), config))
       case None       => Future.successful(anonSignupRedirect(request))
       case Some(user) =>
         for {

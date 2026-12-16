@@ -594,10 +594,7 @@ class UserController @Inject() (
       case Some(_) => Future.successful(Redirect(target, qString))
       // Over the limit, they get the page, whose own request is the one that reports it.
       case None if ControllerUtils.personActedEarlier(request) && anonSignUpRetryAfter.isEmpty =>
-        // The cookie is spent on this one account. If the browser then drops the account's own cookie and comes
-        // back, it gets the page and its message, not another account and another redirect.
         signUpAnonUser(target, qString, actedEarlier = true)
-          .map(_.discardingCookies(DiscardingCookie(ControllerUtils.PersonActedCookieName)))
       case None =>
         configService
           .getCommonPageData(request2Messages.lang)
@@ -690,7 +687,9 @@ class UserController @Inject() (
       silhouette.env.eventBus.publish(SignUpEvent(user, request))
       silhouette.env.eventBus.publish(LoginEvent(user, request))
 
-      clearUtmCookie(result, config)
+      // The cookie that says a person acted is spent on this one account. If the browser then drops the account's
+      // own cookie and comes back, it gets the Continue page and its message, not another account and redirect.
+      clearUtmCookie(result, config).discardingCookies(DiscardingCookie(ControllerUtils.PersonActedCookieName))
     }
   }
 

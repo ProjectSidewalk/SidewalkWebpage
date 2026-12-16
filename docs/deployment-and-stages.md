@@ -579,7 +579,8 @@ call, with one thing to get right: a 503 from every city at once is the shared d
 won't help, so restart on no answer and alert on 503.
 
 Until the ops repo switches (#5138), the probe hits `/anonSignUp`. Opening that page makes no account and is not rate
-limited (#6145), so the probe does no harm, but it says nothing about the database.
+limited (#6145), so the probe does no harm, but it no longer touches the database: the ops restart script, which
+acts on a `500` from this URL, stops seeing an instance whose database link is broken.
 
 ## Logs
 

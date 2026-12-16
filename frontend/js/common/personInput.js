@@ -21,10 +21,10 @@ const KEY_UP_WAIT_MS = 1000;
 const COOKIE = 'sidewalk_person_acted';
 
 /**
- * @returns {boolean} Whether a person acted on an earlier page. A browser that blocks cookies can't say, so there
- *     each page waits for its own first input.
+ * @returns {boolean} Whether the browser holds the cookie. One that blocks cookies never does, so there each page
+ *     waits for its own first input.
  */
-function actedOnEarlierPage() {
+function hasCookie() {
   try {
     return document.cookie.split('; ').includes(`${COOKIE}=1`);
   } catch {
@@ -32,7 +32,21 @@ function actedOnEarlierPage() {
   }
 }
 
-const actedEarlier = actedOnEarlierPage();
+/**
+ * Leaves the cookie that says a person has acted.
+ * @returns {boolean} Whether the browser kept it, which tells whether it keeps our cookies at all.
+ */
+export function rememberPersonActed() {
+  try {
+    // It holds no secret, and without `Secure` the server can take it back over plain http too.
+    document.cookie = `${COOKIE}=1; Path=/; SameSite=Lax`;
+  } catch {
+    // No cookies allowed here: the next page waits for an input of its own.
+  }
+  return hasCookie();
+}
+
+const actedEarlier = hasCookie();
 let acted = actedEarlier;
 
 /** @type {Promise<Event>} Never settles when the person acted on an earlier page. */
@@ -44,29 +58,24 @@ const firstInput = new Promise((resolve) => {
     if (!event.isTrusted) return;
     acted = true;
     for (const type of INPUT_EVENTS) window.removeEventListener(type, onInput, true);
-    try {
-      // It holds no secret, and without `Secure` the server can take it back over plain http too.
-      document.cookie = `${COOKIE}=1; Path=/; SameSite=Lax`;
-    } catch {
-      // No cookies allowed here: the next page waits for an input of its own.
-    }
+    rememberPersonActed();
     resolve(event);
   };
   // On the way down from the window, so a handler that stops an event can't hide it from this one.
   for (const type of INPUT_EVENTS) window.addEventListener(type, onInput, { capture: true, passive: true });
 });
 
-/** @type {Promise<void>} Already resolved when the person acted on an earlier page. */
-const firstInputLanded = actedEarlier ? Promise.resolve() : firstInput.then(landed);
+/** @type {Promise<Event|undefined>} Already resolved, with no event, when the person acted on an earlier page. */
+const firstInputLanded = actedEarlier ? Promise.resolve(undefined) : firstInput.then(landed);
 
 /**
  * @param {Event} event - The person's first input.
- * @returns {Promise<void>} Resolves once the page has reacted to it.
+ * @returns {Promise<Event>} Resolves with it once the page has reacted to it.
  */
 function landed(event) {
   return new Promise((resolve) => {
   // A tick on, so the event's own handlers and default action have run (Esc closing a dialog).
-    const land = () => setTimeout(resolve, 0);
+    const land = () => setTimeout(() => resolve(event), 0);
     if (event.type !== 'keydown') {
       land();
       return;
@@ -88,9 +97,9 @@ export function personHasActed() {
 }
 
 /**
- * @returns {Promise<void>} Resolves once the page has reacted to the person's first input, which may have closed
- *     the card whose imagery was waiting on it. Already resolved if that is in the past, on this page or an earlier
- *     one.
+ * @returns {Promise<Event|undefined>} Resolves with the person's first input once the page has reacted to it, which
+ *     may have closed the card whose imagery was waiting on it. Already resolved if that is in the past; with no
+ *     event if it came on an earlier page.
  */
 export function whenFirstInputLands() {
   return firstInputLanded;

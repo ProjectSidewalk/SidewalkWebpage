@@ -20,11 +20,10 @@ describe('ContinuePage', () => {
    * Opens the page as the browser would.
    * @param {object} [opts]
    * @param {boolean} [opts.acted=false] - Whether a person has already acted on an earlier page.
-   * @param {string} [opts.referrer=''] - The page the browser came from.
+   * @param {boolean} [opts.keepsCookies=true] - Whether the browser keeps our cookies.
    */
-  async function open({ acted = false, referrer = '' } = {}) {
-    Object.defineProperty(document, 'referrer', { value: referrer, configurable: true });
-    person = fakePersonInput(acted);
+  async function open({ acted = false, keepsCookies = true } = {}) {
+    person = fakePersonInput(acted, { keepsCookies });
     ({ ContinuePage } = await loadModules('frontend/js/common/ContinuePage.js'));
     navigate = vi.fn();
     new ContinuePage({
@@ -35,7 +34,10 @@ describe('ContinuePage', () => {
 
   beforeEach(() => {
     window.history.replaceState(null, '', '/anonSignUp?url=%2Fexplore&regionId=5');
+    window.sessionStorage.clear();
+    window.logWebpageActivity = vi.fn();
     document.body.innerHTML = `
+      <nav><a id="sign-in" href="/signIn"><span>Sign in</span></a><button id="menu">Menu</button></nav>
       <div id="continue-error" hidden><p></p></div>
       <div id="continue-held" class="au-held">
         <form id="continue-form" method="post">
@@ -127,32 +129,84 @@ describe('ContinuePage', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  describe('when the browser comes back here from this same page, having dropped the cookie', () => {
-    const BACK_HERE = `${window.location.origin}/anonSignUp?url=%2Fexplore`;
-
-    test('it says cookies are needed, and no input makes another account', async () => {
+  describe('a press on something else on the page', () => {
+    test.each([
+      ['a tap on a navbar link', () => ({ type: 'pointerdown', target: $('sign-in').firstElementChild })],
+      ['Enter on a navbar button', () => ({ type: 'keydown', target: $('menu') })],
+    ])('%s is left to do what it does, with no account made', async (_name, input) => {
       const fetchStub = routeFetch({ 'POST ': { next: '/explore' } });
-      await open({ acted: true, referrer: BACK_HERE });
+      await open();
+      person.act(input());
+      await flush();
+
+      expect(fetchStub).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['a mouse move over the navbar', () => ({ type: 'pointermove', target: $('sign-in') })],
+      ['a tap on the page itself', () => ({ type: 'pointerdown', target: $('continue-held') })],
+      ['a tap on Continue', () => ({ type: 'pointerdown', target: $('continue-form').querySelector('button') })],
+    ])('%s still goes on', async (_name, input) => {
+      routeFetch({ 'POST ': { next: '/explore' } });
+      await open();
+      person.act(input());
+      await flush();
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/explore');
+    });
+  });
+
+  describe('in a browser that keeps no cookies', () => {
+    test('no account is asked for, since it could not be kept; the visitor is told, and we log it once', async () => {
+      const fetchStub = routeFetch({ 'POST ': { next: '/explore' } });
+      await open({ keepsCookies: false });
+      person.act();
+      await flush();
+      $('continue-form').requestSubmit();
+      await flush();
 
       expect($('continue-error').textContent).toBe(MESSAGES.cookies);
       expect($('continue-held').classList.contains('au-held')).toBe(false);
       expect(fetchStub).not.toHaveBeenCalled();
+      expect(window.logWebpageActivity).toHaveBeenCalledExactlyOnceWith('AnonSignUp_CookiesNotKept');
+    });
+  });
+
+  describe('when the tab is back here after its account was made, the account\'s cookie having been dropped', () => {
+    /** Makes the account, then opens the page again as the browser does when the next page turns it away. */
+    async function comeBack() {
+      routeFetch({ 'POST ': { next: '/explore' } });
+      await open({ acted: true });
+      expect(navigate).toHaveBeenCalledOnce();
+      await open({ acted: true });
+    }
+
+    test('it says cookies are needed, and no input makes another account', async () => {
+      await comeBack();
+
+      expect($('continue-error').textContent).toBe(MESSAGES.cookies);
+      expect($('continue-held').classList.contains('au-held')).toBe(false);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(window.logWebpageActivity).toHaveBeenCalledExactlyOnceWith('AnonSignUp_CookiesNotKept');
     });
 
     test('the button still tries again', async () => {
-      routeFetch({ 'POST ': { next: '/explore' } });
-      await open({ acted: true, referrer: BACK_HERE });
+      await comeBack();
       $('continue-form').requestSubmit();
       await flush();
 
       expect(navigate).toHaveBeenCalledExactlyOnceWith('/explore');
     });
 
-    test('coming from any other page of ours is an ordinary visit', async () => {
-      routeFetch({ 'POST ': { next: '/explore' } });
-      await open({ acted: true, referrer: `${window.location.origin}/` });
+    test('a failed try leaves no mark, so the next visit to this page is an ordinary one', async () => {
+      routeFetch({ 'POST ': { status: 429, body: 'Too many attempts.' } });
+      await open({ acted: true });
+      routeFetch({ 'POST ': { next: '/validate' } });
+      await open({ acted: true });
 
-      expect(navigate).toHaveBeenCalledOnce();
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/validate');
+      expect(window.logWebpageActivity).not.toHaveBeenCalled();
     });
   });
 });

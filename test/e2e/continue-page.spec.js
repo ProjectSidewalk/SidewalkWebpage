@@ -85,7 +85,28 @@ test('someone who has already acted on the site gets the account without ever se
     expect(consoleErrors).toEqual([]);
   });
 
-test('a browser that drops the cookie is told so, and is not made a second account', async ({page, context}) => {
+test('a browser that keeps no cookies is told so and is made no account at all', async ({page, context}) => {
+  // What a browser set to block cookies does: writes are dropped without an error, and nothing reads back.
+  await page.addInitScript(() => Object.defineProperty(document, 'cookie', {get: () => '', set: () => {}}));
+  const requests = accountRequests(page);
+  await page.goto('/anonSignUp?url=%2Fexplore');
+  await waitForAppReady(page);
+
+  const logged = page.waitForRequest((request) => request.url().endsWith('/userapi/logWebpageActivity')
+    && request.postData() === '"AnonSignUp_CookiesNotKept"');
+  await page.mouse.move(20, 20);
+
+  await expect(page.getByRole('alert')).toContainText('cookie');
+  await logged;
+  await page.getByRole('button', {name: 'Continue'}).click();
+  await page.waitForTimeout(500);
+  expect(new URL(page.url()).pathname).toBe('/anonSignUp');
+  expect(requests).toEqual([]);
+  expect(await hasAccount(context)).toBe(false);
+});
+
+test('a browser that drops only the account\'s cookie is told so, and is not made a second account', async ({page,
+  context}) => {
   let made = 0;
   await context.route('**/anonSignUp*', async (route) => {
     if (route.request().method() !== 'POST') return route.continue();
@@ -123,6 +144,21 @@ test.describe('on a phone', () => {
 
     expect(await hasAccount(context)).toBe(true);
     expect(consoleErrors).toEqual([]);
+  });
+
+  // A phone's first input is the tap itself, so without this a tap on the navbar would carry the visitor off to
+  // the page they first asked for.
+  test('a tap on a navbar link goes where the link leads, with no account made', async ({page, context}) => {
+    const requests = accountRequests(page);
+    await page.goto(CONTINUE_TO_TERMS);
+    await waitForAppReady(page);
+
+    await page.locator('#navbar-brand').tap();
+    await page.waitForURL('**/mobileLanding');
+    await waitForAppReady(page);
+
+    expect(requests).toEqual([]);
+    expect(await hasAccount(context)).toBe(false);
   });
 });
 

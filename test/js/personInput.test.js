@@ -10,6 +10,7 @@ import { loadModules } from './loader.js';
 describe('personInput', () => {
   let personHasActed;
   let whenFirstInputLands;
+  let rememberPersonActed;
   /** @type {Map<string, (event: object) => void>} */
   let listeners;
   let removed;
@@ -18,8 +19,27 @@ describe('personInput', () => {
   async function openPage() {
     listeners = new Map();
     removed = [];
-    ({ personHasActed, whenFirstInputLands } = await loadModules('frontend/js/common/personInput.js'));
+    ({ personHasActed, whenFirstInputLands, rememberPersonActed }
+      = await loadModules('frontend/js/common/personInput.js'));
   }
+
+  /** What reading or writing a cookie does in a browser that refuses them outright. */
+  const REFUSES = () => {
+    throw new DOMException('The operation is insecure.', 'SecurityError');
+  };
+
+  /**
+   * Makes the browser block cookies for the rest of the test. On the document itself, which a spy on the prototype's
+   * two accessors doesn't come off cleanly.
+   * @param {() => string} blocked - What reading or writing a cookie does there.
+   */
+  function blockCookies(blocked) {
+    Object.defineProperty(document, 'cookie', { get: blocked, set: blocked, configurable: true });
+  }
+
+  afterEach(() => {
+    delete document.cookie;
+  });
 
   beforeEach(async () => {
     document.cookie = 'sidewalk_person_acted=; Path=/; Max-Age=0';
@@ -85,6 +105,14 @@ describe('personInput', () => {
     expect(await landed()).toBe(true);
   });
 
+  test('the input itself is handed on, so a page can tell what the person pressed', async () => {
+    const input = { type: 'pointerdown', isTrusted: true };
+    listeners.get('pointerdown')(input);
+    await landed();
+
+    expect(await whenFirstInputLands()).toBe(input);
+  });
+
   test('a key press lands when the key comes back up, which is when Gallery closes on Esc', async () => {
     listeners.get('keydown')({ type: 'keydown', isTrusted: true });
     expect(await landed(200)).toBe(false);
@@ -131,11 +159,7 @@ describe('personInput', () => {
     });
 
     test('a browser that blocks cookies remembers nothing, and each page still sees its own input', async () => {
-      const blocked = () => {
-        throw new DOMException('The operation is insecure.', 'SecurityError');
-      };
-      vi.spyOn(Document.prototype, 'cookie', 'get').mockImplementation(blocked);
-      vi.spyOn(Document.prototype, 'cookie', 'set').mockImplementation(blocked);
+      blockCookies(REFUSES);
       await openPage();
 
       listeners.get('touchstart')({ type: 'touchstart', isTrusted: true });
@@ -144,6 +168,22 @@ describe('personInput', () => {
 
       await openPage();
       expect(personHasActed()).toBe(false);
+    });
+  });
+
+  describe('rememberPersonActed, which also tells whether the browser keeps our cookies', () => {
+    test('says yes where the cookie stays', () => {
+      expect(rememberPersonActed()).toBe(true);
+      expect(document.cookie.split('; ')).toContain('sidewalk_person_acted=1');
+    });
+
+    test.each([
+      ['refuses with an error', REFUSES],
+      ['quietly keeps nothing', () => ''],
+    ])('says no in a browser that %s', (_name, blocked) => {
+      blockCookies(blocked);
+
+      expect(rememberPersonActed()).toBe(false);
     });
   });
 });

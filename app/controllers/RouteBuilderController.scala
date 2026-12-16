@@ -1,6 +1,7 @@
 package controllers
 
 import controllers.base.*
+import controllers.helper.ControllerUtils.holdUtmVisit
 import formats.json.RouteBuilderFormats.{routeWithStatsWrites, NewRoute, RouteUpdate}
 import models.route.{RouteRejection, SavedRoute}
 import play.api.Configuration
@@ -34,10 +35,9 @@ class RouteBuilderController @Inject() (
     } yield {
       cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_Routes")
       val truncated = cityRoutes.size > RouteBuilderController.ListingMax
-      Ok(
-        views.html.apps
-          .routeList(commonData, request.identity, cityRoutes.take(RouteBuilderController.ListingMax), truncated)
-      )
+      val page      = views.html.apps
+        .routeList(commonData, request.identity, cityRoutes.take(RouteBuilderController.ListingMax), truncated)
+      holdUtmVisit(Ok(page), config)
     }
   }
 

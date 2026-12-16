@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.base.*
-import controllers.helper.ControllerUtils.isAdmin
+import controllers.helper.ControllerUtils.{holdUtmVisit, isAdmin}
 import controllers.helper.SignedMediaUtils
 import formats.json.StoryFormats
 import models.auth.{DefaultEnv, WithAdmin}
@@ -54,7 +54,9 @@ class StoryController @Inject() (
     } yield {
       cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_Stories")
       val truncated = stories.size > StoryController.ListingMax
-      Ok(views.html.apps.storyList(commonData, request.identity, stories.take(StoryController.ListingMax), truncated))
+      val page      =
+        views.html.apps.storyList(commonData, request.identity, stories.take(StoryController.ListingMax), truncated)
+      holdUtmVisit(Ok(page), config)
     }
   }
 

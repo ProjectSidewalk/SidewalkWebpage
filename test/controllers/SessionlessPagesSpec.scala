@@ -206,6 +206,8 @@ class SessionlessPagesSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
       status(resp) mustBe SEE_OTHER
       redirectLocation(resp).value mustBe "/explore?regionId=5"
       cookies(resp).get(authCookieName) mustBe defined
+      // Spent on this account, so a browser that drops the account's cookie isn't handed another on its way back.
+      cookies(resp).get(PersonActedCookieName).value.maxAge.value must be <= 0
     }
 
     "tell a fetch where to go next as JSON, since it can't read where a redirect points" in {

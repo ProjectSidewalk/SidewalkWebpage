@@ -59,8 +59,10 @@ The backend follows a consistent layering: **routes → Controller → Service �
     without touching them, leaves no anonymous account behind (#6145). Without scripts the page's button posts the
     same form. `personInput.js` runs on every page and leaves the `sidewalk_person_acted` cookie at that first
     input, so someone who has already used the site never sees the Continue page: `GET /anonSignUp` with the
-    cookie makes the account and redirects on, and takes the cookie back so a browser that drops the account's
-    cookie can't loop. A visitor an anonymous account could not help goes
+    cookie makes the account and redirects on. Every anonymous sign-up takes the cookie back, so a browser that
+    drops the account's cookie can't loop, and the Continue page asks for no account at all in a browser that
+    doesn't keep that cookie either; it shows a message instead. A press on the navbar there is left alone, so a
+    phone's tap on "Sign in" isn't taken as "Continue". A visitor an anonymous account could not help goes
     straight to `/signIn` instead: on a page that takes a signed-in role, and on every such page in an Infra3D city
     (`CustomSecurityService.noAccountHandler`). A fetch with no account gets a 401, never a redirect.
 - **`app/service/`** — business logic (e.g. `LabelService`, `ValidationService`, `ExploreService`,

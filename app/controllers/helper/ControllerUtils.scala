@@ -362,6 +362,24 @@ object ControllerUtils {
     )
   }
 
+  /**
+   * Holds a campaign link's params for a visitor with no account, to be saved once they have one. For a page that
+   * asks for no account, which would otherwise lose them.
+   *
+   * @return `result` with the visit added to the campaign cookie, or as it was if the visitor has an account or the
+   *         link carries no such params.
+   */
+  def holdUtmVisit(result: Result, config: Configuration, timestamp: OffsetDateTime = OffsetDateTime.now)(using
+      request: RequestHeader
+  ): Result = {
+    val utm = utmParams(request.queryString)
+    if (utm.isEmpty || requestUser(request).isDefined) result
+    else {
+      val visit = UserUtm.fromParams(NoUserId, utm, config.get[String]("city-id"), timestamp)
+      result.withCookies(utmCookie(utmVisitsFromCookie(request) :+ visit, config))
+    }
+  }
+
   /** Deletes the campaign cookie once saved, so a later account in the same browser isn't credited too. */
   def clearUtmCookie(result: Result, config: Configuration)(using request: RequestHeader): Result =
     if (request.cookies.get(UtmCookieName).isEmpty) result
