@@ -129,6 +129,34 @@
       <span class="coverage-status" id="ac-top-status" role="status" aria-live="polite"></span>
       <a class="ac-see-all" href="#activity">See all cities →</a>
     </div>
+
+    @* New contributors (#6194): people whose first label or validation in any city is recent. Built by
+       AcrossCitiesPage from the endpoint's new_contributors block; each city in a row links to that person's admin
+       page on that city's own deployment. *@
+    <h3 class="ac-chart-group-title" id="new-contributors">New contributors</h3>
+    <p>Registered people whose first label or validation in any city falls in the window, busiest first. Anonymous and AI accounts are left out; each city links to that person's admin page there.</p>
+    @for((windowKey, title) <- Seq("7d" -> "Past 7 days", "30d" -> "Past 30 days")) {
+      <h4 class="ac-chart-title" id="new-contributors-@windowKey-title">@title</h4>
+      <div class="ac-table-wrap">
+        <table class="ps-table ps-table--compact ac-table" id="ac-new-@windowKey-table" aria-labelledby="new-contributors-@windowKey-title">
+          <thead>
+            <tr>
+              <th scope="col" data-sort="username" data-sort-default="asc" class="ac-th-text">Contributor</th>
+              <th scope="col" data-sort="role" data-sort-default="asc" class="ac-th-text">Role</th>
+              <th scope="col" class="ac-th-text">Cities</th>
+              <th scope="col" data-sort="signed_up_at" data-ps-tooltip="When the account registered; where that isn't recorded, when it first visited.">Signed up</th>
+              <th scope="col" data-sort="first_contribution_at" data-ps-tooltip="Their first label or validation in any city.">First contribution</th>
+              <th scope="col" data-sort="labels">Labels</th>
+              <th scope="col" data-sort="validations">Validations</th>
+            </tr>
+          </thead>
+          <tbody id="ac-new-@windowKey-tbody"></tbody>
+        </table>
+      </div>
+      <div class="ac-table-foot">
+        <span class="coverage-status" id="ac-new-@windowKey-status" role="status" aria-live="polite"></span>
+      </div>
+    }
   </div>
 
   <div class="page-section" id="ac-map-section">

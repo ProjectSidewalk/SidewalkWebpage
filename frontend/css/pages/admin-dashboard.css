@@ -1818,6 +1818,9 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
 }
 .ac-muted { color: var(--color-neutral-700); }
 
+/* A value and its qualifier that must stay on one line, e.g. a date and "(first visit)" (#6194). */
+.ac-nowrap { white-space: nowrap; }
+
 .ac-td-city a {
   color: var(--color-link-200);
   text-decoration: none;
