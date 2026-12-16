@@ -60,10 +60,11 @@ export function loadContributionMap({ mapId, streetsURL, labelsURL, sequentialPa
           const nav = createSequentialLabelNavigator(m[4], {
             isCandidate: (type, feature) => Boolean(sidebarFilter.matchesFilters(type, feature)),
           });
-          // Not awaited, so the map's own setup below never waits on the popup; a failed popup has no arrows. The
-          // catch keeps a failed hand-over from becoming an unhandled rejection: the map works without arrows.
+          // Not awaited, so the map's own setup below never waits on the popup; a failed or missing popup has no
+          // arrows. The `?.` and the catch keep either from costing the map its setup or leaving an unhandled
+          // rejection, as the click adapter above tolerates a missing popup.
           window.udLabelPopupReady
-            .then((popup) => popup?.setNearbyNavigator(nav))
+            ?.then((popup) => popup?.setNearbyNavigator(nav))
             .catch((e) => console.error('Label paging setup failed', e));
         }
         resolve(m[0]);

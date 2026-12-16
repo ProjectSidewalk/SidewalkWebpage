@@ -132,6 +132,14 @@ describe('sequential paging (the admin\'s view of a user\'s dashboard, #6191)', 
     expect(error).not.toHaveBeenCalled();
   });
 
+  test('a page that exposes no popup still gets its map, scroll zoom included', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(loadContributionMap({ ...OPTS, sequentialPaging: true })).resolves.toBe(h.map);
+    expect(h.map.zoomOnScroll).toBe(false);
+    await flush();
+    expect(error).not.toHaveBeenCalled();
+  });
+
   test('a navigator hand-over that throws is logged, not left as an unhandled rejection', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const failure = new Error('no arrows');
