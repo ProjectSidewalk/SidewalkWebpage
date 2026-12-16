@@ -10,13 +10,18 @@
 # sidewalk_seattle and sidewalk_tucson; both must be in the backfill's city list, and naming others means naming their
 # city ids too), then:
 #   1. dry run: nothing may change and no undo file may appear;
-#   2. apply with one of the two schemas missing from the city list: it must refuse, exit non-zero and write nothing;
-#   3. apply in a directory psql can't write to: it must exit non-zero and commit nothing;
-#   4. apply: each fixture must end up with its earliest SignUp's date and city, its latest sign-up or real sign-in,
+#   2. apply with one of the two schemas missing from the city list: it must refuse, saying why, and write nothing;
+#   3. apply as if evolution 440 were missing: it must refuse, saying why, and write nothing;
+#   4. apply in a directory psql can't write to: it must fail on the undo file and commit nothing;
+#   5. apply: each fixture must end up with its earliest SignUp's date and city, its latest sign-up or real sign-in,
 #      and any newer value the app had already written, and an anonymous account with nothing;
-#   5. apply again in the same directory: nothing may change, and the first apply's undo file must survive whole;
-#   6. after the "app" changes two fixtures, undo from the first apply's file: every other fixture must be back as
-#      seeded, including an earlier sign-in date, and the two changed values must be left alone.
+#   6. apply again in the same directory: nothing may change and no file may appear;
+#   7. after one more sign-in is logged, apply a third time at once: a second undo file must appear, listing only that
+#      change, beside the first, which must be whole;
+#   8. undo with a file name the backfill never writes: it must refuse, saying why; then undo the latest apply:
+#      everything must be as after step 5;
+#   9. after the "app" changes three fixtures, undo the first apply: every other fixture must be back as seeded,
+#      including an earlier sign-in date, and the changed values (a date, a sign-in, a city alone) left alone.
 # The backfill runs with username_prefix set to the fixtures' prefix, so no other account is touched. The fixtures and
 # the scratch directory are removed on exit, pass or fail, and the script confirms none are left.
 #
@@ -88,7 +93,7 @@ SQL
 trap cleanup EXIT
 
 WORK=$(docker exec -u postgres "$DB_CONTAINER" mktemp -d /tmp/6196-check.XXXXXX)
-docker exec -u postgres "$DB_CONTAINER" mkdir "$WORK/run" "$WORK/dry" "$WORK/unmapped" "$WORK/readonly"
+docker exec -u postgres "$DB_CONTAINER" mkdir "$WORK/run" "$WORK/dry" "$WORK/unmapped" "$WORK/nocolumns" "$WORK/readonly"
 docker exec -u postgres "$DB_CONTAINER" chmod 555 "$WORK/readonly"
 
 fail() {
@@ -209,33 +214,51 @@ run_script "$WORK/dry" "$BACKFILL" "\\set username_prefix $PREFIX"
 expect_snapshot "dry run wrote nothing" "$SEEDED"
 expect_no_undo_file "$WORK/dry" "dry run"
 
+# Runs the backfill from $2 (a file) in directory $1 with apply on, expecting it to fail with $3 in its output.
+expect_failed_apply() {
+  local dir=$1 script=$2 reason=$3 label=$4 output status
+  set +e
+  output=$(run_script "$dir" "$script" "\\set username_prefix $PREFIX" "\\set apply 1" 2>&1)
+  status=$?
+  set -e
+  [[ "$status" != "0" ]] || fail "$label exited 0"
+  grep -qF -- "$reason" <<<"$output" || {
+    printf '%s\n' "$output" | tail -5 >&2
+    fail "$label failed, but not with: $reason"
+  }
+  echo "ok: $label failed with exit $status: $reason"
+}
+
 echo
 echo "== 2. Apply with $SCHEMA_B missing from the city list"
-unmapped_copy() { sed "s/('$SCHEMA_B', '$CITY_B'),//" "$BACKFILL"; }
-if grep -q "'$SCHEMA_B'" < <(unmapped_copy); then
+# A statement after the list is filled, so it works wherever in the list the schema sits.
+unmapped_copy() {
+  awk -v drop="DELETE FROM city_ids WHERE city_schema = '$SCHEMA_B';" \
+    '/^-- Each account.s first sign-up and last sign-in in each city/ { print drop } { print }' "$BACKFILL"
+}
+grep -qF "DELETE FROM city_ids WHERE city_schema = '$SCHEMA_B';" < <(unmapped_copy) ||
   fail "could not take $SCHEMA_B out of the city list"
-fi
-set +e
-run_script "$WORK/unmapped" <(unmapped_copy) "\\set username_prefix $PREFIX" "\\set apply 1" 2>&1 | tail -3
-status=${PIPESTATUS[0]}
-set -e
-[[ "$status" != "0" ]] || fail "apply with an unmapped schema exited 0"
-echo "ok: apply with an unmapped schema refused (exit $status)"
+expect_failed_apply "$WORK/unmapped" <(unmapped_copy) "Refusing to write: SignUp rows sit in a schema with no city id" \
+  "apply with an unmapped schema"
 expect_snapshot "the refused apply wrote nothing" "$SEEDED"
 expect_no_undo_file "$WORK/unmapped" "the refused apply"
 
 echo
-echo "== 3. Apply where the undo file can't be written"
-set +e
-run_script "$WORK/readonly" "$BACKFILL" "\\set username_prefix $PREFIX" "\\set apply 1" 2>&1 | tail -2
-status=${PIPESTATUS[0]}
-set -e
-[[ "$status" != "0" ]] || fail "apply with no undo file exited 0"
-echo "ok: apply with no undo file failed (exit $status)"
+echo "== 3. Apply as if evolution 440 were missing"
+no_columns_copy() { sed "s/AND column_name = 'registered_at'/AND column_name = 'no_such_column_6196'/" "$BACKFILL"; }
+grep -qF "no_such_column_6196" < <(no_columns_copy) || fail "could not point the column check elsewhere"
+expect_failed_apply "$WORK/nocolumns" <(no_columns_copy) "Evolution 440 has not been applied yet" \
+  "apply without the columns"
+expect_snapshot "the apply without the columns wrote nothing" "$SEEDED"
+expect_no_undo_file "$WORK/nocolumns" "the apply without the columns"
+
+echo
+echo "== 4. Apply where the undo file can't be written"
+expect_failed_apply "$WORK/readonly" "$BACKFILL" "Permission denied" "apply with no undo file"
 expect_snapshot "the failed apply committed nothing" "$SEEDED"
 
 echo
-echo "== 4. Apply"
+echo "== 5. Apply"
 run_script "$WORK/run" "$BACKFILL" "\\set username_prefix $PREFIX" "\\set apply 1"
 APPLIED="a_multi|2020-01-02 00:00:00+00|$CITY_B|2020-01-11 00:00:00+00
 b_live_reg|2020-01-04 00:00:00+00|$CITY_A|2020-01-05 00:00:00+00
@@ -254,27 +277,54 @@ ROWS=$(undo_rows "$WORK/run/$UNDO_FILE")
 echo "ok: undo file $UNDO_FILE lists the 8 changed rows"
 
 echo
-echo "== 5. Apply again in the same directory"
-sleep 1 # A new file would get a new name, never this one's.
+echo "== 6. Apply again in the same directory"
 run_script "$WORK/run" "$BACKFILL" "\\set username_prefix $PREFIX" "\\set apply 1"
 expect_snapshot "second apply changed nothing" "$APPLIED"
 [[ "$(undo_files "$WORK/run")" == "$UNDO_FILE" ]] || fail "second apply left: $(undo_files "$WORK/run")"
-ROWS=$(undo_rows "$WORK/run/$UNDO_FILE")
-[[ "$ROWS" == "8" ]] || fail "after the second apply the first undo file lists $ROWS rows, want 8"
-echo "ok: second apply wrote no file and left the first one whole"
+echo "ok: second apply wrote no file"
 
 echo
-echo "== 6. Undo, after the app has changed two fixtures since"
+echo "== 7. One more sign-in logged, then a third apply at once in the same directory"
+db / -c "INSERT INTO $SCHEMA_A.webpage_activity (user_id, activity, timestamp, ip_address)
+         SELECT user_id, 'SignIn', '2020-01-20Z', '127.0.0.1' FROM sidewalk_login.sidewalk_user
+         WHERE username = '${PREFIX}d_no_sign_up';"
+run_script "$WORK/run" "$BACKFILL" "\\set username_prefix $PREFIX" "\\set apply 1"
+expect_snapshot "third apply moved the one sign-in" "${APPLIED/d_no_sign_up|||2020-01-08 00:00:00+00/d_no_sign_up|||2020-01-20 00:00:00+00}"
+NEW_FILE=$(undo_files "$WORK/run" | grep -vxF "$UNDO_FILE" || true)
+[[ -n "$NEW_FILE" && $(wc -l <<<"$NEW_FILE") -eq 1 ]] || fail "want a second undo file, found: $(undo_files "$WORK/run")"
+ROWS=$(undo_rows "$WORK/run/$UNDO_FILE")
+[[ "$ROWS" == "8" ]] || fail "after the third apply the first undo file lists $ROWS rows, want 8"
+ROWS=$(undo_rows "$WORK/run/$NEW_FILE")
+[[ "$ROWS" == "1" ]] || fail "the third apply's undo file lists $ROWS rows, want 1"
+echo "ok: third apply wrote $NEW_FILE with its 1 row, and left the first file whole"
+
+echo
+echo "== 8. Undo the latest apply, after refusing a name the backfill never writes"
+set +e
+output=$(run_script "$WORK/run" "$UNDO" "\\set applied_csv ${NEW_FILE%.csv}.txt" "\\set apply 1" 2>&1)
+status=$?
+set -e
+if [[ "$status" == "0" ]] || ! grep -qF "Set applied_csv to the" <<<"$output"; then
+  fail "undo with a wrong file name did not refuse by name (exit $status)"
+fi
+echo "ok: undo refused a wrong file name (exit $status)"
+run_script "$WORK/run" "$UNDO" "\\set applied_csv $NEW_FILE" "\\set apply 1"
+expect_snapshot "undoing the latest apply returned to the first apply's state" "$APPLIED"
+
+echo
+echo "== 9. Undo the first apply, after the app has changed three fixtures since"
 db / -c "UPDATE sidewalk_login.sidewalk_user SET last_sign_in_at = '2020-02-01Z'
          WHERE username = '${PREFIX}a_multi';
          UPDATE sidewalk_login.sidewalk_user SET registered_at = '2020-01-15Z'
-         WHERE username = '${PREFIX}c_newer_sign_in';"
+         WHERE username = '${PREFIX}c_newer_sign_in';
+         UPDATE sidewalk_login.sidewalk_user SET registered_city_id = '$CITY_B'
+         WHERE username = '${PREFIX}e_sign_up_only';"
 run_script "$WORK/run" "$UNDO" "\\set applied_csv $UNDO_FILE" "\\set apply 1"
-expect_snapshot "undo restored every row it wrote except the two changed since" "a_multi|||2020-02-01 00:00:00+00
+expect_snapshot "undo restored every row it wrote except the three changed since" "a_multi|||2020-02-01 00:00:00+00
 b_live_reg|2020-01-04 00:00:00+00|$CITY_A|
 c_newer_sign_in|2020-01-15 00:00:00+00|$CITY_A|2020-01-31 00:00:00+00
 d_no_sign_up|||
-e_sign_up_only|||
+e_sign_up_only|2020-01-09 00:00:00+00|$CITY_B|
 f_older_sign_in|||2020-01-03 00:00:00+00
 g_anonymous|||"
 
