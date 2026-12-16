@@ -73,11 +73,15 @@ interactive debugging; `make test-e2e` is the normal run.
 
 ## How a spec works
 
-1. `page.goto(path)` — no explicit sign-in is needed: most public pages render sessionless (#4643), and a
-   top-level navigation to one behind a `SecuredAction` 303s through `/anonSignUp` (which mints an anonymous
-   session) and back. A page under test therefore may load with **or** without a session, which is itself
-   part of what the suite covers — an init-time fetch that assumes a session `console.error`s and fails the
-   spec. Registered-user pages (`dashboard.spec.js`, `chrome-ui-scale.spec.js`) reuse the storageState saved by `auth.setup.js`
+1. `page.goto(path)` — a public page needs no sign-in: it renders sessionless (#4643), which is itself part of
+   what the suite covers, since an init-time fetch that assumes a session `console.error`s and fails the spec. A
+   page behind a `SecuredAction` (Explore, Validate) sends a visitor with no account to the Continue page, which
+   makes one only once a person acts (#6145), and a `goto` is not a person. So a spec that opens one starts with
+   `test.use({account: 'anonymous'})`, which gives the context an account before the test;
+   `continue-page.spec.js` covers the Continue page itself. The reverse also holds: any real input in a context
+   (a `loadAndSettle` mouse nudge included) leaves a cookie that tells later pages a person is there, so a spec
+   about a first visit that had to load a page beforehand calls `forgetPersonActed(context)`. Registered-user
+   pages (`dashboard.spec.js`, `chrome-ui-scale.spec.js`) reuse the storageState saved by `auth.setup.js`
    (two-step CSRF `POST /signUp`). Admin pages call `signInAsAdmin(context)` first. It signs in as an
    admin that `fixtures/ensure-admin.sh` makes (sign up through the app, then set the role in the database)
    with a random name and password, kept in the git-ignored `.admin-account.json`: a dev database's logins

@@ -155,6 +155,7 @@ seo.title.forgot.password = Wachtwoord herstellen — Project Sidewalk
 seo.title.reset.password = Wachtwoord opnieuw instellen — Project Sidewalk
 seo.title.service.hours = Vrijwilligersinformatie — Project Sidewalk
 seo.title.unsubscribe = Afmelden — Project Sidewalk
+seo.title.continue = Doorgaan — Project Sidewalk
 seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = Tijdcontrole — Project Sidewalk
 seo.title.about = Over ons: team, onderzoek en partners — Project Sidewalk
@@ -491,6 +492,7 @@ servicehours.optedout.title = Je bent niet aangemeld voor maatschappelijke uren
 servicehours.optedout.body = Meld je aan om je vrijwilligers- of schooluren officieel te laten erkennen en door je begeleider te laten bevestigen.
 servicehours.optedout.cta = Meld me aan
 servicehours.supervisor = Je begeleider: {0}
+servicehours.supervisor.signin = Log in om het e-mailadres te zien
 servicehours.step1.title = Leer hoe goede labels eruitzien
 servicehours.step1.body = Lees eerst <a href="{0}" target="_blank">de gids met veelgemaakte fouten</a> — een paar minuten hier scheelt je later uren corrigeren.
 servicehours.step2.title = Karteer een uur lang
@@ -524,6 +526,11 @@ unsubscribe.done.title = Je bent afgemeld
 unsubscribe.done.intro = We sturen je geen projectnieuws meer. Van gedachten veranderd? Zet het weer aan bij <a href="{0}">Instellingen</a>.
 unsubscribe.invalid.title = Deze link is niet geldig
 unsubscribe.invalid.intro = De afmeldlink is misschien afgebroken bij het kopiëren. Je kunt e-mail ook beheren bij <a href="{0}">Instellingen</a>, of schrijven naar <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+# The Continue page a visitor with no account passes on the way to a page that needs one (#6145).
+continue.title = Bijna klaar
+continue.intro = Klik op Doorgaan om de pagina te openen. Zo zien we dat je een mens bent en geen robot.
+continue.submit = Doorgaan
+continue.cookies = We gebruiken een cookie om robots eruit te filteren. Sta cookies toe voor deze site en klik daarna op Doorgaan.
 newsletter.title = Nieuwsbrief
 newsletter.none = Er zijn nog geen nieuwsbrieven. Kom snel nog eens terug.
 newsletter.unavailable = De nieuwsbrieven kunnen nu niet worden geladen. Probeer het over een paar minuten opnieuw.

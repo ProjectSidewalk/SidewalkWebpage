@@ -341,12 +341,12 @@ class ApplicationController @Inject() (
   }
 
   /**
-   * Returns a page with instructions for users who want to receive community service hours.
+   * Returns a page with instructions for users who want to receive community service hours. Needs no account (#6145).
    */
-  def serviceHoursInstructions = cc.securityService.SecuredAction { implicit request =>
+  def serviceHoursInstructions = cc.securityService.UserAwareAction { implicit request =>
     val isMobile: Boolean = ControllerUtils.isMobile
     configService.getCommonPageData(request2Messages.lang).map { commonData =>
-      cc.loggingService.insert(request.identity.userId, request.ipAddress, "Visit_ServiceHourInstructions")
+      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_ServiceHourInstructions")
       Ok(views.html.serviceHoursInstructions(commonData, request.identity, isMobile))
     }
   }

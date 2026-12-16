@@ -8,6 +8,8 @@
  */
 const {test, expect, stubMapbox, waitForAppReady} = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 // The tutorial pano, as GsvViewer's custom-pano provider and evolution 360 serve it.
 const TUTORIAL_PANO = {width: 4096, height: 2048, cameraHeading: 50.3866};
 

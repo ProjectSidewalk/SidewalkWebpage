@@ -638,12 +638,13 @@ let anonSessionMint = null;
  * users with one account orphaned. Collapsing concurrent callers onto one request avoids that. The handle is released
  * once the request settles, so a session that expires later can still be re-minted.
  *
- * @returns {Promise<Response>} The mint response; `redirect: 'manual'` keeps it cheap, storing the Set-Cookie on the
- *   redirect without fetching the page it points at.
+ * @returns {Promise<Response>} The mint response. Asked for as a fetch (`X-Requested-With`), so the answer is a short
+ *   JSON body that sets the cookie, with no redirect to follow.
  */
 function mintAnonSession() {
   if (!anonSessionMint) {
-    anonSessionMint = fetch('/anonSignUp?url=%2F', { redirect: 'manual' }).finally(() => {
+    const asFetch = { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } };
+    anonSessionMint = fetch('/anonSignUp', asFetch).finally(() => {
       anonSessionMint = null;
     });
   }
@@ -655,7 +656,7 @@ function mintAnonSession() {
  *
  * Public pages render with no session at all (#4643), so a first-time visitor's very first interaction — a validation
  * vote, a comment, a story, a guest route save — reaches the server with no identity. When that comes back
- * auth-shaped, mint the anonymous session via GET /anonSignUp (idempotent: it just redirects when a session already
+ * auth-shaped, mint the anonymous session via POST /anonSignUp (idempotent: it makes nothing when a session already
  * exists) and retry the original request ONCE with the same options, so the submission survives rather than being
  * dropped on the way through the bounce (#4442). Every later interaction has a session, so the extra round-trip
  * never happens.

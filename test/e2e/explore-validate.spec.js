@@ -30,6 +30,8 @@ const {
   test, expect, stubMapbox, serveAnyPano, waitForAppReady, loadValidate, PHONE_DEVICE,
 } = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 test('/explore loads the tutorial without console errors', async ({page, context, consoleErrors}) => {
   // Explore's mission-complete map is Mapbox, built at init — stubbed like every other map page.
   await stubMapbox(context);

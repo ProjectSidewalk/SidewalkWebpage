@@ -1,6 +1,6 @@
 @import models.user.Role
 @import views.html.helper.CSRF
-@(commonData: service.CommonPageData, user: models.user.SidewalkUserWithRole, isMobile: Boolean
+@(commonData: service.CommonPageData, user: Option[models.user.SidewalkUserWithRole], isMobile: Boolean
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: play.api.Configuration)
 
 @*
@@ -19,7 +19,7 @@
 
 @common.main(commonData, Messages("seo.title.service.hours")) {
   @if(!isMobile) {
-    @common.navbar(commonData, Some(user))
+    @common.navbar(commonData, user)
   }
   <main class="sh-page">
     <div class="sh-hero">
@@ -27,7 +27,7 @@
       <h1>@Messages("servicehours.title")</h1>
       <p>@Messages("servicehours.intro")</p>
     </div>
-    @if(user.role == Role.Anonymous) {
+    @if(user.forall(_.role == Role.Anonymous)) {
       <div class="sh-track sh-track--off">
         <div class="sh-track-body">
           <strong>@Messages("servicehours.anon.title")</strong>
@@ -36,7 +36,7 @@
         <a class="button button--primary button--medium" href="@routes.UserController.signUp()">@Messages("servicehours.anon.cta")</a>
       </div>
     } else {
-      @if(user.communityService) {
+      @if(user.exists(_.communityService)) {
         <div class="sh-track sh-track--on">
           <span class="sh-track-badge" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
@@ -66,7 +66,12 @@
     <div class="sh-super">
       <span class="sh-avatar" aria-hidden="true">@supervisorInitials</span>
       <p><strong>@Messages("servicehours.supervisor", supervisorName)</strong>
-      <a href="mailto:@supervisorEmail">@supervisorEmail</a></p>
+      @* Anyone can open this page, crawlers too, so the address is kept for people who have signed in (#6145). *@
+      @if(user.exists(_.role != Role.Anonymous)) {
+        <a href="mailto:@supervisorEmail">@supervisorEmail</a>
+      } else {
+        <a href="@routes.UserController.signIn()?url=%2FserviceHoursInstructions">@Messages("servicehours.supervisor.signin")</a>
+      }</p>
     </div>
     <div class="sh-main">
       <ol class="sh-steps">

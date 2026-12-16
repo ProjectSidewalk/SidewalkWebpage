@@ -40,6 +40,7 @@ GET     /signOut                                        controllers.UserControll
 GET     /forgotPassword                                 controllers.UserController.forgotPassword
 GET     /resetPassword                                  controllers.UserController.resetPasswordPage(token: String)
 GET     /anonSignUp                                     controllers.UserController.signUpAnon(url: String ?= "/")
+POST    /anonSignUp                                     controllers.UserController.createAnonAccount(url: String ?= "/")
 GET     /welcome                                        controllers.UserController.welcome(next: Option[String] ?= None)
 POST    /changeLanguage                                 controllers.ApplicationController.changeLanguage()
 POST    /signUp                                         controllers.UserController.signUpPost()

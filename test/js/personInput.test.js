@@ -1,5 +1,6 @@
 /**
- * Tests for what counts as a person's first input (frontend/js/common/personInput.js, #6161).
+ * Tests for what counts as a person's first input, and that a cookie remembers it for the next page and the server
+ * (frontend/js/common/personInput.js, #6161, #6145).
  *
  * jsdom can't make a trusted event, so each test calls the module's listener by hand with an event marked trusted.
  */
@@ -13,13 +14,19 @@ describe('personInput', () => {
   let listeners;
   let removed;
 
-  beforeEach(async () => {
+  /** Loads the module as a page does when it opens, with whatever cookies the browser holds at that moment. */
+  async function openPage() {
     listeners = new Map();
     removed = [];
+    ({ personHasActed, whenFirstInputLands } = await loadModules('frontend/js/common/personInput.js'));
+  }
+
+  beforeEach(async () => {
+    document.cookie = 'sidewalk_person_acted=; Path=/; Max-Age=0';
     vi.useFakeTimers();
     vi.spyOn(window, 'addEventListener').mockImplementation((type, listener) => listeners.set(type, listener));
     vi.spyOn(window, 'removeEventListener').mockImplementation((type) => removed.push(type));
-    ({ personHasActed, whenFirstInputLands } = await loadModules('frontend/js/common/personInput.js'));
+    await openPage();
   });
 
   /**
@@ -90,5 +97,53 @@ describe('personInput', () => {
     listeners.get('keydown')({ type: 'keydown', isTrusted: true });
     expect(await landed(900)).toBe(false);
     expect(await landed(200)).toBe(true);
+  });
+
+  describe('on the next page', () => {
+    test('a person who acted on the page before is there from the start, with nothing left to wait for', async () => {
+      listeners.get('pointerdown')({ type: 'pointerdown', isTrusted: true });
+      await openPage();
+
+      expect(personHasActed()).toBe(true);
+      expect(await landed()).toBe(true);
+    });
+
+    test('the first input leaves the cookie the server reads, for every path and among other cookies', async () => {
+      document.cookie = 'other=1; Path=/';
+      listeners.get('keydown')({ type: 'keydown', isTrusted: true });
+
+      expect(document.cookie.split('; ')).toContain('sidewalk_person_acted=1');
+      document.cookie = 'other=; Path=/; Max-Age=0';
+    });
+
+    test('nobody acted before, so the page waits for an input of its own', async () => {
+      await openPage();
+
+      expect(personHasActed()).toBe(false);
+      expect(await landed()).toBe(false);
+    });
+
+    test('an event a script made up on the page before is not remembered', async () => {
+      listeners.get('click')({ type: 'click', isTrusted: false });
+      await openPage();
+
+      expect(personHasActed()).toBe(false);
+    });
+
+    test('a browser that blocks cookies remembers nothing, and each page still sees its own input', async () => {
+      const blocked = () => {
+        throw new DOMException('The operation is insecure.', 'SecurityError');
+      };
+      vi.spyOn(Document.prototype, 'cookie', 'get').mockImplementation(blocked);
+      vi.spyOn(Document.prototype, 'cookie', 'set').mockImplementation(blocked);
+      await openPage();
+
+      listeners.get('touchstart')({ type: 'touchstart', isTrusted: true });
+      expect(personHasActed()).toBe(true);
+      expect(await landed()).toBe(true);
+
+      await openPage();
+      expect(personHasActed()).toBe(false);
+    });
   });
 });

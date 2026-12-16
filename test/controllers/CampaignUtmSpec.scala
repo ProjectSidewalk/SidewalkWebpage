@@ -51,7 +51,7 @@ class CampaignUtmSpec extends SidewalkSpec with SignedUpAccounts with GuiceOneAp
   }
 
   private def anonSignUp(query: String, held: Cookie*): Future[Result] = {
-    val signUp = route(app, FakeRequest(GET, s"/anonSignUp?url=%2F$query").withCookies(held*)).get
+    val signUp = route(app, FakeRequest(POST, s"/anonSignUp?url=%2F$query").withCookies(held*).withCSRFToken).get
     status(signUp) mustBe SEE_OTHER
     signUp
   }

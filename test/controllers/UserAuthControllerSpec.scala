@@ -235,7 +235,7 @@ class UserAuthControllerSpec extends SidewalkSpec with SignedUpAccounts with Gui
     }
 
     "keep the date of the first visit when an anonymous visitor registers (#5532)" in {
-      val firstVisit = route(app, FakeRequest(GET, "/anonSignUp?url=%2F")).get
+      val firstVisit = route(app, FakeRequest(POST, "/anonSignUp")).get
       status(firstVisit) mustBe SEE_OTHER
       val afterFirstVisit = OffsetDateTime.now.toString
 

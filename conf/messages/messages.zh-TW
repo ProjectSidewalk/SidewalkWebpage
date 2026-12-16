@@ -232,6 +232,7 @@ seo.title.forgot.password = 找回密碼 — Project Sidewalk
 seo.title.reset.password = 重設密碼 — Project Sidewalk
 seo.title.service.hours = 志工資訊 — Project Sidewalk
 seo.title.unsubscribe = 取消訂閱 — Project Sidewalk
+seo.title.continue = 繼續 — Project Sidewalk
 seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = 時間檢查 — Project Sidewalk
 seo.title.about = 關於我們：團隊、研究與夥伴 — Project Sidewalk
@@ -567,6 +568,7 @@ servicehours.optedout.title = 您尚未報名服務時數
 servicehours.optedout.body = 選擇加入後，您的志工或學校時數就能獲得正式認可，並由督導驗證。
 servicehours.optedout.cta = 我要報名
 servicehours.supervisor = 您的志工督導：{0}
+servicehours.supervisor.signin = 登入後即可查看電子郵件地址
 servicehours.step1.title = 先了解什麼是好的標記
 servicehours.step1.body = 請先閱讀<a href="{0}" target="_blank">常見錯誤指南</a>，在這裡花幾分鐘，之後可以省下好幾小時的修正時間。
 servicehours.step2.title = 標記一小時
@@ -600,6 +602,11 @@ unsubscribe.done.title = 已取消訂閱
 unsubscribe.done.intro = 我們不會再寄送專案消息給您。改變主意了嗎？可在<a href="{0}">設定</a>中重新開啟。
 unsubscribe.invalid.title = 此連結無效
 unsubscribe.invalid.intro = 取消訂閱連結可能在複製時被截斷。您也可以在<a href="{0}">設定</a>中管理電子郵件，或來信 <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>。
+# The Continue page a visitor with no account passes on the way to a page that needs one (#6145).
+continue.title = 就快好了
+continue.intro = 請按「繼續」開啟頁面。這可讓我們確認您是真人，而不是機器人。
+continue.submit = 繼續
+continue.cookies = 我們使用 Cookie 來協助過濾機器人。請允許本網站使用 Cookie，然後按「繼續」。
 newsletter.title = 電子報
 newsletter.none = 目前還沒有電子報，請稍後再來看看。
 newsletter.unavailable = 目前無法載入電子報，請過幾分鐘再試一次。

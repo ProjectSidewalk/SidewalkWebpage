@@ -23,16 +23,16 @@ class RouteBuilderController @Inject() (
   /**
    * Renders the public /routes page: the city's saved routes, newest first (#4688).
    *
-   * A bare SecuredAction (anonymous auto-accounts included) like /leaderboard: routes are already shareable by bare
-   * id/slug, so the listing exposes nothing a share link doesn't.
+   * User-aware like /leaderboard, so nobody needs an account to see it (#6145): routes are already shareable by
+   * bare id/slug, so the listing exposes nothing a share link doesn't.
    */
-  def routesPage = cc.securityService.SecuredAction { implicit request =>
+  def routesPage = cc.securityService.UserAwareAction { implicit request =>
     for {
       commonData <- configService.getCommonPageData(request2Messages.lang)
       // One past the cap, so a city with exactly ListingMax routes isn't told some are hidden.
       cityRoutes <- routeService.getRoutesForCity(RouteBuilderController.ListingMax + 1)
     } yield {
-      cc.loggingService.insert(request.identity.userId, request.ipAddress, "Visit_Routes")
+      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_Routes")
       val truncated = cityRoutes.size > RouteBuilderController.ListingMax
       Ok(
         views.html.apps

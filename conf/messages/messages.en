@@ -154,6 +154,7 @@ seo.title.forgot.password = Recover Password — Project Sidewalk
 seo.title.reset.password = Reset Password — Project Sidewalk
 seo.title.service.hours = Volunteer Info — Project Sidewalk
 seo.title.unsubscribe = Unsubscribe — Project Sidewalk
+seo.title.continue = Continue — Project Sidewalk
 seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = Time Check — Project Sidewalk
 seo.title.about = About Us: Team, Research, and Partners — Project Sidewalk
@@ -497,6 +498,7 @@ servicehours.optedout.title = You''re not signed up for service hours
 servicehours.optedout.body = Opt in to have your volunteer or school hours officially recognized and verified by your supervisor.
 servicehours.optedout.cta = Sign me up
 servicehours.supervisor = Your volunteer supervisor: {0}
+servicehours.supervisor.signin = Sign in to see the email address
 servicehours.step1.title = Learn what good labels look like
 servicehours.step1.body = Read <a href="{0}" target="_blank">the common-mistakes guide</a> first — a few minutes here saves hours of corrections later.
 servicehours.step2.title = Map for one hour
@@ -525,6 +527,11 @@ unsubscribe.done.title = You''re unsubscribed
 unsubscribe.done.intro = We won''t send you project news anymore. Changed your mind? Turn it back on in <a href="{0}">Settings</a>.
 unsubscribe.invalid.title = This link isn''t valid
 unsubscribe.invalid.intro = The unsubscribe link may have been cut off when it was copied. You can also manage email in <a href="{0}">Settings</a>, or write to <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+# The Continue page a visitor with no account passes on the way to a page that needs one (#6145).
+continue.title = Almost there
+continue.intro = Press Continue to open the page. This shows us you''re a person and not a robot.
+continue.submit = Continue
+continue.cookies = We use a cookie to help weed out robots. Please allow cookies for this site, then press Continue.
 newsletter.title = Newsletter
 newsletter.none = No newsletters yet. Check back soon.
 newsletter.unavailable = The newsletters can''t be loaded right now. Please try again in a few minutes.

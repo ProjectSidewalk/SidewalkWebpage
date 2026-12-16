@@ -17,7 +17,7 @@ import models.utils.{IpAddress, ProfanityGuard}
 import play.api.i18n.Messages
 import play.api.libs.json.Json
 import play.api.libs.mailer.{Email, MailerClient}
-import play.api.mvc.{AnyContent, Request, RequestHeader}
+import play.api.mvc.{AnyContent, DiscardingCookie, Request, RequestHeader, Result}
 import play.api.{Configuration, Logger}
 import play.silhouette.api.*
 import org.postgresql.util.{PSQLException, PSQLState}
@@ -581,33 +581,82 @@ class UserController @Inject() (
   }
 
   /**
-   * If there is no user signed in, an anon user with randomly generated username/password is created.
+   * Where a visitor with no account is sent on the way to a page that needs one (#6145). A crawler gets the
+   * "Continue" page, which makes nothing by being opened: its script asks [[createAnonAccount]] once a person has
+   * acted. A visitor whose browser says a person already has is given the account here and never sees the page.
+   *
+   * @param url The page the visitor asked for.
    */
   def signUpAnon(url: String) = silhouette.UserAwareAction.async { implicit request =>
-    val qString = request.queryString.-("url") // Query string to pass along; remove the url parameter.
+    val qString = request.queryString.-("url")
     val target  = safeLocalPath(url)
     request.identity match {
-      case Some(user) =>
-        Future.successful(Redirect(target, qString))
+      case Some(_) => Future.successful(Redirect(target, qString))
+      // Over the limit, they get the page, whose own request is the one that reports it.
+      case None if ControllerUtils.personActedEarlier(request) && anonSignUpRetryAfter.isEmpty =>
+        // The cookie is spent on this one account. If the browser then drops the account's own cookie and comes
+        // back, it gets the page and its message, not another account and another redirect.
+        signUpAnonUser(target, qString, actedEarlier = true)
+          .map(_.discardingCookies(DiscardingCookie(ControllerUtils.PersonActedCookieName)))
       case None =>
-        // Each anon sign-up costs a bcrypt hash and inserts across several tables, unauthenticated, so it needs its
-        // own IP bound. Checked directly rather than via rateLimited(): that helper's no-JS branch redirects, and any
-        // redirect from here can loop — every SecuredAction bounces cookie-less clients back to /anonSignUp
-        // (CustomSecuredErrorHandler), so the throttle response must stay a plain 429.
-        val anonKey   = s"anon-signup:ip:${request.ipAddress}"
-        val anonLimit = rateLimiter.limit("anon-signup")
-        if (!rateLimiter.allow(anonKey, anonLimit)) {
-          val retryAfter = rateLimiter.retryAfterSeconds(anonKey).getOrElse(anonLimit.window.toSeconds)
-          Future.successful(
-            TooManyRequests(Messages("authenticate.error.too.many"))
-              .withHeaders("Retry-After" -> retryAfter.toString)
-          )
-        } else signUpAnonUser(target, qString)
+        configService
+          .getCommonPageData(request2Messages.lang)
+          .map(commonData => noStore(Ok(views.html.authentication.anonSignUp(commonData))))
     }
   }
 
-  /** Creates an anon user with a randomly generated username/password, signs them in, and redirects to `target`. */
-  private def signUpAnonUser(target: String, qString: Map[String, Seq[String]])(using
+  /**
+   * Makes an anonymous account for a visitor who has none, and signs them in.
+   *
+   * @param url The page to go to next. A form post is redirected there; a fetch is told it as JSON.
+   */
+  def createAnonAccount(url: String) = silhouette.UserAwareAction.async { implicit request =>
+    val qString = request.queryString.-("url") // Query string to pass along; remove the url parameter.
+    val target  = safeLocalPath(url)
+    request.identity match {
+      case Some(_) => Future.successful(nextPage(target, qString))
+      case None    =>
+        anonSignUpRetryAfter match {
+          // Not rateLimited(), whose no-JS branch redirects: the Continue page shows this answer as its error, so
+          // it must stay a plain 429.
+          case Some(retryAfter) =>
+            Future.successful(
+              TooManyRequests(Messages("authenticate.error.too.many"))
+                .withHeaders("Retry-After" -> retryAfter.toString)
+            )
+          case None => signUpAnonUser(target, qString)
+        }
+    }
+  }
+
+  /**
+   * Counts one anonymous sign-up against the caller's address. Each costs a bcrypt hash and inserts across several
+   * tables, unauthenticated, so it needs its own IP bound.
+   *
+   * @return How many seconds to wait, if this address has asked too often; None if it may go ahead.
+   */
+  private def anonSignUpRetryAfter(using request: RequestHeader): Option[Long] = {
+    val anonKey   = s"anon-signup:ip:${request.ipAddress}"
+    val anonLimit = rateLimiter.limit("anon-signup")
+    if (rateLimiter.allow(anonKey, anonLimit)) None
+    else Some(rateLimiter.retryAfterSeconds(anonKey).getOrElse(anonLimit.window.toSeconds))
+  }
+
+  /**
+   * @return Where a visitor who asked for an account goes next: as JSON for a fetch, which can't read where a
+   *         redirect points without following it, else as the redirect itself.
+   */
+  private def nextPage(target: String, qString: Map[String, Seq[String]])(using request: RequestHeader): Result = {
+    val redirect = Redirect(target, qString)
+    if (wantsJson) Ok(Json.obj("next" -> redirect.header.headers(LOCATION))) else redirect
+  }
+
+  /**
+   * Creates an anon user with a random username and password, signs them in, and sends them on to `target`.
+   *
+   * @param actedEarlier Whether the account is given on the browser's word that a person acted on an earlier page.
+   */
+  private def signUpAnonUser(target: String, qString: Map[String, Seq[String]], actedEarlier: Boolean = false)(using
       request: play.silhouette.api.actions.UserAwareRequest[DefaultEnv, play.api.mvc.AnyContent]
   ): Future[play.api.mvc.Result] = {
     val randomPassword: String = Random.alphanumeric take 16 mkString ""
@@ -620,9 +669,9 @@ class UserController @Inject() (
       user          <- authenticationService.createUser(newAnonUser, loginInfo.providerID, pwInfo, oldUserId = None)
       authenticator <- silhouette.env.authenticatorService.create(loginInfo)
       value         <- silhouette.env.authenticatorService.init(authenticator)
-      // Strip UTM params from redirect to avoid double-capture in index().
+      // Strip UTM params from the next page's URL to avoid double-capture in index().
       qStringNoUtm = qString.filterNot { case (k, _) => k.startsWith("utm_") }
-      result <- silhouette.env.authenticatorService.embed(value, Redirect(target, qStringNoUtm))
+      result <- silhouette.env.authenticatorService.embed(value, nextPage(target, qStringNoUtm))
 
       _ <- saveUtms(user.userId, ControllerUtils.utmParams(qString))
     } yield {
@@ -631,6 +680,12 @@ class UserController @Inject() (
         if (qString.isEmpty) s"""AnonAutoSignUp_url="$target""""
         else s"""AnonAutoSignUp_url="$target?${qString.map { case (k, v) => k + "=" + v.mkString }.mkString("&")}""""
       cc.loggingService.insert(user.userId, request.ipAddress, activityStr)
+      // Tells who never saw the Continue page, who passed it unnoticed, and who had to find its button (#6145).
+      val sawNoPage = Option.when(actedEarlier)("AnonSignUp_ActedEarlier")
+      val waited    = request.headers.get("X-Waited-Ms").flatMap(_.toIntOption).filter(_ >= 0)
+      (sawNoPage ++ waited.map(ms => s"AnonSignUp_WaitedMs=$ms")).foreach { activity =>
+        cc.loggingService.insert(user.userId, request.ipAddress, activity)
+      }
 
       silhouette.env.eventBus.publish(SignUpEvent(user, request))
       silhouette.env.eventBus.publish(LoginEvent(user, request))

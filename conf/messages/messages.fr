@@ -168,6 +168,7 @@ seo.title.forgot.password = Récupérer le mot de passe — Project Sidewalk
 seo.title.reset.password = Réinitialiser le mot de passe — Project Sidewalk
 seo.title.service.hours = Infos bénévolat — Project Sidewalk
 seo.title.unsubscribe = Se désabonner — Project Sidewalk
+seo.title.continue = Continuer — Project Sidewalk
 seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = Suivi du temps — Project Sidewalk
 seo.title.about = À propos : équipe, recherche et partenaires — Project Sidewalk
@@ -511,6 +512,7 @@ servicehours.optedout.title = Vous n''êtes pas inscrit pour des heures de bén�
 servicehours.optedout.body = Inscrivez-vous pour que vos heures de bénévolat ou scolaires soient officiellement reconnues et validées par votre encadrant.
 servicehours.optedout.cta = M''inscrire
 servicehours.supervisor = Votre encadrant bénévolat : {0}
+servicehours.supervisor.signin = Connectez-vous pour voir l''adresse e-mail
 servicehours.step1.title = Apprenez à quoi ressemble une bonne étiquette
 servicehours.step1.body = Lisez d''abord <a href="{0}" target="_blank">le guide des erreurs courantes</a> — quelques minutes ici vous épargnent des heures de corrections ensuite.
 servicehours.step2.title = Cartographiez pendant une heure
@@ -539,6 +541,11 @@ unsubscribe.done.title = Vous êtes désabonné
 unsubscribe.done.intro = Nous ne vous enverrons plus de nouvelles du projet. Vous avez changé d''avis ? Réactivez-les dans les <a href="{0}">Paramètres</a>.
 unsubscribe.invalid.title = Ce lien n''est pas valide
 unsubscribe.invalid.intro = Le lien de désabonnement a peut-être été coupé lors de la copie. Vous pouvez aussi gérer vos e-mails dans les <a href="{0}">Paramètres</a> ou nous écrire à <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+# The Continue page a visitor with no account passes on the way to a page that needs one (#6145).
+continue.title = Vous y êtes presque
+continue.intro = Appuyez sur Continuer pour ouvrir la page. Cela nous montre que vous êtes une personne et non un robot.
+continue.submit = Continuer
+continue.cookies = Nous utilisons un cookie pour aider à filtrer les robots. Autorisez les cookies pour ce site, puis appuyez sur Continuer.
 newsletter.title = Newsletter
 newsletter.none = Aucune newsletter pour le moment. Revenez bientôt.
 newsletter.unavailable = Les newsletters ne peuvent pas être chargées pour le moment. Veuillez réessayer dans quelques minutes.

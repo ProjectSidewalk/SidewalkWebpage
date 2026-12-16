@@ -13,6 +13,8 @@
 const {test, expect, serveAnyPano, signInAsAdmin, loadValidate, pastDoubleTapGuard, nextLabel, currentLabelId,
   readLabel} = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 const COUNT_FIELD = {Agree: 'num_agree', Disagree: 'num_disagree', Unsure: 'num_unsure'};
 
 test.describe('Validate', () => {

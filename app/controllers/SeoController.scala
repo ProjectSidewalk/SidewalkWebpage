@@ -58,7 +58,7 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
       Seq(
         "/", "/about", "/gallery", "/labelMap", "/labelingGuide", "/labelingGuide/curbRamps",
         "/labelingGuide/surfaceProblems", "/labelingGuide/obstacles", "/labelingGuide/noSidewalk",
-        "/labelingGuide/occlusion", "/api", "/leaderboard", "/routeBuilder", "/terms", "/cities", "/reports"
+        "/labelingGuide/occlusion", "/api", "/leaderboard", "/routeBuilder", "/terms", "/cities", "/reports", "/stories"
       ) ++ Seq(
         "labelTypes", "cities", "dataset", "labelTags", "labelCards", "rawLabels", "labelClusters", "streets",
         "streetTypes", "sidewalkPresence", "streetGrade", "regions", "places", "accessScoreStreets",
@@ -88,8 +88,8 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
   /**
    * The rules every crawler gets. A group that names a crawler replaces the default one for it, so both repeat these.
    *
-   * /anonSignUp is disallowed because a crawler hitting it mints a throwaway anonymous account (a DB user + a session
-   * write) per hit, and the sitemap surface reaches every indexable page without it (#4643). SecuredAction pages
+   * /anonSignUp is disallowed because it is a stop on the way to a page that needs an account, with nothing to
+   * index (#6145), and the sitemap surface reaches every indexable page without it (#4643). SecuredAction pages
    * (/explore, /validate) 303 into it, which is why they stay out of the sitemap above.
    *
    * /v3/api/ is disallowed because the docs pages link to example calls, and crawlers following those pulled whole

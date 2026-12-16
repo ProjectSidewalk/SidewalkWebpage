@@ -522,6 +522,18 @@ dialog.au-dialog::backdrop {
   color: var(--color-neutral-700);
 }
 
+/* The Continue page (#6145) moves on by itself for nearly everyone, so its button holds back a moment before
+   showing. Hidden, not removed, so the card keeps its height. */
+.au-held {
+  animation: au-hold 0s 1s backwards;
+}
+
+@keyframes au-hold {
+  from {
+    visibility: hidden;
+  }
+}
+
 .au-summary--info {
   background: var(--color-pine-100);
   border-left-color: var(--color-pine-700);

@@ -164,6 +164,7 @@ seo.title.forgot.password = Recuperar senha — Project Sidewalk
 seo.title.reset.password = Redefinir senha — Project Sidewalk
 seo.title.service.hours = Informação voluntária — Project Sidewalk
 seo.title.unsubscribe = Cancelar inscrição — Project Sidewalk
+seo.title.continue = Continuar — Project Sidewalk
 seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = Verificação de tempo — Project Sidewalk
 seo.title.about = Sobre nós: equipe, pesquisa e parceiros — Project Sidewalk
@@ -500,6 +501,7 @@ servicehours.optedout.title = Você não está inscrito para horas de serviço
 servicehours.optedout.body = Inscreva-se para que suas horas de voluntariado ou escolares sejam reconhecidas oficialmente e verificadas pelo seu supervisor.
 servicehours.optedout.cta = Quero me inscrever
 servicehours.supervisor = Seu supervisor de voluntariado: {0}
+servicehours.supervisor.signin = Faça login para ver o endereço de e-mail
 servicehours.step1.title = Aprenda como é um bom rótulo
 servicehours.step1.body = Leia primeiro <a href="{0}" target="_blank">o guia de erros comuns</a> — alguns minutos aqui poupam horas de correção depois.
 servicehours.step2.title = Mapeie por uma hora
@@ -533,6 +535,11 @@ unsubscribe.done.title = Inscrição cancelada
 unsubscribe.done.intro = Não enviaremos mais novidades do projeto para você. Mudou de ideia? Ative novamente em <a href="{0}">Configurações</a>.
 unsubscribe.invalid.title = Este link não é válido
 unsubscribe.invalid.intro = O link para cancelar a inscrição pode ter sido cortado ao ser copiado. Você também pode gerenciar e-mails em <a href="{0}">Configurações</a> ou escrever para <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+# The Continue page a visitor with no account passes on the way to a page that needs one (#6145).
+continue.title = Quase lá
+continue.intro = Pressione Continuar para abrir a página. Isso nos mostra que você é uma pessoa e não um robô.
+continue.submit = Continuar
+continue.cookies = Usamos um cookie para ajudar a filtrar robôs. Permita cookies para este site e pressione Continuar.
 newsletter.title = Boletim informativo
 newsletter.none = Ainda não há boletins. Volte em breve.
 newsletter.unavailable = Não foi possível carregar os boletins agora. Tente novamente em alguns minutos.
