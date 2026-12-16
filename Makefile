@@ -1,7 +1,7 @@
 .PHONY: dev docker-up docker-up-db docker-run docker-stop npm-sync ssh qa-worktree qa-worktree-stop worktree-remove \
         lease-status lease-take lease-release \
         test-js test-e2e test-e2e-host \
-        test-python snapshot \
+        test-python snapshot snapshot-upload \
         import-users import-dump create-new-schema fill-new-schema onboard-city build-city-data check-imagery \
         hide-streets-without-imagery disable-streets-outside-area \
         import-street-imagery export-street-gradient-input street-gradient import-street-gradient \
@@ -322,6 +322,11 @@ import-osm-lineage:
 # `make snapshot version=trial args="--first --city newberg-or"`.
 snapshot:
 	@docker exec $(tty-flags) $(web-container) sh -c "cd $(container-dir) && python3 tools/snapshot/build_snapshot.py --version $(version) --commit $$(git -C $(host-dir) describe --always --dirty --abbrev=40) $(args)"
+
+# Uploads a built snapshot to Zenodo as a draft, which is what gives it a DOI (tools/snapshot/README.md):
+# `make snapshot-upload version=2027-Q1 args="--sandbox --first"`.
+snapshot-upload:
+	@docker exec $(tty-flags) $(web-container) sh -c "cd $(container-dir) && python3 tools/snapshot/upload_snapshot.py --version $(version) $(args)"
 
 # Python utility tests (test/python/) in the web container; extra pytest flags via args=, e.g. args="-k bbox -v".
 test-python:

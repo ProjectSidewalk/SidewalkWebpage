@@ -1,9 +1,10 @@
 # Data snapshots
 
 `build_snapshot.py` builds a **data snapshot** (#5054): a fixed copy of every public city's data, packed into one
-folder that can be published under a DOI, so a paper can cite exactly the data it used. It runs in the web container
-with [`requirements-offline-tools.txt`](../../requirements-offline-tools.txt); its tests are
-[`test/python/test_build_snapshot.py`](../../test/python/test_build_snapshot.py).
+folder that can be published under a DOI, so a paper can cite exactly the data it used. `upload_snapshot.py` then
+puts that folder on [Zenodo](https://zenodo.org), which gives it the DOI ([below](#putting-it-on-zenodo)). Both run in
+the web container with [`requirements-offline-tools.txt`](../../requirements-offline-tools.txt); their tests are
+`test_build_snapshot.py` and `test_upload_snapshot.py` in [`test/python/`](../../test/python).
 
 ```bash
 make snapshot version=2027-Q1 args="--first"                         # every public city
@@ -70,3 +71,30 @@ counts its `/v3/api/dataset` reported. That summary is a few minutes old, so a t
 only by the rows made since, give or take five. Streets and regions must match exactly, and a table with no rows
 where the API counted some always fails, however few. A failure names the city: delete its folder under `raw/` and
 run again. The usual cause is the city's clustering running while its tables were being downloaded.
+
+## Putting it on Zenodo
+
+```bash
+make snapshot-upload version=trial args="--sandbox --first"              # a trial on Zenodo's test site
+make snapshot-upload version=2027-Q1 args="--first"                      # the first snapshot: a new record
+make snapshot-upload version=2027-Q2 args="--new-version-of <id>"        # every later one: a new version of it
+make snapshot-upload version=2027-Q2 args="--draft <id> --publish"       # finish a draft and publish it
+```
+
+A run checks the package against its own `checksums.sha256`, makes a draft on Zenodo, uploads every file and compares
+what arrived with what was sent. It then stops and prints the draft's address, so a person can read the page before
+anyone can cite it. `--publish` publishes, and **a published version can never be changed or deleted**; a mistake
+found afterwards is fixed with a new version.
+
+- **`--new-version-of`** takes the number at the end of the record's address or of its DOI. Any version's number
+  works, and so does the series'.
+- **A run that failed** leaves its draft on Zenodo and names it. `--draft <id>` finishes it, skipping the files that
+  already arrived whole. A draft nobody wants is deleted on its Zenodo page.
+- **What the record says** for every snapshot (title, authors, license, related works, funding) is in
+  [`zenodo-metadata.json`](zenodo-metadata.json), in the shape Zenodo's API takes. The script adds the snapshot's
+  name, its date and a line with its size, and writes all of it over what the draft held.
+- **The token** is read from `zenodo-tokens.json` in the repo root (git-ignored), under `"sandbox"` or
+  `"production"`. Make one under Applications in your Zenodo account settings, with the scopes `deposit:write` and
+  `deposit:actions`. The account needs to own the record or have it shared with "can manage".
+- **`--sandbox`** uses [sandbox.zenodo.org](https://sandbox.zenodo.org), a separate site with its own accounts,
+  tokens and test DOIs. Try a change there first.
