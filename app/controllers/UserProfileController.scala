@@ -3,7 +3,6 @@ package controllers
 import controllers.base.*
 import controllers.helper.ControllerUtils
 import controllers.helper.ControllerUtils.parseIntegerSeq
-import executors.CpuIntensiveExecutionContext
 import formats.json.LabelFormats.labelMetadataUserDashToJson
 import formats.json.UserFormats.given
 import models.auth.*
@@ -34,8 +33,7 @@ class UserProfileController @Inject() (
     labelService: service.LabelService,
     streetService: service.StreetService,
     panoDataService: service.PanoDataService,
-    cropService: service.CropService,
-    cpuEc: CpuIntensiveExecutionContext
+    cropService: service.CropService
 )(using ec: ExecutionContext)
     extends CustomBaseController(cc) {
 
@@ -107,31 +105,30 @@ class UserProfileController @Inject() (
     }
   }
 
+  private def streetWithAuditStatusToGeoJson(street: models.audit.StreetEdgeWithAuditStatus): JsObject = {
+    val properties: JsObject = Json.obj(
+      "street_edge_id" -> street.streetEdgeId,
+      "way_type"       -> street.wayType.name,
+      "region_id"      -> street.regionId,
+      "audited"        -> street.audited,
+      // Audited before, but every audit predates newer imagery (needs re-audit, #4384). Never true when
+      // audited is true; a street with neither is unaudited.
+      "outdated" -> street.outdated
+    )
+    Json.obj("type" -> "Feature", "geometry" -> street.geom, "properties" -> properties)
+  }
+
   /**
    * Get the list of all streets and whether they have been audited or not, regardless of user.
+   *
+   * Streamed so a big city's streets never sit in memory all at once (#3932).
    */
-  def getAllStreets(filterLowQuality: Boolean, regions: Option[String], routes: Option[String]) = Action.async {
+  def getAllStreets(filterLowQuality: Boolean, regions: Option[String], routes: Option[String]) = Action {
     val regionIds: Seq[Int] = parseIntegerSeq(regions)
     val routeIds: Seq[Int]  = parseIntegerSeq(routes)
 
-    streetService
-      .selectStreetsWithAuditStatus(filterLowQuality, regionIds, routeIds)
-      .map { streets =>
-        val features: Seq[JsObject] = streets.map { street =>
-          val properties: JsObject = Json.obj(
-            "street_edge_id" -> street.streetEdgeId,
-            "way_type"       -> street.wayType.name,
-            "region_id"      -> street.regionId,
-            "audited"        -> street.audited,
-            // Audited before, but every audit predates newer imagery (needs re-audit, #4384). Never true when
-            // audited is true; a street with neither is unaudited.
-            "outdated" -> street.outdated
-          )
-          Json.obj("type" -> "Feature", "geometry" -> street.geom, "properties" -> properties)
-        }
-        val featureCollection: JsObject = Json.obj("type" -> "FeatureCollection", "features" -> features)
-        Ok(featureCollection)
-      }(using cpuEc)
+    val streets = streetService.selectStreetsWithAuditStatus(filterLowQuality, regionIds, routeIds, DEFAULT_BATCH_SIZE)
+    streamGeoJson(streets.map(streetWithAuditStatusToGeoJson), "contribution/streets/all")
   }
 
   /**
