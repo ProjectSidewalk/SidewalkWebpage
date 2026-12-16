@@ -252,13 +252,14 @@ export const AccessScoreApp = (function () {
     /**
      * Switches the unit for a hand-off between the street and neighborhood panels (#6152): the model, the sidebar's
      * radio, the map, the dock and the URL, as the reader's toggle does, but with no `Unit` log (the reader did not
-     * use the toggle) and no deselect (a selection in the new unit follows). A brush is cleared: it was chosen over
-     * the other unit's scores, and would dim the map by a range that no longer means what it did.
+     * use the toggle) and no deselect (a selection in the new unit follows). A brush is cleared on a switch: it was
+     * chosen over the other unit's scores, and would dim the map by a range that no longer means what it did. In the
+     * unit already shown (a place's neighborhood, opened in Neighborhoods) it still means it, and stays.
      * @param {'streets'|'regions'} unit - The unit to show.
      */
     const handOffUnit = (unit) => {
-      dock?.setBrush(null, { log: false, announce: false });
       if (model.state.unit === unit) return;
+      dock?.setBrush(null, { log: false, announce: false });
       model.setState({ unit });
       applyChange({ kind: 'Unit', value: unit, final: true }, { handOff: true });
     };

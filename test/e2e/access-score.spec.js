@@ -1563,6 +1563,23 @@ test.describe('/accessScore', () => {
         expect(opens()).toBe(2);
       });
 
+    test('a place\'s neighborhood name, opened in the Neighborhoods unit, keeps the brush that still applies',
+      async ({page}) => {
+        await page.goto('/accessScore?unit=regions');
+        await waitForAppReady(page);
+        await waitForTool(page);
+        await page.locator('.acs-histogram__bin').nth(4).click();
+        await expect.poll(() => urlParam(page, 'b')).not.toBeNull();
+        const brush = await urlParam(page, 'b');
+        await page.evaluate(() => window.accessScore.selectPlace(1));
+        await expect(page.locator('#acs-panel-title')).toHaveText('Fixture High School');
+        await page.locator('#acs-panel .acs-panel__region-link').click();
+        await expect(page.locator('#acs-panel')).toHaveAttribute('data-acs-kind', 'region');
+        await expect.poll(() => urlParam(page, 'sel')).toBe('1');
+        // No unit changed, so the brush over the neighborhoods' scores means what it did.
+        expect(await urlParam(page, 'b')).toBe(brush);
+      });
+
     test('a pinned row keeps the cluster sheet\'s arrows to the dots it leaves drawn', async ({page}) => {
       await page.goto('/accessScore?unit=regions&sel=1');
       await waitForAppReady(page);
