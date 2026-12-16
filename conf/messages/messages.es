@@ -145,7 +145,6 @@ navbar.city.search = Buscar ciudades…
 navbar.city.viewall = Ver todas las ciudades en el mapa
 navbar.city.none = No hay ciudades que coincidan
 
-# SEO (#4237): valores de <title> y metadescripciones por página. {0} es el nombre de la ciudad cuando aparece.
 seo.title.landing = Project Sidewalk — {0}
 seo.title.explore = Explora {0} — Project Sidewalk
 seo.title.validate = Validar etiquetas en {0} — Project Sidewalk
@@ -187,9 +186,6 @@ seo.description.about = Conoce Project Sidewalk: nuestra misión de mapear las b
 seo.description.newsletter = Lee los números anteriores del boletín de Project Sidewalk: novedades del proyecto, nuevas ciudades e historias de la comunidad.
 seo.og.image.alt = Captura de pantalla de la exploración virtual de Project Sidewalk con etiquetas de accesibilidad colocadas a lo largo de una banqueta.
 
-# Página "Acerca de" (#4237, rediseñada en #4631). El texto estático se renderiza en el servidor; los números en
-# data-live-stat se actualizan desde /v3/api/aggregateStats, y el equipo, las publicaciones y los financiamientos se
-# actualizan desde la API del Makeability Lab (aboutPage.js).
 about.title = Acerca de Project Sidewalk
 about.hero.title = Estamos mapeando y evaluando <span class="about-hero-accent">todas las banquetas</span> del mundo.
 about.hero.subtitle = Project Sidewalk es un proyecto de investigación académica de código abierto de la Universidad de Washington y la Universidad de Illinois en Chicago que combina colaboración colectiva e inteligencia artificial para mapear y evaluar las banquetas de las ciudades — y abre cada dato a investigadores, gobiernos y comunidades.
@@ -541,7 +537,6 @@ unsubscribe.done.title = Te has dado de baja
 unsubscribe.done.intro = Ya no te enviaremos novedades del proyecto. ¿Cambiaste de opinión? Vuelve a activarlas en <a href="{0}">Configuración</a>.
 unsubscribe.invalid.title = Este enlace no es válido
 unsubscribe.invalid.intro = Puede que el enlace para darse de baja se haya cortado al copiarlo. También puedes gestionar el correo en <a href="{0}">Configuración</a> o escribirnos a <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
-# The Continue page a visitor with no account passes on the way to a page that needs one (#6145).
 continue.title = Ya casi está
 continue.intro = Pulsa Continuar para abrir la página. Esto nos muestra que eres una persona y no un robot.
 continue.submit = Continuar
@@ -707,7 +702,6 @@ share.meta.description.tags = Etiquetas: {0}.
 share.meta.description.cta = Explora el mapa y ayuda a hacer las aceras accesibles para todos.
 share.meta.image.alt = Foto a nivel de calle con la ubicación marcada: {0}
 
-# Página pública de detalle/compartir de una sola etiqueta (#456).
 sharedlabel.nearby.title = Etiquetas cercanas
 sharedlabel.nearby.caption = Una muestra de etiquetas de accesibilidad cercanas. Consulta el {0} para ver el mapa completo.
 sharedlabel.view.this.label = Ver esta etiqueta
@@ -718,7 +712,6 @@ sharedlabel.stat.labels = etiquetas
 sharedlabel.stat.validations = validaciones
 sharedlabel.stat.miles = millas exploradas
 sharedlabel.legend.title = Qué significan estas etiquetas
-# User dashboard, leaderboard, settings, and public profile (#4323, #4475).
 dashboard.title = Tu panel
 dashboard.you = Tú
 dashboard.hero.greeting = ¡Hola de nuevo, {0}! 👋
@@ -941,7 +934,6 @@ leaderboard.community.cities = Ciudades
 dashboard.rank.place.one = 1.er lugar
 dashboard.rank.place.two = 2.º lugar
 dashboard.rank.place.three = 3.er lugar
-# Community listing pages: /stories and /routes (#4688).
 stories.page.search.placeholder = Escribe para filtrar historias…
 routes.page.search.placeholder = Escribe para filtrar rutas…
 community.page.sort = Ordenar por
@@ -969,7 +961,6 @@ routes.page.sort.explored = Más exploradas
 routes.page.none = Todavía no se han creado rutas en esta ciudad.
 routes.page.none.cta = Crea la primera ruta
 
-# Páginas de error (404, 500), renderizadas por modules.CustomErrorHandler.
 error.404.heading = Página no encontrada
 error.404.message = No pudimos encontrar la página que solicitaste.
 error.404.route.heading = Ruta no encontrada
@@ -982,7 +973,6 @@ error.500.report = Si esto sigue ocurriendo, {0} e incluye el ID de error de arr
 error.500.report.link = avísanos
 error.home = Volver al inicio
 
-# Informes de barrio (#5876).
 report.seo.title = {0}: informe del barrio — Project Sidewalk
 report.tool.name = Informes
 report.eyebrow = Informe del barrio

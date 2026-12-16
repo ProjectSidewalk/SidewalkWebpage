@@ -24,8 +24,7 @@ class RouteBuilderController @Inject() (
   /**
    * Renders the public /routes page: the city's saved routes, newest first (#4688).
    *
-   * User-aware like /leaderboard, so nobody needs an account to see it (#6145): routes are already shareable by
-   * bare id/slug, so the listing exposes nothing a share link doesn't.
+   * Needs no account (#6145): routes are shareable by id or slug, so the listing shows nothing a share link doesn't.
    */
   def routesPage = cc.securityService.UserAwareAction { implicit request =>
     for {

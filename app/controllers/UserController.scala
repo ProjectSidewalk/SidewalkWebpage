@@ -581,9 +581,9 @@ class UserController @Inject() (
   }
 
   /**
-   * Where a visitor with no account is sent on the way to a page that needs one (#6145). A crawler gets the
-   * "Continue" page, which makes nothing by being opened: its script asks [[createAnonAccount]] once a person has
-   * acted. A visitor whose browser says a person already has is given the account here and never sees the page.
+   * Where a visitor with no account stops on the way to a page that needs one (#6145). Opening the Continue page makes
+   * nothing: its script asks [[createAnonAccount]] once a person has acted. A browser whose cookie says a person
+   * already has gets the account here and never sees the page.
    *
    * @param url The page the visitor asked for.
    */
@@ -608,14 +608,13 @@ class UserController @Inject() (
    * @param url The page to go to next. A form post is redirected there; a fetch is told it as JSON.
    */
   def createAnonAccount(url: String) = silhouette.UserAwareAction.async { implicit request =>
-    val qString = request.queryString.-("url") // Query string to pass along; remove the url parameter.
+    val qString = request.queryString.-("url")
     val target  = safeLocalPath(url)
     request.identity match {
       case Some(_) => Future.successful(nextPage(target, qString))
       case None    =>
         anonSignUpRetryAfter match {
-          // Not rateLimited(), whose no-JS branch redirects: the Continue page shows this answer as its error, so
-          // it must stay a plain 429.
+          // A plain 429, not rateLimited()'s redirect: the Continue page shows this answer as its error.
           case Some(retryAfter) =>
             Future.successful(
               TooManyRequests(Messages("authenticate.error.too.many"))
@@ -687,8 +686,8 @@ class UserController @Inject() (
       silhouette.env.eventBus.publish(SignUpEvent(user, request))
       silhouette.env.eventBus.publish(LoginEvent(user, request))
 
-      // The cookie that says a person acted is spent on this one account. If the browser then drops the account's
-      // own cookie and comes back, it gets the Continue page and its message, not another account and redirect.
+      // The "person acted" cookie is spent on this one account, so a browser that drops the account's cookie comes back
+      // to the Continue page and its message, not to another account.
       clearUtmCookie(result, config).discardingCookies(DiscardingCookie(ControllerUtils.PersonActedCookieName))
     }
   }

@@ -1,6 +1,6 @@
 /**
- * Tests for what counts as a person's first input, and that a cookie remembers it for the next page and the server
- * (frontend/js/common/personInput.js, #6161, #6145).
+ * Tests for personInput.js (#6161, #6145): what counts as a person's first input, and that a cookie remembers it for
+ * the next page and the server.
  *
  * jsdom can't make a trusted event, so each test calls the module's listener by hand with an event marked trusted.
  */
@@ -29,8 +29,8 @@ describe('personInput', () => {
   };
 
   /**
-   * Makes the browser block cookies for the rest of the test. On the document itself, which a spy on the prototype's
-   * two accessors doesn't come off cleanly.
+   * Makes the browser block cookies for the rest of the test. Set on the document itself: spies on the prototype's two
+   * accessors don't come off cleanly.
    * @param {() => string} blocked - What reading or writing a cookie does there.
    */
   function blockCookies(blocked) {

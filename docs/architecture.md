@@ -54,16 +54,11 @@ The backend follows a consistent layering: **routes → Controller → Service �
   - **Who gets an account.** A public page (`cc.securityService.UserAwareAction`) renders for a visitor with no account
     and makes none (#4643); their first save asks for one (`util.lazyIdentityFetch`, #4442). A page that needs an
     account (`SecuredAction`: Explore, Validate, a public profile) sends such a visitor to the Continue page,
-    `GET /anonSignUp`, which makes nothing by being opened. Its script sends `POST /anonSignUp` once a person has
-    acted (`personInput.js`: a mouse move, a press, a touch or a key), so a crawler that fetches pages, or runs them
-    without touching them, leaves no anonymous account behind (#6145). Without scripts the page's button posts the
-    same form. `personInput.js` runs on every page and leaves the `sidewalk_person_acted` cookie at that first
-    input, so someone who has already used the site never sees the Continue page: `GET /anonSignUp` with the
-    cookie makes the account and redirects on. Every anonymous sign-up takes the cookie back, so a browser that
-    drops the account's cookie can't loop, and the Continue page asks for no account at all in a browser that
-    doesn't keep that cookie either; it shows a message instead. A press on the navbar there is left alone, so a
-    phone's tap on "Sign in" isn't taken as "Continue". A visitor an anonymous account could not help goes
-    straight to `/signIn` instead: on a page that takes a signed-in role, and on every such page in an Infra3D city
+    `GET /anonSignUp`, which makes nothing by being opened: its script sends `POST /anonSignUp` at a person's first
+    input (`personInput.js`), so a crawler leaves no account behind (#6145). That input also leaves the
+    `sidewalk_person_acted` cookie, on any page, and `GET /anonSignUp` with the cookie makes the account and redirects
+    on, so someone already using the site never sees the Continue page. A visitor an anonymous account could not help
+    (the page takes a signed-in role, or the city is Infra3D) goes straight to `/signIn`
     (`CustomSecurityService.noAccountHandler`). A fetch with no account gets a 401, never a redirect.
 - **`app/service/`** — business logic (e.g. `LabelService`, `ValidationService`, `ExploreService`,
   `AccessScoreService`, `ApiService`). This is where most non-trivial logic belongs.

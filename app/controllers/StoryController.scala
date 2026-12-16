@@ -43,8 +43,7 @@ class StoryController @Inject() (
   /**
    * Renders the public /stories page: the city's community stories, newest first (#4688).
    *
-   * User-aware like /leaderboard, so anyone browsing the site can read the stories that are already public on every
-   * label card, and nobody needs an account to do it (#6145).
+   * Needs no account (#6145): these stories are already public on every label card.
    */
   def storiesPage = cc.securityService.UserAwareAction { implicit request =>
     for {

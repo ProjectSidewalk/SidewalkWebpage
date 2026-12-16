@@ -144,7 +144,6 @@ navbar.city.search = Rechercher une ville…
 navbar.city.viewall = Voir toutes les villes sur la carte
 navbar.city.none = Aucune ville correspondante
 
-# SEO (#4237): per-page <title> values and meta descriptions. {0} is the city name where present.
 seo.title.landing = Project Sidewalk — {0}
 seo.title.explore = Explorer {0} — Project Sidewalk
 seo.title.validate = Valider les étiquettes à {0} — Project Sidewalk
@@ -186,7 +185,6 @@ seo.description.about = Découvrez Project Sidewalk : notre mission de cartograp
 seo.description.newsletter = Lisez les anciens numéros de la newsletter de Project Sidewalk : actualités du projet, nouvelles villes et témoignages de la communauté.
 seo.og.image.alt = Capture d''écran de l''exploration virtuelle de Project Sidewalk, avec des étiquettes d''accessibilité placées le long d''un trottoir.
 
-# About page (#4237, #4631). Numbers, team, publications, and funders load from APIs, not from here.
 about.title = À propos de Project Sidewalk
 about.hero.title = Nous cartographions et évaluons <span class="about-hero-accent">chaque trottoir</span> du monde.
 about.hero.subtitle = Project Sidewalk est un projet de recherche universitaire en source ouverte de l''Université de Washington et de l''Université de l''Illinois à Chicago qui combine la participation citoyenne et l''IA pour cartographier et évaluer les trottoirs des villes — et qui ouvre chaque donnée aux chercheurs, aux collectivités et aux communautés.
@@ -198,8 +196,6 @@ about.stats.labels = Étiquettes
 about.stats.validations = Validations
 about.stats.cities = Villes
 about.stats.countries = Pays
-# Accessible name for the in-page section nav. Its entries are the section headings below, read from the DOM, so
-# adding a section needs no key here.
 about.toc.title = Sur cette page
 about.how.title = Comment ça marche
 about.how.intro = Notre mission est de cartographier et d''évaluer chaque trottoir du monde grâce à la participation citoyenne à distance, à l''intelligence artificielle et à l''imagerie de rue en ligne. Toute personne disposant d''un navigateur web peut aider — aucun outil particulier n''est requis.
@@ -427,7 +423,6 @@ authenticate.error.username.exists = Ce nom d''utilisateur existe déjà
 authenticate.error.password.mismatch = Les mots de passe ne correspondent pas
 authenticate.error.invalid.credentials = Identifiants invalides !
 
-# Auth dialog, welcome page, and shared credential rules (#4375).
 authenticate.welcome.back = Bon retour
 authenticate.join = Rejoindre Project Sidewalk
 authenticate.tagline = Cartographiez les trottoirs. Aidez à rendre votre ville accessible à tous.
@@ -542,7 +537,6 @@ unsubscribe.done.title = Vous êtes désabonné
 unsubscribe.done.intro = Nous ne vous enverrons plus de nouvelles du projet. Vous avez changé d''avis ? Réactivez-les dans les <a href="{0}">Paramètres</a>.
 unsubscribe.invalid.title = Ce lien n''est pas valide
 unsubscribe.invalid.intro = Le lien de désabonnement a peut-être été coupé lors de la copie. Vous pouvez aussi gérer vos e-mails dans les <a href="{0}">Paramètres</a> ou nous écrire à <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
-# The Continue page a visitor with no account passes on the way to a page that needs one (#6145).
 continue.title = Vous y êtes presque
 continue.intro = Appuyez sur Continuer pour ouvrir la page. Cela nous montre que vous êtes une personne et non un robot.
 continue.submit = Continuer
@@ -687,7 +681,6 @@ share.meta.description.tags = Tags : {0}.
 share.meta.description.cta = Explorez la carte et aidez à rendre les trottoirs accessibles à tous.
 share.meta.image.alt = Photo au niveau de la rue avec l''emplacement de l''étiquette {0} marqué
 
-# Public single-label spotlight / share page (#456).
 sharedlabel.nearby.title = Étiquettes à proximité
 sharedlabel.nearby.caption = Un échantillon d''étiquettes d''accessibilité à proximité. Voir la {0} pour la carte complète.
 sharedlabel.view.this.label = Voir cette étiquette
@@ -698,7 +691,6 @@ sharedlabel.stat.labels = étiquettes
 sharedlabel.stat.validations = validations
 sharedlabel.stat.miles = miles explorés
 sharedlabel.legend.title = Signification de ces étiquettes
-# User dashboard, leaderboard, settings, and public profile (#4323, #4475).
 dashboard.title = Votre tableau de bord
 dashboard.you = Vous
 dashboard.hero.greeting = Bon retour, {0} 👋
@@ -945,7 +937,6 @@ dashboard.rank.place.one = 1re place
 dashboard.rank.place.two = 2e place
 dashboard.rank.place.three = 3e place
 
-# Community listing pages: /stories and /routes (#4688).
 stories.page.search.placeholder = Tapez pour filtrer les témoignages…
 routes.page.search.placeholder = Tapez pour filtrer les itinéraires…
 community.page.sort = Trier par
@@ -973,7 +964,6 @@ routes.page.sort.explored = Plus explorés
 routes.page.none = Aucun itinéraire n''a encore été construit dans cette ville.
 routes.page.none.cta = Construire le premier itinéraire
 
-# Error pages (404, 500), rendered by modules.CustomErrorHandler.
 error.404.heading = Page introuvable
 error.404.message = Nous n''avons pas trouvé la page demandée.
 error.404.route.heading = Itinéraire introuvable
@@ -986,7 +976,6 @@ error.500.report = Si le problème persiste, merci de {0} en indiquant l''identi
 error.500.report.link = nous le signaler
 error.home = Retour à l''accueil
 
-# Rapports de quartier (#5876).
 report.seo.title = {0} : rapport de quartier — Project Sidewalk
 report.tool.name = Rapports
 report.eyebrow = Rapport de quartier

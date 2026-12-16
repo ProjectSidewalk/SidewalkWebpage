@@ -6,9 +6,8 @@
  * link, the Continue page) waits for the first mouse move, press, touch or key. Scrolling and focus don't count:
  * crawlers scroll, and a page can hold focus by accident.
  *
- * A cookie remembers it until the browser is closed, so someone who has acted on one of our pages isn't kept
- * waiting on the next. The server reads the cookie too, and gives such a visitor an account without showing them
- * the Continue page.
+ * A cookie remembers it until the browser is closed, so someone who has acted on one page isn't kept waiting on the
+ * next. The server reads it too, and gives such a visitor an account without showing the Continue page.
  */
 
 // `click` is for a screen reader's press, which can arrive with no pointer or key event before it.
@@ -74,7 +73,7 @@ const firstInputLanded = actedEarlier ? Promise.resolve(undefined) : firstInput.
  */
 function landed(event) {
   return new Promise((resolve) => {
-  // A tick on, so the event's own handlers and default action have run (Esc closing a dialog).
+    // A tick on, so the event's own handlers and default action have run (Esc closing a dialog).
     const land = () => setTimeout(() => resolve(event), 0);
     if (event.type !== 'keydown') {
       land();

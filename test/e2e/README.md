@@ -76,17 +76,16 @@ interactive debugging; `make test-e2e` is the normal run.
 1. `page.goto(path)` — a public page needs no sign-in: it renders sessionless (#4643), which is itself part of
    what the suite covers, since an init-time fetch that assumes a session `console.error`s and fails the spec. A
    page behind a `SecuredAction` (Explore, Validate) sends a visitor with no account to the Continue page, which
-   makes one only once a person acts (#6145), and a `goto` is not a person. So a spec that opens one starts with
-   `test.use({account: 'anonymous'})`, which gives the context an account before the test;
-   `continue-page.spec.js` covers the Continue page itself. The reverse also holds: any real input in a context
-   (a `loadAndSettle` mouse nudge included) leaves a cookie that tells later pages a person is there, so a spec
-   about a first visit that had to load a page beforehand calls `forgetPersonActed(context)`. Registered-user
-   pages (`dashboard.spec.js`, `chrome-ui-scale.spec.js`) reuse the storageState saved by `auth.setup.js`
-   (two-step CSRF `POST /signUp`). Admin pages call `signInAsAdmin(context)` first. It signs in as an
-   admin that `fixtures/ensure-admin.sh` makes (sign up through the app, then set the role in the database)
-   with a random name and password, kept in the git-ignored `.admin-account.json`: a dev database's logins
-   are a copy of production's, so a known admin password would expose real users. `make test-e2e` and CI
-   run the script before the suite; before a bare `npx playwright test`, run it once yourself.
+   waits for a person (#6145), so a spec that opens one starts with `test.use({account: 'anonymous'})`;
+   `continue-page.spec.js` covers the Continue page itself. Any real input in a context (a `loadAndSettle` mouse
+   nudge included) leaves a cookie that tells later pages a person is there, so a spec about a first visit that
+   loaded a page beforehand calls `forgetPersonActed(context)`. Registered-user pages (`dashboard.spec.js`,
+   `chrome-ui-scale.spec.js`) reuse the storageState saved by `auth.setup.js` (two-step CSRF `POST /signUp`).
+   Admin pages call `signInAsAdmin(context)` first. It signs in as an admin that `fixtures/ensure-admin.sh`
+   makes (sign up through the app, then set the role in the database) with a random name and password, kept in
+   the git-ignored `.admin-account.json`: a dev database's logins are a copy of production's, so a known admin
+   password would expose real users. `make test-e2e` and CI run the script before the suite; before a bare
+   `npx playwright test`, run it once yourself.
 2. Wait for `window.appManager.isReady` (every page's shared init manager), plus the page's own signal
    where one exists (the `#page-loading` overlay hiding).
    **The wait is not the assertion**: AppManager catches init/ready-callback exceptions, `console.error`s

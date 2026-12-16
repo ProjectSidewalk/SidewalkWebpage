@@ -5,9 +5,9 @@
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 
 @*
-* The Continue page (#6145), where a visitor with no account, and no sign yet of a person, stops on the way to a
-* page that needs one. Its script (ContinuePage.js) posts the form at the person's first input; without scripts the
-* button posts it. The form has no action: this page's own address carries where the visitor was going.
+* The Continue page (#6145), where a visitor with no account stops on the way to a page that needs one. ContinuePage.js
+* posts the form at the person's first input; without scripts the button does. The form has no action: this page's own
+* address carries where the visitor was going.
 *@
 
 @common.main(commonData, Messages("seo.title.continue")) {

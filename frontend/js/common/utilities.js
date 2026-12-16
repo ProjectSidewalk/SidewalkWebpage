@@ -658,8 +658,7 @@ function mintAnonSession() {
  * vote, a comment, a story, a guest route save — reaches the server with no identity. When that comes back
  * auth-shaped, mint the anonymous session via POST /anonSignUp (idempotent: it makes nothing when a session already
  * exists) and retry the original request ONCE with the same options, so the submission survives rather than being
- * dropped on the way through the bounce (#4442). Every later interaction has a session, so the extra round-trip
- * never happens.
+ * dropped on the way through the bounce (#4442). Later interactions have a session and skip the extra round-trip.
  *
  * Auth-shaped means 401/403, an opaque redirect, or a followed redirect — the ways a SecuredAction answers a
  * session-less write. Anything else (400 validation, 409 duplicate, 429 rate limit, 500) surfaces unchanged: a

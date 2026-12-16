@@ -36,9 +36,8 @@ expensive SKU we touch and it fires on the pages people spend all their time on.
 
 A crawler that runs page scripts fires it too: on 2026-12-13 one cost us about 3,500 panoramas through
 `/labelMap?labelId=`, `/label/:id` and Explore links without touching a page (#6161). So the label card builds its
-panorama only after a person's first input (`personInput.js`). Explore still builds its own at page load, but a
-visitor with no account now reaches it only after that same input, on the Continue page or on an earlier page
-(#6145).
+panorama only after a person's first input (`personInput.js`). Explore still builds its own at page load, but a visitor
+with no account reaches it only after that same input (#6145).
 
 ## Reading usage without the console
 

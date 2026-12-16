@@ -165,8 +165,7 @@ class UserAuthRateLimitSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       val throttled = anonSignUp()
       status(throttled) mustBe TOO_MANY_REQUESTS
       header("Retry-After", throttled) mustBe defined
-      // Guard against a future refactor responding with a redirect: the Continue page shows this answer as its error,
-      // and would follow a redirect instead.
+      // Must stay a plain 429: the Continue page shows this answer as its error, and would follow a redirect.
       header("Location", throttled) mustBe empty
     }
 
