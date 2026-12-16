@@ -150,6 +150,7 @@ describe('AccessScoreRegionPanel', () => {
     expect([...root.querySelectorAll('[data-acs-step]')].map((b) => [b.dataset.acsStep, b.dataset.regionId]))
       .toEqual([['worse', '3'], ['better', '1']]);
     expect(root.querySelector('[data-acs-step="better"]').textContent).toMatch(/^region-step-better name=Best\d/);
+    const betterScore = root.querySelector('[data-acs-step="better"] .acs-region__step-score').textContent;
     expect(root.querySelector('.acs-region__facts dd').textContent).toBe('region-rank-value rank=2 count=3');
     // The strip names this neighborhood's tick and the median's itself; a step button marks its neighbor while hovered.
     expect(root.querySelector('.acs-strip__hero').textContent).toMatch(/strip-mark-self\s+\d/);
@@ -164,6 +165,25 @@ describe('AccessScoreRegionPanel', () => {
     expect([median.hidden, peek.hidden]).toEqual([false, true]);
     expect(root.querySelectorAll('.acs-row__tick').length).toBeGreaterThan(0);
     expect(panel.show(99)).toBe(false);
+    // The step shows its neighbor's own score, the one that neighborhood's panel leads with.
+    panel.show(1);
+    expect(betterScore).toBe(root.querySelector('.acs-panel__score').textContent);
+    expect(betterScore).not.toBe('0.0');
+  });
+
+  test('a neighbor\'s name reaches the step button and the strip\'s peek as text, never markup', () => {
+    stubFetch();
+    const panel = makePanel(city());
+    // From the best, "worse" steps to "Middle <b>".
+    panel.show(1);
+    const step = root.querySelector('[data-acs-step="worse"]');
+    expect(step.textContent).toContain('name=Middle <b>');
+    expect(step.querySelector('b')).toBeNull();
+    step.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    const peek = root.querySelector('.acs-strip__label--peek');
+    expect(peek.hidden).toBe(false);
+    expect(peek.textContent).toMatch(/^Middle <b> /);
+    expect(peek.querySelector('b')).toBeNull();
   });
 
   test('the difference from the median is signed above and below it, and the median itself reads 0.0', () => {
@@ -432,6 +452,67 @@ describe('AccessScoreRegionPanel', () => {
     panel.refresh();
     expect(root.querySelector('[data-acs-grade-lead] #acs-region-grade-title')).not.toBeNull();
     expect(root.querySelector('[data-acs-grade-tail]').innerHTML).toBe('');
+  });
+
+  test('another neighborhood opens unpinned, and the map gets every type back', () => {
+    stubFetch();
+    const panel = makePanel(city());
+    panel.show(2);
+    driverRows().find((r) => r.dataset.acsDriver === 'CurbRamp').click();
+    expect(panel.pinnedType).toBe('CurbRamp');
+    callbacks.onOnlyType.mockClear();
+    panel.show(1);
+    expect(panel.pinnedType).toBeNull();
+    expect(callbacks.onOnlyType).toHaveBeenCalledWith(null);
+    expect(driverRows().every((r) => r.getAttribute('aria-pressed') === 'false')).toBe(true);
+    expect(root.querySelector('[data-acs-filter-clear]').hidden).toBe(true);
+  });
+
+  test('a click in the shell while another view holds it is not this panel\'s', () => {
+    stubFetch();
+    const shell = new AccessScorePanelShell(root, {map, onClose: vi.fn(), log: callbacks.log});
+    const panel = new AccessScoreRegionPanel(shell, {
+      model: city(), config: FIXTURE.config, feed: new AccessScoreClusterFeed({types: FIXTURE.config.scored_types}),
+      ...callbacks,
+    });
+    panel.show(2);
+    // Another view claims the shell and renders markup that happens to carry the panel's attributes.
+    shell.claim({});
+    shell.els.body.innerHTML = '<button data-acs-driver="CurbRamp"></button><button data-acs-step="better" '
+      + 'data-region-id="1"></button>';
+    callbacks.onOnlyType.mockClear();
+    callbacks.log.mockClear();
+    shell.els.body.querySelector('[data-acs-driver]').click();
+    shell.els.body.querySelector('[data-acs-step]').click();
+    expect(callbacks.onOnlyType).not.toHaveBeenCalled();
+    expect(callbacks.onStep).not.toHaveBeenCalled();
+    expect(callbacks.log).not.toHaveBeenCalled();
+    expect(panel.pinnedType).toBeNull();
+  });
+
+  test('a close while the photos load drops them: no label is fetched for a panel that is gone', async () => {
+    let releaseFeed;
+    const late = new Promise((resolve) => {
+      releaseFeed = resolve;
+    });
+    const json = (body) => ({ok: true, status: 200, json: () => Promise.resolve(body)});
+    window.fetch = vi.fn((input) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname === '/v3/api/labelClusters') {
+        return late.then(() => json({type: 'FeatureCollection', features: [{type: 'Feature', geometry: null,
+          properties: {label_cluster_id: 1, label_type: 'CurbRamp', street_edge_id: 2, intersection_id: null,
+            region_id: 2, median_severity: 1, cluster_size: 1, label_ids: [11]}}]}));
+      }
+      return Promise.resolve(json({label_id: 11, label_type: 'CurbRamp', severity: 1, crop_url: null,
+        backup_image_url: null}));
+    });
+    const panel = makePanel(city());
+    panel.show(2);
+    panel.close();
+    releaseFeed();
+    await settle();
+    const labelFetches = window.fetch.mock.calls.filter(([input]) => String(input).includes('/label/id/'));
+    expect(labelFetches).toEqual([]);
   });
 
   test('a custom weighting is stamped on the score', () => {
