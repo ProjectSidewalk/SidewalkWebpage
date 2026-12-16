@@ -83,6 +83,21 @@ describe('AccessScorePanelShell', () => {
     expect(log).toHaveBeenCalledWith('Panel', 'open');
   });
 
+  test('a show with focus false leaves focus inside the open panel where it is, but an opening still takes it', () => {
+    const shell = makeShell();
+    const control = document.createElement('button');
+    shell.els.body.appendChild(control);
+    shell.claim(view());
+    shell.show({focus: false});
+    // From closed there is nothing inside to keep focus on: the title takes it.
+    expect(document.activeElement).toBe(shell.els.title);
+    control.focus();
+    shell.show({focus: false});
+    expect(document.activeElement).toBe(control);
+    shell.show();
+    expect(document.activeElement).toBe(shell.els.title);
+  });
+
   test('a selection a link carried in moves no focus and logs nothing', () => {
     const shell = makeShell();
     shell.claim(view());
@@ -231,6 +246,17 @@ describe('AccessScorePanelShell', () => {
     opener.remove();
     shell.close();
     expect(document.activeElement).toBe(row);
+
+    // The opener inside something inert (a folded dock): focus would land nowhere a reader can reach.
+    const inert = document.createElement('div');
+    inert.inert = true;
+    inert.setAttribute('inert', '');
+    document.body.appendChild(inert);
+    inert.appendChild(opener);
+    openFrom(opener);
+    shell.close();
+    expect(document.activeElement).toBe(row);
+    inert.remove();
 
     // The opener and the row both hidden: the next fallback.
     document.body.appendChild(opener);

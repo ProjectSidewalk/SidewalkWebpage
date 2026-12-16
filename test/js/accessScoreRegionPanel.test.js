@@ -218,19 +218,27 @@ describe('AccessScoreRegionPanel', () => {
       expect(root.querySelector('#acs-region-drivers-title').textContent).toBe('region-so-far');
       expect(root.querySelector('.acs-card__progress')).not.toBeNull();
     }
-    if (id === 6) expect(root.textContent).toContain('region-unexplored-note percent=');
+    if (id === 6) {
+      expect(root.textContent).toContain('region-unexplored-note percent=');
+      // Nothing explored, nothing pictured: the feed is not asked.
+      expect(window.fetch.mock.calls.filter(([input]) => String(input).includes('/v3/api/labelClusters')))
+        .toEqual([]);
+    }
   });
 
   test('a city of one neighborhood shows no rank, strip, median, steps or ticks', () => {
     stubFetch();
     const model = new AccessScoreModel(FIXTURE.config, {type: 'FeatureCollection', features: [
-      street(GOOD, 1), street(BAD, 2),
-    ]}, NO_INTERSECTIONS, [{region_id: 1, name: 'Only', rate: 1, total_distance_m: 200}]);
+      street(GOOD, 1), street(BAD, 2), street(GOOD, 3),
+    ]}, NO_INTERSECTIONS, [{region_id: 1, name: 'Only', rate: 1, total_distance_m: 300}]);
     makePanel(model).show(1);
     expect([...root.querySelectorAll('.acs-region__facts dt')].map((el) => el.textContent)).toEqual(['card-explored']);
     expect(root.querySelector('.acs-strip')).toBeNull();
     expect(root.querySelector('[data-acs-step]')).toBeNull();
     expect(root.querySelector('.acs-row__tick')).toBeNull();
+    // A driver row is drawn, so the tick legend would show if anything asked for ticks.
+    expect(driverRows().length).toBeGreaterThan(0);
+    expect(root.querySelector('.acs-region__tick-legend')).toBeNull();
     expect(root.querySelector('.acs-region__chip')).toBeNull();
   });
 
