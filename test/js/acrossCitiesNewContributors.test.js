@@ -75,7 +75,8 @@ const CAT = person('Cat', { role: 'Turker', labels: 2, validations: 0, first_con
 
 function block(past7, past30, total30 = past30.length) {
   return {
-    as_of: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+    // 5.5 minutes, not 5, so the floored "5m ago" isn't sitting on a minute boundary.
+    as_of: new Date(Date.now() - 5.5 * 60 * 1000).toISOString(),
     past_7_days: { total: past7.length, contributors: past7 },
     past_30_days: { total: total30, contributors: past30 },
   };
@@ -203,6 +204,16 @@ describe('Across Cities — new contributors', () => {
       .toBe('No new contributors in the past 7 days.');
     expect(order('30d')).toEqual(['bob']);
     expect(status('30d')).toBe('1 new contributor in the past 30 days. Counted 5m ago.');
+    // An empty list can be just as stale as a full one, so it says when it was counted too.
+    expect(status('7d')).toBe('Counted 5m ago.');
+  });
+
+  it('leaves the age off when the payload carries no as_of', async () => {
+    const noAsOf = block([], [BOB]);
+    delete noAsOf.as_of;
+    await render(noAsOf);
+    expect(status('30d')).toBe('1 new contributor in the past 30 days.');
+    expect(status('7d')).toBe('');
   });
 
   it('says how many people the capped list was drawn from', async () => {

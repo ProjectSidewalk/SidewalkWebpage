@@ -127,7 +127,7 @@ class CrossCityNewContributorsReadSpec extends SidewalkSpec with GuiceOneAppPerS
       result mustBe None
     }
 
-    "skip that city off prod, where the first-contribution bound still keeps the windows honest" in {
+    "skip a city whose prior-work query fails off prod, and still list the rest" in {
       val (result, _) = read(priorFails = true, needEveryCity = false)
       result.get.past7Days.contributors.map(_.userId).toSet mustBe Set("vet", "mid", "new")
     }

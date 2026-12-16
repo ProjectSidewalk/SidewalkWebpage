@@ -338,7 +338,7 @@ export class AcrossCitiesPage {
       AdminShell.setText('now-top-city-count', `${this.#num(top.activity_window.labels_7d)} labels`);
     }
 
-    // New contributors: the all-time weekly series' last point is the current (partial) Pacific calendar week — the
+    // New accounts: the all-time weekly series' last point is the current (partial) Pacific calendar week — the
     // only series that knows each person's true first-activity week, hence the calendar-week (not rolling) basis.
     const week = this.#allTimeTrend.length ? this.#allTimeTrend[this.#allTimeTrend.length - 1] : null;
     if (week) AdminShell.setText('now-new-contributors', this.#num(week.new_users));
@@ -1161,9 +1161,11 @@ export class AcrossCitiesPage {
     }
     const win = block[windowKey === '7d' ? 'past_7_days' : 'past_30_days'] || { total: 0, contributors: [] };
     const people = win.contributors || [];
+    // The list can be served from a cache up to two hours old, so say when it was measured, empty or not.
+    const asOf = block.as_of ? `Counted ${AdminShell.relativeTime(block.as_of)}.` : '';
     if (!people.length) {
       tbody.innerHTML = `<tr><td colspan="7" class="dq-empty">No new contributors in the ${period}.</td></tr>`;
-      AdminShell.setText(statusId, '');
+      AdminShell.setText(statusId, asOf);
       return;
     }
     const tableId = `ac-new-${windowKey}-table`;
@@ -1181,11 +1183,10 @@ export class AcrossCitiesPage {
         </tr>`).join('');
     this.#markSortedHeader(tableId);
     const total = win.total ?? people.length;
-    // The list can be served from a cache up to two hours old, so say when it was measured.
-    const asOf = block.as_of ? ` Counted ${AdminShell.relativeTime(block.as_of)}.` : '';
-    AdminShell.setText(statusId, (total > people.length
+    const count = total > people.length
       ? `Top ${this.#num(people.length)} of ${this.#num(total)} new contributors in the ${period}.`
-      : `${this.#num(total)} new ${total === 1 ? 'contributor' : 'contributors'} in the ${period}.`) + asOf);
+      : `${this.#num(total)} new ${total === 1 ? 'contributor' : 'contributors'} in the ${period}.`;
+    AdminShell.setText(statusId, asOf ? `${count} ${asOf}` : count);
   }
 
   /**

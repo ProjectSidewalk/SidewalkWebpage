@@ -62,6 +62,19 @@ class CrossCityNewContributorsSpec extends SidewalkSpec {
       result.past30Days.contributors.map(_.userId) mustBe Seq("old")
     }
 
+    "hold the 7-day edge at seven days, not some wider margin" in {
+      val result = build(Seq("seattle" -> row("eight", 3, 0, firstDaysAgo = 8), "chicago" -> row("six", 1, 0, 6)))
+      result.past7Days.contributors.map(_.userId) mustBe Seq("six")
+      result.past30Days.contributors.map(_.userId) mustBe Seq("eight", "six")
+    }
+
+    "treat work from before 30 days ago as before 7 days ago too, even if a row only says the former" in {
+      val prior  = Seq(PriorWork("odd", before30d = true, before7d = false))
+      val result = ConfigService.newContributors(Seq("seattle" -> row("odd", 3, 0, 2)), prior, now, 10)
+      result.past7Days.contributors mustBe empty
+      result.past30Days.contributors mustBe empty
+    }
+
     "read prior work from any city's rows: flagged in one city is flagged everywhere" in {
       val rows   = Seq("seattle" -> row("ann", 1, 0, 2), "chicago" -> row("ann", 1, 0, 2))
       val prior  = Seq(PriorWork("ann", before30d = false, before7d = false), PriorWork("ann", true, true))

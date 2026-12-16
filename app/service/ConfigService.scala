@@ -813,14 +813,14 @@ object ConfigService {
    * Age beyond which a cross-city read is refreshed in the background when served (#4931).
    *
    * One `/admin/across-cities` request triggers seven of these reads (plus two more on their own longer clocks:
-   * labeling speed and the trailing-year baseline), and each fans a query out to every city schema, new contributors
-   * in two rounds: ten fan-outs, ~560 queries against one app's connection pool at ~56 deployments. What `staleWhileRevalidate` buys over a plain
-   * expiring cache is that **no request ever waits on that fan-out once it is cached**: past this age the cached copy
-   * is still served immediately and the refresh runs behind it, whereas an expiring entry makes whichever request
-   * arrives first pay for the whole thing while holding pool connections that Explore and Validate share. With nothing
-   * cached, a request waits at most [[CrossCityColdWait]] (#5432). (Coalescing concurrent callers is not the
-   * difference — Caffeine's `get(key, mappingFunction)` under `getOrElseUpdate` is already atomic per key.
-   * `refreshCachedValue` keeps that property for background refreshes.)
+   * labeling speed and the trailing-year baseline), and each fans a query out to every city schema, new contributors in
+   * two rounds: ten fan-outs, ~560 queries against one app's connection pool at ~56 deployments. What
+   * `staleWhileRevalidate` buys over a plain expiring cache is that **no request ever waits on that fan-out once it is
+   * cached**: past this age the cached copy is still served immediately and the refresh runs behind it, whereas an
+   * expiring entry makes whichever request arrives first pay for the whole thing while holding pool connections that
+   * Explore and Validate share. With nothing cached, a request waits at most [[CrossCityColdWait]] (#5432). (Coalescing
+   * concurrent callers is not the difference — Caffeine's `get(key, mappingFunction)` under `getOrElseUpdate` is
+   * already atomic per key. `refreshCachedValue` keeps that property for background refreshes.)
    */
   val CrossCityFreshFor: FiniteDuration = Duration(10, "minutes")
 
@@ -1199,8 +1199,9 @@ object ConfigService {
       now: OffsetDateTime,
       limit: Int
   ): CrossCityNewContributors = {
-    val priorBefore30d              = prior.filter(_.before30d).map(_.userId).toSet
-    val priorBefore7d               = prior.filter(_.before7d).map(_.userId).toSet
+    val priorBefore30d = prior.filter(_.before30d).map(_.userId).toSet
+    // Work before 30 days ago is also before 7 days ago; the query never says otherwise, but don't depend on it.
+    val priorBefore7d               = prior.filter(p => p.before7d || p.before30d).map(_.userId).toSet
     val people: Seq[NewContributor] = rows
       .groupBy { case (_, row) => row.userId }
       .toSeq

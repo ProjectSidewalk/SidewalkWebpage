@@ -97,9 +97,9 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
     sqlu"""INSERT INTO label_validation (label_validation_id, label_id, validation_result, user_id, mission_id,
                                          heading, pitch, zoom, canvas_height, canvas_width, start_timestamp,
                                          end_timestamp, source, viewer_type, label_type)
-           VALUES ((SELECT COALESCE(MAX(label_validation_id), 0) + 1 FROM label_validation), $labelId, 'Agree', ${u.userId}, ${u.missionId}, 0, 0, 1, 0, 0,
-                   now() - ($daysAgo * INTERVAL '1 day'), now() - ($daysAgo * INTERVAL '1 day'), 'Validate',
-                   'Default', 'CurbRamp')"""
+           VALUES ((SELECT COALESCE(MAX(label_validation_id), 0) + 1 FROM label_validation), $labelId, 'Agree',
+                   ${u.userId}, ${u.missionId}, 0, 0, 1, 0, 0, now() - ($daysAgo * INTERVAL '1 day'),
+                   now() - ($daysAgo * INTERVAL '1 day'), 'Validate', 'Default', 'CurbRamp')"""
 
   /** Seeds one vote by `u` on `labelId` that the #4842 repair voided, `daysAgo` days old. */
   private def seedVoidedVote(u: Seeded, labelId: Int, daysAgo: Int): DBIO[Int] =
