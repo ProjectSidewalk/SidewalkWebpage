@@ -11,7 +11,6 @@
   "list-count_one": "{{count}} label in this list",
   "list-count_other": "{{count}} labels in this list",
   "list-error": "The list couldn't be loaded. Reload the page to try again.",
-  "list-position": "{{k}} of {{n}}",
   "list-truncated_one": "{{count}} id was past the {{max}}-id limit and could not be loaded.",
   "list-truncated_other": "{{count}} ids were past the {{max}}-id limit and could not be loaded.",
   "list-unavailable_one": "{{count}} unavailable",

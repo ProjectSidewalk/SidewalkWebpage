@@ -885,7 +885,7 @@ loaded by the corresponding Twirl view:
   pages (and the user dashboard's) and holds the shared shell behaviors — the "On this page" list and its
   scroll-spy, and keeping a deep link's target in place while sections above it are still loading — plus the shared
   formatting helpers (escaping, numbers, durations, relative times, the standard table markup).
-- **`user-dashboard/`** — the user dashboard, settings, leaderboard, and public profiles, plus the admin's view of a user's dashboard (`/admin/user/:username`). Entries in `pages/dashboard/`.
+- **`user-dashboard/`** — the user dashboard, settings, leaderboard, and public profiles, plus the admin's view of a user's dashboard (`/admin/user/:username`), whose label popup pages through that user's labels in the order they were added (`ps-map/sequentialLabelNavigator.js`, #6191). Entries in `pages/dashboard/`.
 - **`api-docs/`** — the `/api-docs` reference pages: one `<endpoint>Preview.js` per page renders a live sample of
   that endpoint, alongside `apiDocs.js` (shell behavior), `apiTableWrapper.js`, and `apiDocsTheme.js`
   (`ApiDocsTheme.color(token, alpha?)`, the one way preview code reads a CSS color token for Chart.js/Mapbox so
@@ -919,12 +919,19 @@ loaded by the corresponding Twirl view:
   street the road continues as, a button that selects it, or says dead end; a crossing's dot, hovered or focused, lights that crossing's clusters and opens the crossing card
   (`AccessScoreCrossingCard.js`: a small inset map of the intersection, built once and recentered, never a Street
   View pano, with the crossing's clusters on it, the corner types' effects and the crops of its costliest clusters as
-  pictures only, the votable tiles being just below), and pressed flies the map to the crossing; the panel owns the
-  map's right padding as the drawer owns the left and the dock the bottom, each
+  pictures only, the votable tiles being just below), and pressed flies the map to the crossing; the street panel is
+  a view inside the panel's frame (`AccessScorePanelShell.js`, #6152: showing and hiding, the close button, Escape,
+  focus, the `Panel`/`PanelClose` logs, and one view at a time, a new view releasing the old without a close), and
+  the frame owns the map's right padding as the drawer owns the left and the dock the bottom, each
   through `ps-map/mapPadding.js`, which keeps the padding the map is heading for so no owner eases to another's
   half-way value or cuts short a fly-to; the
-  dock folds to its bar while it is open, and a place's panel is its nearest street's headed by the place; a region
-  keeps a map popup), the clusters' shared cache (`AccessScoreClusterFeed.js`: a region's `/v3/api/labelClusters`
+  dock folds to its bar when it opens from closed, and a place's panel is its nearest street's headed by the place; a
+  neighborhood's panel (`AccessScoreRegionPanel.js`, #6152) is the frame's other view, filled from
+  `AccessScoreRegionProfile.js`: the score with its rank and the median, steps to the neighbors in rank, what drives
+  the score with the median neighborhood's effect as a tick on each bar, its lowest-scoring streets, photos and grade
+  facts; a street there opens the street panel in the streets unit and the street panel's neighborhood name comes
+  back, `main.js`'s `select()` being the one entry point, so the views replace one another without the frame closing
+  in between), the clusters' shared cache (`AccessScoreClusterFeed.js`: a region's `/v3/api/labelClusters`
   feed and the `/label/id` JSON behind each picture, fetched once for the panel and the photo strip), the cluster
   sheet (`AccessScoreClusterSheet.js`: every label in a clicked cluster at once, as crop cards, the sheet as many
   cards wide as the cluster has up to the window's width, and tied to its dot as LabelMap's card is to its label
@@ -1348,6 +1355,38 @@ edge, never upscaled. An evolution that adds or renames a tag updates these file
 **Translations and country variants** (not read by anything yet): a file beside the base one, such as
 `CurbRamp.es.json` or `CurbRamp.new-zealand.json`, overriding text fields per card, keyed the same way. See
 [`docs/internationalization.md`](internationalization.md).
+
+## Seasonal logos
+
+During a few windows a year the logo wears a decoration (#6185): a Santa hat Dec 1–25, with a sleigh for a sidewalk
+on Dec 24–25 and a purple sidewalk on Dec 3 (International Day of Persons with Disabilities); a party hat with the
+new year's digits Dec 26–Jan 2; a lantern from Lunar New Year's eve to its third day; a sprout in bloom Apr 20–22
+(Earth Day); the Disability Pride colours Jul 20–26; a witch hat Oct 15–31. `models.utils.SeasonalTheme` holds the
+table and picks the season from the server's date, so the page renders already decorated and no client clock is
+involved. That date is today in `seasonal-logos.time-zone` (US Pacific by default, where the team is, rather than
+the container's UTC), so a city far from that zone, in Europe or Taiwan say, can switch a day early or late; an
+invalid value falls back to the default with a logged warning. The Lunar New Year
+dates and the party-hat years are listed through 2031 and need extending before then.
+
+- **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the full-page loading icon
+  (`common/loadingLogo.scala.html`, the one partial every full-page loader uses). The pano-loading spinners, auth
+  pages, error page, favicon, share images and JSON-LD stay plain. Cities whose `city-params.logo-img` is not the
+  standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
+- **The art.** `public/images/seasonal/` is generated, not drawn by hand: `Seasonal/src/build_web_assets.py` in the
+  SidewalkDesign repo writes it from the locked designs there. Navbar files are the horizontal logo padded by 37 units
+  on top and 16 on the left, which `main.css` undoes with a negative margin so the wordmark doesn't move; the 38px bar
+  leaves 4.5px above the logo, so navbar-size hats are scaled to paint no higher than that. The full-page loading
+  icon is an SVG with CSS keyframes (#6195), translated from the After Effects comp's Lottie export by
+  `Seasonal/src/gen_loader.py`: a 1 s loop of the wheel turning, the arm pushing and the sidewalk filling in. There is
+  a plain one (`images/loader.svg`) and one per season (`images/seasonal/loader-<id>.svg`) built from the same art as
+  that season's navbar logo, colours, hat, sleigh, sprout, Pride fan and lantern included. Each holds still under
+  `prefers-reduced-motion` (an SVG shown as an `<img>` still honours the OS setting). Its box leaves room above the
+  rider for a hat, so `main.css` draws it at 115.6% of the loader slot and shifts it up and left. The Lunar New Year
+  navbar file is the one navbar logo that moves: its lantern sways from the pole, with the same reduced-motion rule.
+  The pano-loading spinners still use the plain animated WebP.
+- **QA and off switch.** `?season=<id>` (`christmas`, `christmas-eve`, `idpd`, `new-year`, `lunar-new-year`,
+  `earth-day`, `disability-pride`, `halloween`, or `none`) overrides the date on any page but the landing page, which
+  redirects its query string away. `seasonal-logos.enabled = false` in config turns the feature off.
 
 ## Where to go next
 

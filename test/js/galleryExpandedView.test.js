@@ -281,7 +281,7 @@ describe('the Gallery expanded view', () => {
     const listView = await build(stubContainer({ listSize: 3 }));
     listView.updateCardIndex(1);
     expect(position().hidden).toBe(false);
-    expect(position().textContent).toBe('gallery:list-position(2/3)');
+    expect(position().textContent).toBe('common:list-position(2/3)');
 
     const gridView = await build(stubContainer());
     gridView.updateCardIndex(1);

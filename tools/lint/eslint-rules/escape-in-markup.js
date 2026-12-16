@@ -22,6 +22,8 @@ const SAFE_CALLS = new Set([
   'Number', 'parseInt', 'parseFloat',
   // Shared number and date formatters from other files.
   'AdminShell.num', 'AdminShell.dur', 'AccessScoreGradeRamp.percent', 'util.monthYear',
+  // Markup of ours that escapes the one string it takes.
+  'AccessScorePanelShell.infoHtml',
 ]);
 
 /** Callee prefixes whose results are safe: math, and label-type data from our backend. */

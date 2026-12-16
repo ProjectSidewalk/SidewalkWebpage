@@ -358,7 +358,7 @@ export class ExpandedView {
 
     const total = this.#cardContainer.isListMode() ? this.#cardContainer.getListSize() : 0;
     positionEl.hidden = total === 0;
-    positionEl.textContent = total === 0 ? '' : i18next.t('gallery:list-position', { k: index + 1, n: total });
+    positionEl.textContent = total === 0 ? '' : i18next.t('common:list-position', { k: index + 1, n: total });
   }
 
   /**

@@ -1,11 +1,11 @@
 /**
  * Bootstraps the AccessScore tool page (#5217): loads the engine config, the city's streets, and the region
  * polygons and completion rates in parallel with the map, then wires the model, the map view, the cluster evidence
- * layer, the sidebar, the insights dock, the street panel (#5748), and the URL together. Everything the page does
- * after load is an event flowing sidebar → model → map/dock/panel/URL, or dock → map.
+ * layer, the sidebar, the insights dock, the panel with its street (#5748) and neighborhood (#6152) views, and the
+ * URL together. Everything the page does after load is an event flowing sidebar → model → map/dock/panel/URL, or
+ * dock → map.
  */
 
-import maplibregl from '../common/maplibregl.js';
 import i18next from 'i18next';
 import { AccessScoreClusterFeed } from './AccessScoreClusterFeed.js';
 import { AccessScoreClusterLayer } from './AccessScoreClusterLayer.js';
@@ -15,12 +15,14 @@ import { FetchWithRetry } from '../common/FetchWithRetry.js';
 import { AccessScoreMapView } from './AccessScoreMapView.js';
 import { AccessScoreModel } from './AccessScoreModel.js';
 import { regionCardHtml } from './AccessScoreRegionCard.js';
+import { AccessScoreRegionPanel } from './AccessScoreRegionPanel.js';
 import { regionProfile } from './AccessScoreRegionProfile.js';
 import { AccessScorePlacesLayer } from './AccessScorePlacesLayer.js';
 import { AccessScoreSidebar } from './AccessScoreSidebar.js';
+import { AccessScorePanelShell } from './AccessScorePanelShell.js';
 import { AccessScoreStreetPanel } from './AccessScoreStreetPanel.js';
 import {
-  componentsHtml, effectText, formatScore, hopLinksHtml, signed, streetTitle, syncCityReportLinks,
+  componentsHtml, effectText, formatScore, signed, streetTitle, syncCityReportLinks,
 } from './AccessScoreText.js';
 import { AccessScoreUrlSync } from './AccessScoreUrlSync.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
@@ -39,6 +41,12 @@ import { basemapStyle, createPSMap } from '../ps-map/createPSMap.js';
 import { PanoViewer } from '../common/pano-viewer/PanoViewer.js';
 import '../common/utilitiesSidewalk.js';
 /** @typedef {import('./AccessScoreModel.js').AccessScoreConfig} AccessScoreConfig */
+/** @typedef {import('./AccessScoreModel.js').AccessScoreUnit} AccessScoreUnit */
+/** @typedef {import('./AccessScoreSidebar.js').AccessScoreChangeMeta} AccessScoreChangeMeta */
+/**
+ * A street or a neighborhood selected, with the point the panel keeps clear of.
+ * @typedef {{unit: AccessScoreUnit, id: number, lngLat: {lng: number, lat: number}}} AccessScoreSelection
+ */
 
 export const AccessScoreApp = (function () {
   const SCORE_ENDPOINT = '/v3/api/accessScoreStreets';
@@ -169,63 +177,91 @@ export const AccessScoreApp = (function () {
     const regionGradeBreaks = model.regionGradeAvailable ? config.grade.region_steep_share_class_breaks : null;
     const sidebar = new AccessScoreSidebar(sidebarEl, config, () => model.slopeImpact(), { regionGradeBreaks });
     const urlSync = new AccessScoreUrlSync(model, map);
-    /** The region popup; a street opens the panel instead (#5748). @type {?maplibregl.Popup} */
-    let popup = null;
     /** @type {?AccessScoreDock} */
     let dock = null;
+    /** @type {?AccessScorePanelShell} */
+    let panelShell = null;
     /** @type {?AccessScoreStreetPanel} */
     let panel = null;
+    /** @type {?AccessScoreRegionPanel} */
+    let regionPanel = null;
     /** The clusters behind the scores, fetched once per region for the panel and the dock's photo strip. */
     const feed = new AccessScoreClusterFeed({ types: config.scored_types });
+    /**
+     * The one record of what the panel is about when it is a street or a neighborhood (#6152); null for nothing, and
+     * for a place, which is not a `sel`. Its unit is always the model's: a hand-off switches the unit first.
+     * @type {?AccessScoreSelection}
+     */
+    let selected = null;
 
-    const select = (selection, { fromUrl = false } = {}) => {
-      // The popup fires `close` synchronously from `remove()`, so the reference is dropped first: the close handler
-      // below sees no popup and stays out, rather than deselecting everything under a selection in progress.
-      const previous = popup;
-      popup = null;
-      previous?.remove();
-      // One card at a time: a street or region takes the place card's spot.
-      if (selection) places?.select(null);
+    /** @type {?AccessScoreSelection} The selection being cleared, while its close runs. */
+    let closing = null;
+
+    /** Drops the selection's own state (outline, `sel`, dock scope) without touching the panel. */
+    const clearSelection = () => {
+      selected = null;
+      mapView.setSelection(null);
+      urlSync.setSelection(null);
+      dock?.setSelection(null);
+    };
+
+    /**
+     * Closes the panel, whatever it shows. The dock unfolds first, so focus returned on close can land on its rows
+     * or its toggle.
+     */
+    const closePanel = () => {
+      dock?.setFolded(false);
+      panelShell?.close();
+    };
+
+    /**
+     * Selects a street or a neighborhood, or nothing. One entry point for every way in (map click, ranked row, rank
+     * step, hand-off, link) so the outline, `sel`, the dock's scope and the panel's view never disagree. A street,
+     * a neighborhood and a place replace one another in the panel without it closing in between; the dock folds only
+     * when the panel opens from closed, so a reader who reopened it keeps it open across later selections.
+     * @param {?AccessScoreSelection} selection - What to select, or null.
+     * @param {{fromUrl?: boolean, focus?: boolean, reveal?: boolean}} [options] - `fromUrl` for a link's selection
+     *   (no focus move, no log); `focus` false to leave focus where it is (a rank step); `reveal` to pan the
+     *   neighborhood's center out from under the panel, for a map click, which flies nowhere.
+     */
+    const select = (selection, { fromUrl = false, focus = true, reveal = false } = {}) => {
       if (!selection) {
-        panel?.close();
-        dock?.setFolded(false);
-        mapView.setSelection(null);
-        urlSync.setSelection(null);
-        dock?.setSelection(null);
+        // Kept through the close so the focus fallback can still find this selection's ranked row.
+        closing = selected;
+        clearSelection();
+        closePanel();
+        closing = null;
         return;
       }
+      // One card at a time: a street or a neighborhood takes the place card's spot, in the same panel.
+      places?.forget();
+      const wasOpen = panelShell.open;
+      selected = selection;
       mapView.setSelection(selection);
       mapView.hideTooltip();
       urlSync.setSelection(selection.id);
       dock?.setSelection(selection);
-      if (selection.unit === 'streets') {
-        // The panel takes the map's right edge and the dock folds to its bar: the street's own insights are what
-        // the panel shows, and three open panels would leave no map.
-        if (panel?.showStreet(selection.id, { fromUrl })) dock?.setFolded(true);
-      } else {
-        panel?.close();
-        dock?.setFolded(false);
-        const html = regionPopupHtml(selection.id);
-        if (!html) return;
-        // Not closeOnClick: the popup is opened from a map click, which would close it on that same click. A
-        // click on bare map deselects through the map view instead.
-        popup = new maplibregl.Popup({
-          className: 'acs-popup', maxWidth: '360px', focusAfterOpen: !fromUrl, closeOnClick: false,
-        })
-          .setLngLat(selection.lngLat).setHTML(html).addTo(map);
-        // Safari scrolls by key only what is itself focused, so the card is a tab stop. Set after `addTo`, which
-        // focuses the first tab stop it finds: that must stay the report link.
-        const card = /** @type {HTMLElement} */ (popup.getElement().querySelector('.maplibregl-popup-content'));
-        card.tabIndex = 0;
-        card.setAttribute('role', 'group');
-        card.setAttribute('aria-labelledby', 'acs-popup-title');
-        popup.on('close', () => {
-          if (!popup) return;
-          popup = null;
-          select(null);
-        });
-      }
+      const shown = selection.unit === 'streets'
+        ? panel.showStreet(selection.id, { fromUrl })
+        : regionPanel.show(selection.id, { fromUrl, focus, reveal: reveal ? selection.lngLat : null });
+      // The panel takes the map's right edge and the dock folds to its bar: three open panels would leave no map.
+      if (shown && !wasOpen) dock?.setFolded(true);
       if (!fromUrl) log(`Select_${selection.unit === 'streets' ? 'street' : 'region'}Id`, selection.id);
+    };
+
+    /**
+     * Switches the unit for a hand-off between the street and neighborhood panels (#6152): the model, the sidebar's
+     * radio, the map, the dock and the URL, as the reader's toggle does, but with no `Unit` log (the reader did not
+     * use the toggle) and no deselect (a selection in the new unit follows). A brush is cleared on a switch: it was
+     * chosen over the other unit's scores, and would dim the map by a range that no longer means what it did. In the
+     * unit already shown (a place's neighborhood, opened in Neighborhoods) it still means it, and stays.
+     * @param {'streets'|'regions'} unit - The unit to show.
+     */
+    const handOffUnit = (unit) => {
+      if (model.state.unit === unit) return;
+      dock?.setBrush(null, { log: false, announce: false });
+      model.setState({ unit });
+      applyChange({ kind: 'Unit', value: unit, final: true }, { handOff: true });
     };
 
     /**
@@ -245,7 +281,8 @@ export const AccessScoreApp = (function () {
       model,
       streets,
       regions,
-      onSelect: (selection) => select(selection),
+      // A map click flies nowhere; a neighborhood whose center the panel would cover is panned clear of it.
+      onSelect: (selection) => select(selection, { reveal: true }),
       onHover: (hover) => dock?.markHover(hover),
       tooltipHtml: ({ unit, id }) => (unit === 'streets' ? streetTooltipHtml(id) : regionTooltipHtml(id)),
       // A click on a cluster dot or a place marker opens its own card, never the street or region under it.
@@ -279,9 +316,11 @@ export const AccessScoreApp = (function () {
           flyToStreet(lngLat);
           return;
         }
-        mapView.flyToRegion(id);
+        // Selected first: the panel it opens and the dock's fold set the padding the fly then frames inside.
         const lngLat = regionCenter(id);
-        if (lngLat) select({ unit: 'regions', id, lngLat });
+        if (!lngLat) return;
+        select({ unit: 'regions', id, lngLat });
+        mapView.flyToRegion(id);
       },
       // A neighborhood's row calls up its map card, so a keyboard reader gets what a pointer on the map gets.
       onRankHover: (id) => mapView.showRegionCard(id),
@@ -291,20 +330,31 @@ export const AccessScoreApp = (function () {
       gradeBreaks,
       feed,
     });
-    panel = new AccessScoreStreetPanel(document.getElementById('acs-panel'), {
+    panelShell = new AccessScorePanelShell(document.getElementById('acs-panel'), {
+      map,
+      // A reader's close is a deselect: the street, the neighborhood or the place, whichever the panel is headed by.
+      onClose: () => {
+        if (places?.selected) places.select(null);
+        else select(null);
+      },
+      // Where focus goes when what opened the panel is gone: the selection's row in the ranked list, which a rank
+      // step or a hand-off may have changed, then the dock's toggle.
+      focusFallbacks: () => [
+        (selected ?? closing)
+          ? document.querySelector(`#acs-rank-bars [data-row-id="${(selected ?? closing).id}"]`)
+          : null,
+        document.getElementById('acs-dock-toggle'),
+      ],
+      log,
+    });
+    panel = new AccessScoreStreetPanel(panelShell, {
       model,
       config,
-      map,
       feed,
       gradeSources,
       streetCenter,
       streetLine,
       reportHref: (regionId) => urlSync.reportHref(regionId),
-      // A reader's close is a deselect: the street or the place, whichever the panel is headed by.
-      onClose: () => {
-        if (places?.selected) places.select(null);
-        else select(null);
-      },
       onOpenLabel: (labelId, ids) => evidence.openLabel(labelId, ids),
       onOpenSheet: (props) => evidence.openSheet(props),
       onHoverCluster: (props) => evidence.layer.setHovered(props),
@@ -324,18 +374,81 @@ export const AccessScoreApp = (function () {
         select({ unit: 'streets', id, lngLat });
         flyToStreet(lngLat);
       },
+      onOpenRegion: (regionId) => openRegion(regionId),
       log,
     });
-    evidence.onHover((props) => panel.lightCluster(props?.label_cluster_id ?? null));
+    regionPanel = new AccessScoreRegionPanel(panelShell, {
+      model,
+      config,
+      feed,
+      reportHref: (regionId) => urlSync.reportHref(regionId),
+      drawing: () => ({
+        customWeights: !model.weightsAreDefault || !model.slopeIsDefault,
+        showingGrade: mapView.showingRegionGrade,
+      }),
+      onOpenLabel: (labelId, ids) => evidence.openLabel(labelId, ids),
+      // A step lands as a ranked row does, but focus stays on the step buttons.
+      onStep: (regionId) => {
+        const lngLat = regionCenter(regionId);
+        if (!lngLat) return;
+        select({ unit: 'regions', id: regionId, lngLat }, { focus: false });
+        mapView.flyToRegion(regionId);
+      },
+      onOpenStreet: (streetId) => openStreet(streetId),
+      onOnlyType: (type) => evidence.setOnlyType(type),
+      log,
+    });
 
-    /** Applies a state change everywhere it shows: map, sidebar bars, dock, URL, and the panel's listeners. */
-    const applyChange = (meta) => {
+    /**
+     * Hands off from the neighborhood panel to one of its streets: the Streets unit, the street selected and flown to.
+     * The panel changes view without closing; the neighborhood's name in the street panel is the way back.
+     * @param {number} streetId - The street.
+     */
+    function openStreet(streetId) {
+      const lngLat = streetCenter(streetId);
+      if (!lngLat) return;
+      handOffUnit('streets');
+      select({ unit: 'streets', id: streetId, lngLat });
+      flyToStreet(lngLat);
+    }
+
+    /**
+     * Hands off from the street (or place) panel to its neighborhood: the Neighborhoods unit, the neighborhood
+     * selected and framed.
+     * @param {number} regionId - The neighborhood.
+     */
+    function openRegion(regionId) {
+      const lngLat = regionCenter(regionId);
+      if (!lngLat) return;
+      log('PanelStreetRegion_regionId', regionId);
+      handOffUnit('regions');
+      select({ unit: 'regions', id: regionId, lngLat });
+      mapView.flyToRegion(regionId);
+    }
+
+    // A dot under the pointer lights its tile, which only the street view has.
+    evidence.onHover((props) => {
+      if (panel.open) panel.lightCluster(props?.label_cluster_id ?? null);
+    });
+
+    /**
+     * Applies a state change everywhere it shows: map, sidebar bars, dock, URL, and the panel's listeners.
+     * @param {AccessScoreChangeMeta} meta - What changed.
+     * @param {{handOff?: boolean}} [options] - `handOff` for a unit switch a panel hand-off made, which neither
+     *   deselects nor logs `Unit`.
+     */
+    function applyChange(meta, { handOff = false } = {}) {
       if (meta.kind === 'Section') {
         log(meta.kind, meta.value);
         return;
       }
       const state = model.state;
-      if (meta.kind === 'Unit') mapView.setUnit(state.unit);
+      if (meta.kind === 'Unit') {
+        mapView.setUnit(state.unit);
+        // A street or neighborhood stays a selection only in its own unit: kept, `sel` would name the wrong kind of
+        // thing on reload. A place is not a `sel`, so its card stays.
+        if (!handOff && selected) select(null);
+      }
       if (meta.kind === 'ShowUnaudited') mapView.setShowUnaudited(state.showUnaudited);
       if (meta.kind === 'ShowGrade') mapView.setShowGrade(state.showGrade);
       // Or the map would paint a street gentle while the score penalizes it for a pitch the other statistic hid.
@@ -346,10 +459,10 @@ export const AccessScoreApp = (function () {
       // A reset moves every slider; a slider mid-drag already shows its own value.
       if (meta.final || !DRAG_KINDS.has(meta.kind)) sidebar.setState(model.state);
       sidebar.setContributions(model.contributions().means);
-      // A region's popup is rebuilt from scratch, so it closes; the street panel, and the place card it also is,
-      // stay open across a reweighting and re-read their effects, as the markers' discs do.
-      if (popup) select(null);
+      // The panel stays open across a reweighting and re-reads its figures, as the markers' discs do; each view
+      // does nothing while another holds the panel.
       panel.refresh();
+      regionPanel.refresh();
       syncCityReportLinks(document, urlSync.cityReportParams());
       places?.layer.rescore();
       dock.applyChange(meta);
@@ -357,9 +470,9 @@ export const AccessScoreApp = (function () {
       sidebar.afterRecompute(meta, model.changedCount);
       if (meta.final !== false) model.markSettled();
       urlSync.scheduleWrite();
-      if (meta.final) log(meta.kind, meta.value);
+      if (meta.final && !handOff) log(meta.kind, meta.value);
       document.dispatchEvent(new CustomEvent('accessscore:change', { detail: { state, meta } }));
-    };
+    }
 
     sidebar.onChange((partial, meta) => {
       if (meta.kind === 'Reset') {
@@ -457,9 +570,10 @@ export const AccessScoreApp = (function () {
       if (lngLat) {
         // Without a viewport of its own, the link lands where a click on the rank list would: on the region, or on
         // the street at a zoom where its clusters load.
+        // Selected first, so the fly frames the target inside the padding the opened panel and folded dock set.
         const fly = !MapSidebarUrlSync.hasUrlViewport();
-        if (fly && unit === 'regions') mapView.flyToRegion(urlState.selection);
         select({ unit, id: urlState.selection, lngLat }, { fromUrl: true });
+        if (fly && unit === 'regions') mapView.flyToRegion(urlState.selection);
         if (fly && unit === 'streets') flyToStreet(lngLat);
       }
     }
@@ -467,7 +581,8 @@ export const AccessScoreApp = (function () {
     dock.applyUrlState(urlState.dock);
 
     const app = {
-      map, model, mapView, sidebar, dock, panel, config, streets, regions, clusterLoader: evidence.loader,
+      map, model, mapView, sidebar, dock, panel, regionPanel, panelShell, config, streets, regions,
+      clusterLoader: evidence.loader,
       clusterLayer: evidence.layer, placeSearch, placesLayer: places.layer,
       /** Opens a place's card by id, as a marker click does; the browser tests' way in. */
       selectPlace: (placeId) => places.select(places.layer.place(placeId)),
@@ -501,6 +616,7 @@ export const AccessScoreApp = (function () {
             sheet?.refreshLabel(label);
             dock?.refreshLabel(label);
             panel?.refreshLabel(label);
+            regionPanel?.refreshLabel(label);
           })
           .catch((e) => console.warn('AccessScore: could not refresh a voted label', e)),
       });
@@ -578,15 +694,20 @@ export const AccessScoreApp = (function () {
       });
       const pill = new MapStatusPill(document.getElementById('acs-map'), {
         keys: { belowFloor: 'accessscore:zoom-in-for-clusters', loading: 'accessscore:loading-clusters' },
+        hintOnce: true,
       });
       let visible = model.state.showClusters;
       // The sheet's arrows tour the clusters on the map as LabelMap's tour its labels: nearest unvisited next,
-      // the trail back. The navigator reads the layer's live collection, re-read on every refetch.
+      // the trail back. The navigator reads the layer's live collection, re-read on every refetch. "Next" keeps to
+      // the dots drawn, as LabelMap's keeps to its filters (#5124): a pinned driver row leaves one type's.
       const clusterNav = createNearbyLabelNavigator({
         get sortedLabels() {
           return layer.sortedClusters;
         },
-      }, { idKey: 'label_cluster_id' });
+      }, {
+        idKey: 'label_cluster_id',
+        isCandidate: (type) => layer.onlyType === null || layer.onlyType === type,
+      });
       sheet.setNavigator(clusterNav);
       loader.onData((featureCollection) => {
         layer.setData(featureCollection);
@@ -615,6 +736,18 @@ export const AccessScoreApp = (function () {
           layer.setVisible(show);
           if (!show) pill.setState('idle');
         },
+        /**
+         * Keeps the map's dots, and the sheet's "next", to one type, the neighborhood panel's pinned driver row, or
+         * every type with null. Below the floor no dot is drawn at all, so a pin would change nothing the reader can
+         * see; the zoom hint, shown once per visit and likely spent at load, comes back to say why.
+         * @param {?string} type - A scored label type, or null for all.
+         */
+        setOnlyType(type) {
+          layer.setOnlyType(type);
+          // A fresh tour, so an open sheet's arrows and the next one's follow the dots now drawn.
+          clusterNav.filtersChanged();
+          if (type !== null && visible) pill.remind();
+        },
       };
     }
 
@@ -624,7 +757,7 @@ export const AccessScoreApp = (function () {
      */
     function mountPlaces() {
       const categories = config.place_categories ?? [];
-      let selected = null;
+      let placeSelected = null;
       const layer = new AccessScorePlacesLayer(map, {
         categories,
         tooltipHtml: placeTooltipHtml,
@@ -644,20 +777,19 @@ export const AccessScoreApp = (function () {
       // reverse). The place card is the street panel headed by the place (#5748): the "so what" of a red block next
       // to a school is the score of the street it sits on, and what drives it.
       const selectPlace = (props, { fromUrl = false } = {}) => {
-        const wasSelected = selected !== null;
-        selected = props ?? null;
+        const wasSelected = placeSelected !== null;
+        placeSelected = props ?? null;
         urlSync.setPlace(props ? { lat: props.lngLat.lat, lng: props.lngLat.lng, name: props.name ?? null } : null);
         if (!props) {
-          if (wasSelected) {
-            panel?.close();
-            dock?.setFolded(false);
-          }
+          if (wasSelected) closePanel();
           return;
         }
-        if (popup || panel?.streetId !== null) select(null);
+        // A street or neighborhood gives up its selection, not the panel: the place takes it over without a close.
+        if (selected) clearSelection();
+        const wasOpen = panelShell.open;
         mapView.hideTooltip();
-        panel?.showPlace(props, { fromUrl });
-        dock?.setFolded(true);
+        panel.showPlace(props, { fromUrl });
+        if (!wasOpen) dock?.setFolded(true);
         if (!fromUrl) log('SelectPlace_placeId', props.place_id);
       };
 
@@ -691,9 +823,15 @@ export const AccessScoreApp = (function () {
         layer,
         apply,
         select: selectPlace,
+        /** Drops the place without closing the panel, for a street or neighborhood about to take its spot. */
+        forget() {
+          if (placeSelected === null) return;
+          placeSelected = null;
+          urlSync.setPlace(null);
+        },
         /** The selected place's properties, or null. */
         get selected() {
-          return selected;
+          return placeSelected;
         },
       };
     }
@@ -859,48 +997,10 @@ export const AccessScoreApp = (function () {
         ${clickHintHtml()}`;
     }
 
-    /** "Not enough grade data", with how much of the neighborhood's street length there is. */
-    function regionGradeInsufficientHtml(grade) {
-      return i18next.t('accessscore:grade-share-insufficient', {
-        percent: AccessScoreGradeRamp.percent(grade.coverage), interpolation: { escapeValue: true },
-      });
-    }
-
-    /**
-     * The neighborhood popup's grade facts (#6151), shown only while grade is what the map is colored by: the share
-     * over each limit, the steepest street, and how much was measured where that is not all of it.
-     */
-    function regionGradeHtml(id) {
-      const grade = mapView.showingRegionGrade ? model.explainRegionGrade(id) : null;
-      if (!grade) return '';
-      const percent = AccessScoreGradeRamp.percent;
-      const over = (share, limit) => i18next.t('accessscore:grade-share-popup-over', {
-        share: percent(share), limit: percent(limit), interpolation: { escapeValue: true },
-      });
-      const lines = [];
-      if (grade.sufficient) {
-        lines.push(over(grade.over5Share, config.grade.walking_surface_limit),
-          over(grade.over8Share, config.grade.ramp_limit));
-        if (grade.steepestGrade !== null) {
-          lines.push(i18next.t('accessscore:grade-share-popup-steepest', {
-            grade: percent(grade.steepestGrade), interpolation: { escapeValue: true },
-          }));
-        }
-        // Compared as printed, so a neighborhood measured but for a few meters doesn't claim a partial "100%".
-        if (percent(grade.coverage) !== percent(1)) {
-          lines.push(i18next.t('accessscore:grade-share-popup-coverage', {
-            percent: percent(grade.coverage), interpolation: { escapeValue: true },
-          }));
-        }
-      } else {
-        lines.push(regionGradeInsufficientHtml(grade));
-      }
-      return `<h4 class="acs-popup__subtitle">${i18next.t('accessscore:grade-share-popup-title')}</h4>
-        ${lines.map((line) => `<p class="acs-popup__meta">${line}</p>`).join('')}`;
-    }
-
     /** A neighborhood's hover card (#6152), on the map and for a ranked row under the pointer or focus. */
     function regionTooltipHtml(id) {
+      // The panel already says everything the card would about the neighborhood it shows.
+      if (regionPanel?.open && regionPanel.regionId === id) return null;
       const profile = regionProfile(model, id);
       if (!profile) return null;
       return regionCardHtml(profile, {
@@ -927,34 +1027,6 @@ export const AccessScoreApp = (function () {
     }
 
     /**
-     * The region popup's per-type breakdown: cluster count (a per-street average, hence the decimal) and signed
-     * term per type that has any clusters.
-     */
-    function termsTableHtml(terms, clustersHeading = i18next.t('accessscore:popup-clusters')) {
-      const rows = config.scored_types.filter((type) => terms[type].clusterCount > 0).map((type) => {
-        const t = terms[type];
-        const sign = t.term >= 0 ? '+' : '−';
-        const count = Number.isInteger(t.clusterCount) ? t.clusterCount : t.clusterCount.toFixed(1);
-        return `<tr>
-          <td><span class="acs-popup__swatch" style="background-color: ${util.misc.getLabelColors(type)};"></span>${
-    util.misc.labelTypeName(type)}</td>
-          <td class="acs-popup__num">${count}</td>
-          <td class="acs-popup__num acs-popup__term--${t.term >= 0 ? 'feature' : 'problem'}">${sign}${
-    Math.abs(t.term).toFixed(2)}</td>
-        </tr>`;
-      }).join('');
-      if (!rows) return `<p class="acs-popup__empty">${i18next.t('accessscore:popup-no-clusters')}</p>`;
-      return `<table class="acs-popup__table">
-        <thead><tr>
-          <th>${i18next.t('accessscore:popup-type')}</th>
-          <th class="acs-popup__num">${clustersHeading}</th>
-          <th class="acs-popup__num">${i18next.t('accessscore:popup-term')}</th>
-        </tr></thead>
-        <tbody>${rows}</tbody>
-      </table>`;
-    }
-
-    /**
      * The elevation models' credit line for the map's attribution control (#5223), each linked to its publisher
      * where it has a page. The names and URLs are the backend's, and text all the same, so they are escaped.
      */
@@ -966,32 +1038,6 @@ export const AccessScoreApp = (function () {
           ? `<a href="${util.escapeHTML(source.url)}" target="_blank" rel="noopener">${credit}</a>`
           : credit;
       }).join(' | ');
-    }
-
-    function regionPopupHtml(id) {
-      const r = model.explainRegion(id);
-      if (!r) return null;
-      const percent = Math.round(r.completion * 100);
-      const score = r.score === null || r.belowFloor
-        ? i18next.t('accessscore:insufficient', { percent, interpolation: { escapeValue: true } })
-        : formatScore(r.score);
-      const lngLat = regionCenter(id) || map.getCenter();
-      // A region's breakdown is the mean per audited street of its streets' and its crossings' terms and clusters.
-      const { means, clusterMeans } = model.contributions({ regionIds: new Set([id]) });
-      const terms = Object.fromEntries(config.scored_types.map((type) => [type, {
-        clusterCount: clusterMeans[type], term: means[type],
-      }]));
-      return `<h3 class="acs-popup__title" id="acs-popup-title">${util.escapeHTML(r.name)}</h3>
-        <div class="acs-popup__score">${score}</div>
-        <div class="acs-popup__meta">${i18next.t('accessscore:completion', {
-    percent, interpolation: { escapeValue: true },
-  })} · ${i18next.t('accessscore:popup-streets', {
-    audited: r.auditedStreetCount, total: r.streetCount, interpolation: { escapeValue: true },
-  })}</div>
-        <h4 class="acs-popup__subtitle">${i18next.t('accessscore:popup-terms-mean')}</h4>
-        ${termsTableHtml(terms, i18next.t('accessscore:popup-clusters-mean'))}
-        ${regionGradeHtml(id)}
-        ${hopLinksHtml(lngLat, urlSync.reportHref(id))}`;
     }
 
     /** A street's midpoint, from its geometry. */
@@ -1040,7 +1086,7 @@ export const AccessScoreApp = (function () {
     }
   }
 
-  // Hops out of a popup or the panel are logged by delegation, since their DOM is rebuilt on every selection.
+  // Hops out of the panel are logged by delegation, since its DOM is rebuilt on every selection.
   document.addEventListener('click', (e) => {
     const hop = e.target instanceof Element ? e.target.closest('[data-acs-hop]') : null;
     if (hop) log(hop.dataset.acsHop);

@@ -7,6 +7,7 @@
   "speed-limit-tooltip": "Conhecer o limite de velocidade de uma rua pode ajudar a avaliar melhor a segurança dos pedestres, por exemplo, se é seguro atravessar em um cruzamento sem sinalização.",
   "speed-limit-aria-label": "Limite de velocidade {{speed}} {{units}}",
   "format-number": "{{val, number}}",
+  "list-position": "{{k}} de {{n}}",
   "cities-cta-join_one": "Junte-se a mais {{count, number}} comunidade",
   "cities-cta-join_other": "Junte-se a mais {{count, number}} comunidades",
   "agree": "Concordo",

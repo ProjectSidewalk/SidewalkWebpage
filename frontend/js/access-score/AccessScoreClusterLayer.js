@@ -45,6 +45,8 @@ export class AccessScoreClusterLayer {
   #onSelect;
   #onHover;
   #visible = true;
+  /** The one type drawn while the neighborhood panel pins a driver row (#6152), or null for every type. */
+  #onlyType = null;
   /**
    * The last collection drawn, kept so a basemap swap can redraw it.
    * @type {GeoJSON.FeatureCollection}
@@ -149,8 +151,27 @@ export class AccessScoreClusterLayer {
     }
   }
 
+  /**
+   * Draws only one type's dots, as the neighborhood panel's pressed driver row asks (#6152), or every type again
+   * with null. One layer per type already exists, so the others are hidden rather than refiltered, and a refetch
+   * or a basemap swap keeps the choice. Independent of `setVisible`: the reader's "Show label clusters" still rules.
+   * @param {?string} type - A scored label type, or null for all.
+   */
+  setOnlyType(type) {
+    this.#onlyType = type;
+    this.#applyVisibility();
+  }
+
+  /** @returns {?string} The one type drawn, or null when every type is. */
+  get onlyType() {
+    return this.#onlyType;
+  }
+
   #applyVisibility() {
-    for (const id of this.#layers) this.#map.setLayoutProperty(id, 'visibility', this.#visible ? 'visible' : 'none');
+    this.#types.forEach((type, k) => {
+      const on = this.#visible && (this.#onlyType === null || this.#onlyType === type);
+      this.#map.setLayoutProperty(this.#layers[k], 'visibility', on ? 'visible' : 'none');
+    });
   }
 
   /**

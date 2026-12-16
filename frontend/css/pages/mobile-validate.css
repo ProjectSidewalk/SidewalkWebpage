@@ -66,7 +66,7 @@ body {
   margin: 0;
 }
 
-#loading-animation img {
+#loading-animation .ps-loading-logo {
   width: min(55vw, 40vh, 220px);
   height: min(55vw, 40vh, 220px);
 }

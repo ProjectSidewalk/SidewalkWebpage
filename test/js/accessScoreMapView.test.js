@@ -102,13 +102,15 @@ class FakeMap {
 describe('AccessScoreMapView, neighborhoods by steep share', () => {
   let AccessScoreModel;
   let AccessScoreMapView;
+  let setPaddingEdges;
   let map;
   let view;
   let frames;
 
   beforeAll(async () => {
-    ({ AccessScoreModel, AccessScoreMapView } = await loadModules('frontend/js/access-score/AccessScoreModel.js',
-      'frontend/js/access-score/AccessScoreMapView.js'));
+    ({ AccessScoreModel, AccessScoreMapView, setPaddingEdges } = await loadModules(
+      'frontend/js/access-score/AccessScoreModel.js', 'frontend/js/access-score/AccessScoreMapView.js',
+      'frontend/js/ps-map/mapPadding.js'));
     for (let i = 1; i <= 5; i++) {
       document.documentElement.style.setProperty(`--color-grade-ramp-${i}`, `#00aa0${i}`);
     }
@@ -278,5 +280,29 @@ describe('AccessScoreMapView, neighborhoods by steep share', () => {
     view.showRegionCard(99);
     expect(tooltipRemoved).toHaveBeenCalledTimes(2);
     expect(tooltipShown.html).toBeNull();
+  });
+
+  test('a fly to a neighborhood fits it inside the padding the map is heading for, and lands padded (#6152)', () => {
+    mount();
+    // The panel's padding has been asked for but not drawn yet: the camera is mid-move, so the ease waits.
+    map.isMoving = () => true;
+    map.once = vi.fn();
+    map.cameraForBounds = vi.fn(() => ({ center: { lng: 0.5, lat: 0.5 }, zoom: 13, bearing: 0 }));
+    map.flyTo = vi.fn();
+    setPaddingEdges(map, { left: 300, right: 420, bottom: 120 });
+    expect(map.getPadding().right).toBe(0);
+    view.flyToRegion(1);
+    expect(map.cameraForBounds).toHaveBeenCalledWith(expect.anything(), {
+      padding: { top: 40, right: 460, bottom: 160, left: 340 }, absolutePadding: true, maxZoom: 15,
+    });
+    expect(map.flyTo).toHaveBeenCalledWith({
+      center: { lng: 0.5, lat: 0.5 }, zoom: 13, bearing: 0, padding: { top: 0, right: 420, bottom: 120, left: 300 },
+    });
+    // A neighborhood the map has no polygon for, or one no zoom fits, flies nowhere.
+    map.flyTo.mockClear();
+    view.flyToRegion(99);
+    map.cameraForBounds.mockReturnValue(undefined);
+    view.flyToRegion(1);
+    expect(map.flyTo).not.toHaveBeenCalled();
   });
 });

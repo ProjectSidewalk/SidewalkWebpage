@@ -313,5 +313,7 @@ things about it shape this suite:
 | `fixtures/basemap/` | That spec's two-tile archive of Seattle's waterfront, and how it was cut |
 | `map-attribution.spec.js` | Map credit links open in a new tab, on a MapLibre map and a Mapbox one (#5856) |
 | `labelmap-feed-failure.spec.js` | What `/labelMap` shows when its label feed fails (intercepted, so DB-independent) |
-| `access-score.spec.js` | The AccessScore tool's behavior against a stubbed three-street fixture (#5217) |
+| `access-score.spec.js` | The AccessScore tool's behavior against a stubbed three-street fixture (#5217), the neighborhood panel's included (#6152) |
+| `fixtures/accessScoreStubs.js` | That fixture city's feeds, shared with the AccessScore states spec |
+| `a11y-access-score-states.spec.js` | The accessibility gate over the AccessScore tool's neighborhood states: scored and unscored panels, a focused row's card, the street panel after a hand-off (#6152) |
 | `report.spec.js` | A neighborhood report's behavior (#5876, #5889, #5900): maps, per-map "Places" switch, worst-problems key, weight sliders, card-marker linkage, stories. Region discovered from `/v3/api/regions`; data-dependent checks skip with a reason on a dev database that lacks the data, and fail on CI, whose seed carries it (#5936) |

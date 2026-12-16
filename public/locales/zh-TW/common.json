@@ -7,6 +7,7 @@
   "speed-limit-tooltip": "了解街道的速限有助於更準確地判斷行人安全，例如在無號誌路口過馬路是否安全。",
   "speed-limit-aria-label": "速限 {{speed}} {{units}}",
   "format-number": "{{val, number}}",
+  "list-position": "第 {{k}} 個，共 {{n}} 個",
   "cities-cta-join_other": "加入其他 {{count, number}} 個社區",
   "curb-ramp": "路緣斜坡",
   "no-curb-ramp": "缺路緣斜坡",

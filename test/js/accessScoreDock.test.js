@@ -111,6 +111,8 @@ describe('AccessScoreDock', () => {
     expect(document.querySelector('.acs-whats-here__caption').textContent).toBe('scope-city');
     // The streets unit ranks streets, and 66 fixture streets is more than the leaderboard holds.
     expect(document.querySelectorAll('.acs-rank__row')).toHaveLength(AccessScoreModel.RANK_LIMIT);
+    // A street row has no card, so the site tooltip carries a name the narrow column clips.
+    expect(document.querySelector('.acs-rank__row').hasAttribute('data-ps-tooltip')).toBe(true);
     expect(document.getElementById('acs-dock-body').classList).not.toContain('acs-dock__body--no-rank');
     // With nothing selected the strip reads the lowest-ranked region and says so.
     const ranked = model.rankedRegions();
@@ -383,6 +385,8 @@ describe('AccessScoreDock', () => {
     dock.applyChange({kind: 'Unit', final: true});
     flush();
     const second = document.querySelectorAll('.acs-rank__row')[1];
+    // A neighborhood row's card names it in full, so the site tooltip, a second box, is gone (#6152).
+    expect(second.hasAttribute('data-ps-tooltip')).toBe(false);
     const regionId = Number(second.dataset.rowId);
     const name = REGIONS.find((r) => r.region_id === regionId).name;
     second.click();
@@ -586,6 +590,79 @@ describe('AccessScoreDock', () => {
     // The label card pages through the strip in ribbon order.
     ribbon.querySelector('.acs-photos__item .lmc__open').click();
     expect(callbacks.onOpenLabel).toHaveBeenCalledWith(401, [401, 501, 601]);
+  });
+
+  test('a strip asked for one label type filters before the cap of twelve (#6152)', async () => {
+    // Twelve worse clusters of another type would fill the whole ribbon if the filter ran after the cap.
+    const worse = Array.from({length: 12}, (_, k) => ({label_cluster_id: 900 + k, label_type: 'Obstacle',
+      street_edge_id: 1, intersection_id: null, region_id: 7, median_severity: 3, cluster_size: 1,
+      label_ids: [9000 + k]}));
+    const ramp = {label_cluster_id: 990, label_type: 'CurbRamp', street_edge_id: 1, intersection_id: null,
+      region_id: 7, median_severity: 1, cluster_size: 1, label_ids: [9900]};
+    const labels = {9900: {label_id: 9900, label_type: 'CurbRamp', severity: 1, crop_url: null,
+      backup_image_url: null}};
+    worse.forEach((c) => {
+      labels[c.label_ids[0]] = {label_id: c.label_ids[0], label_type: 'Obstacle', severity: 3, crop_url: null,
+        backup_image_url: null};
+    });
+    stubFetch({clustersByRegion: {7: [...worse, ramp]}, labels});
+    const holder = document.createElement('div');
+    document.body.appendChild(holder);
+    const strip = new AccessScorePhotoStrip(holder, {types: FIXTURE.config.scored_types, onOpenLabel: vi.fn()});
+    const done = strip.show({caption: 'x', regionId: 7, labelType: 'CurbRamp'});
+    await settle();
+    await done;
+    expect(Array.from(holder.querySelectorAll('.acs-photos__item')).map((el) => el.dataset.labelId))
+      .toEqual(['9900']);
+  });
+
+  test('the neighborhood grid spreads its picks across types, validated first, worst first within each (#6152)', () => {
+    const pick = AccessScorePhotoStrip.pickAcrossTypes;
+    let n = 0;
+    const c = (type, severity, agree = 1, disagree = 0) => ({
+      label_type: type, median_severity: severity, agree_count: agree, disagree_count: disagree, cluster_size: 1,
+      label_ids: [++n],
+    });
+    const ramp3 = c('NoCurbRamp', 3);
+    const ramp2 = c('NoCurbRamp', 2);
+    const ramp1 = c('NoCurbRamp', 1);
+    const obstacle = c('Obstacle', 2);
+    const surfaceUnchecked = c('SurfaceProblem', 3, 0, 0);
+    const pool = [ramp1, surfaceUnchecked, obstacle, ramp2, ramp3];
+    // One of each validated type first, worse first; then the next round; the unvalidated one never jumps the queue.
+    expect(pick(pool, 3)).toEqual([ramp3, obstacle, ramp2]);
+    // With room left, the unvalidated cluster follows every validated one.
+    expect(pick(pool, 9)).toEqual([ramp3, obstacle, ramp2, ramp1, surfaceUnchecked]);
+    // A single type fills the grid with its worst, rather than leaving cells empty.
+    expect(pick([ramp1, ramp2, ramp3], 2)).toEqual([ramp3, ramp2]);
+    expect(pick([], 9)).toEqual([]);
+    // Each round puts its worse pick first, whichever type led the round before.
+    const obstacleB = c('Obstacle', 2);
+    expect(pick([ramp3, ramp1, obstacle, obstacleB], 4)).toEqual([ramp3, obstacle, obstacleB, ramp1]);
+  });
+
+  test('the grid strip shows its picks across types in pick order, not re-ranked worst first (#6152)', async () => {
+    const cluster = (id, type, agree) => ({label_cluster_id: id, label_type: type, street_edge_id: 1,
+      intersection_id: null, region_id: 8, median_severity: type === 'Obstacle' ? 3 : 1, cluster_size: 1,
+      agree_count: agree, disagree_count: 0, label_ids: [id * 10]});
+    const clusters = [cluster(1, 'Obstacle', 3), cluster(2, 'Obstacle', 2), cluster(3, 'Obstacle', 1),
+      cluster(4, 'CurbRamp', 1)];
+    // Each label's own rating runs against its cluster's, so a re-ranking by the labels would move the curb ramp first.
+    const labels = Object.fromEntries(clusters.map((c) => [c.label_ids[0], {label_id: c.label_ids[0],
+      label_type: c.label_type, severity: c.label_type === 'Obstacle' ? 1 : 3, crop_url: null,
+      backup_image_url: null}]));
+    stubFetch({clustersByRegion: {8: clusters}, labels});
+    const holder = document.createElement('div');
+    document.body.appendChild(holder);
+    const strip = new AccessScorePhotoStrip(holder, {
+      types: FIXTURE.config.scored_types, onOpenLabel: vi.fn(), grid: true,
+    });
+    const done = strip.show({caption: 'x', regionId: 8});
+    await settle();
+    await done;
+    // The curb ramp takes its turn in the first round, ahead of the second and third obstacles.
+    expect(Array.from(holder.querySelectorAll('.acs-photos__item')).map((el) => el.dataset.labelId))
+      .toEqual(['10', '40', '20', '30']);
   });
 
   test('zoomed in with nothing selected, the strip follows the area in view and a settled pan refreshes it', async () => {

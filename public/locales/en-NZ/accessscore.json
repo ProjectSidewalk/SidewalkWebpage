@@ -33,5 +33,13 @@
   "slope-approximate-include-help": "Some gradients are only a straight line between a street's two ends: where a city has only a coarse elevation model, or where the model looked unreliable. Turn this on to let those gradients count too.",
   "slope-coarse-note": "This city's gradients come from a coarse elevation model, so they are approximate. They count toward the score only when approximate gradients are included below.",
   "panel-neighborhood-report": "Neighbourhood Report",
-  "card-grade-measured": "Gradient measured on"
+  "card-grade-measured": "Gradient measured on",
+  "panel-kind-region": "Neighbourhood",
+  "region-drivers-help": "Each type's average effect per explored street, crossings included, under the current weights. A negative effect lowers the score. The tick is the median across scored neighbourhoods. Press a row to see only that type's photos and map dots.",
+  "region-tick": "Median neighbourhood",
+  "region-chip-better": "Better than the median neighbourhood",
+  "region-chip-worse": "Worse than the median neighbourhood",
+  "region-unexplored-note": "Nobody has explored these streets yet, so there is nothing to score. A neighbourhood gets an AccessScore once {{percent}}% of its street length is explored.",
+  "panel-open-region": "Open the {{name}} neighbourhood",
+  "strip-mark-self": "This neighbourhood"
 }

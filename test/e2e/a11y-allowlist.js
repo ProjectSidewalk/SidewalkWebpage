@@ -44,6 +44,12 @@ const STATE_SUFFIX = / \[.*\]$/;
 /** State keys forced by specs other than a11y-api-docs-states.spec.js, so its stale-key check knows them too. */
 const OTHER_FORCED_STATES = {
   galleryExpandedCard: '/gallery [expanded card]', // label-card-paging.spec.js (#5135).
+  adminUserDashboardCard: '/admin/user [label card]', // label-card-paging.spec.js (#6191).
+  // a11y-access-score-states.spec.js (#6152).
+  accessScoreScored: '/accessScore [scored neighborhood panel]',
+  accessScoreUnscored: '/accessScore [unscored neighborhood panel]',
+  accessScoreRowCard: '/accessScore [card from a focused row]',
+  accessScoreHandOff: '/accessScore [street panel after a hand-off]',
 };
 
 /** Known, tracked violations keyed by page path (or `path [state]`), as `{rule, selector?, issue, note}`. */

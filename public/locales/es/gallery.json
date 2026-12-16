@@ -11,7 +11,6 @@
   "list-count_one": "{{count}} etiqueta en esta lista",
   "list-count_other": "{{count}} etiquetas en esta lista",
   "list-error": "No se pudo cargar la lista. Recarga la página para volver a intentarlo.",
-  "list-position": "{{k}} de {{n}}",
   "list-truncated_one": "{{count}} ID superaba el límite de {{max}} y no se pudo cargar.",
   "list-truncated_other": "{{count}} ID superaban el límite de {{max}} y no se pudieron cargar.",
   "list-unavailable_one": "{{count}} no disponible",

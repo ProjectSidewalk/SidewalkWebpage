@@ -11,7 +11,6 @@
   "list-count_one": "{{count}} Beschriftung in dieser Liste",
   "list-count_other": "{{count}} Beschriftungen in dieser Liste",
   "list-error": "Die Liste konnte nicht geladen werden. Lade die Seite neu, um es erneut zu versuchen.",
-  "list-position": "{{k}} von {{n}}",
   "list-truncated_one": "{{count}} ID lag über dem Limit von {{max}} IDs und konnte nicht geladen werden.",
   "list-truncated_other": "{{count}} IDs lagen über dem Limit von {{max}} IDs und konnten nicht geladen werden.",
   "list-unavailable_one": "{{count}} nicht verfügbar",

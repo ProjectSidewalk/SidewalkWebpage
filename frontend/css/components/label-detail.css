@@ -1210,8 +1210,9 @@ button.label-detail__meta-cell:focus-visible {
 .label-detail__paging--prev { left: 10px; }
 .label-detail__paging--next { right: 10px; }
 
-/* "k of N" position in Gallery's review-list mode (#5444). Unlike the arrows it is always visible: knowing how
-   far through a fixed review list you are is the point of the mode, and a hover-revealed counter would not say. */
+/* "k of N" position in Gallery's review-list mode (#5444) and on the admin's view of a user's dashboard (#6191).
+   Unlike the arrows it is always visible: knowing how far through a fixed list you are is the point of paging
+   one, and a hover-revealed counter would not say. */
 .label-detail__position {
   position: absolute;
   top: 10px;
