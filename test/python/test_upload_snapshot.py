@@ -1,7 +1,7 @@
 """
 Unit tests for tools/snapshot/upload_snapshot.py (#5054): the package check, the record's metadata, the calls to
-Zenodo and their retries, picking up a draft an earlier run left, and `main` end to end. Zenodo is faked in memory and
-every file lives in `tmp_path`.
+Zenodo and their retries, picking up a draft an earlier run left, the checks that keep a run off the wrong draft, a
+publish whose answer is lost, and `main` end to end. Zenodo is faked in memory and every file lives in `tmp_path`.
 """
 import hashlib
 import json
@@ -30,15 +30,18 @@ class FakeZenodo:
     """
     Enough of Zenodo to take a package: drafts, their files, new versions and publishing, kept in memory. `planned`
     maps `(method, path)` to answers given before the real one: a `(status, body)` pair, or an exception to raise.
+    A call in `lost` is carried out, but its answer never arrives.
     """
 
     def __init__(self):
         self.drafts = {}
         self.calls = []
         self.planned = {}
+        self.lost = set()
         self.corrupt = set()
         self.bodies = {}
         self.next_id = 100
+        self.latest_version = 'earlier'
 
     def new_draft(self, metadata=None):
         self.next_id += 1
@@ -47,6 +50,12 @@ class FakeZenodo:
                                  'links': {'self_html': f'https://sandbox.zenodo.org/uploads/{draft_id}'}}
         return self.drafts[draft_id]
 
+    def published(self, draft):
+        links = {'self_html': f'https://sandbox.zenodo.org/records/{draft["id"]}'}
+        pids = {'doi': {'identifier': f'10.5072/zenodo.{draft["id"]}'}}
+        parent = {'pids': {'doi': {'identifier': '10.5072/zenodo.100'}}}
+        return {'id': draft['id'], 'metadata': draft['metadata'], 'links': links, 'pids': pids, 'parent': parent}
+
     def request(self, method, url, json=None, data=None, headers=None, timeout=None):
         assert headers['Authorization'] == 'Bearer secret' and timeout == us.TIMEOUT_S
         assert headers['User-Agent'].startswith('ProjectSidewalk-snapshot') and headers['Accept'] == us.RECORD_JSON
@@ -54,18 +63,27 @@ class FakeZenodo:
         self.calls.append((method, path))
         if self.planned.get((method, path)):
             answer = self.planned[(method, path)].pop(0)
-            if isinstance(answer, Exception):
+            if isinstance(answer, BaseException):
                 raise answer
             return FakeResponse(*answer)
+        response = self.answer(method, path, json, data, headers)
+        if (method, path) in self.lost:
+            raise requests.ConnectionError('the answer was lost')
+        return response
+
+    def answer(self, method, path, json, data, headers):
         parts = path.split('/')
         if (method, path) == ('POST', 'records'):
             return FakeResponse(201, self.new_draft(json['metadata']))
         if parts[2:] == ['versions', 'latest']:
-            return FakeResponse(200, {'id': '55'})
+            newest = {'id': '55', 'metadata': {'version': self.latest_version}}
+            return FakeResponse(200, {**newest, 'links': {'self_html': 'https://sandbox.zenodo.org/records/55'}})
         if parts[2:] == ['versions']:
             assert parts[1] == '55'
             return FakeResponse(201, self.new_draft())
         draft = self.drafts[parts[1]]
+        if len(parts) == 2:
+            return FakeResponse(200, self.published(draft)) if draft.get('published') else FakeResponse(404, {})
         public = {key: value for key, value in draft.items() if key != 'files'}
         if parts[2:] == ['draft'] and method == 'GET':
             return FakeResponse(200, public)
@@ -76,11 +94,8 @@ class FakeZenodo:
                 faults.append({'field': 'files.enabled', 'messages': ['Missing uploaded files.']})
             return FakeResponse(200, {**public, 'metadata': json['metadata'], 'errors': faults})
         if parts[2:] == ['draft', 'actions', 'publish']:
-            parent = {'pids': {'doi': {'identifier': '10.5072/zenodo.100'}}}
-            links = {'self_html': f'https://sandbox.zenodo.org/records/{draft["id"]}'}
-            pids = {'doi': {'identifier': f'10.5072/zenodo.{draft["id"]}'}}
             draft['published'] = True
-            return FakeResponse(202, {'id': draft['id'], 'links': links, 'pids': pids, 'parent': parent})
+            return FakeResponse(202, self.published(draft))
         files = draft['files']
         if parts[2:] == ['draft', 'files'] and method == 'GET':
             return FakeResponse(200, {'entries': list(files.values())})
@@ -189,6 +204,23 @@ def test_send_reports_a_refusal_at_once():
     assert waits == [] and 'secret' not in str(session.calls)
 
 
+def test_send_gives_nothing_for_a_status_that_means_absent():
+    session = FakeZenodo()
+    zenodo, waits = client(session)
+    draft_id = session.new_draft()['id']
+    assert zenodo.send('GET', f'records/{draft_id}', 200, absent=404) is None and waits == []
+    with pytest.raises(us.SnapshotError, match='HTTP 404'):
+        zenodo.send('GET', f'records/{draft_id}', 200)
+
+
+def test_send_reports_an_answer_that_is_not_json():
+    session = FakeZenodo()
+    zenodo, _ = client(session)
+    session.planned[('GET', 'records/1/draft')] = [(200, b'<html>Down for maintenance</html>')]
+    with pytest.raises(us.SnapshotError, match='GET .*records/1/draft with something other than JSON: <html>Down'):
+        zenodo.send('GET', 'records/1/draft', 200)
+
+
 def test_read_token_wants_a_token_for_the_site(tmp_path, token):
     assert us.read_token('sandbox') == 'secret'
     with pytest.raises(us.SnapshotError, match='has no token under "production"'):
@@ -248,7 +280,7 @@ def test_main_leaves_a_draft_of_a_new_record(tmp_path, token, capsys):
     assert draft['metadata']['version'] == 'test' and draft['preview'] == 'README.md'
     assert 'published' not in draft
     out = capsys.readouterr().out
-    assert '[1/5] README.md: uploaded' in out
+    assert out.index('finish it with --draft 101') < out.index('[1/5] README.md: uploaded')
     assert 'Draft 101 holds the package: https://sandbox.zenodo.org/uploads/101' in out
     assert '--draft 101 --publish' in out and 'secret' not in out
 
@@ -276,19 +308,87 @@ def test_main_finishes_a_draft_an_earlier_run_left(tmp_path, token, capsys):
     session.calls.clear()
     assert run(tmp_path, session, '--draft', '101') == 0
     out = capsys.readouterr().out
-    assert 'README.md: already there' in out and 'labels.csv.gz: uploaded' in out
+    assert 'README.md: already there' in out and 'labels.csv.gz: uploaded' in out and 'finish it with' not in out
     assert ('DELETE', 'records/101/draft/files/labels.csv.gz') in session.calls
     assert ('PUT', 'records/101/draft/files/README.md/content') not in session.calls
     assert len(session.drafts) == 1
 
 
-def test_main_refuses_a_draft_with_other_files_or_a_damaged_upload(tmp_path, token, capsys):
+def test_main_names_its_draft_before_anything_can_interrupt_it(tmp_path, token, capsys):
     make_package(tmp_path)
     session = FakeZenodo()
-    session.new_draft()['files']['old.csv'] = {'key': 'old.csv', 'status': 'completed', 'checksum': 'md5:0'}
-    assert run(tmp_path, session, '--draft', '101') == 1
-    assert 'the draft holds files the package does not: old.csv' in capsys.readouterr().err
+    session.planned[('PUT', 'records/101/draft/files/README.md/content')] = [KeyboardInterrupt()]
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp_path, session, '--first')
+    assert 'finish it with --draft 101' in capsys.readouterr().out
 
+
+def test_main_changes_nothing_on_a_draft_that_holds_other_files(tmp_path, token, capsys):
+    make_package(tmp_path)
+    session = FakeZenodo()
+    session.new_draft({'title': 'Somebody else\'s'})['files']['old.csv'] = {'key': 'old.csv', 'status': 'completed'}
+    assert run(tmp_path, session, '--draft', '101', '--publish') == 1
+    err = capsys.readouterr().err
+    assert 'draft 101 holds files the package does not: old.csv' in err and 'To finish it' not in err
+    assert session.drafts['101']['metadata'] == {'title': 'Somebody else\'s'}
+    assert {method for method, _ in session.calls} == {'GET'}
+
+
+def test_main_changes_nothing_on_a_draft_for_another_snapshot(tmp_path, token, capsys):
+    package = make_package(tmp_path)
+    session = FakeZenodo()
+    draft = session.new_draft({'title': 'T', 'version': 'other'})
+    draft['files'] = {path.name: {'key': path.name, 'status': 'completed'} for path in package.iterdir()}
+    assert run(tmp_path, session, '--draft', '101', '--publish') == 1
+    err = capsys.readouterr().err
+    assert 'draft 101 is for snapshot other, not test' in err and 'To finish it' not in err
+    assert draft['metadata']['version'] == 'other' and 'published' not in draft
+    assert {method for method, _ in session.calls} == {'GET'}
+
+
+def test_main_adds_no_version_when_the_newest_is_this_snapshot(tmp_path, token, capsys):
+    make_package(tmp_path)
+    session = FakeZenodo()
+    session.latest_version = 'test'
+    assert run(tmp_path, session, '--new-version-of', '54', '--publish') == 1
+    assert 'newest version is already snapshot test: https://sandbox.zenodo.org/records/55' in capsys.readouterr().err
+    assert session.calls == [('GET', 'records/54/versions/latest')]
+
+
+def test_main_reports_a_publish_whose_answer_was_lost(tmp_path, token, capsys):
+    make_package(tmp_path)
+    session = FakeZenodo()
+    session.lost.add(('POST', 'records/101/draft/actions/publish'))
+    assert run(tmp_path, session, '--first', '--publish') == 0
+    captured = capsys.readouterr()
+    assert 'Published https://sandbox.zenodo.org/records/101' in captured.out and captured.err == ''
+    assert 'DOI of this snapshot: 10.5072/zenodo.101' in captured.out
+
+
+def test_main_says_so_when_it_cannot_tell_whether_it_published(tmp_path, token, capsys):
+    make_package(tmp_path)
+    session = FakeZenodo()
+    session.lost.add(('POST', 'records/101/draft/actions/publish'))
+    session.planned[('GET', 'records/101')] = [requests.ConnectionError('reset')] * 3
+    assert run(tmp_path, session, '--first', '--publish') == 1
+    err = capsys.readouterr().err
+    assert 'the answer was lost. It may be published all the same' in err
+    assert 'https://sandbox.zenodo.org/records/101' in err and 'To finish it' not in err
+
+
+def test_main_keeps_the_draft_when_zenodo_refuses_to_publish(tmp_path, token, capsys):
+    make_package(tmp_path)
+    session = FakeZenodo()
+    session.planned[('POST', 'records/101/draft/actions/publish')] = [(400, {'message': 'Not ready.'})]
+    assert run(tmp_path, session, '--first', '--publish') == 1
+    err = capsys.readouterr().err
+    assert 'HTTP 400 Not ready.' in err and 'run again with --draft 101' in err and 'all the same' not in err
+    assert ('GET', 'records/101') in session.calls and 'published' not in session.drafts['101']
+
+
+def test_main_refuses_a_damaged_upload(tmp_path, token, capsys):
+    make_package(tmp_path)
+    session = FakeZenodo()
     session.corrupt.add('README.md')
     assert run(tmp_path, session, '--first') == 1
     assert 'README.md did not arrive whole' in capsys.readouterr().err

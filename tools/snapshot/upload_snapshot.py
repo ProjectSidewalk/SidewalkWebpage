@@ -8,7 +8,8 @@ Uploads a finished snapshot package (#5054) to Zenodo, the archive that gives ea
 
 A run leaves a draft on Zenodo and prints its address, so a person can look it over first. Only `--publish` publishes,
 and a published version can never be changed or deleted. A run that failed is finished with `--draft <id>`, which
-skips the files that already arrived whole.
+skips the files that already arrived whole. A draft that holds another snapshot, or files the package does not, is
+never changed, so an id typed wrong does no harm.
 
 What the record says for every snapshot (title, authors, license, links, funding) is in `zenodo-metadata.json` beside
 this file. The token is read from `zenodo-tokens.json` in the repo root, which is git-ignored.
@@ -40,6 +41,18 @@ PREVIEW = 'README.md'
 HEADLINE_TABLES = ('labels', 'validations', 'label_clusters', 'streets')
 
 
+class NotResumable(SnapshotError):
+    """A failure that running again with `--draft` would not get past, so the run does not suggest it."""
+
+
+def answer(response, call):
+    """The JSON that came back from a call, or None when nothing did."""
+    try:
+        return response.json() if response.content else None
+    except ValueError:
+        raise SnapshotError(f'Zenodo answered {call} with something other than JSON: {response.text[:200]}') from None
+
+
 def reason(response):
     """What Zenodo said was wrong with a request, as one line."""
     try:
@@ -58,7 +71,8 @@ class Zenodo:
 
     def __init__(self, session, site, token, sleep=time.sleep):
         self.session = session
-        self.api = f'{SITES[site]}/api'
+        self.site = SITES[site]
+        self.api = f'{self.site}/api'
         self.headers = {'Authorization': f'Bearer {token}', 'User-Agent': USER_AGENT, 'Accept': RECORD_JSON}
         self.sleep = sleep
 
@@ -70,11 +84,11 @@ class Zenodo:
             headers = {**self.headers, 'Content-Type': 'application/octet-stream'}
             return self.session.request(method, url, data=file, headers=headers, timeout=TIMEOUT_S)
 
-    def send(self, method, path, expected, body=None, upload=None):
+    def send(self, method, path, expected, body=None, upload=None, absent=None):
         """
-        One call; returns the JSON answer, or None when there is none. A call Zenodo turned away for coming too fast
-        is tried again after a pause. So is one the network or the server failed, unless it is a POST: that may have
-        gone through, and a second one would make a second draft.
+        One call; returns the JSON answer, or None when there is none or the status is `absent`. A call Zenodo turned
+        away for coming too fast is tried again after a pause. So is one the network or the server failed, unless it
+        is a POST: that may have gone through, and a second one would make a second draft.
         """
         url = f'{self.api}/{path}'
         problem = ''
@@ -85,7 +99,9 @@ class Zenodo:
                 problem, again = str(error), method != 'POST'
             else:
                 if response.status_code == expected:
-                    return response.json() if response.content else None
+                    return answer(response, f'{method} {url}')
+                if response.status_code == absent:
+                    return None
                 problem = f'HTTP {response.status_code} {reason(response)}'.strip()
                 again = response.status_code == 429 or (response.status_code >= 500 and method != 'POST')
             if not again:
@@ -146,8 +162,28 @@ def open_draft(zenodo, args, metadata):
     if args.first:
         body = {'access': PUBLIC, 'files': {'enabled': True}, 'metadata': metadata}
         return zenodo.send('POST', 'records', 201, body=body)['id']
-    latest = zenodo.send('GET', f'records/{args.new_version_of}/versions/latest', 200)['id']
-    return zenodo.send('POST', f'records/{latest}/versions', 201)['id']
+    latest = zenodo.send('GET', f'records/{args.new_version_of}/versions/latest', 200)
+    if latest['metadata'].get('version') == metadata['version']:
+        raise SnapshotError(f'the record\'s newest version is already snapshot {metadata["version"]}: '
+                            f'{latest["links"]["self_html"]}')
+    return zenodo.send('POST', f'records/{latest["id"]}/versions', 201)['id']
+
+
+def check_draft(zenodo, draft_id, version, files):
+    """
+    Stops the run before it writes anything if the draft is not this snapshot's, and returns the files the draft
+    holds. An id typed wrong would otherwise overwrite another draft's details, or publish another snapshot's files.
+    """
+    held = zenodo.send('GET', f'records/{draft_id}/draft', 200).get('metadata', {}).get('version')
+    if held and held != version:
+        raise NotResumable(f'draft {draft_id} is for snapshot {held}, not {version}; nothing on it was changed. If it '
+                           'is the right draft, empty its Version field on Zenodo and run again.')
+    there = {entry['key']: entry for entry in zenodo.send('GET', f'records/{draft_id}/draft/files', 200)['entries']}
+    strangers = sorted(set(there) - set(files))
+    if strangers:
+        raise NotResumable(f'draft {draft_id} holds files the package does not: {", ".join(strangers)}; nothing on it '
+                           'was changed. Delete them on Zenodo, or start a new draft.')
+    return there
 
 
 def save_metadata(zenodo, draft_id, metadata, uploaded):
@@ -167,13 +203,8 @@ def save_metadata(zenodo, draft_id, metadata, uploaded):
     return saved
 
 
-def upload_files(zenodo, draft_id, package, files, log=print):
-    """Puts every file of the package into the draft, skipping those an earlier run delivered whole."""
-    there = {entry['key']: entry for entry in zenodo.send('GET', f'records/{draft_id}/draft/files', 200)['entries']}
-    strangers = sorted(set(there) - set(files))
-    if strangers:
-        raise SnapshotError(f'the draft holds files the package does not: {", ".join(strangers)}. Delete them on '
-                            'Zenodo, or start a new draft.')
+def upload_files(zenodo, draft_id, package, files, there, log=print):
+    """Puts every file of the package into the draft, skipping those in `there` that an earlier run delivered whole."""
     for number, (name, md5) in enumerate(files.items(), 1):
         entry = there.get(name)
         if entry and entry.get('status') == 'completed' and entry.get('checksum') == f'md5:{md5}':
@@ -187,6 +218,25 @@ def upload_files(zenodo, draft_id, package, files, log=print):
         if arrived.get('checksum') != f'md5:{md5}':
             raise SnapshotError(f'{name} did not arrive whole')
         log(f'[{number}/{len(files)}] {name}: uploaded')
+
+
+def publish(zenodo, draft_id):
+    """
+    Publishes the draft and returns the record. A call that fails may have published all the same, with the answer
+    lost on the way back, so the record is looked up before the run calls it a failure: a person told "not published"
+    would publish again, and the second copy could never be deleted.
+    """
+    try:
+        return zenodo.send('POST', f'records/{draft_id}/draft/actions/publish', 202)
+    except SnapshotError as error:
+        try:
+            record = zenodo.send('GET', f'records/{draft_id}', 200, absent=404)
+        except SnapshotError:
+            raise NotResumable(f'{error}. It may be published all the same: look at {zenodo.site}/records/{draft_id} '
+                               'before running anything again.') from None
+        if record is None:
+            raise
+        return record
 
 
 def parse_args(argv):
@@ -220,14 +270,19 @@ def main(argv=None, session=None, sleep=time.sleep):
         metadata = record_metadata(read_json(package / 'schema.json'), read_json(package / 'sources.json'),
                                    read_json(METADATA_FILE))
         draft_id = open_draft(zenodo, args, metadata)
+        if not args.draft:
+            # Said at once: a run stopped by hand never reaches the message a failed run ends with.
+            print(f'Draft {draft_id} is on Zenodo. If this run stops early, finish it with --draft {draft_id}.',
+                  flush=True)
+        there = check_draft(zenodo, draft_id, metadata['version'], files)
         save_metadata(zenodo, draft_id, metadata, uploaded=False)
-        upload_files(zenodo, draft_id, package, files)
+        upload_files(zenodo, draft_id, package, files, there)
         record = save_metadata(zenodo, draft_id, metadata, uploaded=True)
         if args.publish:
-            record = zenodo.send('POST', f'records/{draft_id}/draft/actions/publish', 202)
+            record = publish(zenodo, draft_id)
     except SnapshotError as error:
         print(f'ERROR: {error}', file=sys.stderr)
-        if draft_id:
+        if draft_id and not isinstance(error, NotResumable):
             print(f'Draft {draft_id} is still on Zenodo. To finish it, run again with --draft {draft_id}.',
                   file=sys.stderr)
         return 1

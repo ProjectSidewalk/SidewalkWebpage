@@ -88,8 +88,13 @@ found afterwards is fixed with a new version.
 
 - **`--new-version-of`** takes the number at the end of the record's address or of its DOI. Any version's number
   works, and so does the series'.
-- **A run that failed** leaves its draft on Zenodo and names it. `--draft <id>` finishes it, skipping the files that
-  already arrived whole. A draft nobody wants is deleted on its Zenodo page.
+- **A run that stopped early** leaves its draft on Zenodo, and names it as soon as it is made. `--draft <id>` finishes
+  it, skipping the files that already arrived whole. A draft nobody wants is deleted on its Zenodo page.
+- **The wrong draft is left as it was.** A run changes nothing on a draft that holds another snapshot, or files the
+  package does not. `--new-version-of` stops when the record's newest version is already this snapshot.
+- **When publishing fails**, the script looks the record up before it says so: Zenodo may have published and the
+  answer got lost. If it cannot tell, it says to look at the record's page before running anything again, because
+  a second publish would leave two copies for good.
 - **What the record says** for every snapshot (title, authors, license, related works, funding) is in
   [`zenodo-metadata.json`](zenodo-metadata.json), in the shape Zenodo's API takes. The script adds the snapshot's
   name, its date and a line with its size, and writes all of it over what the draft held.
