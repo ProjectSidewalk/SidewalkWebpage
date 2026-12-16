@@ -36,7 +36,11 @@ class CrossCityNewContributorsSpec extends SidewalkSpec {
       before30d: Set[String] = Set.empty,
       before7d: Set[String] = Set.empty,
       limit: Int = ConfigService.NewContributorLimit
-  ): CrossCityNewContributors = ConfigService.newContributors(rows, before30d, before7d, now, limit)
+  ): CrossCityNewContributors = {
+    // One prior-work row per flagged user, as a city's probe would report them.
+    val prior = (before30d ++ before7d).toSeq.map(id => PriorWork(id, before30d.contains(id), before7d.contains(id)))
+    ConfigService.newContributors(rows, prior, now, limit)
+  }
 
   "ConfigService.newContributors" should {
     "merge a person's cities into one row, counts summed and the first contribution the earliest" in {
@@ -49,6 +53,20 @@ class CrossCityNewContributorsSpec extends SidewalkSpec {
       // Busiest city first, so the first link is where most of their work is.
       ann.cities.map(_.cityId) mustBe Seq("chicago", "seattle")
       ann.cities.map(_.firstAt) mustBe Seq(now.minusDays(5), now.minusDays(2))
+    }
+
+    "keep a first contribution from before a window out of it, even with no prior work reported" in {
+      // A city skipped in the prior-work round reports nothing, so the window has to hold on its own.
+      val result = build(Seq("seattle" -> row("old", 3, 0, firstDaysAgo = 15)))
+      result.past7Days.contributors mustBe empty
+      result.past30Days.contributors.map(_.userId) mustBe Seq("old")
+    }
+
+    "read prior work from any city's rows: flagged in one city is flagged everywhere" in {
+      val rows  = Seq("seattle" -> row("ann", 1, 0, 2), "chicago" -> row("ann", 1, 0, 2))
+      val prior = Seq(PriorWork("ann", before30d = false, before7d = false), PriorWork("ann", true, true))
+      val result = ConfigService.newContributors(rows, prior, now, 10)
+      result.past30Days.contributors mustBe empty
     }
 
     "leave out of both windows a person with work from before 30 days ago" in {
@@ -73,6 +91,13 @@ class CrossCityNewContributorsSpec extends SidewalkSpec {
       val ann = result.past7Days.contributors.head
       ann.signedUpAt mustBe Some(now.minusDays(2))
       ann.signedUpAt.get.isAfter(ann.firstAt) mustBe true
+    }
+
+    "take the earliest first visit across cities" in {
+      val ann = build(
+        Seq("seattle" -> row("ann", 1, 0, 1, visitDaysAgo = 3), "chicago" -> row("ann", 1, 0, 1, visitDaysAgo = 9))
+      ).past7Days.contributors.head
+      ann.firstVisitAt mustBe now.minusDays(9)
     }
 
     "leave the sign-up empty when no city knows it, keeping the first visit to show in its place" in {

@@ -65,8 +65,14 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
     } yield Seeded(userId, auditTaskId, missionId, streetEdgeId)
   }
 
-  /** Seeds one label by `u`, `daysAgo` days old. */
-  private def seedLabel(u: Seeded, daysAgo: Int, tutorial: Boolean = false, deleted: Boolean = false): DBIO[Int] = {
+  /** Seeds one label by `u`, `daysAgo` days old; `onTutorialStreet` puts it on the city's tutorial street. */
+  private def seedLabel(
+      u: Seeded,
+      daysAgo: Int,
+      tutorial: Boolean = false,
+      deleted: Boolean = false,
+      onTutorialStreet: Boolean = false
+  ): DBIO[Int] = {
     val panoId = "ci-new-pano-" + java.util.UUID.randomUUID().toString.take(12)
     for {
       _       <- sqlu"""INSERT INTO pano_data (pano_id, capture_date, source) VALUES ($panoId, '2020-01', 'gsv')"""
@@ -75,7 +81,10 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
                                  street_edge_id, user_id, time_created, tutorial, deleted, deleted_by, deleted_at,
                                  deleted_source)
               VALUES ((SELECT COALESCE(MAX(label_id), 0) + 1 FROM label),
-                      ${u.auditTaskId}, $panoId, 'CurbRamp', 1, ${u.missionId}, ${u.streetEdgeId}, ${u.userId},
+                      ${u.auditTaskId}, $panoId, 'CurbRamp', 1, ${u.missionId},
+                      CASE WHEN $onTutorialStreet THEN (SELECT tutorial_street_edge_id FROM config)
+                           ELSE ${u.streetEdgeId} END,
+                      ${u.userId},
                       now() - ($daysAgo * INTERVAL '1 day'), $tutorial, $deleted,
                       CASE WHEN $deleted THEN CAST(${u.userId} AS text) END, CASE WHEN $deleted THEN now() END,
                       CASE WHEN $deleted THEN CAST('Explore' AS ui_source) END)
@@ -85,10 +94,10 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
 
   /** Seeds one vote by `u` on `labelId`, `daysAgo` days old. */
   private def seedVote(u: Seeded, labelId: Int, daysAgo: Int): DBIO[Int] =
-    sqlu"""INSERT INTO label_validation (label_id, validation_result, user_id, mission_id, heading, pitch, zoom,
-                                         canvas_height, canvas_width, start_timestamp, end_timestamp, source,
-                                         viewer_type, label_type)
-           VALUES ($labelId, 'Agree', ${u.userId}, ${u.missionId}, 0, 0, 1, 0, 0,
+    sqlu"""INSERT INTO label_validation (label_validation_id, label_id, validation_result, user_id, mission_id,
+                                         heading, pitch, zoom, canvas_height, canvas_width, start_timestamp,
+                                         end_timestamp, source, viewer_type, label_type)
+           VALUES ((SELECT COALESCE(MAX(label_validation_id), 0) + 1 FROM label_validation), $labelId, 'Agree', ${u.userId}, ${u.missionId}, 0, 0, 1, 0, 0,
                    now() - ($daysAgo * INTERVAL '1 day'), now() - ($daysAgo * INTERVAL '1 day'), 'Validate',
                    'Default', 'CurbRamp')"""
 
@@ -201,6 +210,35 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
 
       window.keySet mustBe Set(owner.userId)
       window(owner.userId).role mustBe "Owner"
+    }
+
+    "count only votes inside the window, and leave out a voter whose only vote is older" in {
+      val (oldOnly, mixed, window) = runRolledBack(for {
+        host <- seedUser()
+        hostLabelA <- seedLabel(host, daysAgo = 100)
+        hostLabelB <- seedLabel(host, daysAgo = 100)
+        oldOnly <- seedUser()
+        _ <- seedVote(oldOnly, hostLabelA, daysAgo = 40)
+        mixed <- seedUser()
+        _ <- seedVote(mixed, hostLabelA, daysAgo = 40)
+        _ <- seedVote(mixed, hostLabelB, daysAgo = 1)
+        read <- readBack(Seq(oldOnly, mixed))
+      } yield (oldOnly, mixed, read._1))
+
+      window must not contain key(oldOnly.userId)
+      window(mixed.userId).validations mustBe 1
+      window(mixed.userId).firstAt.isAfter(OffsetDateTime.now().minusDays(2)) mustBe true
+    }
+
+    "not count a non-tutorial label on the tutorial street as prior work" in {
+      val (u, prior) = runRolledBack(for {
+        u <- seedUser()
+        _ <- seedLabel(u, daysAgo = 40, onTutorialStreet = true)
+        _ <- seedLabel(u, daysAgo = 1)
+        read <- readBack(Seq(u))
+      } yield (u, read._2))
+
+      prior(u.userId) mustBe PriorWork(u.userId, before30d = false, before7d = false)
     }
 
     "leave out work from before the window" in {

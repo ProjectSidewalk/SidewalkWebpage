@@ -6,6 +6,7 @@ import org.apache.pekko.stream.Materializer
 import org.scalatest.Assertion
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
+import play.api.cache.AsyncCacheApi
 import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.{JsArray, JsNull, JsObject, JsValue}
@@ -150,7 +151,8 @@ class AdminCityScorecardsSpec extends SidewalkSpec with RoleSession with GuiceOn
       val planted =
         CrossCityNewContributors(asOf, NewContributorWindow(Seq.empty, 0), NewContributorWindow(Seq(ann), 31))
       Await.result(cache.put(newContributorsKey, planted, ConfigService.CrossCityMaxAge), 10.seconds)
-      withCold() {
+      // Taken out again afterwards, so the cases after this one run the real read instead of being served the fixture.
+      try withCold() {
         val resp = get()
         status(resp) mustBe OK
         val nc = contentAsJson(resp) \ "new_contributors"
@@ -180,6 +182,7 @@ class AdminCityScorecardsSpec extends SidewalkSpec with RoleSession with GuiceOn
         (cities(1) \ "city_name").as[String] mustBe "not-a-configured-city"
         (cities(1) \ "url").get mustBe JsNull
       }
+      finally { Await.result(app.injector.instanceOf[AsyncCacheApi].remove(newContributorsKey), 10.seconds): Unit }
     }
 
     "send new_contributors as null, and the rest of the page, while that read is still computing" in {
@@ -201,6 +204,8 @@ class AdminCityScorecardsSpec extends SidewalkSpec with RoleSession with GuiceOn
         val second = get()
         status(second) mustBe OK
         mustBeFullAnswer(contentAsJson(second))
+        // The fixture an earlier case planted is gone, so this is the real read's answer (or null while it computes).
+        contentAsString(second) must not include "u-ann"
       }
     }
   }
