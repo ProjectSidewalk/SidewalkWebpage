@@ -108,9 +108,8 @@ const logActivities = (page) => {
 /**
  * Picks a labeler whose dashboard map shows at least two labels, the fewest such, so the walk stays short.
  *
- * The arrows step only among labels the map's filters show, and the map opens with validated-incorrect labels
- * filtered off (`mapData.incorrect` starts false in psMapUtilities.js) and every other filter open, so those are
- * left out here too.
+ * The arrows step only among labels the map's filters show, and an admin's view opens with every filter open,
+ * validated-incorrect labels included (#6191), so every label in the feed counts.
  * @param {import('@playwright/test').APIRequestContext} request - A request client signed in as an admin.
  * @returns {Promise<?{username: string, labelIds: number[]}>} The labeler and the label ids their map shows, in id
  *     order, or null if no one has two.
@@ -118,15 +117,14 @@ const logActivities = (page) => {
 async function labelerWithTwoLabels(request) {
   const stats = (await (await request.get('/adminapi/getUserStats')).json()).user_stats;
   const candidates = stats.filter((u) => u.labels >= 2).sort((a, b) => a.labels - b.labels);
-  // The stat counts labels the map leaves out (no location, tutorial, validated incorrect), so check candidates
+  // The stat counts labels the map leaves out (no location, tutorial), so check candidates
   // against the feed itself, fewest first; the first that qualifies ends the search. Capped, generously, so data
   // where no one qualifies skips through requireData instead of running into the test timeout.
   for (const user of candidates.slice(0, 50)) {
     const response = await request.get(`/userapi/labels?userId=${user.user_id}`);
     if (!response.ok()) continue;
     const feed = await response.json();
-    const labelIds = feed.features.filter((f) => f.properties.correct !== false)
-      .map((f) => f.properties.label_id).sort((a, b) => a - b);
+    const labelIds = feed.features.map((f) => f.properties.label_id).sort((a, b) => a - b);
     if (labelIds.length >= 2) return {username: user.username, labelIds};
   }
   return null;
@@ -143,6 +141,8 @@ test('the admin\'s view of a user\'s dashboard pages through their labels in the
 
     const activities = logActivities(page);
     await loadAndSettle(page, context, {path: `/admin/user/${encodeURIComponent(username)}`, mapbox: true});
+    // An admin reviewing a mapper sees their rejected labels too, unlike the mapper's own dashboard.
+    await expect(page.locator('#filter-sidebar #incorrect')).toBeChecked();
     const shown = () => activities.map((a) => a.match(/^LabelDetail_Show_labelId=(\d+)_source=(.*)$/))
       .filter(Boolean).map(([, id, source]) => `${id}:${source}`).at(-1);
 

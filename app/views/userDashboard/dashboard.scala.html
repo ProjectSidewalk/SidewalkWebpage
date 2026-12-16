@@ -152,7 +152,9 @@
     <p class="ud-map-caption">@if(adminView){@Messages("dashboard.profile.map.caption", user.username)}else{@Messages("dashboard.map.caption", cityName)}</p>
     <div id="user-dashboard-choropleth-holder" class="choropleth-holder">
       <div id="user-dashboard-choropleth" class="choropleth"></div>
-      @common.filterSidebar(headingLevel = 2, tags = tags, streetsShownByDefault = true, showOutdatedStreetFilter = true, showCounts = true)
+      @* An admin reviewing a mapper wants their rejected labels too, so "incorrect" starts checked there (#6191). *@
+      @common.filterSidebar(headingLevel = 2, tags = tags, streetsShownByDefault = true, showOutdatedStreetFilter = true, showCounts = true,
+        checkedValidations = if(adminView) Seq("correct", "incorrect", "unsure", "unvalidated") else Seq("correct", "unsure", "unvalidated"))
     </div>
   </div>
 

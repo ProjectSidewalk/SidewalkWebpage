@@ -21,6 +21,9 @@ mockModule('frontend/js/ps-map/MapSidebarFilter.js', () => ({
   MapSidebarFilter: class {
     constructor(...args) { h.filterArgs = args; }
 
+    /** Records each pass; the map makes one with no changes, to read the sidebar as the page rendered it. */
+    applyState(...args) { (h.applyStateCalls ??= []).push(args); }
+
     /** The map's filters, as the fake page has them: a label is shown unless its type is in `h.hiddenTypes`. */
     matchesFilters(labelType) { return !h.hiddenTypes.has(labelType); }
   },
@@ -64,6 +67,11 @@ test('draws the mapper\'s streets and labels, legend tucked away, without the hi
     regionsURL: '/regions', uiSource: 'UserMap', sidebarStartsCollapsed: true, differentiateUnauditedStreets: true,
   });
   expect(h.filterArgs).toEqual([h.map, h.layers, { highQualityFilter: false }]);
+});
+
+test('reads the sidebar as the page rendered it, so an admin\'s checked "incorrect" reaches the map', async () => {
+  await loadContributionMap(OPTS);
+  expect(h.applyStateCalls).toEqual([[]]);
 });
 
 test('the wheel zooms the map only while the pointer is over it, and scrolls the page otherwise', async () => {

@@ -55,6 +55,9 @@ export function loadContributionMap({ mapId, streetsURL, labelsURL, sequentialPa
       try {
         const m = await createPSMap(params);
         const sidebarFilter = new MapSidebarFilter(m[0], m[4], { highQualityFilter: false });
+        // The map starts on the tracker's stock filters, which the constructor assumes the sidebar matches, but an
+        // admin's view renders "incorrect" checked (#6191). One pass with no changes reads the sidebar as rendered.
+        sidebarFilter.applyState();
         if (sequentialPaging) {
           // The feed is loaded whole by now and never refetched, so the navigator reads it once.
           const nav = createSequentialLabelNavigator(m[4], {
