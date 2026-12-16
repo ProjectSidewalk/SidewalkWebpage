@@ -93,33 +93,36 @@ function viewBoxOf(svg) {
 }
 
 // How far a logo edge may sit from the plain logo's, in px. Unmodified art strays at most 0.21px (the PNG's aspect
-// differs slightly from the SVG's), while a pad left out of main.css moves an edge at least 0.4px at 28px: the 12-unit
-// bottom pad moves the centred box 0.81px and the 4 units added on the left 0.54px.
+// differs slightly from the SVG's), while a pad left out of main.css moves an edge at least 0.36px: at 28px the 12-unit
+// bottom pad moves the centred box 0.81px and the 4 units added on the left 0.54px; the tightest case is the 40px rule
+// alone losing its bottom pad, 0.36px, since the 28px rule's still applies underneath.
 const WORDMARK_TOLERANCE_PX = 0.3;
+
+// main.css drops the seasonal art this far in the tall landing bar so a hat's tip isn't clipped, leaving 2.5px below
+// the logo for the sleigh runner's 1.8px. Expected rather than read back from the computed style, so a changed nudge,
+// which could crop the runner or a hat again, fails here until it is checked and this number is updated with it.
+const TALL_NUDGE_PX = 2;
 
 /**
  * Where the navbar image puts the logo, in the standard bar or the landing page's tall one. Unpadded for the plain PNG;
  * for seasonal art, the padding is taken off using the served file's viewBox, so the art and main.css's margins can't
- * drift apart unnoticed. A deliberate `transform` nudge is taken off too, since it moves the art rather than the box.
+ * drift apart unnoticed, and so is the tall bar's expected nudge, TALL_NUDGE_PX.
  * @param {import('@playwright/test').Page} page - A page opened with openWithSeason.
  * @param {boolean} tall - Whether to measure in the tall landing bar, switched on by adding its class.
  * @returns {Promise<{x: number, y: number, right: number, bottom: number}>} The logo's edges in px.
  */
 async function logoBox(page, tall) {
-  // The logo eases between bar heights; measure where it ends up, not mid-transition.
-  await page.addStyleTag({content: '#navbar-brand img { transition: none !important; }'});
+  // The bar and the logo both ease between heights; measure where they end up, not mid-transition.
+  await page.addStyleTag({content: '#header, #navbar-brand img { transition: none !important; }'});
   if (tall) await page.evaluate(() => document.getElementById('header').classList.add('header--tall'));
   const img = page.locator('#navbar-brand img');
   const box = await img.boundingBox();
-  const nudgeY = await img.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m42);
   const src = await img.evaluate((el) => el.currentSrc);
-  if (!src.endsWith('.svg')) {
-    return {x: box.x, y: box.y - nudgeY, right: box.x + box.width, bottom: box.y - nudgeY + box.height};
-  }
+  if (!src.endsWith('.svg')) return {x: box.x, y: box.y, right: box.x + box.width, bottom: box.y + box.height};
   const [vbX, vbY, vbW] = viewBoxOf(await (await page.request.get(src)).text());
   const scale = box.width / vbW;
   const x = box.x - vbX * scale;
-  const y = box.y - nudgeY - vbY * scale;
+  const y = box.y - (tall ? TALL_NUDGE_PX : 0) - vbY * scale;
   return {x, y, right: x + LOGO_W * scale, bottom: y + LOGO_H * scale};
 }
 
@@ -136,7 +139,8 @@ for (const tall of [false, true]) {
 
     const drift = Object.fromEntries(Object.keys(plain).map((edge) => [edge, Math.abs(seasonal[edge] - plain[edge])]));
     const off = Object.fromEntries(Object.entries(drift)
-      .filter(([, px]) => px > WORDMARK_TOLERANCE_PX)
+      // Written so a NaN edge counts as off rather than slipping through.
+      .filter(([, px]) => !(px <= WORDMARK_TOLERANCE_PX))
       .map(([edge, px]) => [edge, Number(px.toFixed(2))]));
     expect(off, 'logo edges that moved from the plain logo\'s, in px').toEqual({});
   });

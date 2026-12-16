@@ -90,9 +90,9 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
           year   <- SeasonalTheme.PartyHatYears
         } yield SeasonalTheme.loaderAsset(Some(season), LocalDate.of(year, 1, 1)))
     ).toSet
-    // Only the art: Finder drops a .DS_Store here when the folder is opened, and it is gitignored.
+    // Dotfiles aside: Finder drops a gitignored .DS_Store here when the folder is opened. Any other stray file fails.
     val onDisk: Set[String] =
-      new java.io.File("public/images/seasonal").list().toSet.filter(_.endsWith(".svg")).map("images/seasonal/" + _)
+      new java.io.File("public/images/seasonal").list().toSet.filterNot(_.startsWith(".")).map("images/seasonal/" + _)
     withClue("not named by SeasonalTheme: ")((onDisk -- named).toSeq.sorted shouldBe empty)
     withClue("named but missing: ")((named -- onDisk).toSeq.sorted shouldBe empty)
   }
