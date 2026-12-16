@@ -3,7 +3,7 @@ package models.utils
 import play.api.Configuration
 import play.api.mvc.RequestHeader
 
-import java.time.{LocalDate, MonthDay}
+import java.time.{LocalDate, MonthDay, ZoneId}
 
 /**
  * A seasonal decoration of the logo (#6185). Each one has a navbar logo, `images/seasonal/navbar-<id>.svg`, and
@@ -27,8 +27,10 @@ enum Season(val id: String, val loaderHat: Option[String]) {
 
 /**
  * Picks which seasonal logo, if any, a page shows. Uses the server's date rather than the visitor's, so a page
- * renders with its decoration (no flash of the plain logo) and a cached asset never outlives its window; the cost is
- * that a far-off city can switch a day early or late.
+ * renders with its decoration (no flash of the plain logo) and a cached asset never outlives its window. The date is
+ * read in one configured zone, `seasonal-logos.time-zone` (US Pacific by default, the team's and most cities'), not
+ * the JVM's UTC, which would flip each window at 4pm Pacific; a city far from that zone can still switch a day early
+ * or late.
  */
 object SeasonalTheme {
 
@@ -43,6 +45,16 @@ object SeasonalTheme {
 
   /** Years printed on the New Year party hat; build_web_assets.py writes one asset per year. */
   private val PartyHatYears: Range = 2027 to 2031
+
+  /** The zone used when `seasonal-logos.time-zone` is unset. */
+  private val DefaultTimeZone: String = "America/Los_Angeles"
+
+  /**
+   * @param config Supplies `seasonal-logos.time-zone`.
+   * @return       Today's date in the configured zone.
+   */
+  def currentDate(using config: Configuration): LocalDate =
+    LocalDate.now(ZoneId.of(config.getOptional[String]("seasonal-logos.time-zone").getOrElse(DefaultTimeZone)))
 
   /**
    * The season whose window contains `date`. Windows are checked most specific first, so the one-day and two-day
@@ -78,9 +90,7 @@ object SeasonalTheme {
    * @param today The date to use when there is no override.
    * @return      The season to render, if any.
    */
-  def forRequest(
-      today: LocalDate = LocalDate.now()
-  )(using request: RequestHeader, config: Configuration): Option[Season] = {
+  def forRequest(today: LocalDate)(using request: RequestHeader, config: Configuration): Option[Season] = {
     if (!config.getOptional[Boolean]("seasonal-logos.enabled").getOrElse(true)) None
     else
       request.getQueryString("season") match {
@@ -88,6 +98,9 @@ object SeasonalTheme {
         case None     => activeOn(today)
       }
   }
+
+  /** [[forRequest]] for today in the configured zone. */
+  def forRequest()(using request: RequestHeader, config: Configuration): Option[Season] = forRequest(currentDate)
 
   /** The `city-params.logo-img` file the seasonal navbar art is drawn on. */
   val StandardLogo: String = "sidewalk-logo.png"
@@ -100,27 +113,35 @@ object SeasonalTheme {
    * @param today   The date to use when there is no override.
    * @return        The season to render on the navbar logo, if any.
    */
-  def forLogo(logoImg: String, today: LocalDate = LocalDate.now())(using
-      request: RequestHeader,
-      config: Configuration
-  ): Option[Season] =
+  def forLogo(logoImg: String, today: LocalDate)(using request: RequestHeader, config: Configuration): Option[Season] =
     forRequest(today).filter(_ => logoImg == StandardLogo)
+
+  /** [[forLogo]] for today in the configured zone. */
+  def forLogo(logoImg: String)(using request: RequestHeader, config: Configuration): Option[Season] =
+    forLogo(logoImg, currentDate)
 
   /**
    * @param season The season.
    * @param today  Picks the year on the New Year party hat.
    * @return       Logical asset path of the season's navbar logo, for `assets.path`.
    */
-  def navbarAsset(season: Season, today: LocalDate = LocalDate.now()): String =
+  def navbarAsset(season: Season, today: LocalDate): String =
     s"images/seasonal/navbar-${season.id}${yearSuffix(season, today)}.svg"
+
+  /** [[navbarAsset]] for today in the configured zone. */
+  def navbarAsset(season: Season)(using config: Configuration): String = navbarAsset(season, currentDate)
 
   /**
    * @param season The season.
    * @param today  Picks the year on the New Year party hat.
    * @return       Logical asset path of the hat drawn over the loading icon, if the season has one.
    */
-  def loaderHatAsset(season: Season, today: LocalDate = LocalDate.now()): Option[String] =
+  def loaderHatAsset(season: Season, today: LocalDate): Option[String] =
     season.loaderHat.map(hat => s"images/seasonal/loader-hat-$hat${yearSuffix(season, today)}.svg")
+
+  /** [[loaderHatAsset]] for today in the configured zone. */
+  def loaderHatAsset(season: Season)(using config: Configuration): Option[String] =
+    loaderHatAsset(season, currentDate)
 
   /** The year being welcomed: next year in late December. */
   private def partyHatYear(date: LocalDate): Int =

@@ -1342,7 +1342,9 @@ on Dec 24–25 and a purple sidewalk on Dec 3 (International Day of Persons with
 new year's digits Dec 26–Jan 2; a lantern from Lunar New Year's eve to its third day; a sprout in bloom Apr 20–22
 (Earth Day); the Disability Pride colours Jul 20–26; a witch hat Oct 15–31. `models.utils.SeasonalTheme` holds the
 table and picks the season from the server's date, so the page renders already decorated and no client clock is
-involved; the Lunar New Year dates and the party-hat years are listed through 2031 and need extending before then.
+involved. That date is today in `seasonal-logos.time-zone` (US Pacific by default, the team's and most cities' zone,
+not the container's UTC), so a city far from that zone can still switch a day early or late. The Lunar New Year
+dates and the party-hat years are listed through 2031 and need extending before then.
 
 - **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the full-page loading icon
   (`common/loadingLogo.scala.html`, the one partial every full-page loader uses). The pano-loading spinners, auth

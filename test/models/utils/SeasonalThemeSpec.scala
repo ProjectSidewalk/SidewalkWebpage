@@ -6,7 +6,7 @@ import play.api.Configuration
 import play.api.mvc.RequestHeader
 import play.api.test.FakeRequest
 
-import java.time.LocalDate
+import java.time.{LocalDate, ZoneId}
 
 /** Pure tests for which seasonal logo a day gets (#6185). */
 class SeasonalThemeSpec extends AnyFunSuite with Matchers {
@@ -63,8 +63,10 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
   }
 
   test("only the hat seasons put a hat on the loading icon") {
-    SeasonalTheme.loaderHatAsset(Season.Idpd) shouldBe Some("images/seasonal/loader-hat-santa.svg")
-    SeasonalTheme.loaderHatAsset(Season.EarthDay) shouldBe None
+    SeasonalTheme.loaderHatAsset(Season.Idpd, LocalDate.of(2026, 12, 3)) shouldBe Some(
+      "images/seasonal/loader-hat-santa.svg"
+    )
+    SeasonalTheme.loaderHatAsset(Season.EarthDay, LocalDate.of(2027, 4, 22)) shouldBe None
   }
 
   test("?season= overrides the date, ?season=none and the config switch turn it off") {
@@ -88,5 +90,15 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
     given RequestHeader = FakeRequest("GET", "/")
     SeasonalTheme.forLogo(SeasonalTheme.StandardLogo, midDecember) shouldBe Some(Season.Christmas)
     SeasonalTheme.forLogo("sidewalk-logo2.png", midDecember) shouldBe None
+  }
+
+  test("today is read in the configured time zone, the team's by default") {
+    def dateIn(zone: String): LocalDate =
+      SeasonalTheme.currentDate(using Configuration("seasonal-logos.time-zone" -> zone))
+    // UTC+14 and UTC-11 are always on different calendar days.
+    dateIn("Pacific/Kiritimati") should not be dateIn("Pacific/Pago_Pago")
+    val before: LocalDate  = LocalDate.now(ZoneId.of("America/Los_Angeles"))
+    val default: LocalDate = SeasonalTheme.currentDate(using Configuration.empty)
+    Set(before, LocalDate.now(ZoneId.of("America/Los_Angeles"))) should contain(default)
   }
 }
