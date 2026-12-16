@@ -1015,7 +1015,6 @@ class AdminController @Inject() (
     )
     Json.obj(
       "as_of"        -> nc.asOf,
-      "limit"        -> ConfigService.NewContributorLimit,
       "past_7_days"  -> window(nc.past7Days),
       "past_30_days" -> window(nc.past30Days)
     )

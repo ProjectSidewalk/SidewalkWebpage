@@ -152,36 +152,38 @@ class AdminCityScorecardsSpec extends SidewalkSpec with RoleSession with GuiceOn
         CrossCityNewContributors(asOf, NewContributorWindow(Seq.empty, 0), NewContributorWindow(Seq(ann), 31))
       Await.result(cache.put(newContributorsKey, planted, ConfigService.CrossCityMaxAge), 10.seconds)
       // Taken out again afterwards, so the cases after this one run the real read instead of being served the fixture.
-      try withCold() {
-        val resp = get()
-        status(resp) mustBe OK
-        val nc = contentAsJson(resp) \ "new_contributors"
-        OffsetDateTime.parse((nc \ "as_of").as[String]).isEqual(asOf) mustBe true
-        (nc \ "limit").as[Int] mustBe ConfigService.NewContributorLimit
-        (nc \ "past_7_days" \ "total").as[Int] mustBe 0
-        (nc \ "past_7_days" \ "contributors").as[JsArray].value mustBe empty
-        (nc \ "past_30_days" \ "total").as[Int] mustBe 31
-        val person = (nc \ "past_30_days" \ "contributors").as[JsArray].value.head
-        (person \ "user_id").as[String] mustBe "u-ann"
-        (person \ "username").as[String] mustBe "ann <b>"
-        (person \ "role").as[String] mustBe "Owner"
-        (person \ "signed_up_at").get mustBe JsNull
-        OffsetDateTime.parse((person \ "first_visit_at").as[String]).isEqual(asOf.minusDays(9)) mustBe true
-        OffsetDateTime.parse((person \ "first_contribution_at").as[String]).isEqual(asOf.minusDays(3)) mustBe true
-        (person \ "labels").as[Int] mustBe 40
-        (person \ "validations").as[Int] mustBe 12
-        val cities = (person \ "cities").as[JsArray].value
-        cities.map(c => (c \ "city_id").as[String]) mustBe Seq("seattle-wa", "not-a-configured-city")
-        // A configured city carries its name and URL from config, whether or not its scorecard loaded.
-        (cities.head \ "city_name").as[String] must not be "seattle-wa"
-        (cities.head \ "url").as[String] must startWith("http")
-        (cities.head \ "labels").as[Int] mustBe 30
-        (cities.head \ "validations").as[Int] mustBe 10
-        OffsetDateTime.parse((cities.head \ "first_contribution_at").as[String]).isEqual(asOf.minusDays(3)) mustBe true
-        // An unknown city falls back to its id and no link, rather than dropping the person's work there.
-        (cities(1) \ "city_name").as[String] mustBe "not-a-configured-city"
-        (cities(1) \ "url").get mustBe JsNull
-      }
+      try
+        withCold() {
+          val resp = get()
+          status(resp) mustBe OK
+          val nc = contentAsJson(resp) \ "new_contributors"
+          OffsetDateTime.parse((nc \ "as_of").as[String]).isEqual(asOf) mustBe true
+          (nc \ "past_7_days" \ "total").as[Int] mustBe 0
+          (nc \ "past_7_days" \ "contributors").as[JsArray].value mustBe empty
+          (nc \ "past_30_days" \ "total").as[Int] mustBe 31
+          val person = (nc \ "past_30_days" \ "contributors").as[JsArray].value.head
+          (person \ "user_id").as[String] mustBe "u-ann"
+          (person \ "username").as[String] mustBe "ann <b>"
+          (person \ "role").as[String] mustBe "Owner"
+          (person \ "signed_up_at").get mustBe JsNull
+          OffsetDateTime.parse((person \ "first_visit_at").as[String]).isEqual(asOf.minusDays(9)) mustBe true
+          OffsetDateTime.parse((person \ "first_contribution_at").as[String]).isEqual(asOf.minusDays(3)) mustBe true
+          (person \ "labels").as[Int] mustBe 40
+          (person \ "validations").as[Int] mustBe 12
+          val cities = (person \ "cities").as[JsArray].value
+          cities.map(c => (c \ "city_id").as[String]) mustBe Seq("seattle-wa", "not-a-configured-city")
+          // A configured city carries its name and URL from config, whether or not its scorecard loaded.
+          (cities.head \ "city_name").as[String] must not be "seattle-wa"
+          (cities.head \ "url").as[String] must startWith("http")
+          (cities.head \ "labels").as[Int] mustBe 30
+          (cities.head \ "validations").as[Int] mustBe 10
+          OffsetDateTime
+            .parse((cities.head \ "first_contribution_at").as[String])
+            .isEqual(asOf.minusDays(3)) mustBe true
+          // An unknown city falls back to its id and no link, rather than dropping the person's work there.
+          (cities(1) \ "city_name").as[String] mustBe "not-a-configured-city"
+          (cities(1) \ "url").get mustBe JsNull
+        }
       finally { Await.result(app.injector.instanceOf[AsyncCacheApi].remove(newContributorsKey), 10.seconds): Unit }
     }
 

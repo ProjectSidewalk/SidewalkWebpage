@@ -1153,8 +1153,9 @@ export class AcrossCitiesPage {
     const period = windowKey === '7d' ? 'past 7 days' : 'past 30 days';
     const block = this.#newContributors;
     if (!block) {
-      tbody.innerHTML = '<tr><td colspan="7" class="dq-empty">New contributors are still being gathered; reload in '
-        + 'a minute.</td></tr>';
+      // Null means cold or failed, and a failure can last past one retry, so the copy promises neither.
+      tbody.innerHTML = '<tr><td colspan="7" class="dq-empty">New contributors aren\'t available yet. After a deploy '
+        + 'they take a few minutes; reload to check again.</td></tr>';
       AdminShell.setText(statusId, '');
       return;
     }
@@ -1180,9 +1181,11 @@ export class AcrossCitiesPage {
         </tr>`).join('');
     this.#markSortedHeader(tableId);
     const total = win.total ?? people.length;
-    AdminShell.setText(statusId, total > people.length
+    // The list can be served from a cache up to two hours old, so say when it was measured.
+    const asOf = block.as_of ? ` Counted ${AdminShell.relativeTime(block.as_of)}.` : '';
+    AdminShell.setText(statusId, (total > people.length
       ? `Top ${this.#num(people.length)} of ${this.#num(total)} new contributors in the ${period}.`
-      : `${this.#num(total)} new ${total === 1 ? 'contributor' : 'contributors'} in the ${period}.`);
+      : `${this.#num(total)} new ${total === 1 ? 'contributor' : 'contributors'} in the ${period}.`) + asOf);
   }
 
   /**
@@ -1235,7 +1238,8 @@ export class AcrossCitiesPage {
   }
 
   /**
-   * A relative time with the exact one in the page's tooltip.
+   * A relative time with the exact one in the page's tooltip. Focusable, since the tooltip opens on focus as well as
+   * hover, so keyboard users can read the exact time too.
    *
    * @param {?string} ts - An ISO timestamp.
    * @returns {string} A `<time>` element, or a muted dash when there is no timestamp.
@@ -1243,7 +1247,7 @@ export class AcrossCitiesPage {
   static #timeCell(ts) {
     if (!ts) return '<span class="ac-muted">—</span>';
     const exact = new Date(ts).toLocaleString();
-    return `<time datetime="${util.escapeHTML(ts)}" data-ps-tooltip="${util.escapeHTML(exact)}">`
+    return `<time datetime="${util.escapeHTML(ts)}" tabindex="0" data-ps-tooltip="${util.escapeHTML(exact)}">`
       + `${util.escapeHTML(AdminShell.relativeTime(ts))}</time>`;
   }
 

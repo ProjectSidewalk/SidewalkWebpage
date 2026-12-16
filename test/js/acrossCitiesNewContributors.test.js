@@ -75,7 +75,7 @@ const CAT = person('Cat', { role: 'Turker', labels: 2, validations: 0, first_con
 
 function block(past7, past30, total30 = past30.length) {
   return {
-    as_of: '2026-12-16T12:00:00Z', limit: 10,
+    as_of: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
     past_7_days: { total: past7.length, contributors: past7 },
     past_30_days: { total: total30, contributors: past30 },
   };
@@ -119,12 +119,22 @@ describe('Across Cities — new contributors', () => {
     expect(row.cells[1].textContent).toBe('Owner');
   });
 
+  it('escapes the role too', async () => {
+    const odd = person('dan', { role: '<i>Owner</i>' });
+    await render(block([odd], [odd]));
+    const cell = document.querySelector('#ac-new-7d-tbody tr').cells[1];
+    expect(cell.textContent).toBe('<i>Owner</i>');
+    expect(cell.querySelector('i')).toBeNull();
+  });
+
   it('shows the sign-up time when known, and otherwise the first visit, labeled as such', async () => {
     await render(block([ANN, BOB], [ANN, BOB]));
     const [annRow, bobRow] = document.querySelectorAll('#ac-new-7d-tbody tr');
     const annTime = annRow.cells[3].querySelector('time');
     expect(annTime.getAttribute('datetime')).toBe('2026-12-12T10:00:00Z');
     expect(annTime.hasAttribute('data-ps-tooltip')).toBe(true);
+    // The tooltip opens on focus too, so the exact time is reachable from the keyboard.
+    expect(annTime.getAttribute('tabindex')).toBe('0');
     expect(annRow.cells[3].textContent).not.toContain('first visit');
     expect(bobRow.cells[3].querySelector('time').getAttribute('datetime')).toBe('2026-12-01T10:00:00Z');
     expect(bobRow.cells[3].textContent).toContain('(first visit)');
@@ -162,6 +172,14 @@ describe('Across Cities — new contributors', () => {
     expect(order('30d')[0]).toBe('ann <b>');
   });
 
+  it('sorts Signed up by the first visit where no sign-up is recorded, as the cell shows', async () => {
+    const early = person('early', { first_visit_at: '2026-11-01T10:00:00Z' });
+    const late = person('late', { first_visit_at: '2026-12-05T10:00:00Z' });
+    await render(block([], [early, late]));
+    header('30d', 'signed_up_at').click();
+    expect(order('30d')).toEqual(['late', 'early']);
+  });
+
   it('sorts each table on its own', async () => {
     await render(block([BOB, CAT], [BOB, CAT]));
     header('7d', 'username').click();
@@ -170,12 +188,12 @@ describe('Across Cities — new contributors', () => {
     expect(order('30d')).toEqual(['bob', 'Cat']);
   });
 
-  it('says the tables are still being gathered when the block is null', async () => {
+  it('says the tables aren\'t available yet when the block is null (cold or failed)', async () => {
     await render(null);
     for (const windowKey of ['7d', '30d']) {
       const rows = document.querySelectorAll(`#ac-new-${windowKey}-tbody tr`);
       expect(rows).toHaveLength(1);
-      expect(rows[0].textContent).toContain('still being gathered');
+      expect(rows[0].textContent).toContain('aren\'t available yet');
     }
   });
 
@@ -184,13 +202,13 @@ describe('Across Cities — new contributors', () => {
     expect(document.querySelector('#ac-new-7d-tbody .dq-empty').textContent)
       .toBe('No new contributors in the past 7 days.');
     expect(order('30d')).toEqual(['bob']);
-    expect(status('30d')).toBe('1 new contributor in the past 30 days.');
+    expect(status('30d')).toBe('1 new contributor in the past 30 days. Counted 5m ago.');
   });
 
   it('says how many people the capped list was drawn from', async () => {
     await render(block([BOB], [ANN, BOB], 31));
-    expect(status('30d')).toBe('Top 2 of 31 new contributors in the past 30 days.');
-    expect(status('7d')).toBe('1 new contributor in the past 7 days.');
+    expect(status('30d')).toBe('Top 2 of 31 new contributors in the past 30 days. Counted 5m ago.');
+    expect(status('7d')).toBe('1 new contributor in the past 7 days. Counted 5m ago.');
   });
 });
 
