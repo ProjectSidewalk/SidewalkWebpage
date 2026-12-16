@@ -118,9 +118,10 @@ const logActivities = (page) => {
 async function labelerWithTwoLabels(request) {
   const stats = (await (await request.get('/adminapi/getUserStats')).json()).user_stats;
   const candidates = stats.filter((u) => u.labels >= 2).sort((a, b) => a.labels - b.labels);
-  // The stat counts labels the map leaves out (no location, tutorial, validated incorrect), so check each against the
-  // feed itself, fewest first; the first that qualifies ends the search.
-  for (const user of candidates) {
+  // The stat counts labels the map leaves out (no location, tutorial, validated incorrect), so check candidates
+  // against the feed itself, fewest first; the first that qualifies ends the search. Capped, generously, so data
+  // where no one qualifies skips through requireData instead of running into the test timeout.
+  for (const user of candidates.slice(0, 50)) {
     const response = await request.get(`/userapi/labels?userId=${user.user_id}`);
     if (!response.ok()) continue;
     const feed = await response.json();
