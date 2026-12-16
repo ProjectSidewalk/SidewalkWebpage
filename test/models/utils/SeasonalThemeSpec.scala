@@ -3,6 +3,7 @@ package models.utils
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 import play.api.Configuration
+import play.api.mvc.RequestHeader
 import play.api.test.FakeRequest
 
 import java.time.LocalDate
@@ -79,5 +80,13 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
       FakeRequest("GET", "/"),
       Configuration("seasonal-logos.enabled" -> false)
     ) shouldBe None
+  }
+
+  test("cities with their own logo keep it in season; only the standard logo is decorated") {
+    val midDecember     = LocalDate.of(2026, 12, 15)
+    given Configuration = Configuration("seasonal-logos.enabled" -> true)
+    given RequestHeader = FakeRequest("GET", "/")
+    SeasonalTheme.forLogo(SeasonalTheme.StandardLogo, midDecember) shouldBe Some(Season.Christmas)
+    SeasonalTheme.forLogo("sidewalk-logo2.png", midDecember) shouldBe None
   }
 }

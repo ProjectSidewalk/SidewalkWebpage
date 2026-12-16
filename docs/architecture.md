@@ -1347,7 +1347,7 @@ involved; the Lunar New Year dates and the party-hat years are listed through 20
 - **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the full-page loading icon
   (`common/loadingLogo.scala.html`, the one partial every full-page loader uses). The pano-loading spinners, auth
   pages, error page, favicon, share images and JSON-LD stay plain. Cities whose `city-params.logo-img` is not the
-  standard `sidewalk-logo.png` keep their own logo all year.
+  standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
 - **The art.** `public/images/seasonal/` is generated, not drawn by hand: `Seasonal/src/build_web_assets.py` in the
   SidewalkDesign repo writes it from the locked designs there. Navbar files are the horizontal logo padded by 37
   units on top and 16 on the left, which `main.css` undoes with a negative margin so the wordmark doesn't move; the

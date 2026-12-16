@@ -43,8 +43,7 @@
   <div class="navbar-container">
     <div class="navbar-brand-area">
       <div class="navbar-logo">
-        @* The seasonal art (#6185) is drawn on the standard logo, so cities with their own logo keep it all year. *@
-        <a id="navbar-brand" href="/">@SeasonalTheme.forRequest().filter(_ => logoImg == "sidewalk-logo.png") match {
+        <a id="navbar-brand" href="/">@SeasonalTheme.forLogo(logoImg) match {
           case Some(season) => {<img class="navbar-logo--seasonal" alt="Project Sidewalk Logo" src='@assets.path(SeasonalTheme.navbarAsset(season))'>}
           case None => {<img alt="Project Sidewalk Logo" height="28" src='@assets.path("images/" + logoImg)'>}
         }</a>

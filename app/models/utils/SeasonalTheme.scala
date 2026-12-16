@@ -89,6 +89,23 @@ object SeasonalTheme {
       }
   }
 
+  /** The `city-params.logo-img` file the seasonal navbar art is drawn on. */
+  val StandardLogo: String = "sidewalk-logo.png"
+
+  /**
+   * The season for this request's navbar logo. The art is drawn on the standard logo, so a city with its own logo
+   * (CDMX's, for one) keeps it all year rather than having it swapped for a decorated standard one.
+   *
+   * @param logoImg The city's `city-params.logo-img` file name.
+   * @param today   The date to use when there is no override.
+   * @return        The season to render on the navbar logo, if any.
+   */
+  def forLogo(logoImg: String, today: LocalDate = LocalDate.now())(using
+      request: RequestHeader,
+      config: Configuration
+  ): Option[Season] =
+    forRequest(today).filter(_ => logoImg == StandardLogo)
+
   /**
    * @param season The season.
    * @param today  Picks the year on the New Year party hat.
