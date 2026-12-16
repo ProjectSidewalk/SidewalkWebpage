@@ -37,7 +37,7 @@ class SidewalkUserTableSpec extends SidewalkSpec with GuiceOneAppPerSuite with R
 
   "markRegistered" should {
     "stamp an account once and never overwrite that" in {
-      val later = firstDay.plus(2, ChronoUnit.DAYS)
+      val later                           = firstDay.plus(2, ChronoUnit.DAYS)
       val (firstWrite, secondWrite, user) = runRolledBack(for {
         userId      <- newAccount
         firstWrite  <- table.markRegistered(userId, firstDay.plus(1, ChronoUnit.DAYS), "seattle-wa")

@@ -170,10 +170,17 @@ class AuthenticationServiceImpl @Inject() (
     // A guest account is not a registration, so it gets neither date (#6196). Anyone else registers and signs in now.
     val now        = OffsetDateTime.now.truncatedTo(ChronoUnit.MICROS)
     val registered = Option.when(user.role != Role.Anonymous)(now)
-    val newUser    = SidewalkUser(user.userId, user.username, user.email, now, registeredAt = registered,
-      registeredCityId = registered.map(_ => configService.getCityId), lastSignInAt = registered)
+    val newUser    = SidewalkUser(
+      user.userId,
+      user.username,
+      user.email,
+      now,
+      registeredAt = registered,
+      registeredCityId = registered.map(_ => configService.getCityId),
+      lastSignInAt = registered
+    )
     val dbActions = for {
-      _ <- sidewalkUserTable.insert(newUser)
+      _                 <- sidewalkUserTable.insert(newUser)
       loginInfoId: Long <- loginInfoTable.insert(DBLoginInfo(0, providerId, user.email))
       _                 <- userLoginInfoTable.insert(UserLoginInfo(0, user.userId, loginInfoId))
       _ <- userPasswordInfoTable.insert(UserPasswordInfo(0, pwInfo.hasher, pwInfo.password, pwInfo.salt, loginInfoId))

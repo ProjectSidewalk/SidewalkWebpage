@@ -59,8 +59,8 @@ class SignInStampFailureSpec extends SidewalkSpec with SignedUpAccounts with Gui
   "Signing in when the sign-in date can't be saved" should {
     "still sign the person in, with their cookie" in {
       val (userId, email, _) = signUpFreshUser()
-      val lastSignIn         = sql"SELECT last_sign_in_at::text FROM sidewalk_login.sidewalk_user WHERE user_id = $userId"
-      val atSignUp           = runAccounts(lastSignIn.as[Option[String]]).head
+      val lastSignIn = sql"SELECT last_sign_in_at::text FROM sidewalk_login.sidewalk_user WHERE user_id = $userId"
+      val atSignUp   = runAccounts(lastSignIn.as[Option[String]]).head
 
       val response = route(
         app,

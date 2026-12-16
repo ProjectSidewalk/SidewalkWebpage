@@ -57,7 +57,8 @@ class UserAuthControllerSpec
                    (EXTRACT(EPOCH FROM registered_at) * 1000000)::BIGINT,
                    registered_city_id,
                    (EXTRACT(EPOCH FROM last_sign_in_at) * 1000000)::BIGINT
-            FROM sidewalk_login.sidewalk_user WHERE user_id = $userId""".as[(Long, Option[Long], Option[String], Option[Long])]
+            FROM sidewalk_login.sidewalk_user WHERE user_id = $userId"""
+        .as[(Long, Option[Long], Option[String], Option[Long])]
     ).head
 
   /** @return The response to a credentials sign-in, as the sign-in dialog sends it. */
