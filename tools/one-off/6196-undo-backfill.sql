@@ -1,5 +1,6 @@
 -- =====================================================================
--- Undo tools/one-off/6196-backfill-user-registration.sql (#6196) from one 6196-backfill-applied-<UTC time>.csv it wrote.
+-- Undo tools/one-off/6196-backfill-user-registration.sql (#6196) from one 6196-backfill-applied-<UTC time>.csv it
+-- wrote.
 --
 -- Puts back exactly the rows that file lists: a registration it filled goes back to NULL, and a sign-in date it set
 -- or moved goes back to what it was. A row the app has changed since (someone registered or signed in again) still
@@ -19,6 +20,12 @@ SET default_transaction_read_only = off;
   \set apply 0
 \endif
 \if :{?applied_csv}
+\else
+  \set applied_csv ''
+\endif
+-- Only a name the backfill writes, so a typo fails here with this message and not as a bare file error later.
+SELECT :'applied_csv' ~ '^6196-backfill-applied-[0-9]{8}T[0-9]{6}\.[0-9]{6}Z\.csv$' AS applied_csv_ok \gset
+\if :applied_csv_ok
 \else
   DO $$ BEGIN RAISE EXCEPTION 'Set applied_csv to the 6196-backfill-applied-<UTC time>.csv to restore from.'; END $$;
 \endif

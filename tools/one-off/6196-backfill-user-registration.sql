@@ -18,9 +18,14 @@
 --
 -- DRY RUN BY DEFAULT: prints a summary and writes nothing. To write, send the runner a copy with `\set apply 1` in
 -- place of `\set apply 0`. The write is one transaction. Before it commits, the rows it changed (with the sign-in
--- dates they had) go to 6196-backfill-applied-<UTC time>.csv in the directory psql runs in, a new file per run, so a
--- re-run never replaces an earlier run's file. If that file can't be written nothing is committed, and a run that
--- changes nothing writes no file. KEEP EVERY SUCH FILE: tools/one-off/6196-undo-backfill.sql restores from one.
+-- dates they had) go to 6196-backfill-applied-<UTC time, to the microsecond>.csv in the directory psql runs in, a new
+-- file per run, so a re-run never replaces an earlier run's file. If that file can't be written nothing is committed,
+-- and a run that changes nothing writes no file. KEEP EVERY SUCH FILE: tools/one-off/6196-undo-backfill.sql restores
+-- from one.
+--
+-- A re-run's "expect 0" has one known exception: on sign-up the app stamps last_sign_in_at a few milliseconds before
+-- it logs the SignUp and SignIn rows, so this sees those rows as a later sign-in and nudges the date forward by that
+-- much for accounts that signed up since the last run. Harmless, and listed in the CSV like any other change.
 --
 -- A refusal (evolution 440 missing, or an unmapped schema) raises an error, so psql exits non-zero.
 --
@@ -219,16 +224,17 @@ ORDER BY sort, measure;
   SELECT field, COUNT(*) AS rows_written FROM applied GROUP BY field ORDER BY field;
   -- \copy takes no variables, so the line naming this run's file is built here and run as :copy_cmd.
   SELECT EXISTS (SELECT 1 FROM applied) AS has_changes,
-         format('\copy applied TO %s CSV HEADER', quote_literal(applied_csv)) AS copy_cmd, applied_csv
+         format('\copy applied TO %s CSV HEADER', quote_literal(applied_csv)) AS copy_cmd,
+         format('Written. Keep %s: tools/one-off/6196-undo-backfill.sql restores from it.', applied_csv) AS done_msg
   FROM (
-    SELECT '6196-backfill-applied-' || to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYYMMDD"T"HH24MISS"Z"')
+    SELECT '6196-backfill-applied-' || to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYYMMDD"T"HH24MISS.US"Z"')
            || '.csv' AS applied_csv
   ) AS file_name \gset
   \if :has_changes
     -- A failed write here ends psql (ON_ERROR_STOP) before the COMMIT, so nothing is written without its undo file.
     :copy_cmd
     COMMIT;
-    \echo 'Written. Keep' :applied_csv ': tools/one-off/6196-undo-backfill.sql restores from it.'
+    \echo :done_msg
   \else
     COMMIT;
     \echo 'Nothing needed writing, so no undo file was written.'
