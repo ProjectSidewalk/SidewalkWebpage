@@ -164,9 +164,10 @@ describe('street slope in the AccessScore tool', () => {
       new AccessScoreModel(config, { type: 'FeatureCollection', features }, EMPTY, regionIds.map(row));
 
     test('sums steep meters over graded meters, whatever was audited, and leaves ungraded streets to coverage', () => {
+      // The steepest street comes before a gentler graded one, so "the last graded" is not the steepest by accident.
       const model = modelOf([
-        inRegion(1, 1, 100, MEASURED),
         inRegion(2, 1, 300, { ...MEASURED, meters_over_5pct: 30, meters_over_8pct: 0, max_grade: 0.12 }, 0),
+        inRegion(1, 1, 100, MEASURED),
         inRegion(3, 1, 50, STRUCTURE),
         // Steep end to end, but a coarse row says nothing of how much of the street is over the limit.
         inRegion(4, 1, 150, { ...NET_ONLY, net_grade: -0.2 }),
@@ -180,11 +181,14 @@ describe('street slope in the AccessScore tool', () => {
       expect(r.over5Share).toBeCloseTo(70 / 400, 12);
       expect(r.over8Share).toBeCloseTo(10 / 400, 12);
       expect(r.steepestGrade).toBe(0.12);
+      // The street that stretch is on, the panel's button target (#6152): never the steeper-than-0.091 neighbor's.
+      expect(r.steepestStreetId).toBe(2);
+      expect(model.explainRegionGrade(2).steepestStreetId).toBe(6);
       expect(r.sufficient).toBe(true);
       // A neighborhood with no streets has no share, rather than a flat one; an unknown id has no entry.
       expect(model.explainRegionGrade(3)).toEqual({
         lengthM: 0, gradedLengthM: 0, coverage: 0, over5Share: null, over8Share: null, steepestGrade: null,
-        sufficient: false,
+        steepestStreetId: null, sufficient: false,
       });
       expect(model.explainRegionGrade(99)).toBeNull();
       // One measured neighborhood is enough to offer the coloring, whatever its neighbors lack.

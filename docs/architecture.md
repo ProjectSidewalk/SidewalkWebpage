@@ -906,12 +906,19 @@ loaded by the corresponding Twirl view:
   street the road continues as, a button that selects it, or says dead end; a crossing's dot, hovered or focused, lights that crossing's clusters and opens the crossing card
   (`AccessScoreCrossingCard.js`: a small inset map of the intersection, built once and recentered, never a Street
   View pano, with the crossing's clusters on it, the corner types' effects and the crops of its costliest clusters as
-  pictures only, the votable tiles being just below), and pressed flies the map to the crossing; the panel owns the
-  map's right padding as the drawer owns the left and the dock the bottom, each
+  pictures only, the votable tiles being just below), and pressed flies the map to the crossing; the street panel is
+  a view inside the panel's frame (`AccessScorePanelShell.js`, #6152: showing and hiding, the close button, Escape,
+  focus, the `Panel`/`PanelClose` logs, and one view at a time, a new view releasing the old without a close), and
+  the frame owns the map's right padding as the drawer owns the left and the dock the bottom, each
   through `ps-map/mapPadding.js`, which keeps the padding the map is heading for so no owner eases to another's
   half-way value or cuts short a fly-to; the
-  dock folds to its bar while it is open, and a place's panel is its nearest street's headed by the place; a region
-  keeps a map popup), the clusters' shared cache (`AccessScoreClusterFeed.js`: a region's `/v3/api/labelClusters`
+  dock folds to its bar when it opens from closed, and a place's panel is its nearest street's headed by the place; a
+  neighborhood's panel (`AccessScoreRegionPanel.js`, #6152) is the frame's other view, filled from
+  `AccessScoreRegionProfile.js`: the score with its rank and the median, steps to the neighbors in rank, what drives
+  the score with the median neighborhood's effect as a tick on each bar, its lowest-scoring streets, photos and grade
+  facts; a street there opens the street panel in the streets unit and the street panel's neighborhood name comes
+  back, `main.js`'s `select()` being the one entry point, so the views replace one another without the frame closing
+  in between), the clusters' shared cache (`AccessScoreClusterFeed.js`: a region's `/v3/api/labelClusters`
   feed and the `/label/id` JSON behind each picture, fetched once for the panel and the photo strip), the cluster
   sheet (`AccessScoreClusterSheet.js`: every label in a clicked cluster at once, as crop cards, the sheet as many
   cards wide as the cluster has up to the window's width, and tied to its dot as LabelMap's card is to its label

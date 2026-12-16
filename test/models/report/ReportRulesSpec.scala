@@ -6,7 +6,7 @@ import models.label.{LabelType, StreetSide}
 import org.locationtech.jts.geom.{Coordinate, GeometryFactory}
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
-import service.{AccessScoreCalculator, AccessScoreSpotlight}
+import service.{AccessScoreCalculator, AccessScoreSpotlight, AccessScoreWeights}
 
 import java.time.{LocalDate, OffsetDateTime, ZoneOffset}
 import scala.util.Random
@@ -667,6 +667,18 @@ class ReportRulesSpec extends AnyFunSuite with Matchers {
     ReportLinks.galleryFilter(7, Some(Obstacle), Seq(3)) shouldBe
       "/gallery?regions=7&labelType=Obstacle&severities=3&validationOptions=correct,unsure,unvalidated"
     ReportLinks.worstFilter(7) should include("severities=3&")
+  }
+
+  test("a neighborhood's score opens its panel in the tool, weights included; Go deeper keeps the city in focus") {
+    val defaults = AccessScoreWeights.Default.magnitudes
+    val first    = AccessScoreCalculator.orderedScoredTypes.head
+    val custom   = AccessScoreWeights.Default.copy(magnitudes = defaults + (first -> 0.0))
+    val params   = ReportLinks.weightParams(custom)
+    params should startWith("&w=")
+    ReportLinks.accessScoreRegion(7) shouldBe "/accessScore?unit=regions&sel=7"
+    ReportLinks.accessScoreRegion(7, custom) shouldBe s"/accessScore?unit=regions&sel=7$params"
+    ReportLinks.accessScore(7) shouldBe "/accessScore?focus=7"
+    ReportLinks.accessScore(7, custom) shouldBe s"/accessScore?focus=7$params"
   }
 
   test("a street's score links to it in the tool, and its data links can reproduce the page") {

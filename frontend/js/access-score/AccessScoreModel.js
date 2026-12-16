@@ -186,6 +186,7 @@ import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
  * @property {?number} over5Share - The share of graded length steeper than the walking-surface limit; null with none.
  * @property {?number} over8Share - The share of graded length steeper than the ramp limit; null with none.
  * @property {?number} steepestGrade - The steepest stretch of any graded street, as a fraction; null with none.
+ * @property {?number} steepestStreetId - The street that stretch is on, so the panel can open it; null with none.
  * @property {boolean} sufficient - Whether `coverage` reaches the configured floor, so the share stands for the place.
  */
 
@@ -1555,7 +1556,7 @@ export class AccessScoreModel {
   /** Sums each region's measured steep length, once: the streets' grades and lengths never change after load. */
   #rollUpRegionGrades() {
     const sums = new Map(this.#regions.map((r) => [
-      r.region_id, { length: 0, graded: 0, over5: 0, over8: 0, steepest: null },
+      r.region_id, { length: 0, graded: 0, over5: 0, over8: 0, steepest: null, steepestId: null },
     ]));
     for (let i = 0; i < this.#n; i++) {
       const sum = sums.get(this.#regionIds[i]);
@@ -1567,7 +1568,10 @@ export class AccessScoreModel {
       sum.graded += this.#lengths[i];
       sum.over5 += g.metersOver5pct;
       sum.over8 += g.metersOver8pct ?? 0;
-      if (g.maxGrade !== null) sum.steepest = Math.max(sum.steepest ?? 0, g.maxGrade);
+      if (g.maxGrade !== null && (sum.steepest === null || g.maxGrade > sum.steepest)) {
+        sum.steepest = g.maxGrade;
+        sum.steepestId = this.#ids[i];
+      }
     }
     const floor = this.#config.grade?.region_min_grade_coverage;
     for (const [id, sum] of sums) {
@@ -1579,6 +1583,7 @@ export class AccessScoreModel {
         over5Share: sum.graded > 0 ? sum.over5 / sum.graded : null,
         over8Share: sum.graded > 0 ? sum.over8 / sum.graded : null,
         steepestGrade: sum.steepest,
+        steepestStreetId: sum.steepestId,
         sufficient: typeof floor === 'number' && sum.graded > 0 && coverage >= floor,
       });
     }
