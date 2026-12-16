@@ -91,7 +91,7 @@ object SeasonalTheme {
       !day.isBefore(MonthDay.of(fromMonth, fromDay)) && !day.isAfter(MonthDay.of(toMonth, toDay))
     val isLunarNewYear: Boolean = LunarNewYearDay
       .get(date.getYear)
-      .exists(d => !date.isBefore(d.minusDays(1)) && !date.isAfter(d.plusDays(3)))
+      .exists(d => !date.isBefore(d.minusDays(1)) && !date.isAfter(d.plusDays(2)))
 
     if (within(12, 24, 12, 25)) Some(Season.ChristmasEve)
     else if (within(12, 3, 12, 3)) Some(Season.Idpd)

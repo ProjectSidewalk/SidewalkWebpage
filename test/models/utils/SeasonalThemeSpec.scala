@@ -45,8 +45,8 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
   test("Lunar New Year runs from the eve to the third day, from the dated table") {
     on(2027, 2, 4) shouldBe None
     on(2027, 2, 5) shouldBe Some(Season.LunarNewYear)
-    on(2027, 2, 9) shouldBe Some(Season.LunarNewYear)
-    on(2027, 2, 10) shouldBe None
+    on(2027, 2, 8) shouldBe Some(Season.LunarNewYear)
+    on(2027, 2, 9) shouldBe None
     on(2028, 1, 25) shouldBe Some(Season.LunarNewYear)
   }
 
