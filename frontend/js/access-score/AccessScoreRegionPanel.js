@@ -177,8 +177,9 @@ export class AccessScoreRegionPanel {
 
   /**
    * Re-reads the neighborhood under new weights: the score, rank, strip, step buttons, drivers and streets change;
-   * the photos do not (the clusters are the same) and a pinned row stays pinned. Focus on a control the re-render
-   * replaces is put back on its successor, so a reader on a driver row stays there through a slider move.
+   * the photos do not (the clusters are the same) and a pinned row stays pinned while it has a row. Focus on a
+   * control the re-render replaces is put back on its successor, so a reader on a driver row stays there through a
+   * slider move.
    */
   refresh() {
     if (!this.open || this.#regionId === null) return;
@@ -188,10 +189,19 @@ export class AccessScoreRegionPanel {
       ? document.activeElement.dataset.acsKey ?? null
       : null;
     this.#profile = profile;
+    // A pinned type weighted to nothing loses its row; the pin goes with it, or the map and photos would stay kept to
+    // a type the panel no longer shows, with nothing left to press to release them.
+    if (this.#pinnedType !== null && !profile.drivers.some((d) => d.key === this.#pinnedType)) {
+      this.#setPinned(null);
+      this.#loadPhotos();
+    }
     this.#renderHead();
     this.#renderFigures();
     if (key) {
-      /** @type {?HTMLElement} */ (this.#shell.root.querySelector(`[data-acs-key="${CSS.escape(key)}"]`))?.focus();
+      const successor = /** @type {?HTMLElement} */ (
+        this.#shell.root.querySelector(`[data-acs-key="${CSS.escape(key)}"]`));
+      // A control the new weights removed (a driver row weighted to nothing) leaves focus on the title, not the page.
+      (successor ?? this.#els.title).focus();
     }
   }
 

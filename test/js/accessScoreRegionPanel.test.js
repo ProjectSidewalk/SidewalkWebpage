@@ -216,15 +216,17 @@ describe('AccessScoreRegionPanel', () => {
     expect(photo).not.toBeNull();
     const score = () => root.querySelector('.acs-panel__score').textContent;
     const before = score();
+    const curbRampRow = () => driverRows().find((r) => r.dataset.acsDriver === 'CurbRamp');
 
-    driverRows().find((r) => r.dataset.acsDriver === 'CurbRamp').click();
+    curbRampRow().click();
     expect(panel.pinnedType).toBe('CurbRamp');
     await settle();
     const pinnedPhoto = root.querySelector('.acs-photos__item');
     const fetches = window.fetch.mock.calls.length;
-    driverRows().find((r) => r.dataset.acsDriver === 'CurbRamp').focus();
+    const row = curbRampRow();
+    row.focus();
 
-    model.setState({weights: {...FIXTURE.config.presets.default, CurbRamp: 0}});
+    model.setState({weights: {...FIXTURE.config.presets.default, CurbRamp: 3 * FIXTURE.config.presets.default.CurbRamp}});
     panel.refresh();
     await settle();
     expect(score()).not.toBe(before);
@@ -232,8 +234,39 @@ describe('AccessScoreRegionPanel', () => {
     // The ribbon's own nodes survive: the strip was not asked again.
     expect(root.querySelector('.acs-photos__item')).toBe(pinnedPhoto);
     expect(window.fetch.mock.calls.length).toBe(fetches);
-    // With CurbRamp weighted 0 its row is gone, so focus is wherever the panel could put it, never lost outside.
-    expect(document.activeElement === document.body || root.contains(document.activeElement)).toBe(true);
+    // The row was rebuilt, and focus moved onto its successor rather than falling to the page with the old one.
+    expect(curbRampRow()).not.toBe(row);
+    expect(document.activeElement).toBe(curbRampRow());
+  });
+
+  test('a pinned row weighted to nothing takes the pin with it, and focus on it goes to the title', async () => {
+    stubFetch({
+      clustersByRegion: {2: [
+        {label_cluster_id: 1, label_type: 'CurbRamp', street_edge_id: 2, intersection_id: null, region_id: 2,
+          median_severity: 1, cluster_size: 1, label_ids: [11]},
+      ]},
+      labels: {11: {label_id: 11, label_type: 'CurbRamp', severity: 1, crop_url: null, backup_image_url: null}},
+    });
+    const model = city();
+    const panel = makePanel(model);
+    panel.show(2);
+    driverRows().find((r) => r.dataset.acsDriver === 'CurbRamp').click();
+    driverRows().find((r) => r.dataset.acsDriver === 'CurbRamp').focus();
+    await settle();
+    expect(root.querySelector('.acs-photos__caption').textContent).toMatch(/^region-photos-note-type/);
+    callbacks.onOnlyType.mockClear();
+
+    model.setState({weights: {...FIXTURE.config.presets.default, CurbRamp: 0}});
+    panel.refresh();
+    await settle();
+    expect(driverRows()).toEqual([]);
+    expect(panel.pinnedType).toBeNull();
+    expect(callbacks.onOnlyType).toHaveBeenCalledWith(null);
+    expect(root.querySelector('[data-acs-filter-clear]').hidden).toBe(true);
+    expect(root.querySelector('.acs-photos__caption').textContent).toBe('region-photos-note');
+    // The weights moved it, not the reader: no unpin is logged.
+    expect(callbacks.log).not.toHaveBeenCalledWith('PanelUnpinRow', 'CurbRamp');
+    expect(document.activeElement).toBe(document.getElementById('acs-panel-title'));
   });
 
   test('a pressed row keeps the photos and the map\'s dots to its type; release gives every type back', async () => {
