@@ -443,7 +443,11 @@ class ApiServiceImpl @Inject() (
       minAccuracy: Option[Double] = None
   ): Future[Seq[UserStatForApi]] = {
     // Uses the database-level filtering method for improved performance.
-    db.run(userStatTable.getStatsForApiWithFilters(minLabels, minMetersExplored, highQualityOnly, minAccuracy))
+    db.run(
+      SqlFragments.withoutTimeLimit(
+        userStatTable.getStatsForApiWithFilters(minLabels, minMetersExplored, highQualityOnly, minAccuracy)
+      )
+    )
   }
 
   def getOverallStats(filterLowQuality: Boolean): Future[ProjectSidewalkStats] = {

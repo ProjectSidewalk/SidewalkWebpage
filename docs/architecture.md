@@ -1231,7 +1231,7 @@ Supported languages: en, es, de, nl, zh-TW, pt-BR, fr, plus regional English var
   refused query gets a `503` with `Retry-After` (`CustomErrorHandler`). Explore sends a save again on a `503`: the
   save is one transaction, so none of it was stored.
 - Every query is cancelled after 300 s (`connectionInitSql`), so a pile-up of slow queries clears itself. Whole-table
-  work in a nightly job or an admin tool, and the streamed API downloads, lift the limit with
+  work in a nightly job or an admin tool, and the big API downloads, lift the limit with
   `SqlFragments.withoutTimeLimit`; a page's own query never does.
 - Secrets/keys (Mapbox, Google Maps, Gemini, Mapillary, Infra3d, Silhouette signer/crypter, DB credentials) come
   from environment variables; local values live in a `docker-compose.override.yml`.
