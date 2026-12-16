@@ -62,9 +62,12 @@ class SeasonalThemeSpec extends AnyFunSuite with Matchers {
     on(2027, 11, 1) shouldBe None
   }
 
-  test("only the hat seasons put a hat on the loading icon") {
+  test("the hat seasons and Lunar New Year decorate the loading icon; recolour-only seasons don't") {
     SeasonalTheme.loaderHatAsset(Season.Idpd, LocalDate.of(2026, 12, 3)) shouldBe Some(
       "images/seasonal/loader-hat-santa.svg"
+    )
+    SeasonalTheme.loaderHatAsset(Season.LunarNewYear, LocalDate.of(2027, 2, 6)) shouldBe Some(
+      "images/seasonal/loader-hat-lantern.svg"
     )
     SeasonalTheme.loaderHatAsset(Season.EarthDay, LocalDate.of(2027, 4, 22)) shouldBe None
   }

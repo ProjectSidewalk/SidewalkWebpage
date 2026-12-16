@@ -12,15 +12,16 @@ import java.util.concurrent.ConcurrentHashMap
  * by `Seasonal/src/build_web_assets.py` in the SidewalkDesign repo.
  *
  * @param id        Name used in asset file names and by the `?season=` override.
- * @param loaderHat Hat drawn over the loading icon. None for seasons that recolour the sidewalk, which the loading
- *                  WebP can't show.
+ * @param loaderHat Overlay drawn over the loading icon: a hat, or Lunar New Year's raised arm and lantern (the WebP's
+ *                  torso holds still, so a front arm stays attached). None for seasons whose decoration is only the
+ *                  sidewalk's colours, which the loading WebP can't show.
  */
 enum Season(val id: String, val loaderHat: Option[String]) {
   case ChristmasEve    extends Season("christmas-eve", Some("santa"))
   case Idpd            extends Season("idpd", Some("santa"))
   case Christmas       extends Season("christmas", Some("santa"))
   case NewYear         extends Season("new-year", Some("party"))
-  case LunarNewYear    extends Season("lunar-new-year", None)
+  case LunarNewYear    extends Season("lunar-new-year", Some("lantern"))
   case EarthDay        extends Season("earth-day", None)
   case DisabilityPride extends Season("disability-pride", None)
   case Halloween       extends Season("halloween", Some("witch"))
