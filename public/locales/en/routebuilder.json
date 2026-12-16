@@ -1,6 +1,7 @@
 {
   "cta-select-region": "To begin, click a neighborhood or search for an address.",
   "cta-pick-start": "Click anywhere on the map to place your start point",
+  "map-title": "Map for building your route",
   "guide-select-region": "Click to zoom in to {{region}}",
   "guide-pick-start": "Click to start your route",
   "guide-pick-end": "Click to set your end point — keep clicking to extend",

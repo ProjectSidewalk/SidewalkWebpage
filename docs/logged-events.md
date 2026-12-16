@@ -57,8 +57,9 @@ table (`app/models/utils/WebpageActivityTable.scala`) rather than the interactio
 A visitor with no session (a crawler, say) is logged with no `user_id` (#4643).
 
 **Public API requests.** Every `/v3/api/*` call is logged from the server as its method and URL (`GET
-/v3/api/rawLabels?filetype=csv`), through `BaseApiController.logApiRequest`. That also records who made the call
-(#5533), in four columns every other row leaves empty. `/adminapi/labels/cvMetadata` logs the same way.
+/v3/api/rawLabels?filetype=csv`), by `filters.ApiRequestLogFilter`, so no endpoint logs itself. Errors are logged
+too; a path that matches no route is not. That also records who made the call (#5533), in four columns every other row
+leaves empty. `/adminapi/labels/cvMetadata` logs the same way, from its own handler.
 
 | Column | Holds |
 |---|---|
@@ -89,13 +90,19 @@ counts as one of our own pages.
 The endpoint is open to everyone, so it bounds what it stores. An activity string is at most **1000 characters**; a
 longer one is refused with a 400, not truncated. It is also rate-limited (`rate-limit.webpage-activity`: 600 a
 minute per user, or per IP with no session), so a client-side event must never fire per frame or per mousemove.
+`POST /changeLanguage` builds its `ChangeLanguage` row from its form, so it keeps the same bounds: the row is cut to
+1000 characters, and past the rate limit the language still changes but no row is written. Its `_route` is the page's
+path without the query string, which can hold a password-reset or unsubscribe token.
 
 **Campaign links (`user_utm`).** A link's `utm_*` params are saved to `sidewalk_login.user_utm`, one row per visit,
 timestamped when the visit happened. A signed-in visitor's row is written as they land on `/`. A visitor without an
 account gets their visits held in a `sidewalk_utm` cookie (kept a week, shared across cities like the session cookie)
 instead, and the rows are written when `/anonSignUp` or `/signUp` creates their account or they sign in to an existing
 one, which then clears the cookie (#5611). A campaign link straight to a page that needs an account is saved by
-`/anonSignUp` from the link itself. Campaign links to other pages (`/gallery`, `/signUp`, …) aren't captured.
+`/anonSignUp` from the link itself, once the visitor passes its Continue page (#6145); one who never does leaves no
+row. `/stories`, `/routes`, `/serviceHoursInstructions` and `/explore` on a phone (which redirects to
+`/mobileLanding`) ask for no account, so they hold the visit in the cookie as `/` does
+(`ControllerUtils.holdUtmVisit`). Campaign links to other pages (`/gallery`, `/signUp`, …) aren't captured.
 
 Two naming conventions dominate here: **`Visit_<Page>`** for a page view (e.g. `Visit_UserDashboard`,
 `Visit_Leaderboard`, `Visit_Settings`, `Visit_PublicProfile` — the dashboard/leaderboard names carry over from the
@@ -134,7 +141,8 @@ filter, which logs no `Filter` event), `Report_City_OpenReport_Region=<id>` and 
 does any hover that explains a column, a bar or a fact),
 `Report_City_Feedback` (the Beta note's email link), and `Report_City_SidebarToggle_Open=<bool>` (the phone strip's
 button that opens the sidebar's controls). The Tools menu's Reports item, on
-every page, logs `Click_module=Reports` with the navbar's usual `_location=<…>_route=<…>`.
+every page, logs `Click_module=Reports` with the navbar's usual `_location=<…>_route=<…>`. The navbar's "Skip to
+content" link, which only shows to someone moving by keyboard, logs `Click_module=SkipToContent` the same way (#4236).
 Follow these when adding a page or action. A settings save that actually moves the measurement units also logs
 `Click_module=ChangeUnits_from=<auto|metric|imperial>_to=<auto|metric|imperial>` beside the `SaveSettings` event, in the
 shape of the navbar's `Click_module=ChangeLanguage_from=<lang>_to=<lang>_location=<…>_route=<…>`, so units adoption can
@@ -190,10 +198,29 @@ vocabulary mirrors the Gallery filter events (`SeverityApply`, `TagApply`, `Vali
 `MapSidebar_ValidationOptionApply_option=<correct|incorrect|unsure|unvalidated>`,
 `MapSidebar_TagApply_labelType=<type>_tag=<tag>`, `MapSidebar_StreetApply_street=<audited|unaudited>` (each with an
 `Unapply` twin), `MapSidebar_SelectAll_section=<…>` / `…DeselectAll…`, `MapSidebar_Only_section=<…>_value=<…>`,
-`MapSidebar_NotAdminValidated_checked=<bool>`, and `MapSidebar_Open` / `MapSidebar_Close`. These fire on every page
-that renders the sidebar; use the accompanying page-visit events to segment by page. The admin-only block on the
+`MapSidebar_NotAdminValidated_checked=<bool>`, and `MapSidebar_Open` / `MapSidebar_Close`. Folding a section by its
+heading (#6150) logs `MapSidebar_SectionCollapse_section=<severity|label-type|label-validations|streets>` /
+`MapSidebar_SectionExpand_section=<…>`; only a click logs, not the folds a browser restores from its last visit.
+These fire on every page that renders the sidebar; use the accompanying page-visit events to segment by page. The admin-only block on the
 Label Map and the admin Map tab (#6105) adds `MapSidebar_Source_source=<all|ai|human>` (the "Placed by" select) and
 `MapSidebar_IncludeLowQuality_checked=<bool>`; both are rendered for admin roles only.
+
+The Label Map's two views (#6150, `ps-map/LabelMapViews.js`) log the switch between them as
+`Click_module=MapSidebar_View_view=<labels|progress>`, and everything about a neighborhood as the
+**`LabelMapProgress_<Action>`** family, in either view (a neighborhood's card opens from both):
+
+| Activity | When |
+|---|---|
+| `Click_module=LabelMapProgress_Region_regionId=<id>_source=<map\|list>_view=<labels\|progress>` | A neighborhood's card was opened, by a click on an empty part of the neighborhood on the map or from a row of the "Needs help most" list. A click that lands on a label or a street is that feature's own event, never this one. |
+| `Click_module=LabelMapProgress_CardClose_regionId=<id>_via=<button\|map>` | The card was closed by its ✕, or by a click on the map outside every neighborhood. A card that makes way for a label or street popup logs nothing of its own. |
+| `KeyboardShortcut_module=LabelMapProgress_CardClose_regionId=<id>` | The card was closed with Escape. |
+| `Click_module=LabelMapProgress_ShowAll_expanded=<bool>` | The list's "Show all N" / "Show fewer". |
+| `Click_module=LabelMapProgress_Measure_measure=<explored\|current>` | The Progress panel's "Show progress for" radios: `explored` for "All explored streets", `current` for "Streets on current imagery", which recounts the map and the list by the streets explored on current imagery (`?current=1`). Logged for a choice the reader makes, by a radio or by the list's "See where newer imagery is waiting" link (which chooses `current`), not for one a URL arrives with. Opening the "i" explanation logs nothing. |
+| `LabelMapProgress_Find` | The reader began looking a neighborhood up by name in the list's "Find a neighborhood" field (offered in a city with more than fifteen neighborhoods). Logged once per search, when the field stops being empty, and again only after it has been emptied; what was typed is never logged. Picking a match is the `LabelMapProgress_Region` event with `source=list`. |
+| `Click_module=LabelMapProgress_Report_regionId=<id>_as=<primary\|secondary>` | The card's "View report" button, which leads to the neighborhood's report (`/report/neighborhood/<id>`). `as` says how the card offered it: `secondary`, the outlined button beside a filled Explore, while streets are left to explore; `primary`, the filled one, once every street is explored, and always on a phone. |
+| `Click_module=labelmap-choropleth_regionId=<id>_distanceLeft=<0\|<1\|1\|>1>_needsReaudit=<bool>_target=audit_cta=<explore\|reexplore\|anyway>` | The card's way into Explore. The same activity the landing map's neighborhood popup logs (with its map's own module name), plus what the neighborhood needed when it was pressed: `explore` while streets are unexplored, `reexplore` when all are explored but some need a re-audit, `anyway` when nothing is left. The button always reads "Explore"; it is the filled one only for `explore`, and the outlined one beside the report button otherwise. A phone gets a note in its place, so it logs none. |
+
+The hover tooltip and the hover highlight are not logged.
 
 The LabelMap's "Download" control (`ps-map/MapDownloadControl.js`, #4095) logs the
 **`Click_module=MapDownload_<Action>`** family: `MapDownload_Open` when the panel opens,
@@ -205,7 +232,8 @@ The AccessScore tool (`/accessScore`, `frontend/js/access-score/`, #5217) logs i
 **`Click_module=AccessScore_<Action>`** family, on a control's settled `change` (never per slider tick):
 `AccessScore_Unit_value=<streets|regions>`, `AccessScore_Weight_value=<labelType>_value=<magnitude>`,
 `AccessScore_ShowUnaudited_value=<bool>`, `AccessScore_ShowClusters_value=<bool>` (the evidence layer),
-`AccessScore_ShowGrade_value=<bool>` (the streets colored by grade instead of by score, #5223),
+`AccessScore_ShowGrade_value=<bool>_unit=<streets|regions>` (the map colored by grade instead of by score, #5223; the
+unit it was switched in, since the unit a link opened in is not logged; events from before #6151 have no `_unit`),
 the Street grade section's `AccessScore_GradeWeight_value=<magnitude>`, `AccessScore_GradeStat_value=<statistic id>`,
 `AccessScore_GradeThreshold_value=<low|high|barrier>_value=<percent>`, `AccessScore_GradeBarrier_value=<bool>`,
 `AccessScore_GradeApproximate_value=<bool>` and `AccessScore_GradeReset` (#5223; its fold logs
@@ -220,13 +248,20 @@ was reached for), `AccessScore_Reset` (the weights),
 (weights, slope settings, view options, selection, brush, band, basemap and camera back to the page as first opened),
 `AccessScore_Select_streetId_value=<id>` / `AccessScore_Select_regionId_value=<id>` (a click on a street or neighborhood;
 every AccessScore event that carries an id spells it `_<idName>_value=<id>`, the page's one `log(kind, value)` helper),
-the street panel's (#5748) `AccessScore_Panel_value=open` (the panel opened by a click on a street or a place; a
-selection a link carried in is not logged, nor is a street swapped for another while it is open),
+the panel's (#5748; since #6152 one panel shows a street, a place or a neighborhood) `AccessScore_Panel_value=open`
+(the panel opened from closed by a click on a street, a place or a neighborhood; a selection a link carried in is not
+logged, nor is one view swapped for another while it is open),
 `AccessScore_PanelClose_value=<button|escape>` (closed by the reader; a deselect by a click on bare map is not logged),
 `AccessScore_PanelRow_value=<labelType|grade>` (a row in "What drives this score" hovered or focused, which keeps only
 that type's tiles, once per type per open), `AccessScore_PanelPinRow_value=<labelType>` /
 `AccessScore_PanelUnpinRow_value=<labelType>` (a row pressed, pinning that filter past the pointer, and the pin lifted by
-the row or the chip under the evidence heading), `AccessScore_PanelContinue_streetId_value=<id>` (the "continues as"
+the row or the chip under the evidence heading; in the neighborhood panel the pin also keeps the map's cluster dots to
+that type), the neighborhood panel's (#6152) `AccessScore_PanelRegionStep_value=<better|worse>` (a step to the
+neighbor just above or below in rank), `AccessScore_PanelRegionStreet_streetId_value=<id>` (one of its lowest-scoring
+streets, or its steepest, opening that street's panel in the streets unit) and, from the street panel,
+`AccessScore_PanelStreetRegion_regionId_value=<id>` (the neighborhood's name in the street panel's meta line, opening
+that neighborhood's panel in the neighborhoods unit; neither hand-off logs `AccessScore_Unit`, which is kept for the
+reader's own toggle), `AccessScore_PanelContinue_streetId_value=<id>` (the "continues as"
 button at a street end with no crossing, which selects the next segment), `AccessScore_PanelHoverCluster_labelClusterId_value=<id>` (an evidence tile, or its pin on the elevation
 profile, hovered or focused, once per cluster per open), `AccessScore_PanelOpenLabel_labelId_value=<id>` (a tile opening the full label card),
 `AccessScore_PanelSheet_labelClusterId_value=<id>` (a tile's "N labels" opening the cluster sheet) and
@@ -237,15 +272,21 @@ crossing's dot or the block pressed, which flies the map there),
 `AccessScore_SelectCluster_labelType_value=<type>` (a click on a cluster dot, which opens the cluster sheet) and
 `AccessScore_SheetPage_value=<prev|next>` (the sheet's arrows or arrow keys stepping to the nearest cluster not yet
 visited, or back along the trail), `AccessScore_SheetOpenLabel_labelId_value=<id>` (a card in that sheet opening the full label card), `AccessScore_ClearVote_result=<Agree|Disagree|Unsure>_labelId=<id>` (a vote cleared from a mini-card's chips in the sheet, the photo strip or the panel — casting one lands in `label_validation` with `source = 'AccessScoreSheet'`, `'AccessScoreStrip'` or `'AccessScorePanel'` and is not logged here, the label card's rule),
-and the panel's and popup's hop `AccessScore_ExploreHere`. The places layer (#5311) adds
+the panel's hops `AccessScore_ExploreHere` and `AccessScore_HelpExplore` (the neighborhood panel's lead button for a
+neighborhood not yet explored enough to score), the links to a neighborhood's report (#6046)
+`AccessScore_OpenReport_value=<neighborhood|neighborhood-streets|panel>` (the neighborhood panel's button, its link to
+every explored street at the foot of the lowest-scoring list, or the street panel's link to the report of the
+neighborhood its street or place is in), and the links to the City Report
+`AccessScore_OpenCityReport_value=<sidebar|dock>` (the sidebar's, or the line over the neighborhoods rank list). The
+places layer (#5311) adds
 `AccessScore_PlaceCategory_value=<category>_value=<bool>` (one category's row),
 `AccessScore_PlaceCategoryOnly_value=<category>` (a row's hover-revealed "Only") and
 `AccessScore_PlaceCategorySelectAll` / `AccessScore_PlaceCategoryDeselectAll` (the heading's section action, the
 shared filter sidebar's),
 `AccessScore_SelectPlace_placeId_value=<id>` (a click on a place marker, which opens the street panel headed by the
-place; one restored from a link's `place` param is not logged); the card's one hop is the shared `ExploreHere`. A click on a
-cluster dot also opens the shared label card, whose actions log as `Click_module=LabelDetail_…` (above). The insights
-dock (`AccessScoreDock.js`) adds `AccessScore_Dock_value=<open|closed>`,
+place; one restored from a link's `place` param is not logged); the card's hops are the street panel's, `ExploreHere` and
+`OpenReport_value=panel`. A click on a cluster dot also opens the shared label card, whose actions log as
+`Click_module=LabelDetail_…` (above). The insights dock (`AccessScoreDock.js`) adds `AccessScore_Dock_value=<open|closed>`,
 `AccessScore_Brush_value=<from>-<to>` (the brushed score range in whole percent, logged once on release, never per
 sweep tick) / `AccessScore_Brush_value=grade=<class indices>` (the map legend's slope classes brushed instead,
 gentlest first, `-1` for "no slope data"; #5223 — the two kinds displace each other, so only one is ever in force) /
@@ -262,7 +303,8 @@ under its own names, one `<Section>Apply` / `<Section>Unapply` pair per section 
 `LabelTypeApply` with `Label_Type:<type>`, `SeverityApply` with `Severity:<null|1|2|3>`, `ValidationOptionApply` with
 `ValidationOption:<option>`, and `TagApply` with `Tag:<tag>,Label_Type:<type>`. The batch affordances follow the same
 stems — `LabelTypeOnly` / `SeverityOnly` / `ValidationOptionOnly` (same notes) and `<Section>SelectAll` /
-`<Section>DeselectAll`. Two events appear only in older data: `Filter_LabelType=<type>`, from when Gallery showed
+`<Section>DeselectAll`. Folding a section by its heading (#6150) logs `FilterSectionCollapse` / `FilterSectionExpand`
+with a `Section:<severity|label-type|label-validations>` note. Two events appear only in older data: `Filter_LabelType=<type>`, from when Gallery showed
 one label type at a time, and `Filter_City=<url>`, from before the navbar's city picker.
 The admin-only "Sort by" select below the filters (#2705) logs `SortApply` with a `Sort:<random|newest|oldest|most_severe|least_severe|most_disputed>`
 note on every change; it is rendered for admin roles only, so the event never comes from anyone else. The same
@@ -390,9 +432,13 @@ ones whose meaning, parameters, or history aren't obvious:
 | `Visit_SharedLabel=<labelId>` | Server-logged (not via a `Tracker.js`) in `ShareController.label` when the public `/label/:id` share page is loaded; the suffix is the shared label id. When the visit came from a story-anchored share (`?storyId=`, #4722) **and** that story resolved to a visible story on the label, the event continues `_storyId=<id>` — so a bare event on a story-share URL means the link outlived its story. |
 | `Visit_LabelView_Label=<labelId>_Admin=true` | Server-logged in `ShareController.adminLabel` when an admin opens `/admin/label/:id` — the same spotlight page as `/label/:id`, with the card in admin mode (#4633). The `_Admin=true` suffix is constant; it's kept so the event stays continuous with the old `/admin/label` page, which logged the same name with the visitor's admin status. |
 | `Visit_Welcome` | Server-logged in `UserController.welcome` when the post-registration `/welcome` page renders (#4375); every fresh registration lands there, so its volume tracks completed sign-ups. |
+| `AnonAutoSignUp_url="<path>[?<query>]"` | Server-logged in `UserController` when an anonymous account is made, for a visitor on the way to a page that needs one or for a first save from a public page. The suffix is the page they were going to. Opening `/anonSignUp` logs nothing, so these rows count people, not page fetches (#6145). |
+| `AnonSignUp_WaitedMs=<n>` | Server-logged beside `AnonAutoSignUp_url=…` when the Continue page's script asked for the account (#6145): the milliseconds that page had been open by then. A few hundred or less is someone who was already moving the mouse; several seconds is someone who had to find the Continue button. A first save, or the button pressed without scripts, logs none. |
+| `AnonSignUp_ActedEarlier` | Server-logged beside `AnonAutoSignUp_url=…` when `GET /anonSignUp` made the account without showing the Continue page, because the browser carried the `sidewalk_person_acted` cookie (#6145). With `AnonSignUp_WaitedMs` it splits sign-ups into those who never saw the page and those who did. |
+| `AnonSignUp_CookiesNotKept` | Logged by `ContinuePage.js` when it shows its "allow cookies" message (#6145): the browser didn't keep the cookie written at a person's first input, or it is back on the page right after its account was made. Once per page load, with no user. It takes a real input to get there, so crawlers add no rows; distinct IPs per day estimate how many people cookies turn away. |
 | `SignUp_Rejected_AlreadySignedIn` | Server-logged in `UserController.signUpPost` when the sign-up form is submitted by a session that already has a non-anonymous account, typically a dialog left open in one tab after signing in from another. The caller is sent on to the page they were on. Also logged for the second of two submissions racing to register the same anonymous account. |
 | `Visit_MobileSignIn` / `Visit_MobileSignUp` | **Retired in #4884** (the forked `/signInMobile`·`/signUpMobile` pages were removed; those URLs now 301 to the responsive pages). Historical data only — and **not** continued by `Visit_SignIn` / `Visit_SignUp`: the taps that used to navigate to the forked pages (the `/mobile` mission-modal button was the dominant source) now open the shared auth dialog in place, which logs `ModalAuth_Show=SignIn\|SignUp` instead, while `Visit_SignIn` / `Visit_SignUp` count only full-page loads (direct links, redirects, the no-JS fallback). To track mobile sign-in *intent* across the boundary, compare `Visit_MobileSignIn` before it against `ModalAuth_Show=SignIn` from mobile UAs after it. |
-| `Visit_LabelMap[_Regions=<ids>][_Source=<ai\|human>]` | Server-logged in `ApplicationController.labelMap` on every `/labelMap` page load. `_Regions` carries the parsed `?regions=` ids; `_Source` (#6105) appears when the link carried a non-default `?source=`. Non-admins have no "Placed by" control, so this suffix is the only record of a shared source link being used. |
+| `Visit_LabelMap[_Regions=<ids>][_Source=<ai\|human>][_View=progress]` | Server-logged in `ApplicationController.labelMap` on every `/labelMap` page load. `_Regions` carries the parsed `?regions=` ids; `_Source` (#6105) appears when the link carried a non-default `?source=`. Non-admins have no "Placed by" control, so this suffix is the only record of a shared source link being used. `_View=progress` (#6150) appears when the page opened on the Progress view, which a `?labelId=` or `?routes=` link never does; a later switch on the page is `MapSidebar_View`. |
 | `Visit_LabelMap_RedirectMobileLanding` | **Retired** with the responsive `/labelMap` conversion (#4875 phase 2): mobile UAs are now served the page instead of bouncing to `/mobileLanding`. Historical data only — the visits it counted continue as ordinary `Visit_LabelMap` / `Visit_LabelMap_Regions=<ids>` events, which now include mobile UAs. |
 | `Visit_Gallery_RedirectMobileLanding` | **Retired** with the responsive `/gallery` conversion (#4691, #4875 phase 2): mobile UAs are now served the page instead of bouncing to `/mobileLanding`. Historical data only — the visits it counted continue as the ordinary `Visit_Gallery_LabelType=…` events, which now include mobile UAs. |
 | `Visit_Help` | **Retired in #5092** (the `/help` FAQ page was removed and the path 404s). Historical data only, and **not** continued by another event: the Labeling Guide the navbar's How-to button points at logs `Visit_Labeling_Guide`, which existed alongside the help page, so it counts guide visits in both eras rather than absorbing these. The rows still count toward official service hours, so the `Visit_Help` clause stays in `AuditTaskInteractionTable`'s hour query — dropping it would shrink hours already credited to users. |
@@ -404,8 +450,9 @@ ones whose meaning, parameters, or history aren't obvious:
 | `ServiceHours_Set=<bool>` | Server-logged in `UserController.setServiceHours` when a user opts in to (`true`) or out of (`false`) official community-service-hour recognition from the `/welcome` callout or the `/serviceHoursInstructions` toggle (#4375). |
 | `Share_Click` / `Share_Native` / `Share_CopyLink` / `Share_Platform=<Twitter\|Bluesky\|Facebook\|LinkedIn\|Email>` | Emitted by the frontend share widget: opening the share UI, invoking the native OS share sheet (touch-primary devices only), copying the permalink, and sharing to a named platform (the `Share_Platform` suffix is the target). |
 | `Click_module=SharedLabel_target=<FullMap\|Explore\|Validate\|NearbyLabel>` | Outbound/interactive clicks on the public spotlight page (`SharedLabel.js`): `FullMap` = the "explore the full map" caption link into the LabelMap, `Explore`/`Validate` = the call-to-action buttons into those tools, `NearbyLabel_labelId=<id>` = clicking a nearby-labels map marker (the suffix is that neighbor's label id). |
-| `Click_module=LabelDetail_action=<PanoInfoButton\|PanoInfoCopyToClipboard\|PanoInfoViewInPano\|PanoInfoLabelLink\|ViewOnLabelMap\|ExploreHere\|HideLabel\|ShowLabel>_labelId=<id>` / `Click_module=LabelPopup_action=<NextLabel\|PrevLabel>_labelId=<id>` | The shared Label Detail Card (#4572) on its `webpage_activity`-logged hosts (LabelMap, Gallery, dashboards, admin, share page): opening the Details popover, its copy-to-clipboard and view-in-provider actions and its Label ID link (to `/admin/label/<id>` for an admin, `/label/<id>` otherwise), the "View on Label Map" hop, the "Explore the sidewalks here" hop into a free-exploration Explore session seeded at the label's pano + POV (#4637), the Hide/Show-label toggle over the imagery (#2477 — only the click is logged; the state it sets then carries to later labels silently), and the popup's prev/next nearby-label arrows (`labelId` is the shown label; the arrows log the label paged *from*). On Explore/Validate the same popover logs through those tools' trackers as `PanoInfo*_Click` instead. The two paging actions also have a `KeyboardShortcut_module=LabelPopup_action=<NextLabel\|PrevLabel>_labelId=<id>` form, which is what the card's left/right arrow shortcuts (and S for next, #5883) and Enter/Space on a focused arrow log as (#5194); Gallery's expanded view pages through its own tracker instead (`NextLabelClick` / `NextLabelKeyboardShortcut`). |
-| `LabelDetail_Show_labelId=<id>_source=<source>` | The label detail card was shown a label (#5139): one event per open, whatever opened it — a map click, a `?labelId=` deep link, a list or story row, or a paging arrow (so paging and a close-then-reopen of the same label each count again). `source` is the host's validation source: `LabelMap`, `UserMap`, `AdminLabelMap`, `UserDashboard`, `AdminUserDashboard`, `GalleryExpanded`, `DashboardStories`, `StoryListPage`, `AdminStories`, `AdminActivity`, `AccessScore`, `SharedLabel` or `LabelSearchPage`. Logged before the label's metadata is fetched, so an open counts even if the label then fails to load. The card's redraw after a vote or comment the server refused with a 409 (the label's type changed under it) is not an open and is not logged. Explore and Validate don't host this card. Open rate per source: `SELECT substring(activity FROM '_source=(.*)$') AS source, COUNT(*) FROM webpage_activity WHERE activity LIKE 'LabelDetail\_Show\_%' GROUP BY 1;` |
+| `Click_module=LabelDetail_action=<PanoInfoButton\|PanoInfoCopyToClipboard\|PanoInfoViewInPano\|PanoInfoLabelLink\|ViewOnLabelMap\|ExploreHere\|HideLabel\|ShowLabel>_labelId=<id>` / `Click_module=LabelPopup_action=<NextLabel\|PrevLabel>_labelId=<id>_source=<source>` | The shared Label Detail Card (#4572) on its `webpage_activity`-logged hosts (LabelMap, Gallery, dashboards, admin, share page): opening the Details popover, its copy-to-clipboard and view-in-provider actions and its Label ID link (to `/admin/label/<id>` for an admin, `/label/<id>` otherwise), the "View on Label Map" hop, the "Explore the sidewalks here" hop into a free-exploration Explore session seeded at the label's pano + POV (#4637), the Hide/Show-label toggle over the imagery (#2477 — only the click is logged; the state it sets then carries to later labels silently), and the popup's prev/next arrows (`labelId` is the shown label; the arrows log the label paged *from*). The arrows tour nearby labels on LabelMap and AccessScore, and step through a user's labels in the order they were added (`label_id` order, within the map's filters) on the admin's view of their dashboard (#6191). The arrows' `source` is the host's, the same value the `LabelDetail_Show` they lead to carries (#6191; before it, paging events had no `_source=` suffix). On Explore/Validate the same popover logs through those tools' trackers as `PanoInfo*_Click` instead. The two paging actions also have a `KeyboardShortcut_module=LabelPopup_action=<NextLabel\|PrevLabel>_labelId=<id>_source=<source>` form, which is what the card's left/right arrow shortcuts (and S for next, #5883) and Enter/Space on a focused arrow log as (#5194); Gallery's expanded view pages through its own tracker instead (`NextLabelClick` / `NextLabelKeyboardShortcut`). |
+| `Click_module=LabelDetail_action=ShowImagery_labelId=<id>` / `KeyboardShortcut_module=LabelDetail_action=ShowImagery_labelId=<id>` | The "Show imagery" button on a label card opened from a link, shown while nobody has acted on the page and the label has no saved crop (#6161). Any input loads the imagery, so a mouse rarely reaches the button: expect touch taps (`Click_`), and Enter/Space or a screen reader's press (`KeyboardShortcut_`). |
+| `LabelDetail_Show_labelId=<id>_source=<source>` | The label detail card was shown a label (#5139): one event per open, whatever opened it — a map click, a `?labelId=` deep link, a list or story row, or a paging arrow (so paging and a close-then-reopen of the same label each count again). `source` is the host's validation source: `LabelMap`, `UserMap`, `AdminLabelMap`, `UserDashboard`, `AdminUserDashboard`, `GalleryExpanded`, `DashboardStories`, `StoryListPage`, `AdminStories`, `AdminActivity`, `AccessScore`, `SharedLabel` or `LabelSearchPage`. Logged before the label's metadata is fetched, so an open counts even if the label then fails to load. The card's redraw after a vote or comment the server refused with a 409 (the label's type changed under it) is not an open and is not logged. Explore and Validate don't host this card. Open rate per source: `SELECT substring(activity FROM '_source=(.*)$') AS source, COUNT(*) FROM webpage_activity WHERE activity LIKE 'LabelDetail\_Show\_%' GROUP BY 1;` The same `substring` reads the source off the popup's paging events (`activity LIKE '%\_module=LabelPopup\_action=%'`). |
 | `Click_module=LabelDetail_action=ClearVote_result=<Agree\|Disagree\|Unsure>_labelId=<id>` / `KeyboardShortcut_module=LabelDetail_action=ClearVote_result=<…>_labelId=<id>` | The user cleared their validation of a label by choosing again the vote they'd already cast on the label detail card (#4653); `result` is the vote that was cleared, and the `KeyboardShortcut_` form is the A/Y, D/N and U shortcuts plus Enter/Space on a focused vote button (#5194). **Casting** a vote isn't logged here — it lands in `label_validation` with a `source` naming the surface — but clearing one *deletes* that row, so this event is the only record it happened. Gallery's small cards vote through their own tracker instead, where the same action reads `Validate_MenuClickClear<Result>` / `Validate_ThumbsMenuClickClear<Result>`. |
 | `Click_module=LabelDetail_action=EditSeverity_old=<n\|null>_new=<n>_labelId=<id>` / `Click_module=LabelDetail_action=EditTags_old=<tag\|tag…>_new=<tag\|tag…>_labelId=<id>` / `Click_module=LabelDetail_action=EditTagsOpen_labelId=<id>` | Editing a label's severity or tags from the label detail card (#2575; the labeler and admins). `EditSeverity`/`EditTags` log on a successful save (tags `\|`-joined); the edit itself is the `label_edit` row, where a user's consecutive changes fold into one row even though each save logs here. `EditTagsOpen` is the "Edit" toggle beside the Tags heading, logged whether or not anything is then changed. |
 | `Click_module=LabelDetail_action=EditLabelTypeOpen_labelId=<id>` / `Click_module=LabelDetail_action=EditLabelType_old=<type>_new=<type>_labelId=<id>` | Changing a label's type from the label detail card (#3671; the labeler and admins). `EditLabelTypeOpen` is the title button that opens the type picker, logged whether or not a type is then picked; `EditLabelType` logs on a successful save, and the same event with an `_undo=true` suffix (old and new swapped) is the Undo the status line offers for a few seconds after; its `KeyboardShortcut_module=LabelDetail_action=EditLabelType…_undo=true` form is Ctrl+Z (Cmd+Z) pressing that Undo. The change is the `label_edit` row; an undone change folds with it and leaves none. The card is the only place a labeler can change their own label's type; an admin can also do it on Expert Validate, where it is a validation event rather than one of these. |
@@ -455,7 +502,7 @@ ones whose meaning, parameters, or history aren't obvious:
 | `RouteBuilder_Click=SavedRoute_Edit_RouteId=<id>` / `SavedRoute_Explore_RouteId=<id>` / `SavedRoute_Copy_RouteId=<id>` | Actions on a card in the intro panel's "Your saved routes" section: loading the route into the editor (clicking the card body), opening it in Explore, or copying its `/r/<slug>` share link. Signed-in users see their account's routes there; guests see the device-local list. |
 | `RouteBuilder_Click=UpdateRoute_RouteId=<id>` / `UpdateSuccess_RouteId=<id>` / `UpdateError` | The Update Route button while editing a loaded saved route: the PUT writing the edited street list back to the same route, and its outcome. |
 | `RouteBuilder_Click=NewRoute` | The Create-a-new-route button in the planner card: clears the current route or editing session (confirming first if unsaved work would be lost), returns to the intro state, and resets the camera to the city view. |
-| `RouteBuilder_Click=UnsavedLeave_<save\|discard\|stay>` | The answer to the prompt shown when a link would leave the builder with an unsaved route or unwritten edits (`common/UnsavedChangesGuard.js`, #5226). "save" then runs the normal save flow — an update for a loaded route, the name modal for a new one — so its own Update/Save events follow. A refresh or tab close falls back to the browser's own warning, which can't be logged. |
+| `RouteBuilder_Click=UnsavedLeave_<save\|discard\|stay>` | The answer to the prompt shown when a link, or a form such as the navbar's language menu, would leave the builder with an unsaved route or unwritten edits (`common/UnsavedChangesGuard.js`, #5226). "save" then runs the normal save flow — an update for a loaded route, the name modal for a new one — so its own Update/Save events follow. A refresh or tab close falls back to the browser's own warning, which can't be logged. |
 | `RouteBuilder_Click=ExitEditSession` | Closing an editing session that has no unsaved edits (re-clicking the active card, or the trash can) — the saved route is untouched and the builder returns to the intro state. |
 | `RouteBuilder_AddWaypoint=Success_Count=<n>_Source=<MapClick\|AddressStart\|AddressEnd>` / `NoPath_Source=…` / `NoStreetNearby_Source=…` | Point-to-point routing (#4579): a map click (or a typed Start/End address) added waypoint `n`, extending the route from the previous point along an A* walking path, through whichever neighborhoods lie on the way (#3488). `NoPath` / `NoStreetNearby` mark a point that couldn't be added because it was unreachable or too far from any street. |
 | `RouteBuilder_Click=SetStartAddress` / `SetEndAddress` | A Start or End address was chosen from the search field, planting a waypoint there. |

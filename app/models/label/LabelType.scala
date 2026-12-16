@@ -104,8 +104,9 @@ object LabelType extends PgEnumCompanion[LabelType]("label_type") {
   private inline val iconBasePath = "images/icons/label_type_icons"
 
   // The un-fingerprinted URL prefix for a logical path, for the icon URLs the public API publishes. Deliberately not
-  // the fingerprinted one: a consumer that stores an icon_url wants it to survive our next deploy.
-  private inline val assetUrlPrefix = "/assets/"
+  // the fingerprinted one: a consumer that stores an icon_url wants it to survive our next deploy. The label-card image
+  // URLs (LabelCard) use it for the same reason.
+  private[label] inline val assetUrlPrefix = "/assets/"
 
   // Every label type in canonical order. A Seq because `values` hands out a fresh array on every call.
   val ordered: Seq[LabelType] = values.toSeq

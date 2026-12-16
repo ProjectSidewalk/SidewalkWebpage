@@ -90,6 +90,7 @@
   "routes-deleted": "已刪除「{{name}}」。",
   "routes-delete-confirm": "確定要刪除「{{name}}」嗎？擁有此連結的人將無法再使用它。",
   "routes-error": "發生錯誤，請再試一次。",
+  "contribution-map-title": "已探索街道與標記的地圖",
   "cities": {
     "intro": "您已在 {{cities}} 個 Project Sidewalk 城市貢獻，共 {{labels}} 個標記。",
     "intro-single": "您目前在 {{city}} 的成果。一個帳號可在每一個 Project Sidewalk 城市使用。",
@@ -108,6 +109,7 @@
     "nudge-link": "查看所有城市",
     "trophy-sub": "已在 {{cities}} 個城市活動",
     "map-popup": "{{labels}} 個標記 · {{validations}} 次檢核",
+    "map-title": "您標記過的城市地圖",
     "section-added": "新區段已可使用：{{section}}。"
   }
 }

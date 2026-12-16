@@ -14,7 +14,7 @@ import models.api.{
 import models.label.LabelTable
 import models.region.{NamedRegionCompletion, RegionAccessScore, RegionAccessScoreTable, RegionCompletionTable}
 import models.street.{StreetAccessScore, StreetAccessScoreTable, StreetSpotlightSnapshot}
-import models.utils.MyPostgresProfile
+import models.utils.{MyPostgresProfile, SqlFragments}
 import play.api.Logger
 import play.api.i18n.Lang
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
@@ -365,7 +365,6 @@ class AccessScoreSpotlightService @Inject() (
     swrCache: SwrCache
 )(using ec: ExecutionContext)
     extends HasDatabaseConfigProvider[MyPostgresProfile] {
-  import profile.api.given
 
   private val logger = Logger(this.getClass)
 
@@ -383,7 +382,7 @@ class AccessScoreSpotlightService @Inject() (
     for {
       (regionScores, scores) <- accessScoreService.computeCityWideScores(AccessScoreSpotlightService.BatchSize)
       completions            <- db.run(regionCompletionTable.getRegionCompletions(Seq.empty))
-      validationCounts       <- db.run(labelTable.validationCountsByStreet)
+      validationCounts       <- db.run(SqlFragments.withoutTimeLimit(labelTable.validationCountsByStreet))
       regionRows = AccessScoreSpotlight.buildRegionRows(
         regionScores,
         completions,
@@ -399,10 +398,9 @@ class AccessScoreSpotlightService @Inject() (
         Random(computedAt.toInstant.toEpochMilli)
       )
       (regionRowCount, streetRowCount) <- db.run(
-        regionAccessScoreTable
-          .insertSnapshot(regionRows)
-          .zip(streetAccessScoreTable.replaceSnapshot(streetRows))
-          .transactionally
+        SqlFragments.withoutTimeLimit(
+          regionAccessScoreTable.insertSnapshot(regionRows).zip(streetAccessScoreTable.replaceSnapshot(streetRows))
+        )
       )
     } yield {
       logger.info(s"AccessScore Spotlight snapshot: $regionRowCount region rows, $streetRowCount street rows")

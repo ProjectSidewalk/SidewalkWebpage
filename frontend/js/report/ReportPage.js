@@ -314,7 +314,7 @@ export class ReportPage {
       row.classList.add('is-selected');
       const fold = row.closest('details');
       if (fold) fold.open = true;
-      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       row.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
       row.querySelector('a')?.focus({ preventScroll: true });
       this.#regionMap?.lightStreet(streetId);
@@ -616,6 +616,7 @@ export class ReportPage {
     const pane = item.querySelector('[data-fix-map]');
     const host = document.createElement('div');
     host.className = 'report-fix__live';
+    host.setAttribute('aria-hidden', 'true'); // Removed once its picture is taken.
     pane.append(host);
     let map = null;
     try {

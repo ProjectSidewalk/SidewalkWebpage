@@ -7,6 +7,7 @@
   "speed-limit-tooltip": "Die Kenntnis des Tempolimits einer Straße hilft, die Sicherheit für Fußgänger besser einzuschätzen, etwa ob das Überqueren an einer ungeregelten Kreuzung sicher ist.",
   "speed-limit-aria-label": "Tempolimit {{speed}} {{units}}",
   "format-number": "{{val, number}}",
+  "list-position": "{{k}} von {{n}}",
   "cities-cta-join_one": "Schließen Sie sich {{count, number}} weiteren Gemeinschaft an",
   "cities-cta-join_other": "Schließen Sie sich {{count, number}} weiteren Gemeinschaften an",
   "agree": "Einverstanden",
@@ -52,6 +53,7 @@
   "zoom-out": "Hinauszoomen",
   "more-options": "Mehr Optionen",
   "map": {
+    "title": "Karte der Quartiere",
     "distance-left_one": "Nur {{count}} {{unitNameSingular}} übrig!",
     "distance-left_other": "Nur {{count}} {{unitName}} übrig!",
     "less-than-one-unit-left": "Weniger als 1 {{unitNameSingular}} übrig!",
@@ -63,6 +65,7 @@
     "percent-complete": "{{percent}}% abgeschlossen"
   },
   "cities-map": {
+    "title": "Karte der Städte mit Project Sidewalk",
     "explore": "Entdecken {{cityName}}",
     "loading-stats": "Statistiken werden geladen …",
     "private-deployment": "Private Bereitstellung"
@@ -96,6 +99,7 @@
   "image-capture-date": "Datum der Bildaufnahme",
   "drag-to-look-around": "Ziehen Sie, um sich umzusehen",
   "loading-imagery": "Bilder werden geladen …",
+  "show-imagery": "Bilder anzeigen",
   "hide-label": "Beschriftung ausblenden",
   "show-label": "Beschriftung einblenden",
   "hide-label-tooltip": "Blendet die Beschriftung vorübergehend aus, um zu sehen, was darunter liegt.",

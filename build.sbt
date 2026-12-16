@@ -4,7 +4,7 @@ import com.typesafe.sbt.web.pipeline.Pipeline
 
 name := """sidewalk-webpage"""
 
-version := "11.23.0"
+version := "11.24.0"
 
 scalaVersion := "3.9.0"
 
@@ -52,7 +52,7 @@ libraryDependencies ++= Seq(
 
   // Reads EXIF (photos) and QuickTime/MP4 atoms (videos, for the later #4054 increments) from user-uploaded story
   // media. Pure Java, one small transitive dep (xmpcore). Used transiently on ingest; precise values are discarded.
-  "com.drewnoakes" % "metadata-extractor" % "2.21.0",
+  "com.drewnoakes" % "metadata-extractor" % "2.22.0",
 
   // Used to create the shapefile and GeoPackage exports (ShapefilesCreatorHelper). Served by the OSGeo resolver above.
   "org.geotools" % "gt-shapefile" % "35.2",

@@ -26,6 +26,7 @@ import models.utils.{
   MyPostgresProfile,
   NamedEnum,
   NamedEnumCompanion,
+  SqlFragments,
   WebpageActivityTable
 }
 import models.validation.{LabelValidationTable, ValidationOption, ValidationTaskCommentTable}
@@ -926,7 +927,8 @@ class AdminServiceImpl @Inject() (
     )
   }
 
-  def recalculateValidationCounts(): Future[Int] = db.run(labelTable.recalculateValidationCounts(None))
+  def recalculateValidationCounts(): Future[Int] =
+    db.run(SqlFragments.withoutTimeLimit(labelTable.recalculateValidationCounts(None)))
 
   // The three funnel windows the page offers, as (stored key, trailing days); None days = all-time. Kept here next to
   // the recompute so the precomputed set and the read path (ConfigService.getCityFunnels) agree on the window keys.
@@ -948,8 +950,9 @@ class AdminServiceImpl @Inject() (
     // Compute all windows, then atomically replace the table. replaceAll is itself transactional, so the reads plus the
     // wholesale swap are all the consistency this precompute needs. Then drop the cached funnel reads so the fresh rows
     // show on the next page load rather than after the 10-minute TTL.
-    db.run(DBIO.sequence(perWindow).flatMap(rows => funnelStatTable.replaceAll(rows.flatten)))
-      .flatMap(rowsWritten => configService.invalidateFunnelCaches().map(_ => rowsWritten))
+    db.run(
+      SqlFragments.withoutTimeLimit(DBIO.sequence(perWindow)).flatMap(rows => funnelStatTable.replaceAll(rows.flatten))
+    ).flatMap(rowsWritten => configService.invalidateFunnelCaches().map(_ => rowsWritten))
   }
 
   def getApiAnalyticsBySource(days: Int): Future[ApiAnalyticsBySourceData] = {

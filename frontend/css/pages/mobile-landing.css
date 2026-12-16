@@ -93,7 +93,7 @@
   font-weight: bold;
   color: var(--color-asphalt-500);
   line-height: 1.2;
-  margin-bottom: 14px;
+  margin: 0 0 14px;
 }
 
 .mobile-section-subtitle {
@@ -216,7 +216,7 @@
 
 .mobile-laptop-icon {
   font-size: 40px;
-  margin-bottom: 16px;
+  margin-bottom: 32px;
   line-height: 1;
 }
 

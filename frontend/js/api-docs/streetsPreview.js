@@ -303,6 +303,7 @@ export const StreetsPreview = {
     container.innerHTML = '';
     const map = await ApiDocsMap.create({
       container,
+      title: `${metric.legendTitle} map`,
       mapboxApiKey: config.mapboxApiKey,
       bounds: geometryBounds(regionData.geometry),
     });
@@ -377,7 +378,7 @@ export const StreetsPreview = {
 
     const summary = ApiDocsMap.addOverlay(map, 'top-right', 'map-stats');
     summary.innerHTML = `
-      <h4>Summary</h4>
+      <h3>Summary</h3>
       ${metric.statRows(stats)
         .map(([label, value]) => `<div><strong>${util.escapeHTML(label)}:</strong> ${util.escapeHTML(value)}</div>`)
         .join('')}
@@ -416,7 +417,7 @@ export const StreetsPreview = {
       });
 
       ApiDocsMap.popup(map, e.lngLat, `
-        <h4>Street Segment ${util.escapeHTML(props.street_edge_id)}</h4>
+        <h3>Street Segment ${util.escapeHTML(props.street_edge_id)}</h3>
         <p><strong>Type:</strong> ${util.escapeHTML(props.way_type || 'Unknown')}</p>
         <p><strong>Status:</strong> ${auditStatus}</p>
         <p><strong>Labels:</strong> ${util.escapeHTML(props.label_count || 0)}</p>

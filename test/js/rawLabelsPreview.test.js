@@ -54,7 +54,7 @@ describe('a region with labels', () => {
   it('frames the map on the region, outlines it, and names it', async () => {
     const { container } = await renderPreview();
     const map = world.maps[0];
-    expect(map.options.bounds.toArray()).toEqual([[0, 0], [0.01, 0.01]]);
+    expect(map.options.bounds).toEqual([[0, 0], [0.01, 0.01]]);
     expect(map.layers['region-outline'].source).toBe('preview-region');
     expect(textOf(container.querySelector('.map-chip'))).toBe('Region: Fremont');
     expect(container.querySelector('.loading-message')).toBeNull();
@@ -73,7 +73,7 @@ describe('a region with labels', () => {
     const chips = [...container.querySelectorAll('.map-chip')].map(textOf);
     expect(chips).toContain('Showing 3 labels');
     const legend = container.querySelector('.map-legend');
-    expect(textOf(legend.querySelector('h4'))).toBe('Label Types');
+    expect(textOf(legend.querySelector('h3'))).toBe('Label Types');
     expect([...legend.querySelectorAll('.map-legend-item')].map(textOf)).toEqual(['Curb Ramp', 'Obstacle']);
   });
 
@@ -149,7 +149,7 @@ describe("a label's popup", () => {
   it("falls back to the type's own name when the API doesn't know it", async () => {
     await renderPreview();
     const popup = clickLabel({ label_type: 'Mystery' });
-    expect(textOf(popup.element.querySelector('h4'))).toBe('Mystery');
+    expect(textOf(popup.element.querySelector('h3'))).toBe('Mystery');
   });
 });
 

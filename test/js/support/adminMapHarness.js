@@ -49,7 +49,7 @@ export function stubMapbox(mapboxgl) {
 
     setFilter(layer, expression) { state.filters[layer] = expression; }
 
-    fitBounds(bounds, options) { state.fits.push({ bounds: bounds.toArray(), options }); }
+    fitBounds(bounds, options) { state.fits.push({ bounds, options }); }
 
     getCanvas() {
       return { style: { set cursor(v) { state.cursor = v; }, get cursor() { return state.cursor; } } };

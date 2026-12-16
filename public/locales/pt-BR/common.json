@@ -7,6 +7,7 @@
   "speed-limit-tooltip": "Conhecer o limite de velocidade de uma rua pode ajudar a avaliar melhor a segurança dos pedestres, por exemplo, se é seguro atravessar em um cruzamento sem sinalização.",
   "speed-limit-aria-label": "Limite de velocidade {{speed}} {{units}}",
   "format-number": "{{val, number}}",
+  "list-position": "{{k}} de {{n}}",
   "cities-cta-join_one": "Junte-se a mais {{count, number}} comunidade",
   "cities-cta-join_other": "Junte-se a mais {{count, number}} comunidades",
   "agree": "Concordo",
@@ -52,6 +53,7 @@
   "zoom-out": "Diminuir zoom",
   "more-options": "Mais opções",
   "map": {
+    "title": "Mapa dos bairros",
     "distance-left_one": "Apenas {{count}} {{unitNameSingular}} restante!",
     "distance-left_other": "Apenas {{count}} {{unitName}} restantes!",
     "less-than-one-unit-left": "Menos de 1 {{unitNameSingular}} restante!",
@@ -63,6 +65,7 @@
     "percent-complete": "{{percent}}% Completo"
   },
   "cities-map": {
+    "title": "Mapa das cidades do Project Sidewalk",
     "explore": "Explorar {{cityName}}",
     "loading-stats": "Carregando estatísticas...",
     "private-deployment": "Implementação Privada"
@@ -96,6 +99,7 @@
   "image-capture-date": "Data de Captura da Imagem",
   "drag-to-look-around": "Arraste para olhar ao redor",
   "loading-imagery": "Carregando imagens...",
+  "show-imagery": "Mostrar imagens",
   "hide-label": "Ocultar rótulo",
   "show-label": "Mostrar rótulo",
   "hide-label-tooltip": "Oculta temporariamente o rótulo para ver o que está embaixo.",

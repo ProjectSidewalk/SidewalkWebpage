@@ -310,7 +310,9 @@ class ApiServiceImpl @Inject() (
       query: SqlStreamingAction[Vector[A], A, Effect.Read],
       batchSize: Int
   ): Source[A, ?] = {
-    Source.fromPublisher(db.stream(planEachRun(query.withStatementParameters(fetchSize = batchSize))))
+    Source.fromPublisher(
+      db.stream(SqlFragments.withoutTimeLimit(planEachRun(query.withStatementParameters(fetchSize = batchSize))))
+    )
   }
 
   /**
@@ -428,7 +430,9 @@ class ApiServiceImpl @Inject() (
 
   def getLabelCVMetadata(batchSize: Int): Source[LabelCVMetadata, ?] = {
     Source.fromPublisher(
-      db.stream(labelTable.getLabelCVMetadata.transactionally.withStatementParameters(fetchSize = batchSize))
+      db.stream(
+        SqlFragments.withoutTimeLimit(labelTable.getLabelCVMetadata.withStatementParameters(fetchSize = batchSize))
+      )
     )
   }
 
@@ -582,11 +586,9 @@ class ApiServiceImpl @Inject() (
     // NOTE can't use `setUpStreamFromDb` here bc we need to call `mapResult` to convert to `ValidationFiltersForApi`.
     Source.fromPublisher(
       db.stream(
-        labelValidationTable
-          .getValidationsForApi(filters)
-          .result
-          .transactionally
-          .withStatementParameters(fetchSize = batchSize)
+        SqlFragments.withoutTimeLimit(
+          labelValidationTable.getValidationsForApi(filters).result.withStatementParameters(fetchSize = batchSize)
+        )
       ).mapResult(labelValidationTable.tupleToValidationDataForApi)
     )
   }
@@ -594,11 +596,9 @@ class ApiServiceImpl @Inject() (
   def getLabelEdits(filters: LabelEditFiltersForApi, batchSize: Int): Source[LabelEditDataForApi, ?] = {
     Source.fromPublisher(
       db.stream(
-        labelEditTable
-          .getLabelEditsForApi(filters)
-          .result
-          .transactionally
-          .withStatementParameters(fetchSize = batchSize)
+        SqlFragments.withoutTimeLimit(
+          labelEditTable.getLabelEditsForApi(filters).result.withStatementParameters(fetchSize = batchSize)
+        )
       ).mapResult(labelEditTable.tupleToLabelEditDataForApi)
     )
   }

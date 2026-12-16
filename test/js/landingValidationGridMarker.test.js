@@ -82,7 +82,7 @@ describe('the landing validation grid\'s label marker', () => {
 
   beforeAll(async () => {
     window.logWebpageActivity = vi.fn();
-    // jsdom has no layout, so it has no matchMedia; the grid asks it how many slots this width shows.
+    // The grid asks matchMedia how many slots this width shows; this answers as a wide window.
     window.matchMedia = () => ({ matches: false });
     ({ LandingValidationGrid } = await loadModules('frontend/js/LandingValidationGrid.js'));
   });

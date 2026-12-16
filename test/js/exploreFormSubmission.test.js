@@ -292,6 +292,44 @@ describe('Explore Form submission', () => {
     });
   });
 
+  describe('when the server is too busy to take a save', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('sends the same batch again until it lands, then applies the answer', async () => {
+      labels = [labelStub('pano-A', 7)];
+      const answers = [{ status: 503 }, { status: 503 }, reply];
+      routeFetch({ 'POST /explore/store': () => answers.shift() });
+      const saved = buildForm().submitData();
+      await vi.runAllTimersAsync();
+      await saved;
+      const sent = sentRequests(fetch);
+      expect(sent).toHaveLength(3);
+      expect(sent[2].body).toEqual(sent[0].body);
+      expect(currentTask.setProperty).toHaveBeenCalledWith('auditTaskId', 12);
+      expect(panos[0].setProperty).toHaveBeenCalledWith('submitted', true);
+      expect(reloads).not.toHaveBeenCalled();
+    });
+
+    it('reloads once the tries run out', async () => {
+      routeFetch({ 'POST /explore/store': () => ({ status: 503 }) });
+      const saved = buildForm().submitData();
+      await vi.runAllTimersAsync();
+      await saved;
+      expect(sentRequests(fetch)).toHaveLength(6);
+      expect(reloads).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not resend any other failure, which may have saved something', async () => {
+      routeFetch({ 'POST /explore/store': () => ({ status: 500 }) });
+      const saved = buildForm().submitData();
+      await vi.runAllTimersAsync();
+      await saved;
+      expect(sentRequests(fetch)).toHaveLength(1);
+      expect(reloads).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('serializes overlapping submissions, so each carries only its own batch', async () => {
     const form = buildForm();
     labels = [labelStub('pano-A', 7)];

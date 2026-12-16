@@ -144,8 +144,8 @@ def _fake_uptime(monkeypatch, accounts):
 
 
 def test_monitors_pages_through_the_account_and_stops_on_an_empty_page(monkeypatch):
-    calls = _fake_uptime(monkeypatch, {'k': (50, ['https://a/signIn', 'https://b/', 'https://c'])})
-    assert [m['url'] for m in um.monitors('k')] == ['https://a/signIn', 'https://b/', 'https://c']
+    calls = _fake_uptime(monkeypatch, {'k': (50, ['https://a/health', 'https://b/', 'https://c'])})
+    assert [m['url'] for m in um.monitors('k')] == ['https://a/health', 'https://b/', 'https://c']
     assert [params['offset'] for _, _, params in calls] == [0, 2]
     # A total that overcounts (a monitor deleted mid-run) must not loop forever.
     monkeypatch.setattr(um, 'call', lambda method, api_key, **params: {'monitors': [], 'pagination': {'total': 9}})
@@ -153,7 +153,7 @@ def test_monitors_pages_through_the_account_and_stops_on_an_empty_page(monkeypat
 
 
 def test_host_reads_a_full_url_or_a_bare_host_name():
-    assert um.host('https://sidewalk-a.x/signIn') == 'sidewalk-a.x'
+    assert um.host('https://sidewalk-a.x/health') == 'sidewalk-a.x'
     assert um.host('sidewalk-a.x') == 'sidewalk-a.x'
 
 
@@ -178,40 +178,40 @@ def test_server_answers_only_as_the_city_itself_even_when_its_database_is_down(m
 
 
 def test_monitored_hosts_tells_running_monitors_from_paused_ones():
-    lists = [[{'url': 'https://a/signIn', 'status': 2}, {'url': 'https://b/signIn', 'status': um.PAUSED}],
+    lists = [[{'url': 'https://a/health', 'status': 2}, {'url': 'https://b/health', 'status': um.PAUSED}],
              [{'url': 'c', 'status': 9}, {'url': 'https://c/', 'status': um.PAUSED}]]
     assert um.monitored_hosts(lists) == ({'a', 'c'}, {'b'})
 
 
 def test_add_for_city_uses_the_first_account_with_room(repo_copy, monkeypatch, capsys):
-    calls = _fake_uptime(monkeypatch, {'k-full': (2, ['https://x/signIn', 'https://y/signIn']),
-                                       'k-roomy': (50, ['https://z/signIn'])})
+    calls = _fake_uptime(monkeypatch, {'k-full': (2, ['https://x/health', 'https://y/health']),
+                                       'k-roomy': (50, ['https://z/health'])})
     monkeypatch.setattr(um, 'server_answers', lambda city_id, url: True)
     um.add_for_city('testville-wa', dry_run=True)
-    assert '[dry-run] would add "Testville, WA" -> https://sidewalk-testville.cs.washington.edu/signIn to the ' \
+    assert '[dry-run] would add "Testville, WA" -> https://sidewalk-testville.cs.washington.edu/health to the ' \
            'roomy account' in capsys.readouterr().out
     assert not any(method == 'newMonitor' for method, _, _ in calls)
     um.add_for_city('testville-wa')
     assert calls[-1] == ('newMonitor', 'k-roomy', {
-        'friendly_name': 'Testville, WA', 'url': 'https://sidewalk-testville.cs.washington.edu/signIn',
+        'friendly_name': 'Testville, WA', 'url': 'https://sidewalk-testville.cs.washington.edu/health',
         'type': um.HTTP_MONITOR, 'interval': um.INTERVAL_SECONDS})
     assert 'Added "Testville, WA"' in capsys.readouterr().out
 
 
 def test_add_for_city_refuses_what_the_check_would_not_count(repo_copy, monkeypatch, capsys):
-    testville = 'https://sidewalk-testville.cs.washington.edu/signIn'
+    testville = 'https://sidewalk-testville.cs.washington.edu/health'
     monkeypatch.setattr(um, 'server_answers', lambda city_id, url: True)
     for city_id, message in (('nowhere', 'nowhere has no prod server'), ('crowdstudy', 'crowdstudy has no prod server'),
                              ('la-piedad-old', 'left unwatched on purpose')):
         with pytest.raises(um.UptimeError, match=message):
             um.add_for_city(city_id)
-    _fake_uptime(monkeypatch, {'k-full': (1, ['https://x/signIn']), 'k-roomy': (1, [testville])})
+    _fake_uptime(monkeypatch, {'k-full': (1, ['https://x/health']), 'k-roomy': (1, [testville])})
     um.add_for_city('testville-wa')
     assert 'testville-wa already has a monitor' in capsys.readouterr().out
-    _fake_uptime(monkeypatch, {'k-full': (1, ['https://x/signIn']), 'k-roomy': (2, [(testville, um.PAUSED)])})
+    _fake_uptime(monkeypatch, {'k-full': (1, ['https://x/health']), 'k-roomy': (2, [(testville, um.PAUSED)])})
     with pytest.raises(um.UptimeError, match='has a paused monitor; resume it'):
         um.add_for_city('testville-wa')
-    _fake_uptime(monkeypatch, {'k-full': (1, ['https://x/signIn']), 'k-roomy': (1, ['https://y/signIn'])})
+    _fake_uptime(monkeypatch, {'k-full': (1, ['https://x/health']), 'k-roomy': (1, ['https://y/health'])})
     with pytest.raises(um.UptimeError, match='every account is at its monitor limit'):
         um.add_for_city('testville-wa')
     monkeypatch.setattr(um, 'server_answers', lambda city_id, url: False)
@@ -222,7 +222,7 @@ def test_add_for_city_refuses_what_the_check_would_not_count(repo_copy, monkeypa
 def test_check_all_counts_missing_and_paused_monitors_but_not_servers_that_are_not_up(repo_copy, monkeypatch, capsys):
     cities = [(city_id, url) for city_id, url in um.prod_cities(_lines()) if city_id not in um.NOT_MONITORED]
     (no_monitor, _), (paused_id, paused_url), (not_up, _) = cities[:3]
-    monitored = [f'{url}/signIn' for _, url in cities[3:]] + [(f'{paused_url}/signIn', um.PAUSED)]
+    monitored = [f'{url}/health' for _, url in cities[3:]] + [(f'{paused_url}/health', um.PAUSED)]
     _fake_uptime(monkeypatch, {'k-full': (50, monitored), 'k-roomy': (50, [])})
     monkeypatch.setattr(um, 'server_answers', lambda city_id, url: city_id != not_up)
     assert um.check_all() == 2
@@ -231,7 +231,7 @@ def test_check_all_counts_missing_and_paused_monitors_but_not_servers_that_are_n
     assert f'  {paused_id}: {paused_url} has only a paused monitor' in out
     assert f'  {not_up}: ' in out and 'does not answer yet' in out
     assert 'la-piedad-old' not in out
-    _fake_uptime(monkeypatch, {'k-full': (50, [f'{url}/signIn' for _, url in cities]), 'k-roomy': (50, [])})
+    _fake_uptime(monkeypatch, {'k-full': (50, [f'{url}/health' for _, url in cities]), 'k-roomy': (50, [])})
     assert um.check_all() == 0
     assert 'Every prod city that is up has a monitor' in capsys.readouterr().out
 

@@ -7,7 +7,8 @@
  * @param cssClass The heading's classes.
  * @param id       Its id, or empty for none.
  * @param i18nKey  Its `data-i18n` key, or empty for none.
+ * @param jsFocus  Whether a script moves focus to it.
  *@
-@(level: Int, cssClass: String, id: String = "", i18nKey: String = "")(content: Html)
+@(level: Int, cssClass: String, id: String = "", i18nKey: String = "", jsFocus: Boolean = false)(content: Html)
 @* HTMLHint rejects a tag whose name holds a Twirl or Scala value, so each tag is built with its "<" kept apart. *@
-@Html("<" + s"h$level") class="@cssClass"@if(id.nonEmpty){ id="@id"}@if(i18nKey.nonEmpty){ data-i18n="@i18nKey"}>@content@Html("<" + s"/h$level>")
+@Html("<" + s"h$level") class="@cssClass"@if(id.nonEmpty){ id="@id"}@if(i18nKey.nonEmpty){ data-i18n="@i18nKey"}@if(jsFocus){ tabindex="-1"}>@content@Html("<" + s"/h$level>")

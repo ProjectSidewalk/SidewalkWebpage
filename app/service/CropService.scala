@@ -16,7 +16,7 @@ import models.label.{
 }
 import models.pano.PanoDataTable
 import models.utils.MyPostgresProfile.api.given
-import models.utils.{ImageUtils, MyPostgresProfile}
+import models.utils.{ImageUtils, MyPostgresProfile, SqlFragments}
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
@@ -539,7 +539,7 @@ class CropServiceImpl @Inject() (
   private def cropCandidates(existing: Map[LabelType, Set[Int]]): Future[Seq[CropCandidate]] = {
     Source
       .fromPublisher(
-        db.stream(labelTable.getCropCandidates.transactionally.withStatementParameters(fetchSize = 1000))
+        db.stream(SqlFragments.withoutTimeLimit(labelTable.getCropCandidates.withStatementParameters(fetchSize = 1000)))
       )
       .filterNot(c => existing.getOrElse(c.labelType, Set.empty).contains(c.labelId))
       .runWith(Sink.seq)
@@ -552,7 +552,11 @@ class CropServiceImpl @Inject() (
   private def reconcileProvenance(existing: Map[LabelType, Set[Int]], counts: Counts): Future[Unit] = {
     Source
       .fromPublisher(
-        db.stream(labelTable.getLabelsWithoutCropProvenance.transactionally.withStatementParameters(fetchSize = 1000))
+        db.stream(
+          SqlFragments.withoutTimeLimit(
+            labelTable.getLabelsWithoutCropProvenance.withStatementParameters(fetchSize = 1000)
+          )
+        )
       )
       .filter(c => existing.getOrElse(c.labelType, Set.empty).contains(c.labelId))
       .grouped(labelCropTable.UpsertBatchSize)

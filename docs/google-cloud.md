@@ -27,12 +27,17 @@ Google bills per SKU with a monthly free cap per SKU, then a per-1,000 rate (pri
 | SKU | Fired by | Free / month | Then |
 |---|---|---|---|
 | **Dynamic Street View** | Instantiating a `google.maps.StreetViewPanorama` — `GsvViewer.initialize()`, i.e. every Explore, Validate, mobile-Validate, Gallery card, LabelMap popup and admin pano. **The tutorial's custom, locally tiled panos count too**; the SKU is per panorama object, not per tile. | 5,000 | $14 |
-| **Dynamic Maps** | Instantiating a `google.maps.Map`. **Nothing in the app does**: the Explore minimap was the only one, and it is MapLibre GL over OpenStreetMap tiles since #5429; every other map is Mapbox. A non-zero line here means something new is building a Google map. | 10,000 | $7 |
+| **Dynamic Maps** | Instantiating a `google.maps.Map`. **Nothing in the app does**: the Explore minimap was the only one, and it is MapLibre GL over OpenStreetMap tiles since #5429; every other map is MapLibre or Mapbox. A non-zero line here means something new is building a Google map. | 10,000 | $7 |
 | **Street View Static** | Server-signed stills: Gallery, story cards and admin/user-profile label previews (browser key); share images and AI analysis (server key). | 10,000 | $7 |
 | **Street View Metadata** | `PanoDataService` / `ImageryFreshnessService` polling; the AI-guidance endpoint check (`PanoDataService.getGsvImageUrlsForStreet`, 2 per request); the frontend's `StreetViewService.getPanorama` | unlimited | free |
 
 Loading the Maps JS API script itself is not a SKU. Dynamic Street View is the one that matters: it is the most
 expensive SKU we touch and it fires on the pages people spend all their time on.
+
+A crawler that runs page scripts fires it too: on 2026-12-13 one cost us about 3,500 panoramas through
+`/labelMap?labelId=`, `/label/:id` and Explore links without touching a page (#6161). So the label card builds its
+panorama only after a person's first input (`personInput.js`). Explore still builds its own at page load, but a visitor
+with no account reaches it only after that same input (#6145).
 
 ## Reading usage without the console
 

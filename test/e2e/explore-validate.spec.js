@@ -26,9 +26,24 @@
  *
  * Both are landing-state checks; labeling in the tutorial is in explore-tutorial-labeling.spec.js.
  */
+const AxeBuilder = require('@axe-core/playwright').default;
+const {formatViolations} = require('./a11y-allowlist');
 const {
   test, expect, stubMapbox, serveAnyPano, waitForAppReady, loadValidate, PHONE_DEVICE,
 } = require('./fixtures');
+
+test.use({account: 'anonymous'});
+
+/**
+ * Checks only the heading rules (#4236), since the tools aren't in the accessibility gate yet (docs/accessibility.md).
+ * @param {import('@playwright/test').Page} page
+ */
+async function expectHeadingsInOrder(page) {
+  const results = await new AxeBuilder({page}).withRules(['page-has-heading-one', 'empty-heading', 'heading-order'])
+    .analyze();
+  expect(formatViolations(results.violations)).toEqual([]);
+  expect(await page.locator('main h1.sr-only').count(), 'the page\'s own <h1>').toBe(1);
+}
 
 test('/explore loads the tutorial without console errors', async ({page, context, consoleErrors}) => {
   // Explore's mission-complete map is Mapbox, built at init — stubbed like every other map page.
@@ -50,11 +65,13 @@ test('/explore loads the tutorial without console errors', async ({page, context
   expect(consoleErrors).toEqual([]);
   // The tutorial's choreography assumes the boxed layout, so the immersive-mode toggle (#5085) stays out of it.
   await expect(page.locator('#immersive-toggle-holder')).toBeHidden();
+  await expectHeadingsInOrder(page);
 });
 
 test('/validate falls back to Pannellum and the backup image for an expired pano', async ({page, consoleErrors}) => {
   const onMission = await loadValidate(page, '/validate');
   expect(consoleErrors).toEqual([]);
+  await expectHeadingsInOrder(page);
   if (onMission) await expectPanoRendered(page, '/validate', await expectedValidateViewer(page));
 });
 
@@ -163,6 +180,7 @@ test.describe('/mobile', () => {
     const onMission = await loadValidate(page, '/mobile');
     expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(expectedWidth);
     expect(consoleErrors).toEqual([]);
+    await expectHeadingsInOrder(page);
     // Same #4810 check the desktop test makes: /mobile shares LabelContainer#loadPanoForCurrentLabel and has no
     // separate guard, so without this an empty pano area passes in both orientations.
     if (onMission) await expectPanoRendered(page, '/mobile', await expectedValidateViewer(page));

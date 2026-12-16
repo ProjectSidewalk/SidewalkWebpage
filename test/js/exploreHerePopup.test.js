@@ -20,12 +20,19 @@ const loadModule = () => loadModules('frontend/js/labelMapLocationSearch.js');
 /** A map stub whose rendered region layer is absent (point outside the deployment). */
 const mapWithoutRegion = { getLayer: () => null };
 
-/** A map stub that reports one rendered region under the pin. */
-function mapWithRegion(regionName, completionRate) {
+/**
+ * A map stub that reports one rendered region under the pin, carrying the backend's completion figures.
+ * @param {string} regionName
+ * @param {number} exploredPercent - The whole percent the backend shows.
+ * @param {boolean} [needsExploring] - Whether the backend says streets are left.
+ */
+function mapWithRegion(regionName, exploredPercent, needsExploring = exploredPercent < 100) {
   return {
     getLayer: () => ({}),
     project: () => ({ x: 0, y: 0 }),
-    queryRenderedFeatures: () => [{ properties: { name: regionName, completionRate } }],
+    queryRenderedFeatures: () => [{
+      properties: { name: regionName, explored_percent: exploredPercent, needs_exploring: needsExploring },
+    }],
   };
 }
 
@@ -54,7 +61,7 @@ describe('buildExploreHereContent', () => {
   });
 
   test('hostile region name renders as text, and the progress bar reflects the completion rate', () => {
-    const map = mapWithRegion('<script>bad()</script>', 41.6);
+    const map = mapWithRegion('<script>bad()</script>', 42);
     const el = mod.buildExploreHereContent(map, 40.9, -74.02, 'Town Hall', '', HREF);
 
     expect(el.querySelector('script')).toBeNull();
@@ -67,6 +74,19 @@ describe('buildExploreHereContent', () => {
     const el = mod.buildExploreHereContent(mapWithRegion('Somewhere', 100), 40.9, -74.02, 'X', '', HREF);
     expect(el.querySelector('.explore-here__context')).toBeNull();
     expect(el.querySelector('.explore-here__track')).toBeNull();
+  });
+
+  // #6150: one rule, the backend's. A region two meters short of its total reads 100% and has nothing left.
+  test('a region the backend counts as explored gets no pitch, whatever its raw distances', () => {
+    const el = mod.buildExploreHereContent(mapWithRegion('Sagamore Park', 100, false), 40.9, -74.02, 'X', '', HREF);
+    expect(el.querySelector('.explore-here__context')).toBeNull();
+  });
+
+  test('a region drawn without the backend\'s figures gets no pitch', () => {
+    const el = mod.buildExploreHereContent(mapWithRegion('Somewhere', undefined, undefined), 40.9, -74.02, 'X', '', HREF);
+    expect(el.querySelector('.explore-here__context')).toBeNull();
+    const half = mod.buildExploreHereContent(mapWithRegion('Somewhere', undefined, true), 40.9, -74.02, 'X', '', HREF);
+    expect(half.querySelector('.explore-here__context')).toBeNull();
   });
 
   test('empty place name and address emit no empty paragraphs', () => {

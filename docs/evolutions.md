@@ -152,6 +152,12 @@ the Slick model (`foreignKey`/`index`/`primaryKey`). Skipping this forces a late
 337.sql had to rename three, e.g. `user_org_org_id_fkey` → `user_team_team_id_fkey`, left over from an old
 `user_org` → `user_team` rename.
 
+## Adding or renaming a tag updates the label cards
+
+Cards are keyed on label type + tag name, so an evolution that adds or renames a `tag` row also updates
+`conf/label-cards/<LabelType>.json` in the same change: a card for the new tag (dropping its `awaiting_tag` flag if
+the card was written ahead of the tag), or a name under `tags_without_card`. `LabelCardDbSpec` fails until it does.
+
 ## Write for production scale, and finish with an efficiency pass
 
 The dev DB is small enough that any SQL looks fast; prod tables are not (`label`, `label_validation`,
@@ -173,6 +179,9 @@ The dev DB is small enough that any SQL looks fast; prod tables are not (`label`
   serves each join/filter column (check with `\d`; don't assume), and what the driving row count is at prod scale.
   A statement with no index behind it on a large table needs a rewrite or a justification comment.
 - City schemas differ by ~1000x in size, so `EXPLAIN` against the largest local schema, not the smallest.
+- **The app's 300 s query time limit covers evolutions too** (`connectionInitSql` in `application.conf`). A statement
+  that can outrun it on the largest city needs `SET LOCAL statement_timeout = 0;` as the first line of its Ups and
+  Downs. A city's pending evolutions share one transaction, so that lasts until they are all applied.
 - **A backfill that reads an `_interaction` table is a one-off script, not an evolution.** Evolutions run while the
   app starts, so every city's server waits on them. `audit_task_interaction` and `validation_task_interaction` hold
   hundreds of millions of rows in the big cities, indexed only by task id and action, and even a well-planned pass

@@ -9,11 +9,10 @@ phone viewport and fails on horizontal overflow (#4883), `stat-bands.spec.js` sw
 community stat bands across widths and fails when one stat runs into the next (#5151), `label-page.spec.js` checks
 that `/label/:id` stacks its map and legend under the card on a phone (#6095), and `chrome-ui-scale.spec.js` fails
 when the navbar or test-server banner grows with a tool's `--ui-scale` (#6093) — and one accessibility gate:
-`a11y.spec.js` runs axe-core over each audited page and fails on any untracked WCAG 2.1 AA violation
-(#5060). It also holds interaction specs, which every new or changed interaction on a pano page needs (see
+`a11y.spec.js` runs axe-core over each audited page and fails on any untracked WCAG 2.1 AA or structure violation
+(#5060, #6167). It also holds interaction specs, which every new or changed interaction on a pano page needs (see
 "Pano pages" below). One spec checks content rather than errors: `api-docs-streets-grade.spec.js` requires the
-Streets API docs' field table to list exactly the properties `/v3/api/streets` serves, its street-grade rows
-included (#5431).
+Streets API docs' field table to list exactly the properties `/v3/api/streets` serves (#5431).
 
 ## Running locally
 
@@ -74,16 +73,19 @@ interactive debugging; `make test-e2e` is the normal run.
 
 ## How a spec works
 
-1. `page.goto(path)` — no explicit sign-in is needed: most public pages render sessionless (#4643), and a
-   top-level navigation to one behind a `SecuredAction` 303s through `/anonSignUp` (which mints an anonymous
-   session) and back. A page under test therefore may load with **or** without a session, which is itself
-   part of what the suite covers — an init-time fetch that assumes a session `console.error`s and fails the
-   spec. Registered-user pages (`dashboard.spec.js`, `chrome-ui-scale.spec.js`) reuse the storageState saved by `auth.setup.js`
-   (two-step CSRF `POST /signUp`). Admin pages call `signInAsAdmin(context)` first. It signs in as an
-   admin that `fixtures/ensure-admin.sh` makes (sign up through the app, then set the role in the database)
-   with a random name and password, kept in the git-ignored `.admin-account.json`: a dev database's logins
-   are a copy of production's, so a known admin password would expose real users. `make test-e2e` and CI
-   run the script before the suite; before a bare `npx playwright test`, run it once yourself.
+1. `page.goto(path)` — a public page needs no sign-in: it renders sessionless (#4643), which is itself part of
+   what the suite covers, since an init-time fetch that assumes a session `console.error`s and fails the spec. A
+   page behind a `SecuredAction` (Explore, Validate) sends a visitor with no account to the Continue page, which
+   waits for a person (#6145), so a spec that opens one starts with `test.use({account: 'anonymous'})`;
+   `continue-page.spec.js` covers the Continue page itself. Any real input in a context (a `loadAndSettle` mouse
+   nudge included) leaves a cookie that tells later pages a person is there, so a spec about a first visit that
+   loaded a page beforehand calls `forgetPersonActed(context)`. Registered-user pages (`dashboard.spec.js`,
+   `chrome-ui-scale.spec.js`) reuse the storageState saved by `auth.setup.js` (two-step CSRF `POST /signUp`).
+   Admin pages call `signInAsAdmin(context)` first. It signs in as an admin that `fixtures/ensure-admin.sh`
+   makes (sign up through the app, then set the role in the database) with a random name and password, kept in
+   the git-ignored `.admin-account.json`: a dev database's logins are a copy of production's, so a known admin
+   password would expose real users. `make test-e2e` and CI run the script before the suite; before a bare
+   `npx playwright test`, run it once yourself.
 2. Wait for `window.appManager.isReady` (every page's shared init manager), plus the page's own signal
    where one exists (the `#page-loading` overlay hiding).
    **The wait is not the assertion**: AppManager catches init/ready-callback exceptions, `console.error`s
@@ -96,11 +98,17 @@ protocol is defined once so the table-driven specs can't drift apart.
 
 ### Mapbox stub
 
-Pages that build a Mapbox map at init (`/`, `/about`, `/labelMap`, `/routeBuilder`, `/cities`, `/dashboard`)
-get `stubMapbox()`: all `api.mapbox.com` traffic is intercepted and the style request answered with a minimal
-valid empty style. Without it, CI's dummy `MAPBOX_API_KEY` 401s the style request, the map's `load` event
-never fires, and `#page-loading` hangs forever. The stub runs even against a real local key so behavior is
-identical in both environments.
+Pages that build a Mapbox map at init (`/routeBuilder`, `/dashboard`'s cross-city map, the API docs previews, the
+admin maps, Explore's mission-complete map) get `stubMapbox()`: all `api.mapbox.com` traffic is intercepted and the
+style request answered with a minimal valid empty style. Without it, CI's dummy `MAPBOX_API_KEY` 401s the style
+request and the map's `load` event never fires. The stub runs even against a real local key so behavior is
+identical in both environments. `/labelMap` and `/accessScore` get it too, for Mapbox's search box.
+
+The full-page maps built by `createPSMap` (`/`, `/about`, `/cities`, `/labelMap`, `/accessScore`, `/label/<id>`,
+the dashboard's contribution map) are MapLibre maps on the city's own tile archives (#6164) and need no stub. CI's
+app has no archive, so they draw over a plain background there; a local app draws its real tiles. One spec,
+`basemap-tiles.spec.js`, hands `/labelMap` a two-tile archive from `fixtures/basemap/`, so a map drawn from real
+tiles is checked in CI too.
 
 ### Makeability Lab API stub
 
@@ -112,14 +120,13 @@ ML-site outage from failing the run.
 ### Map base-layer stub
 
 The two `/labelMap` behavior specs (`labelmap-feed-failure.spec.js`, `labelmap-viewport-fetch.spec.js`) add
-`stubMapBaseLayers()`, which answers `/regions`, `/regions/completionRates`, and
-`/contribution/streets/all` with empty collections. `createPSMap` loads all three before the label feed, and on a
-seeded schema they run to megabytes (~7.4 MB in Seattle) that must reach mapbox-gl before the page promise
-resolves — long enough to blow the 5s default `expect` timeout with four workers competing at the start of a run,
-and hidden in CI, whose seed is a few streets (#5081). Neither spec reads that data: both assert request and error
-behavior, so serving none of it makes them behave identically against a seeded schema and an empty one, in content
-and in how long they take. The smoke and a11y specs deliberately do **not** stub it — they are there to load the
-real page.
+`stubMapBaseLayers()`, which answers `/regions`, `/regions/completionRates`, and `/contribution/streets/all` with empty
+collections. `createPSMap` loads all three before the label feed, and on a seeded schema they run to megabytes (~7.4 MB
+in Seattle) that must reach the map before the page promise resolves — long enough to blow the 5s default `expect`
+timeout with four workers competing at the start of a run, and hidden in CI, whose seed is a few streets (#5081).
+Neither spec reads that data: both assert request and error behavior, so serving none of it makes them behave
+identically against a seeded schema and an empty one, in content and in how long they take. The smoke and a11y specs
+deliberately do **not** stub it — they are there to load the real page.
 
 ### Accessibility gate
 
@@ -158,6 +165,8 @@ here. What a spec there can't reach still gets a checklist:
 - **Call `serveAnyPano(context)`** in a Validate or label-card spec. Without it, a dev database's live panos don't
   load, the page lands on the no-mission modal, and the spec skips, which looks like a pass.
 - **Street View itself never renders** (the stub stands in), so Street View-only behavior isn't covered.
+- **A label card opened from a link waits for a person** (`/label/:id`, `?labelId=`, #6161): it builds no pano
+  until the first input, so call `actAsPerson(page)` once the page is up. Clicking through to a label counts.
 - **Explore lands a new user in the tutorial.** A spec reaches a mission by clicking the intro's skip link, and
   free exploration by a `?lat=&lng=` drop-in. `scriptStreetImagery(context, …)` gives a street imagery of the spec's
   own shape, links and gaps included (`explore-dead-end-walk.spec.js`). To set up a neighborhood, rewrite the
@@ -274,16 +283,19 @@ things about it shape this suite:
 | `pages.spec.js` | Table-driven phase-1 anonymous pages |
 | `gallery-sidebar.spec.js` | Gallery's filter column fits a short window and scrolls on its own; stacked on a phone, it doesn't (#5967). Tab reaches a filter's "Only" button (#5999) |
 | `admin-only-controls.spec.js` | The marked admin block on Gallery, `/labelMap` and `/admin/label-map` (#6105): who gets it, "Placed by" and "Include low-quality users" reaching the card query, the map's counts and the URL, the "Admin" pill by keyboard, axe on the block, the platform checkbox under forced colors, and Gallery's #5967 fit with the block in. Saves the three blocks' screenshots to `test-results/admin-only-controls/` |
+| `skip-link.spec.js` | The navbar's "Skip to content" link, on one page per kind of layout (#4236) |
 | `tool-header.spec.js` | The tool logo and name atop the four tools' sidebars, and each page's one `<h1>` (#5958) |
 | `phone-viewport.spec.js` | The same pages at a 390×844 phone viewport: no horizontal overflow (#4883) |
 | `chrome-ui-scale.spec.js` | The navbar (menus closed and open, signed out and in, inline and hamburger) and the test-server banner keep their size when `--ui-scale` on `<html>` changes, as Explore and Validate set it (#6093) |
-| `a11y.spec.js` | The accessibility gate: axe-core over every page in `pages.js`, WCAG 2.1 AA (#5060) |
+| `a11y.spec.js` | The accessibility gate: axe-core over every page in `pages.js`, WCAG 2.1 AA plus page structure (#5060, #6167) |
 | `a11y-api-docs-states.spec.js` | The same gate over the api-docs previews' error and empty renders, forced by intercepting their feeds (#5122) |
-| `a11y-allowlist.js` | Per-page allowlist of tracked violations, the shared WCAG tag list, plus the partition/format helpers |
+| `a11y-allowlist.js` | Per-page allowlist of tracked violations, the rules every axe run checks (`AXE_OPTIONS`), and the partition/format helpers |
 | `overflow-report.spec.js` | `horizontalOverflowReport`'s exemption rules, pinned against synthetic DOM |
 | `stat-bands.spec.js` | The `/about` and `/leaderboard` stat bands across viewport widths, with worst-case values swapped in: no stat's value or caption collides with its neighbour (#5151, #5175) |
 | `label-page.spec.js` | `/label/:id` at 390px and 320px: the map and legend stack under the card at full width, the map stays landscape, the legend is one column with its names in their boxes, the card's title wraps to two lines at most, a Dutch call to action stays in its panel, no overflow or console errors; on a desktop, two columns down to 769px (German legend names kept in their boxes there) and stacked at 768px (#6095) |
+| `label-pano-after-input.spec.js` | A label opened from a link (`/label/:id`, `?labelId=` on LabelMap and Gallery) shows its crop, or a "Show imagery" button without one, and builds no pano until the first mouse move or key press; a scroll doesn't count, LabelMap's map doesn't wait, and Esc closing the card first builds none (#6161) |
 | `dashboard.spec.js` | Registered-user pages |
+| `language-menu.spec.js` | The navbar's language menu holds buttons, not links, and picking a language by mouse or keyboard reloads the same page in it; with unsaved settings it asks first (#6163) |
 | `admin-pages.spec.js` | Every admin page but the two Owner-only ones, signed in as the admin: no uncaught errors (#4276) |
 | `pano-info.spec.js` | The Details (info) button's popover on Explore and on Gallery's open card (#4504, #4464) |
 | `explore-validate.spec.js` | Phase-2 Explore/Validate/mobile-Validate specs, against the Google Maps stub |
@@ -296,7 +308,11 @@ things about it shape this suite:
 | `fixtures/google-maps-stub.js` | The fake `google.maps` every context gets in place of Google's API (#5129); `../js/googleMapsStub.test.js` pins its contract |
 | `labelmap-viewport-fetch.spec.js` | `/labelMap`'s viewport-scoped label feed: fetches by bbox, refetches only when the view leaves the fetched area (#5002) |
 | `label-card-drag.spec.js` | A drag on the label card's imagery ends when let go off the imagery (#5295) |
-| `map-attribution.spec.js` | Map credit links open in a new tab (#5856) |
+| `basemap-tiles.spec.js` | A full-page map draws streets, water and names from a real tile archive, with every font and icon file served and no errors for tiles the archive lacks (#6164) |
+| `fixtures/basemap/` | That spec's two-tile archive of Seattle's waterfront, and how it was cut |
+| `map-attribution.spec.js` | Map credit links open in a new tab, on a MapLibre map and a Mapbox one (#5856) |
 | `labelmap-feed-failure.spec.js` | What `/labelMap` shows when its label feed fails (intercepted, so DB-independent) |
-| `access-score.spec.js` | The AccessScore tool's behavior against a stubbed three-street fixture (#5217) |
+| `access-score.spec.js` | The AccessScore tool's behavior against a stubbed three-street fixture (#5217), the neighborhood panel's included (#6152) |
+| `fixtures/accessScoreStubs.js` | That fixture city's feeds, shared with the AccessScore states spec |
+| `a11y-access-score-states.spec.js` | The accessibility gate over the AccessScore tool's neighborhood states: scored and unscored panels, a focused row's card, the street panel after a hand-off (#6152) |
 | `report.spec.js` | A neighborhood report's behavior (#5876, #5889, #5900): maps, per-map "Places" switch, worst-problems key, weight sliders, card-marker linkage, stories. Region discovered from `/v3/api/regions`; data-dependent checks skip with a reason on a dev database that lacks the data, and fail on CI, whose seed carries it (#5936) |

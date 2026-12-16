@@ -7,7 +7,7 @@
 
 import { loadModules, mockModule } from './loader.js';
 
-/** A Mapbox map stand-in that records sources, layers, handlers and feature state. */
+/** A MapLibre map stand-in that records sources, layers, handlers and feature state. */
 function fakeMap() {
   const sources = new Map();
   const layers = new Map();
@@ -35,7 +35,7 @@ describe('AccessScoreClusterLayer', () => {
   beforeAll(async () => {
     popup.setLngLat.mockReturnValue(popup);
     popup.setHTML.mockReturnValue(popup);
-    mockModule('frontend/js/common/mapboxgl.js', () => ({
+    mockModule('frontend/js/common/maplibregl.js', () => ({
       default: { Popup: class { constructor() { return popup; } } },
     }));
     ({ AccessScoreClusterLayer } = await loadModules('frontend/js/access-score/AccessScoreClusterLayer.js'));
@@ -152,5 +152,30 @@ describe('AccessScoreClusterLayer', () => {
     map.setFeatureState.mockClear();
     layer.setHighlighted([{ label_cluster_id: 4, label_type: 'CurbRamp' }]);
     expect(map.setFeatureState).not.toHaveBeenCalled();
+  });
+
+  test('setOnlyType draws one type, survives a remount, defers to setVisible, and null restores every type (#6152)', () => {
+    const map = fakeMap();
+    const layer = new AccessScoreClusterLayer(map, {
+      types: ['CurbRamp', 'Obstacle', 'SurfaceProblem'], tooltipHtml: () => null, onSelect: vi.fn(),
+    });
+    /** Each layer's last visibility, as the map was last told. */
+    const visibility = () => {
+      const out = {};
+      for (const [id, , value] of map.setLayoutProperty.mock.calls) out[id.replace('acs-clusters-', '')] = value;
+      return out;
+    };
+    layer.setOnlyType('Obstacle');
+    expect(layer.onlyType).toBe('Obstacle');
+    expect(visibility()).toEqual({ CurbRamp: 'none', Obstacle: 'visible', SurfaceProblem: 'none' });
+    layer.remount();
+    expect(visibility()).toEqual({ CurbRamp: 'none', Obstacle: 'visible', SurfaceProblem: 'none' });
+    // The reader's "Show label clusters" off hides the pinned type too, and on brings back only it.
+    layer.setVisible(false);
+    expect(visibility()).toEqual({ CurbRamp: 'none', Obstacle: 'none', SurfaceProblem: 'none' });
+    layer.setVisible(true);
+    expect(visibility()).toEqual({ CurbRamp: 'none', Obstacle: 'visible', SurfaceProblem: 'none' });
+    layer.setOnlyType(null);
+    expect(visibility()).toEqual({ CurbRamp: 'visible', Obstacle: 'visible', SurfaceProblem: 'visible' });
   });
 });

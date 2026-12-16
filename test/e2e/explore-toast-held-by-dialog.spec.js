@@ -4,6 +4,8 @@
  */
 const {test, expect, stubMapbox, waitForAppReady} = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 test('the re-audit toast waits out the mission-complete card and shows once it closes', async ({page, context,
   consoleErrors}) => {
   await stubMapbox(context);

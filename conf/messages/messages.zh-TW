@@ -198,6 +198,7 @@ navbar.servicehours = 志工資訊
 navbar.timecheck = 時間檢查
 navbar.cities = 城市
 navbar.menu.toggle = 切換導覽選單
+navbar.skip.to.content = 跳至主要內容
 navbar.tools.analyze = 分析
 navbar.tools.community = 社群
 navbar.tools.build = 建立
@@ -207,20 +208,20 @@ navbar.city.search = 搜尋城市…
 navbar.city.viewall = 在地圖上檢視所有城市
 navbar.city.none = 沒有符合的城市
 
-# SEO (#4237)：各頁面的 <title> 與中繼描述。{0} 為城市名稱（如有）。
 seo.title.landing = Project Sidewalk — {0}
 seo.title.explore = 探索{0} — Project Sidewalk
-seo.title.validate = 檢核 — Project Sidewalk
+seo.title.validate = 檢核{0}的標記 — Project Sidewalk
 seo.title.expert.validate = 專家檢核 — Project Sidewalk
-seo.title.gallery = 人行道圖庫 — Project Sidewalk
+seo.title.gallery = {0}人行道圖庫 — Project Sidewalk
 seo.title.labeling.guide = 標記指南 — Project Sidewalk
 seo.title.terms = 使用條款 — Project Sidewalk
 seo.title.label.map = {0}標記地圖 — Project Sidewalk
+seo.title.label = {1}的{0} — Project Sidewalk
 seo.title.access.score = {0} 的 AccessScore — Project Sidewalk
 seo.title.cities = 城市 — Project Sidewalk
-seo.title.leaderboard = 排行榜 — Project Sidewalk
-seo.title.stories = 社群故事 — Project Sidewalk
-seo.title.routes = 社群路線 — Project Sidewalk
+seo.title.leaderboard = {0}排行榜 — Project Sidewalk
+seo.title.stories = {0}社群故事 — Project Sidewalk
+seo.title.routes = {0}社群路線 — Project Sidewalk
 seo.title.route.builder = RouteBuilder — Project Sidewalk
 seo.title.dashboard = 您的儀錶板 — Project Sidewalk
 seo.title.settings = 設定 — Project Sidewalk
@@ -231,9 +232,10 @@ seo.title.forgot.password = 找回密碼 — Project Sidewalk
 seo.title.reset.password = 重設密碼 — Project Sidewalk
 seo.title.service.hours = 志工資訊 — Project Sidewalk
 seo.title.unsubscribe = 取消訂閱 — Project Sidewalk
+seo.title.continue = 繼續 — Project Sidewalk
 seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = 時間檢查 — Project Sidewalk
-seo.title.about = 關於我們 — Project Sidewalk
+seo.title.about = 關於我們：團隊、研究與夥伴 — Project Sidewalk
 seo.description.default = 透過虛擬探索，協助繪製並評估{0}的人行道。提供路緣斜坡、障礙物與鋪面問題的開放資料，打造更無障礙的世界。
 seo.description.landing = 在筆電上協助找出{0}人行道的安全與無障礙問題。您的標記能協助研究人員、城市與社群改善人行道。
 seo.description.explore = 虛擬走訪{0}的街道，標記路緣斜坡、缺失的人行道、障礙物與鋪面問題，改善無障礙環境。
@@ -247,8 +249,6 @@ seo.description.about = 認識 Project Sidewalk：我們繪製全世界人行道
 seo.description.newsletter = 閱讀 Project Sidewalk 過去的電子報：專案最新消息、新加入的城市，以及社群的故事。
 seo.og.image.alt = Project Sidewalk 虛擬街景探索的螢幕截圖，人行道旁放置了無障礙標記。
 
-# 關於頁面 (#4237，於 #4631 重新設計)。靜態文字由伺服器渲染；data-live-stat 中的數字會從 /v3/api/aggregateStats
-# 更新，團隊、論文與經費資訊則由 Makeability Lab API 更新（aboutPage.js）。
 about.title = 關於 Project Sidewalk
 about.hero.title = 我們正在繪製並評估<span class="about-hero-accent">全世界每一條人行道</span>。
 about.hero.subtitle = Project Sidewalk 是華盛頓大學與伊利諾大學芝加哥分校的開放原始碼學術研究專案，結合群眾外包與人工智慧來繪製並評估城市人行道，並將每一筆資料開放給研究人員、政府與社群。
@@ -566,6 +566,7 @@ servicehours.optedout.title = 您尚未報名服務時數
 servicehours.optedout.body = 選擇加入後，您的志工或學校時數就能獲得正式認可，並由督導驗證。
 servicehours.optedout.cta = 我要報名
 servicehours.supervisor = 您的志工督導：{0}
+servicehours.supervisor.signin = 登入後即可查看電子郵件地址
 servicehours.step1.title = 先了解什麼是好的標記
 servicehours.step1.body = 請先閱讀<a href="{0}" target="_blank">常見錯誤指南</a>，在這裡花幾分鐘，之後可以省下好幾小時的修正時間。
 servicehours.step2.title = 標記一小時
@@ -599,6 +600,10 @@ unsubscribe.done.title = 已取消訂閱
 unsubscribe.done.intro = 我們不會再寄送專案消息給您。改變主意了嗎？可在<a href="{0}">設定</a>中重新開啟。
 unsubscribe.invalid.title = 此連結無效
 unsubscribe.invalid.intro = 取消訂閱連結可能在複製時被截斷。您也可以在<a href="{0}">設定</a>中管理電子郵件，或來信 <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>。
+continue.title = 就快好了
+continue.intro = 請按「繼續」開啟頁面。這可讓我們確認您是真人，而不是機器人。
+continue.submit = 繼續
+continue.cookies = 我們使用 Cookie 來協助過濾機器人。請允許本網站使用 Cookie，然後按「繼續」。
 newsletter.title = 電子報
 newsletter.none = 目前還沒有電子報，請稍後再來看看。
 newsletter.unavailable = 目前無法載入電子報，請過幾分鐘再試一次。
@@ -740,6 +745,7 @@ footer.logo.sloan.alt = 阿爾弗雷德·P·斯隆基金會標誌
 footer.logo.pactrans.alt = 太平洋西北地區運輸聯盟 (PacTrans) 標誌
 footer.logo.create.alt = 無障礙技術和體驗研究與教育中心 (CREATE) 標誌
 
+cities.dashboard.heading = Project Sidewalk 城市
 cities.dashboard.cities = 部署城市
 cities.dashboard.distance = 已探索街道
 cities.dashboard.cities.icon.alt = 來自 Project Sidewalk 標誌的輪椅使用者手持旗幟
@@ -759,7 +765,6 @@ share.meta.description.tags = 標籤：{0}。
 share.meta.description.cta = 探索地圖，一起讓人行道對所有人都更友善。
 share.meta.image.alt = 街景照片，已標記 {0} 的位置
 
-# 單一標記的公開展示/分享頁面 (#456)。
 sharedlabel.nearby.title = 附近的標記
 sharedlabel.nearby.caption = 附近無障礙標記的樣本。查看 {0} 以瀏覽完整地圖。
 sharedlabel.view.this.label = 檢視此標記
@@ -770,7 +775,6 @@ sharedlabel.stat.labels = 個標記
 sharedlabel.stat.validations = 次驗證
 sharedlabel.stat.miles = 英里已探索
 sharedlabel.legend.title = 這些標記代表什麼
-# User dashboard, leaderboard, settings, and public profile (#4323, #4475).
 dashboard.title = 您的儀表板
 dashboard.you = 您
 dashboard.hero.greeting = 歡迎回來，{0} 👋
@@ -993,7 +997,6 @@ leaderboard.community.cities = 城市
 dashboard.rank.place.one = 第 1 名
 dashboard.rank.place.two = 第 2 名
 dashboard.rank.place.three = 第 3 名
-# Community listing pages: /stories and /routes (#4688).
 stories.page.search.placeholder = 輸入以篩選故事…
 routes.page.search.placeholder = 輸入以篩選路線…
 community.page.sort = 排序方式
@@ -1021,7 +1024,6 @@ routes.page.sort.explored = 最多人探索
 routes.page.none = 這個城市還沒有人建立路線。
 routes.page.none.cta = 建立第一條路線
 
-# 錯誤頁面（404、500），由 modules.CustomErrorHandler 呈現。
 error.404.heading = 找不到頁面
 error.404.message = 我們找不到你要求的頁面。
 error.404.route.heading = 找不到路線
@@ -1034,7 +1036,6 @@ error.500.report = 如果這種情況持續發生，請{0}並附上上方的錯�
 error.500.report.link = 告訴我們
 error.home = 返回首頁
 
-# 社區報告 (#5876).
 report.seo.title = {0}：社區報告 — Project Sidewalk
 report.tool.name = 報告
 report.eyebrow = 社區報告

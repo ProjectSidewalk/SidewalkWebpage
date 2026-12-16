@@ -57,6 +57,15 @@ one predicate drives every indexing signal:
 `Disallow` lines only), because a URL blocked by robots.txt is never fetched, so the crawler never sees the
 `noindex` and can still list the bare URL from an inbound link. Only non-prod stages get `Disallow: /`.
 
+`robots.txt` has two groups (#6170): the default one, which link-preview fetchers read, and one for the crawlers in
+`SeoController.namedCrawlers`, which also keeps them off the addresses that never run out (`/label/<id>`,
+`/gallery?labelIds=`, …). A new crawler goes in that list. A preview fetcher never does, or shared links lose their
+cards.
+
+Some crawlers ignore robots.txt, so an action offered on every page is a button that posts a form, never a link. The
+navbar's language menu posts to `/changeLanguage`: as one link per language, it had a crawler asking for every page
+once per language (#6163).
+
 `SearchIndexingCheck` (a `StartupChecksModule` check) logs each instance's verdict at boot, so the rollout below is
 verifiable from the deploy log rather than by curling every host:
 
@@ -443,10 +452,11 @@ nothing in the app writes. The downscaled display copies of panos too wide for a
 `SIDEWALK_IMAGES_DIR` instead, under `pano-display/` beside the crops (#5256), so the pano store holds nothing derived
 and anything copying it can take the directory whole.
 
-The minimap basemap job writes there too (#5716): tile archives in each city's `basemap/` folder, and one shared
-`pmtiles` tool in `tools/` (or the city's own folder if `tools/` isn't writable). Both are rebuilt if deleted. The job
-needs outbound HTTPS to `build-metadata.protomaps.dev` and `build.protomaps.com`, and to `github.com` and
-`release-assets.githubusercontent.com` for the tool download.
+The basemap job writes there too (#5716, #6164): two tile archives in each city's `basemap/` folder (the city, and its
+surroundings at low detail), one 45 MB world archive for every city in `basemap-world/`, and one shared `pmtiles` tool
+in `tools/`. A city that can't write to a shared folder keeps its own copy. All are rebuilt if deleted; until then the
+maps draw their data over a plain background. The job needs outbound HTTPS to `build-metadata.protomaps.dev` and
+`build.protomaps.com`, and to `github.com` and `release-assets.githubusercontent.com` for the tool download.
 
 `pano-display/` is derived, disposable and deliberately unpruned. Deleting it, whole or in part, costs a ~2 s re-cut
 the next time a device asks for one. Nothing sweeps it because ordinary use cannot grow it: a copy is cut only for a
@@ -564,12 +574,13 @@ instead, which fingerprints for no benefit and roughly triples `target/web`.
 The liveness probe should be **`GET /health`**: 200 when the instance is up and its database answers (PostGIS included),
 503 when it is up but the database doesn't, and no response at all when the instance is down. It is a plain action, so a
 probe creates no user, session, or activity row, and it is never rate-limited. The body also names the build
-(`git_sha`), which is how a deploy is verified (step 8 of the release runbook above). Restart policy is the ops side's
+(`git_sha`), which is how a deploy is verified (step 8 of the release runbook above). Each prod city's UptimeRobot
+monitor (`tools/city/uptime_monitors.py`) checks it every 5 minutes. Restart policy is the ops side's
 call, with one thing to get right: a 503 from every city at once is the shared database, and restarting the instances
 won't help, so restart on no answer and alert on 503.
 
-Until the ops repo switches (#5138), the probe hits `/anonSignUp`, which mints a new anonymous account on every hit,
-including a `HEAD`, and is rate-limited per IP, so a probe from one host gets throttled into false alarms.
+The ops dashboard's Status column reads this endpoint (`full-dashboard.pl` in the ops repo): it shows `ok`, `error`,
+or the web server's own status code when the instance gives no health answer.
 
 ## Logs
 
@@ -619,16 +630,20 @@ which is worth checking whenever the Apache config changes; without it both page
 still converge, just more slowly. Two checks:
 
 - **Reproduce against the backend directly, bypassing the proxy** — but carry a session cookie and follow redirects
-  (`curl -L -c jar -b jar`): an anonymous request is bounced through the anon-session flow (a fast `303` to
-  `/anonSignUp?url=…`) and never runs the real page. Send the proxy's `Host` / `X-Forwarded-Proto` headers too if the
-  app also canonicalizes the host. A fast success on the *followed* request points at the proxy layer; a hang or error
-  points at the app/DB.
+  (`curl -c jar -X POST …/anonSignUp`, then `-b jar`): a request with no account gets a fast `303` to the Continue
+  page (`/anonSignUp?url=…`) and never runs the real page. Send the proxy's `Host` / `X-Forwarded-Proto` headers too if
+  the app also canonicalizes the host. A fast success on the *followed* request points at the proxy layer; a hang or
+  error points at the app/DB.
 - **If the request dies inside the database** (e.g. a PostGIS/JIT segfault,
   [#4376](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4376)), the app only sees a dropped connection — the
   real crash (`server process … was terminated by signal 11`) is written to the **Postgres server log**, not the
   application log. That log lives on the database host under the standard PostgreSQL data-directory layout; ask a running
   server for its exact location with `psql -c 'SHOW log_directory;'` (relative to `SHOW data_directory;`) rather than
   hardcoding a path. Members of the project's UW CSE group have command-line read access to it.
+
+**A `503` the app sent itself.** `Too busy to serve <method> <path>` in the app log, one warning per request, means
+the city's query queue was full (`queueSize`) and that request was turned away before it started. During an incident
+that is the queue doing its job. Any on an ordinary day mean the limit is too low for that city's busiest moments.
 
 ## Backups
 
@@ -695,7 +710,7 @@ run without it, whether or not it fails fast. The clustering script's own enviro
 | `GOOGLE_MAPS_API_KEY` | Browser-side Google Maps key | Required; the app fails when the pano service starts |
 | `GOOGLE_MAPS_SERVER_KEY` | Key for the server's own Google requests, which send no Referer (#5647) | Unset or blank falls back to the browser key |
 | `GOOGLE_MAPS_SECRET` | URL-signing secret for Street View Static requests | Required; the app fails when the pano service starts |
-| `MAPBOX_API_KEY` | Mapbox tiles and the route builder's geocoding | Required; every page fails to render (it's in the common page data) |
+| `MAPBOX_API_KEY` | The maps still on Mapbox (admin, Across Cities, RouteBuilder, API docs previews, mission-complete) and place search | Required; every page fails to render (it's in the common page data) |
 | `MAPILLARY_ACCESS_TOKEN` | Mapillary Graph API token | On a Mapillary city every page fails to render (the common page data builds the imagery token); elsewhere imagery-age polling skips Mapillary |
 | `INFRA3D_CLIENT_ID_ZURICH`, `INFRA3D_CLIENT_SECRET_ZURICH` | Zurich's Infra3d OAuth client | Every Zurich page fails to render (the common page data builds the imagery token) |
 | `INFRA3D_CLIENT_ID_WINTERTHUR`, `INFRA3D_CLIENT_SECRET_WINTERTHUR` | Winterthur's Infra3d OAuth client | Every Winterthur page fails to render (same) |

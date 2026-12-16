@@ -170,7 +170,7 @@
 }
 
 /* Native popup on nearby markers. */
-.spotlight-popup .mapboxgl-popup-content {
+.spotlight-popup .maplibregl-popup-content {
   padding: 12px 14px;
   border-radius: 10px;
 }

@@ -186,6 +186,20 @@ whose *language* is US English.
 **Removing translated text:** confirm the key isn't used elsewhere, then remove it from **every** language file so no
 orphans remain.
 
+## Label card text is content data, English first
+
+The label cards (`conf/label-cards/<LabelType>.json`, served by `/v3/api/labelCards`; see
+[`docs/architecture.md`](architecture.md) → "Label cards") are not in either i18n system. Their text is English, kept
+verbatim in those files, and each card in the API says which language it is in (`language`). A reader of another
+language still gets the English cards, labelled `en`, so data users always have the definitions; a page shows a card
+only when its language matches the reader's.
+
+A translation will be a file beside the base one, `<LabelType>.<lang>.json` (e.g. `CurbRamp.es.json`), overriding the
+text fields (`title`, `headline`, `rule`, `drawing_alt`, each photo's `alt`) of the cards it covers, keyed as the base
+file keys them. A country variant, for metric wording or a country's own standards, is `<LabelType>.<country-id>.json`
+in the same shape, matched on the city's `country-id`. Nothing reads either kind of file yet; the layout is recorded
+here so adding the first one doesn't reshape the data.
+
 ## Adding a whole new language
 
 1. **Get translations.** Hand the translator the English source as the starting point: `conf/messages/messages.en`

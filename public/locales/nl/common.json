@@ -7,6 +7,7 @@
   "speed-limit-tooltip": "Als je de maximumsnelheid van een straat kent, kun je de veiligheid voor voetgangers beter inschatten, bijvoorbeeld of het veilig is om over te steken op een ongeregeld kruispunt.",
   "speed-limit-aria-label": "Maximumsnelheid {{speed}} {{units}}",
   "format-number": "{{val, number}}",
+  "list-position": "{{k}} van {{n}}",
   "cities-cta-join_one": "Sluit u aan bij nog {{count, number}} gemeenschap",
   "cities-cta-join_other": "Sluit u aan bij nog {{count, number}} gemeenschappen",
   "curb-ramp": "Trottoir oprit",
@@ -52,6 +53,7 @@
   "zoom-out": "Uitzoomen",
   "more-options": "Meer opties",
   "map": {
+    "title": "Kaart van wijken",
     "distance-left_one": "Nog maar {{count}} {{unitNameSingular}} te gaan!",
     "distance-left_other": "Nog maar {{count}} {{unitName}} te gaan!",
     "less-than-one-unit-left": "Minder dan een {{unitNameSingular}} te gaan!",
@@ -63,6 +65,7 @@
     "percent-complete": "{{percent}}% Voltooid"
   },
   "cities-map": {
+    "title": "Kaart van Project Sidewalk-steden",
     "explore": "Ontdek {{cityName}}",
     "loading-stats": "Statistieken laden...",
     "private-deployment": "Privé-implementatie"
@@ -96,6 +99,7 @@
   "image-capture-date": "Opnamedatum afbeelding",
   "drag-to-look-around": "Sleep om rond te kijken",
   "loading-imagery": "Beelden laden...",
+  "show-imagery": "Beelden tonen",
   "hide-label": "Verberg Label",
   "show-label": "Toon Label",
   "hide-label-tooltip": "Verbergt het label tijdelijk om te zien wat eronder ligt.",

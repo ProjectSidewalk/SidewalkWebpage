@@ -36,7 +36,7 @@ class ForwardedClientIpSpec extends SidewalkSpec with GuiceOneServerPerSuite {
           ws.url(s"http://localhost:$port/anonSignUp")
             .withHttpHeaders("X-Forwarded-For" -> xff)
             .withFollowRedirects(false)
-            .get()
+            .execute("POST")
         )
 
       // Budget is 1 per IP. The rightmost hop (what the trusted proxy appends: the true client) is the bucket key.

@@ -41,7 +41,6 @@ class DatasetApiController @Inject() (
         },
         summary = summary
       )
-      logApiRequest()
 
       filetype match {
         case Some("csv") => csvDownload("dataset", DatasetMetadataForApi.csvHeader, dataset.toCsvRows)

@@ -19,7 +19,7 @@ mockModule('i18next', () => ({ default: {
 /** The popups built, newest last, so a test can read what the hover popup showed. */
 let popups;
 
-/** A mapboxgl.Popup stand-in that keeps its HTML in a real element with a close button, as Mapbox renders it. */
+/** A maplibregl.Popup stand-in that keeps its HTML in a real element with a close button, as MapLibre renders it. */
 class FakePopup {
   /** Builds the popup's content element with the close button the code wires up. */
   constructor() {
@@ -35,7 +35,7 @@ class FakePopup {
    */
   setHTML(html) {
     this.html = html;
-    this._content.innerHTML = `${html}<button class="mapboxgl-popup-close-button"></button>`;
+    this._content.innerHTML = `${html}<button class="maplibregl-popup-close-button"></button>`;
     return this;
   }
 
@@ -122,7 +122,7 @@ describe('addRegionsToMap', () => {
     metric = true;
     window.logWebpageActivity = vi.fn();
     useUtil({ isMetric: () => metric });
-    mockModule('frontend/js/common/mapboxgl.js', () => ({ default: { Popup: FakePopup } }));
+    mockModule('frontend/js/common/maplibregl.js', () => ({ default: { Popup: FakePopup } }));
     ({ addRegionsToMap } = await loadModules('frontend/js/ps-map/addRegionsToMap.js'));
   });
 
@@ -190,6 +190,26 @@ describe('addRegionsToMap', () => {
     });
   });
 
+  // #6150: the percent to show and whether work is left are the backend's, and travel on the feature untouched.
+  test('carries the backend\'s shown percent and its needs-exploring flag onto each region', () => {
+    // Two meters short of the distance: the backend reads it as 100 with nothing left, and the feature says the same.
+    const row = { ...rate(1, { rate: 0.9998 }), explored_percent: 100, needs_exploring: false };
+    const { geojson } = draw([[regionFeature(1), row]]);
+    expect(geojson.features[0].properties).toMatchObject({ explored_percent: 100, needs_exploring: false });
+    expect(geojson.features[0].properties.completionRate).toBeCloseTo(99.98);
+  });
+
+  test('carries the same pair counting only current imagery, and that length, untouched', () => {
+    const row = {
+      ...rate(1, { rate: 1, outdated: 2000 }),
+      current_imagery_percent: 73, needs_current_imagery: true, current_imagery_distance_m: 8123.4,
+    };
+    const { geojson } = draw([[regionFeature(1), row]]);
+    expect(geojson.features[0].properties).toMatchObject({
+      current_imagery_percent: 73, needs_current_imagery: true, current_imagery_distance_m: 8123.4,
+    });
+  });
+
   describe('distance left', () => {
     test('is in kilometers for a metric city', () => {
       const { geojson } = draw([[regionFeature(1), rate(1, { rate: 0.5, outdated: 2000 })]]);
@@ -207,6 +227,20 @@ describe('addRegionsToMap', () => {
     test('a row without a re-audit distance counts none', () => {
       const { geojson } = draw([[regionFeature(1), rate(1, { rate: 0.5 })]]);
       expect(geojson.features[0].properties.outdated_distance_m).toBe(0);
+    });
+
+    test('carries the backend\'s link to the neighborhood\'s report, and invents none where it sent none', () => {
+      const linked = { ...rate(1, { rate: 0.5 }), report_url: '/report/neighborhood/1' };
+      const { geojson } = draw([[regionFeature(1), linked], [regionFeature(2), rate(2, { rate: 0.5 })]]);
+      expect(geojson.features[0].properties.report_url).toBe('/report/neighborhood/1');
+      expect('report_url' in geojson.features[1].properties).toBe(false);
+    });
+
+    test('carries where the backend says the label belongs', () => {
+      const placed = { ...rate(1, { rate: 0.5 }), label_point: [1.2, 0.4] };
+      const { geojson } = draw([[regionFeature(1), placed], [regionFeature(2), rate(2, { rate: 0.5 })]]);
+      expect(geojson.features[0].properties).toMatchObject({ label_point: [1.2, 0.4] });
+      expect('label_point' in geojson.features[1].properties).toBe(false);
     });
   });
 
@@ -329,6 +363,13 @@ describe('addRegionsToMap', () => {
       expect(popups[0].html).toContain('Ballard');
     });
 
+    // #6150: the Label Map's own layer draws the hover, standing down wherever a label or street is.
+    test('a page that draws its own region hover gets no handlers from here', () => {
+      const { map } = draw([[regionFeature(7), rate(7, { rate: 0.4 })]], { regionHover: false });
+      expect(Object.keys(map.handlers).filter((key) => key.includes('region-polygons'))).toEqual([]);
+      expect(popups).toEqual([]);
+    });
+
     test('the maps without a popup still highlight the region under the mouse', () => {
       const feature = regionFeature(7);
       const { map } = draw([[feature, rate(7, { rate: 0.4 })]], { regionTooltip: 'none' });
@@ -341,7 +382,7 @@ describe('addRegionsToMap', () => {
       const feature = regionFeature(7);
       const { map } = draw([[feature, rate(7, { rate: 0.4 })]]);
       hover(map, feature);
-      popups[0]._content.querySelector('.mapboxgl-popup-close-button').onclick();
+      popups[0]._content.querySelector('.maplibregl-popup-close-button').onclick();
       expect(popups[0].added).toBe(false);
       expect(map.hover[7]).toBe(false);
     });
@@ -358,7 +399,7 @@ describe('addRegionsToMap', () => {
       hover(map, feature);
     });
 
-    const leave = (toElement) => map.handlers['mouseleave:region-polygons']({ originalEvent: { toElement } });
+    const leave = (relatedTarget) => map.handlers['mouseleave:region-polygons']({ originalEvent: { relatedTarget } });
 
     test('onto the plain map hides the popup after a short delay', () => {
       leave(document.body);
@@ -377,7 +418,7 @@ describe('addRegionsToMap', () => {
 
     test('onto the popup keeps it open so its link can be clicked', () => {
       const popupEl = document.createElement('div');
-      popupEl.className = 'mapboxgl-popup';
+      popupEl.className = 'maplibregl-popup';
       const inner = document.createElement('span');
       popupEl.append(inner);
       document.body.append(popupEl);

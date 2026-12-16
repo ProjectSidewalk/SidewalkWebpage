@@ -48,8 +48,6 @@ class StatsApiController @Inject() (
         minAccuracy = minAccuracy
       )
       .map { (filteredStats: Seq[UserStatForApi]) =>
-        logApiRequest()
-
         // Output data in the appropriate file format: CSV or JSON (default).
         filetype match {
           case Some("csv") => csvDownload("userStats", UserStatForApi.csvHeader, filteredStats.map(_.toCsvRow))
@@ -64,8 +62,6 @@ class StatsApiController @Inject() (
   def getOverallSidewalkStats(filterLowQuality: Boolean, filetype: Option[String]) = silhouette.UserAwareAction.async {
     implicit request =>
       apiService.getOverallStats(filterLowQuality).map { (stats: ProjectSidewalkStats) =>
-        logApiRequest()
-
         // Output data in the appropriate file format: CSV or JSON (default).
         filetype match {
           case Some("csv") => csvDownload("projectSidewalkStats", ProjectSidewalkStats.csvHeader, stats.toCsvRows)
@@ -90,8 +86,6 @@ class StatsApiController @Inject() (
    */
   def getAggregateStats(filetype: Option[String]) = silhouette.UserAwareAction.async { implicit request =>
     withCrossCityStats("aggregate statistics")(configService.getAggregateStats()) { aggregateStats =>
-      logApiRequest()
-
       // Generate response in the requested format.
       filetype match {
         case Some("csv") => csvDownload("aggregateStats", AggregateStats.csvHeader, aggregateStats.toCsvRows)
@@ -193,7 +187,6 @@ class StatsApiController @Inject() (
       case Left(err)           => Future.successful(ApiError.toResult(err))
       case Right((start, end)) =>
         apiService.getOverallStatsByDay(start, end, filterLowQuality).map { stats =>
-          logApiRequest()
           renderDailyStats(stats, filetype, "overallStatsByDay")
         }
     }
@@ -220,10 +213,7 @@ class StatsApiController @Inject() (
       case Right((start, end)) =>
         withCrossCityStats("aggregate daily statistics")(
           configService.getAggregateStatsByDay(start, end, filterLowQuality)
-        ) { stats =>
-          logApiRequest()
-          renderDailyStats(stats, filetype, "aggregateStatsByDay")
-        }
+        ) { stats => renderDailyStats(stats, filetype, "aggregateStatsByDay") }
     }
   }
 }

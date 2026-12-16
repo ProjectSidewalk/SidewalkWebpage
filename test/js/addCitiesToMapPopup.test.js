@@ -59,7 +59,7 @@ const POPUP_TEMPLATE = `
 let lastPopupContent;
 
 /**
- * Minimal mapboxgl.Popup stub: the fluent methods return `this`; setDOMContent records the fragment.
+ * Minimal maplibregl.Popup stub: the fluent methods return `this`; setDOMContent records the fragment.
  */
 class FakePopup {
   setLngLat() { return this; }
@@ -73,7 +73,7 @@ class FakeLngLatBounds {
 }
 
 /**
- * Build a stub Mapbox map that records the handlers registered via `map.on(type, layer, cb)` so a test can fire a
+ * Build a stub MapLibre map that records the handlers registered via `map.on(type, layer, cb)` so a test can fire a
  * synthetic click. getLayer() returns truthy so addCitiesToMap's completion promise resolves immediately.
  * @returns {object} The fake map, exposing captured handlers on `.handlers` keyed as `type` or `type:layer`.
  */
@@ -90,7 +90,6 @@ function makeFakeMap() {
     setFeatureState() {},
     setMinZoom() {},
     setMaxZoom() {},
-    setProjection() {},
     setMaxBounds() {},
     fitBounds() {},
     getLayer() { return true; },
@@ -101,7 +100,7 @@ function makeFakeMap() {
  * Synthetic click event for a public city, matching the feature shape addCitiesToMap reads.
  *
  * @param {object} [overrides] - Feature properties to replace, e.g. a withheld `url` for a private deployment.
- * @returns {object} A Mapbox-style click event with one feature.
+ * @returns {object} A MapLibre-style click event with one feature.
  */
 function makeClickEvent(overrides = {}) {
   return {
@@ -149,7 +148,7 @@ describe('addCitiesToMap city popup (#4591)', () => {
       isMetric: () => true,
       longDistanceToString: (km, precision = 0) => `${km.toFixed(precision)} km`,
     });
-    mockModule('frontend/js/common/mapboxgl.js',
+    mockModule('frontend/js/common/maplibregl.js',
       () => ({ default: { Popup: FakePopup, LngLatBounds: FakeLngLatBounds } }));
     ({ addCitiesToMap } = await loadModules('frontend/js/ps-map/addCitiesToMap.js'));
     map = makeFakeMap();

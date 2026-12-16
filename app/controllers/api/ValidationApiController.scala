@@ -57,8 +57,6 @@ class ValidationApiController @Inject() (
       filetype: Option[String],
       inline: Option[Boolean]
   ) = silhouette.UserAwareAction.async { implicit request =>
-    logApiRequest()
-
     // Parse and validate the timestamp (malformed values are reported rather than silently dropped).
     val parsedTimestamp = parseDateTimeParam(validationTimestamp, "validationTimestamp")
 
@@ -140,10 +138,7 @@ class ValidationApiController @Inject() (
    */
   def getValidationResultTypes = silhouette.UserAwareAction.async { implicit request =>
     apiService.getValidationResultTypes
-      .map { validationTypes =>
-        logApiRequest()
-        Ok(Json.obj("status" -> "OK", "validation_result_types" -> validationTypes))
-      }
+      .map { validationTypes => Ok(Json.obj("status" -> "OK", "validation_result_types" -> validationTypes)) }
       .recover { case e: Exception =>
         ApiError.toResult(ApiError.internalServerError(s"Error retrieving validation result types: ${e.getMessage}"))
       }

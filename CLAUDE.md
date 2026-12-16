@@ -130,9 +130,8 @@ share images and the API's `icon_url` fields only.
 - Everything runs in Docker (`make dev`). The developer usually has it up: check `docker ps` and reuse. The app is
   at http://localhost:9000; `WebFetch` can't reach it, so use `curl`.
 - Public pages and the public API work without a session. Explore, Validate, dashboards and most saves need one:
-  `curl -s -c /tmp/sidewalk_cookies.txt "http://localhost:9000/anonSignUp?url=%2F"` once (it makes an account), then
-  pass `-b /tmp/sidewalk_cookies.txt`. Running a worktree's branch (`make qa-worktree wt=<name>`):
-  `docs/dev-environment.md`.
+  `curl -s -X POST -c /tmp/sidewalk_cookies.txt "http://localhost:9000/anonSignUp"` once (it makes an account), then
+  pass `-b /tmp/sidewalk_cookies.txt`. A worktree's branch: `make qa-worktree wt=<name>` (`docs/dev-environment.md`).
 - On the local dev DB you may always make test accounts, admins included, whenever testing needs one; no need to ask.
   Recipe: the `create-registered-user-account` skill.
 - Other sessions share :9000 and the test DB. If a command says another checkout holds :9000, rerun with `wait=1` or

@@ -1,6 +1,6 @@
 /**
  * The AccessScore tool's shared wording helpers (#5748): the figures and titles the map's tooltips, the street panel
- * and the region popup all print, so a score reads the same everywhere. Every helper that returns markup escapes
+ * and the neighborhood panel all print, so a score reads the same everywhere. Every helper that returns markup escapes
  * what it interpolates; the ones that return plain text say so.
  */
 
@@ -103,7 +103,7 @@ export function componentsHtml(s) {
 }
 
 /**
- * The one call to action a card has: go and see the sidewalks there in Explore.
+ * A street's or a place's call to action: go and see the sidewalks in Explore.
  * @param {{lat: number, lng: number}} lngLat - Where Explore should open.
  * @returns {string} The link's markup, logged through `data-acs-hop`.
  */
@@ -114,4 +114,43 @@ export function hopLinksHtml(lngLat) {
     <a href="/explore?lat=${lat}&lng=${lng}" class="button button--small button--primary"
        data-acs-hop="ExploreHere">${i18next.t('accessscore:explore-here')}</a>
   </div>`;
+}
+
+/**
+ * The neighborhood panel's calls to action (#6152), which depend on its state, as the City Report's do:
+ * - scored: read its report, or explore it;
+ * - not scored yet, under the floor: help explore it first, since that is what would score it, then the report;
+ * - past the floor yet without a score: the report alone, since more exploring would not change that;
+ * - not explored at all: help explore it, and nothing else.
+ * Explore opens on the neighborhood by id, as the City Report's links do: a bounding box's center can fall in a
+ * neighbor.
+ * @param {{state: string, regionId: number}} profile - From `regionProfile`.
+ * @param {string} reportHref - The report's address under the weights in force.
+ * @returns {string} The links' markup, each logged through `data-acs-hop`; the primary one first.
+ */
+export function regionActionsHtml({ state, regionId }, reportHref) {
+  const explore = `/explore?regionId=${encodeURIComponent(regionId)}`;
+  const link = (href, kind, hop, key) => `<a href="${util.escapeHTML(href)}" class="button button--small button--${
+    kind}" data-acs-hop="${hop}">${i18next.t(`accessscore:${key}`)}</a>`;
+  const report = (kind) => link(reportHref, kind, 'OpenReport_value=neighborhood', 'open-report');
+  const links = {
+    scored: [report('primary'), link(explore, 'secondary', 'ExploreHere', 'explore-here')],
+    unscored: [link(explore, 'primary', 'HelpExplore', 'help-explore'), report('secondary')],
+    noScore: [report('primary')],
+    unexplored: [link(explore, 'primary', 'HelpExplore', 'help-explore')],
+  }[state] ?? [];
+  return `<div class="acs-popup__links">${links.join('')}</div>`;
+}
+
+/**
+ * Updates every City Report link for the weights in force, worded "standard weights" where that page ignores some.
+ * @param {ParentNode} root - Where to look for `[data-acs-city-report]` links, whose value is the locale key of
+ *   the link's everyday wording.
+ * @param {{search: string, standard: boolean}} params - From `AccessScoreUrlSync#cityReportParams`.
+ */
+export function syncCityReportLinks(root, { search, standard }) {
+  for (const link of /** @type {NodeListOf<HTMLAnchorElement>} */ (root.querySelectorAll('a[data-acs-city-report]'))) {
+    link.search = search;
+    link.textContent = i18next.t(`accessscore:${standard ? 'city-report-standard' : link.dataset.acsCityReport}`);
+  }
 }

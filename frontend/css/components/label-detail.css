@@ -287,6 +287,18 @@ dialog.label-detail[open]::backdrop {
   height: 96px;
 }
 
+/* A press of "Show imagery" leaves keyboard focus on this notice, then on the wrap (#6161). The wrap clips what is
+   drawn outside it, so the notice's ring goes inside. */
+.label-detail__pano-loading:focus-visible {
+  outline: 2px solid var(--color-link-100);
+  outline-offset: -4px;
+}
+
+.label-detail__pano-wrap:focus-visible {
+  outline: 2px solid var(--color-link-100);
+  outline-offset: 2px;
+}
+
 /* The .webp animates on its own and cannot be paused, so drop it entirely and let the text carry the message. */
 @media (prefers-reduced-motion: reduce) {
   .label-detail__pano-loading-img { display: none; }
@@ -451,6 +463,12 @@ dialog.label-detail[open]::backdrop {
   font-family: Raleway, sans-serif;
   text-decoration: none;
   transition: opacity 120ms ease;
+}
+
+/* "Show imagery" (#6161) is a real button, not a link like the other calls to action. */
+.pano-not-avail__cta--button {
+  border: 0;
+  cursor: pointer;
 }
 
 .pano-not-avail__cta:hover { opacity: 0.9; }
@@ -1096,8 +1114,9 @@ button.label-detail__meta-cell:focus-visible {
 .label-detail__details-list dd { margin: 0; }
 
 /* Admin flag controls */
-.label-detail__flag-controls h4 {
+.label-detail__flag-title {
   margin: 12px 0 4px;
+  font: var(--text-title-medium);
   font-size: 13px;
   font-weight: 600;
 }
@@ -1191,8 +1210,9 @@ button.label-detail__meta-cell:focus-visible {
 .label-detail__paging--prev { left: 10px; }
 .label-detail__paging--next { right: 10px; }
 
-/* "k of N" position in Gallery's review-list mode (#5444). Unlike the arrows it is always visible: knowing how
-   far through a fixed review list you are is the point of the mode, and a hover-revealed counter would not say. */
+/* "k of N" position in Gallery's review-list mode (#5444) and on the admin's view of a user's dashboard (#6191).
+   Unlike the arrows it is always visible: knowing how far through a fixed list you are is the point of paging
+   one, and a hover-revealed counter would not say. */
 .label-detail__position {
   position: absolute;
   top: 10px;

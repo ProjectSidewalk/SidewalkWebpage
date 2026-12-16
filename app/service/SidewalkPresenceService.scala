@@ -3,8 +3,7 @@ package service
 import actor.SidewalkPresenceActor
 import com.google.inject.ImplementedBy
 import models.street.{SidewalkPresenceRebuildCounts, SidewalkPresenceStreetForAdmin, SidewalkPresenceTable}
-import models.utils.{BackgroundJobRunTable, MyPostgresProfile}
-import models.utils.MyPostgresProfile.api.given
+import models.utils.{BackgroundJobRunTable, MyPostgresProfile, SqlFragments}
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import play.api.libs.json.{JsObject, JsValue, Json}
 
@@ -83,8 +82,9 @@ class SidewalkPresenceServiceImpl @Inject() (
       // Future.delegate so a synchronous throw while building the action still releases the guard.
       Future
         .delegate {
-          db.run(sidewalkPresenceTable.rebuild.transactionally).map { (counts: SidewalkPresenceRebuildCounts) =>
-            SidewalkPresenceRebuildResult(counts.total, counts.inserted, counts.updated, counts.deleted)
+          db.run(SqlFragments.withoutTimeLimit(sidewalkPresenceTable.rebuild)).map {
+            (counts: SidewalkPresenceRebuildCounts) =>
+              SidewalkPresenceRebuildResult(counts.total, counts.inserted, counts.updated, counts.deleted)
           }
         }
         .andThen { case _ => running.set(false) }

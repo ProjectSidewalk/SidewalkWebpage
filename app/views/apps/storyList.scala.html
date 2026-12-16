@@ -10,11 +10,11 @@
  * (with the /labelMap?labelId= href as its no-JS fallback).
  *
  * @param commonData Per-page config (imagery source/token, city info).
- * @param user       The signed-in or anonymous display user (navbar + story composer username).
+ * @param user       The visitor, if they have an account (navbar + story composer username).
  * @param stories    The city's visible stories, newest first, capped at StoryController.ListingMax.
  * @param truncated  Whether the city has more visible stories than the cap, so some are left off the page.
  *@
-@(commonData: CommonPageData, user: SidewalkUserWithRole, stories: Seq[StoryForListing], truncated: Boolean
+@(commonData: CommonPageData, user: Option[SidewalkUserWithRole], stories: Seq[StoryForListing], truncated: Boolean
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 
 @dateLabel(dt: java.time.OffsetDateTime) = @{
@@ -22,8 +22,9 @@
     .withLocale(messages.lang.toLocale))
 }
 
-@common.main(commonData, Messages("seo.title.stories"), i18Namespaces = Seq("common", "labelmap")) {
-  @common.navbar(commonData, Some(user))
+@common.main(commonData, Messages("seo.title.stories", commonData.currentCity.cityNameShort), i18Namespaces = Seq("common", "labelmap"),
+  pageMeta = service.PageMeta(description = Some(Messages("stories.page.intro")))) {
+  @common.navbar(commonData, user)
 
   <main class="community-page" id="story-list-page">
     <header class="community-head">
@@ -112,5 +113,5 @@
   <script type="module" id="page-entry" src='@assets.path("build/js/stories.js")'
           data-imagery-source="@commonData.imagerySource.name"
           data-imagery-access-token="@commonData.imageryAccessToken"
-          data-username="@if(user.role != Role.Anonymous) {@user.username}"></script>
+          data-username="@user.filter(_.role != Role.Anonymous).map(_.username)"></script>
 }

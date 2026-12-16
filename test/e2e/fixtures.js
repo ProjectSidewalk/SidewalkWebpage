@@ -68,9 +68,9 @@ const STUB_GLYPH_PBF = Buffer.from([
 ]);
 
 /**
- * Stubs all Mapbox network traffic for a browser context. Use on pages that build a map at init: with CI's
- * dummy MAPBOX_API_KEY the style request would 401, the map's `load` event would never fire, and the
- * `#page-loading` overlay would hang forever. Intercepting even when a real key is configured (local dev)
+ * Stubs all Mapbox network traffic for a browser context. Use on pages that build a Mapbox map at init, or carry
+ * Mapbox's search box: with CI's dummy MAPBOX_API_KEY the style request would 401, the map's `load` event would
+ * never fire, and the page would wait on it forever. Intercepting even when a real key is configured (local dev)
  * keeps the suite deterministic in both environments.
  *
  * @param {import('@playwright/test').BrowserContext} context - The context whose requests to intercept.
@@ -148,6 +148,27 @@ async function serveAnyPano(context) {
 }
 
 /**
+ * Makes a person's first input, which a label opened from its link waits for before building its pano (#6161). A
+ * spec that clicks its way to a label has already made one.
+ * @param {import('@playwright/test').Page} page - The loaded page.
+ */
+async function actAsPerson(page) {
+  await page.mouse.move(1, 1);
+}
+
+// The cookie `personInput.js` leaves at a person's first input, which the server reads too (#6145).
+const PERSON_ACTED_COOKIE = 'sidewalk_person_acted';
+
+/**
+ * Forgets that anyone has acted in this context. With the cookie, the next page opens as it does for someone
+ * already using the site, so a spec about a first visit that had to load a page beforehand clears it.
+ * @param {import('@playwright/test').BrowserContext} context - The test's context.
+ */
+async function forgetPersonActed(context) {
+  await context.clearCookies({name: PERSON_ACTED_COOKIE});
+}
+
+/**
  * Gives this context's pages a street whose imagery the spec lays out itself, links and gaps included (the stub's
  * header has the contract). Must run before navigation: it is an init script the stub reads at install.
  *
@@ -210,7 +231,7 @@ async function stubMakeabilityLab(context) {
 /**
  * Stubs the region and street layers that createPSMap loads before a map's label feed.
  *
- * On a seeded schema those are ~7.4 MB (Seattle) that must download, parse, and reach mapbox-gl before
+ * On a seeded schema those are ~7.4 MB (Seattle) that must download, parse, and reach the map before
  * createPSMap resolves — and only then can a label-feed assertion become true. That doesn't reliably fit the
  * 5s default expect timeout with four workers competing at the start of a run, and CI's empty database hides
  * it (#5081). Specs asserting feed behavior never read this data, so serving none of it costs them nothing.
@@ -261,10 +282,11 @@ async function waitForAppReady(page) {
  * @param {import('@playwright/test').Page} page - The test's page.
  * @param {import('@playwright/test').BrowserContext} context - The page's context (route stubs are per-context).
  * @param {{path: string, mapbox?: boolean, makeabilityLab?: boolean, newsletterIssue?: boolean,
- *   loadingOverlay?: boolean, waitFor?: function(import('@playwright/test').Page): Promise<void>}} p - The
- *   page-table entry: `mapbox` / `makeabilityLab` / `newsletterIssue` install the stubs above before navigating,
- *   `loadingOverlay` waits for the shared #page-loading overlay to hide, and `waitFor` is an extra page-specific
- *   readiness wait.
+ *   loadingOverlay?: boolean, untouched?: boolean,
+ *   waitFor?: function(import('@playwright/test').Page): Promise<void>}} p - The page-table entry: `mapbox` /
+ *   `makeabilityLab` / `newsletterIssue` install the stubs above before navigating, `loadingOverlay` waits for the
+ *   shared #page-loading overlay to hide, `untouched` leaves the mouse still for a page that moves on at the first
+ *   input, and `waitFor` is an extra page-specific readiness wait.
  */
 async function loadAndSettle(page, context, p) {
   if (p.mapbox) await stubMapbox(context);
@@ -279,7 +301,7 @@ async function loadAndSettle(page, context, p) {
   // The landing page defers its maps and validation grid behind util.onFirstInteractionOrIdle (#4486).
   // Headless Chromium generates no input events, so without a nudge deferred init would only start on the 5s
   // fallback — after the settle window below, silently costing coverage rather than failing.
-  await page.mouse.move(10, 10);
+  if (!p.untouched) await page.mouse.move(10, 10);
   if (p.waitFor) await p.waitFor(page);
   if (p.loadingOverlay) await page.locator('#page-loading').waitFor({state: 'hidden'});
   // Settle window: errors from late async work (post-ready fetches, image/map callbacks) land here.
@@ -530,6 +552,22 @@ async function horizontalOverflowReport(page) {
 
 const test = base.test.extend({
   /**
+   * Whether the test starts with an account. A spec that opens a page that needs one (Explore, Validate) asks for
+   * it with `test.use({account: 'anonymous'})`: such a page sends a visitor with none to the Continue page, which
+   * makes one only once a person acts (#6145), and a spec's `goto` is not a person.
+   */
+  account: ['none', {option: true}],
+
+  anonAccount: [async ({context, account}, use) => {
+    if (account === 'anonymous') {
+      // As a fetch, so the answer is a short JSON body and not a redirect to follow to the landing page.
+      const response = await context.request.post('/anonSignUp', {headers: {'X-Requested-With': 'XMLHttpRequest'}});
+      base.expect(response.ok(), `POST /anonSignUp responded ${response.status()}`).toBe(true);
+    }
+    await use();
+  }, {auto: true}],
+
+  /**
    * Installs the Google Maps stub on every context before any page opens, and fails the test afterwards if a
    * request still reached a Google map host — the structural form of "CI makes zero billable Google calls"
    * (#5129): a new page or spec that instantiates a real map or panorama cannot merge.
@@ -577,6 +615,10 @@ module.exports = {
   stubMapbox,
   stubGoogleMaps,
   serveAnyPano,
+  TRANSPARENT_PIXEL,
+  actAsPerson,
+  PERSON_ACTED_COOKIE,
+  forgetPersonActed,
   scriptStreetImagery,
   csrfTokenFrom,
   signInAsAdmin,

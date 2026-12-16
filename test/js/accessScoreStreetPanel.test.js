@@ -12,8 +12,10 @@
 import {FIXTURE, RAMP, stubI18next, stubFetch, feature} from './support/accessScoreDockHarness.js';
 import {loadModules, mockModule} from './loader.js';
 
-/** The crossing card's inset, stood in for: mapbox-gl draws nothing in jsdom, and a map load is what Mapbox bills. */
+/** The crossing card's inset, stood in for: MapLibre draws nothing in jsdom. */
 const insetMaps = [];
+/** Stands in for the basemap style the page hands the crossing card. */
+const STYLE = { version: 8, sources: {}, layers: [] };
 class FakeInsetMap {
   constructor(options) {
     this.options = options;
@@ -60,6 +62,7 @@ describe('AccessScoreStreetPanel', () => {
   let AccessScoreModel;
   let AccessScoreClusterFeed;
   let AccessScoreStreetPanel;
+  let AccessScorePanelShell;
   let AccessScoreCrossingCard;
   let model;
   let map;
@@ -85,11 +88,13 @@ describe('AccessScoreStreetPanel', () => {
   beforeAll(async () => {
     stubI18next();
     RAMP.forEach((hex, i) => document.documentElement.style.setProperty(`--color-score-ramp-${i + 1}`, hex));
-    mockModule('frontend/js/common/mapboxgl.js', () => ({default: {Map: FakeInsetMap}}));
-    ({AccessScoreModel, AccessScoreClusterFeed, AccessScoreStreetPanel, AccessScoreCrossingCard} = await loadModules(
-      'frontend/js/common/scoreRamp.js', 'frontend/js/common/LabelMiniCard.js',
-      'frontend/js/access-score/AccessScoreModel.js', 'frontend/js/access-score/AccessScoreClusterFeed.js',
-      'frontend/js/access-score/AccessScoreCrossingCard.js', 'frontend/js/access-score/AccessScoreStreetPanel.js'));
+    mockModule('frontend/js/common/maplibregl.js', () => ({default: {Map: FakeInsetMap}}));
+    ({AccessScoreModel, AccessScoreClusterFeed, AccessScorePanelShell, AccessScoreStreetPanel, AccessScoreCrossingCard} =
+      await loadModules(
+        'frontend/js/common/scoreRamp.js', 'frontend/js/common/LabelMiniCard.js',
+        'frontend/js/access-score/AccessScoreModel.js', 'frontend/js/access-score/AccessScoreClusterFeed.js',
+        'frontend/js/access-score/AccessScoreCrossingCard.js', 'frontend/js/access-score/AccessScorePanelShell.js',
+        'frontend/js/access-score/AccessScoreStreetPanel.js'));
   });
 
   beforeEach(() => {
@@ -101,7 +106,7 @@ describe('AccessScoreStreetPanel', () => {
     Object.defineProperty(root, 'offsetWidth', {value: 400, configurable: true});
     const streets = {type: 'FeatureCollection', features: FIXTURE.streets.map((c, i) => feature(c, i))};
     model = new AccessScoreModel(FIXTURE.config, streets, {type: 'FeatureCollection', features: []}, [REGION]);
-    // The map's canvas is focusable, as Mapbox's is (tabindex 0): where focus goes when the panel closes under it.
+    // The map's canvas is focusable, as MapLibre's is (tabindex 0): where focus goes when the panel closes under it.
     const canvas = document.createElement('div');
     canvas.id = 'acs-canvas';
     canvas.tabIndex = 0;
@@ -117,7 +122,7 @@ describe('AccessScoreStreetPanel', () => {
       streetCenter: vi.fn(() => ({lng: -74, lat: 40.8})), onClose: vi.fn(), onOpenLabel: vi.fn(),
       onOpenSheet: vi.fn(), onHoverCluster: vi.fn(), onHoverGroup: vi.fn(), onFlyTo: vi.fn(), log: vi.fn(),
       continuation: vi.fn(() => null), onHoverStreet: vi.fn(), onSelectStreet: vi.fn(),
-      cardStyleUrl: 'mapbox://styles/fixture/light',
+      cardStyle: STYLE, reportHref: vi.fn((id) => `/report/neighborhood/${id}`),
     };
     const ramp = streetId('one good curb ramp');
     const many = streetId('mixed street');
@@ -135,7 +140,7 @@ describe('AccessScoreStreetPanel', () => {
         [302, label(302, 'Signal', null)],
       ]),
     });
-    panel = new AccessScoreStreetPanel(root, {
+    panel = makePanel({
       model, config: FIXTURE.config, map, feed: new AccessScoreClusterFeed({types: FIXTURE.config.scored_types}),
       ...callbacks,
     });
@@ -144,6 +149,17 @@ describe('AccessScoreStreetPanel', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
+
+  /**
+   * A street panel in its own shell on the fixture's root, as the page builds one: the shell takes the map, the
+   * close and the log, the view everything else.
+   * @param {object} options - The street panel's options, plus `map`, `onClose` and `log` for the shell.
+   * @returns {object} The street panel.
+   */
+  function makePanel(options) {
+    const shell = new AccessScorePanelShell(root, {map: options.map, onClose: options.onClose, log: options.log});
+    return new AccessScoreStreetPanel(shell, options);
+  }
 
   const rows = () => [...root.querySelectorAll('.acs-row')];
   const tiles = (group) => [...root.querySelectorAll(`[data-acs-group="${group}"] .acs-tile`)];
@@ -488,6 +504,86 @@ describe('AccessScoreStreetPanel', () => {
       expect(callbacks.onOpenLabel).toHaveBeenCalledWith(shownIds[3], shownIds);
     });
 
+  const reportLinks = () => [...root.querySelectorAll('[data-acs-hop="OpenReport_value=panel"]')];
+
+  test('the meta line links the street\'s neighborhood report, under the weights in force (#6046)', () => {
+    let weights = '';
+    callbacks.reportHref.mockImplementation((id) => `/report/neighborhood/${id}${weights}`);
+    panel.showStreet(streetId('one good curb ramp'));
+    expect(document.getElementById('acs-panel-meta').textContent)
+      .toBe('Fixture · length meters=100 · panel-neighborhood-report');
+    // No `#street-`: most streets have no section of their own in the report.
+    expect(reportLinks().map((a) => a.getAttribute('href'))).toEqual(['/report/neighborhood/1']);
+
+    // The panel stays open across a reweighting, and the link keeps the focus it may have.
+    reportLinks()[0].focus();
+    weights = '?w=CurbRamp%3A0';
+    model.setState({weights: {...FIXTURE.config.presets.default, CurbRamp: 0}});
+    panel.refresh();
+    panel.refresh();
+    expect(reportLinks().map((a) => a.getAttribute('href'))).toEqual(['/report/neighborhood/1?w=CurbRamp%3A0']);
+    expect(document.activeElement).toBe(reportLinks()[0]);
+  });
+
+  test('a place links its own neighborhood\'s report, not its nearest street\'s, and none without one (#6046)', () => {
+    const streets = {type: 'FeatureCollection', features: FIXTURE.streets.map((c, i) => feature(c, i))};
+    const twoRegions = new AccessScoreModel(FIXTURE.config, streets, {type: 'FeatureCollection', features: []},
+      [REGION, {...REGION, region_id: 2, name: 'Other'}]);
+    const border = makePanel({
+      model: twoRegions, config: FIXTURE.config, map,
+      feed: new AccessScoreClusterFeed({types: FIXTURE.config.scored_types}), ...callbacks,
+    });
+    const place = {
+      place_id: 4, name: 'Fixture High School', category: 'school', region_id: 2,
+      nearest_street_edge_id: streetId('one good curb ramp'), nearest_street_distance_m: 25.4,
+      lngLat: {lng: -74.1, lat: 40.9},
+    };
+    border.showPlace(place);
+    expect(reportLinks().map((a) => a.getAttribute('href'))).toEqual(['/report/neighborhood/2']);
+    border.showPlace({...place, nearest_street_edge_id: null});
+    expect(reportLinks().map((a) => a.getAttribute('href'))).toEqual(['/report/neighborhood/2']);
+    border.showPlace({...place, region_id: null});
+    expect(reportLinks()).toEqual([]);
+    // A region the model does not hold has no report to promise.
+    border.showPlace({...place, region_id: 99});
+    expect(reportLinks()).toEqual([]);
+  });
+
+  test('the neighborhood\'s name is a button that opens its panel, under a street or a place heading (#6152)', () => {
+    callbacks.onOpenRegion = vi.fn();
+    const withRegion = makePanel({
+      model, config: FIXTURE.config, map, feed: new AccessScoreClusterFeed({types: FIXTURE.config.scored_types}),
+      ...callbacks,
+    });
+    const regionButton = () => root.querySelector('#acs-panel-meta button[data-acs-open-region]');
+    withRegion.showStreet(streetId('one good curb ramp'));
+    expect(regionButton().textContent).toBe('Fixture');
+    expect(regionButton().getAttribute('aria-label')).toBe('panel-open-region name=Fixture');
+    regionButton().click();
+    expect(callbacks.onOpenRegion).toHaveBeenCalledWith(1);
+
+    callbacks.onOpenRegion.mockClear();
+    withRegion.showPlace({
+      place_id: 4, name: 'Fixture High School', category: 'school', region_id: 1,
+      nearest_street_edge_id: streetId('one good curb ramp'), nearest_street_distance_m: 25.4,
+      lngLat: {lng: -74.1, lat: 40.9},
+    });
+    regionButton().click();
+    expect(callbacks.onOpenRegion).toHaveBeenCalledTimes(1);
+    expect(callbacks.onOpenRegion).toHaveBeenCalledWith(1);
+
+    // The name is the region table's, so it lands as text, never markup.
+    const streets = {type: 'FeatureCollection', features: FIXTURE.streets.map((c, i) => feature(c, i))};
+    const marked = new AccessScoreModel(FIXTURE.config, streets, {type: 'FeatureCollection', features: []},
+      [{...REGION, name: 'Fixture <b>'}]);
+    makePanel({
+      model: marked, config: FIXTURE.config, map, feed: new AccessScoreClusterFeed({types: FIXTURE.config.scored_types}),
+      ...callbacks,
+    }).showStreet(streetId('one good curb ramp'));
+    expect(regionButton().textContent).toBe('Fixture <b>');
+    expect(regionButton().querySelector('b')).toBeNull();
+  });
+
   test('Escape and the close button ask the host to deselect; close() clears and returns focus to the map', () => {
     panel.showStreet(streetId('one good curb ramp'));
     root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
@@ -529,7 +625,7 @@ describe('AccessScoreStreetPanel', () => {
       const streets = {type: 'FeatureCollection', features: FIXTURE.streets.map((c, i) => feature(c, i,
         i + 1 === ramp ? {start_intersection_id: 7} : {}))};
       const joined = new AccessScoreModel(FIXTURE.config, streets, intersections, [REGION]);
-      const busy = new AccessScoreStreetPanel(root, {
+      const busy = makePanel({
         model: joined, config: FIXTURE.config, map,
         feed: new AccessScoreClusterFeed({types: FIXTURE.config.scored_types}), ...callbacks,
       });
@@ -595,7 +691,7 @@ describe('AccessScoreStreetPanel', () => {
         const labels = {200: label(200, 'Obstacle', 3), 201: label(201, 'Obstacle', 1), 302: label(302, 'Signal', null)};
         return Promise.resolve({ok: Boolean(labels[m?.[1]]), status: 200, json: () => Promise.resolve(labels[m?.[1]] ?? {})});
       });
-      const hilly = new AccessScoreStreetPanel(root, {
+      const hilly = makePanel({
         model: sloped, config, map, feed: new AccessScoreClusterFeed({types: config.scored_types}),
         ...callbacks, streetLine: () => line,
         gradeSources: [{dem_source: 'fixture-dem', credit: 'Elevation: Fixture Survey'}],
@@ -685,7 +781,7 @@ describe('AccessScoreStreetPanel', () => {
       });
       // Its own close: the panel from beforeEach shares this root and answers Escape too.
       const onClose = vi.fn();
-      const busy = new AccessScoreStreetPanel(root, {
+      const busy = makePanel({
         model: joined, config: FIXTURE.config, map,
         feed: new AccessScoreClusterFeed({types: FIXTURE.config.scored_types}), ...callbacks, streetLine: () => line,
         onClose,
@@ -719,13 +815,13 @@ describe('AccessScoreStreetPanel', () => {
       expect(tiles('block')[0].classList.contains('is-dim')).toBe(true);
       expect(tiles('start').some((t) => t.classList.contains('is-dim'))).toBe(false);
       // The card: one inset map centered on the line's first vertex, not interactive, on the light style, built
-      // once the card has stayed open a beat (a load is what Mapbox bills).
+      // once the card has stayed open a beat.
       expect(insetMaps).toHaveLength(0);
       vi.advanceTimersByTime(AccessScoreCrossingCard.MAP_DELAY_MS + 1);
       expect(insetMaps).toHaveLength(1);
       expect(insetMaps[0].options).toMatchObject({
         center: [-74, 40.8], zoom: 18, interactive: false, attributionControl: false,
-        style: 'mapbox://styles/fixture/light',
+        style: STYLE,
       });
       insetMaps[0].handlers.load();
       expect(insetMaps[0].getSource('acs-card-clusters').setData).toHaveBeenCalledWith(expect.objectContaining({
@@ -798,7 +894,7 @@ describe('AccessScoreStreetPanel', () => {
   test('an unaudited street has a verdict and no evidence; a place heads its nearest street\'s panel', async () => {
     const streets = {type: 'FeatureCollection', features: [feature(FIXTURE.streets[1], 0, {audit_count: 0})]};
     const unaudited = new AccessScoreModel(FIXTURE.config, streets, {type: 'FeatureCollection', features: []}, [REGION]);
-    const quiet = new AccessScoreStreetPanel(root, {
+    const quiet = makePanel({
       model: unaudited, config: FIXTURE.config, map,
       feed: new AccessScoreClusterFeed({types: FIXTURE.config.scored_types}), ...callbacks,
     });
@@ -816,7 +912,8 @@ describe('AccessScoreStreetPanel', () => {
     panel.showPlace(place);
     await settle();
     expect(document.getElementById('acs-panel-title').textContent).toBe('Fixture High School');
-    expect(document.getElementById('acs-panel-meta').textContent).toBe('place-school defaultValue=school · Fixture');
+    expect(document.getElementById('acs-panel-meta').textContent)
+      .toBe('place-school defaultValue=school · Fixture · panel-neighborhood-report');
     expect(root.querySelector('.acs-panel__place-street').textContent)
       .toBe(`popup-nearest-street · popup-street id=${id} · popup-street-distance meters=25`);
     expect(root.querySelector('.acs-panel__score').textContent).toContain('/ 100');

@@ -26,14 +26,15 @@
   <div id="page-loading">
     <div id="loading-animation">
       <p class="loading-text">@Messages("loading")</p>
-      <img src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt='@Messages("loading")'>
+      @views.html.common.loadingLogo()
       <span class="ps-mask-icon loading-failed-icon" aria-hidden="true"></span>
       <p class="loading-sub-text">@Messages("loading.encouragement")</p>
     </div>
   </div>
 
   @* ps-invisible until the mission start tutorial overlay is ready to cover it. *@
-  <div class="tool-ui ps-invisible">
+  <main class="tool-ui ps-invisible">
+    <h1 class="sr-only">@Messages(if (validateParams.adminVersion) "navbar.expert.validate" else "navbar.validate")</h1>
     @* The training example's explanation (#1445, ModalGoldFeedback.js): a page-level modal like ConfirmDialog, so the
        crop has room; inside .tool-ui so it scales with the tool. *@
     <dialog id="svv-gold-feedback" class="gold-feedback" aria-labelledby="gold-feedback-heading" aria-describedby="gold-feedback-text">
@@ -56,7 +57,7 @@
     </template>
     <template id="admin-info-template">
       <div id="admin-info-content">
-        <h1>Admin Info</h1>
+        <h2>Admin Info</h2>
         <p id="admin-url-instructions">
           You can choose to validate a specific label type, user, team, or neighborhood by editing the URL and pressing enter. For example:
           <br><code>?labelType=CurbRamp</code>
@@ -69,11 +70,11 @@
           For example:
           <br><code>?users=User1,User2</code>
         </p>
-        <h2>Labeler</h2>
+        <h3>Labeler</h3>
         <p id="curr-label-username"></p>
-        <h2>Label ID</h2>
+        <h3>Label ID</h3>
         <p id="curr-label-id"></p>
-        <h2 id="curr-label-prev-validations">Previous Validations</h2>
+        <h3 id="curr-label-prev-validations">Previous Validations</h3>
       </div>
     </template>
 
@@ -163,7 +164,7 @@
           </div>
         }
       </div>
-      <div id="modal-mission-holder" class="ps-hidden">
+      <div id="modal-mission-holder" class="ps-hidden" data-skip-target>
         <div id="modal-mission-background" class="modal-background"></div>
         <div id="modal-mission-foreground" class="modal-foreground">
           <h1 id="modal-mission-header"></h1>
@@ -308,7 +309,7 @@
         </div>
       </div>
     </div>
-  </div>
+  </main>
 
   @* What the Validate entry (frontend/js/validate/start.js) needs from the server, as JSON. Session scalars only: the
      mission is fetched from /validationTask/mission, so a cached copy of this page can never carry stale labels

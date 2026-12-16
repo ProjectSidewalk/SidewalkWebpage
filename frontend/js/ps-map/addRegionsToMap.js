@@ -1,13 +1,14 @@
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import * as turf from '@turf/turf';
 import i18next from 'i18next';
 import { util } from '../common/utilities.js';
 import { logPopupLinkClicks } from './psMapUtilities.js';
+import { regionCtaActivity } from './regionProgress.js';
 
 /**
  * Adds regions to the map and returns a promise.
  *
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  * @param {GeoJSON.FeatureCollection} regionGeoJSON - GeoJSON object containing region polygons to draw on the map.
  * @param {Array<Record<string, any>>} completionRates - Completion rates for each region.
  * @param {object} params - Properties that can change the process of choropleth creation.
@@ -17,6 +18,9 @@ import { logPopupLinkClicks } from './psMapUtilities.js';
  * @param {boolean} [params.logClicks=true] - Whether clicks should be logged when it takes you to the explore page.
  * @param {string} [params.regionFillColor] - Fill color to use if regionFillMode='singleColor'.
  * @param {number} [params.regionFillOpacity] - Fill opacity to use if regionFillMode='singleColor'
+ * @param {boolean} [params.regionHover=true] - Whether this file outlines the hovered region and shows its tooltip.
+ *     False for a map whose page owns those itself (the Label Map, #6150), so two sets of handlers never fight over
+ *     the same feature state.
  * @returns {Promise<void>} Promise that resolves when the regions have been added to the map.
  */
 export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
@@ -30,6 +34,15 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
       return r.region_id === region.properties.region_id;
     });
     region.properties.completionRate = Math.min(100, 100.0 * compRate.rate);
+    // The percent to show and whether work is left, as the backend decides both (#6150): no page rounds for itself.
+    region.properties.explored_percent = compRate.explored_percent;
+    region.properties.needs_exploring = compRate.needs_exploring;
+    region.properties.current_imagery_percent = compRate.current_imagery_percent;
+    region.properties.needs_current_imagery = compRate.needs_current_imagery;
+    region.properties.current_imagery_distance_m = compRate.current_imagery_distance_m;
+    // The neighborhood's report, addressed by the backend (#6150); absent from a feed that does not offer one.
+    if (compRate.report_url) region.properties.report_url = compRate.report_url;
+    if (compRate.label_point) region.properties.label_point = compRate.label_point;
     region.properties.completed_distance_m = compRate.completed_distance_m;
     region.properties.total_distance_m = compRate.total_distance_m;
     region.properties.outdated_distance_m = compRate.outdated_distance_m || 0;
@@ -51,7 +64,7 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
   }
 
   initializeMapRegionPolygons();
-  addRegionClickAndHoverEvents();
+  if (params.regionHover !== false) addRegionClickAndHoverEvents();
 
   // Return promise that is resolved once all the layers have been added to the map.
   return new Promise((/** @type {(value?: void) => void} */ resolve) => {
@@ -108,7 +121,7 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
     let hoveredRegionId = null;
     let tooltipTimeout;
 
-    const regionTooltip = new mapboxgl.Popup({ maxWidth: '300px', focusAfterOpen: false, closeOnClick: false });
+    const regionTooltip = new maplibregl.Popup({ maxWidth: '300px', focusAfterOpen: false, closeOnClick: false });
     map.on('mousemove', REGION_LAYER_NAME, (event) => {
       const currRegion = event.features[0];
       let addOrUpdatePopup = false;
@@ -204,7 +217,7 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
         };
 
         // Make sure the region outline is removed when the popup close button is clicked.
-        regionTooltip._content.querySelector('.mapboxgl-popup-close-button').onclick = function () {
+        regionTooltip._content.querySelector('.maplibregl-popup-close-button').onclick = function () {
           map.setFeatureState({ source: REGION_LAYER_NAME, id: hoveredRegionId }, { hover: false });
           regionTooltip.remove();
           hoveredRegionId = null;
@@ -214,9 +227,10 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
 
     // Remove region polygon outline when mouse no longer on any region.
     map.on('mouseleave', REGION_LAYER_NAME, (e) => {
-      const pageLostFocus = !e.originalEvent || !e.originalEvent.toElement;
-      const isOverTooltip = e.originalEvent && e.originalEvent.toElement
-        && e.originalEvent.toElement.closest('.mapboxgl-popup');
+      // Where the pointer went, when it left the map's canvas for another element (the tooltip, say).
+      const enteredElement = e.originalEvent?.relatedTarget;
+      const pageLostFocus = !enteredElement;
+      const isOverTooltip = enteredElement instanceof Element && enteredElement.closest('.maplibregl-popup');
 
       if (hoveredRegionId !== null && (pageLostFocus || !isOverTooltip)) {
         tooltipTimeout = setTimeout(() => {
@@ -243,15 +257,7 @@ export function addRegionsToMap(map, regionGeoJSON, completionRates, params) {
         const region = regionGeoJSON.features.find((x) => {
           return regionId === x.properties.region_id;
         });
-        const distanceLeftRounded = Math.round(region.properties.dist_remaining_converted);
-        let distanceLeftStr;
-        if (region.properties.completionRate === 100) distanceLeftStr = '0';
-        else if (distanceLeftRounded === 0) distanceLeftStr = '<1';
-        else if (distanceLeftRounded === 1) distanceLeftStr = '1';
-        else distanceLeftStr = '>1';
-        const needsReaudit = (region.properties.outdated_distance_m || 0) > 0;
-        return `Click_module=${params.mapName}_regionId=${regionId}`
-          + `_distanceLeft=${distanceLeftStr}_needsReaudit=${needsReaudit}_target=audit`;
+        return regionCtaActivity(params.mapName, /** @type {any} */ (region.properties));
       });
     }
   }

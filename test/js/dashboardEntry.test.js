@@ -90,8 +90,15 @@ describe('the user dashboard', () => {
     window.appManager = { ready: () => {} };
     await boot('dashboard.js');
     expect(h.contributionMap).toEqual({
-      mapId: 'user-dashboard-choropleth', mapboxApiKey: 'pk.test', streetsURL: '/streets', labelsURL: '/labels',
+      mapId: 'user-dashboard-choropleth', streetsURL: '/streets', labelsURL: '/labels', sequentialPaging: false,
     });
+  });
+
+  test('pages through the map\'s labels only on an admin\'s view of the dashboard (#6191)', async () => {
+    await boot('dashboard.js', { adminView: 'true' });
+    expect(h.contributionMap.sequentialPaging).toBe(true);
+    await boot('dashboard.js', { adminView: 'false' });
+    expect(h.contributionMap.sequentialPaging).toBe(false);
   });
 
   test('sizes each accuracy bar from its percentage', async () => {
@@ -179,7 +186,7 @@ describe('the public profile', () => {
   test('draws the mapper\'s contribution map and badges, with a user-view popup', async () => {
     await boot('publicProfile.js', { username: 'viewer' });
     expect(h.contributionMap).toEqual({
-      mapId: 'public-profile-choropleth', mapboxApiKey: 'pk.test', streetsURL: '/streets', labelsURL: '/labels',
+      mapId: 'public-profile-choropleth', streetsURL: '/streets', labelsURL: '/labels',
     });
     expect(h.badges.rendered).toBe(true);
     expect(h.popupArgs)

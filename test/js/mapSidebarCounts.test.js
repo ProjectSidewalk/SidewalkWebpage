@@ -10,7 +10,7 @@ import { loadModules, mockModule } from './loader.js';
 
 mockModule('i18next', () => ({ default: { t: (key) => key, language: 'en' } }));
 
-// The layer helpers drive a Mapbox map; the counts are what is under test, so they do nothing here.
+// The layer helpers drive a MapLibre map; the counts are what is under test, so they do nothing here.
 mockModule('frontend/js/ps-map/psMapUtilities.js', async (importOriginal) => ({
   ...await importOriginal(),
   filterLabelLayers: () => {},

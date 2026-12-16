@@ -152,7 +152,9 @@
     <p class="ud-map-caption">@if(adminView){@Messages("dashboard.profile.map.caption", user.username)}else{@Messages("dashboard.map.caption", cityName)}</p>
     <div id="user-dashboard-choropleth-holder" class="choropleth-holder">
       <div id="user-dashboard-choropleth" class="choropleth"></div>
-      @common.filterSidebar(headingLevel = 2, tags = tags, streetsShownByDefault = true, showOutdatedStreetFilter = true, showCounts = true)
+      @* An admin reviewing a mapper wants their rejected labels too, so "incorrect" starts checked there (#6191). *@
+      @common.filterSidebar(headingLevel = 2, tags = tags, streetsShownByDefault = true, showOutdatedStreetFilter = true, showCounts = true,
+        checkedValidations = if(adminView) Seq("correct", "incorrect", "unsure", "unvalidated") else Seq("correct", "unsure", "unvalidated"))
     </div>
   </div>
 
@@ -459,8 +461,9 @@
     </div>
   }
 
-  @* The label popup, so a mistake card opens into the full label. *@
-  @common.labelPopup(admin = adminView)
+  @* The label popup, so a mistake card opens into the full label. On an admin's view it also gets prev/next arrows
+     that step through this user's labels in the order they were added, for reviewing their work (#6191). *@
+  @common.labelPopup(admin = adminView, withPaging = adminView)
   @* Second composer instance (#4656), for editing a story straight from the list above; the popup's own instance
      belongs to the card it's inside, and its save would refresh that card rather than this list. *@
   @common.storyComposer("ud-story-composer")

@@ -23,7 +23,7 @@ export class MapSidebarDrawer {
   static #MIN_WIDTH = 280;
   static #MAX_WIDTH = 600;
 
-  /** @type {mapboxgl.Map} */
+  /** @type {maplibregl.Map} */
   #map;
   /** @type {HTMLElement} */
   #sidebar;
@@ -42,7 +42,7 @@ export class MapSidebarDrawer {
   #appliedPaddingLeft = null;
 
   /**
-   * @param {mapboxgl.Map} map - The Mapbox map the drawer shares the viewport with.
+   * @param {maplibregl.Map} map - The map the drawer shares the viewport with.
    * @param {HTMLElement} sidebar - The `.filter-sidebar` element.
    * @param {object} [options]
    * @param {boolean} [options.startCollapsed=false] - Open the page with the drawer closed even on a wide viewport.
@@ -198,7 +198,7 @@ export class MapSidebarDrawer {
     };
 
     const onPointerUp = (e) => {
-      handle.releasePointerCapture?.(e.pointerId);
+      handle.releasePointerCapture(e.pointerId);
       handle.classList.remove('filter-sidebar__resize-handle--dragging');
       document.body.classList.remove('filter-sidebar-resizing');
       handle.removeEventListener('pointermove', onPointerMove);

@@ -105,10 +105,10 @@ describe('/cities', () => {
       },
     });
     useUtil({ longDistanceToString: (km) => `${km} km` });
-    await boot('deploymentSites.js', { data: { mapboxApiKey: 'pk.test' }, markup: MARKUP });
+    await boot('deploymentSites.js', { markup: MARKUP });
 
     expect(h.spotlight[0].args).toEqual([el('access-score-spotlight-container'), { crossCity: true }]);
-    expect(h.maps[0]).toMatchObject({ mapName: 'cities-map', mapboxApiKey: 'pk.test', loadCities: true });
+    expect(h.maps[0]).toMatchObject({ mapName: 'cities-map', loadCities: true });
     expect(window.citiesMap.resize).toHaveBeenCalled();
     expect(el('stat-cities').textContent).toBe('56');
     expect(el('stat-distance').textContent).toBe('1234 km');
@@ -225,14 +225,11 @@ describe('the landing page', () => {
   test('builds the validation grid and spotlight, then loads both maps on first interaction', async () => {
     useUtil({ onFirstInteractionOrIdle: (fn) => fn(), importOrReload: (load) => load() });
     await boot('home.js', {
-      data: { mapboxApiKey: 'pk.test' },
       markup: '<div id="landing-validation-container"></div><div id="access-score-spotlight-container"></div>',
     });
     expect(h.grid[0].args).toEqual([el('landing-validation-container')]);
     expect(h.spotlight[0].args).toEqual([el('access-score-spotlight-container')]);
-    expect(h.maps.map((m) => [m.mapName, m.mapboxApiKey])).toEqual([
-      ['landing-choropleth', 'pk.test'], ['deployment-map', 'pk.test'],
-    ]);
+    expect(h.maps.map((m) => m.mapName)).toEqual(['landing-choropleth', 'deployment-map']);
     expect(window.choropleth).toBeDefined();
     expect(window.deploymentMap).toBeDefined();
   });

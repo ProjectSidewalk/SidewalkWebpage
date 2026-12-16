@@ -222,7 +222,7 @@ export class ReportMap {
   #sided = new Set();
   /** @type {AccessScoreMapLegend} */ #legend;
   /** @type {?maplibregl.Popup} */ #popup = null;
-  #prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  #prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /**
    * @param {HTMLElement} container - The element to draw in.
@@ -264,6 +264,8 @@ export class ReportMap {
       maxPitch: 0,
       attributionControl: false,
       locale: {
+        // Already translated. A still has none because it's hidden.
+        'Map.Title': container.getAttribute('aria-label') ?? '',
         'Popup.Close': i18next.t('report:worst.close'),
         'CooperativeGesturesHandler.MobileHelpText': i18next.t('report:map.gesture-touch'),
       },

@@ -44,8 +44,6 @@ class LabelEditApiController @Inject() (
       filetype: Option[String],
       inline: Option[Boolean]
   ) = silhouette.UserAwareAction.async { implicit request =>
-    logApiRequest()
-
     val parsedTimestamp = parseDateTimeParam(editTimestamp, "editTimestamp")
 
     val parsedSource: Either[ApiError, Option[UiSource]] = source match {

@@ -6,7 +6,7 @@ import models.label.{LabelType, StreetSide}
 import org.locationtech.jts.geom.{Coordinate, GeometryFactory}
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
-import service.{AccessScoreCalculator, AccessScoreSpotlight}
+import service.{AccessScoreCalculator, AccessScoreSpotlight, AccessScoreWeights}
 
 import java.time.{LocalDate, OffsetDateTime, ZoneOffset}
 import scala.util.Random
@@ -669,6 +669,18 @@ class ReportRulesSpec extends AnyFunSuite with Matchers {
     ReportLinks.worstFilter(7) should include("severities=3&")
   }
 
+  test("a neighborhood's score opens its panel in the tool, weights included; Go deeper keeps the city in focus") {
+    val defaults = AccessScoreWeights.Default.magnitudes
+    val first    = AccessScoreCalculator.orderedScoredTypes.head
+    val custom   = AccessScoreWeights.Default.copy(magnitudes = defaults + (first -> 0.0))
+    val params   = ReportLinks.weightParams(custom)
+    params should startWith("&w=")
+    ReportLinks.accessScoreRegion(7) shouldBe "/accessScore?unit=regions&sel=7"
+    ReportLinks.accessScoreRegion(7, custom) shouldBe s"/accessScore?unit=regions&sel=7$params"
+    ReportLinks.accessScore(7) shouldBe "/accessScore?focus=7"
+    ReportLinks.accessScore(7, custom) shouldBe s"/accessScore?focus=7$params"
+  }
+
   test("a street's score links to it in the tool, and its data links can reproduce the page") {
     ReportLinks.accessScoreStreet(12) shouldBe "/accessScore?unit=streets&sel=12"
     ReportLinks.streetsCsv(7) shouldBe "/v3/api/accessScoreStreets?regionId=7&filetype=csv"
@@ -805,6 +817,8 @@ class ReportRulesSpec extends AnyFunSuite with Matchers {
   test("a report's links carry a reader's weights, and only those") {
     import service.AccessScoreWeights
     ReportLinks.report("a-st") shouldBe "/report/neighborhood/a-st"
+    // By id, for a page that never loads the slugs (the Label Map's card); the report redirects it to the slug.
+    ReportLinks.reportById(12) shouldBe "/report/neighborhood/12"
     val custom = AccessScoreWeights.fromParams(Some("NoCurbRamp:2.5"), Some("w:0"))
     ReportLinks.report("a-st", custom) should startWith("/report/neighborhood/a-st?w=")
     ReportLinks.accessScoreStreet(12, custom) should include("NoCurbRamp:2.5")

@@ -7,6 +7,7 @@
   "speed-limit-tooltip": "Connaître la limitation de vitesse d'une rue aide à mieux évaluer la sécurité des piétons, par exemple s'il est sûr de traverser à une intersection non régulée.",
   "speed-limit-aria-label": "Limitation de vitesse {{speed}} {{units}}",
   "format-number": "{{val, number}}",
+  "list-position": "{{k}} sur {{n}}",
   "cities-cta-join_one": "Rejoignez {{count, number}} autre communauté",
   "cities-cta-join_other": "Rejoignez {{count, number}} autres communautés",
   "agree": "D'accord",
@@ -52,6 +53,7 @@
   "zoom-out": "Zoom arrière",
   "more-options": "Plus d'options",
   "map": {
+    "title": "Carte des quartiers",
     "distance-left_one": "Plus que {{count}} {{unitNameSingular}} !",
     "distance-left_other": "Plus que {{count}} {{unitName}} !",
     "less-than-one-unit-left": "Moins d'un {{unitNameSingular}} restant !",
@@ -63,6 +65,7 @@
     "percent-complete": "{{percent}} % terminé"
   },
   "cities-map": {
+    "title": "Carte des villes de Project Sidewalk",
     "explore": "Explorer {{cityName}}",
     "loading-stats": "Chargement des statistiques...",
     "private-deployment": "Déploiement privé"
@@ -96,6 +99,7 @@
   "image-capture-date": "Date de prise de vue",
   "drag-to-look-around": "Faites glisser pour regarder autour de vous",
   "loading-imagery": "Chargement des images...",
+  "show-imagery": "Afficher les images",
   "hide-label": "Masquer l'étiquette",
   "show-label": "Afficher l'étiquette",
   "hide-label-tooltip": "Masquer temporairement l'étiquette pour voir ce qu'il y a dessous.",

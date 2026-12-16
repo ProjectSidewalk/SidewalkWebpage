@@ -13,6 +13,7 @@ import models.user.Role
 import models.utils.{ApiSource, JobRunTrigger}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.dispatch.Dispatcher
+import org.apache.pekko.stream.Materializer
 import play.api.cache.AsyncCacheApi
 import play.api.i18n.Messages
 import play.api.libs.json.*
@@ -51,7 +52,7 @@ class AdminController @Inject() (
     placesService: PlacesService,
     basemapService: BasemapService,
     actorSystem: ActorSystem
-)(using ec: ExecutionContext)
+)(using ec: ExecutionContext, mat: Materializer)
     extends CustomBaseController(cc) {
 
   given Configuration = config
@@ -65,7 +66,7 @@ class AdminController @Inject() (
    */
   def getAllLabels = cc.securityService.SecuredAction(WithAdmin()) { _ =>
     val labels = labelService.getLabelsForLabelMap(Seq(), Seq(), Seq(), bbox = None, DEFAULT_BATCH_SIZE)
-    Future.successful(streamGeoJson(labels.map(labelForLabelMapToGeoJson(_, admin = true)), "adminapi/labels/all"))
+    streamGeoJson(labels.map(labelForLabelMapToGeoJson(_, admin = true)), "adminapi/labels/all")
   }
 
   /**
@@ -1395,7 +1396,7 @@ class AdminController @Inject() (
     }
   }
 
-  /** Cuts a new minimap basemap now (#5716), e.g. after a region change; the run row reports the result. */
+  /** Cuts the city's basemap archives now (#5716), e.g. after a region change; the run row reports the result. */
   def refreshBasemap = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>
     cc.loggingService.insert(request.identity.userId, request.ipAddress, request.toString)
     if (basemapService.isRunning) {

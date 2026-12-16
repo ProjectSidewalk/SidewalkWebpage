@@ -82,8 +82,8 @@ helpers. Formatting and coverage come from the **sbt-scalafmt** and **sbt-scover
 - `util/ApiVisibleLabels.scala` — the `FROM` and `WHERE` of a query over the labels `/v3/api/rawLabels` serves, so a
   spec that picks a real label never picks one the API hides.
 - `util/AnonSession.scala` — `freshAnonSession()`, a distinct persistent user per call, minted through the real
-  `/anonSignUp` route. That route is rate-limited per IP and every suite in a run shares loopback, so a suite minting
-  more than a couple of sessions must `.configure("rate-limit.anon-signup.enabled" -> false)`.
+  `POST /anonSignUp` route. That route is rate-limited per IP and every suite in a run shares loopback, so a suite
+  minting more than a couple of sessions must `.configure("rate-limit.anon-signup.enabled" -> false)`.
 - `util/RoleSession.scala` (#4946) — `sessionAs(Role.Administrator)` / `sessionAs(Role.Registered)`: an anonymous
   session promoted by a DB write to `sidewalk_login.user_role`, demoted again in `afterAll`. Roles are checked against
   `Role.ADMIN_ROLES` (`app/models/auth/WithRole.scala`); the anonymous posture checks in `RouteAuthPostureSpec` can't
@@ -270,7 +270,7 @@ Parallel jobs:
   the Playwright report + `app.log` as an artifact when either half fails. CI installs Playwright on the runner directly
   (`npx playwright install chromium`; no `--with-deps`, #5915) rather than using the local `docker/e2e` runner image — a
   GitHub runner already has the toolchain, and the job is fast and stable as-is.
-  This job also carries the **accessibility gate** (#5060): axe-core at WCAG 2.1 AA over
+  This job also carries the **accessibility gate** (#5060): axe-core at WCAG 2.1 AA, plus page structure (#6167), over
   `test/e2e/pages.js` — the page table it shares with the smoke suite, so coverage is opt-out — failing on any violation
   `a11y-allowlist.js` does not track. `a11y.spec.js` walks the table; `a11y-api-docs-states.spec.js` (#5122) covers what
   the table structurally can't, forcing each api-docs preview's error and empty renders by intercepting its feed, since
@@ -382,10 +382,10 @@ time they were set. Measure with `make test-js args=--coverage`.
 
 - **Actor disabling is load-bearing** — if the eager actors aren't neutralized they fire scheduled DB/WS work → flaky
   functional tests + dirty DB. Most likely early-flakiness source.
-- **Authenticated requests** — settled, no testkit needed: sessions are minted through the real `/anonSignUp` route and
-  promoted with a DB write (`util/RoleSession.scala`). A `FakeEnvironment` identity would not survive contact with the
-  admin routes anyway — most log activity keyed to `request.identity.userId`, so an identity with no `sidewalk_user` row
-  trips the FK.
+- **Authenticated requests** — settled, no testkit needed: sessions are minted through the real `POST /anonSignUp` route
+  and promoted with a DB write (`util/RoleSession.scala`). A `FakeEnvironment` identity would not survive contact with
+  the admin routes anyway — most log activity keyed to `request.identity.userId`, so an identity with no
+  `sidewalk_user` row trips the FK.
 - **Evolution apply time** is unverified — measure in Phase 2; cache if slow.
 - **Isolation strategies must not mix** within a suite (rollback vs truncate) — keep (b)/(c) separate.
 - **Dependabot ≠ sbt** — Scala Steward handles sbt bumps.

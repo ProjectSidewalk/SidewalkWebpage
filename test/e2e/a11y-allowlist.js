@@ -26,11 +26,17 @@
 const EXEMPT_PAGES = {};
 
 /**
- * The tags every axe run in this suite measures against: WCAG 2.1 AA, which subsumes 2.0 A and AA. axe's
- * `best-practice` tag is left off — useful advice, but not part of the standard we hold ourselves to, and a gate
- * that fails outside the commitment gets ignored. Shared so the page walk and the forced-state scans can't drift.
+ * What every axe run here checks: WCAG 2.1 AA, plus the page-structure rules from axe's `best-practice` set (#6167;
+ * docs/accessibility.md says why only those). Shared so the page walk and the forced-state scans can't drift.
  */
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa'];
+const AXE_OPTIONS = {
+  runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa']},
+  // These run even though `runOnly` leaves out their tag.
+  rules: Object.fromEntries([
+    'landmark-one-main', 'landmark-no-duplicate-main', 'landmark-main-is-top-level', 'region', 'landmark-unique',
+    'page-has-heading-one', 'empty-heading', 'heading-order',
+  ].map((id) => [id, {enabled: true}])),
+};
 
 /** The ` [state]` suffix an A11Y_ALLOWLIST key may carry. EXEMPT_PAGES keys never take one; a11y.spec.js says why. */
 const STATE_SUFFIX = / \[.*\]$/;
@@ -38,6 +44,12 @@ const STATE_SUFFIX = / \[.*\]$/;
 /** State keys forced by specs other than a11y-api-docs-states.spec.js, so its stale-key check knows them too. */
 const OTHER_FORCED_STATES = {
   galleryExpandedCard: '/gallery [expanded card]', // label-card-paging.spec.js (#5135).
+  adminUserDashboardCard: '/admin/user [label card]', // label-card-paging.spec.js (#6191).
+  // a11y-access-score-states.spec.js (#6152).
+  accessScoreScored: '/accessScore [scored neighborhood panel]',
+  accessScoreUnscored: '/accessScore [unscored neighborhood panel]',
+  accessScoreRowCard: '/accessScore [card from a focused row]',
+  accessScoreHandOff: '/accessScore [street panel after a hand-off]',
 };
 
 /** Known, tracked violations keyed by page path (or `path [state]`), as `{rule, selector?, issue, note}`. */
@@ -102,4 +114,4 @@ function formatViolations(violations) {
 }
 
 module.exports =
-  {EXEMPT_PAGES, A11Y_ALLOWLIST, OTHER_FORCED_STATES, WCAG_TAGS, STATE_SUFFIX, partitionViolations, formatViolations};
+  {EXEMPT_PAGES, A11Y_ALLOWLIST, OTHER_FORCED_STATES, AXE_OPTIONS, STATE_SUFFIX, partitionViolations, formatViolations};

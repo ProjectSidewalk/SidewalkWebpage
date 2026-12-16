@@ -7,6 +7,7 @@ Everything a person or CI runs. A script lives where its caller is:
 | [`lint/`](lint) | CI (`make lint`) | The `check-*.mjs` gates, the route-reachability lint, the ShellCheck runner, our ESLint rules and the JSDoc type-check configs |
 | [`dev/`](dev) | A developer working on the dev env | Worktree QA, the sbt runner, the asset watcher, leases on the shared app and test DB, `npm-sync.sh` |
 | [`city/`](city/README.md) | A developer setting up or updating a city's data | Onboarding, imagery scans, street gradients, GA and Maps key setup |
+| [`snapshot/`](snapshot/README.md) | A maintainer cutting a data release | The builder that downloads every public city from the public API and packs it for a DOI |
 | [`validation_queue/`](validation_queue) | A developer changing the queue policy | The exports and analyzer behind `docs/validation-queue.md` |
 | [`one-off/`](one-off) | A person, deliberately, against a database | Scripts we don't maintain (below) |
 | [`experiments/`](experiments) | Nobody, again | Finished experiments: the code, the figures and the report that a decision rests on (below) |
@@ -45,6 +46,9 @@ header says in what order.
 The runner opens connections read-only, which blocks temp tables too, so a script that needs either starts with
 `SET default_transaction_read_only = off;`. `5532-backfill-user-created-at.sql` predates that: add the line to the
 copy you send. `5612-delete-visit-only-anon-accounts.sql` must run as a database superuser; its header says why.
+`6196-backfill-user-registration.sql` comes with `6196-backfill-check.sh`, which runs it and its undo script against
+fixtures in the local dev DB, and `6196-undo-backfill.sql`, which restores from one of the timestamped CSVs the
+backfill writes on each apply that changes something.
 
 ## `experiments/`
 

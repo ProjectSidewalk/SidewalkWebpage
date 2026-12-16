@@ -36,7 +36,7 @@ const MARKUP = `
   </form>
   <div id="admin-labelmap-choropleth"></div>`;
 
-const OPTS = { mapboxToken: 'pk.test', viewerType: function Viewer() {}, accessToken: 'tok', username: 'mikey' };
+const OPTS = { viewerType: function Viewer() {}, accessToken: 'tok', username: 'mikey' };
 
 let popup;
 let mapData;
@@ -70,7 +70,7 @@ describe('the map', () => {
     await start();
     expect(calls.popupArgs.slice(0, 4)).toEqual([true, OPTS.viewerType, 'tok', 'mikey']);
     expect(calls.mapParams).toMatchObject({
-      mapName: 'admin-labelmap-choropleth', mapboxApiKey: 'pk.test', labelsURL: '/adminapi/labels/all',
+      mapName: 'admin-labelmap-choropleth', labelsURL: '/adminapi/labels/all',
       uiSource: 'AdminLabelMap', popupLabelViewer: popup, highQualityFilter: true,
     });
 

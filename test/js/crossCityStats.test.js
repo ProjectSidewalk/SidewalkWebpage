@@ -12,13 +12,13 @@ import fs from 'fs';
 import path from 'path';
 import { loadModules, mockModule, REPO_ROOT } from './loader.js';
 import { routeFetch, textOf } from './support/routeFetch.js';
-import { fakeMapboxgl } from './support/psMapHarness.js';
+import { fakeMapLibrary } from './support/psMapHarness.js';
 
 const STATS_URL = '/userapi/crossCityStats';
 const CITIES_URL = '/v3/api/cities';
 
 // The shared fake popup has no remove(); the map's mouseleave closes the popup with it.
-const mapboxgl = fakeMapboxgl();
+const mapboxgl = fakeMapLibrary();
 const RecordingPopup = mapboxgl.Popup;
 mapboxgl.Popup = class extends RecordingPopup {
   /** @returns {object} This popup, closed. */

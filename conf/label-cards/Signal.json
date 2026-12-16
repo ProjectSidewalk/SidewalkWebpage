@@ -1,0 +1,430 @@
+{
+  "label_type": "Signal",
+  "card": {
+    "title": "Pedestrian Signal",
+    "headline": "A walk light or push button for people crossing",
+    "rule": "Label the pole with the walk light or button. Signs and traffic lights purely for cars don't count.",
+    "standards": [
+      {
+        "label": "PROWAG R104.3",
+        "url": "https://www.access-board.gov/prowag/application.html#r1043-defined-terms"
+      },
+      {
+        "label": "PROWAG R206.2",
+        "url": "https://www.access-board.gov/prowag/scoping.html#r2062-traffic-control-signals-and-hybrid-beacons-with-pedestrian-signal-heads"
+      }
+    ],
+    "drawing_alt": "Drawing: a pole with a lit walk signal and a push button beside a curb ramp, and a wheelchair rider waiting to cross",
+    "photos": [
+      {
+        "alt": "A lit white walking figure on a black corner pole, with the crossing and traffic lights beyond.",
+        "credit": "Image: Google Street View (Pittsburgh, 2023-04), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=c4kPvz6V8F4r8K0YNl0heQ&heading=84.33223736758998&pitch=-12.72030842263196"
+      },
+      {
+        "alt": "A lit white walking figure on a corner pole, with a push button lower down.",
+        "credit": "Image: Google Street View (Seattle, 2022-11), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=n9TObmUc4h9KpEoY36x-XQ&heading=304.0714416503906&pitch=-18.305803298950195"
+      },
+      {
+        "alt": "A lit orange raised hand above a No Turn on Red sign on a black pole downtown.",
+        "credit": "Image: Google Street View (Chicago, 2021-08), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4MkW5qGJQB_0_5cjVP1Y2Q&heading=151.45535278320312&pitch=0.0"
+      }
+    ]
+  },
+  "tags": [
+    {
+      "tag": "button waist height",
+      "card": {
+        "title": "Button waist height",
+        "headline": "The push button is low enough to press from a wheelchair",
+        "rule": "A button at about an adult's waist, or a little above, counts.",
+        "standards": [
+          {
+            "label": "PROWAG R403.3",
+            "url": "https://www.access-board.gov/prowag/supplemental.html#r4033-height"
+          },
+          {
+            "label": "PROWAG R406.2",
+            "url": "https://www.access-board.gov/prowag/supplemental.html#r4062-reach-range-limits"
+          }
+        ],
+        "drawing_alt": "Drawing: a signal pole with a push button, its height above the sidewalk marked, beside a wheelchair rider",
+        "photos": [
+          {
+            "alt": "A push button on a short dedicated post at waist height on an open corner.",
+            "credit": "Image: Google Street View (Walla Walla, 2023-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=XdHGJkWuwnB1KoeDc-vb3Q&heading=290.7589416503906&pitch=-17.58035659790039"
+          },
+          {
+            "alt": "A push button with arrow sign at waist height on a gray pole on a sloped corner.",
+            "credit": "Image: Google Street View (Seattle, 2021-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=--vgOneVqsIlFlcNe1QFVQ&heading=72.63392639160156&pitch=-11.446428298950195"
+          },
+          {
+            "alt": "A push button at waist height on a signal pole beside a curb ramp.",
+            "credit": "Image: Google Street View (Seattle, 2022-11), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=FLkWYUNfyN7HqsJLYuahgQ&heading=256.1970520019531&pitch=-18.519018173217773"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "APS",
+      "card": {
+        "title": "Tactile-audible buttons",
+        "headline": "A walk button with sound and touch cues",
+        "rule": "Look for a big button with a raised arrow, often in a larger box with a speaker.",
+        "standards": [
+          {
+            "label": "PROWAG R307.9",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3079tactile-arrow"
+          },
+          {
+            "label": "PROWAG R308.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3082audible-and-vibrotactile-walk-indications"
+          }
+        ],
+        "drawing_alt": "Drawing: a signal pole with a large yellow push button that has a raised arrow, and arcs for the sound it makes",
+        "photos": [
+          {
+            "alt": "A yellow button box with a large arrow button and a crossing instruction sign above it.",
+            "credit": "Photo: Reaperexpress, \"Ontario button calls phase\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Reaperexpress",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Ontario_button_calls_phase.jpg"
+          },
+          {
+            "alt": "A round button with a raised arrow under a walking-figure sign on a pole.",
+            "credit": "Photo: Fluffy89502, \"7T8A0068\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Fluffy89502",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:7T8A0068.jpg"
+          },
+          {
+            "alt": "An orange button with a raised arrow below a walk-signal instruction sign on a pole.",
+            "credit": "Image: Google Street View (Chicago, 2024-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=F1_YKaf9MwCffB_ajw0jgA&heading=316.9308166503906&pitch=-35.0"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "one button",
+      "card": {
+        "title": "One button",
+        "headline": "This pole has one push button",
+        "rule": "Count only the buttons on this pole.",
+        "standards": [
+          {
+            "label": "PROWAG R307.4",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3074-location"
+          }
+        ],
+        "drawing_alt": "Drawing: a signal pole with one push button",
+        "photos": [
+          {
+            "alt": "A single round push button under its arrow sign on a pole at a shop corner.",
+            "credit": "Image: Google Street View (Chicago, 2019-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4Y3p_OIalv3-LLHJKkdCWw&heading=314.7723083496094&pitch=-26.5625"
+          },
+          {
+            "alt": "One push button on a short dedicated post on an open corner by the crosswalk.",
+            "credit": "Image: Google Street View (Walla Walla, 2023-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=XdHGJkWuwnB1KoeDc-vb3Q&heading=290.7589416503906&pitch=-17.58035659790039"
+          },
+          {
+            "alt": "One push button with an instruction sign on a signal pole at a corner.",
+            "credit": "Image: Google Street View (St. Louis, 2022-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=HgLkZntOrOLEMErnrrm1Pw&heading=238.46205139160156&pitch=-18.383928298950195"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "two buttons",
+      "card": {
+        "title": "Two buttons",
+        "headline": "Two push buttons on the same pole",
+        "rule": "Count only the buttons on this pole.",
+        "standards": [
+          {
+            "label": "PROWAG R307.4.1",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30741-two-pedestrian-push-buttons-on-same-corner"
+          }
+        ],
+        "drawing_alt": "Drawing: a signal pole at a street corner with two push buttons on neighbouring faces, one for each crossing",
+        "photos": [
+          {
+            "alt": "Two orange push buttons side by side on a black pole, arrows pointing opposite ways.",
+            "credit": "Image: Google Street View (Burnaby, 2020-11), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=SCy5mL5Ext-xufa6PhhiCw&heading=322.9151916503906&pitch=-21.5"
+          },
+          {
+            "alt": "Two push buttons below two instruction signs on a black pole in a grass strip.",
+            "credit": "Image: Google Street View (Gainesville, 2024-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Ev_tU992D4JBZVfW430I2A&heading=52.12499999999994&pitch=-22.390625"
+          },
+          {
+            "alt": "Two push buttons with opposite arrows on one yellow pole.",
+            "credit": "Photo: Grendelkhan, \"Pedestrian call buttons at Winchester and Latimer\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Grendelkhan",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Pedestrian_call_buttons_at_Winchester_and_Latimer.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "hard to reach buttons",
+      "card": {
+        "title": "Hard to reach buttons",
+        "headline": "A wheelchair user can't reach the button",
+        "rule": "Too high, out in grass or dirt, or far from the curb ramp all count.",
+        "standards": [
+          {
+            "label": "PROWAG R403.2",
+            "url": "https://www.access-board.gov/prowag/supplemental.html#r4032-clear-space"
+          },
+          {
+            "label": "PROWAG R406.2",
+            "url": "https://www.access-board.gov/prowag/supplemental.html#r4062-reach-range-limits"
+          },
+          {
+            "label": "PROWAG R307.4",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3074-location"
+          }
+        ],
+        "drawing_alt": "Drawing: a signal pole standing in grass, with the distance from the sidewalk to its push button marked",
+        "photos": [
+          {
+            "alt": "Two push buttons on a pole in a dirt island behind a raised curb, away from the walkway.",
+            "credit": "Image: Google Street View (Tucson, 2025-02), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=T7bwOsBbsJDfk3ZBdXfFEA&heading=24.78125&pitch=-8.350446701049805"
+          },
+          {
+            "alt": "Push buttons on a green pole set in the lawn, off the edge of the sidewalk.",
+            "credit": "Image: Google Street View (Burnaby, 2020-12), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=NY7KL96TGx2BNWCPvXcmRw&heading=332.5915222167969&pitch=-13.415178298950195"
+          },
+          {
+            "alt": "A push button and sign on a lamppost standing in a grass island.",
+            "credit": "Image: Google Street View (Maywood, 2022-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=lQfTNmAiW9h9WqhXHB7Jtg&heading=177.6875&pitch=-26.75"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "yellow box, accessibility features not visible",
+      "card": {
+        "title": "Yellow box, features not visible",
+        "headline": "A yellow button box seen from the side or back",
+        "rule": "Use it when the box faces away and you can't tell if it has the arrow or sound.",
+        "standards": [],
+        "drawing_alt": "Drawing: a signal pole with a plain yellow box on its far side, its front turned away",
+        "photos": [
+          {
+            "alt": "Two yellow Swiss push-button boxes on a signal pole at a zebra crossing.",
+            "credit": "Photo: Daniel Lobo, \"Cruce (3762656582)\", CC BY 2.0, via Wikimedia Commons, cropped",
+            "author": "Daniel Lobo",
+            "license": "CC BY 2.0",
+            "license_url": "https://creativecommons.org/licenses/by/2.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Cruce_(3762656582).jpg"
+          },
+          {
+            "alt": "A yellow push-button box on a signal pole beside a crossing.",
+            "credit": "Photo: Marseille77, \"Pedestrian signal push button Flensburg\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Marseille77",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Pedestrian_signal_push_button_Flensburg.jpg"
+          },
+          {
+            "alt": "A yellow push-button box on a pole facing a crossing.",
+            "credit": "Photo: jakob.liew, \"Pedestrian signal button in Germany\", CC BY-SA 2.0, via Wikimedia Commons, cropped",
+            "author": "jakob.liew",
+            "license": "CC BY-SA 2.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Pedestrian_signal_button_in_Germany.jpg"
+          }
+        ]
+      }
+    }
+  ],
+  "tags_without_card": [],
+  "reasons": [
+    {
+      "reason": "vehicle-signal-only",
+      "card": {
+        "title": "This is only a traffic light for vehicles",
+        "headline": "A traffic light with no walk signal or button",
+        "rule": "A pedestrian signal has a walk light or a push button, not just lights for cars.",
+        "standards": [
+          {
+            "label": "PROWAG R104.3",
+            "url": "https://www.access-board.gov/prowag/application.html#r1043-defined-terms"
+          }
+        ],
+        "drawing_alt": "Drawing: a street corner with no painted crosswalk, where a wheelchair rider waits at a curb ramp beside a pole with two traffic lights, one facing each street, and no walk signal or push button",
+        "photos": [
+          {
+            "alt": "Two red traffic lights on an arm over a suburban corner, with no walk signal anywhere.",
+            "credit": "Image: Google Street View (Chicago, 2024-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=UESUBOJel9U8UUlA8ryh1w&heading=23.890625&pitch=-5.71875"
+          },
+          {
+            "alt": "A single red traffic light on a wooden pole at a residential corner, with no walk signal.",
+            "credit": "Image: Google Street View (Pittsburgh, 2017-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=auE8Dn-Ic8je_5M7ymdo-g&heading=146.6875&pitch=-15.5"
+          },
+          {
+            "alt": "A rural intersection with traffic lights hung on wires and no walk signals in view.",
+            "credit": "Photo: Ebyabe, \"SR 19 and 40 intersection north01\", CC BY-SA 3.0, via Wikimedia Commons, cropped",
+            "author": "Ebyabe",
+            "license": "CC BY-SA 3.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:SR_19_and_40_intersection_north01.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "sign-no-light",
+      "card": {
+        "title": "This is a sign with no light to indicate safe crossing",
+        "headline": "A yellow warning sign, not a signal",
+        "rule": "A yellow sign with a walking figure warns drivers. It never changes.",
+        "standards": [
+          {
+            "label": "PROWAG R104.3",
+            "url": "https://www.access-board.gov/prowag/application.html#r1043-defined-terms"
+          }
+        ],
+        "drawing_alt": "Drawing: a yellow diamond warning sign with a walking figure and an arrow plaque under it on a thin post, with no light, beside a curb ramp where a wheelchair rider waits",
+        "photos": [
+          {
+            "alt": "A yellow pedestrian-crossing diamond with a down-arrow plaque at a crosswalk, and no signal head.",
+            "credit": "Image: Google Street View (Chicago, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AsjmrorBcVi_7-jCmQGv8Q&heading=307.68499755859375&pitch=-9.4350004196167"
+          },
+          {
+            "alt": "A big yellow pedestrian-crossing diamond and arrow plaque beside a crosswalk on a waterfront street, no signal.",
+            "credit": "Image: Google Street View (Seattle, 2023-02), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=vupLkSBivsxJbKx910TzTg&heading=42.10714340209961&pitch=-20.446428298950195"
+          },
+          {
+            "alt": "A yellow-green school-crossing sign with arrow plaque on a utility pole at an alley corner.",
+            "credit": "Image: Google Street View (Chicago, 2022-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9NQjLrM8R54lneQtmY3qOg&heading=129.25162531378987&pitch=-28.80149590296825"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "pole-no-signal",
+      "card": {
+        "title": "This is a pole with no pedestrian signal or button",
+        "headline": "A street light, utility pole, or sign post",
+        "rule": "Look for a walk light or a push button on the pole itself.",
+        "standards": [],
+        "drawing_alt": "Drawing: a street-light pole with nothing on it beside a curb ramp where a wheelchair rider waits",
+        "photos": [
+          {
+            "alt": "A wooden utility pole with a street light on a residential sidewalk, carrying no signal.",
+            "credit": "Image: Google Street View (Seattle, 2016-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GZ3g1bYavalUs4CXvogLOw&heading=146.72137898573095&pitch=-17.4935301815659"
+          },
+          {
+            "alt": "A lone wooden street-light pole at a grassy corner, carrying no signal.",
+            "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ku-PdYvRMVnkKFcELWdn5A&heading=23.125&pitch=-16.0625"
+          },
+          {
+            "alt": "A white-painted utility pole full of cables at a crosswalk corner, with no signal on it.",
+            "credit": "Image: Google Street View (São Paulo, 2024-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WYVUqoluXzYVNNWe1zb6Vw&heading=157.21121903838716&pitch=-8.792259257790883"
+          }
+        ]
+      }
+    }
+  ],
+  "reasons_without_card": [
+    "wrong-type",
+    "better-image",
+    "placement-incorrect"
+  ]
+}

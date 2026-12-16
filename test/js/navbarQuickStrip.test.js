@@ -25,7 +25,9 @@ const LABELLED_WIDTH = 90;
 /** Builds the navbar markup the template renders, reduced to what the responsive code reads. */
 function buildNavbar() {
   document.body.innerHTML = `
+      <main></main>
       <nav id="header">
+        <a id="navbar-skip-link" href="#main-content"></a>
         <div class="navbar-container">
           <div class="navbar-brand-area">
             <div class="navbar-logo"><a id="navbar-brand" href="/"></a></div>
@@ -56,7 +58,7 @@ function buildNavbar() {
               <li class="dropdown navbar-item" id="language-dropdown">
                 <button type="button" class="navbar-button" data-nav-dropdown aria-expanded="false"
                         aria-controls="nav-language-menu"></button>
-                <ul id="nav-language-menu" class="navbar-menu"><li><a href="/lang"></a></li></ul>
+                <ul id="nav-language-menu" class="navbar-menu"><li><button type="submit"></button></li></ul>
               </li>
             </ul>
           </div>

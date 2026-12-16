@@ -66,6 +66,17 @@ These apply across every language in the repo.
   `views/common/labelSourceSelect` is the "Placed by" select that Gallery and the Label Map put in it (#6105). A
   checkbox row inside it (`.ps-admin-only__check`) shares the filter sidebar's drawn 16px box, which
   `components/filter-sidebar.css` styles for both in one rule, so the block is meant to sit beside a filter sidebar.
+- **A section that folds behind its heading is a `.ps-disclosure`** (`components/ps-disclosure.css`, run by
+  `setFold` in `common/disclosure.js`): the heading holds a real `<button>` with `aria-expanded`, `aria-controls` and
+  a chevron, and a `.ps-disclosure__hint` beside the words says what the fold hides ("Custom" weights, "8 of 9"
+  filters). The AccessScore panels and the filter sidebar's sections (#6150) are the two users. A fold is a reading
+  preference, not page state: the filter sidebar keeps it in `localStorage`, never in the URL.
+- **A switch between a few views of one thing is a `.ps-segmented`** (`components/ps-segmented.css`): a
+  `role="radiogroup"` of `<label class="ps-segmented__option">`, each wrapping its radio and its words, so arrow keys
+  move between the options and Tab leaves the group. AccessScore's Streets | Regions and the Label Map's
+  Labels | Progress (#6150) are the two users. It never wraps: segments are equal while the words fit and take their
+  words' width once they don't, and a host whose column can get narrower than that shrinks the type with a container
+  query (the Label Map does, at its sidebar's 280px minimum).
 - **Base element styles live at the top of `main.css`** (`box-sizing`, the body type, heading and paragraph
   rhythm, links, form controls inheriting their font). There is no CSS framework underneath: an unstyled element
   looks the way that block says, so add to it rather than re-declaring a default in a page stylesheet.
@@ -184,9 +195,9 @@ consistent with it.
   admin or user dashboard or the API docs names the shell as `alreadyLinked = "admin/shell"` (or `dashboard/shell`,
   `api-docs/layout`) so nothing is linked twice. The containers a page renders around a lazily loaded component get
   their sheet from the page's entry (`map-frame.css` for a map), since the component's sheet only arrives with its
-  code. A rule that overrides a vendor stylesheet's (`.mapboxgl-popup-content`) out-ranks it in specificity, since
-  which `<link>` comes last varies by page. Never `@import`; a `url()` is the file's root-absolute path under
-  `public/` (`url("/images/…")`).
+  code. A rule that overrides a vendor stylesheet's (`.maplibregl-popup-content`) out-ranks it in specificity, since
+  which `<link>` comes last varies by page. Never `@import`; a `url()` names the file by its root-absolute
+  path under `public/`, as in `url("/images/…")`.
 - **`frontend/css/` is organized by what each file is** (#5030), and its root has exactly four entries. `main.css` and
   `fonts.css` (tokens and `.ps-*` primitives, no layout knowledge). `css/components/` holds anything more than one page
   uses, one component per file with a `ps-` or component-named class prefix (`page-shell.css` — the sidebar + content +
@@ -214,7 +225,9 @@ consistent with it.
 
 **Naming conventions:**
 
-- **Directories → kebab-case**, always (`user-dashboard/`, `ps-map/`, `label-detail/`).
+- **Directories → kebab-case** (`user-dashboard/`, `ps-map/`, `label-detail/`), with one exception: a directory
+  named after a label type keeps the `LabelType` spelling, as in `public/images/label-cards/CurbRamp/`, because the
+  backend builds those paths from the enum (the same reason as the `id`/`class` exception below).
 - **CSS files → kebab-case**, always (`labeling-guide.css`, `user-dashboard.css`, `filter-sidebar.css`).
 - **JS files → Airbnb "filename matches what it defines":** **PascalCase** for a file that defines a
   class/constructor (`AppManager.js`, `LabelPopup.js`, `GsvViewer.js`), **camelCase** for a function/utility/entry
@@ -426,7 +439,7 @@ Rules:
   (`querySelector`, `closest`) already return `HTMLElement`; `event.target` and `getElementById` often need a cast.
 - Every file in `frontend/js/` is type-checked. Globals that no file in `frontend/js/` declares (the Google Maps API,
   values a view sets on `window`) go in [`tools/lint/js-types/globals.d.ts`](../tools/lint/js-types/globals.d.ts),
-  which also gives mapbox-gl's and GeoJSON's types the bare names JSDoc uses (`mapboxgl.Map`,
+  which also gives mapbox-gl's, maplibre-gl's and GeoJSON's types the bare names JSDoc uses (`mapboxgl.Map`,
   `GeoJSON.Feature<GeoJSON.Point>`). Every other library's types come with its package.
 - Use `{Type} [paramName]` (square brackets) for optional parameters, and `{Type} [paramName=default]` when a
   default exists and is non-obvious.

@@ -58,7 +58,7 @@ describe('AccessScoreDock', () => {
       setBrush: vi.fn(),
       setGradeSelection: vi.fn(),
       visibleRegionIds: vi.fn(() => new Set()),
-      regionBoundsOf: (id) => ({getCenter: () => ({lng: id, lat: 0})}),
+      regionBoundsOf: (id) => [[id, 0], [id, 0]],
     };
     map = {
       on: vi.fn(),
@@ -111,6 +111,8 @@ describe('AccessScoreDock', () => {
     expect(document.querySelector('.acs-whats-here__caption').textContent).toBe('scope-city');
     // The streets unit ranks streets, and 66 fixture streets is more than the leaderboard holds.
     expect(document.querySelectorAll('.acs-rank__row')).toHaveLength(AccessScoreModel.RANK_LIMIT);
+    // A street row has no card, so the site tooltip carries a name the narrow column clips.
+    expect(document.querySelector('.acs-rank__row').hasAttribute('data-ps-tooltip')).toBe(true);
     expect(document.getElementById('acs-dock-body').classList).not.toContain('acs-dock__body--no-rank');
     // With nothing selected the strip reads the lowest-ranked region and says so.
     const ranked = model.rankedRegions();
@@ -383,6 +385,8 @@ describe('AccessScoreDock', () => {
     dock.applyChange({kind: 'Unit', final: true});
     flush();
     const second = document.querySelectorAll('.acs-rank__row')[1];
+    // A neighborhood row's card names it in full, so the site tooltip, a second box, is gone (#6152).
+    expect(second.hasAttribute('data-ps-tooltip')).toBe(false);
     const regionId = Number(second.dataset.rowId);
     const name = REGIONS.find((r) => r.region_id === regionId).name;
     second.click();
@@ -588,6 +592,79 @@ describe('AccessScoreDock', () => {
     expect(callbacks.onOpenLabel).toHaveBeenCalledWith(401, [401, 501, 601]);
   });
 
+  test('a strip asked for one label type filters before the cap of twelve (#6152)', async () => {
+    // Twelve worse clusters of another type would fill the whole ribbon if the filter ran after the cap.
+    const worse = Array.from({length: 12}, (_, k) => ({label_cluster_id: 900 + k, label_type: 'Obstacle',
+      street_edge_id: 1, intersection_id: null, region_id: 7, median_severity: 3, cluster_size: 1,
+      label_ids: [9000 + k]}));
+    const ramp = {label_cluster_id: 990, label_type: 'CurbRamp', street_edge_id: 1, intersection_id: null,
+      region_id: 7, median_severity: 1, cluster_size: 1, label_ids: [9900]};
+    const labels = {9900: {label_id: 9900, label_type: 'CurbRamp', severity: 1, crop_url: null,
+      backup_image_url: null}};
+    worse.forEach((c) => {
+      labels[c.label_ids[0]] = {label_id: c.label_ids[0], label_type: 'Obstacle', severity: 3, crop_url: null,
+        backup_image_url: null};
+    });
+    stubFetch({clustersByRegion: {7: [...worse, ramp]}, labels});
+    const holder = document.createElement('div');
+    document.body.appendChild(holder);
+    const strip = new AccessScorePhotoStrip(holder, {types: FIXTURE.config.scored_types, onOpenLabel: vi.fn()});
+    const done = strip.show({caption: 'x', regionId: 7, labelType: 'CurbRamp'});
+    await settle();
+    await done;
+    expect(Array.from(holder.querySelectorAll('.acs-photos__item')).map((el) => el.dataset.labelId))
+      .toEqual(['9900']);
+  });
+
+  test('the neighborhood grid spreads its picks across types, validated first, worst first within each (#6152)', () => {
+    const pick = AccessScorePhotoStrip.pickAcrossTypes;
+    let n = 0;
+    const c = (type, severity, agree = 1, disagree = 0) => ({
+      label_type: type, median_severity: severity, agree_count: agree, disagree_count: disagree, cluster_size: 1,
+      label_ids: [++n],
+    });
+    const ramp3 = c('NoCurbRamp', 3);
+    const ramp2 = c('NoCurbRamp', 2);
+    const ramp1 = c('NoCurbRamp', 1);
+    const obstacle = c('Obstacle', 2);
+    const surfaceUnchecked = c('SurfaceProblem', 3, 0, 0);
+    const pool = [ramp1, surfaceUnchecked, obstacle, ramp2, ramp3];
+    // One of each validated type first, worse first; then the next round; the unvalidated one never jumps the queue.
+    expect(pick(pool, 3)).toEqual([ramp3, obstacle, ramp2]);
+    // With room left, the unvalidated cluster follows every validated one.
+    expect(pick(pool, 9)).toEqual([ramp3, obstacle, ramp2, ramp1, surfaceUnchecked]);
+    // A single type fills the grid with its worst, rather than leaving cells empty.
+    expect(pick([ramp1, ramp2, ramp3], 2)).toEqual([ramp3, ramp2]);
+    expect(pick([], 9)).toEqual([]);
+    // Each round puts its worse pick first, whichever type led the round before.
+    const obstacleB = c('Obstacle', 2);
+    expect(pick([ramp3, ramp1, obstacle, obstacleB], 4)).toEqual([ramp3, obstacle, obstacleB, ramp1]);
+  });
+
+  test('the grid strip shows its picks across types in pick order, not re-ranked worst first (#6152)', async () => {
+    const cluster = (id, type, agree) => ({label_cluster_id: id, label_type: type, street_edge_id: 1,
+      intersection_id: null, region_id: 8, median_severity: type === 'Obstacle' ? 3 : 1, cluster_size: 1,
+      agree_count: agree, disagree_count: 0, label_ids: [id * 10]});
+    const clusters = [cluster(1, 'Obstacle', 3), cluster(2, 'Obstacle', 2), cluster(3, 'Obstacle', 1),
+      cluster(4, 'CurbRamp', 1)];
+    // Each label's own rating runs against its cluster's, so a re-ranking by the labels would move the curb ramp first.
+    const labels = Object.fromEntries(clusters.map((c) => [c.label_ids[0], {label_id: c.label_ids[0],
+      label_type: c.label_type, severity: c.label_type === 'Obstacle' ? 1 : 3, crop_url: null,
+      backup_image_url: null}]));
+    stubFetch({clustersByRegion: {8: clusters}, labels});
+    const holder = document.createElement('div');
+    document.body.appendChild(holder);
+    const strip = new AccessScorePhotoStrip(holder, {
+      types: FIXTURE.config.scored_types, onOpenLabel: vi.fn(), grid: true,
+    });
+    const done = strip.show({caption: 'x', regionId: 8});
+    await settle();
+    await done;
+    // The curb ramp takes its turn in the first round, ahead of the second and third obstacles.
+    expect(Array.from(holder.querySelectorAll('.acs-photos__item')).map((el) => el.dataset.labelId))
+      .toEqual(['10', '40', '20', '30']);
+  });
+
   test('zoomed in with nothing selected, the strip follows the area in view and a settled pan refreshes it', async () => {
     const moveend = map.on.mock.calls.find(([name]) => name === 'moveend')[1];
     const captionEl = () => document.querySelector('.acs-photos__caption').textContent;
@@ -675,6 +752,129 @@ describe('AccessScoreDock', () => {
     expect(document.querySelector('.acs-photos__caption').textContent)
       .toBe('photos-from scope=popup-street-named name=Cedar Lane id=1');
   });
+
+  test('the City Report line sits over the neighborhoods list, not the street leaderboard (#6046)', () => {
+    const caption = document.querySelector('.acs-dock__panel--rank .acs-rank__caption');
+    expect(caption.hidden).toBe(true);
+    model.setState({unit: 'regions'});
+    dock.applyChange({kind: 'Unit', final: true});
+    flush();
+    expect(caption.hidden).toBe(false);
+    model.setState({unit: 'streets'});
+    dock.applyChange({kind: 'Unit', final: true});
+    flush();
+    expect(caption.hidden).toBe(true);
+  });
+
+  /** A dock over the fixture's two regions plus two not scored yet: 3 is 30% explored, 4 is 50%. */
+  function dockWithUnscored({longOther = false} = {}) {
+    const regions = [...REGIONS, {region_id: 3, name: 'Thin', rate: 0.3, total_distance_m: 100},
+      {region_id: 4, name: 'Half', rate: 0.5, total_distance_m: 100}];
+    // Long streets in region 2 pull the length-weighted street mean toward its score and away from the median.
+    const features = FIXTURE.streets.map((c, i) => (i >= FIXTURE.streets.length - 3
+      ? feature(c, i, {region_id: 2, ...(longOther ? {length_meters: 5000} : {})})
+      : feature(c, i, {region_id: 1})));
+    model = new AccessScoreModel(FIXTURE.config, {type: 'FeatureCollection', features},
+      {type: 'FeatureCollection', features: []}, regions);
+    document.body.innerHTML = DOCK_HTML;
+    dock = new AccessScoreDock(document.getElementById('acs-dock'), {model, mapView, map,
+      config: FIXTURE.config, ...callbacks});
+    model.setState({unit: 'regions'});
+    dock.applyChange({kind: 'Unit', final: true});
+    flush();
+  }
+
+  test('neighborhoods not scored yet are listed last, most explored first, and a score brush mutes them (#6152)',
+    () => {
+      dockWithUnscored();
+      const rows = [...document.querySelectorAll('.acs-rank__row')];
+      const scored = model.rankedRegions().map((r) => r.regionId);
+      expect(rows.map((b) => Number(b.dataset.rowId))).toEqual([...scored, 4, 3]);
+      const half = rows[2];
+      expect(half.classList).toContain('acs-rank__row--unscored');
+      expect(half.querySelector('.acs-rank__pos').textContent).toBe('');
+      expect(half.querySelector('.acs-rank__score').textContent).toBe('—');
+      expect(half.querySelector('.acs-rank__bar').style.width).toBe('0%');
+      expect(rows.every((b) => !b.querySelector('.acs-rank__bar').style.width.includes('NaN'))).toBe(true);
+      expect(half.getAttribute('aria-label')).toBe('rank-row-unscored name=Half percent=50');
+      expect(document.querySelector('.acs-rank__note').textContent).toBe('rank-unscored count=2 floor=80');
+      // A score range has no place for a neighborhood without a score, so a brush over every bin mutes them.
+      dock.setBrush({from: 0, to: 10}, {final: true});
+      flush();
+      const out = [...document.querySelectorAll('.acs-rank__row--out')].map((b) => Number(b.dataset.rowId));
+      expect(out.sort()).toEqual([3, 4]);
+    });
+
+  test('a ranked row calls up its neighborhood\'s card on hover, and puts it away on leaving (#6152)', () => {
+    const onRankHover = vi.fn();
+    dockWithUnscored();
+    document.body.innerHTML = DOCK_HTML;
+    dock = new AccessScoreDock(document.getElementById('acs-dock'), {model, mapView, map,
+      config: FIXTURE.config, ...callbacks, onRankHover});
+    flush();
+    const row = document.querySelector('.acs-rank__row[data-row-id="4"]');
+    row.dispatchEvent(new Event('pointerover', {bubbles: true}));
+    expect(onRankHover).toHaveBeenLastCalledWith(4);
+    document.querySelector('.acs-rank__rows').dispatchEvent(new Event('pointerleave'));
+    expect(onRankHover).toHaveBeenLastCalledWith(null);
+    // Escape on a row puts the card away and leaves focus alone.
+    row.dispatchEvent(new Event('pointerover', {bubbles: true}));
+    row.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    expect(onRankHover).toHaveBeenLastCalledWith(null);
+  });
+
+  test('opening a neighborhood takes its card down, and the open one gets none while its popup shows (#6152)', () => {
+    const onRankHover = vi.fn();
+    dockWithUnscored();
+    document.body.innerHTML = DOCK_HTML;
+    dock = new AccessScoreDock(document.getElementById('acs-dock'), {model, mapView, map,
+      config: FIXTURE.config, ...callbacks, onRankHover});
+    flush();
+    const row = (id) => document.querySelector(`.acs-rank__row[data-row-id="${id}"]`);
+    row(4).dispatchEvent(new Event('pointerover', {bubbles: true}));
+    expect(onRankHover).toHaveBeenLastCalledWith(4);
+    dock.setSelection({unit: 'regions', id: 4});
+    expect(onRankHover).toHaveBeenLastCalledWith(null);
+    row(4).dispatchEvent(new Event('pointerover', {bubbles: true}));
+    expect(onRankHover).toHaveBeenLastCalledWith(null);
+    row(1).dispatchEvent(new Event('pointerover', {bubbles: true}));
+    expect(onRankHover).toHaveBeenLastCalledWith(1);
+  });
+
+  test('only focus the browser shows calls up a row\'s card, so focus put back after a click does not (#6152)', () => {
+    const onRankHover = vi.fn();
+    dockWithUnscored();
+    document.body.innerHTML = DOCK_HTML;
+    dock = new AccessScoreDock(document.getElementById('acs-dock'), {model, mapView, map,
+      config: FIXTURE.config, ...callbacks, onRankHover});
+    flush();
+    const row = document.querySelector('.acs-rank__row[data-row-id="1"]');
+    const shown = vi.spyOn(row, 'matches');
+    shown.mockImplementation((selector) => (selector === ':focus-visible' ? false : true));
+    row.dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
+    expect(onRankHover).not.toHaveBeenCalled();
+    shown.mockImplementation((selector) => selector === ':focus-visible');
+    row.dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
+    expect(onRankHover).toHaveBeenLastCalledWith(1);
+  });
+
+  test('the needle and the score tile are the median in Neighborhoods and the street mean in Streets (#6152)',
+    () => {
+      dockWithUnscored({longOther: true});
+      const needle = () => document.querySelector('.acs-histogram__needle-label').textContent;
+      const tile = (id) => document.querySelector(`[data-kpi="${id}"] .acs-kpi__value`)?.textContent;
+      const score = (v) => (v * 100).toFixed(1);
+      const median = model.medianRegionScore();
+      expect(needle()).toMatch(/^histogram-median score=\d+/);
+      expect(tile('kpi-score-median')).toBe(score(median));
+      expect(tile('kpi-score')).toBeUndefined();
+      model.setState({unit: 'streets'});
+      dock.applyChange({kind: 'Unit', final: true});
+      flush();
+      expect(needle()).toMatch(/^histogram-city city=/);
+      expect(tile('kpi-score')).toBe(score(model.kpis().cityScore));
+      expect(model.kpis().cityScore).not.toBeCloseTo(median, 3);
+    });
 
   test('a city with one neighborhood ranks its streets but drops the neighborhoods list', async () => {
     const oneRegion = [REGIONS[0]];

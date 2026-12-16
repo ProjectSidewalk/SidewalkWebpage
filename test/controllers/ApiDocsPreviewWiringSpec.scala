@@ -28,6 +28,7 @@ class ApiDocsPreviewWiringSpec extends SidewalkSpec with GuiceOneAppPerSuite {
     "/v3/api-docs/dataset"                 -> "dataset",
     "/v3/api-docs/labelTypes"              -> "labelTypes",
     "/v3/api-docs/labelTags"               -> "labelTags",
+    "/v3/api-docs/labelCards"              -> "labelCards",
     "/v3/api-docs/streetTypes"             -> "streetTypes",
     "/v3/api-docs/aggregate-stats"         -> "aggregateStats",
     "/v3/api-docs/validation-result-types" -> "validationResultTypes"

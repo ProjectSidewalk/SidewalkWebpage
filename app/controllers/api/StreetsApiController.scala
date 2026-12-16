@@ -88,7 +88,6 @@ class StreetsApiController @Inject() (
           // Get the data stream.
           val dbDataStream: Source[StreetDataForApi, ?] = apiService.getStreets(filters, DEFAULT_BATCH_SIZE)
           val baseFileName: String                      = timestampedFilename("streets")
-          logApiRequest()
 
           // Output data in the appropriate file format.
           filetype match {
@@ -164,7 +163,6 @@ class StreetsApiController @Inject() (
           val dbDataStream: Source[SidewalkPresenceForApi, ?] =
             apiService.getSidewalkPresence(filters, DEFAULT_BATCH_SIZE)
           val baseFileName: String = timestampedFilename("sidewalk_presence")
-          logApiRequest()
 
           filetype match {
             case Some("csv") =>
@@ -238,10 +236,7 @@ class StreetsApiController @Inject() (
   def getStreetTypes = silhouette.UserAwareAction.async { implicit request =>
     apiService
       .getStreetTypes(request.lang)
-      .map { types =>
-        logApiRequest()
-        Ok(Json.obj("status" -> "OK", "street_types" -> types))
-      }
+      .map { types => Ok(Json.obj("status" -> "OK", "street_types" -> types)) }
       .recover { case e: Exception =>
         ApiError.toResult(ApiError.internalServerError(s"Failed to retrieve street types: ${e.getMessage}"))
       }
@@ -259,7 +254,6 @@ class StreetsApiController @Inject() (
    * @return The street's gradient as JSON, or a 404 if the street is unknown or has not been sampled.
    */
   def getStreetGrade(streetEdgeId: Int) = silhouette.UserAwareAction.async { implicit request =>
-    logApiRequest()
     val gradientFuture = apiService.getStreetGradient(streetEdgeId)
     // Only a street the other street APIs serve is answered, so an id from them is the whole of this API's domain.
     val lengthFuture = apiService.getServedStreetLength(streetEdgeId)

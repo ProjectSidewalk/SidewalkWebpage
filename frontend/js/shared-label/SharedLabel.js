@@ -11,7 +11,7 @@
  *   3. A city-stats band (from /v3/api/overallStats) + Explore/Validate calls to action.
  */
 
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import { LabelDetail } from '../common/label-detail/LabelDetail.js';
 import { GoldExamplePin } from './GoldExamplePin.js';
 import { viewerClassFor } from '../common/pano-viewer/viewerClassFor.js';
@@ -183,9 +183,7 @@ export class SharedLabelPage {
     try {
       const rendered = await createPSMap({
         mapName: 'spotlight-map',
-        mapStyle: 'mapbox://styles/mapbox/light-v11?optimize=true',
-        mapboxApiKey: d.mapboxApiKey,
-        mapboxLogoLocation: 'bottom-right',
+        titleKey: 'labelmap:nearby-map-title',
         navigationControlPosition: 'top-right',
         scrollWheelZoom: false,
         // On a phone the map spans the stacked page, so a one-finger drag over it has to scroll the page; two pan.
@@ -268,7 +266,7 @@ export class SharedLabelPage {
   /**
    * Adds a distinct, non-interactive highlight marker for the focal label at the map center so viewers can tell which
    * of the nearby dots is the one they came to see.
-   * @param {mapboxgl.Map} map
+   * @param {maplibregl.Map} map
    * @param {Record<string, any>} d
    */
   #addFocalHighlight(map, d) {
@@ -280,20 +278,20 @@ export class SharedLabelPage {
     img.src = util.misc.getIconImagePaths(d.labelType)?.iconImagePath;
     img.alt = '';
     el.appendChild(img);
-    new mapboxgl.Marker({ element: el, anchor: 'center' }).setLngLat([d.lng, d.lat]).addTo(map);
+    new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([d.lng, d.lat]).addTo(map);
   }
 
   /**
    * Gives the nearby markers a lightweight native popup (label type + a link to that label's spotlight page) plus a
    * pointer cursor on hover. Kept intentionally minimal — no validation UI, no PII.
-   * @param {mapboxgl.Map} map
+   * @param {maplibregl.Map} map
    * @param {{layerNames: Record<string, string>}} mapData - The layer tracker returned by addLabelsToMap.
    */
   #wireNearbyPopups(map, mapData) {
     const layerNames = Object.values(mapData.layerNames).filter((name) => name && map.getLayer(name));
     if (layerNames.length === 0) return;
 
-    const popup = new mapboxgl.Popup({
+    const popup = new maplibregl.Popup({
       closeButton: true, closeOnClick: true, offset: 12, className: 'spotlight-popup',
     });
 

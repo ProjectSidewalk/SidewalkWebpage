@@ -1,10 +1,12 @@
 package controllers.base
 
 import org.apache.pekko.Done
-import org.apache.pekko.stream.scaladsl.Source
+import org.apache.pekko.stream.{Materializer, OverflowStrategy}
+import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import play.api.Logger
 import play.api.http.ContentTypes
 import controllers.AssetsFinder
+import controllers.helper.ControllerUtils
 import controllers.helper.ControllerUtils.internalKeyValid
 import models.utils.IpAddress
 import play.api.i18n.{I18nSupport, Messages}
@@ -24,6 +26,13 @@ abstract class CustomBaseController(cc: CustomControllerComponents)
   // Batch size (JDBC fetchSize) for cursor-based streaming from the db; each batch sits in memory, so keep it modest.
   protected val DEFAULT_BATCH_SIZE: Int = 25000
 
+  // Rows are sent in blocks about this big: gzip compresses each piece apart, and one row alone compresses badly.
+  private val STREAM_BLOCK_CHARS: Int = 64 * 1024
+
+  // Blocks that may wait in memory for a slow reader, about 8 MB a download. A feed that fits is read from the db in
+  // one go and its connection handed back; a bigger one keeps its connection while the reader catches up.
+  private val STREAM_BUFFER_BLOCKS: Int = 128
+
   // Standard components
   override protected def controllerComponents: ControllerComponents = cc
 
@@ -35,16 +44,7 @@ abstract class CustomBaseController(cc: CustomControllerComponents)
   // See: https://github.com/ProjectSidewalk/SidewalkWebpage/issues/465
   extension (request: RequestHeader) {
 
-    /**
-     * The client IP as resolved by Play's forwarded-header processing (`play.http.forwarded.*` in application.conf):
-     * `remoteAddress` walks X-Forwarded-For right-to-left past trusted proxies (the prod Apache reverse proxy connects
-     * from 127.0.0.1 and appends the true client IP) and yields the first untrusted hop. Unlike taking the header's
-     * first value, a client-supplied X-Forwarded-For cannot spoof this, so it is safe to key rate limits on (#1102).
-     * With no proxy in front (dev/Docker), it is simply the TCP peer address.
-     *
-     * Drops an IPv6 zone suffix like `%eth0` (rare), because the database won't accept it as an IP.
-     */
-    def ipAddress: IpAddress = IpAddress(request.remoteAddress.takeWhile(_ != '%'))
+    def ipAddress: IpAddress = ControllerUtils.clientIp(request)
   }
 
   /**
@@ -144,14 +144,24 @@ abstract class CustomBaseController(cc: CustomControllerComponents)
    * (#3932). For API downloads with a filename and multiple output formats, use `BaseApiController.outputGeoJSON`
    * instead.
    *
+   * The response waits for the first row, so a query the db refuses still gets the busy 503 (#5238), not an empty 200.
+   *
    * @param features A source of GeoJSON Feature objects, e.g. a streamed db query mapped through a serializer.
    * @param label    A short identifier (e.g. the endpoint path) included in the log line if the stream fails.
+   * @return         The chunked response, or a failed future when the query fails before its first row.
    */
-  protected def streamGeoJson(features: Source[JsObject, ?], label: String)(using ec: ExecutionContext): Result = {
-    val jsonSource: Source[String, ?] =
-      geoJsonFeatureCollection(logStreamFailures(features.map(_.toString), label, warnOnCutOff = false))
-    Ok.chunked(jsonSource).as(ContentTypes.JSON)
-  }
+  protected def streamGeoJson(features: Source[JsObject, ?], label: String)(using
+      ec: ExecutionContext,
+      mat: Materializer
+  ): Future[Result] =
+    features.map(_.toString).prefixAndTail(1).runWith(Sink.head).map { case (first, rest) =>
+      val rows: Source[String, ?]       = logStreamFailures(Source(first).concat(rest), label, warnOnCutOff = false)
+      val jsonSource: Source[String, ?] = geoJsonFeatureCollection(rows)
+        .groupedWeighted(STREAM_BLOCK_CHARS)(_.length.toLong)
+        .map(_.mkString)
+        .buffer(STREAM_BUFFER_BLOCKS, OverflowStrategy.backpressure)
+      Ok.chunked(jsonSource).as(ContentTypes.JSON)
+    }
 
   /**
    * The site's branded 404, for a request that routed fine but named nothing that exists -- a username, a team id.

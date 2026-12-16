@@ -82,11 +82,13 @@ case class StreetGradientConfigForApi(sources: Seq[DemSourceForApi]) {
   }
 
   def toJson: JsObject = Json.obj(
-    "walking_surface_limit" -> StreetGradientStats.WalkingSurfaceLimit,
-    "ramp_limit"            -> StreetGradientStats.RampLimit,
-    "map_class_breaks"      -> StreetGradientStats.MapClassBreaks,
-    "sources"               -> sources.map(_.toJson),
-    "approximate"           -> approximate
+    "walking_surface_limit"           -> StreetGradientStats.WalkingSurfaceLimit,
+    "ramp_limit"                      -> StreetGradientStats.RampLimit,
+    "map_class_breaks"                -> StreetGradientStats.MapClassBreaks,
+    "region_steep_share_class_breaks" -> StreetGradientStats.RegionSteepShareClassBreaks,
+    "region_min_grade_coverage"       -> StreetGradientStats.RegionMinGradeCoverage,
+    "sources"                         -> sources.map(_.toJson),
+    "approximate"                     -> approximate
   )
 }
 

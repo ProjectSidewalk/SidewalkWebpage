@@ -171,11 +171,21 @@
   --color-explored-ramp-low: var(--color-pine-100);
   --color-explored-ramp-high: var(--color-pine-800);
 
+  /* The Label Map's Progress view (#6150): a neighborhood's explored share, none to all, interpolated between these
+     two. The same quantity as the lens above, on a map whose job is finding where to help: the unexplored end is
+     warm, so it draws the eye, and the explored end stops at a mid green, so a finished city is calm and not the
+     heaviest thing on the map. Yellow to green differs along the axis every common color-vision deficiency keeps,
+     and darkens as it goes; the percent is also text on every neighborhood. Both ends are light enough for the
+     street grid and the audit-state street colors to read on top. */
+  --color-progress-ramp-low: var(--color-banana-500);
+  --color-progress-ramp-high: var(--color-pine-500);
+
   /* Street slope classes, gentlest → steepest (#5223), read through AccessScoreGradeRamp. A single blue hue that only
      darkens, so it cannot be taken for the score ramp it replaces on the map, and so the order survives any color
      vision deficiency on lightness alone. Step 1 is 2.1:1 on the basemap on purpose: a level street should recede.
      The top two steps are close (asphalt-400 / -600), which is why every class also travels as text (legend rows,
-     tooltip, popup). */
+     tooltip, popup). The AccessScore tool fills neighborhoods with the same steps, classed by their share of steep
+     street length (#6151), so one color order means steeper in both units; its legend's title says which is classed. */
   --color-grade-ramp-1: var(--color-blue-500);
   --color-grade-ramp-2: var(--color-link-100);
   --color-grade-ramp-3: var(--color-link-200);
@@ -399,6 +409,17 @@ html.chromeless .test-server-banner {
 
 html.chromeless body {
   padding-top: 0;
+}
+
+/* Where the skip link lands. No outline: it would ring the whole page, and Tab never stops here. */
+main,
+[data-skip-target] {
+  scroll-margin-top: calc(var(--navbar-height) + var(--test-banner-height, 0px));
+}
+
+main:focus,
+[data-skip-target]:focus {
+  outline: none;
 }
 
 /* No color: headings inherit it so they read on dark overlays and tinted sections. */
@@ -834,6 +855,23 @@ textarea.ps-input {
   display: flex;
 }
 
+/* A shared .button, held at its normal size since the navbar doesn't scale with a tool. The font size needs its own px:
+   --text-* tokens take --ui-scale from :root, so the reset here doesn't reach them. */
+.navbar-skip-link {
+  --ui-scale: 1;
+
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  z-index: 1;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.navbar-skip-link:not(:focus) {
+  clip-path: inset(50%);
+}
+
 .navbar-container {
   display: flex;
   align-items: center;
@@ -1033,8 +1071,33 @@ textarea.ps-input {
   height: 40px;
 }
 
+/* The seasonal art's margins and the landing bar's nudge change with the height, so they ease with it rather than
+   jump when the landing bar shrinks on scroll. */
 #navbar-brand img {
-  transition: height 0.2s ease 0s;
+  transition: height 0.2s ease 0s, margin 0.2s ease 0s, transform 0.2s ease 0s;
+}
+
+/* Seasonal navbar art (#6185) pads the 797.318 x 207.581-unit logo by 37 units on top for the hat, 20 on the left and
+   12 below for the Christmas Eve sleigh runner (#6200), which dips 9.4 units under the logo. The 38px bar (border
+   included) leaves 4.5px above the 28px logo; the hats paint no higher than 32 units, 4.3px, so the pad's top sliver
+   stays empty. Below, the runner needs 1.3px of the 4.5px. Growing the height by the padded ratio and pulling the
+   image's margin box in by every pad leaves that box the plain logo's, so `img { vertical-align: middle }` centres it
+   the same way and the wordmark doesn't move. These numbers mirror PAD in the Design repo's build_web_assets.py. */
+#navbar-brand img.navbar-logo--seasonal {
+  height: calc(28px * 256.581 / 207.581);
+  margin-top: calc(28px * -37 / 207.581);
+  margin-bottom: calc(28px * -12 / 207.581);
+  margin-left: calc(28px * -20 / 207.581);
+}
+
+/* At 40px a hat paints up to 6.1px above the logo, but the 50px bar has 4.5px: drop it 2px rather than clip the
+   tip. That leaves 2.5px below for the runner's 1.8px. */
+#header.header--tall #navbar-brand img.navbar-logo--seasonal {
+  height: calc(40px * 256.581 / 207.581);
+  margin-top: calc(40px * -37 / 207.581);
+  margin-bottom: calc(40px * -12 / 207.581);
+  margin-left: calc(40px * -20 / 207.581);
+  transform: translateY(2px);
 }
 
 .new-city {
@@ -1387,11 +1450,25 @@ kbd {
   margin-left: -50%;
 }
 
-#loading-animation img {
+/* The slot the loading icon fills; pages size it, the image inside overflows it on purpose. */
+.ps-loading-logo {
+  position: relative;
   display: block;
-  margin: 0 auto;
   width: 200px;
   height: 200px;
+  margin: 0 auto;
+}
+
+/* The loader SVG (#6195) leaves room above the rider for a seasonal hat: its box is 1456 units square, of which the
+   rider's frame (the old WebP's) is 1259.5, starting 70 units in and 211 down. So it is drawn at 115.6% of the slot
+   and shifted up and left, which puts the rider back in the slot and lets the hat rise above it. */
+.ps-loading-logo img {
+  position: absolute;
+  top: -16.75%;
+  left: -5.57%;
+  width: 115.6%;
+  height: 115.6%;
+  max-width: none;
 }
 
 .loading-text {
@@ -1678,7 +1755,8 @@ kbd {
   list-style: none;
 }
 
-.navbar-menu li > a {
+.navbar-menu li > a,
+.navbar-menu li > button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1687,6 +1765,14 @@ kbd {
   color: var(--color-asphalt-600);
   text-decoration: none;
   white-space: nowrap;
+}
+
+/* A row that submits a form (the language menu) loses the browser's button look, so it reads like the link rows. */
+.navbar-menu li > button {
+  width: 100%;
+  text-align: start;
+  background: none;
+  border: 0;
 }
 
 /* Leading icon on a menu item; sized to the 13px item text, never shrinking as labels get long. */
@@ -1725,13 +1811,16 @@ kbd {
 }
 
 .navbar-menu li > a:hover,
-.navbar-menu li > a:focus {
+.navbar-menu li > a:focus,
+.navbar-menu li > button:hover,
+.navbar-menu li > button:focus {
   background-color: #FCECBE;
   color: var(--color-asphalt-700);
   outline: none;
 }
 
-.navbar-menu li > a:focus-visible {
+.navbar-menu li > a:focus-visible,
+.navbar-menu li > button:focus-visible {
   outline: 2px solid var(--color-banana-800);
   outline-offset: -2px;
 }

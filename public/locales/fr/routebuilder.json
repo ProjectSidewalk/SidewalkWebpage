@@ -1,6 +1,7 @@
 {
   "cta-select-region": "Pour commencer, cliquez sur un quartier ou recherchez une adresse.",
   "cta-pick-start": "Cliquez n'importe où sur la carte pour placer votre point de départ",
+  "map-title": "Carte pour créer votre itinéraire",
   "guide-select-region": "Cliquez pour zoomer sur {{region}}",
   "guide-pick-start": "Cliquez pour commencer votre itinéraire",
   "guide-pick-end": "Cliquez pour définir votre point d'arrivée — continuez à cliquer pour prolonger",

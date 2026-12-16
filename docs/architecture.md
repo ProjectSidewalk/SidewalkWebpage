@@ -51,6 +51,15 @@ The backend follows a consistent layering: **routes → Controller → Service �
     body is read only after that check: `signedInFirst(...)` for a browser route (`/task`, `/validationTask`,
     `/saveImage`, the story and partner-logo uploads), `internalKeyJson(...)` for a server-to-server one
     (`/clusteringResults`, `/ai/submitLabelsOnPano`). `RequestBodyLimitSpec` pins the limits.
+  - **Who gets an account.** A public page (`cc.securityService.UserAwareAction`) renders for a visitor with no account
+    and makes none (#4643); their first save asks for one (`util.lazyIdentityFetch`, #4442). A page that needs an
+    account (`SecuredAction`: Explore, Validate, a public profile) sends such a visitor to the Continue page,
+    `GET /anonSignUp`, which makes nothing by being opened: its script sends `POST /anonSignUp` at a person's first
+    input (`personInput.js`), so a crawler leaves no account behind (#6145). That input also leaves the
+    `sidewalk_person_acted` cookie, on any page, and `GET /anonSignUp` with the cookie makes the account and redirects
+    on, so someone already using the site never sees the Continue page. A visitor an anonymous account could not help
+    (the page takes a signed-in role, or the city is Infra3D) goes straight to `/signIn`
+    (`CustomSecurityService.noAccountHandler`). A fetch with no account gets a 401, never a redirect.
 - **`app/service/`** — business logic (e.g. `LabelService`, `ValidationService`, `ExploreService`,
   `AccessScoreService`, `ApiService`). This is where most non-trivial logic belongs.
 - **`app/models/`** — Slick table definitions and queries, grouped by domain (`label/`, `validation/`, `mission/`,
@@ -68,6 +77,11 @@ The backend follows a consistent layering: **routes → Controller → Service �
   and when a password change or Settings' "Sign out of other devices" last signed them out everywhere, #5305). Both
   only get a row once there's something to store (#3720). Per-city stats and privacy flags stay in each city's
   `user_stat` table.
+  `sidewalk_user` carries two account dates. `created_at` is the first visit, usually as an anonymous account
+  (#5532). `registered_at` is when the account became a real one, with `registered_city_id` the `city-id` of the
+  deployment it happened on (#6196). Both stay NULL while it is anonymous. Accounts from before #6196 got these from
+  their earliest `SignUp` log row (`tools/one-off/6196-backfill-user-registration.sql`), and stay NULL where there was
+  none. A sign-up on the staging deployment records `staging`, while backfilled rows from its schema say `zurich`.
   The schema holds auth to one account per email, one login row per account, and one password per login row
   (#5317), and sign-in, reset, and change-password all reach the password through the account.
 - **Validator reliability (#5063)** — `user_stat.validator_reliability` is the weight to give a user's validations,
@@ -277,8 +291,8 @@ directory by `LabelEditService`). They are disposable — delete the store and t
 which is why they live beside the app's other derived media rather than in the panorama store, which the app only
 reads.
 
-The same directory holds the **minimap basemap** (#5716): each city's tile archives in `<city-id>/basemap/`, and in
-`tools/` one copy of the `pmtiles` tool for every city on the server, all rebuilt if deleted.
+The same directory holds the **basemap** (#5716, #6164), all rebuilt if deleted: each city's tile archives in
+`<city-id>/basemap/`, the world archive every city shares in `basemap-world/`, and the `pmtiles` tool in `tools/`.
 
 A pano's `pano_data.width`/`height` never change: Google re-renders pixels, never the frame (measured in
 sidewalk-panorama-tools, `reports/2026-08-09-photometa-census.md`). A stored image of another size is a mis-stitched
@@ -411,14 +425,25 @@ endpoints wait at most 45 s and then answer `503` with `Retry-After: 30` while t
 background; the AccessScore tool retries on that header and says so under its spinner. `/adminapi/cityScorecards`
 does the same for Across Cities (`ConfigService.CrossCityColdWait`, #5432); both pages retry via `FetchWithRetry.js`.
 
-The **minimap basemap refresh** (#5716) keeps each city's own copy of the minimap's OpenStreetMap tiles.
-`BasemapService` runs the `pmtiles` tool to copy the regions' area, plus 2 km, out of Protomaps' daily world file: a few
-seconds and 3–64 MB per city. No package manager ships the tool, so the app downloads it itself, pinned to one version
-and checksum-checked. The nightly tick cuts when nothing has been cut since the latest January, April, July or October
-1st, so a failed refresh retries the next night, and a city with no archive cuts one within an hour of startup.
-`BasemapController` serves the archive by range request under a new name per cut, so browsers can cache it for good. The
-label fonts are Protomaps' Noto Sans glyphs in `public/vendor/basemap-glyphs/`. Admin > Management can rebuild on
-demand, say after a region change.
+The **basemap refresh** (#5716, #6164) keeps the server's own copies of the maps' OpenStreetMap tiles, so the minimap,
+the reports and the full-page maps draw without a map provider. `BasemapService` runs the `pmtiles` tool to copy three
+archives (`BasemapArchive`) out of Protomaps' daily world file:
+
+| Archive | Covers | Zooms | Size | Read by |
+|---|---|---|---|---|
+| City (`basemap-…`) | the regions plus 2 km | all | 3–64 MB | every map |
+| Surroundings (`surroundings-…`) | the regions plus 80 km | 7–11 | about 10 MB | full-page maps |
+| World (`world-…`) | the whole world | 0–6 | 45 MB, one copy per server | full-page maps |
+
+A full-page map reads all three as one (see `ps-map/` below). The world archive goes in `basemap-world/` beside the
+cities' folders: the first city due cuts it, under a `.cutting` marker so cities ticking at the same moment don't each
+download it, and the rest find it. A city that can't write there keeps its own copy. No package manager ships the tool,
+so the app downloads it itself, pinned to one version and checksum-checked. The nightly tick cuts whichever archive has
+not been cut since the latest January, April, July or October 1st, so a failed refresh retries the next night, and a
+city missing any archive cuts it within an hour of startup. `BasemapController` serves an archive by range request under
+a new name per cut, so browsers can cache it for good. The label fonts and map icons are Protomaps' own, in
+`public/vendor/basemap-glyphs/` and `public/vendor/basemap-sprites/`. Admin > Management can rebuild the city's two
+archives on demand, say after a region change; the world archive is only rebuilt when due.
 
 The **places refresh** (#5311) keeps the per-city `place` table current from OpenStreetMap: one Overpass query per
 run over the city's bounds for every tag in the `PlaceCategory` catalog (schools, health care, libraries, grocery,
@@ -529,6 +554,10 @@ home: a `*Table.scala` DAO *produces* its DTOs but never *defines* them (issue #
   endpoint takes a place filter, only those inside the city's map bounds (`MapParams.bounds`): all a request with no
   filter gets. So the two can't drift. `taxonomy` is bumped with any label type or tag change (`DatasetVersionsSpec`
   fails until it is); `labelingProtocol` and `clustering` are checked at each release (`docs/deployment-and-stages.md`).
+- **Data snapshots are built from this API, not from the database** (#5054): `tools/snapshot/build_snapshot.py`
+  downloads every public city's tables and packs them as GeoParquet and CSV for a DOI, taking its column names from
+  the CSV headers and checking its row counts against `/v3/api/dataset`. So a field added to an endpoint reaches the
+  next snapshot with no change there. Runbook: [`tools/snapshot/README.md`](../tools/snapshot/README.md).
 - **Shared helpers:** reuse `ApiModelUtils` (`escapeCsvField`, `createGeoJsonPointGeometry`, `labelTypeOrdering`,
   `csvCell`, …) rather than re-rolling CSV/GeoJSON logic.
 - **Every `/v3` DTO's serialization lives in `models.api`.** There is no shared formats object for API output and no
@@ -856,7 +885,7 @@ loaded by the corresponding Twirl view:
   pages (and the user dashboard's) and holds the shared shell behaviors — the "On this page" list and its
   scroll-spy, and keeping a deep link's target in place while sections above it are still loading — plus the shared
   formatting helpers (escaping, numbers, durations, relative times, the standard table markup).
-- **`user-dashboard/`** — the user dashboard, settings, leaderboard, and public profiles, plus the admin's view of a user's dashboard (`/admin/user/:username`). Entries in `pages/dashboard/`.
+- **`user-dashboard/`** — the user dashboard, settings, leaderboard, and public profiles, plus the admin's view of a user's dashboard (`/admin/user/:username`), whose label popup pages through that user's labels in the order they were added (`ps-map/sequentialLabelNavigator.js`, #6191). Entries in `pages/dashboard/`.
 - **`api-docs/`** — the `/api-docs` reference pages: one `<endpoint>Preview.js` per page renders a live sample of
   that endpoint, alongside `apiDocs.js` (shell behavior), `apiTableWrapper.js`, and `apiDocsTheme.js`
   (`ApiDocsTheme.color(token, alpha?)`, the one way preview code reads a CSS color token for Chart.js/Mapbox so
@@ -867,8 +896,13 @@ loaded by the corresponding Twirl view:
   `segment_score`, every intersection's score, and the headline `score` #5095 averages from them — so the map's
   colors are the API's numbers, reweighted live; the one departure is that an unaudited street stays unscored
   rather than borrowing a headline from its crossings),
-  the map view (streets and a neighborhood choropleth colored from feature-state, with a ramp legend beside the
-  zoom buttons, `AccessScoreMapLegend.js`), the cluster evidence layer
+  the map view (streets and a neighborhood choropleth colored from feature-state, or by grade from the sources' own
+  properties (`docs/street-gradient.md`), with a ramp legend beside the zoom buttons, `AccessScoreMapLegend.js`), the
+  neighborhood card (`AccessScoreRegionCard.js` over the pure `AccessScoreRegionProfile.js`, #6152: label and value
+  pairs rather than model units, with the score's rank, a strip of every scored neighborhood against their median, what
+  lowers and raises it most with grade among the drivers, and the share explored; shown on hover and for a ranked row
+  under the pointer or keyboard focus, where the neighborhoods not scored yet are listed last), the
+  cluster evidence layer
   (`AccessScoreClusterLayer.js`, fed by `/v3/api/labelClusters` — the clusters the engine actually scores, not the
   raw labels), the places layer (`AccessScorePlacesLayer.js`, fed by `/v3/api/places`: one symbol layer per category,
   every category off until a reader ticks it, each marker's disc in the score color of its nearest street — drawn
@@ -883,14 +917,21 @@ loaded by the corresponding Twirl view:
   type since the engine scores a cluster from its median rating and tag counts); a row hovered keeps only its type's
   tiles, uncapped, and pressed pins that; a tile lights its dot on the map; a street end with no crossing names the
   street the road continues as, a button that selects it, or says dead end; a crossing's dot, hovered or focused, lights that crossing's clusters and opens the crossing card
-  (`AccessScoreCrossingCard.js`: a Mapbox inset of the intersection, built once and recentered since Mapbox bills
-  the map load, never a Street View pano, with the crossing's clusters on it, the corner types' effects and the
-  crops of its costliest clusters as pictures only, the votable tiles being just below), and pressed flies the map
-  to the crossing; the panel owns the map's right padding as the drawer owns the left and the dock the bottom, each
+  (`AccessScoreCrossingCard.js`: a small inset map of the intersection, built once and recentered, never a Street
+  View pano, with the crossing's clusters on it, the corner types' effects and the crops of its costliest clusters as
+  pictures only, the votable tiles being just below), and pressed flies the map to the crossing; the street panel is
+  a view inside the panel's frame (`AccessScorePanelShell.js`, #6152: showing and hiding, the close button, Escape,
+  focus, the `Panel`/`PanelClose` logs, and one view at a time, a new view releasing the old without a close), and
+  the frame owns the map's right padding as the drawer owns the left and the dock the bottom, each
   through `ps-map/mapPadding.js`, which keeps the padding the map is heading for so no owner eases to another's
   half-way value or cuts short a fly-to; the
-  dock folds to its bar while it is open, and a place's panel is its nearest street's headed by the place; a region
-  keeps a Mapbox popup), the clusters' shared cache (`AccessScoreClusterFeed.js`: a region's `/v3/api/labelClusters`
+  dock folds to its bar when it opens from closed, and a place's panel is its nearest street's headed by the place; a
+  neighborhood's panel (`AccessScoreRegionPanel.js`, #6152) is the frame's other view, filled from
+  `AccessScoreRegionProfile.js`: the score with its rank and the median, steps to the neighbors in rank, what drives
+  the score with the median neighborhood's effect as a tick on each bar, its lowest-scoring streets, photos and grade
+  facts; a street there opens the street panel in the streets unit and the street panel's neighborhood name comes
+  back, `main.js`'s `select()` being the one entry point, so the views replace one another without the frame closing
+  in between), the clusters' shared cache (`AccessScoreClusterFeed.js`: a region's `/v3/api/labelClusters`
   feed and the `/label/id` JSON behind each picture, fetched once for the panel and the photo strip), the cluster
   sheet (`AccessScoreClusterSheet.js`: every label in a clicked cluster at once, as crop cards, the sheet as many
   cards wide as the cluster has up to the window's width, and tied to its dot as LabelMap's card is to its label
@@ -923,36 +964,116 @@ loaded by the corresponding Twirl view:
   through the same `hover` feature-state the maps' own pointer handlers use, and the map never moves. The completion
   floor below which a neighborhood is not ranked is the backend's `min_region_completion`, the same number the
   AccessScore tool hatches by.
-- **`ps-map/`** — shared map component used across pages, on Mapbox GL. On the public Label Map and the admin Map tab,
-  admins get a marked `.ps-admin-only` block in the filter sidebar (#6105): "Placed by", "Include low-quality users",
-  and, on the admin tab only, "Not validated by an admin" (only that tab's feed says whether an admin validated a
-  label). Unlike Gallery, the map filters by source in the browser, on the feed's `ai_generated` (the labeler's role):
-  the sidebar's `data-label-source` carries the current `LabelSource`, the default, and each value's `aiPlaced`, so
-  the frontend declares no source names. `?source=` is read by the server for anyone, logged on `Visit_LabelMap`, and
-  written back by `MapSidebarUrlSync` only when it isn't the default; the low-quality toggle never goes in the URL.
-  Downloads can't be narrowed by source, so a non-default source shows the download panel's partial-filter caveat,
-  and the low-quality toggle drops `highQualityUserOnly` from the file.
-- **The Explore minimap is the one map that isn't `ps-map/`** (#5429): MapLibre GL over OpenStreetMap vector tiles that
-  we serve ourselves (#5716), so a city on Mapillary or Panoramax imagery loads no Google JavaScript on Explore at all,
-  and the minimap talks to no third party. Three rules keep it that way. *The library is named in exactly one file*,
-  `explore/navigation/Minimap.js`; the peg, label icons, crumbs, flags and `Task`'s street lines reach the map through
-  its methods (`addMarker`, `setStreetLines`, `project`, `getZoom`, `getBounds`, `setBasemapVisible`) in plain `{lat,
-  lng}` and DOM elements, and the map object is never handed out. *The basemap is code*, `MinimapBasemapStyle.js`: a
-  sparse style (land, water, rivers, parks, buildings, roads, and road and water names in the UI language where OSM has
-  one) built from the `main.css` tokens, written for the Protomaps schema, and reviewed like any other change. *Missing
-  tiles degrade, never break*: `Minimap.create` resolves when the style is ready, not when tiles arrive, so streets,
-  markers and fog draw over a blank background, as they do for a city with no archive yet. *No map degrades too*:
-  MapLibre needs WebGL2 and throws without it, so `create` never rejects; a minimap that can't be built says so in its
-  place and draws nothing, `isAvailable()` turns false for the overlays drawn to its scale, and the rest of Explore
-  starts (`Minimap_Unavailable` is logged). What Project Sidewalk itself draws on the map (street-line encodings, fog,
-  cone) is `MinimapStyle.js`. The mission-complete map on the same page is still Mapbox, so Explore loads both
-  libraries.
+- **`ps-map/`** — the shared full-page map (`createPSMap`) behind LabelMap, the admin Map tab, Access Score,
+  `/label/<id>`, Home, `/cities`, About, the API docs' cities map and the dashboard's contribution map: MapLibre GL on
+  our own tiles (#6164), so none costs a Mapbox map load. `BasemapStyle.js` builds the style from Protomaps' own layer
+  list (`@protomaps/basemaps`), in grays from the `main.css` tokens so the data is the only color, or in the package's
+  dark flavor (darker water) on Access Score, with place names in the UI language. `BasemapArchives.js` lets one source
+  read the three archives as one map: a tile comes from the most detailed archive that has it, and one that none has is
+  answered as missing, which MapLibre fills by stretching the nearest zoomed-out tile. `/cityMapParams` (`basemap`)
+  hands the page the archive URLs; with none yet, the map is a plain background under the data layers. Bounds are plain
+  `[[west, south], [east, north]]` arrays (`common/geoBounds.js`), which both libraries take. *Still on Mapbox:* the
+  admin maps other than the Map tab, Across Cities, the dashboard's cross-city map, RouteBuilder, the API docs' preview
+  maps, Explore's mission-complete map, and LabelMap's place search (Mapbox Search JS, which only needs a map object to
+  fly). On the public Label Map and the admin Map tab, admins get a marked `.ps-admin-only` block in the filter sidebar
+  (#6105): "Placed by", "Include low-quality users", and, on the admin tab only, "Not validated by an admin" (only that
+  tab's feed says whether an admin validated a label). Unlike Gallery, the map filters by source in the browser, on the
+  feed's `ai_generated` (the labeler's role): the sidebar's `data-label-source` carries the current `LabelSource`, the
+  default, and each value's `aiPlaced`, so the frontend declares no source names. `?source=` is read by the server for
+  anyone, logged on `Visit_LabelMap`, and written back by `MapSidebarUrlSync` only when it isn't the default; the
+  low-quality toggle never goes in the URL. Downloads can't be narrowed by source, so a non-default source shows the
+  download panel's partial-filter caveat, and the low-quality toggle drops `highQualityUserOnly` from the file.
+- **The Label Map has two views** (#6150), Labels and Progress, switched in the sidebar and held in `?view=`. The
+  backend owns what a view is: `LabelMapView` names them, their default street rows and the zoom those defaults are
+  drawn from, and the sidebar carries that to the browser (`data-map-view`, `data-map-views`). It also owns what
+  "explored" means: `/regions/completionRates` gives each neighborhood's `needs_exploring` (streets are left, past
+  a few meters' tolerance for the stubs every street network has) and `explored_percent` (the whole percent to show:
+  100 exactly when nothing is left, at most 99 otherwise), so the list, the card, the tooltip and the map's labels
+  cannot disagree about a neighborhood, and no page rounds or decides "done" for itself. The same feed counts a
+  second way, by the same rule: `current_imagery_distance_m`, `current_imagery_percent` and
+  `needs_current_imagery` leave out the explored streets whose imagery has since been replaced
+  (`outdated_distance_m`, a part of `completed_distance_m`), so the browser never subtracts one from the other.
+  `ps-map/LabelMapViews.js` coordinates: in Progress it hides the label layers and their filters (the filters keep
+  their state, and stay out of the URL while hidden), holds the label feed (`ViewportLabelLoader.setPaused`; a page
+  that opens on Progress requests no labels at all), and shades each neighborhood on a continuous ramp, labeled
+  with its name over its percent (`ps-map/regionLabels.js`). The label hangs on `label_point`, which
+  `/regions/completionRates` sends with each neighborhood: the point inside it furthest from its boundary (PostGIS
+  `ST_MaximumInscribedCircle`, cached for a day), since a centroid lands on the edge of a concave neighborhood and
+  the label reads as the neighbor's. A bare percent sits under every named label, so a crowded map, or a name too
+  long for two lines, falls back to the percent alone; the basemap's own neighborhood and point-of-interest names
+  are hidden while the view shows. The sidebar lists the neighborhoods that most need help as buttons, which is the
+  keyboard's way to everything a click on a polygon does: those with streets left, least covered first, each a
+  name, a bar and a percent. Over the list sits one choice, "Show progress for": two radios, "All explored
+  streets" (the default) and "Streets on current imagery" (kept in `?current=1`). The second counts by the second
+  measure (`RegionMeasure` in `ps-map/regionProgress.js`: `'explored'` or `'current'`), and `LabelMapViews` hands
+  that to the shading, the map's labels, the legend's title, the list's ranking and the tooltip at once, so no
+  two of them count differently. The list always follows the choice, with one kind of row: an explored
+  neighborhood with streets on older imagery is listed only under the second option. Where every neighborhood is
+  explored the first option's list is empty and says so, with a link to the second ("See where newer imagery is
+  waiting"). The legend only explains the colors. The words are plain on purpose: a reader is never told a street is "outdated" or needs a "re-audit" here, only
+  what each measure means, by an "i" button beside "Explored" and beside "current imagery", each saying how it
+  differs from the other (`ps-map/measureInfo.js`, the site's
+  `data-ps-tooltip-pinnable` tooltip, so hover, focus, a press and a tap all reach it). The list is sized for a
+  city of a hundred
+  neighborhoods: five rows, then "Show all" opens the rest in a box about ten rows tall that scrolls, and a city
+  with more than fifteen neighborhoods gets a "Find a neighborhood" field that looks any of them up by name, case
+  and accents aside, including the ones with nothing left, which the ranked list leaves out. The shading is for
+  comparing neighborhoods across the city; zooming in hands the map over to the streets (`HANDOFF_ZOOM` in
+  `ps-map/regionProgress.js`): the fill thins to a faint tint, the labels fade out, the outlines stay, and the
+  streets carry what is left in the Streets rows' own colors, with the legend thinning in step and saying so. In
+  both views a click on an empty part of a neighborhood opens `RegionCard`, and hovering one shows a small tooltip
+  after a pause. The card draws two bars on one scale, "Explored" and "On current imagery", each with its percent
+  and its distance over the neighborhood's whole length ("26% · 25.4 / 97.6 mi", in the city's units), so the
+  two read against the same total. The card is the same whatever "Show progress for" says: it shows both counts,
+  so it has nothing to swap. Each bar is followed by what it leaves to do, so the two kinds of work never read
+  as one: under "Explored", the length nobody has explored yet ("48.3 km not explored yet"); under "On current
+  imagery", a callout on imagery age (`ps-map/regionImageryAge.js`): "**Newer imagery (up to 2026)** is available
+  for 43.6 km of explored streets." Its length is the streets needing a re-audit (`streetsNeedingReaudit`, as
+  `outdated_distance_m` counts them), so it is exactly what the two bars differ by. It gives a length, not a
+  percent, since a third percent beside the bars' would invite subtracting them; and only the latest year of the
+  newest imagery, never the years the streets were explored on: streets left off years apart, and any one such
+  year or range misleads for some mix of them. The card asks for it when it opens (`/regions/:regionId/imageryAge`,
+  `RegionTable.imageryAge`, cached an hour per region), and the backend decides the state: `unexplored` (no
+  callout), `current` (green: every explored street is on the newest imagery, by the same tolerance that makes a
+  region done), or `behind`. It has two buttons side by side, Explore and "View report", always in that order,
+  and what is left to explore says which is filled (`cardActions`): Explore while streets are left, the
+  Neighborhood Report once every street is explored. Under them a line says that Explore opens the newest
+  imagery, in a city whose imagery source the backend lists as doing so (`PanoSource.exploreOpensNewest`: Google,
+  whose nearest-pano search answers with its current pano; the other sources pick by score or distance). Where
+  the card offers Explore in such a city and streets are behind, the imagery callout ends "Explore again to see
+  what's changed." in place of that line. A phone
+  gets a note where Explore would be, and the report as its one button. The report's address comes with the
+  neighborhood on `/regions/completionRates` (`report_url`, from `ReportLinks`), so the frontend assembles no
+  report URL. Labels and streets are drawn above the neighborhoods and own the pointer wherever they are
+  (`layersAtPoint`), which is what keeps the tooltip out of the way of reading labels. Street rows
+  start as the view's defaults and are drawn only from the view's zoom up while untouched; the first change to a
+  row, or a `streets=` link, is a choice and is drawn at every zoom. In the Progress view `?regionId=` (the selected
+  neighborhood) and `?current=1` complete the link; in the Labels view `regionId` keeps its older meaning, a
+  neighborhood to frame, and every neighborhood is counted by what is explored.
+- **The Explore minimap is its own map, not `ps-map/`** (#5429): MapLibre GL over the city archive (#5716), so a city on
+  Mapillary or Panoramax imagery loads no Google JavaScript on Explore, and the minimap talks to no third party. Three
+  rules keep it that way. *The library is named in exactly one file*, `explore/navigation/Minimap.js`; the peg, label
+  icons, crumbs, flags and `Task`'s street lines reach the map through its methods (`addMarker`, `setStreetLines`,
+  `project`, `getZoom`, `getBounds`, `setBasemapVisible`) in plain `{lat, lng}` and DOM elements, and the map object is
+  never handed out. *The basemap is code*, `MinimapBasemapStyle.js`: a sparse style (land, water, rivers, parks,
+  buildings, roads, and road and water names in the UI language where OSM has one) built from the `main.css` tokens,
+  written for the Protomaps schema, and reviewed like any other change. *Missing tiles degrade, never break*:
+  `Minimap.create` resolves when the style is ready, not when tiles arrive, so streets, markers and fog draw over a
+  blank background, as they do for a city with no archive yet. *No map degrades too*: MapLibre needs WebGL2 and throws
+  without it, so `create` never rejects; a minimap that can't be built says so in its place and draws nothing,
+  `isAvailable()` turns false for the overlays drawn to its scale, and the rest of Explore starts (`Minimap_Unavailable`
+  is logged). What Project Sidewalk itself draws on the map (street-line encodings, fog, cone) is `MinimapStyle.js`. The
+  mission-complete map on the same page is still Mapbox, so Explore loads both libraries.
 - **`common/`** — modules shared across bundles: `pano-viewer/` (an abstraction over the GSV / Mapillary / Infra3d /
   Panoramax / Pannellum imagery providers), `label-detail/` (label popups), and various utilities. The popup's pano viewer is
   built for the first label shown, never for a visit that opens none: Google bills every `StreetViewPanorama`
   constructed, hidden or not, and most visits to a hosting page never open a label (#5128). Only the free library
   download is scheduled early (`PanoViewer.preloadLibrary`). Deferring the build moves that cost to the first open,
   where the user is watching, so the card covers the wait with `.label-detail__pano-loading` until imagery paints.
+  The build also waits for a person's first input on the page (`personInput.js`: a mouse move, a press, a touch or a
+  key, never a scroll), so a crawler loading a label's link (`/label/:id`, `?labelId=`) costs nothing (#6161). Until
+  then the card shows the label's saved crop, or a "Show imagery" button when it has none (about 1.5% of labels on
+  live imagery, 2026-12). A key press counts once the key is back up, so Esc closing the card first builds nothing.
   Each mouse/pen press on the pano holder captures the pointer, so a drag ends wherever it is let go
   (`test/e2e/label-card-drag.spec.js`): Infra3D only hears a release on its own canvas, and a disabled button over
   the imagery would swallow `mouseup` (#5295, #5294).
@@ -1010,8 +1131,9 @@ runs before `onMoved`) and makes the jump to the next one.
 `util` is the object `common/utilities.js` exports; a file
 that reads `util.misc`, `util.math`, `util.url` or `util.pano` imports the file that adds it (`utilitiesSidewalk.js`,
 `utilitiesMath.js`, `urlQuery.js`, `pano-viewer/panoUtilities.js`). Third-party libraries are npm dependencies a module
-`import`s like any other (mapbox-gl through `common/mapboxgl.js`, which sets up its worker), so Vite bundles each page
-with the libraries it reaches and tree-shakes what it can (#5734). The imagery viewers `import()` theirs on demand
+`import`s like any other (mapbox-gl through `common/mapboxgl.js` and the full-page maps' maplibre-gl through
+`common/maplibregl.js`, each of which sets up its worker), so Vite bundles each page with the libraries it reaches and
+tree-shakes what it can (#5734). The imagery viewers `import()` theirs on demand
 through `common/pano-viewer/sdk/`, so a city's visitors download only its own provider's SDK.
 [`upgrading-libraries.md`](upgrading-libraries.md) says how to bump one and what to watch.
 
@@ -1042,8 +1164,8 @@ so nothing is linked twice. A `url()` in a source stylesheet is the file's root-
 (`url("/images/icons/x.svg")`), which the build turns into the served `/assets/` URL. No Vite dev server: `npm start`
 runs `npm run watch` (`tools/dev/watch-assets.mjs`, `vite build --watch` plus a restart when a page entry is added or
 removed), so a save rebuilds into `public/build/` for `sbt run` to serve. Everything under `public/build/` is generated and
-git-ignored. The one third-party asset served as files rather than bundled is the minimap's basemap glyphs under
-`public/vendor/basemap-glyphs/`, which MapLibre fetches by URL pattern.
+git-ignored. The third-party assets served as files rather than bundled are the basemap's glyphs and icons under
+`public/vendor/basemap-glyphs/` and `public/vendor/basemap-sprites/`, which MapLibre fetches by URL pattern.
 
 First-party assets split by type: `frontend/js/` is JavaScript-only, `frontend/css/` holds all styles, and media
 lives in `public/images/`, `public/audio/`, and `public/videos/`. Within `frontend/css/`, files are organized by what
@@ -1108,6 +1230,14 @@ Supported languages: en, es, de, nl, zh-TW, pt-BR, fr, plus regional English var
 - Per-city settings live in `conf/cityparams.conf`, selected via the `SIDEWALK_CITY_ID` env var.
 - Every city's app shares one Postgres connection limit, so cities set to `true` under `city-params.low-traffic`
   start with the smaller pool in `db-pool.low-traffic` (`modules.CityDbPool`).
+- At most 200 queries wait for a connection (`queueSize`). One more is refused at once (a
+  `RejectedExecutionException`), whether it came from a page, a nightly job, or a write made after the reply, so an
+  overloaded city stops working through a backlog for visitors the proxy has already timed out. The request behind a
+  refused query gets a `503` with `Retry-After` (`CustomErrorHandler`). Explore sends a save again on a `503`: the
+  save is one transaction, so none of it was stored.
+- Every query is cancelled after 300 s (`connectionInitSql`), so a pile-up of slow queries clears itself. Whole-table
+  work in a nightly job or an admin tool, and the streamed API downloads, lift the limit with
+  `SqlFragments.withoutTimeLimit`; a page's own query never does.
 - Secrets/keys (Mapbox, Google Maps, Gemini, Mapillary, Infra3d, Silhouette signer/crypter, DB credentials) come
   from environment variables; local values live in a `docker-compose.override.yml`.
 
@@ -1118,8 +1248,9 @@ production runtime shape, see [`docs/deployment-and-stages.md`](deployment-and-s
 
 A script lives where its caller is: [`scripts/`](../scripts/README.md) holds only what the running app shells out
 to (`label_clustering.py`, bundled into the staged package by `build.sbt`), [`tools/`](../tools/README.md) holds
-what a person or CI runs, sorted by caller (`lint/`, `dev/`, `city/`, `validation_queue/`, and the unmaintained
-`one-off/` and `experiments/`), and [`db/scripts/`](../db/scripts/README.md) holds what runs inside the DB container.
+what a person or CI runs, sorted by caller (`lint/`, `dev/`, `city/`, `snapshot/`, `validation_queue/`, and the
+unmaintained `one-off/` and `experiments/`), and [`db/scripts/`](../db/scripts/README.md) holds what runs inside
+the DB container.
 
 `label_clustering.py` is invoked **in-band** (`ClusterService.runMultiUserClustering` shells out to it per region
 during admin-triggered `/runClustering` and the nightly `ClusteringActor` run), so the deployed app must be able to
@@ -1179,6 +1310,87 @@ new vote), and dropped, with the vote and text kept, on the Validate batch. Chan
 validator's typed words, which describe the label rather than the vote, under the new vote, and archives a canned
 reason the new vote doesn't offer; clearing a vote, or Validate's redo (an undo and a fresh vote), still takes the
 comment with it.
+
+### Label cards
+
+A **label card** explains one label type, one tag, or one Validate reason: a title, a one-line headline, the rule a
+labeler applies, links to the standards that rule cites, a drawing, and three example photos (a few cards have none),
+each with its credit (#6125). There is one per label type, and one for most tags and reasons; each file lists the ones
+without a card. Cards are content, kept as data, not code:
+
+- **Text** lives in `conf/label-cards/<LabelType>.json`, one file per label type, holding the type's own card, its
+  tag cards (`tags`), its reason cards (`reasons`), and the tags and reasons it knowingly leaves without a card
+  (`tags_without_card`, `reasons_without_card`, so a gap is written down rather than overlooked). The English text
+  is kept verbatim, not in `conf/messages`, whose `MessageFormat` drops every apostrophe that isn't doubled. Each
+  photo carries its own `credit` line, `source_url`, and, where the source names them, `author`, `license` and
+  `license_url`.
+- **Images** live under `public/images/label-cards/<LabelType>/<folder>/`: `drawing.svg` and `1.webp` to `3.webp`.
+  The folder is `type`, `tag-<slug>` or `reason-<id>`. Paths are derived from label type, kind and key and never
+  stored in the JSON, so a card can't point at another card's files.
+- **The key** is label type + tag name (the `tag` table's spelling), never `tag_id`, which differs between
+  databases. The **slug** rule has one definition, `LabelCardCatalog.slug`: lowercase, every run of anything but a
+  letter or digit becomes one `-` (`debris / pooled water` → `debris-pooled-water`). No frontend code builds these
+  paths; it gets URLs from the API.
+
+`LabelCardCatalog` (`app/models/label/LabelCard.scala`) parses the nine files on first use, through
+`JsonResource` like `PanoScoring`. **`GET /v3/api/labelCards`** serves every label-type card, the card of each tag
+the current city offers (`LabelService.getTagsForCurrentCity`, joined on label type + tag name), and every reason
+card, as a flat `label_cards` list. Image URLs are the plain `/assets/...` paths, like `icon_url`, so a consumer can
+store one across deploys. Each card has a `language`: the text is English today, and the API returns the best text
+it has, saying which language it is in, rather than leaving a reader of another language with nothing. A tag card
+written before its tag exists is marked `awaiting_tag` and served once an evolution adds the tag.
+
+Three specs hold it together. `LabelCardCatalogSpec` checks every file loads, every reason a type offers in
+`ValidationReason.catalog` has a card or is listed without one, every image a card implies exists and no stray file
+does, the drawings are plain SVG, and every photo that isn't one of our Street View crops has a row in
+[`docs/image-credits.md`](image-credits.md). `LabelCardDbSpec` checks every row in `tag` has a card or is listed
+without one, and fails when an `awaiting_tag` card's tag exists. `LabelCardsApiSpec` pins the endpoint's contract.
+
+**Adding or editing a card:** edit the JSON (and the images, at the same paths); a new photo from outside our own Street
+View crops also needs its row in `docs/image-credits.md`, with the same credit line. `LabelCardCatalogSpec` pins the
+number of cards and a few strings of card text (and `LabelCardsApiSpec` the CurbRamp `narrow` card), so a new card or a
+copy edit to one of those updates the spec in the same change. Photos are WebP, quality 80, at most 720 px on the long
+edge, never upscaled. An evolution that adds or renames a tag updates these files in the same change.
+
+**Translations and country variants** (not read by anything yet): a file beside the base one, such as
+`CurbRamp.es.json` or `CurbRamp.new-zealand.json`, overriding text fields per card, keyed the same way. See
+[`docs/internationalization.md`](internationalization.md).
+
+## Seasonal logos
+
+During a few windows a year the logo wears a decoration (#6185): a Santa hat Dec 1–25, with a sleigh for a sidewalk
+on Dec 24–25 and a purple sidewalk on Dec 3 (International Day of Persons with Disabilities); a party hat Dec 26–Jan 2,
+carrying the new year's digits on the loading icon (one file per year) but not in the navbar, where the hat is about
+4px wide (one file for every year, #6200); a lantern from Lunar New Year's eve to its third day; a sprout in bloom
+Apr 20–22 (Earth Day); the Disability Pride colours Jul 20–26; a witch hat Oct 15–31. `models.utils.SeasonalTheme`
+holds the table and picks the season from the server's date, so the page renders already decorated and no client
+clock is involved. That date is today in `seasonal-logos.time-zone` (US Pacific by default, where the team is, rather
+than the container's UTC), so a city far from that zone, in Europe or Taiwan say, can switch a day early or late; an
+invalid value falls back to the default with a logged warning. The Lunar New Year
+dates and the party-hat years are listed through 2031 and need extending before then.
+
+- **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the full-page loading icon
+  (`common/loadingLogo.scala.html`, the one partial every full-page loader uses). The pano-loading spinners, auth
+  pages, error page, favicon, share images and JSON-LD stay plain. Cities whose `city-params.logo-img` is not the
+  standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
+- **The art.** `public/images/seasonal/` is generated, not drawn by hand: `Seasonal/src/build_web_assets.py` in the
+  SidewalkDesign repo writes it from the locked designs there. Navbar files are the horizontal logo padded by 37 units
+  on top for the hats, and 20 on the left and 12 below for the Christmas Eve sleigh runner (#6200). `main.css` undoes
+  every pad with a negative margin, so the image's margin box is the plain logo's and the wordmark doesn't move; the
+  38px bar leaves 4.5px above the logo, so navbar-size hats are scaled to paint no higher than that. The generator
+  never deletes a file it stops writing: remove one by hand (`SeasonalThemeSpec` fails until you do), and
+  `seasonal-logo.spec.js` fails if any navbar file paints outside its own viewBox. The full-page loading
+  icon is an SVG with CSS keyframes (#6195), translated from the After Effects comp's Lottie export by
+  `Seasonal/src/gen_loader.py`: a 1 s loop of the wheel turning, the arm pushing and the sidewalk filling in. There is
+  a plain one (`images/loader.svg`) and one per season (`images/seasonal/loader-<id>.svg`) built from the same art as
+  that season's navbar logo, colours, hat, sleigh, sprout, Pride fan and lantern included. Each holds still under
+  `prefers-reduced-motion` (an SVG shown as an `<img>` still honours the OS setting). Its box leaves room above the
+  rider for a hat, so `main.css` draws it at 115.6% of the loader slot and shifts it up and left. The Lunar New Year
+  navbar file is the one navbar logo that moves: its lantern sways from the pole, with the same reduced-motion rule.
+  The pano-loading spinners still use the plain animated WebP.
+- **QA and off switch.** `?season=<id>` (`christmas`, `christmas-eve`, `idpd`, `new-year`, `lunar-new-year`,
+  `earth-day`, `disability-pride`, `halloween`, or `none`) overrides the date on any page but the landing page, which
+  redirects its query string away. `seasonal-logos.enabled = false` in config turns the feature off.
 
 ## Where to go next
 

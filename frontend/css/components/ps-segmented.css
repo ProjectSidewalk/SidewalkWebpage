@@ -1,0 +1,93 @@
+/*
+ * A segmented control: two or more radios drawn as one switch, for choosing among a few views of the same thing
+ * (AccessScore's Streets | Regions, the Label Map's Labels | Progress, #6150). The markup is a
+ * `<div class="ps-segmented" role="radiogroup">` of `<label class="ps-segmented__option">`, each holding its
+ * `<input type="radio">` and its words, so arrow keys move between the options and Tab leaves the group.
+ */
+
+.ps-segmented {
+  display: grid;
+  grid-auto-flow: column;
+
+  /* Equal segments while the words fit, the words' own width once they don't: a long translation takes room from
+     its shorter neighbor before it is ever cut. */
+  grid-auto-columns: minmax(max-content, 1fr);
+  border: 1px solid var(--color-neutral-400);
+  border-radius: var(--border-radius);
+  background: var(--color-neutral-white);
+}
+
+.ps-segmented__option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-height: calc(34px * var(--ui-scale, 1));
+  margin: 0;
+  padding: var(--space-xs) var(--space-sm);
+  font: var(--text-small-medium);
+  color: var(--color-neutral-800);
+  text-align: center;
+
+  /* One line, always: a switch whose segments wrap to different heights stops reading as one control. */
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The corners follow the frame's, one border's width inside it. The frame is not clipped, so that the focus ring
+   can sit outside the segment. */
+.ps-segmented__option:first-child {
+  border-radius: calc(var(--border-radius) - 1px) 0 0 calc(var(--border-radius) - 1px);
+}
+
+.ps-segmented__option:last-child {
+  border-radius: 0 calc(var(--border-radius) - 1px) calc(var(--border-radius) - 1px) 0;
+}
+
+.ps-segmented__option + .ps-segmented__option {
+  border-left: 1px solid var(--color-neutral-400);
+}
+
+/* The radio covers its segment, so the whole segment is the target and the label needs no `for` to work. */
+.ps-segmented__option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ps-segmented__option:hover {
+  background: var(--color-neutral-100);
+}
+
+/* pine-700, not pine-600: white on pine-600 is 3.02:1, under the 4.5:1 WCAG AA needs for this size of text. */
+.ps-segmented__option:has(input:checked) {
+  background: var(--color-pine-700);
+  color: var(--color-neutral-white);
+}
+
+/* Outside the segment, in a color that holds against both the white frame and the pine of a selected segment's
+   neighbor; a ring drawn inside a selected segment has nothing to contrast with. Raised so the neighbor's
+   background cannot cover it. */
+.ps-segmented__option:has(input:focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 2px;
+}
+
+/* An optional glyph beside the words. */
+.ps-segmented__glyph {
+  flex: none;
+  width: calc(16px * var(--ui-scale, 1));
+  height: calc(16px * var(--ui-scale, 1));
+}
+
+/* Forced colors drop backgrounds, which is all that marks the selection; a system color pair is kept as written. */
+@media (forced-colors: active) {
+  .ps-segmented__option:has(input:checked) {
+    background: Highlight;
+    color: HighlightText;
+  }
+}

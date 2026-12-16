@@ -14,6 +14,7 @@ import { MapillaryViewer } from '../pano-viewer/MapillaryViewer.js';
 import { PannellumViewer } from '../pano-viewer/PannellumViewer.js';
 import { createPanoAttribution } from '../pano-viewer/PanoAttribution.js';
 import { createPanoViewerLogo } from '../pano-viewer/PanoViewerLogo.js';
+import { personHasActed, whenFirstInputLands } from '../personInput.js';
 import { util } from '../utilities.js';
 import { PanoViewer } from '../pano-viewer/PanoViewer.js';
 import '../pano-viewer/panoUtilities.js';
@@ -37,7 +38,8 @@ export class PopupPanoManager {
   #buttonHolder;
   #labelMarkers = [];
   // The GSV/Mapillary/Infra3d viewer. Built on the first setPano() that needs it, not at init (#5128): Google bills
-  // every StreetViewPanorama constructed, visible or not, and most visits to a hosting page never open a label.
+  // every StreetViewPanorama constructed, visible or not, and most visits to a hosting page never open a label. Nor
+  // before a person has acted on the page (#6161), so a crawler loading a label's link gets none.
   #primaryViewer = undefined;
   #primaryViewerCreation = null; // In-flight #ensureViewer() promise, so concurrent setPano() calls share one build.
   #buildFailures = 0;
@@ -61,6 +63,8 @@ export class PopupPanoManager {
   #panoCanvas;
   #pannellumCanvas;
   #panoNotAvailable;
+  #waitingPanel;
+  #waitingPressSeen = false; // One press of "Show imagery" can arrive as a key and then its click.
   #fallbackContainer;
   #fallbackPanzoomWrap;
   #fallbackImage;
@@ -69,12 +73,20 @@ export class PopupPanoManager {
   #logo;
   #attribution;
   #cropUrl;
+  // Whether the crop, or the "Show imagery" button, is standing in for live imagery that waits for a person (#6161).
+  #stillUp = false;
 
   /**
    * Called when a crop setPano() reported as shown fails for good, so the host can relock what it unlocked.
    * @type {?Function}
    */
   onFallbackLost = null;
+
+  /**
+   * Called when the "Show imagery" button is pressed, so the host can log it.
+   * @type {?((viaKeyboard: boolean) => void)}
+   */
+  onShowImageryPress = null;
   #labelsHidden = false;
 
   /**
@@ -170,6 +182,25 @@ export class PopupPanoManager {
         <a id="explore-street" class="pano-not-avail__cta"
            href="#">${i18next.t('common:errors.explore-street')}<span aria-hidden="true">→</span></a>`;
 
+    // What a label with no saved crop shows while its live imagery waits for a person (#6161); nothing is loading
+    // yet, so no loading notice. Pressing the button is itself the input being waited for.
+    this.#waitingPanel = PopupPanoManager.#build('div', 'pano-waiting', {}, 'pano-not-avail');
+    this.#waitingPanel.innerHTML = `
+        <img class="pano-not-avail__logo" alt=""
+             src="${util.assetPath('images/logos/ProjectSidewalkLogo_NoText_WheelchairCircleCentered_100x100.png')}">
+        <button type="button" class="pano-not-avail__cta pano-not-avail__cta--button">
+          ${i18next.t('common:show-imagery')}</button>`;
+    // The press hides the panel at once, so a pointer's own click never reaches the button: its pointerdown is the
+    // press. A screen reader's press is a click alone.
+    for (const type of ['pointerdown', 'keydown', 'click']) {
+      this.#waitingPanel.querySelector('button').addEventListener(type, (e) => {
+        if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return;
+        if (this.#waitingPressSeen) return;
+        this.#waitingPressSeen = true;
+        this.onShowImageryPress?.(e.type !== 'pointerdown');
+      });
+    }
+
     this.#fallbackContainer = PopupPanoManager.#build('div', 'pano-fallback-container', {
       position: 'relative',
       width: '100%',
@@ -203,7 +234,9 @@ export class PopupPanoManager {
     this.#fallbackPanzoomWrap.append(this.#fallbackImage);
     this.#fallbackContainer.append(this.#fallbackPanzoomWrap, this.#fallbackMarker);
 
-    this.svHolder.append(this.#panoCanvas, this.#pannellumCanvas, this.#fallbackContainer, this.#panoNotAvailable);
+    this.svHolder.append(
+      this.#panoCanvas, this.#pannellumCanvas, this.#fallbackContainer, this.#panoNotAvailable, this.#waitingPanel,
+    );
 
     // Capturing the pointer sends a drag's release to the imagery wherever it is let go. Infra3D only listens on its
     // own canvas, and a disabled button over the imagery would swallow mouseup (#5295, #5294). Touch viewers end on
@@ -297,17 +330,18 @@ export class PopupPanoManager {
   /**
    * Starts building the primary viewer now, if it doesn't exist yet, so that work overlaps the label's metadata
    * fetch instead of queueing behind it. Call once the host has shown the popup and knows a label is coming: this is
-   * the billable step, so it must not run for a visitor who merely loaded the page. Never rejects — setPano() makes
-   * the real attempt and owns the fallback.
+   * the billable step, so it must not run for a visitor who merely loaded the page, and it does nothing until a
+   * person has acted on the page (#6161). Never rejects — setPano() makes the real attempt and owns the fallback.
    *
    * @param {number} [maxWaitMs] - Resolve after this long even if the build hasn't settled. For a host holding its
    *     own init on the build: a provider whose bootstrap never loads leaves the build pending forever, and the host
    *     must not hang with it.
-   * @returns {Promise<void>} Settles once the build has succeeded or failed (or the wait has elapsed), for a host
-   *     that wants to hold its own heavy init until then (a deep-linked label: the build competes badly with a map
-   *     coming up beside it).
+   * @returns {Promise<void>} Settles once the build has succeeded or failed (or the wait has elapsed), or at once
+   *     when there is no build to wait for, for a host that wants to hold its own heavy init until then (a
+   *     deep-linked label: the build competes badly with a map coming up beside it).
    */
   async warmUp(maxWaitMs) {
+    if (!personHasActed()) return;
     const build = this.#ensureViewer().then(() => undefined, () => undefined);
     if (maxWaitMs === undefined) return build;
     await Promise.race([build, new Promise((resolve) => setTimeout(resolve, maxWaitMs))]);
@@ -333,6 +367,9 @@ export class PopupPanoManager {
    * Steps 2 and 3 show Project Sidewalk's own copy of the imagery, so they carry the attribution the provider's live
    * viewer would otherwise draw itself (#4865).
    *
+   * Step 1 costs money, so it waits for a person to act on the page (#6161). The label's crop, or a "Show imagery"
+   * button when it has none, is up meanwhile, and the promise stays pending for as long as nobody does.
+   *
    * @param {string} panoId
    * @param {{heading: number, pitch: number, zoom: number}} pov
    * @param {?string} cropUrl - URL for the screenshot fallback image, if available.
@@ -347,14 +384,21 @@ export class PopupPanoManager {
     const load = ++this.#loadToken;
     this.#cropUrl = typeof cropUrl === 'string' ? cropUrl : null;
     delete this.#fallbackImage.dataset.resigned; // One element serves every label; each gets its own retry.
-    this.svHolder.style.visibility = 'hidden'; // Hide until we've finished rendering.
-    this.#loadingEl.hidden = false;
+    this.#coverWithLoading(); // Hidden until we've finished rendering.
     // Reset fallback zoom/pan so a previous label's manipulation doesn't leak into this one.
     this.#resetFallbackTransform();
 
     // Step 1: try the live primary viewer, unless we already know the imagery is gone. Building the viewer is part
     // of the attempt: if the provider can't even initialize, the label still gets its backup/crop.
     if (!expired) {
+      if (!personHasActed()) {
+        this.#putUpStill(attribution);
+        // The input may be Esc closing the card, so wait for it to land and build nothing for a closed card.
+        await whenFirstInputLands();
+        if (load !== this.#loadToken || this.#closedByHost()) return false;
+        // A crop stays up until the pano has loaded under it; without one the loading notice is now true.
+        if (!this.#cropUrl) this.#coverWithLoading();
+      }
       try {
         const primaryViewer = await this.#ensureViewer();
         await primaryViewer.setPano(panoId);
@@ -418,10 +462,91 @@ export class PopupPanoManager {
    */
   #finishLoad(load, { showAttribution = false, attribution = null } = {}) {
     if (load !== this.#loadToken) return;
+    if (this.#stillUp) {
+      this.#takeDownStill();
+      // The crop stayed up over the viewer loading under it, so it comes down here.
+      if (this.activeViewerName !== 'StaticCrop') this.#fallbackContainer.style.display = 'none';
+    }
     if (showAttribution) this.#attribution.show(attribution);
     else this.#attribution.hide();
+    // Focus was parked on the overlay by a press of "Show imagery"; it moves on to the imagery that replaces it.
+    const focusParked = document.activeElement === this.#loadingEl;
     this.#loadingEl.hidden = true;
     if (!this.svHolder.dataset.closedDuringLoad) this.svHolder.style.visibility = 'visible';
+    if (focusParked) PopupPanoManager.#focusForNow(this.svHolder.parentElement);
+  }
+
+  /**
+   * Shows the label's saved crop, or a "Show imagery" button without one, while its live imagery waits for a person
+   * (#6161). Either sits over the viewers, not in their place: the viewer is built underneath and needs its layout.
+   * @param {?Record<string, any>} attribution - The credit our own copy of the imagery has to carry (#4865).
+   */
+  #putUpStill(attribution) {
+    this.#stillUp = true;
+    this.activeViewerName = 'StaticCrop';
+    this.#panoCanvas.style.display = 'block';
+    for (const canvas of [this.#panoCanvas, this.#pannellumCanvas]) canvas.style.visibility = 'hidden';
+    if (this.#cropUrl) {
+      Object.assign(this.#fallbackContainer.style, { position: 'absolute', inset: '0' });
+      this.#showCrop();
+      this.#attribution.show(attribution);
+    } else {
+      this.#showWaitingPanel();
+    }
+    this.#loadingEl.hidden = true;
+    if (!this.svHolder.dataset.closedDuringLoad) this.svHolder.style.visibility = 'visible';
+  }
+
+  /** Shows the "Show imagery" button alone, for a label with no crop to wait behind. */
+  #showWaitingPanel() {
+    this.#fallbackContainer.style.display = 'none';
+    this.#panoNotAvailable.style.display = 'none';
+    this.#attribution.hide();
+    this.#logo.hide();
+    this.#waitingPressSeen = false;
+    this.#waitingPanel.style.display = 'flex';
+  }
+
+  /** Undoes #putUpStill()'s styling; whether the crop stays on screen is up to the load that follows. */
+  #takeDownStill() {
+    if (!this.#stillUp) return;
+    this.#stillUp = false;
+    for (const canvas of [this.#panoCanvas, this.#pannellumCanvas]) canvas.style.visibility = '';
+    Object.assign(this.#fallbackContainer.style, { position: 'relative', inset: '' });
+    this.#waitingPanel.style.display = 'none';
+  }
+
+  /**
+   * Hands the pano area to the "Loading imagery" overlay, as every load starts. A pressed "Show imagery" button
+   * vanishes with its panel, so its focus moves to the overlay: a screen reader keeps its place and hears the result.
+   */
+  #coverWithLoading() {
+    const pressed = this.#waitingPanel.contains(document.activeElement);
+    this.#takeDownStill();
+    this.svHolder.style.visibility = 'hidden';
+    this.#loadingEl.hidden = false;
+    if (pressed) PopupPanoManager.#focusForNow(this.#loadingEl);
+  }
+
+  /**
+   * Puts keyboard focus on an element that isn't a control, only for as long as focus stays there, so it doesn't
+   * become something a click can focus.
+   * @param {HTMLElement} el
+   */
+  static #focusForNow(el) {
+    el.tabIndex = -1;
+    el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });
+    el.focus({ preventScroll: true });
+  }
+
+  /**
+   * @returns {boolean} Whether the host has closed the card. A dialog is asked directly: it keeps its layout while
+   *     it fades out, and its close event, which sets the host's flag, arrives later.
+   */
+  #closedByHost() {
+    if (this.svHolder.dataset.closedDuringLoad || this.svHolder.closest('dialog')?.open === false) return true;
+    const { width, height } = this.svHolder.getBoundingClientRect();
+    return width === 0 || height === 0;
   }
 
   /**
@@ -441,9 +566,9 @@ export class PopupPanoManager {
    * @param {{heading: number, pitch: number, zoom: number}} pov
    */
   async #showPannellumPano(backupImage, pov) {
-    // Hide primary canvas, fallback image, and any error messages.
+    // Hide primary canvas, fallback image, and any error messages. A still stays up until this pano has loaded.
     this.#panoCanvas.style.display = 'none';
-    this.#fallbackContainer.style.display = 'none';
+    if (!this.#stillUp) this.#fallbackContainer.style.display = 'none';
     this.#panoNotAvailable.style.display = 'none';
     this.#buttonHolder.style.display = '';
     this.#pannellumCanvas.style.display = 'block';
@@ -472,9 +597,9 @@ export class PopupPanoManager {
    * @returns {Promise<void>} Resolves once the pano and label have rendered.
    */
   async #panoSuccessCallback(targetPov, load) {
-    // Show the pano, hide the fallback image and error messages.
+    // Show the pano, hide the fallback image and error messages. A still stays up until the pano has rendered.
     this.#panoCanvas.style.display = 'block';
-    this.#fallbackContainer.style.display = 'none';
+    if (!this.#stillUp) this.#fallbackContainer.style.display = 'none';
     this.#panoNotAvailable.style.display = 'none';
     this.#buttonHolder.style.display = '';
 
@@ -511,6 +636,13 @@ export class PopupPanoManager {
     const failed = this.#fallbackImage.getAttribute('src');
     // An error for a crop this load no longer shows (a newer label's, or one already given up) is stale.
     if (!failed || failed !== this.#cropUrl) return;
+    // The crop loads ahead of the live pano (#6161), so it can fail after a viewer has replaced it. That viewer's
+    // imagery, credit and logo are on screen by then, and a lost crop changes none of them.
+    const cropOnScreen = () => this.#stillUp || this.activeViewerName === 'StaticCrop';
+    if (!cropOnScreen()) {
+      this.#cropUrl = null;
+      return;
+    }
     const label = this.label;
     retrySignedImage(this.#fallbackImage, {
       fetchMetadata: () => fetchCropImageMetadata(label.label_type, label.labelId),
@@ -520,7 +652,16 @@ export class PopupPanoManager {
       },
       onGiveUp: () => {
         this.#cropUrl = null;
+        if (!cropOnScreen()) return;
         this.#attribution?.hide();
+        this.#logo.showPrimaryLogo();
+        // A still only covered a wait. Until someone acts the button covers it; after that the loading overlay does.
+        if (this.#stillUp) {
+          this.#fallbackContainer.style.display = 'none';
+          if (personHasActed()) this.#coverWithLoading();
+          else this.#showWaitingPanel();
+          return;
+        }
         this.#panoFailureCallback();
         this.onFallbackLost?.();
       },
@@ -535,15 +676,7 @@ export class PopupPanoManager {
     this.#panoCanvas.style.display = 'none';
     if (this.#cropUrl) {
       // Show the screenshot as a fallback instead of the error message.
-      this.#fallbackImage.src = this.#cropUrl;
-      this.#fallbackContainer.style.display = 'block';
-      // Position the label icon on the fallback image.
-      this.#fallbackMarker.style.setProperty('--label-icon', `url(${this.#iconFor(this.label.label_type)})`);
-      this.#fallbackMarker.style.setProperty('--label-color', util.misc.getLabelColors(this.label.label_type));
-      this.#fallbackMarker.style.display = 'block';
-      this.#updateFallbackMarkerPosition();
-      this.#panoNotAvailable.style.display = 'none';
-      this.#buttonHolder.style.display = '';
+      this.#showCrop();
     } else {
       // Clear any inline height the failed viewer left on svHolder so its CSS (aspect-ratio) height returns; the
       // absolute-positioned .pano-not-avail panel fills that box.
@@ -558,6 +691,19 @@ export class PopupPanoManager {
       this.#buttonHolder.style.display = 'none';
     }
     return Promise.resolve(Boolean(this.#cropUrl));
+  }
+
+  /** Shows the label's saved crop with its marker, and the provider's logo since no live viewer brands it. */
+  #showCrop() {
+    this.#fallbackImage.src = this.#cropUrl;
+    this.#fallbackContainer.style.display = 'block';
+    this.#logo.showSourceLogo();
+    this.#fallbackMarker.style.setProperty('--label-icon', `url(${this.#iconFor(this.label.label_type)})`);
+    this.#fallbackMarker.style.setProperty('--label-color', util.misc.getLabelColors(this.label.label_type));
+    this.#fallbackMarker.style.display = 'block';
+    this.#updateFallbackMarkerPosition();
+    this.#panoNotAvailable.style.display = 'none';
+    this.#buttonHolder.style.display = '';
   }
 
   /**

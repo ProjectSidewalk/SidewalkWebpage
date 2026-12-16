@@ -162,10 +162,8 @@ class StoryControllerSpec extends SidewalkSpec with RolledBackDb with AnonSessio
       }
     }
 
-    "redirect a cookie-less request into the anonymous sign-up flow (3xx, not 404)" in {
-      val sc = status(route(app, FakeRequest(GET, "/stories")).get)
-      sc must be >= 300
-      sc must be < 400
+    "render for a cookie-less request, since the stories are public and reading them needs no account (#6145)" in {
+      status(route(app, FakeRequest(GET, "/stories")).get) mustBe OK
     }
 
     "give a photoless story a label preview image, and prefer the author's photo once one is attached" in {

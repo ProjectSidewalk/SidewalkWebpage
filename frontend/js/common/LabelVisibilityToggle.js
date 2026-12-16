@@ -69,7 +69,7 @@ export class LabelVisibilityToggle {
       // eslint-disable-next-line ps/escape-in-markup -- see above.
       button.innerHTML = `${icon}<span>${text}</span>`;
       // A tap would pin it open on a touch device.
-      if (window.matchMedia?.('(hover: hover)').matches ?? true) button.setAttribute('data-ps-tooltip-html', tooltip);
+      if (window.matchMedia('(hover: hover)').matches) button.setAttribute('data-ps-tooltip-html', tooltip);
     }
     this.#onChange?.(visible, { viaClick });
   }

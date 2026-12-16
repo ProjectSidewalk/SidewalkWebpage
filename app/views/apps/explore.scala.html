@@ -39,7 +39,7 @@
   <div id="page-loading">
     <div id="loading-animation">
       <p class="loading-text">@Messages("loading")</p>
-      <img src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt='@Messages("loading")'>
+      @views.html.common.loadingLogo()
       <span class="ps-mask-icon loading-failed-icon" aria-hidden="true"></span>
       <p class="loading-sub-text">@Messages("loading.encouragement")</p>
     </div>
@@ -109,7 +109,8 @@
     </div>
   </dialog>
 
-  <div class="tool-ui ps-invisible">
+  <main class="tool-ui ps-invisible">
+    <h1 class="sr-only">@Messages("navbar.explore")</h1>
     <div id="already-completed-region-overlay">
       <div class="overlay-text">
         <div id="already-completed-region-text">
@@ -205,7 +206,7 @@
       <div id="explore-sidebar" class="audit-selectable">
         @* Global user stats, matching the user dashboard (label count, accuracy, distance). *@
         <section id="explore-sidebar__stats" class="explore-sidebar__section">
-          <h1 class="explore-sidebar__heading">@Messages("audit.right.ui.overall.stats")</h1>
+          <h2 class="explore-sidebar__heading">@Messages("audit.right.ui.overall.stats")</h2>
           <div class="explore-sidebar__stats-row">
             <div class="explore-sidebar__stat">
               <img class="explore-sidebar__stat-icon" src='@assets.path("images/icons/noun_pin_location_2342268_cropped.png")' alt="@Messages("label.icon.alt")">
@@ -242,7 +243,7 @@
 
         @* Progress toward the next labeling and exploring badges. Populated by BadgeProgress. *@
         <section id="explore-sidebar__badges" class="explore-sidebar__section">
-          <h1 class="explore-sidebar__heading" data-i18n="audit:right-ui.badges.title">Badges</h1>
+          <h2 class="explore-sidebar__heading" data-i18n="audit:right-ui.badges.title">Badges</h2>
           <div class="explore-sidebar__badge-list">
             <div class="explore-sidebar__badge" id="explore-sidebar__badge-labels">
               <div class="explore-sidebar__badge-icon" tabindex="0" role="img">
@@ -278,7 +279,7 @@
 
         @* Current mission: header, description, mission progress, plus the region progress bar and the minimap that fills the remaining sidebar height. *@
         <section id="explore-sidebar__mission" class="explore-sidebar__section explore-sidebar__section--map">
-          <h1 id="current-mission-header" class="explore-sidebar__heading"></h1>
+          <h2 id="current-mission-header" class="explore-sidebar__heading"></h2>
 
           @* Exit link for custom-route walks; unhidden by MissionPanel in route mode. Pauses the walk server-side,
              so re-entering the route later resumes where the user left off (#4833). *@
@@ -305,7 +306,7 @@
 
             @if(currentCity.cityId == "chandigarh-india") {
               <div id="mission-guidance-status-box">
-                <h1 id="mission-guidance-header" class="explore-sidebar__heading">Mission Guidance</h1>
+                <h3 id="mission-guidance-header" class="explore-sidebar__heading">Mission Guidance</h3>
                 <span id="mission-guidance-status"></span>
               </div>
             }
@@ -737,10 +738,10 @@
         </div>
       </div>
     </div>
-  </div>
+  </main>
 
   @* Pre-tutorial intro walkthrough shown before the onboarding tutorial begins (driven by TutorialIntro.js). *@
-  <div id="tutorial-intro" class="tutorial-intro audit-selectable" role="region" aria-labelledby="tutorial-intro-title">
+  <div id="tutorial-intro" class="tutorial-intro audit-selectable" data-skip-target role="region" aria-labelledby="tutorial-intro-title">
     <div class="tutorial-intro__inner">
       <div class="tutorial-intro__header">
         <p class="tutorial-intro__eyebrow" data-i18n="audit:tutorial-intro.eyebrow"></p>

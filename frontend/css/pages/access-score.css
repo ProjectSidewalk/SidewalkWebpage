@@ -146,60 +146,6 @@
   margin: var(--space-xs) 0 0;
 }
 
-/* Streets | Regions: two radios styled as one segmented control. */
-.acs-segmented {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border: 1px solid var(--color-neutral-400);
-  border-radius: var(--border-radius);
-  overflow: hidden;
-}
-
-.acs-segmented__option {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-xs);
-  margin: 0;
-  text-align: center;
-  font: var(--text-small-medium);
-  color: var(--color-neutral-800);
-  padding: var(--space-xs) var(--space-sm);
-  cursor: pointer;
-  background: var(--color-neutral-white);
-}
-
-.acs-segmented__option + .acs-segmented__option {
-  border-left: 1px solid var(--color-neutral-400);
-}
-
-.acs-segmented__option input {
-  position: absolute;
-  opacity: 0;
-  inset: 0;
-  margin: 0;
-  cursor: pointer;
-}
-
-/* pine-700, not pine-600: white on pine-600 is 3.02:1, under the 4.5:1 WCAG AA needs for this size of text. */
-.acs-segmented__option:has(input:checked) {
-  background: var(--color-pine-700);
-  color: var(--color-neutral-white);
-}
-
-.acs-segmented__option:has(input:focus-visible) {
-  outline: 2px solid var(--color-link-200);
-  outline-offset: -2px;
-}
-
-/* Unit buttons carry a glyph beside the word. */
-.acs-segmented__glyph {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
 /* ---- Actions ---- */
 
 .acs-actions {
@@ -208,8 +154,9 @@
 
 /* The docs link opens the API docs in a new tab, so it carries the external-link glyph beside its text. */
 .acs-actions__docs {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  width: fit-content;
   gap: var(--space-xxs);
   margin-top: var(--space-xs);
   font: var(--text-caption-medium);
@@ -229,10 +176,9 @@
   margin: var(--space-sm) 0 0;
 }
 
-/* ---- Tooltip and selection popup (Mapbox popups) ---- */
+/* ---- The hover tooltip (a map popup) ---- */
 
-.acs-tooltip .mapboxgl-popup-content,
-.acs-popup .mapboxgl-popup-content {
+.acs-tooltip .maplibregl-popup-content {
   font: var(--text-small-regular);
   color: var(--color-neutral-900);
   border-radius: var(--border-radius);
@@ -242,7 +188,7 @@
 
 /* The hover tooltip follows the pointer, so it must never catch the click meant for the feature under it. */
 .acs-tooltip,
-.acs-tooltip .mapboxgl-popup-content {
+.acs-tooltip .maplibregl-popup-content {
   pointer-events: none;
 }
 
@@ -250,10 +196,12 @@
 .acs-tooltip__hint {
   margin-top: var(--space-xxs);
   font: var(--text-tiny-regular);
-  color: var(--color-neutral-600);
+
+  /* 600 is 3.2:1 on the card's white, short of AA for tiny text. */
+  color: var(--color-neutral-700);
 }
 
-/* The block and its two crossings under the headline, in both the hover card and the popup. */
+/* The block and its two crossings under the headline, in the hover card. */
 .acs-popup__components {
   margin-top: 2px;
   font: var(--text-tiny-regular);
@@ -273,74 +221,221 @@
   font: var(--text-caption-regular);
 }
 
-.acs-tooltip__standout--better {
-  color: var(--color-jade-800);
-}
-
-.acs-tooltip__standout--worse {
-  color: var(--color-orange-800);
-}
-
-.acs-tooltip__score,
-.acs-popup__score {
+.acs-tooltip__score {
   font: var(--text-h3-bold);
   color: var(--color-neutral-black);
   font-variant-numeric: tabular-nums;
 }
 
-.acs-popup__title {
-  font: var(--text-body-bold);
-  margin: 0 var(--space-lg) var(--space-xxs) 0;
+/* ---- The neighborhood card (#6152): label and value pairs, on hover and on a ranked row's focus ---- */
+
+.acs-card {
+  min-width: calc(200px * var(--ui-scale, 1));
 }
 
-.acs-popup__subtitle {
-  font: var(--text-small-bold);
-  margin: var(--space-sm) 0 var(--space-xxs);
+.acs-card__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xxs) var(--space-xs);
 }
 
-.acs-popup__meta,
-.acs-popup__empty {
-  font: var(--text-caption-regular);
-  color: var(--color-neutral-700);
-  margin: 0;
+/* Set apart from the name: the score and rank under it are the reader's own weighting, not the published one. */
+.acs-card__stamp {
+  padding: 0 var(--space-xxs);
+  border-radius: var(--border-radius-sm);
+  background: var(--color-neutral-100);
+  font: var(--text-tiny-semibold);
+  color: var(--color-neutral-800);
 }
 
-.acs-popup__table {
-  width: 100%;
-  border-collapse: collapse;
-  font: var(--text-caption-regular);
+.acs-card__headline {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
 }
 
-.acs-popup__table th {
-  font: var(--text-caption-semibold);
-  color: var(--color-neutral-700);
-  text-align: left;
-  padding: 2px 0;
-  border-bottom: 1px solid var(--color-neutral-200);
-}
-
-.acs-popup__table td {
-  padding: 3px 0;
-  border-bottom: 1px solid var(--color-neutral-100);
-}
-
-.acs-popup__num {
-  text-align: right;
+.acs-card__score {
+  font: var(--text-h3-bold);
+  color: var(--color-neutral-black);
   font-variant-numeric: tabular-nums;
 }
 
-/* A numeric column's header sits over its own figures: the element selector above would otherwise keep the header
-   at the left edge while the values it names are at the right. */
-.acs-popup__table th.acs-popup__num {
-  text-align: right;
+.acs-card__rank,
+.acs-card__lead {
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-800);
 }
 
-.acs-popup__term--feature {
-  color: var(--color-jade-700);
+.acs-card__state {
+  font: var(--text-small-bold);
+  margin-top: var(--space-xxs);
 }
 
-.acs-popup__term--problem {
-  color: var(--color-orange-600);
+.acs-card__pairs {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 var(--space-sm);
+  margin: var(--space-xs) 0 0;
+  font: var(--text-caption-regular);
+}
+
+.acs-card__pairs dt {
+  font-weight: 400;
+  color: var(--color-neutral-700);
+}
+
+.acs-card__pairs dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-neutral-900);
+  font-variant-numeric: tabular-nums;
+}
+
+/* How far a neighborhood under the floor has to go: its share explored, with the floor as a mark. */
+.acs-card__progress {
+  position: relative;
+  height: 6px;
+  margin: var(--space-xs) 0 2px;
+  border-radius: 3px;
+  background: var(--color-neutral-100);
+}
+
+.acs-card__progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--color-neutral-600);
+}
+
+.acs-card__progress-floor {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  border-left: 2px solid var(--color-neutral-900);
+  transform: translateX(-1px);
+}
+
+/* Every scored neighborhood as a tick on 0–100, the median as a taller line, and this one as a dot in its color. */
+.acs-strip {
+  position: relative;
+  height: 14px;
+  margin: var(--space-xxs) 0 2px;
+  border-bottom: 1px solid var(--color-neutral-300);
+}
+
+.acs-strip__tick {
+  position: absolute;
+  bottom: 0;
+  height: 6px;
+  border-left: 1px solid var(--color-neutral-500);
+}
+
+.acs-strip__median {
+  position: absolute;
+  bottom: 0;
+  height: 12px;
+  border-left: 2px solid var(--color-neutral-900);
+  transform: translateX(-1px);
+}
+
+/* A tick like the others, rising from the same baseline, only taller, wider and in its score's color, so it reads as
+   "this one of them" rather than a separate marker. */
+.acs-strip__self {
+  position: absolute;
+  bottom: 0;
+  width: 4px;
+  height: 14px;
+  border: 1px solid var(--color-neutral-black);
+  transform: translateX(-50%);
+}
+
+/* The panel's strip (#6152): the score over this neighborhood's tick, the median named under the track. A label
+   hangs from its tick's `left`, centered, or lined up with the end it is near (`data-align`). The strip leads the
+   verdict, so the verdict starts right under the panel's head. */
+.acs-region__verdict:has(> .acs-strip-wrap:first-child) {
+  padding-top: var(--space-xxs);
+}
+
+/* In the flow, so the row is as tall as the score. `left` is a share of the strip's width; the transform then
+   hangs the block from that point by a share of its own. */
+.acs-strip__hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  line-height: 1;
+}
+
+.acs-strip__hero-caption {
+  color: var(--color-neutral-700);
+  font: var(--text-small-regular);
+  line-height: 1.2;
+}
+
+.acs-strip__hero .acs-panel__score {
+  line-height: 1;
+}
+
+.acs-strip__hero[data-align="center"],
+.acs-strip__label[data-align="center"] {
+  align-items: center;
+  transform: translateX(-50%);
+}
+
+.acs-strip__hero[data-align="end"],
+.acs-strip__label[data-align="end"] {
+  align-items: flex-end;
+  transform: translateX(-100%);
+}
+
+/* A shorter track than the card's, to spend less height; the gap above keeps the score clear of its tick. */
+.acs-strip-wrap .acs-strip {
+  height: 12px;
+  margin: var(--space-xs) 0 0;
+}
+
+/* This neighborhood's tick rises a little above the track, still clear of the score over it. */
+.acs-strip-wrap .acs-strip__self {
+  height: 16px;
+}
+
+.acs-strip-wrap .acs-strip__median {
+  height: 10px;
+}
+
+.acs-strip__below {
+  position: relative;
+  height: calc(20px * var(--ui-scale, 1));
+}
+
+.acs-strip__label {
+  position: absolute;
+  top: 2px;
+  color: var(--color-neutral-700);
+  font: var(--text-small-regular);
+  white-space: nowrap;
+}
+
+.acs-strip__label[hidden] {
+  display: none;
+}
+
+.acs-strip__label strong {
+  color: var(--color-neutral-black);
+}
+
+/* A step button's neighbor, marked while the button has the pointer or focus. */
+.acs-strip__peek {
+  position: absolute;
+  bottom: 0;
+  height: 12px;
+  border-left: 2px solid var(--color-neutral-black);
+  transform: translateX(-1px);
+}
+
+.acs-region__step-arrow {
+  margin-inline: var(--space-xxs);
 }
 
 .acs-popup__swatch {
@@ -354,7 +449,9 @@
 
 .acs-popup__links {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--space-xs);
   margin-top: var(--space-sm);
 }
 
@@ -450,9 +547,9 @@
 
 /* ---- Map legend: a card beside the zoom buttons ---- */
 
-/* Mapbox floats its corner controls into a column; a reversed flex row puts the legend beside the zoom buttons
+/* MapLibre floats its corner controls into a column; a reversed flex row puts the legend beside the zoom buttons
    (the navigation control is added first, so it stays at the corner). */
-#acs-map .mapboxgl-ctrl-top-right {
+#acs-map .maplibregl-ctrl-top-right {
   right: var(--acs-panel-width, 0);
   display: flex;
   flex-direction: row-reverse;
@@ -462,7 +559,7 @@
 /* ---- Insights dock: a band along the bottom of the map ---- */
 
 /* From the drawer's edge to the window's edge. Between the drawer's resize handle (11) and the status pill (15);
-   the loading overlay (20) covers it. Mapbox's attribution and logo lift above it (below). */
+   the loading overlay (20) covers it. The map's attribution lifts above it (below). */
 .acs-dock {
   position: absolute;
 
@@ -484,10 +581,10 @@
   left: var(--filter-sidebar-width, 350px);
 }
 
-/* The band covers the map's bottom edge, where Mapbox keeps its attribution and logo; the dock publishes its
+/* The band covers the map's bottom edge, where MapLibre keeps its attribution; the dock publishes its
    height on the holder and the controls ride up by it. */
-#acs-map .mapboxgl-ctrl-bottom-left,
-#acs-map .mapboxgl-ctrl-bottom-right {
+#acs-map .maplibregl-ctrl-bottom-left,
+#acs-map .maplibregl-ctrl-bottom-right {
   bottom: var(--acs-dock-height, 0);
 }
 
@@ -865,6 +962,13 @@
   white-space: nowrap;
 }
 
+/* Wraps, so the link's end isn't cut off; the space under it keeps the rows out of its 24px target. */
+.acs-rank__caption {
+  flex: none;
+  margin: 0 0 var(--space-xs);
+  font: var(--text-tiny-regular);
+}
+
 /* The chart and its rows fill the panel; spare height spreads between the rows rather than pooling under them. */
 .acs-whats-here {
   display: flex;
@@ -1111,6 +1215,12 @@
   opacity: 0.35;
 }
 
+/* Listed after the scored ones so a reader can still reach them: no position, no bar, a dash for the score. */
+.acs-rank__row--unscored .acs-rank__name,
+.acs-rank__row--unscored .acs-rank__score {
+  color: var(--color-neutral-700);
+}
+
 .acs-rank__pos {
   min-width: 1.4ch;
   text-align: right;
@@ -1285,10 +1395,10 @@
   list-style: none;
 }
 
-/* ---- The street panel (#5748): why a street scores what it does, with the pictures behind it ---- */
+/* ---- The panel (#5748, #6152): why a street or neighborhood scores what it does, with the pictures behind it ---- */
 
 /* A drawer on the map's right, the mirror of the controls drawer on the left. Over the dock (12) and under the
-   status pill (15). It stays light on the dark basemap, as the band and the popups do. */
+   status pill (15). It stays light on the dark basemap, as the band and the tooltips do. */
 .acs-panel {
   position: absolute;
   top: 0;
@@ -1350,6 +1460,11 @@
   margin: 2px 0 0;
   font: var(--text-caption-regular);
   color: var(--color-neutral-700);
+}
+
+/* Underlined, since the link blue alone is too close to the gray around it to tell them apart. */
+.acs-panel__meta a {
+  text-decoration: underline;
 }
 
 .acs-panel__close {
@@ -1899,6 +2014,214 @@ button.acs-row {
   background: var(--color-jade-600);
 }
 
+/* ---- The neighborhood panel (#6152): the street panel's frame, filled for a neighborhood ---- */
+
+/* What kind of thing the title names, where the name alone doesn't say ("Neighborhood"). */
+.acs-panel__eyebrow {
+  margin: 0 0 2px;
+  font: var(--text-tiny-semibold);
+  color: var(--color-neutral-700);
+}
+
+/* A neighborhood's name can be long, and beside the two buttons it would wrap to three or four lines, so the actions
+   take a row of their own under the title; the close stays at the title's right. */
+.acs-panel[data-acs-kind="region"] .acs-panel__head {
+  grid-template-columns: 1fr auto;
+}
+
+.acs-panel[data-acs-kind="region"] .acs-panel__actions {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  padding-top: var(--space-xs);
+}
+
+.acs-panel[data-acs-kind="region"] .acs-panel__actions .acs-popup__links {
+  justify-content: flex-start;
+}
+
+/* The street panel's way to its neighborhood: the name in the meta line, a button that reads as the link it acts as. */
+.acs-panel__region-link,
+.acs-region__steepest {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-link-200);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.acs-panel__region-link:focus-visible,
+.acs-region__steepest:focus-visible {
+  outline: 2px solid var(--color-link-200);
+  outline-offset: 2px;
+}
+
+.acs-region__facts {
+  font: var(--text-small-regular);
+}
+
+/* Lower on the left and higher on the right, matching the strip's axis. */
+.acs-region__steps {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  margin-top: var(--space-sm);
+}
+
+/* One line, always: a long name is cut short with an ellipsis, and the score after it stays whole. */
+.acs-region__step {
+  min-width: 0;
+  max-width: 50%;
+  white-space: nowrap;
+}
+
+.acs-region__step-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acs-region__step-score {
+  flex: none;
+  margin-left: var(--space-xxs);
+}
+
+/* No count column: the cluster count is in the row's note, beside the per-street rate it explains. */
+.acs-row--region {
+  grid-template-columns: 12px 1fr auto;
+}
+
+/* The tick reaches past the bar's height, so the bar shows it instead of clipping it. */
+.acs-row--region .acs-row__bar {
+  overflow: visible;
+}
+
+/* The median neighborhood's effect, the figure this one's bar is read against. */
+.acs-row__tick,
+.acs-region__tick-key {
+  width: 2px;
+  background: var(--color-neutral-900);
+}
+
+.acs-row__tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  transform: translateX(-1px);
+}
+
+.acs-region__tick-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xxs);
+  margin: var(--space-xxs) 0 0;
+  font: var(--text-tiny-regular);
+  color: var(--color-neutral-700);
+}
+
+.acs-region__tick-key {
+  height: 12px;
+}
+
+/* The one driver furthest from the median neighborhood's, called out in words so the color isn't the message. */
+.acs-region__chip {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 0 var(--space-xxs);
+  border-radius: var(--border-radius-sm);
+  font: var(--text-tiny-semibold);
+}
+
+.acs-region__chip--better {
+  background: var(--color-jade-100);
+  color: var(--color-jade-800);
+}
+
+.acs-region__chip--worse {
+  background: var(--color-orange-100);
+  color: var(--color-orange-800);
+}
+
+.acs-region__streets {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.acs-region__street {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-xxs) var(--space-xs);
+  border: 1px solid transparent;
+  border-radius: var(--border-radius);
+  background: none;
+  font: var(--text-caption-regular);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.acs-region__street:hover {
+  background: var(--color-neutral-100);
+  border-color: var(--color-neutral-200);
+}
+
+.acs-region__street:focus-visible {
+  outline: 2px solid var(--color-link-200);
+  outline-offset: 1px;
+}
+
+.acs-region__street-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.acs-region__street-score {
+  flex: none;
+  font: var(--text-caption-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.acs-region__all {
+  display: inline-block;
+  margin-top: var(--space-xs);
+  font: var(--text-caption-regular);
+  text-decoration: underline;
+}
+
+.acs-region__grade-line {
+  margin-top: var(--space-xxs);
+}
+
+/* The neighborhood panel's photos are a 3 × 3 grid, not a ribbon (#6152): nine at a glance, no sideways scroll. Each
+   cell is a 3:2 thumbnail as wide as its column. */
+.acs-photos__ribbon--grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow-x: visible;
+}
+
+.acs-photos__ribbon--grid .lmc--strip {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+/* Picked across types, so the cells are not a ranking and wear no numbers. */
+.acs-photos__ribbon--grid .acs-photos__item::before {
+  content: none;
+}
+
 /* ---- The evidence: a tile per cluster, in three groups ---- */
 
 .acs-group {
@@ -2012,10 +2335,9 @@ button.acs-row {
 
 /* ---- Dark basemap ---- */
 
-/* The band, the legend card and the popups stay light; only the chrome drawn on the map itself changes, and the
-   ramp swaps through ScoreRamp. A light popup needs a deeper shadow to lift off near-black land. */
-.acs-map-holder--dark .acs-tooltip .mapboxgl-popup-content,
-.acs-map-holder--dark .acs-popup .mapboxgl-popup-content {
+/* The band, the legend card and the tooltips stay light; only the chrome drawn on the map itself changes, and the
+   ramp swaps through ScoreRamp. A light tooltip needs a deeper shadow to lift off near-black land. */
+.acs-map-holder--dark .acs-tooltip .maplibregl-popup-content {
   box-shadow: 0 2px 8px rgb(0 0 0 / 45%);
 }
 
@@ -2038,7 +2360,7 @@ button.acs-row {
   }
 
   .acs-dock,
-  #acs-map .mapboxgl-ctrl-top-right {
+  #acs-map .maplibregl-ctrl-top-right {
     right: 0;
   }
 

@@ -52,7 +52,7 @@ describe('a city with scored regions', () => {
   it('draws every region on a map framed on them all, colored by AccessScore', async () => {
     const { map, container } = await renderPreview();
     expect(container.querySelector('.loading-message')).toBeNull();
-    expect(map.options.bounds.toArray()).toEqual([[0, 0], [0.01, 0.01]]);
+    expect(map.options.bounds).toEqual([[0, 0], [0.01, 0.01]]);
     expect(map.sources['access-score-regions'].data.features).toHaveLength(2);
     expect(map.layerOrder).toEqual(['basemap-dim', 'access-score-region-fill', 'access-score-region-outline']);
     expect(textOf(container.querySelector('.map-chip'))).toBe('2 regions');
@@ -65,7 +65,7 @@ describe('a city with scored regions', () => {
   it('labels the legend 0 to 1, with a swatch for regions with no audited streets', async () => {
     const { container } = await renderPreview();
     const legend = container.querySelector('.map-legend');
-    expect(textOf(legend.querySelector('h4'))).toBe('AccessScore (0 = low, 1 = high)');
+    expect(textOf(legend.querySelector('h3'))).toBe('AccessScore (0 = low, 1 = high)');
     expect([...legend.querySelector('.map-legend-ticks').children].map(textOf)).toEqual(['0', '1']);
     expect(textOf(legend.querySelector('.map-legend-item'))).toBe('No audited streets');
   });
@@ -77,7 +77,7 @@ describe('a city with scored regions', () => {
     select.dispatchEvent(new Event('change'));
     const color = map.paint['access-score-region-fill.fill-color'];
     expect(color[1]).toEqual(['<=', ['coalesce', ['get', 'coverage'], -1], 0]);
-    expect(textOf(container.querySelector('.map-legend h4'))).toBe('Fraction of streets audited');
+    expect(textOf(container.querySelector('.map-legend h3'))).toBe('Fraction of streets audited');
   });
 
   it("says '1 region' for a city of one", async () => {
@@ -97,7 +97,7 @@ describe('a city with scored regions', () => {
   it('names an unnamed region by its id, and says why it has no score', async () => {
     const { map } = await renderPreview();
     const popup = clickRegion(map, regions().features[1].properties);
-    expect(textOf(popup.element.querySelector('h4'))).toBe('Region 8');
+    expect(textOf(popup.element.querySelector('h3'))).toBe('Region 8');
     expect(popup.text()).toContain('N/A (no audited streets) AccessScore Coverage: 0%');
     // Same for a region the API sent with no score field at all.
     const bare = regions().features[1].properties;

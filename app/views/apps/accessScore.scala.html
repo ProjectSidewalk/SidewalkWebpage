@@ -27,9 +27,9 @@
   pageMeta = service.PageMeta(description = Some(Messages("seo.description.access.score", currentCity.cityNameShort)))) {
   @common.navbar(commonData, user)
   <div id="page-loading">
-    <img id="loading-animation" src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt='@Messages("loading")'>
+    <div id="loading-animation">@views.html.common.loadingLogo()</div>
   </div>
-  <div id="acs-map-container" class="choropleth-container">
+  <main id="acs-map-container" class="choropleth-container">
     <div id="acs-map-holder" class="choropleth-holder" data-city-name="@currentCity.cityNameShort">
       @* The lockup in the panel shows this name, but the panel is hidden from assistive technology while collapsed, and
          the page's only <h1> would go with it. Ahead of the map, so it is read before the map's own controls. *@
@@ -49,15 +49,15 @@
         </section>
 
         @section("acs-unit-section", "unit", "Show", "unit-help") {
-          <div class="acs-segmented" role="radiogroup" aria-labelledby="acs-unit-section-heading">
-            <label class="acs-segmented__option" for="acs-unit-streets">
+          <div class="ps-segmented" role="radiogroup" aria-labelledby="acs-unit-section-heading">
+            <label class="ps-segmented__option" for="acs-unit-streets">
               <input type="radio" name="acs-unit" id="acs-unit-streets" value="streets" checked>
-              <svg class="acs-segmented__glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M2 5h16M2 10h16M2 15h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              <svg class="ps-segmented__glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M2 5h16M2 10h16M2 15h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
               <span data-i18n="accessscore:unit-streets">Streets</span>
             </label>
-            <label class="acs-segmented__option" for="acs-unit-regions">
+            <label class="ps-segmented__option" for="acs-unit-regions">
               <input type="radio" name="acs-unit" id="acs-unit-regions" value="regions">
-              <svg class="acs-segmented__glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 4l6-2 8 3v11l-6 2-8-3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 2v14M3 4l8 3M17 5l-8 2" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+              <svg class="ps-segmented__glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 4l6-2 8 3v11l-6 2-8-3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 2v14M3 4l8 3M17 5l-8 2" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
               <span data-i18n="accessscore:unit-regions">Neighborhoods</span>
             </label>
           </div>
@@ -174,7 +174,7 @@
           <div id="acs-grade-option" class="acs-check-row" hidden>
             <label class="acs-check" for="acs-show-grade">
               <input type="checkbox" id="acs-show-grade">
-              <span data-i18n="accessscore:show-grade">Color streets by grade</span>
+              <span data-i18n="accessscore:show-grade">Color by grade</span>
             </label>
             @info("show-grade-help")
           </div>
@@ -190,6 +190,7 @@
         <section class="filter-sidebar__section acs-section acs-actions" aria-label="Actions" data-i18n-aria-label="accessscore:actions">
           <button type="button" id="acs-reset-all" class="button button--small button--secondary" data-i18n="accessscore:reset-all">Reset everything</button>
           <p class="acs-updated-at"><span id="acs-updated-at" aria-live="polite"></span>@info("updated-help")</p>
+          <a class="acs-actions__docs" href="@routes.ReportController.city" data-acs-hop="OpenCityReport_value=sidebar" data-acs-city-report="city-report" data-i18n="accessscore:city-report">City Report</a>
           <a class="acs-actions__docs" href="@routes.ApiDocsController.accessScoreStreets#scoring-model" target="_blank" rel="noopener">
             <span data-i18n="accessscore:how-computed">How is this computed?</span>
             <img class="acs-actions__docs-icon" src='@assets.path("images/icons/external-link-feather.svg")' alt="">
@@ -254,6 +255,11 @@
                  hides it in the neighborhoods unit, which has no ends to swap. *@
               <button type="button" id="acs-rank-order" class="acs-dock__panel-action" hidden>Show worst 20</button>
             </div>
+            @* Beside the title there is no room for it. The dock hides it in the streets unit, whose list the City
+               Report doesn't have. *@
+            <p class="acs-rank__caption" hidden>
+              <a href="@routes.ReportController.city" data-acs-hop="OpenCityReport_value=dock" data-acs-city-report="rank-city-report" data-i18n="accessscore:rank-city-report">Compare in the City Report</a>
+            </p>
             <div id="acs-rank-bars" class="acs-rank"></div>
           </section>
           <section class="acs-dock__panel acs-dock__panel--photos" aria-labelledby="acs-dock-photos-title">
@@ -266,11 +272,13 @@
         </div>
       </aside>
 
-      @* The street panel (#5748): what a click on a street, or on a place, opens. A sibling of the dock, after it,
-         so the stylesheet can end the dock at the panel's edge. AccessScoreStreetPanel.js fills the body. *@
+      @* The panel (#5748, #6152): what a click on a street, a place or a neighborhood opens. A sibling of the dock,
+         after it, so the stylesheet can end the dock at the panel's edge. AccessScorePanelShell.js owns the frame;
+         AccessScoreStreetPanel.js or AccessScoreRegionPanel.js fills it. *@
       <aside id="acs-panel" class="acs-panel" aria-labelledby="acs-panel-title" data-docs-url="@routes.ApiDocsController.accessScoreStreets#scoring-model" hidden>
         <div class="acs-panel__head">
           <div class="acs-panel__titles">
+            <p class="acs-panel__eyebrow" id="acs-panel-eyebrow" hidden></p>
             <h2 class="acs-panel__title" id="acs-panel-title" tabindex="-1"></h2>
             <p class="acs-panel__meta" id="acs-panel-meta"></p>
           </div>
@@ -279,12 +287,13 @@
             <img src="@assets.path("images/icons/cross.svg")" alt="">
           </button>
         </div>
+        <p class="sr-only" id="acs-panel-status" role="status"></p>
         <div class="acs-panel__body" id="acs-panel-body"></div>
       </aside>
 
       @common.mapLoadingOverlay()
     </div>
-  </div>
+  </main>
 
   @* The label card the evidence layer opens, the same one the Label Map uses. *@
   @* Paging steps through the labels of the cluster a card was opened from. *@

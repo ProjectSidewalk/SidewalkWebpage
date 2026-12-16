@@ -63,10 +63,16 @@ describe('a region with streets', () => {
     expect(world.maps).toHaveLength(3);
     world.maps.forEach((map, i) => {
       expect(map.container).toBe(container(i));
-      expect(map.options.bounds.toArray()).toEqual([[0, 0], [0.01, 0.01]]);
+      expect(map.options.bounds).toEqual([[0, 0], [0.01, 0.01]]);
       expect(textOf(map.container.querySelector('.map-chip'))).toBe('Region: Fremont');
       expect(map.container.querySelector('.loading-message')).toBeNull();
     });
+  });
+
+  it('names each map after what it shows, so a screen reader can tell the three apart', async () => {
+    await renderPreview();
+    expect(world.maps.map((map) => map.options.locale['Map.Title']))
+      .toEqual(['Users per Street map', 'Audit Age map', 'Labels per Street map']);
   });
 
   it('stamps each street with how many days ago it was last labeled, null for one never labeled', async () => {
@@ -83,7 +89,7 @@ describe('a region with streets', () => {
     expect(rows(map.container.querySelector('.map-stats'))).toEqual(
       ['Summary', 'Total Streets: 3', 'Audited: 67%', 'Total Labels: 15', 'Way Types: 2']);
     const legend = map.container.querySelector('.map-legend');
-    expect(textOf(legend.querySelector('h4'))).toBe('Users per Street');
+    expect(textOf(legend.querySelector('h3'))).toBe('Users per Street');
     expect(rows(legend.querySelector('.map-legend-ticks'))).toEqual(['1', '4']);
     // Zero contributors is its own swatch, not the bottom of the ramp.
     expect(textOf(legend.querySelector('.map-legend-item'))).toBe('Unaudited');

@@ -6,7 +6,7 @@ Adds a city's UptimeRobot monitor, or checks that every prod city has one (#6115
     python3 tools/city/uptime_monitors.py --check               # list prod cities with no running monitor
 
 Every prod city gets one, private or not, once its server answers. Before that a monitor would email "down" every 5
-minutes, so adding one refuses, and `--check` lists the city apart without failing. A monitor checks `/signIn` every
+minutes, so adding one refuses, and `--check` lists the city apart without failing. A monitor checks `/health` every
 5 minutes, is named like the city's GA property ("Chicago, IL"), and goes in the first account with room (a free
 account holds 50). A paused monitor counts as missing.
 
@@ -35,6 +35,8 @@ PAGE_SIZE = 50
 HTTP_MONITOR = 1
 PAUSED = 0
 INTERVAL_SECONDS = 300
+# Answers without a session or a log row, and fails when the database does (#3742).
+CHECK_PATH = '/health'
 RATE_LIMIT_TRIES = 3
 # Prod deployments we chose not to watch: la-piedad-old is the old copy of La Piedad.
 NOT_MONITORED = {'la-piedad-old'}
@@ -157,11 +159,11 @@ def add_for_city(city_id, dry_run=False):
         raise UptimeError(f'every account is at its monitor limit; add another account to {KEY_FILE.name}')
     name = ga.property_display_name(lines, city_id)
     if dry_run:
-        print(f'  [dry-run] would add "{name}" -> {url}/signIn to the {target["label"]} account')
+        print(f'  [dry-run] would add "{name}" -> {url}{CHECK_PATH} to the {target["label"]} account')
         return
-    call('newMonitor', target['api_key'], friendly_name=name, url=f'{url}/signIn', type=HTTP_MONITOR,
+    call('newMonitor', target['api_key'], friendly_name=name, url=f'{url}{CHECK_PATH}', type=HTTP_MONITOR,
          interval=INTERVAL_SECONDS)
-    print(f'  Added "{name}" -> {url}/signIn, every 5 minutes, to the {target["label"]} account.')
+    print(f'  Added "{name}" -> {url}{CHECK_PATH}, every 5 minutes, to the {target["label"]} account.')
 
 
 def check_all():

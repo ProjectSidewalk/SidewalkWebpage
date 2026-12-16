@@ -1,0 +1,600 @@
+/*
+ * The Label Map's neighborhood progress (#6150): the Progress view's panel in the sidebar (RegionProgressPanel.js),
+ * its legend on the map (RegionProgressLegend.js), the neighborhood hover tooltip (RegionProgressLayer.js) and the
+ * neighborhood card (RegionCard.js). One file because they are one feature and always load together.
+ */
+
+/* ---- Sidebar panel ---- */
+
+/* "Show progress for": the one choice about what the list and the map count, over both. Native radios: the
+   sidebar's drawn checkbox is tied to its rows, and there is no drawn radio to borrow. */
+.ps-region-progress__measure {
+  min-width: 0;
+  margin: 0 0 var(--space-sm);
+  padding: 0;
+  border: 0;
+}
+
+/* Bootstrap's legend is a large heading with a rule under it. */
+.ps-region-progress__measure-legend {
+  width: auto;
+  margin: 0 0 var(--space-xxs);
+  padding: 0;
+  border: 0;
+  font: var(--text-caption-medium);
+  color: var(--color-neutral-700);
+}
+
+.ps-region-progress__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: calc(24px * var(--ui-scale, 1));
+  font: var(--text-small-regular);
+  color: var(--color-neutral-900);
+}
+
+.ps-region-progress__radio {
+  flex: none;
+  width: calc(16px * var(--ui-scale, 1));
+  height: calc(16px * var(--ui-scale, 1));
+  margin: 0;
+  /* stylelint-disable-next-line plugin/use-baseline -- a browser without it marks the radio in its own color */
+  accent-color: var(--color-pine-700);
+  cursor: pointer;
+}
+
+.ps-region-progress__radio:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 2px;
+}
+
+/* Bootstrap's own label is bold with a margin under it. */
+.ps-region-progress__option-label {
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ps-region-progress__note {
+  margin: 2px 0 var(--space-xs);
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-700);
+}
+
+.ps-region-progress__list {
+  margin: 0 calc(-1 * var(--space-xs));
+  padding: 0;
+  list-style: none;
+}
+
+/* More than the first few rows only ever shows in a box ten rows tall that scrolls, so a city of a hundred
+   neighborhoods leaves the Streets rows where they were. Its scrolling stays its own: reaching an end does not
+   start the sidebar moving. */
+.ps-region-progress__list--scroll {
+  max-height: calc(320px * var(--ui-scale, 1));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+
+  /* A row scrolled to by focus stops short of the fade at either edge, not under it. */
+  scroll-padding-block: calc(40px * var(--ui-scale, 1));
+}
+
+/* The sign that there is more: the rows fade out at an edge that has rows beyond it (RegionProgressPanel says
+   which). A scrollbar alone is no sign on a system that hides it until the list is already moving. */
+.ps-region-progress__list--scroll[data-more-below] {
+  mask-image: linear-gradient(to bottom, rgb(0 0 0) calc(100% - 40px * var(--ui-scale, 1)), transparent);
+}
+
+.ps-region-progress__list--scroll[data-more-above] {
+  mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0) calc(40px * var(--ui-scale, 1)));
+}
+
+.ps-region-progress__list--scroll[data-more-above][data-more-below] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    rgb(0 0 0) calc(40px * var(--ui-scale, 1)),
+    rgb(0 0 0) calc(100% - 40px * var(--ui-scale, 1)),
+    transparent
+  );
+}
+
+/* ---- Find a neighborhood ---- */
+
+/* The containing block for the label, which is there for a screen reader and clipped out of sight, and for the
+   clear button drawn inside the field's end. */
+.ps-region-progress__find {
+  position: relative;
+  margin-bottom: var(--space-xs);
+}
+
+/* Room at the end for the clear button, so a long search never runs under it. */
+.ps-region-progress__find-input {
+  width: 100%;
+  padding-right: calc(32px * var(--ui-scale, 1));
+}
+
+/* The placeholder is the field's visible label, so it is held to body-text contrast, not the browser's grey. */
+.ps-region-progress__find-input::placeholder {
+  color: var(--color-neutral-700);
+  opacity: 1;
+}
+
+/* 24px target (WCAG 2.5.8), centered on the field's height. */
+.ps-region-progress__find-clear {
+  position: absolute;
+  top: 50%;
+  right: calc(4px * var(--ui-scale, 1));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(24px * var(--ui-scale, 1));
+  height: calc(24px * var(--ui-scale, 1));
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius);
+  background: none;
+  font: var(--text-subtitle-regular);
+  line-height: 1;
+  color: var(--color-neutral-700);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+/* `display: flex` above would otherwise show a button the script has marked hidden. */
+.ps-region-progress__find-clear[hidden] {
+  display: none;
+}
+
+.ps-region-progress__find-clear:hover {
+  background: var(--color-neutral-100);
+  color: var(--color-neutral-900);
+}
+
+.ps-region-progress__find-clear:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 1px;
+}
+
+.ps-region-progress__empty {
+  margin: 0;
+  padding: var(--space-xxs) 0;
+  font: var(--text-small-regular);
+  color: var(--color-neutral-700);
+}
+
+/* A row is a button the width of the panel: name, bar, percent. 32px tall, clear of the 24px pointer-target floor
+   (WCAG 2.5.8), and short enough that five rows leave the Streets section in view on a laptop. */
+.ps-region-progress__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(64px * var(--ui-scale, 1)) minmax(calc(36px * var(--ui-scale, 1)), auto);
+  align-items: center;
+  gap: var(--space-xs);
+  width: 100%;
+  min-height: calc(32px * var(--ui-scale, 1));
+  padding: var(--space-xxs) var(--space-xs);
+  border: 0;
+  border-radius: var(--border-radius);
+  background: none;
+  font: var(--text-small-regular);
+  color: var(--color-neutral-900);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ps-region-progress__row:hover,
+.ps-region-progress__row--hover {
+  background: var(--color-neutral-100);
+}
+
+.ps-region-progress__row:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: -2px;
+}
+
+/* The neighborhood whose card is open: a pine bar down the row's edge, the mark the map draws around it. */
+.ps-region-progress__row[aria-current="true"] {
+  background: var(--color-pine-100);
+  box-shadow: inset 3px 0 0 var(--color-pine-700);
+  font: var(--text-small-medium);
+}
+
+.ps-region-progress__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ps-region-progress__track {
+  height: calc(6px * var(--ui-scale, 1));
+  border-radius: calc(3px * var(--ui-scale, 1));
+  background: var(--color-neutral-200);
+  overflow: hidden;
+}
+
+/* pine-700 on neutral-200 is 4.1:1, over the 3:1 a meaningful graphic needs (WCAG 1.4.11); pine-500 would be 1.5:1. */
+.ps-region-progress__fill {
+  /* The list's fill is a span inside a button, where a div may not go; inline, it would take no width. */
+  display: block;
+  height: 100%;
+  border-radius: calc(3px * var(--ui-scale, 1));
+  background: var(--color-pine-700);
+}
+
+.ps-region-progress__percent {
+  font: var(--text-caption-semibold);
+  color: var(--color-pine-800);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ps-region-progress__more,
+.ps-region-progress__see-current {
+  min-height: calc(24px * var(--ui-scale, 1));
+  margin-top: var(--space-xxs);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: var(--text-caption-medium);
+  color: var(--color-link-200);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Under the news it follows from, with room before the find field. */
+.ps-region-progress__see-current {
+  display: block;
+  margin: calc(-1 * var(--space-xxs)) 0 var(--space-xs);
+  text-align: left;
+}
+
+/* Already underlined, as a link in running text is; pointing at it thickens the line. */
+.ps-region-progress__more:hover,
+.ps-region-progress__see-current:hover {
+  text-decoration-thickness: calc(2px * var(--ui-scale, 1));
+}
+
+.ps-region-progress__more:focus-visible,
+.ps-region-progress__see-current:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 2px;
+}
+
+/* ---- Legend ---- */
+
+/* The legend sits over the zoom buttons, both against the map's right edge. It joins the corner after them (it
+   comes and goes with the view), so `order`, not the order of arrival, puts it first. Only while it is there: the
+   Labels view keeps the corner as a row, with the Download pill beside the zoom buttons. */
+.maplibregl-ctrl-top-right:has(> .ps-region-legend) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* The room the zoomed-in note will take is held open under the legend until the note shows, so the zoom buttons
+   stay where they are as the map crosses the handoff: a button that moved as it was being pressed would be missed
+   on the next press. */
+.maplibregl-ctrl-top-right > .ps-map-legend.ps-region-legend {
+  order: -2;
+  margin-bottom: calc(2px + 36px * var(--ui-scale, 1));
+}
+
+/* Wider than the AccessScore key it borrows from, and in the site's small text: its title is a phrase ("Explored
+   on current imagery"), and at the key's usual size a reader had to lean in for it. */
+.ps-region-legend {
+  width: calc(232px * var(--ui-scale, 1));
+  font: var(--text-small-regular);
+}
+
+.ps-region-legend .ps-map-legend__title {
+  font: var(--text-small-medium);
+}
+
+.maplibregl-ctrl-top-right > .ps-map-legend.ps-region-legend:has(> .ps-region-legend__note:not([hidden])) {
+  margin-bottom: 0;
+}
+
+/* The ramp is drawn on a layer of its own so it can thin with the map's shading (`--region-handoff`, 0 across the
+   city to 1 once the streets have taken over, set by RegionProgressLegend) while the bar's edge and the caret keep
+   their full strength. The two opacities are RegionProgressLayer's FILL_OPACITY_FAR and _NEAR as shares of the
+   first: 1 and 0.14 / 0.8. The edge is a layer too, over the ramp: a shadow on the bar itself would be painted
+   under the ramp and show only as the ramp thinned. */
+.ps-region-legend .ps-map-legend__bar::before,
+.ps-region-legend .ps-map-legend__bar::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.ps-region-legend .ps-map-legend__bar::before {
+  background: linear-gradient(to right, var(--color-progress-ramp-low), var(--color-progress-ramp-high));
+  opacity: calc(1 - 0.825 * var(--region-handoff, 0));
+}
+
+.ps-region-legend .ps-map-legend__bar::after {
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
+/* Above the edge, which comes after it in the bar. */
+.ps-region-legend .ps-map-legend__caret {
+  z-index: 1;
+}
+
+/* Two lines in every language, the height held open for it above. */
+.ps-region-legend__note {
+  min-height: calc(36px * var(--ui-scale, 1));
+  margin-top: 2px;
+  font: var(--text-small-regular);
+  color: var(--color-neutral-700);
+}
+
+/* ---- Hover tooltip ---- */
+
+/* It follows the pointer, so it must never catch the click meant for the neighborhood under it. */
+.ps-region-tooltip,
+.ps-region-tooltip .maplibregl-popup-content {
+  pointer-events: none;
+}
+
+/* Level with the map's controls, which it then covers by coming later in the page: a tooltip that slid under the
+   legend would be half a tooltip. Under the neighborhood card (3). */
+.ps-region-tooltip {
+  z-index: 2;
+}
+
+.ps-region-tooltip .maplibregl-popup-content {
+  padding: var(--space-xxs) var(--space-xs);
+  border-radius: var(--border-radius);
+  background: var(--color-asphalt-500);
+  box-shadow: var(--box-shadow);
+  font: var(--text-caption-medium);
+  color: var(--color-neutral-white);
+
+  /* One line for most names; a long one wraps inside the popup's max-width, where one line would run out of its
+     dark ground. */
+  overflow-wrap: anywhere;
+}
+
+/* A tooltip that trails the pointer points at nothing, so it has no tip. */
+.ps-region-tooltip .maplibregl-popup-tip {
+  display: none;
+}
+
+/* ---- Neighborhood card ---- */
+
+/* Above the hover tooltip and the map's own controls' popups, below the sidebar, which MapLibre's container already
+   sits under. */
+.ps-region-card-popup {
+  z-index: 3;
+}
+
+/* As wide as its widest line asks, within limits: wide enough to set a bar's numbers beside its label where the
+   language allows, never so wide it reads as a panel. Past the limit the numbers drop under the label. */
+.ps-region-card {
+  position: relative;
+  width: max-content;
+  min-width: min(calc(236px * var(--ui-scale, 1)), calc(100vw - 48px));
+  max-width: min(calc(288px * var(--ui-scale, 1)), calc(100vw - 48px));
+}
+
+/* Focus lands on the card itself in the states that have no button; the ring is the popup's edge. */
+.ps-region-card:focus {
+  outline: none;
+}
+
+.ps-region-card:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 8px;
+  border-radius: var(--border-radius);
+}
+
+/* Clear of the close button in the corner. */
+.ps-region-card__name {
+  margin: 0 calc(24px * var(--ui-scale, 1)) var(--space-xxs) 0;
+  font: var(--text-body-bold);
+  line-height: 1.25;
+  color: var(--color-neutral-900);
+  overflow-wrap: anywhere;
+}
+
+/* What a bar measures, then its numbers. The two share a line where both fit, and the numbers drop under the label
+   where they do not, whole: a percent or a length is never cut short. Either way the numbers keep to the right
+   edge, so the two bars' numbers line up. */
+.ps-region-card__caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--space-xs);
+  margin: 0 0 var(--space-xxs);
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-800);
+}
+
+/* The card's first bar is its headline: the measure the map beside it is shaded by. */
+.ps-region-card__caption--lead {
+  font: var(--text-caption-semibold);
+  color: var(--color-pine-800);
+}
+
+.ps-region-card__measure {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ps-region-card__value {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Both bars are the neighborhood's whole length of street, so one can be read against the other. */
+.ps-region-card__bar {
+  display: flex;
+  gap: 1px;
+  height: calc(6px * var(--ui-scale, 1));
+  margin-bottom: var(--space-xs);
+  border-radius: calc(3px * var(--ui-scale, 1));
+  overflow: hidden;
+}
+
+.ps-region-card__bar--lead {
+  height: calc(10px * var(--ui-scale, 1));
+}
+
+/* A share too short to see at its true width still gets a sliver, since its caption gives it a number. */
+.ps-region-card__part {
+  flex-basis: 0;
+  min-width: calc(3px * var(--ui-scale, 1));
+}
+
+.ps-region-card__part--covered {
+  background: var(--color-pine-700);
+}
+
+/* Edged: neutral-200 alone is 1.3:1 on the card's white, and an empty part must still be seen to be there. */
+.ps-region-card__part--left {
+  box-sizing: border-box;
+  border: 1px solid var(--color-neutral-700);
+  background: var(--color-neutral-200);
+}
+
+/* The imagery-age sentence (regionImageryAge.js), under what is left to explore. Its place is held at about three
+   lines while the numbers are on their way, the length the sentence most often runs to, so the card jumps less.
+   Zero wide until laid out, then the card's full width: a sentence this long would otherwise widen the card to its
+   max-width, where the bars and buttons set its width. */
+.ps-region-card__age {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  margin: var(--space-xs) 0 0;
+  padding: calc(8px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  border-left: calc(3px * var(--ui-scale, 1)) solid var(--color-banana-800);
+  border-radius: 0 calc(6px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1)) 0;
+  background: var(--color-banana-100);
+  color: var(--color-neutral-900);
+  font: var(--text-caption-regular);
+}
+
+/* A callout only once it says something: until then an empty place of about its usual height. */
+.ps-region-card__age--pending {
+  min-height: calc(56px * var(--ui-scale, 1));
+  border-left-color: transparent;
+  background: none;
+}
+
+/* Nothing to explore again: the bars' own green, not a call to action. */
+.ps-region-card__age--current {
+  border-left-color: var(--color-pine-700);
+  background: var(--color-pine-100);
+}
+
+.ps-region-card__left {
+  margin: var(--space-xxs) 0 0;
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-800);
+}
+
+/* What nobody has explored yet sits under the first bar, set off from the second bar's caption so it reads as the
+   first bar's. */
+.ps-region-card__left + .ps-region-card__caption {
+  margin-top: var(--space-sm);
+}
+
+/* The two buttons share a row in equal halves, and take a row each in a language whose words do not fit one. */
+.ps-region-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-sm);
+}
+
+.ps-region-card__cta {
+  flex: 1 1 0;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: max-content;
+  white-space: nowrap;
+}
+
+/* Quiet lines under the buttons: which imagery Explore opens, and on a phone where exploring happens. */
+.ps-region-card__newest,
+.ps-region-card__note {
+  margin: var(--space-xs) 0 0;
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-700);
+}
+
+/* Drawn in the corner, last in the DOM: a keyboard reaches the button before the way out. 24px target (WCAG 2.5.8). */
+.ps-region-card__close {
+  position: absolute;
+  top: calc(-4px * var(--ui-scale, 1));
+  right: calc(-6px * var(--ui-scale, 1));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(24px * var(--ui-scale, 1));
+  height: calc(24px * var(--ui-scale, 1));
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius);
+  background: none;
+  font: var(--text-subtitle-regular);
+  line-height: 1;
+  color: var(--color-neutral-700);
+  cursor: pointer;
+}
+
+.ps-region-card__close:hover {
+  background: var(--color-neutral-100);
+  color: var(--color-neutral-900);
+}
+
+.ps-region-card__close:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 1px;
+}
+
+/* ---- Forced colors ---- */
+
+/* Backgrounds and shadows are dropped there, which is all the bars and the selected row are made of. Borders and
+   system colors are kept as written. */
+@media (forced-colors: active) {
+  .ps-region-progress__track {
+    border: 1px solid CanvasText;
+  }
+
+  .ps-region-progress__fill {
+    background: Highlight;
+  }
+
+  /* A system color is kept as written there, so the covered part and the empty one stay two different things. */
+  .ps-region-card__part--covered {
+    background: CanvasText;
+  }
+
+  .ps-region-card__part--left {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .ps-region-card__age:not(.ps-region-card__age--pending) {
+    border-left-color: CanvasText;
+  }
+
+  .ps-region-progress__row[aria-current="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* The filled button's fill is dropped there, which would leave the outlined one looking like the lead: it gets
+     the heavier outline of the two. Not a system fill, whose text the browser's backplate paints over. */
+  .ps-region-card__cta.button--primary {
+    outline: 3px solid ButtonText;
+    outline-offset: -3px;
+  }
+}

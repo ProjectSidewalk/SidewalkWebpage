@@ -66,9 +66,6 @@ class CitiesApiController @Inject() (
 
     cityDetailsWithMapParams
       .map { cityDetails =>
-        // Log the API request.
-        logApiRequest()
-
         // Return response in the requested format.
         filetype match {
           case "csv" =>
