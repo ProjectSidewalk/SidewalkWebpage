@@ -1531,6 +1531,38 @@ test.describe('/accessScore', () => {
         await expect(page.locator('#acs-panel .acs-photos__item')).toHaveCount(2);
       });
 
+    test('a pinned row keeps the cluster sheet\'s arrows to the dots it leaves drawn', async ({page}) => {
+      await page.goto('/accessScore?unit=regions&sel=1');
+      await waitForAppReady(page);
+      await waitForTool(page);
+      const cluster = (id, type, street, labelIds) => ({
+        label_cluster_id: id, label_type: type, street_edge_id: street, intersection_id: null, region_id: 1,
+        median_severity: 1, cluster_size: labelIds.length, label_ids: labelIds,
+        coordinates: [-74.01 + street * 0.001, 40.8805],
+      });
+      const open = (props) => page.evaluate((p) => window.accessScore.selectCluster(p), props);
+      const sheet = page.locator('.acs-sheet');
+      const next = sheet.locator('.acs-sheet__paging--next');
+      // Unpinned, once the clusters load, next from the curb ramps reaches the obstacles.
+      await open(cluster(1, 'CurbRamp', 1, [11]));
+      await expect(next).toBeEnabled();
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      // With Curb Ramp pinned the obstacle dot is not drawn, so the arrows must not tour to it.
+      const row = page.locator('#acs-panel [data-acs-driver="CurbRamp"]');
+      await row.click();
+      await expect(row).toHaveAttribute('aria-pressed', 'true');
+      await open(cluster(1, 'CurbRamp', 1, [11]));
+      await expect(sheet.locator('.acs-sheet__title')).toContainText('Curb Ramp');
+      await expect(next).toBeDisabled();
+      await page.keyboard.press('Escape');
+      // Released, every dot is drawn and toured again.
+      await row.click();
+      await expect(row).toHaveAttribute('aria-pressed', 'false');
+      await open(cluster(1, 'CurbRamp', 1, [11]));
+      await expect(next).toBeEnabled();
+    });
+
     test('a row pinned below the cluster floor brings back the spent zoom hint, which says why no dots show',
       async ({page}) => {
         await page.goto('/accessScore?unit=regions&sel=1');

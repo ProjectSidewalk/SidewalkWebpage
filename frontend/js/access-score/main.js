@@ -697,12 +697,16 @@ export const AccessScoreApp = (function () {
       });
       let visible = model.state.showClusters;
       // The sheet's arrows tour the clusters on the map as LabelMap's tour its labels: nearest unvisited next,
-      // the trail back. The navigator reads the layer's live collection, re-read on every refetch.
+      // the trail back. The navigator reads the layer's live collection, re-read on every refetch. "Next" keeps to
+      // the dots drawn, as LabelMap's keeps to its filters (#5124): a pinned driver row leaves one type's.
       const clusterNav = createNearbyLabelNavigator({
         get sortedLabels() {
           return layer.sortedClusters;
         },
-      }, { idKey: 'label_cluster_id' });
+      }, {
+        idKey: 'label_cluster_id',
+        isCandidate: (type) => layer.onlyType === null || layer.onlyType === type,
+      });
       sheet.setNavigator(clusterNav);
       loader.onData((featureCollection) => {
         layer.setData(featureCollection);
@@ -732,13 +736,15 @@ export const AccessScoreApp = (function () {
           if (!show) pill.setState('idle');
         },
         /**
-         * Keeps the map's dots to one type, the neighborhood panel's pinned driver row, or every type with null.
-         * Below the floor no dot is drawn at all, so a pin would change nothing the reader can see; the zoom hint,
-         * shown once per visit and likely spent at load, comes back to say why.
+         * Keeps the map's dots, and the sheet's "next", to one type, the neighborhood panel's pinned driver row, or
+         * every type with null. Below the floor no dot is drawn at all, so a pin would change nothing the reader can
+         * see; the zoom hint, shown once per visit and likely spent at load, comes back to say why.
          * @param {?string} type - A scored label type, or null for all.
          */
         setOnlyType(type) {
           layer.setOnlyType(type);
+          // A fresh tour, so an open sheet's arrows and the next one's follow the dots now drawn.
+          clusterNav.filtersChanged();
           if (type !== null && visible) pill.remind();
         },
       };
