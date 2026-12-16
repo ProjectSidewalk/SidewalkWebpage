@@ -361,6 +361,10 @@ class UserController @Inject() (
                                 v      <- silhouette.env.authenticatorService.init(authenticator)
                                 signIn <- silhouette.env.authenticatorService.embed(v, result)
                                 _      <- saveUtms(user.userId)
+                                // Bookkeeping (#6196): a failure to save the date must not undo a correct sign-in.
+                                _ <- authenticationService.recordSignIn(user.userId).recover { case e =>
+                                  logger.warn(s"Failed to record the sign-in of user ${user.userId}", e)
+                                }
                               } yield clearUtmCookie(signIn, config)
                             }
                         case None =>
