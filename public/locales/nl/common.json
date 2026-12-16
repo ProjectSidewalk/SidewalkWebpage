@@ -7,6 +7,7 @@
   "speed-limit-tooltip": "Als je de maximumsnelheid van een straat kent, kun je de veiligheid voor voetgangers beter inschatten, bijvoorbeeld of het veilig is om over te steken op een ongeregeld kruispunt.",
   "speed-limit-aria-label": "Maximumsnelheid {{speed}} {{units}}",
   "format-number": "{{val, number}}",
+  "list-position": "{{k}} van {{n}}",
   "cities-cta-join_one": "Sluit u aan bij nog {{count, number}} gemeenschap",
   "cities-cta-join_other": "Sluit u aan bij nog {{count, number}} gemeenschappen",
   "curb-ramp": "Trottoir oprit",

@@ -7,6 +7,7 @@
   "speed-limit-tooltip": "Die Kenntnis des Tempolimits einer Straße hilft, die Sicherheit für Fußgänger besser einzuschätzen, etwa ob das Überqueren an einer ungeregelten Kreuzung sicher ist.",
   "speed-limit-aria-label": "Tempolimit {{speed}} {{units}}",
   "format-number": "{{val, number}}",
+  "list-position": "{{k}} von {{n}}",
   "cities-cta-join_one": "Schließen Sie sich {{count, number}} weiteren Gemeinschaft an",
   "cities-cta-join_other": "Schließen Sie sich {{count, number}} weiteren Gemeinschaften an",
   "agree": "Einverstanden",
