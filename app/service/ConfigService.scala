@@ -1199,8 +1199,8 @@ object ConfigService {
       now: OffsetDateTime,
       limit: Int
   ): CrossCityNewContributors = {
-    val priorBefore30d = prior.filter(_.before30d).map(_.userId).toSet
-    val priorBefore7d  = prior.filter(_.before7d).map(_.userId).toSet
+    val priorBefore30d              = prior.filter(_.before30d).map(_.userId).toSet
+    val priorBefore7d               = prior.filter(_.before7d).map(_.userId).toSet
     val people: Seq[NewContributor] = rows
       .groupBy { case (_, row) => row.userId }
       .toSeq
@@ -1228,7 +1228,9 @@ object ConfigService {
       NewContributorWindow(members.take(limit), members.size)
     }
     CrossCityNewContributors(
-      now, window(priorBefore7d, now.minusDays(7)), window(priorBefore30d, now.minusDays(30))
+      now,
+      window(priorBefore7d, now.minusDays(7)),
+      window(priorBefore30d, now.minusDays(30))
     )
   }
 

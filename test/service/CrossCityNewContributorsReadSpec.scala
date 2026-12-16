@@ -38,8 +38,16 @@ class CrossCityNewContributorsReadSpec extends SidewalkSpec with GuiceOneAppPerS
 
   private def row(userId: String, firstDaysAgo: Int): NewContributorCityRow = {
     val now = OffsetDateTime.now()
-    NewContributorCityRow(userId, s"name-$userId", "Registered", None, now.minusDays(60), now.minusDays(firstDaysAgo), 1,
-      0)
+    NewContributorCityRow(
+      userId,
+      s"name-$userId",
+      "Registered",
+      None,
+      now.minusDays(60),
+      now.minusDays(firstDaysAgo),
+      1,
+      0
+    )
   }
 
   /** A `ConfigTable` with canned answers for both rounds, recording who the prior-work round was asked about. */
@@ -89,8 +97,11 @@ class CrossCityNewContributorsReadSpec extends SidewalkSpec with GuiceOneAppPerS
   private val cacheKey = "getCrossCityNewContributors"
 
   /** Runs the read on a fresh service, with the shared cache entry cleared before and after. */
-  private def read(prior: Seq[PriorWork] = Seq.empty, priorFails: Boolean = false, needEveryCity: Boolean = true)
-      : (Option[CrossCityNewContributors], Seq[String]) = {
+  private def read(
+      prior: Seq[PriorWork] = Seq.empty,
+      priorFails: Boolean = false,
+      needEveryCity: Boolean = true
+  ): (Option[CrossCityNewContributors], Seq[String]) = {
     val cache = app.injector.instanceOf[AsyncCacheApi]
     await(cache.remove(cacheKey)): Unit
     try {

@@ -63,8 +63,8 @@ class CrossCityNewContributorsSpec extends SidewalkSpec {
     }
 
     "read prior work from any city's rows: flagged in one city is flagged everywhere" in {
-      val rows  = Seq("seattle" -> row("ann", 1, 0, 2), "chicago" -> row("ann", 1, 0, 2))
-      val prior = Seq(PriorWork("ann", before30d = false, before7d = false), PriorWork("ann", true, true))
+      val rows   = Seq("seattle" -> row("ann", 1, 0, 2), "chicago" -> row("ann", 1, 0, 2))
+      val prior  = Seq(PriorWork("ann", before30d = false, before7d = false), PriorWork("ann", true, true))
       val result = ConfigService.newContributors(rows, prior, now, 10)
       result.past30Days.contributors mustBe empty
     }

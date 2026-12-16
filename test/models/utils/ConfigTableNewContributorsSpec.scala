@@ -214,15 +214,15 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
 
     "count only votes inside the window, and leave out a voter whose only vote is older" in {
       val (oldOnly, mixed, window) = runRolledBack(for {
-        host <- seedUser()
+        host       <- seedUser()
         hostLabelA <- seedLabel(host, daysAgo = 100)
         hostLabelB <- seedLabel(host, daysAgo = 100)
-        oldOnly <- seedUser()
-        _ <- seedVote(oldOnly, hostLabelA, daysAgo = 40)
-        mixed <- seedUser()
-        _ <- seedVote(mixed, hostLabelA, daysAgo = 40)
-        _ <- seedVote(mixed, hostLabelB, daysAgo = 1)
-        read <- readBack(Seq(oldOnly, mixed))
+        oldOnly    <- seedUser()
+        _          <- seedVote(oldOnly, hostLabelA, daysAgo = 40)
+        mixed      <- seedUser()
+        _          <- seedVote(mixed, hostLabelA, daysAgo = 40)
+        _          <- seedVote(mixed, hostLabelB, daysAgo = 1)
+        read       <- readBack(Seq(oldOnly, mixed))
       } yield (oldOnly, mixed, read._1))
 
       window must not contain key(oldOnly.userId)
@@ -232,9 +232,9 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
 
     "not count a non-tutorial label on the tutorial street as prior work" in {
       val (u, prior) = runRolledBack(for {
-        u <- seedUser()
-        _ <- seedLabel(u, daysAgo = 40, onTutorialStreet = true)
-        _ <- seedLabel(u, daysAgo = 1)
+        u    <- seedUser()
+        _    <- seedLabel(u, daysAgo = 40, onTutorialStreet = true)
+        _    <- seedLabel(u, daysAgo = 1)
         read <- readBack(Seq(u))
       } yield (u, read._2))
 
