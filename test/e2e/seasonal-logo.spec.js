@@ -92,25 +92,55 @@ function viewBoxOf(svg) {
   return match[1].trim().split(/[\s,]+/).map(Number);
 }
 
-test('the seasonal navbar art puts the wordmark where the plain logo does', async ({page, context}) => {
-  await openWithSeason(page, context, 'none');
-  const plainLogo = page.locator('#navbar-brand img');
-  await expect(plainLogo).not.toHaveClass(/navbar-logo--seasonal/);
-  const plain = await plainLogo.boundingBox();
+// How far a logo edge may sit from the plain logo's, in px. Unmodified art strays at most 0.21px (the PNG's aspect
+// differs slightly from the SVG's), while a pad left out of main.css moves an edge at least 0.4px at 28px: the 12-unit
+// bottom pad moves the centred box 0.81px and the 4 units added on the left 0.54px.
+const WORDMARK_TOLERANCE_PX = 0.3;
 
-  await openWithSeason(page, context, 'christmas-eve');
-  const seasonalLogo = page.locator('#navbar-brand img');
-  const seasonal = await seasonalLogo.boundingBox();
-  // Read the pads from the file actually served, so the art and main.css's margins can't drift apart unnoticed.
-  const response = await page.request.get(await seasonalLogo.evaluate((el) => el.currentSrc));
-  const [vbX, vbY, vbW] = viewBoxOf(await response.text());
-  const scale = seasonal.width / vbW;
-  const logo = {x: seasonal.x - vbX * scale, y: seasonal.y - vbY * scale};
-  expect(Math.abs(logo.x - plain.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(logo.y - plain.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs((logo.x + LOGO_W * scale) - (plain.x + plain.width))).toBeLessThanOrEqual(1);
-  expect(Math.abs((logo.y + LOGO_H * scale) - (plain.y + plain.height))).toBeLessThanOrEqual(1);
-});
+/**
+ * Where the navbar image puts the logo, in the standard bar or the landing page's tall one. Unpadded for the plain PNG;
+ * for seasonal art, the padding is taken off using the served file's viewBox, so the art and main.css's margins can't
+ * drift apart unnoticed. A deliberate `transform` nudge is taken off too, since it moves the art rather than the box.
+ * @param {import('@playwright/test').Page} page - A page opened with openWithSeason.
+ * @param {boolean} tall - Whether to measure in the tall landing bar, switched on by adding its class.
+ * @returns {Promise<{x: number, y: number, right: number, bottom: number}>} The logo's edges in px.
+ */
+async function logoBox(page, tall) {
+  // The logo eases between bar heights; measure where it ends up, not mid-transition.
+  await page.addStyleTag({content: '#navbar-brand img { transition: none !important; }'});
+  if (tall) await page.evaluate(() => document.getElementById('header').classList.add('header--tall'));
+  const img = page.locator('#navbar-brand img');
+  const box = await img.boundingBox();
+  const nudgeY = await img.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m42);
+  const src = await img.evaluate((el) => el.currentSrc);
+  if (!src.endsWith('.svg')) {
+    return {x: box.x, y: box.y - nudgeY, right: box.x + box.width, bottom: box.y - nudgeY + box.height};
+  }
+  const [vbX, vbY, vbW] = viewBoxOf(await (await page.request.get(src)).text());
+  const scale = box.width / vbW;
+  const x = box.x - vbX * scale;
+  const y = box.y - nudgeY - vbY * scale;
+  return {x, y, right: x + LOGO_W * scale, bottom: y + LOGO_H * scale};
+}
+
+for (const tall of [false, true]) {
+  const bar = tall ? 'the tall landing bar' : 'the standard bar';
+  test(`in ${bar} the seasonal navbar art puts the wordmark where the plain logo does`, async ({page, context}) => {
+    await openWithSeason(page, context, 'none');
+    await expect(page.locator('#navbar-brand img')).not.toHaveClass(/navbar-logo--seasonal/);
+    const plain = await logoBox(page, tall);
+
+    await openWithSeason(page, context, 'christmas-eve');
+    await expect(page.locator('#navbar-brand img')).toHaveClass(/navbar-logo--seasonal/);
+    const seasonal = await logoBox(page, tall);
+
+    const drift = Object.fromEntries(Object.keys(plain).map((edge) => [edge, Math.abs(seasonal[edge] - plain[edge])]));
+    const off = Object.fromEntries(Object.entries(drift)
+      .filter(([, px]) => px > WORDMARK_TOLERANCE_PX)
+      .map(([edge, px]) => [edge, Number(px.toFixed(2))]));
+    expect(off, 'logo edges that moved from the plain logo\'s, in px').toEqual({});
+  });
+}
 
 // Rasterising at this many pixels per unit puts the tolerance below at 2px, so anti-aliasing can't trip it.
 const PX_PER_UNIT = 4;

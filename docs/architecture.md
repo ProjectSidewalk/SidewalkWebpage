@@ -1350,8 +1350,8 @@ carrying the new year's digits on the loading icon (one file per year) but not i
 4px wide (one file for every year, #6200); a lantern from Lunar New Year's eve to its third day; a sprout in bloom
 Apr 20–22 (Earth Day); the Disability Pride colours Jul 20–26; a witch hat Oct 15–31. `models.utils.SeasonalTheme`
 holds the table and picks the season from the server's date, so the page renders already decorated and no client
-clock is involved. That date is today in `seasonal-logos.time-zone` (US Pacific by default, where the team is, rather than
-the container's UTC), so a city far from that zone, in Europe or Taiwan say, can switch a day early or late; an
+clock is involved. That date is today in `seasonal-logos.time-zone` (US Pacific by default, where the team is, rather
+than the container's UTC), so a city far from that zone, in Europe or Taiwan say, can switch a day early or late; an
 invalid value falls back to the default with a logged warning. The Lunar New Year
 dates and the party-hat years are listed through 2031 and need extending before then.
 
