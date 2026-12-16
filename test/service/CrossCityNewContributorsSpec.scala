@@ -21,8 +21,13 @@ class CrossCityNewContributorsSpec extends SidewalkSpec {
       signedUpDaysAgo: Option[Int] = None,
       role: String = "Registered"
   ): NewContributorCityRow = NewContributorCityRow(
-    userId = userId, username = s"name-$userId", role = role, signedUpAt = signedUpDaysAgo.map(d => now.minusDays(d)),
-    firstVisitAt = now.minusDays(visitDaysAgo), firstAt = now.minusDays(firstDaysAgo), labels = labels,
+    userId = userId,
+    username = s"name-$userId",
+    role = role,
+    signedUpAt = signedUpDaysAgo.map(d => now.minusDays(d)),
+    firstVisitAt = now.minusDays(visitDaysAgo),
+    firstAt = now.minusDays(firstDaysAgo),
+    labels = labels,
     validations = validations
   )
 

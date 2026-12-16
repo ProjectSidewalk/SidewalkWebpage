@@ -116,19 +116,22 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
       schema <- currentSchema
       window <- configTable.getCityNewContributorWindowBySchema(schema, cutoff30)
       prior  <- configTable.getPriorWorkBySchema(schema, users.map(_.userId), cutoff30, cutoff7)
-    } yield (window.filter(r => ids.contains(r.userId)).map(r => r.userId -> r).toMap, prior.map(p => p.userId -> p).toMap)
+    } yield (
+      window.filter(r => ids.contains(r.userId)).map(r => r.userId -> r).toMap,
+      prior.map(p => p.userId -> p).toMap
+    )
   }
 
   "getCityNewContributorWindowBySchema and getPriorWorkBySchema" should {
     "list a newcomer with their counts and first contribution, as Registered when they have no role row" in {
       val (u, window, prior) = runRolledBack(for {
-        host <- seedUser()
+        host      <- seedUser()
         hostLabel <- seedLabel(host, daysAgo = 100)
-        u <- seedUser()
-        _ <- seedLabel(u, daysAgo = 2)
-        _ <- seedLabel(u, daysAgo = 5)
-        _ <- seedVote(u, hostLabel, daysAgo = 1)
-        read <- readBack(Seq(u))
+        u         <- seedUser()
+        _         <- seedLabel(u, daysAgo = 2)
+        _         <- seedLabel(u, daysAgo = 5)
+        _         <- seedVote(u, hostLabel, daysAgo = 1)
+        read      <- readBack(Seq(u))
       } yield (u, read._1, read._2))
 
       val row = window(u.userId)
@@ -143,21 +146,21 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
 
     "find older work when a veteran's only earlier work is a vote, a voided vote, or a deleted label" in {
       val (voter, voided, voidedRecent, deleter, window, prior) = runRolledBack(for {
-        host <- seedUser()
-        hostLabel <- seedLabel(host, daysAgo = 100)
-        voter <- seedUser()
-        _ <- seedVote(voter, hostLabel, daysAgo = 40)
-        _ <- seedLabel(voter, daysAgo = 2)
-        voided <- seedUser()
-        _ <- seedVoidedVote(voided, hostLabel, daysAgo = 40)
-        _ <- seedLabel(voided, daysAgo = 1)
+        host         <- seedUser()
+        hostLabel    <- seedLabel(host, daysAgo = 100)
+        voter        <- seedUser()
+        _            <- seedVote(voter, hostLabel, daysAgo = 40)
+        _            <- seedLabel(voter, daysAgo = 2)
+        voided       <- seedUser()
+        _            <- seedVoidedVote(voided, hostLabel, daysAgo = 40)
+        _            <- seedLabel(voided, daysAgo = 1)
         voidedRecent <- seedUser()
-        _ <- seedVoidedVote(voidedRecent, hostLabel, daysAgo = 10)
-        _ <- seedLabel(voidedRecent, daysAgo = 1)
-        deleter <- seedUser()
-        _ <- seedLabel(deleter, daysAgo = 40, deleted = true)
-        _ <- seedLabel(deleter, daysAgo = 1)
-        read <- readBack(Seq(voter, voided, voidedRecent, deleter))
+        _            <- seedVoidedVote(voidedRecent, hostLabel, daysAgo = 10)
+        _            <- seedLabel(voidedRecent, daysAgo = 1)
+        deleter      <- seedUser()
+        _            <- seedLabel(deleter, daysAgo = 40, deleted = true)
+        _            <- seedLabel(deleter, daysAgo = 1)
+        read         <- readBack(Seq(voter, voided, voidedRecent, deleter))
       } yield (voter, voided, voidedRecent, deleter, read._1, read._2))
 
       // All four have counted work in the window; only the prior-work probe can tell them apart from newcomers.
@@ -171,11 +174,11 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
     "leave out a user with tutorial labels only, and not count old tutorial labels as prior work" in {
       val (tutorialOnly, laterReal, window, prior) = runRolledBack(for {
         tutorialOnly <- seedUser()
-        _ <- seedLabel(tutorialOnly, daysAgo = 2, tutorial = true)
-        laterReal <- seedUser()
-        _ <- seedLabel(laterReal, daysAgo = 40, tutorial = true)
-        _ <- seedLabel(laterReal, daysAgo = 1)
-        read <- readBack(Seq(tutorialOnly, laterReal))
+        _            <- seedLabel(tutorialOnly, daysAgo = 2, tutorial = true)
+        laterReal    <- seedUser()
+        _            <- seedLabel(laterReal, daysAgo = 40, tutorial = true)
+        _            <- seedLabel(laterReal, daysAgo = 1)
+        read         <- readBack(Seq(tutorialOnly, laterReal))
       } yield (tutorialOnly, laterReal, read._1, read._2))
 
       window.keySet mustBe Set(laterReal.userId)
@@ -186,14 +189,14 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
     "leave out a user excluded in the city, and anonymous and AI accounts, but list an Owner with their role" in {
       val (owner, window) = runRolledBack(for {
         excluded <- seedUser(excluded = true)
-        _ <- seedLabel(excluded, daysAgo = 2)
-        anon <- seedUser(role = Some("Anonymous"))
-        _ <- seedLabel(anon, daysAgo = 2)
-        ai <- seedUser(role = Some("AI"))
-        _ <- seedLabel(ai, daysAgo = 2)
-        owner <- seedUser(role = Some("Owner"))
-        _ <- seedLabel(owner, daysAgo = 2)
-        read <- readBack(Seq(excluded, anon, ai, owner))
+        _        <- seedLabel(excluded, daysAgo = 2)
+        anon     <- seedUser(role = Some("Anonymous"))
+        _        <- seedLabel(anon, daysAgo = 2)
+        ai       <- seedUser(role = Some("AI"))
+        _        <- seedLabel(ai, daysAgo = 2)
+        owner    <- seedUser(role = Some("Owner"))
+        _        <- seedLabel(owner, daysAgo = 2)
+        read     <- readBack(Seq(excluded, anon, ai, owner))
       } yield (owner, read._1))
 
       window.keySet mustBe Set(owner.userId)
@@ -202,8 +205,8 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
 
     "leave out work from before the window" in {
       val (u, window) = runRolledBack(for {
-        u <- seedUser()
-        _ <- seedLabel(u, daysAgo = 31)
+        u    <- seedUser()
+        _    <- seedLabel(u, daysAgo = 31)
         read <- readBack(Seq(u))
       } yield (u, read._1))
 

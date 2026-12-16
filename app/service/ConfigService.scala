@@ -649,7 +649,11 @@ case class NewContributorWindow(contributors: Seq[NewContributor], total: Int)
  * @param past7Days  First contribution within the last 168 hours.
  * @param past30Days First contribution within the last 720 hours.
  */
-case class CrossCityNewContributors(asOf: OffsetDateTime, past7Days: NewContributorWindow, past30Days: NewContributorWindow)
+case class CrossCityNewContributors(
+    asOf: OffsetDateTime,
+    past7Days: NewContributorWindow,
+    past30Days: NewContributorWindow
+)
 
 /**
  * One city's lived-experience story counts, for the Across Cities Stories section (#5543).

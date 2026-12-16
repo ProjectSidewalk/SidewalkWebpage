@@ -132,16 +132,23 @@ class AdminCityScorecardsSpec extends SidewalkSpec with RoleSession with GuiceOn
     }
 
     "send the planted new contributors, every field named as the page reads it" in {
-      val asOf     = OffsetDateTime.of(2026, 12, 16, 12, 0, 0, 0, ZoneOffset.UTC)
-      val ann      = NewContributor(
-        userId = "u-ann", username = "ann <b>", role = "Owner", signedUpAt = None,
-        firstVisitAt = asOf.minusDays(9), firstAt = asOf.minusDays(3), labels = 40, validations = 12,
+      val asOf = OffsetDateTime.of(2026, 12, 16, 12, 0, 0, 0, ZoneOffset.UTC)
+      val ann  = NewContributor(
+        userId = "u-ann",
+        username = "ann <b>",
+        role = "Owner",
+        signedUpAt = None,
+        firstVisitAt = asOf.minusDays(9),
+        firstAt = asOf.minusDays(3),
+        labels = 40,
+        validations = 12,
         cities = Seq(
           NewContributorCity("seattle-wa", 30, 10, asOf.minusDays(3)),
           NewContributorCity("not-a-configured-city", 10, 2, asOf.minusDays(2))
         )
       )
-      val planted = CrossCityNewContributors(asOf, NewContributorWindow(Seq.empty, 0), NewContributorWindow(Seq(ann), 31))
+      val planted =
+        CrossCityNewContributors(asOf, NewContributorWindow(Seq.empty, 0), NewContributorWindow(Seq(ann), 31))
       Await.result(cache.put(newContributorsKey, planted, ConfigService.CrossCityMaxAge), 10.seconds)
       withCold() {
         val resp = get()
