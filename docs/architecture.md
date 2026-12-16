@@ -68,6 +68,13 @@ The backend follows a consistent layering: **routes → Controller → Service �
   and when a password change or Settings' "Sign out of other devices" last signed them out everywhere, #5305). Both
   only get a row once there's something to store (#3720). Per-city stats and privacy flags stay in each city's
   `user_stat` table.
+  `sidewalk_user` carries four account dates. `created_at` is the first visit, usually as an anonymous account
+  (#5532). `registered_at` is when the account became a real one, with `registered_city_id` the `city-id` of the
+  deployment it happened on (#6196). Both stay NULL while it is anonymous. `last_sign_in_at` is the last time someone
+  typed its credentials, or signed up. A cookie sign-in doesn't count, so with "remember me" it can trail the last
+  visit by up to a year. It is not "last seen". Accounts from before #6196 got these from their log rows
+  (`tools/one-off/6196-backfill-user-registration.sql`), and stay NULL where there was no `SignUp` row. A sign-up on
+  the staging deployment records `staging`, while backfilled rows from its schema say `zurich`.
   The schema holds auth to one account per email, one login row per account, and one password per login row
   (#5317), and sign-in, reset, and change-password all reach the password through the account.
 - **Validator reliability (#5063)** — `user_stat.validator_reliability` is the weight to give a user's validations,
