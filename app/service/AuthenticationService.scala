@@ -48,6 +48,7 @@ trait AuthenticationService extends IdentityService[SidewalkUserWithRole] {
   def signOutEverywhere(userId: String): Future[Int]
   def changePassword(userId: String, currentPassword: String, newPassword: String): Future[Boolean]
   def authenticate(email: String, pw: String): Future[LoginInfo]
+  def recordSignIn(userId: String): Future[Unit]
   def createToken(userID: String, expiryMinutes: Int = 60): Future[String]
   def validateToken(id: String): Future[Option[AuthToken]]
   def removeToken(id: String): Future[Int]

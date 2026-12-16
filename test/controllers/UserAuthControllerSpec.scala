@@ -7,7 +7,7 @@ import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.test.CSRFTokenHelper.*
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import util.{SidewalkSpec, SignedUpAccounts}
+import util.{AnonSession, RoleSession, SidewalkSpec, SignedUpAccounts}
 import models.auth.RememberMeSettings
 import models.utils.MyPostgresProfile.api.given
 
@@ -25,7 +25,12 @@ import java.util.UUID
  *
  * Requires a Postgres+PostGIS database (via DATABASE_URL / DATABASE_USER / DATABASE_PASSWORD env, as in dev/CI).
  */
-class UserAuthControllerSpec extends SidewalkSpec with SignedUpAccounts with GuiceOneAppPerSuite {
+class UserAuthControllerSpec
+    extends SidewalkSpec
+    with SignedUpAccounts
+    with RoleSession
+    with GuiceOneAppPerSuite
+    with AnonSession {
 
   override def fakeApplication(): Application =
     GuiceApplicationBuilder()
@@ -39,6 +44,30 @@ class UserAuthControllerSpec extends SidewalkSpec with SignedUpAccounts with Gui
   given mat: Materializer = app.materializer
 
   private val XHR = "X-Requested-With" -> "XMLHttpRequest"
+
+  private lazy val cityId: String = app.configuration.get[String]("city-id")
+
+  /**
+   * The account's dates in microseconds since the epoch, the precision Postgres stores, so equal means equal.
+   * @return (created_at, registered_at, registered_city_id, last_sign_in_at).
+   */
+  private def accountDates(userId: String): (Long, Option[Long], Option[String], Option[Long]) =
+    runAccounts(
+      sql"""SELECT (EXTRACT(EPOCH FROM created_at) * 1000000)::BIGINT,
+                   (EXTRACT(EPOCH FROM registered_at) * 1000000)::BIGINT,
+                   registered_city_id,
+                   (EXTRACT(EPOCH FROM last_sign_in_at) * 1000000)::BIGINT
+            FROM sidewalk_login.sidewalk_user WHERE user_id = $userId""".as[(Long, Option[Long], Option[String], Option[Long])]
+    ).head
+
+  /** @return The response to a credentials sign-in, as the sign-in dialog sends it. */
+  private def signIn(identifier: String, password: String) = route(
+    app,
+    FakeRequest(POST, "/authenticate/credentials")
+      .withHeaders(XHR)
+      .withFormUrlEncodedBody("email" -> identifier, "password" -> password, "rememberMe" -> "false")
+      .withCSRFToken
+  ).get
 
   private def authCookie(result: scala.concurrent.Future[play.api.mvc.Result]): Option[play.api.mvc.Cookie] =
     cookies(result).find(_.name.toLowerCase.contains("authenticator"))
@@ -256,6 +285,43 @@ class UserAuthControllerSpec extends SidewalkSpec with SignedUpAccounts with Gui
       ).head
       createdUserIds += userId
       keptItsDate mustBe true
+
+      // It registered later than it arrived, here, and registering signed it in (#6196).
+      val (createdAt, registeredAt, registeredCity, lastSignIn) = accountDates(userId)
+      registeredAt.value must be > createdAt
+      registeredCity mustBe Some(cityId)
+      lastSignIn mustBe registeredAt
+    }
+
+    "record registering on the spot when it signs up with no guest session (#6196)" in {
+      // No cookies, so sign-up inserts a new account rather than converting a guest one.
+      val (userId, _, _)                                        = signUpFreshUser()
+      val (createdAt, registeredAt, registeredCity, lastSignIn) = accountDates(userId)
+      registeredAt mustBe Some(createdAt)
+      registeredCity mustBe Some(cityId)
+      lastSignIn mustBe Some(createdAt)
+    }
+
+    "record no registration or sign-in while it is a guest account (#6196)" in {
+      val userId = userIdOf(freshAnonSession())
+      createdUserIds += userId
+      val (_, registeredAt, registeredCity, lastSignIn) = accountDates(userId)
+      (registeredAt, registeredCity, lastSignIn) mustBe ((None, None, None))
+    }
+  }
+
+  "Signing in with credentials" should {
+    "move the last sign-in later and leave the registration alone, but not on a wrong password (#6196)" in {
+      val (userId, email, _) = signUpFreshUser()
+      val atSignUp           = accountDates(userId)
+
+      status(signIn(email, "WrongPass9A")) mustBe UNAUTHORIZED
+      accountDates(userId) mustBe atSignUp
+
+      status(signIn(email, signUpPassword)) mustBe OK
+      val (createdAt, registeredAt, registeredCity, lastSignIn) = accountDates(userId)
+      (createdAt, registeredAt, registeredCity) mustBe ((atSignUp._1, atSignUp._2, atSignUp._3))
+      lastSignIn.value must be > atSignUp._4.value
     }
   }
 
