@@ -1071,8 +1071,10 @@ textarea.ps-input {
   height: 40px;
 }
 
+/* The seasonal art's margins and the landing bar's nudge change with the height, so they ease with it rather than
+   jump when the landing bar shrinks on scroll. */
 #navbar-brand img {
-  transition: height 0.2s ease 0s;
+  transition: height 0.2s ease 0s, margin 0.2s ease 0s, transform 0.2s ease 0s;
 }
 
 /* Seasonal navbar art (#6185) pads the 797.318 x 207.581-unit logo by 37 units on top for the hat (5px at 28px, all
