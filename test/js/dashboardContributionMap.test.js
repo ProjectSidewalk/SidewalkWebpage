@@ -125,9 +125,20 @@ describe('sequential paging (the admin\'s view of a user\'s dashboard, #6191)', 
   });
 
   test('a popup that failed to build leaves the map as it is', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     window.udLabelPopupReady = Promise.resolve(null);
     await expect(loadContributionMap({ ...OPTS, sequentialPaging: true })).resolves.toBe(h.map);
     await flush();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  test('a navigator hand-over that throws is logged, not left as an unhandled rejection', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failure = new Error('no arrows');
+    window.udLabelPopupReady = Promise.resolve({ setNearbyNavigator: () => { throw failure; } });
+    await expect(loadContributionMap({ ...OPTS, sequentialPaging: true })).resolves.toBe(h.map);
+    await flush();
+    expect(error).toHaveBeenCalledWith('Label paging setup failed', failure);
   });
 });
 

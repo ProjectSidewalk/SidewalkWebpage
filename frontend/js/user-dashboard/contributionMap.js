@@ -60,8 +60,11 @@ export function loadContributionMap({ mapId, streetsURL, labelsURL, sequentialPa
           const nav = createSequentialLabelNavigator(m[4], {
             isCandidate: (type, feature) => Boolean(sidebarFilter.matchesFilters(type, feature)),
           });
-          // Not awaited, so the map's own setup below never waits on the popup; a failed popup has no arrows.
-          window.udLabelPopupReady.then((popup) => popup?.setNearbyNavigator(nav));
+          // Not awaited, so the map's own setup below never waits on the popup; a failed popup has no arrows. The
+          // catch keeps a failed hand-over from becoming an unhandled rejection: the map works without arrows.
+          window.udLabelPopupReady
+            .then((popup) => popup?.setNearbyNavigator(nav))
+            .catch((e) => console.error('Label paging setup failed', e));
         }
         resolve(m[0]);
         // Wheel/trackpad zooms the map whenever the pointer is over it, and scrolls the page everywhere else.
