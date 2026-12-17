@@ -728,6 +728,9 @@ class AdminController @Inject() (
     val storyStatsF = required(configService.getCrossCityStoryStats())
     // People active in several cities count once here, unlike a sum of each city's contributors. Optional, like speed.
     val contributorCountsF = configService.getCrossCityContributorCounts()
+    // The "New contributors" tables (#6194) are optional too: a cold or failed read shows them as still gathering, and
+    // their own short cold wait keeps them from holding the response.
+    val newContributorsF = configService.getCrossCityNewContributors()
 
     // Every future above is already running, so the waits overlap and the response is bounded by the longest one.
     (for {
@@ -739,6 +742,7 @@ class AdminController @Inject() (
       labelingSpeed <- labelingSpeedF
       storyStats    <- storyStatsF
       contributors  <- contributorCountsF
+      newcomers     <- newContributorsF
     } yield {
       val now        = OffsetDateTime.now()
       val scorecards = withFlags.map(_.scorecard)
@@ -778,7 +782,8 @@ class AdminController @Inject() (
           "window_by_city" -> JsObject(windowSummary.byCity.toSeq.map { case (cityId, w) =>
             cityId -> cityActivityWindowJson(w)
           }),
-          "summary" -> crossCitySummaryJson(scorecards, cityInfoById, contributors)
+          "summary"          -> crossCitySummaryJson(scorecards, cityInfoById, contributors),
+          "new_contributors" -> newcomers.map(newContributorsJson(_, cityInfoById)).getOrElse(JsNull)
         )
       )
     }).recover { case StillComputing =>
@@ -973,6 +978,48 @@ class AdminController @Inject() (
         })
       )
     })
+
+  /**
+   * The "New contributors" tables (#6194): both windows, each capped with its uncapped total beside it. Each city
+   * carries its name and URL from config, so a person's per-city admin links don't depend on that city's scorecard
+   * having loaded.
+   *
+   * @param cityInfoById Each city's config, for names and URLs.
+   * @return             The block's JSON object.
+   */
+  private def newContributorsJson(nc: CrossCityNewContributors, cityInfoById: Map[String, CityInfo]): JsObject = {
+    def window(w: NewContributorWindow): JsObject = Json.obj(
+      "total"        -> w.total,
+      "contributors" -> JsArray(w.contributors.map { c =>
+        Json.obj(
+          "user_id"               -> c.userId,
+          "username"              -> c.username,
+          "role"                  -> c.role,
+          "signed_up_at"          -> c.signedUpAt,
+          "first_visit_at"        -> c.firstVisitAt,
+          "first_contribution_at" -> c.firstAt,
+          "labels"                -> c.labels,
+          "validations"           -> c.validations,
+          "cities"                -> JsArray(c.cities.map { city =>
+            val info = cityInfoById.get(city.cityId)
+            Json.obj(
+              "city_id"               -> city.cityId,
+              "city_name"             -> info.map(_.cityNameShort).getOrElse[String](city.cityId),
+              "url"                   -> info.map(_.URL),
+              "labels"                -> city.labels,
+              "validations"           -> city.validations,
+              "first_contribution_at" -> city.firstAt
+            )
+          })
+        )
+      })
+    )
+    Json.obj(
+      "as_of"        -> nc.asOf,
+      "past_7_days"  -> window(nc.past7Days),
+      "past_30_days" -> window(nc.past30Days)
+    )
+  }
 
   /**
    * Story counts per city (#5543), kept separate from the scorecard rows so a city whose scorecard failed still

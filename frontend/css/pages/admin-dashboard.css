@@ -1769,6 +1769,12 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
 .ac-table thead th { text-align: right; }
 .ac-table thead th.ac-th-text { text-align: left; }
 
+/* A long header that may take two lines when its table is tight, rather than push the table into a scroll (#6194). */
+.ac-table thead th.ac-th-wrap {
+  white-space: normal;
+  text-wrap: balance;
+}
+
 /* The tier above the column headers: a size down from them, spaced and capitalized like the other small labels. */
 .ac-table thead tr.ac-th-group th {
   text-align: center;
@@ -1809,6 +1815,40 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
   font-size: 0.7em;
 }
 
+/* The two New contributors tables (#6194) share one fixed column layout, so the 7-day table reads as a slice of the
+   30-day one instead of each sizing to its own rows. Role, the dates and the counts get just the width their
+   longest value needs ("Administrator", "Nov 27, 2026", a header with its sort caret); Contributor and Cities split
+   the rest. The width cap keeps the counts near the names on a wide screen; below the minimum the table scrolls in
+   its wrapper, as the page's other wide tables do on a phone. */
+.ac-new-table {
+  table-layout: fixed;
+  min-width: calc(680px * var(--ui-scale, 1));
+  max-width: calc(1000px * var(--ui-scale, 1));
+}
+
+/* Seven columns in the ~700px a 1280px window leaves the page, so the cells pad half as wide as the other tables'. */
+.ac-new-table th,
+.ac-new-table td {
+  padding-left: var(--space-xs);
+  padding-right: var(--space-xs);
+}
+
+.ac-new-col-role { width: calc(104px * var(--ui-scale, 1)); }
+.ac-new-col-signed { width: calc(104px * var(--ui-scale, 1)); }
+.ac-new-col-first { width: calc(112px * var(--ui-scale, 1)); }
+.ac-new-col-labels { width: calc(64px * var(--ui-scale, 1)); }
+.ac-new-col-validations { width: calc(96px * var(--ui-scale, 1)); }
+
+/* A long username or city list breaks inside its own column rather than spilling into the next. */
+.ac-new-table td:nth-child(1),
+.ac-new-table td:nth-child(3) { overflow-wrap: anywhere; }
+
+/* Intro prose and status lines: no lone word on a last line (text-wrap inherits into a foot's status span). */
+.ac-prose {
+  /* stylelint-disable-next-line plugin/use-baseline -- progressive: ignored where unsupported, nothing breaks */
+  text-wrap: pretty;
+}
+
 /* Scoped to .ps-table so it outranks main.css's `.ps-table td { text-align: left }`. */
 .ps-table td.ac-num {
   text-align: right;
@@ -1817,6 +1857,12 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
   color: var(--color-neutral-900);
 }
 .ac-muted { color: var(--color-neutral-700); }
+
+/* A short value or label that must not break inside itself, e.g. a date or "(first visit)" (#6194). */
+.ac-nowrap { white-space: nowrap; }
+
+/* A numeric cell that may break between its .ac-nowrap pieces, e.g. a date and "(first visit)" (#6194). */
+.ps-table td.ac-wrap { white-space: normal; }
 
 .ac-td-city a {
   color: var(--color-link-200);
@@ -2268,6 +2314,9 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
   justify-content: space-between;
   gap: var(--space-xs);
 }
+
+/* A table heading straight after another table's foot, as in New contributors (#6194), needs air above it. */
+.ac-table-foot + .ac-chart-title { margin-top: var(--space-md); }
 
 .ac-see-all {
   font: var(--text-small-bold);

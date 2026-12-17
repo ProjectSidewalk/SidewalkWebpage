@@ -13,6 +13,8 @@ import service.{
   ContributorWindowActivity,
   DailyBaselineRow,
   DailyContributorActivity,
+  NewContributorCityRow,
+  PriorWork,
   WeeklyPoint
 }
 import slick.jdbc.GetResult
@@ -957,6 +959,97 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
       LEFT JOIN account_kinds ON per_user.activity_user_id = account_kinds.user_id
       ORDER BY per_user.labels_7d + per_user.validations_7d DESC, per_user.activity_user_id ASC;
     """.as[ContributorWindowActivity]
+  }
+
+  /**
+   * One city's candidates for the "New contributors" tables (#6194): every registered person with counted work here
+   * since `cutoff`, with their first counted contribution and their volumes.
+   *
+   * Counted work is the "Most active cities" basis ([[getCityWindowActivityByUserBySchema]]'s activity union), and
+   * both legs stay on their `time_created` / `end_timestamp` indexes. Only active users reach the `user_role` join, so
+   * it is index lookups, never a scan of millions of anonymous rows. Role is read as it is now; anonymous and AI
+   * accounts are dropped, and a user with no role row counts as Registered, as elsewhere in the app. The username
+   * join is INNER, since a person who can't be named can't be listed.
+   *
+   * @param schema The city schema to read.
+   * @param cutoff The start of the 30-day window, fixed by the caller so every city uses the same one.
+   * @return       DBIO yielding one row per person.
+   */
+  def getCityNewContributorWindowBySchema(schema: String, cutoff: OffsetDateTime): DBIO[Seq[NewContributorCityRow]] = {
+    given getResult: GetResult[NewContributorCityRow] =
+      r =>
+        NewContributorCityRow(
+          r.nextString(), r.nextString(), r.nextString(), r.nextOffsetDateTimeOption(), r.nextOffsetDateTime(),
+          r.nextOffsetDateTime(), r.nextInt(), r.nextInt()
+        )
+
+    sql"""
+      WITH activity AS (
+          SELECT label.time_created AS activity_ts, label.user_id AS activity_user_id, 'label' AS kind
+          FROM #${FilteredTables.labels(Some(schema))}
+          WHERE label.time_created >= $cutoff
+          UNION ALL
+          SELECT label_validation.end_timestamp AS activity_ts, label_validation.user_id AS activity_user_id, 'validation' AS kind
+          FROM #${FilteredTables.votesCast(Some(schema))}
+          WHERE label_validation.end_timestamp >= $cutoff
+      ),
+      per_user AS (
+          SELECT activity_user_id, MIN(activity_ts) AS first_at,
+                 COUNT(*) FILTER (WHERE kind = 'label')      AS labels,
+                 COUNT(*) FILTER (WHERE kind = 'validation') AS validations
+          FROM activity
+          GROUP BY activity_user_id
+      )
+      SELECT per_user.activity_user_id, sidewalk_user.username, COALESCE(user_role.role::text, 'Registered'),
+             sidewalk_user.registered_at, sidewalk_user.created_at, per_user.first_at, per_user.labels,
+             per_user.validations
+      FROM per_user
+      INNER JOIN sidewalk_login.sidewalk_user ON per_user.activity_user_id = sidewalk_user.user_id
+      LEFT JOIN sidewalk_login.user_role ON per_user.activity_user_id = user_role.user_id
+      WHERE user_role.role IS NULL OR user_role.role NOT IN ('Anonymous', 'AI')
+      ORDER BY per_user.activity_user_id;
+    """.as[NewContributorCityRow]
+  }
+
+  /**
+   * Whether each candidate did any work in this city before each window opened (#6194), so a veteran is never listed
+   * as new.
+   *
+   * Read broadly on purpose: any non-tutorial label, deleted or not, any vote, and any vote voided by the #4842
+   * repair. Each probe is an `EXISTS` on the user's own index (`label_user_id_idx`, `label_validation_user_id_idx`,
+   * the `voided_label_validation (user_id, label_id)` key), so a veteran's probe stops at their first old row and a
+   * newcomer's reads only their few. Unlike counted labels, the label probe doesn't check the audit's street, so a
+   * user whose only earlier labels were tutorial ones can be hidden, never wrongly shown.
+   *
+   * @param schema   The city schema to read.
+   * @param userIds  The candidates, from every city; an empty list yields no rows.
+   * @param cutoff30 The start of the 30-day window.
+   * @param cutoff7  The start of the 7-day window.
+   * @return         DBIO yielding one row per candidate.
+   */
+  def getPriorWorkBySchema(
+      schema: String,
+      userIds: Seq[String],
+      cutoff30: OffsetDateTime,
+      cutoff7: OffsetDateTime
+  ): DBIO[Seq[PriorWork]] = {
+    given getResult: GetResult[PriorWork] = r => PriorWork(r.nextString(), r.nextBoolean(), r.nextBoolean())
+
+    def workBefore(cutoff: OffsetDateTime) =
+      sql"""(
+          EXISTS (SELECT 1 FROM "#$schema".label
+                  WHERE label.user_id = candidate.user_id AND label.time_created < $cutoff
+                      AND label.tutorial = FALSE
+                      AND label.street_edge_id <> #${FilteredTables.tutorialStreetId(Some(schema))})
+          OR EXISTS (SELECT 1 FROM "#$schema".label_validation
+                     WHERE label_validation.user_id = candidate.user_id AND label_validation.end_timestamp < $cutoff)
+          OR EXISTS (SELECT 1 FROM "#$schema".voided_label_validation
+                     WHERE voided_label_validation.user_id = candidate.user_id
+                         AND voided_label_validation.end_timestamp < $cutoff)
+      )"""
+
+    (sql"SELECT candidate.user_id, " concat workBefore(cutoff30) concat sql", " concat workBefore(cutoff7) concat
+      sql" FROM unnest(${userIds.distinct}::text[]) AS candidate(user_id)").as[PriorWork]
   }
 
   /**
