@@ -571,7 +571,7 @@ case class CrossCityContributorCounts(distinct: Int, multiCity: Int)
  * @param userId       The global `user_id`, the only key that joins a person across cities.
  * @param username     Their username.
  * @param role         Their role now, e.g. "Registered" or "Owner"; "Registered" when they have no `user_role` row.
- * @param signedUpAt   When the account registered; None until #6196 records it.
+ * @param signedUpAt   When the account registered (`registered_at`); None when no sign-up is on record.
  * @param firstVisitAt `sidewalk_user.created_at`: when the account first visited, which is not when it registered.
  * @param firstAt      Their first counted label or vote in this city within the window.
  * @param labels       Counted labels in this city within the window.
@@ -614,7 +614,7 @@ case class NewContributorCity(cityId: String, labels: Int, validations: Int, fir
  * @param userId       The global `user_id`.
  * @param username     Their username.
  * @param role         Their role now.
- * @param signedUpAt   When the account registered, when known; None until #6196 records it.
+ * @param signedUpAt   When the account registered, when known.
  * @param firstVisitAt When the account first visited, shown in place of `signedUpAt` when that is unknown.
  * @param firstAt      Their first counted contribution, the earliest across cities.
  * @param labels       Counted labels, summed across cities.

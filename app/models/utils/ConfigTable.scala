@@ -969,8 +969,7 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
    * both legs stay on their `time_created` / `end_timestamp` indexes. Only active users reach the `user_role` join, so
    * it is index lookups, never a scan of millions of anonymous rows. Role is read as it is now; anonymous and AI
    * accounts are dropped, and a user with no role row counts as Registered, as elsewhere in the app. The username
-   * join is INNER, since a person who can't be named can't be listed. The registration time is NULL until #6196 adds
-   * a column for it.
+   * join is INNER, since a person who can't be named can't be listed.
    *
    * @param schema The city schema to read.
    * @param cutoff The start of the 30-day window, fixed by the caller so every city uses the same one.
@@ -1001,9 +1000,9 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
           FROM activity
           GROUP BY activity_user_id
       )
-      -- TODO(#6196): select sidewalk_user.registered_at here in place of the NULL once that column exists.
       SELECT per_user.activity_user_id, sidewalk_user.username, COALESCE(user_role.role::text, 'Registered'),
-             NULL::timestamptz, sidewalk_user.created_at, per_user.first_at, per_user.labels, per_user.validations
+             sidewalk_user.registered_at, sidewalk_user.created_at, per_user.first_at, per_user.labels,
+             per_user.validations
       FROM per_user
       INNER JOIN sidewalk_login.sidewalk_user ON per_user.activity_user_id = sidewalk_user.user_id
       LEFT JOIN sidewalk_login.user_role ON per_user.activity_user_id = user_role.user_id

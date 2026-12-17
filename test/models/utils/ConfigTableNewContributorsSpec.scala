@@ -9,6 +9,7 @@ import slick.dbio.DBIO
 import util.{RolledBackDb, SidewalkSpec}
 
 import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
 
 /**
  * DB-backed tests for the two per-city queries behind the "New contributors" tables (#6194):
@@ -151,6 +152,19 @@ class ConfigTableNewContributorsSpec extends SidewalkSpec with GuiceOneAppPerSui
       row.firstAt.isBefore(OffsetDateTime.now().minusDays(4)) mustBe true
       row.firstAt.isAfter(OffsetDateTime.now().minusDays(6)) mustBe true
       prior(u.userId) mustBe PriorWork(u.userId, before30d = false, before7d = false)
+    }
+
+    "read a person's sign-up time from registered_at" in {
+      // Postgres keeps microseconds, so a finer value would not read back equal.
+      val signedUp    = OffsetDateTime.now().minusDays(3).truncatedTo(ChronoUnit.MICROS)
+      val (u, window) = runRolledBack(for {
+        u    <- seedUser()
+        _    <- sqlu"UPDATE sidewalk_login.sidewalk_user SET registered_at = $signedUp WHERE user_id = ${u.userId}"
+        _    <- seedLabel(u, daysAgo = 2)
+        read <- readBack(Seq(u))
+      } yield (u, read._1))
+
+      window(u.userId).signedUpAt.map(_.toInstant) mustBe Some(signedUp.toInstant)
     }
 
     "find older work when a veteran's only earlier work is a vote, a voided vote, or a deleted label" in {
