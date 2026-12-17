@@ -166,8 +166,19 @@ class AuthenticationServiceImpl @Inject() (
       providerId: String,
       pwInfo: PasswordInfo
   ): Future[SidewalkUserWithRole] = {
+    // A guest account is not a registration, so it gets neither column (#6196). Anyone else registers now.
+    val now        = OffsetDateTime.now.truncatedTo(ChronoUnit.MICROS)
+    val registered = Option.when(user.role != Role.Anonymous)(now)
+    val newUser    = SidewalkUser(
+      user.userId,
+      user.username,
+      user.email,
+      now,
+      registeredAt = registered,
+      registeredCityId = registered.map(_ => configService.getCityId)
+    )
     val dbActions = for {
-      _ <- sidewalkUserTable.insert(SidewalkUser(user.userId, user.username, user.email, OffsetDateTime.now))
+      _                 <- sidewalkUserTable.insert(newUser)
       loginInfoId: Long <- loginInfoTable.insert(DBLoginInfo(0, providerId, user.email))
       _                 <- userLoginInfoTable.insert(UserLoginInfo(0, user.userId, loginInfoId))
       _ <- userPasswordInfoTable.insert(UserPasswordInfo(0, pwInfo.hasher, pwInfo.password, pwInfo.salt, loginInfoId))
@@ -197,15 +208,18 @@ class AuthenticationServiceImpl @Inject() (
   }
 
   /**
-   * Transfers an anonymous user to a new set of credentials, updating their username, email, password, and role.
+   * Transfers an anonymous user to a new set of credentials, updating their username, email, password, and role, and
+   * recording that they registered here and now (#6196).
    * @param user What the user should look like after the transfer; userId is used to update all other fields
    * @param pwInfo The password information for the user, including hasher, password, and salt
    * @return The user post-transfer; fails with [[AccountNotAnonymousException]] if the user is not anonymous
    */
   private def transferUser(user: SidewalkUserWithRole, pwInfo: PasswordInfo): Future[SidewalkUserWithRole] = {
+    val now       = OffsetDateTime.now.truncatedTo(ChronoUnit.MICROS)
     val dbActions = for {
       converted <- userRoleTable.updateRoleIf(user.userId, Role.Anonymous, user.role)
       _         <- if (converted == 0) DBIO.failed(AccountNotAnonymousException(user.userId)) else DBIO.successful(())
+      _         <- sidewalkUserTable.markRegistered(user.userId, now, configService.getCityId)
       _         <- sidewalkUserTable.updateUsername(user.userId, user.username)
       _         <- updateEmailDBIO(user.userId, user.email)
       _         <- updatePasswordDBIO(user.userId, pwInfo)

@@ -51,6 +51,15 @@ The backend follows a consistent layering: **routes → Controller → Service �
     body is read only after that check: `signedInFirst(...)` for a browser route (`/task`, `/validationTask`,
     `/saveImage`, the story and partner-logo uploads), `internalKeyJson(...)` for a server-to-server one
     (`/clusteringResults`, `/ai/submitLabelsOnPano`). `RequestBodyLimitSpec` pins the limits.
+  - **Who gets an account.** A public page (`cc.securityService.UserAwareAction`) renders for a visitor with no account
+    and makes none (#4643); their first save asks for one (`util.lazyIdentityFetch`, #4442). A page that needs an
+    account (`SecuredAction`: Explore, Validate, a public profile) sends such a visitor to the Continue page,
+    `GET /anonSignUp`, which makes nothing by being opened: its script sends `POST /anonSignUp` at a person's first
+    input (`personInput.js`), so a crawler leaves no account behind (#6145). That input also leaves the
+    `sidewalk_person_acted` cookie, on any page, and `GET /anonSignUp` with the cookie makes the account and redirects
+    on, so someone already using the site never sees the Continue page. A visitor an anonymous account could not help
+    (the page takes a signed-in role, or the city is Infra3D) goes straight to `/signIn`
+    (`CustomSecurityService.noAccountHandler`). A fetch with no account gets a 401, never a redirect.
 - **`app/service/`** — business logic (e.g. `LabelService`, `ValidationService`, `ExploreService`,
   `AccessScoreService`, `ApiService`). This is where most non-trivial logic belongs.
 - **`app/models/`** — Slick table definitions and queries, grouped by domain (`label/`, `validation/`, `mission/`,
@@ -68,6 +77,11 @@ The backend follows a consistent layering: **routes → Controller → Service �
   and when a password change or Settings' "Sign out of other devices" last signed them out everywhere, #5305). Both
   only get a row once there's something to store (#3720). Per-city stats and privacy flags stay in each city's
   `user_stat` table.
+  `sidewalk_user` carries two account dates. `created_at` is the first visit, usually as an anonymous account
+  (#5532). `registered_at` is when the account became a real one, with `registered_city_id` the `city-id` of the
+  deployment it happened on (#6196). Both stay NULL while it is anonymous. Accounts from before #6196 got these from
+  their earliest `SignUp` log row (`tools/one-off/6196-backfill-user-registration.sql`), and stay NULL where there was
+  none. A sign-up on the staging deployment records `staging`, while backfilled rows from its schema say `zurich`.
   The schema holds auth to one account per email, one login row per account, and one password per login row
   (#5317), and sign-in, reset, and change-password all reach the password through the account.
 - **Validator reliability (#5063)** — `user_stat.validator_reliability` is the weight to give a user's validations,
@@ -1341,6 +1355,42 @@ edge, never upscaled. An evolution that adds or renames a tag updates these file
 **Translations and country variants** (not read by anything yet): a file beside the base one, such as
 `CurbRamp.es.json` or `CurbRamp.new-zealand.json`, overriding text fields per card, keyed the same way. See
 [`docs/internationalization.md`](internationalization.md).
+
+## Seasonal logos
+
+During a few windows a year the logo wears a decoration (#6185): a Santa hat Dec 1–25, with a sleigh for a sidewalk
+on Dec 24–25 and a purple sidewalk on Dec 3 (International Day of Persons with Disabilities); a party hat Dec 26–Jan 2,
+carrying the new year's digits on the loading icon (one file per year) but not in the navbar, where the hat is about
+4px wide (one file for every year, #6200); a lantern from Lunar New Year's eve to its third day; a sprout in bloom
+Apr 20–22 (Earth Day); the Disability Pride colours Jul 20–26; a witch hat Oct 15–31. `models.utils.SeasonalTheme`
+holds the table and picks the season from the server's date, so the page renders already decorated and no client
+clock is involved. That date is today in `seasonal-logos.time-zone` (US Pacific by default, where the team is, rather
+than the container's UTC), so a city far from that zone, in Europe or Taiwan say, can switch a day early or late; an
+invalid value falls back to the default with a logged warning. The Lunar New Year
+dates and the party-hat years are listed through 2031 and need extending before then.
+
+- **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the full-page loading icon
+  (`common/loadingLogo.scala.html`, the one partial every full-page loader uses). The pano-loading spinners, auth
+  pages, error page, favicon, share images and JSON-LD stay plain. Cities whose `city-params.logo-img` is not the
+  standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
+- **The art.** `public/images/seasonal/` is generated, not drawn by hand: `Seasonal/src/build_web_assets.py` in the
+  SidewalkDesign repo writes it from the locked designs there. Navbar files are the horizontal logo padded by 37 units
+  on top for the hats, and 20 on the left and 12 below for the Christmas Eve sleigh runner (#6200). `main.css` undoes
+  every pad with a negative margin, so the image's margin box is the plain logo's and the wordmark doesn't move; the
+  38px bar leaves 4.5px above the logo, so navbar-size hats are scaled to paint no higher than that. The generator
+  never deletes a file it stops writing: remove one by hand (`SeasonalThemeSpec` fails until you do), and
+  `seasonal-logo.spec.js` fails if any navbar file paints outside its own viewBox. The full-page loading
+  icon is an SVG with CSS keyframes (#6195), translated from the After Effects comp's Lottie export by
+  `Seasonal/src/gen_loader.py`: a 1 s loop of the wheel turning, the arm pushing and the sidewalk filling in. There is
+  a plain one (`images/loader.svg`) and one per season (`images/seasonal/loader-<id>.svg`) built from the same art as
+  that season's navbar logo, colours, hat, sleigh, sprout, Pride fan and lantern included. Each holds still under
+  `prefers-reduced-motion` (an SVG shown as an `<img>` still honours the OS setting). Its box leaves room above the
+  rider for a hat, so `main.css` draws it at 115.6% of the loader slot and shifts it up and left. The Lunar New Year
+  navbar file is the one navbar logo that moves: its lantern sways from the pole, with the same reduced-motion rule.
+  The pano-loading spinners still use the plain animated WebP.
+- **QA and off switch.** `?season=<id>` (`christmas`, `christmas-eve`, `idpd`, `new-year`, `lunar-new-year`,
+  `earth-day`, `disability-pride`, `halloween`, or `none`) overrides the date on any page but the landing page, which
+  redirects its query string away. `seasonal-logos.enabled = false` in config turns the feature off.
 
 ## Where to go next
 

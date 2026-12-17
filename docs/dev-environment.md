@@ -474,10 +474,11 @@ WHERE user_id = (SELECT user_id FROM sidewalk_login.sidewalk_user WHERE username
 ### Exercising authenticated routes
 
 Public pages and the public API work without a session, so skip this for them: every session is a new account. For
-Explore, Validate, dashboards and most saves, grab an anonymous cookie once, then reuse the jar:
+Explore, Validate, dashboards and most saves, grab an anonymous cookie once, then reuse the jar. It has to be a POST:
+a GET is the Continue page a browser passes through, and makes no account (#6145).
 
 ```bash
-curl -s -c /tmp/sidewalk_cookies.txt "http://localhost:9000/anonSignUp?url=%2F"
+curl -s -X POST -c /tmp/sidewalk_cookies.txt "http://localhost:9000/anonSignUp"
 curl -s -b /tmp/sidewalk_cookies.txt "http://localhost:9000/userapi/basicStats"
 ```
 

@@ -27,8 +27,8 @@ import scala.util.matching.Regex
 
 /**
  * Auth-posture tests for the routes touched by #4441: the public map-data feeds are reachable anonymously at their
- * canonical URLs, the /adminapi/ namespace refuses anonymous requests (401 to an XHR, a redirect into the
- * anonymous-signup flow to a navigation — see `ControllerUtils.anonSignupRedirect`), and retired URLs are gone.
+ * canonical URLs, the /adminapi/ namespace refuses anonymous requests (401 to an XHR, a redirect to the sign-in page
+ * to a navigation — see `CustomSecurityService.noAccountHandler`), and retired URLs are gone.
  *
  * The namespace check is table-driven off the live route table rather than a hand-picked sample, so a newly added
  * /adminapi/ route that forgets its guard fails here instead of shipping. Two routes are on an explicit allow-list
@@ -99,8 +99,8 @@ class RouteAuthPostureSpec extends SidewalkSpec with GuiceOneAppPerSuite {
   }
 
   /**
-   * Statuses that prove an anonymous request was turned away by the auth guard: 401 is the XHR arm of
-   * `ControllerUtils.anonSignupRedirect`, 303 its navigation arm, 403 a `WithAdmin()` refusal.
+   * Statuses that prove an anonymous request was turned away by the auth guard: 401 is what an XHR gets, 303 what a
+   * navigation gets (`CustomSecurityService.noAccountHandler`), 403 a `WithAdmin()` refusal.
    *
    * The namespace check asserts membership in this set rather than merely "not 2xx", because anything outside it — a
    * 400 from a path-parameter binder, a 415 from a body parser, a 404 from an ungated action that looked up a record
@@ -324,18 +324,18 @@ class RouteAuthPostureSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       KnownAnonymousAdminApiRoutes.diff(declaredPaths) mustBe empty
     }
 
-    // The two routes #4441 changed, checked against both arms of ControllerUtils.anonSignupRedirect. The XHR arm is
-    // the one that matters for /adminapi/labelTags: the Data Quality page fetches it, and a 401 lets that fetch fail
-    // cleanly where a 303 would hand it an HTML sign-up page to parse as JSON.
+    // The two routes #4441 changed, checked as both an XHR and a navigation. The XHR arm is the one that matters for
+    // /adminapi/labelTags: the Data Quality page fetches it, and a 401 lets that fetch fail cleanly where a 303 would
+    // hand it an HTML sign-in page to parse as JSON.
     "answer an unauthenticated XHR on /adminapi/labelTags with 401, not the payload" in {
       val resp = route(app, FakeRequest(GET, "/adminapi/labelTags").withHeaders("Sec-Fetch-Mode" -> "cors")).get
       status(resp) mustBe UNAUTHORIZED
     }
 
-    "send an unauthenticated navigation to /adminapi/labelTags through the anonymous-signup flow (not 404)" in {
+    "send an unauthenticated navigation to /adminapi/labelTags to the sign-in page (not 404)" in {
       val resp = route(app, FakeRequest(GET, "/adminapi/labelTags").withHeaders("Sec-Fetch-Mode" -> "navigate")).get
       status(resp) mustBe SEE_OTHER
-      redirectLocation(resp).value must startWith("/anonSignUp")
+      redirectLocation(resp).value must startWith("/signIn")
     }
 
     "answer an unauthenticated XHR on /adminapi/recalculateStreetPriority with 401" in {
@@ -343,11 +343,11 @@ class RouteAuthPostureSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       status(route(app, request).get) mustBe UNAUTHORIZED
     }
 
-    "send an unauthenticated navigation to /adminapi/recalculateStreetPriority through anonymous signup (not 404)" in {
+    "send an unauthenticated navigation to /adminapi/recalculateStreetPriority to the sign-in page (not 404)" in {
       val request = FakeRequest(POST, "/adminapi/recalculateStreetPriority").withHeaders("Sec-Fetch-Mode" -> "navigate")
       val resp    = route(app, request).get
       status(resp) mustBe SEE_OTHER
-      redirectLocation(resp).value must startWith("/anonSignUp")
+      redirectLocation(resp).value must startWith("/signIn")
     }
   }
 

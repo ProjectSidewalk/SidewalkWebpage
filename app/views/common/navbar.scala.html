@@ -1,5 +1,6 @@
 @import controllers.helper.ControllerUtils
 @import models.user.{Role, SidewalkUserWithRole}
+@import models.utils.SeasonalTheme
 @import play.api.Configuration
 @import service.CommonPageData
 @import views.html.helper.CSRF
@@ -8,6 +9,7 @@
 @(commonData: CommonPageData, user: Option[SidewalkUserWithRole] = None, renderAuthDialog: Boolean = true
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 
+@logoImg = @{config.get[String]("city-params.logo-img." + commonData.cityId)}
 @currentCityInfo = @{commonData.allCityInfo.filter(c => c.cityId == commonData.cityId).head}
 @cityInfo = @{commonData.allCityInfo.filter(c => c.cityId == commonData.cityId || c.isPublic || (currentCityInfo.countryId == "taiwan" && c.countryId == "taiwan"))}
 @* Every switch-target city (i.e. not the current one), grouped by country and sorted within each group; the current
@@ -41,7 +43,10 @@
   <div class="navbar-container">
     <div class="navbar-brand-area">
       <div class="navbar-logo">
-        <a id="navbar-brand" href="/"><img alt="Project Sidewalk Logo" height="28" src='@assets.path("images/" + config.get[String]("city-params.logo-img." + commonData.cityId))'></a>
+        <a id="navbar-brand" href="/">@SeasonalTheme.forLogo(logoImg) match {
+          case Some(season) => {<img class="navbar-logo--seasonal" alt="Project Sidewalk Logo" src='@assets.path(SeasonalTheme.navbarAsset(season))'>}
+          case None => {<img alt="Project Sidewalk Logo" height="28" src='@assets.path("images/" + logoImg)'>}
+        }</a>
       </div>
       @* Filled by Navbar.js at collapsed widths with as many `data-nav-quick` items as fit. The items are moved here,
          not cloned: their ids are what the click logging and the auth dialog key on, so a second copy would break

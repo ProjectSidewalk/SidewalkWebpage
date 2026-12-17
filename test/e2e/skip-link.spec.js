@@ -5,6 +5,8 @@
  */
 const {test, expect, stubMapbox, serveAnyPano, waitForAppReady, loadValidate} = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 /**
  * @param {import('@playwright/test').Page} page - A loaded page with a navbar.
  */

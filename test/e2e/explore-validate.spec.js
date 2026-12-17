@@ -32,6 +32,8 @@ const {
   test, expect, stubMapbox, serveAnyPano, waitForAppReady, loadValidate, PHONE_DEVICE,
 } = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 /**
  * Checks only the heading rules (#4236), since the tools aren't in the accessibility gate yet (docs/accessibility.md).
  * @param {import('@playwright/test').Page} page

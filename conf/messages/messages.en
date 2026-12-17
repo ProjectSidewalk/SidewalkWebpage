@@ -130,7 +130,6 @@ navbar.city.search = Search cities…
 navbar.city.viewall = View all cities on the map
 navbar.city.none = No matching cities
 
-# SEO (#4237): per-page <title> values and meta descriptions. {0} is the city name where present.
 seo.title.landing = Project Sidewalk — {0}
 seo.title.explore = Explore {0} — Project Sidewalk
 seo.title.validate = Validate Labels in {0} — Project Sidewalk
@@ -155,6 +154,7 @@ seo.title.forgot.password = Recover Password — Project Sidewalk
 seo.title.reset.password = Reset Password — Project Sidewalk
 seo.title.service.hours = Volunteer Info — Project Sidewalk
 seo.title.unsubscribe = Unsubscribe — Project Sidewalk
+seo.title.continue = Continue — Project Sidewalk
 seo.title.newsletter = {0} — Project Sidewalk
 seo.title.time.check = Time Check — Project Sidewalk
 seo.title.about = About Us: Team, Research, and Partners — Project Sidewalk
@@ -171,7 +171,6 @@ seo.description.about = Learn about Project Sidewalk: our mission to map the wor
 seo.description.newsletter = Read past issues of the Project Sidewalk newsletter: project news, new cities, and stories from the community.
 seo.og.image.alt = Screenshot of Project Sidewalk''s virtual street-view exploration with accessibility labels placed along a sidewalk.
 
-# About page (#4237, #4631). Numbers, team, publications, and funders load from APIs, not from here.
 about.title = About Project Sidewalk
 about.hero.title = We''re mapping and assessing <span class="about-hero-accent">every sidewalk</span> in the world.
 about.hero.subtitle = Project Sidewalk is an open-source academic research project at the University of Washington and the University of Illinois Chicago that combines crowdsourcing and AI to map and assess city sidewalks — and opens every data point to researchers, governments, and communities.
@@ -183,8 +182,6 @@ about.stats.labels = Labels
 about.stats.validations = Validations
 about.stats.cities = Cities
 about.stats.countries = Countries
-# Accessible name for the in-page section nav. Its entries are the section headings below, read from the DOM, so
-# adding a section needs no key here.
 about.toc.title = On this page
 about.how.title = How it works
 about.how.intro = Our mission is to map and assess every sidewalk in the world using remote crowdsourcing, artificial intelligence, and online street-level imagery. Anyone with a web browser can help — no special tools required.
@@ -412,7 +409,6 @@ authenticate.error.username.exists = Username already exists
 authenticate.error.password.mismatch = Passwords do not match
 authenticate.error.invalid.credentials = Invalid credentials!
 
-# Auth dialog, welcome page, and shared credential rules (#4375).
 authenticate.welcome.back = Welcome back
 authenticate.join = Join Project Sidewalk
 authenticate.tagline = Map sidewalks. Help make your city accessible to everyone.
@@ -498,6 +494,7 @@ servicehours.optedout.title = You''re not signed up for service hours
 servicehours.optedout.body = Opt in to have your volunteer or school hours officially recognized and verified by your supervisor.
 servicehours.optedout.cta = Sign me up
 servicehours.supervisor = Your volunteer supervisor: {0}
+servicehours.supervisor.signin = Sign in to see the email address
 servicehours.step1.title = Learn what good labels look like
 servicehours.step1.body = Read <a href="{0}" target="_blank">the common-mistakes guide</a> first — a few minutes here saves hours of corrections later.
 servicehours.step2.title = Map for one hour
@@ -526,6 +523,10 @@ unsubscribe.done.title = You''re unsubscribed
 unsubscribe.done.intro = We won''t send you project news anymore. Changed your mind? Turn it back on in <a href="{0}">Settings</a>.
 unsubscribe.invalid.title = This link isn''t valid
 unsubscribe.invalid.intro = The unsubscribe link may have been cut off when it was copied. You can also manage email in <a href="{0}">Settings</a>, or write to <a href="mailto:sidewalk@cs.uw.edu">sidewalk@cs.uw.edu</a>.
+continue.title = Almost there
+continue.intro = Press Continue to open the page. This shows us you''re a person and not a robot.
+continue.submit = Continue
+continue.cookies = We use a cookie to help weed out robots. Please allow cookies for this site, then press Continue.
 newsletter.title = Newsletter
 newsletter.none = No newsletters yet. Check back soon.
 newsletter.unavailable = The newsletters can''t be loaded right now. Please try again in a few minutes.
@@ -664,7 +665,6 @@ share.meta.description.tags = Tagged: {0}.
 share.meta.description.cta = Explore the map and help make sidewalks accessible for everyone.
 share.meta.image.alt = Street-level photo with the {0} location marked
 
-# Public single-label spotlight / share page (#456).
 sharedlabel.nearby.title = Nearby labels
 sharedlabel.nearby.caption = A sample of accessibility labels nearby. See the {0} for the full map.
 sharedlabel.view.this.label = View this label
@@ -675,7 +675,6 @@ sharedlabel.stat.labels = labels
 sharedlabel.stat.validations = validations
 sharedlabel.stat.miles = miles explored
 sharedlabel.legend.title = What these labels mean
-# User dashboard, leaderboard, settings, and public profile (#4323, #4475).
 dashboard.title = Your dashboard
 dashboard.you = You
 dashboard.hero.greeting = Welcome back, {0} 👋
@@ -922,7 +921,6 @@ dashboard.rank.place.one = 1st place
 dashboard.rank.place.two = 2nd place
 dashboard.rank.place.three = 3rd place
 
-# Community listing pages: /stories and /routes (#4688).
 stories.page.search.placeholder = Type to filter stories…
 routes.page.search.placeholder = Type to filter routes…
 community.page.sort = Sort by
@@ -950,7 +948,6 @@ routes.page.sort.explored = Most explored
 routes.page.none = No routes have been built in this city yet.
 routes.page.none.cta = Build the first route
 
-# Error pages (404, 500), rendered by modules.CustomErrorHandler.
 error.404.heading = Page not found
 error.404.message = We could not find the page you requested.
 error.404.route.heading = Route not found
@@ -963,7 +960,6 @@ error.500.report = If this keeps happening, please {0} and include the Error ID 
 error.500.report.link = let us know
 error.home = Return to home
 
-# Neighborhood reports (#5876).
 report.seo.title = {0}: Neighborhood Report — Project Sidewalk
 report.tool.name = Reports
 report.eyebrow = Neighborhood report

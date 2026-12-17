@@ -574,12 +574,13 @@ instead, which fingerprints for no benefit and roughly triples `target/web`.
 The liveness probe should be **`GET /health`**: 200 when the instance is up and its database answers (PostGIS included),
 503 when it is up but the database doesn't, and no response at all when the instance is down. It is a plain action, so a
 probe creates no user, session, or activity row, and it is never rate-limited. The body also names the build
-(`git_sha`), which is how a deploy is verified (step 8 of the release runbook above). Restart policy is the ops side's
+(`git_sha`), which is how a deploy is verified (step 8 of the release runbook above). Each prod city's UptimeRobot
+monitor (`tools/city/uptime_monitors.py`) checks it every 5 minutes. Restart policy is the ops side's
 call, with one thing to get right: a 503 from every city at once is the shared database, and restarting the instances
 won't help, so restart on no answer and alert on 503.
 
-Until the ops repo switches (#5138), the probe hits `/anonSignUp`, which mints a new anonymous account on every hit,
-including a `HEAD`, and is rate-limited per IP, so a probe from one host gets throttled into false alarms.
+The ops dashboard's Status column reads this endpoint (`full-dashboard.pl` in the ops repo): it shows `ok`, `error`,
+or the web server's own status code when the instance gives no health answer.
 
 ## Logs
 
@@ -629,10 +630,10 @@ which is worth checking whenever the Apache config changes; without it both page
 still converge, just more slowly. Two checks:
 
 - **Reproduce against the backend directly, bypassing the proxy** — but carry a session cookie and follow redirects
-  (`curl -L -c jar -b jar`): an anonymous request is bounced through the anon-session flow (a fast `303` to
-  `/anonSignUp?url=…`) and never runs the real page. Send the proxy's `Host` / `X-Forwarded-Proto` headers too if the
-  app also canonicalizes the host. A fast success on the *followed* request points at the proxy layer; a hang or error
-  points at the app/DB.
+  (`curl -c jar -X POST …/anonSignUp`, then `-b jar`): a request with no account gets a fast `303` to the Continue
+  page (`/anonSignUp?url=…`) and never runs the real page. Send the proxy's `Host` / `X-Forwarded-Proto` headers too if
+  the app also canonicalizes the host. A fast success on the *followed* request points at the proxy layer; a hang or
+  error points at the app/DB.
 - **If the request dies inside the database** (e.g. a PostGIS/JIT segfault,
   [#4376](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4376)), the app only sees a dropped connection — the
   real crash (`server process … was terminated by signal 11`) is written to the **Postgres server log**, not the

@@ -558,8 +558,8 @@ jobs:
       # the Silhouette authenticator to Domain=".cs.washington.edu" (they are
       # shared across the per-city subdomains in production), and a browser drops any cookie whose Domain doesn't match
       # the host it is talking to. At http://localhost:9000 that means no session can ever stick, so every SecuredAction
-      # page ping-pongs with /anonSignUp until Chromium gives up with ERR_TOO_MANY_REDIRECTS. The local overlay is
-      # exactly the "app served over plain http at localhost:9000" profile — it nulls both cookie domains and pins
+      # page sends the browser back to /anonSignUp, which can only report that the cookie was dropped. The local overlay
+      # is exactly the "app served over plain http at localhost:9000" profile — it nulls both cookie domains and pins
       # play.filters.hosts.allowed to localhost:9000 — so it is the honest base to boot under here. It cannot be
       # expressed as -D flags: a system property is always a string, so -Dplay.http.session.domain=null would set the
       # literal Domain "null" rather than clearing it.

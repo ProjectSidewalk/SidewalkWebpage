@@ -10,6 +10,7 @@ import models.user.UserStatTable
 import models.validation.LabelValidationTable
 import models.utils.{LatLngBBox, SpatialQueryType}
 import models.utils.MyPostgresProfile.api.given
+import org.scalatest.Assertion
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
@@ -118,6 +119,21 @@ class ApiFilterQueriesSpec extends SidewalkSpec with GuiceOneAppPerSuite with Ro
         cluster.regionName mustBe regionName
         cluster.clusterSize must be >= 2
       }
+    }
+
+    "return the same clusters a caller would get by filtering the full list" in {
+      val cutoff      = OffsetDateTime.parse("2020-01-01T00:00:00Z")
+      val noCurbRamps = LabelClusterFiltersForApi(bbox = Some(world), labelTypes = Some(Seq("NoCurbRamp")))
+      val allClusters = run(clusterTable.getLabelClustersV3(noCurbRamps))
+
+      def check(filters: LabelClusterFiltersForApi)(passes: LabelClusterForApi => Boolean): Assertion =
+        withClue(s"$filters: ") { run(clusterTable.getLabelClustersV3(filters)) mustBe allClusters.filter(passes) }
+      check(noCurbRamps.copy(minClusterSize = Some(2)))(_.clusterSize >= 2)
+      check(noCurbRamps.copy(minSeverity = Some(2)))(_.medianSeverity.exists(_ >= 2))
+      check(noCurbRamps.copy(maxSeverity = Some(2)))(_.medianSeverity.exists(_ <= 2))
+      check(noCurbRamps.copy(minAvgLabelDate = Some(cutoff)))(_.avgLabelDate.exists(!_.isBefore(cutoff)))
+      check(noCurbRamps.copy(minAvgImageCaptureDate = Some(cutoff)))(_.avgImageCaptureDate.exists(!_.isBefore(cutoff)))
+      check(noCurbRamps.copy(bbox = None, regionName = Some(regionName)))(_.regionName == regionName)
     }
 
     "carry the same filters when it includes the raw labels" in {

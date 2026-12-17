@@ -106,7 +106,7 @@ class RedirectTargetSpec extends SidewalkSpec with SignedUpAccounts with GuiceOn
     "send a new anonymous user's off-site or non-ASCII url home" in {
       for (url <- Seq(OffSite, "%2F%E4%B8%AD")) {
         val marker = UUID.randomUUID().toString
-        val result = route(app, FakeRequest(GET, s"/anonSignUp?url=$url&spec=$marker")).get
+        val result = route(app, FakeRequest(POST, s"/anonSignUp?url=$url&spec=$marker")).get
         redirectLocation(result) mustBe Some(s"/?spec=$marker")
         // The sign-up's activity-log write is async; poll for the marker to find the new account and clean it up.
         createdUserIds += eventually(timeout(Span(10, Seconds)), interval(Span(200, Millis))) {

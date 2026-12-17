@@ -10,6 +10,8 @@
 const {test, expect, stubMapbox, waitForAppReady, metersBetween, openStreet, scriptStreetImagery} =
   require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 // Where the panos stand, in meters in from each end of the street, SPACING_M apart. Two stand beyond it, on the road
 // it leads into, and none stands on its end point, where "ahead" has no direction.
 const SPACING_M = 10;

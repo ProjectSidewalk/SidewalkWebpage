@@ -1071,8 +1071,33 @@ textarea.ps-input {
   height: 40px;
 }
 
+/* The seasonal art's margins and the landing bar's nudge change with the height, so they ease with it rather than
+   jump when the landing bar shrinks on scroll. */
 #navbar-brand img {
-  transition: height 0.2s ease 0s;
+  transition: height 0.2s ease 0s, margin 0.2s ease 0s, transform 0.2s ease 0s;
+}
+
+/* Seasonal navbar art (#6185) pads the 797.318 x 207.581-unit logo by 37 units on top for the hat, 20 on the left and
+   12 below for the Christmas Eve sleigh runner (#6200), which dips 9.4 units under the logo. The 38px bar (border
+   included) leaves 4.5px above the 28px logo; the hats paint no higher than 32 units, 4.3px, so the pad's top sliver
+   stays empty. Below, the runner needs 1.3px of the 4.5px. Growing the height by the padded ratio and pulling the
+   image's margin box in by every pad leaves that box the plain logo's, so `img { vertical-align: middle }` centres it
+   the same way and the wordmark doesn't move. These numbers mirror PAD in the Design repo's build_web_assets.py. */
+#navbar-brand img.navbar-logo--seasonal {
+  height: calc(28px * 256.581 / 207.581);
+  margin-top: calc(28px * -37 / 207.581);
+  margin-bottom: calc(28px * -12 / 207.581);
+  margin-left: calc(28px * -20 / 207.581);
+}
+
+/* At 40px a hat paints up to 6.1px above the logo, but the 50px bar has 4.5px: drop it 2px rather than clip the
+   tip. That leaves 2.5px below for the runner's 1.8px. */
+#header.header--tall #navbar-brand img.navbar-logo--seasonal {
+  height: calc(40px * 256.581 / 207.581);
+  margin-top: calc(40px * -37 / 207.581);
+  margin-bottom: calc(40px * -12 / 207.581);
+  margin-left: calc(40px * -20 / 207.581);
+  transform: translateY(2px);
 }
 
 .new-city {
@@ -1425,11 +1450,25 @@ kbd {
   margin-left: -50%;
 }
 
-#loading-animation img {
+/* The slot the loading icon fills; pages size it, the image inside overflows it on purpose. */
+.ps-loading-logo {
+  position: relative;
   display: block;
-  margin: 0 auto;
   width: 200px;
   height: 200px;
+  margin: 0 auto;
+}
+
+/* The loader SVG (#6195) leaves room above the rider for a seasonal hat: its box is 1456 units square, of which the
+   rider's frame (the old WebP's) is 1259.5, starting 70 units in and 211 down. So it is drawn at 115.6% of the slot
+   and shifted up and left, which puts the rider back in the slot and lets the hat rise above it. */
+.ps-loading-logo img {
+  position: absolute;
+  top: -16.75%;
+  left: -5.57%;
+  width: 115.6%;
+  height: 115.6%;
+  max-width: none;
 }
 
 .loading-text {

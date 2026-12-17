@@ -17,7 +17,7 @@ import slick.lifted.{FlatShapeLevel, Shape}
 
 import java.time.{LocalDate, OffsetDateTime, ZoneOffset}
 import javax.inject.*
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.ExecutionContext
 
 case class AuditTask(
     auditTaskId: Int,
@@ -411,14 +411,12 @@ class AuditTaskTable @Inject() (
       .result
       .headOption
 
-  /**
-   * Return all street edges and whether they have been audited or not. If provided, filter for only given regions.
-   */
+  /** All streets with their audit status, optionally limited to regions/routes, as a query to `db.stream` (#3932). */
   def selectStreetsWithAuditStatus(
       filterLowQuality: Boolean,
       regionIds: Seq[Int],
       routeIds: Seq[Int]
-  ): Future[Seq[StreetEdgeWithAuditStatus]] = {
+  ): Query[?, StreetEdgeWithAuditStatus, Seq] = {
     // No streets join: the outer query already limits to routable streets.
     val _filteredTasks =
       if (filterLowQuality) {
@@ -454,7 +452,7 @@ class AuditTaskTable @Inject() (
       streetsWithAudits
     }
 
-    val streetsWithAuditedStatus = streetsWithAuditsFiltered.map { case (((street, region), upToDate), everCompleted) =>
+    streetsWithAuditsFiltered.map { case (((street, region), upToDate), everCompleted) =>
       (
         street.streetEdgeId,
         street.geom,
@@ -464,8 +462,6 @@ class AuditTaskTable @Inject() (
         upToDate.isEmpty && everCompleted.isDefined
       ).mapTo[StreetEdgeWithAuditStatus]
     }
-
-    db.run(streetsWithAuditedStatus.result)
   }
 
   /**

@@ -66,10 +66,7 @@ class ApplicationController @Inject() (
                 userService
                   .insertUserUtm(UserUtm.fromParams(u.userId, utm, configService.getCityId, timestamp))
                   .map(_ => Redirect("/"))
-              case None =>
-                val visit = UserUtm.fromParams(ControllerUtils.NoUserId, utm, configService.getCityId, timestamp)
-                val held  = ControllerUtils.utmVisitsFromCookie(request) :+ visit
-                Future.successful(Redirect("/").withCookies(ControllerUtils.utmCookie(held, config)))
+              case None => Future.successful(ControllerUtils.holdUtmVisit(Redirect("/"), config, timestamp))
             }
         } else if (isMobile) {
           Future.successful(Redirect("/mobileLanding"))
@@ -341,13 +338,16 @@ class ApplicationController @Inject() (
   }
 
   /**
-   * Returns a page with instructions for users who want to receive community service hours.
+   * Returns a page with instructions for users who want to receive community service hours. Needs no account (#6145).
    */
-  def serviceHoursInstructions = cc.securityService.SecuredAction { implicit request =>
+  def serviceHoursInstructions = cc.securityService.UserAwareAction { implicit request =>
     val isMobile: Boolean = ControllerUtils.isMobile
     configService.getCommonPageData(request2Messages.lang).map { commonData =>
-      cc.loggingService.insert(request.identity.userId, request.ipAddress, "Visit_ServiceHourInstructions")
-      Ok(views.html.serviceHoursInstructions(commonData, request.identity, isMobile))
+      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_ServiceHourInstructions")
+      ControllerUtils.holdUtmVisit(
+        Ok(views.html.serviceHoursInstructions(commonData, request.identity, isMobile)),
+        config
+      )
     }
   }
 

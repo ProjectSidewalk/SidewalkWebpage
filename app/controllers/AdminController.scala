@@ -13,6 +13,7 @@ import models.user.Role
 import models.utils.{ApiSource, JobRunTrigger}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.dispatch.Dispatcher
+import org.apache.pekko.stream.Materializer
 import play.api.cache.AsyncCacheApi
 import play.api.i18n.Messages
 import play.api.libs.json.*
@@ -51,7 +52,7 @@ class AdminController @Inject() (
     placesService: PlacesService,
     basemapService: BasemapService,
     actorSystem: ActorSystem
-)(using ec: ExecutionContext)
+)(using ec: ExecutionContext, mat: Materializer)
     extends CustomBaseController(cc) {
 
   given Configuration = config
@@ -65,7 +66,7 @@ class AdminController @Inject() (
    */
   def getAllLabels = cc.securityService.SecuredAction(WithAdmin()) { _ =>
     val labels = labelService.getLabelsForLabelMap(Seq(), Seq(), Seq(), bbox = None, DEFAULT_BATCH_SIZE)
-    Future.successful(streamGeoJson(labels.map(labelForLabelMapToGeoJson(_, admin = true)), "adminapi/labels/all"))
+    streamGeoJson(labels.map(labelForLabelMapToGeoJson(_, admin = true)), "adminapi/labels/all")
   }
 
   /**

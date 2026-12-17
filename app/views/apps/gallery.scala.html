@@ -27,7 +27,7 @@
 @common.main(commonData, title, i18Namespaces = Seq("common", "gallery", "labelmap"),
   pageMeta = service.PageMeta(description = Some(Messages("seo.description.gallery", currentCity.cityNameShort)))) {
   <div id="page-loading">
-    <img id="loading-animation" src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt='@Messages("loading")'>
+    <div id="loading-animation">@views.html.common.loadingLogo()</div>
   </div>
 
   @common.navbar(commonData, user)

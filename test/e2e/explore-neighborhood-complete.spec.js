@@ -10,6 +10,8 @@
  */
 const {test, expect, stubMapbox, waitForAppReady} = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 test('finishing a neighborhood\'s last unexplored street is celebrated when the mission ends', async ({page, context,
   consoleErrors}) => {
   await stubMapbox(context);
