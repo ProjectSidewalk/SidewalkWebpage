@@ -103,6 +103,16 @@ object PanoSource extends PgEnumCompanion[PanoSource]("pano_source") {
    */
   val exploreOpensNewest: Set[PanoSource] = Set(Gsv)
 
+  /**
+   * Sources whose labels are sent to the Sidewalk AI API for validation (#5852). Mapillary qualifies because its
+   * labels' pano_x/pano_y are already image pixels (MapillaryViewer.getPov reads MapillaryJS's original-image
+   * coordinates), so the API needs no pose correction; offline, the served validators scored Mapillary labels at AUC
+   * 0.98 (Richmond) and 0.93 (Laurens) without retraining (sidewalk-validator-ai PR 69). Panoramax waits on the API's
+   * per-source pose handling (sidewalk-ai-api issue 27): its stored pitch has the opposite sign to GSV's and it needs a
+   * pitch-only offset. Infra3d has no AI support.
+   */
+  val aiValidatableSources: Set[PanoSource] = Set(Gsv, Mapillary)
+
   /** Only what a client may name, so no submission format can let one claim `Tutorial` by oversight. */
   override protected def readable: Seq[PanoSource] = values.toSeq.filter(clientSubmittableSources.contains)
 

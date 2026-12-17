@@ -409,7 +409,9 @@ class ExploreController @Inject() (
               .map { _ =>
                 // Send labels to SidewalkAI API for AI validation. Only available for some label types and imagery sources.
                 val labelsToSend = returnData.newLabels.filter { l =>
-                  LabelType.aiLabelTypes.contains(l.labelType) && l.panoSource == PanoSource.Gsv && !l.tutorial
+                  LabelType.aiLabelTypes
+                    .contains(l.labelType) && PanoSource.aiValidatableSources.contains(l.panoSource) &&
+                  !l.tutorial
                 }
                 aiService
                   .validateLabelsWithAi(labelsToSend.map(_.labelId))

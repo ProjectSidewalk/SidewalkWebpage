@@ -2,6 +2,7 @@ package service
 
 import com.google.inject.ImplementedBy
 import models.label.*
+import models.pano.PanoSource
 import models.user.SidewalkUserTable
 import models.utils.CommonUtils.{UiSource, ViewerType}
 import models.utils.MyPostgresProfile.api.given
@@ -33,6 +34,45 @@ object AiService {
    */
   def panoFetchFailed(body: String): Boolean =
     Try((Json.parse(body) \ "error").asOpt[String]).toOption.flatten.contains("Failed to fetch panorama")
+
+  /** Largest rig pitch or roll the AI API accepts (MAX_POSE_DEG in sidewalk-ai-api's main.py; keep the two in step). */
+  val MaxPoseDeg: Double = 30.0
+
+  /**
+   * The pose fields of an AI API request, which say how the API must correct the label's pixel for rig tilt.
+   *
+   * GSV: human labels are placed in the gravity-levelled viewer frame, so they are sent as `coord_frame` "level" with
+   * the rig pitch and roll (degrees, as stored), and the API centres its crop on what the labeler clicked rather than
+   * on the stored pixel, which carries the rig-tilt error of #4784 (#5788). A pose that is infinite or beyond
+   * +/-[[MaxPoseDeg]] would be rejected with a 400 and leave the label unassessed on every nightly run; such poses are
+   * bad data, so they are dropped and the label is assessed uncorrected.
+   *
+   * Mapillary: MapillaryViewer.getPov reads MapillaryJS's original-image coordinates, so pano_x/pano_y are already
+   * image pixels. They go as "rig" with no pose, so the API applies no correction (#5852). Sending the stored pose would
+   * be wrong twice over: the click needs no correction, and Mapillary's stored pitch is positive nose-up, the opposite
+   * of GSV's.
+   *
+   * AI-labeler submissions are image-frame too, but never reach the AI API (getLabelsToValidateWithAi excludes the AI
+   * role); choosing their frame belongs with #5790.
+   *
+   * {{{
+   * poseFields(PanoSource.Gsv, Some(2.0), Some(-1.0))        // coord_frame=level, camera_pitch=2.0, camera_roll=-1.0
+   * poseFields(PanoSource.Mapillary, Some(12.0), Some(3.0))  // coord_frame=rig only
+   * }}}
+   * @param source The pano's imagery source.
+   * @param cameraPitch The pano's stored rig pitch in degrees, if any.
+   * @param cameraRoll The pano's stored rig roll in degrees, if any.
+   * @return The form fields to add to the request.
+   */
+  def poseFields(source: PanoSource, cameraPitch: Option[Double], cameraRoll: Option[Double]): Map[String, String] =
+    source match {
+      case PanoSource.Mapillary => Map("coord_frame" -> "rig")
+      case _                    =>
+        def validPose(deg: Double): Boolean = !deg.isNaN && !deg.isInfinite && math.abs(deg) <= MaxPoseDeg
+        Map("coord_frame" -> "level") ++
+          cameraPitch.filter(validPose).map(p => "camera_pitch" -> p.toString) ++
+          cameraRoll.filter(validPose).map(r => "camera_roll" -> r.toString)
+    }
 }
 
 @ImplementedBy(classOf[AiServiceImpl])
@@ -212,28 +252,15 @@ class AiServiceImpl @Inject() (
     val url: String                      = s"https://${SIDEWALK_AI_API_HOSTNAME}/process"
     val labelId: Int                     = labelData.labelId
 
-    // Create form data for the request. The pano's rig pitch and roll (degrees, as stored) let the API centre its
-    // crop on what the labeler clicked rather than on the stored pixel, which carries the rig-tilt error of #4784
-    // (#5788). The API treats them as optional (NaN counts as unknown), but rejects infinite values and any beyond
-    // +/-30 degrees with a 400 (MAX_POSE_DEG in sidewalk-ai-api's main.py; keep the two in step), which would leave
-    // the label unassessed on every nightly run. Such poses are bad data, so they're dropped and the label is assessed
-    // uncorrected, as before.
-    // `coord_frame` says which frame x/y are in: human labels are placed in the gravity-levelled viewer frame
-    // ("level"), which is what the API corrects; a label whose pano_x/pano_y are already image-frame pixels (the AI
-    // labeler's submissions, or labels placed after a #4784 fix at the source) must be sent as "rig" so it is not
-    // corrected twice. AI-labeler submissions never reach this call today (submitAiLabelData doesn't call the AI API,
-    // and getLabelsToValidateWithAi excludes the AI role); choosing the frame per label belongs with #5790.
-    val maxPoseDeg: Double              = 30.0
-    def validPose(deg: Double): Boolean = !deg.isNaN && !deg.isInfinite && math.abs(deg) <= maxPoseDeg
-    val formData                        = Map(
+    // Create form data for the request. poseFields says which frame x/y are in and adds the rig pose when the API must
+    // correct for it.
+    val formData = Map(
       "label_type"  -> labelData.labelType.name.toLowerCase,
       "panorama_id" -> labelData.panoData.panoId,
       "x"           -> (labelData.labelPoint.panoX.toDouble / labelData.panoData.width.get).toString,
       "y"           -> (labelData.labelPoint.panoY.toDouble / labelData.panoData.height.get).toString,
-      "city"        -> cityId,
-      "coord_frame" -> "level"
-    ) ++ labelData.panoData.cameraPitch.filter(validPose).map(p => "camera_pitch" -> p.toString) ++
-      labelData.panoData.cameraRoll.filter(validPose).map(r => "camera_roll" -> r.toString)
+      "city"        -> cityId
+    ) ++ AiService.poseFields(labelData.panoData.source, labelData.panoData.cameraPitch, labelData.panoData.cameraRoll)
 
     // No redirects, so the password can't be forwarded to some other host.
     ws.url(url)
