@@ -77,6 +77,17 @@ export class Infra3dViewer extends PanoViewer {
    * @returns {Promise<void>}
    */
   async initialize(canvasElem, panoOptions) {
+    // The SDK's own shortcuts stay off: the arrows and space move the pano, and Alt+P saves a screenshot of it. That
+    // one is heard on the whole page, toolbar hidden or not, so it is stopped in text fields too. Set up before the
+    // SDK starts: its screenshot key works as soon as its viewer exists, even if our first pano never loads.
+    const preventShortcuts = (e) => {
+      const savesScreenshot = e.altKey && e.code === 'KeyP';
+      const movesPano = ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space'].includes(e.code)
+        && !util.pano.keyBelongsToPage(e.target);
+      if (savesScreenshot || movesPano) e.stopPropagation();
+    };
+    window.addEventListener('keydown', preventShortcuts, { capture: true });
+
     await Infra3dViewer.preloadLibrary();
     const manager = await sdk.infra3dapi.init(canvasElem.id, panoOptions.accessToken);
 
@@ -144,16 +155,6 @@ export class Infra3dViewer extends PanoViewer {
     // exclude every candidate during the initial search; #filterNonPanoramicImages stays as a backstop for the
     // initial image and for direct moveToKey calls, which ignore graph filters.
     await this.viewer._sdk_viewer.setFilter(['in', 'cameraType', 'calotte', 'cubemap']);
-
-    // The SDK's own shortcuts stay off: the arrows and space move the pano, and Alt+P saves a screenshot of it. That
-    // one is heard on the whole page, toolbar hidden or not, so it is stopped in text fields too.
-    const preventShortcuts = (e) => {
-      const savesScreenshot = e.altKey && e.code === 'KeyP';
-      const movesPano = ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space'].includes(e.code)
-        && !util.pano.keyBelongsToPage(e.target);
-      if (savesScreenshot || movesPano) e.stopPropagation();
-    };
-    window.addEventListener('keydown', preventShortcuts, { capture: true });
 
     // Set up event listeners. We hold a list and go through each listener ourselves to control their ordering.
     const panoChangeListener = async (e) => {

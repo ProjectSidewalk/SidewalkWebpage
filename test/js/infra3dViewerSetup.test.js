@@ -58,6 +58,19 @@ describe('Infra3dViewer setup', () => {
       .toBeGreaterThan(sdk.sdkViewer.moveToKey.mock.invocationCallOrder[0]);
   });
 
+  it("stops the SDK's shortcuts before the SDK starts, so a failed first pano leaves none of them live", async () => {
+    const listened = vi.spyOn(window, 'addEventListener');
+    sdk.sdkViewer.moveToKey.mockRejectedValue(new Error('no such pano'));
+
+    await expect(create()).rejects.toThrow('no such pano');
+
+    const stopper = listened.mock.calls.findIndex(([type, , options]) => type === 'keydown' && options?.capture);
+    expect(stopper).toBeGreaterThan(-1);
+    expect(listened.mock.invocationCallOrder[stopper])
+      .toBeLessThan(infra3dSdk.infra3dapi.init.mock.invocationCallOrder[0]);
+    listened.mockRestore();
+  });
+
   it("hides the SDK's arrows on pages that draw their own, and keeps them for the admin label card", async () => {
     await create();
     expect(sdk.sdkViewer.deactivateComponent).toHaveBeenCalledWith('direction');
