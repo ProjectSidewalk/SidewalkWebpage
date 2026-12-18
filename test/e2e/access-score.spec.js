@@ -540,6 +540,13 @@ test.describe('/accessScore', () => {
       await expect(panel).toBeVisible();
       await expect(panel.locator('.acs-panel__score')).toHaveText('50.0/ 100');
       await expect(tile.locator('.acs-tile__effect')).toHaveText('+0.00');
+      // A press pins the "i"'s card, and Escape takes the card down, not the panel (#6230).
+      await scoreInfo.click();
+      await expect(page.locator('#ps-tooltip')).toHaveClass(/ps-tooltip--pinned/);
+      await expect(scoreInfo).toHaveAttribute('aria-expanded', 'true');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#ps-tooltip')).not.toHaveClass(/ps-tooltip--visible/);
+      await expect(panel).toBeVisible();
       // Escape in the panel deselects.
       await panel.locator('#acs-panel-title').focus();
       await page.keyboard.press('Escape');

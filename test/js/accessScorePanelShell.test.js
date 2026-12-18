@@ -1,10 +1,10 @@
 /**
  * Tests for AccessScorePanelShell (frontend/js/access-score/AccessScorePanelShell.js, #6152): the AccessScore panel's
  * frame. It shows and hides the panel, pads the map's right edge by its width and publishes that width, takes no
- * padding on a narrow window, lets the view spend Escape before it closes, leaves Escape to a showing psTooltip card,
- * logs the open only from closed, and releases a view once when another claims it. Its "i" buttons (#6230) are named
- * "More information" and carry their explanation as a pinnable psTooltip card, which psTooltip ties to the button as
- * its description.
+ * padding on a narrow window, lets the view spend Escape before it closes, never closes on the Escape a showing
+ * psTooltip card takes, logs the open only from closed, and releases a view once when another claims it. Its "i"
+ * buttons (#6230) are named "More information" and carry their explanation as a pinnable psTooltip card, which
+ * psTooltip ties to the button as its description.
  */
 
 import {loadModules, mockModule} from './loader.js';
@@ -294,8 +294,9 @@ describe('AccessScorePanelShell', () => {
     expect(document.activeElement).toBe(canvas);
   });
 
-  test('Escape with an explanation showing is the explanation\'s, and neither the view nor the panel spends it', () => {
-    const onEscape = vi.fn(() => false);
+  test('Escape with an explanation showing never closes the panel, but still reaches the view (#6230)', () => {
+    let spend = true;
+    const onEscape = vi.fn(() => spend);
     const shell = makeShell();
     shell.claim(view({onEscape}));
     shell.show();
@@ -303,22 +304,28 @@ describe('AccessScorePanelShell', () => {
     const tip = document.createElement('div');
     tip.className = 'ps-tooltip ps-tooltip--visible';
     document.body.append(tip);
+    // A crossing's dot carries both a psTooltip hint and the street panel's crossing card, so one press closes both.
     escape();
-    expect(onEscape).not.toHaveBeenCalled();
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    // With nothing of the view's to close, the press is the card's alone and the panel stays.
+    spend = false;
+    escape();
     expect(onClose).not.toHaveBeenCalled();
     // Once the card is gone, the next Escape is the panel's again.
     tip.remove();
     escape();
-    expect(onEscape).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledWith('escape');
   });
 
   test('the "i" is named "More information", and its explanation goes only into the card, escaped', () => {
     const holder = document.createElement('div');
-    holder.innerHTML = AccessScorePanelShell.infoHtml('Scores <b>blocks</b> & crossings');
+    // The quote would end the attribute early if the text went in unescaped.
+    const help = 'Scores "blocks" <b>and</b> & crossings';
+    holder.innerHTML = AccessScorePanelShell.infoHtml(help);
     const button = holder.querySelector('.acs-info');
     expect(button.getAttribute('aria-label')).toBe('common:more-information');
-    expect(button.getAttribute('data-ps-tooltip')).toBe('Scores <b>blocks</b> & crossings');
+    expect(button.getAttribute('data-ps-tooltip')).toBe(help);
     expect(button.querySelector('b')).toBeNull();
   });
 
@@ -331,6 +338,8 @@ describe('AccessScorePanelShell', () => {
     expect(button.getAttribute('role')).toBe('button');
     expect(button.getAttribute('tabindex')).toBe('0');
     expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    // psTooltip keeps it in step once pinned; before then it has to say closed.
+    expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(button.hasAttribute('data-ps-tooltip-pinnable')).toBe(true);
   });
 });
@@ -343,6 +352,8 @@ describe('AccessScorePanelShell.infoHtml with psTooltip', () => {
     mockModule('i18next', () => ({default: {t: (key) => key}}));
     // psTooltip wires its listeners on the document at load; record them so each test can take its set back off.
     const added = [];
+    // Set before the load, so a load that throws still leaves afterEach a teardown for what it did add.
+    unload = () => added.forEach(([target, args]) => target.removeEventListener(...args));
     const original = EventTarget.prototype.addEventListener;
     EventTarget.prototype.addEventListener = function (...args) {
       added.push([this, args]);
@@ -354,7 +365,6 @@ describe('AccessScorePanelShell.infoHtml with psTooltip', () => {
     } finally {
       EventTarget.prototype.addEventListener = original;
     }
-    unload = () => added.forEach(([target, args]) => target.removeEventListener(...args));
     document.body.innerHTML = '';
   });
 
