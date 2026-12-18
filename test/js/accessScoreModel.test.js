@@ -741,6 +741,65 @@ describe('AccessScoreModel', () => {
     expect(empty.medianRegionScore()).toBeNull();
   });
 
+  describe('regionConditionShares (#6225)', () => {
+    /** Clusters of one type, all in the first severity bucket. */
+    const clusters = (type, n) => ({ severity_counts: { [type]: { 1: n } } });
+    const build = (features, regions = [REGION]) => new AccessScoreModel(FIXTURE.config,
+      { type: 'FeatureCollection', features }, NO_INTERSECTIONS, regions);
+
+    test('regionConditionShares counts a flagged street by its full length', () => {
+      // By street count this would be 1 of 2 = 0.5; by length it is 300 of 400 m.
+      const model = build([
+        feature({}, 0, { length_meters: 300, ...clusters('NoSidewalk', 1) }),
+        feature({}, 1, { length_meters: 100 }),
+      ]);
+      expect(model.regionConditionShares(1).NoSidewalk).toBeCloseTo(0.75, 12);
+    });
+
+    test('a street with many clusters adds its length once', () => {
+      const model = build([
+        feature({}, 0, { length_meters: 50, ...clusters('NoSidewalk', 5) }),
+        feature({}, 1, { length_meters: 150 }),
+      ]);
+      expect(model.regionConditionShares(1).NoSidewalk).toBeCloseTo(0.25, 12);
+    });
+
+    test('an unexplored street counts in neither the flagged length nor the explored length', () => {
+      const model = build([
+        feature({}, 0, { length_meters: 100, ...clusters('NoSidewalk', 1) }),
+        feature({}, 1, { length_meters: 100 }),
+        feature({}, 2, { length_meters: 1000, audit_count: 0, ...clusters('NoSidewalk', 3) }),
+      ]);
+      expect(model.regionConditionShares(1).NoSidewalk).toBeCloseTo(0.5, 12);
+    });
+
+    test('is keyed by street-condition types only', () => {
+      const model = build([feature({}, 0, { ...clusters('Obstacle', 2), ...clusters('CurbRamp', 1) })]);
+      const conditionTypes = FIXTURE.config.scored_types
+        .filter((t) => FIXTURE.config.type_weights[t].scoring === 'street_condition');
+      expect(conditionTypes).toEqual(['NoSidewalk']);
+      // Obstacle is a per-cluster type and CurbRamp an intersection type: neither gets a share.
+      expect(Object.keys(model.regionConditionShares(1))).toEqual(conditionTypes);
+      expect(model.regionConditionShares(1).NoSidewalk).toBe(0);
+    });
+
+    test('null where the region has no explored length, and for an unknown region', () => {
+      const model = build([feature({}, 0, { audit_count: 0, ...clusters('NoSidewalk', 1) })]);
+      expect(model.regionConditionShares(1)).toEqual({ NoSidewalk: null });
+      expect(model.regionConditionShares(99)).toBeNull();
+    });
+
+    test('does not move with the weights', () => {
+      const model = build([
+        feature({}, 0, { length_meters: 300, ...clusters('NoSidewalk', 1) }),
+        feature({}, 1, { length_meters: 100 }),
+      ]);
+      const before = model.regionConditionShares(1).NoSidewalk;
+      model.setState({ weights: { ...model.state.weights, NoSidewalk: 0 } });
+      expect(model.regionConditionShares(1).NoSidewalk).toBe(before);
+    });
+  });
+
   test('an empty city yields no NaN anywhere', () => {
     const model = new AccessScoreModel(FIXTURE.config, { type: 'FeatureCollection', features: [] },
       NO_INTERSECTIONS, []);
