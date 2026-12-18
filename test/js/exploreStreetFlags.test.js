@@ -175,3 +175,27 @@ describe('StreetFlags ghosting', () => {
     layer.remove();
   });
 });
+
+describe('StreetFlags.toPovFrame', () => {
+  let StreetFlags;
+
+  beforeEach(async () => {
+    ({ StreetFlags } = await loadModules('frontend/js/explore/panorama/StreetFlags.js'));
+  });
+
+  test('a level camera leaves a direction as it is', () => {
+    const level = { rotation: [Math.PI / 2, 0, 0], cameraHeading: 0 };
+    const out = StreetFlags.toPovFrame({ heading: 10, pitch: -3 }, level);
+    expect(out.heading).toBeCloseTo(10, 6);
+    expect(out.pitch).toBeCloseTo(-3, 6);
+  });
+
+  test('on an image pitched up, a point on the ground ahead sits that much lower on the image', () => {
+    // Laurens, IA image 1158220129847573 (GoPro Max): its pose says the camera points 28.4° up, and a flag drawn
+    // with its level pitch floated far above the road there.
+    const frame = { rotation: [1.0758093985493, 0.034504730720723, -0.16381816708776], cameraHeading: 352.958 };
+    const out = StreetFlags.toPovFrame({ heading: 352.958, pitch: -3.3 }, frame);
+    expect(out.pitch).toBeCloseTo(-3.3 - 28.4, 0);
+    expect(Math.abs(((out.heading - 352.958 + 540) % 360) - 180)).toBeLessThan(3); // Its 3.4° roll shifts it a little.
+  });
+});

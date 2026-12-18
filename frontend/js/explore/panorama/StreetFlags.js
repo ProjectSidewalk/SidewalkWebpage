@@ -112,10 +112,13 @@ export class StreetFlags {
     const height = this.#layer.offsetHeight;
     if (!here || !pov || !width || !height) return;
     const hFov = util.pano.renderedHFov(pov.zoom, width / height, this.#viewerSource);
+    const frame = this.#panoManager.panoViewer.getPovFrame?.() ?? null;
 
     for (const kind of /** @type {FlagKind[]} */ (['start', 'finish'])) {
       const target = this.#positions[kind];
-      const placement = target ? StreetFlags.place(here, target, pov, width, height, hFov, this.#uiScale) : null;
+      const placement = target
+        ? StreetFlags.place(here, target, pov, width, height, hFov, this.#uiScale, frame)
+        : null;
       this.#render(kind, placement, placement ? this.#occluded(kind, here, target) : false);
     }
   }
@@ -193,16 +196,21 @@ export class StreetFlags {
    * @param {number} height - The view's height in px.
    * @param {number} hFov - The view's rendered horizontal field of view, in degrees.
    * @param {number} uiScale - The page's --ui-scale, which the px clamps follow.
+   * @param {?{rotation: number[], cameraHeading: number}} [frame] - The image's pose, when the pov is measured on a
+   *   possibly tilted image (PanoViewer.getPovFrame()); null when the pov is level.
    * @returns {?FlagPlacement} Null when the flag is too near, too far, or out of view.
    */
-  static place(here, target, pov, width, height, hFov, uiScale) {
+  static place(here, target, pov, width, height, hFov, uiScale, frame = null) {
     const from = [here.lng, here.lat];
     const to = [target.lng, target.lat];
     const distanceM = turf.distance(from, to, { units: 'meters' });
     if (distanceM < StreetFlags.MIN_DISTANCE_M || distanceM > StreetFlags.MAX_DISTANCE_M) return null;
 
-    const heading = (turf.bearing(from, to) + 360) % 360;
-    const pitch = -Math.atan(StreetFlags.CAMERA_HEIGHT_M / distanceM) * 180 / Math.PI;
+    const level = {
+      heading: (turf.bearing(from, to) + 360) % 360,
+      pitch: -Math.atan(StreetFlags.CAMERA_HEIGHT_M / distanceM) * 180 / Math.PI,
+    };
+    const { heading, pitch } = frame ? StreetFlags.toPovFrame(level, frame) : level;
     const focalPx = (width / 2) / Math.tan((hFov * Math.PI / 180) / 2);
     const heightPx = Math.min(StreetFlags.MAX_HEIGHT_PX * uiScale,
       Math.max(StreetFlags.MIN_HEIGHT_PX * uiScale, focalPx * StreetFlags.FLAG_HEIGHT_M / distanceM));
@@ -210,6 +218,43 @@ export class StreetFlags {
     const coords = util.pano.centeredPovToCanvasCoord({ heading, pitch }, pov, width, height, heightPx, hFov);
     if (!coords) return null;
     return { x: coords.x, y: coords.y, heightPx, distanceM };
+  }
+
+  /**
+   * Turns a level direction (compass heading, pitch from the horizon) into the frame of a possibly tilted image: the
+   * heading and pitch of the spot on the image where that direction lands, which is what the viewer's pov measures.
+   * A camera pitched up by 20° shows the horizon 20° below the image's middle row, so a ground point drawn with its
+   * level pitch would float far above the road.
+   *
+   * @example
+   * // A level camera facing north (rotation 90° about east) leaves a direction as it is.
+   * StreetFlags.toPovFrame({heading: 10, pitch: -3}, {rotation: [Math.PI / 2, 0, 0], cameraHeading: 0});
+   * // → {heading: 10, pitch: -3}
+   *
+   * @param {{heading: number, pitch: number}} level - The direction, in degrees.
+   * @param {{rotation: number[], cameraHeading: number}} frame - OpenSfM's world→camera axis-angle rotation and the
+   *   compass heading of the image's middle column.
+   * @returns {{heading: number, pitch: number}} Degrees, in the image's frame.
+   */
+  static toPovFrame(level, frame) {
+    const rad = Math.PI / 180;
+    const h = level.heading * rad;
+    const p = level.pitch * rad;
+    const world = [Math.cos(p) * Math.sin(h), Math.cos(p) * Math.cos(h), Math.sin(p)]; // east, north, up
+    // Rodrigues: v cos θ + (k × v) sin θ + k (k · v)(1 − cos θ).
+    const [rx, ry, rz] = frame.rotation;
+    const angle = Math.hypot(rx, ry, rz);
+    const k = angle > 0 ? [rx / angle, ry / angle, rz / angle] : [0, 0, 0];
+    const dot = k[0] * world[0] + k[1] * world[1] + k[2] * world[2];
+    const cross = [
+      k[1] * world[2] - k[2] * world[1], k[2] * world[0] - k[0] * world[2], k[0] * world[1] - k[1] * world[0],
+    ];
+    const cam = [0, 1, 2].map((i) =>
+      world[i] * Math.cos(angle) + cross[i] * Math.sin(angle) + k[i] * dot * (1 - Math.cos(angle)));
+    // Camera axes: x right, y down, z forward. The image's middle column faces z; its middle row is the x–z plane.
+    const pitch = Math.asin(Math.max(-1, Math.min(1, -cam[1]))) / rad;
+    const azimuth = Math.atan2(cam[0], cam[2]) / rad;
+    return { heading: (frame.cameraHeading + azimuth + 360) % 360, pitch };
   }
 
   /**

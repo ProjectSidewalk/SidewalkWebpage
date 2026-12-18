@@ -196,6 +196,7 @@ import '../common/utilitiesSidewalk.js';
  * @property {MissionContainer} [missionContainer]
  * @property {NavigationService} [navigationService]
  * @property {StreetProgress} [streetProgress]
+ * @property {StreetFlags} [streetFlags]
  */
 
 export class Main {
@@ -600,7 +601,10 @@ export class Main {
     // Hand the address bar to the labeler's position from here on (#5480).
     this.#syncURL();
 
-    return { config, panoManager, taskContainer, labelContainer, missionContainer, navigationService, streetProgress };
+    return {
+      config, panoManager, taskContainer, labelContainer, missionContainer, navigationService, streetProgress,
+      streetFlags,
+    };
   }
 
   /** Fetches the region's tasks and missions, or in the tutorial just the mission that frames it. */
