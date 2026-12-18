@@ -6,10 +6,12 @@
 
 @currentCity = @{commonData.allCityInfo.filter(_.cityId == commonData.cityId).head}
 
-@* An "i" button whose tooltip carries an explanation the panel has no room to print. psTooltip.js is loaded
-   site-wide and shows it on hover and on focus; the same string is the button's accessible name, so a screen
-   reader hears the explanation itself rather than a bare "more information". *@
-@info(key: String) = {<button type="button" class="acs-info info-button" data-i18n-tooltip="accessscore:@key" data-i18n-aria-label="accessscore:@key" aria-label="More information"><span aria-hidden="true">i</span></button>}
+@* An "i" button whose psTooltip card carries an explanation the panel has no room to print: the same markup as
+   AccessScorePanelShell.infoHtml (#6230). Its name is a short "More information"; the card shows on hover and focus,
+   and a click, a tap, Enter or Space pins it, which is how touch and screen-reader users reach it. While the card
+   shows, psTooltip makes it the button's description. A role="button" span, because a native button's click would
+   fight the pin; keep it outside any <label>, where a press on it would toggle the label's checkbox. *@
+@info(key: String) = {<span class="acs-info info-button" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-label="More information" data-i18n-aria-label="common:more-information" data-i18n-tooltip="accessscore:@key" data-ps-tooltip-pinnable><span aria-hidden="true">i</span></span>}
 
 @* A sidebar section: heading row plus content, with an optional info button beside the heading. Mirrors the
    shared filter sidebar's section markup so the two panels read the same, while the controls are this tool's own. *@
