@@ -557,6 +557,14 @@ describe('AccessScoreRegionPanel', () => {
       expect(note('NoSidewalk')).toBe('region-row-length-share share=0.1%');
     });
 
+    test('the floor lifts only a share above 0: a share of exactly 0 prints 0%', () => {
+      stubFetch();
+      const model = flagged(300, 100);
+      vi.spyOn(model, 'regionConditionShares').mockReturnValue({NoSidewalk: 0});
+      makePanel(model).show(1);
+      expect(note('NoSidewalk')).toBe('region-row-length-share share=0%');
+    });
+
     test('no share, no note', () => {
       stubFetch();
       const model = flagged(300, 100);

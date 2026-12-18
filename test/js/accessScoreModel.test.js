@@ -756,6 +756,20 @@ describe('AccessScoreModel', () => {
       expect(model.regionConditionShares(1).NoSidewalk).toBeCloseTo(0.75, 12);
     });
 
+    test('each street counts toward its own region only, and a street of no listed region toward none', () => {
+      const regions = [REGION, { ...REGION, region_id: 2, name: 'Second' }];
+      const model = build([
+        feature({}, 0, { region_id: 1, length_meters: 300, ...clusters('NoSidewalk', 1) }),
+        feature({}, 1, { region_id: 1, length_meters: 100 }),
+        feature({}, 2, { region_id: 2, length_meters: 100, ...clusters('NoSidewalk', 1) }),
+        feature({}, 3, { region_id: 2, length_meters: 300 }),
+        feature({}, 4, { region_id: 77, length_meters: 5000, ...clusters('NoSidewalk', 1) }),
+      ], regions);
+      expect(model.regionConditionShares(1).NoSidewalk).toBeCloseTo(0.75, 12);
+      expect(model.regionConditionShares(2).NoSidewalk).toBeCloseTo(0.25, 12);
+      expect(model.regionConditionShares(77)).toBeNull();
+    });
+
     test('a street with many clusters adds its length once', () => {
       const model = build([
         feature({}, 0, { length_meters: 50, ...clusters('NoSidewalk', 5) }),
