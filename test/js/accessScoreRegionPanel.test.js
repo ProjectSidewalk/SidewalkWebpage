@@ -565,6 +565,20 @@ describe('AccessScoreRegionPanel', () => {
       expect(note('NoSidewalk')).toBe('region-row-length-share share=0%');
     });
 
+    test('a share over 99.9% prints as 99.9%, never 100%', () => {
+      stubFetch();
+      makePanel(flagged(9999, 1)).show(1);
+      expect(note('NoSidewalk')).toBe('region-row-length-share share=99.9%');
+    });
+
+    test('the ceiling holds only a share below 1: every explored street flagged prints 100%', () => {
+      stubFetch();
+      const model = flagged(300, 100);
+      vi.spyOn(model, 'regionConditionShares').mockReturnValue({NoSidewalk: 1});
+      makePanel(model).show(1);
+      expect(note('NoSidewalk')).toBe('region-row-length-share share=100%');
+    });
+
     test('no share, no note', () => {
       stubFetch();
       const model = flagged(300, 100);

@@ -46,6 +46,8 @@ export class AccessScoreRegionPanel {
   static STREET_ROWS = 5;
   /** The smallest length share a street-condition row prints (0.1%), the least the one-decimal percent can show. */
   static MIN_SHARE = 0.001;
+  /** The largest share short of all of it (99.9%), so a neighborhood with any clean street never reads "100%". */
+  static MAX_PARTIAL_SHARE = 0.999;
 
   /** @type {AccessScorePanelShell} */
   #shell;
@@ -490,8 +492,11 @@ export class AccessScoreRegionPanel {
     if (shares && Object.hasOwn(shares, d.key)) {
       const share = shares[d.key];
       if (share === null) return '';
-      // A row with any flagged length must not round to "0%", which would read as none at all.
-      const shown = share > 0 ? Math.max(share, AccessScoreRegionPanel.MIN_SHARE) : share;
+      // A row with any flagged length must not round to "0%", which would read as none at all; one with any
+      // clean length must not round to "100%", which would read as every street.
+      let shown = share;
+      if (share > 0) shown = Math.max(shown, AccessScoreRegionPanel.MIN_SHARE);
+      if (share < 1) shown = Math.min(shown, AccessScoreRegionPanel.MAX_PARTIAL_SHARE);
       return t('region-row-length-share', { share: percent(shown) });
     }
     if (!c) return '';
