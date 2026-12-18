@@ -6,7 +6,7 @@
 --   * It is anonymous and has no rows in any city, other than webpage_activity and the rows every visitor gets
 --     (login tables, user_stat, user_current_region). A mission, a saved setting or anything else keeps it.
 --   * It was made before v11.24.0 went live. Since then an account is only made once a person has acted (#6145).
---   * It has no campaign (user_utm) rows, and was not active in the last day.
+--   * It has no campaign (user_utm) rows and no infra3D access, and was not active in the last day.
 -- The shared `anonymous` account is never touched: the app still needs it.
 --
 -- Its sign-up rows and the rows every visitor gets are deleted; its other webpage_activity rows stay with no user.
@@ -108,7 +108,8 @@ CREATE INDEX ON worked (user_id);
 ANALYZE worked;
 
 CREATE TEMP TABLE did_nothing AS
-SELECT sidewalk_user.user_id, sidewalk_user.created_at
+SELECT sidewalk_user.user_id, sidewalk_user.created_at,
+       user_role.zurich_infra3d_access OR user_role.winterthur_infra3d_access AS has_infra3d_access
 FROM sidewalk_login.sidewalk_user
 INNER JOIN sidewalk_login.user_role ON user_role.user_id = sidewalk_user.user_id
 WHERE user_role.role::text = 'Anonymous'
@@ -149,6 +150,7 @@ SELECT did_nothing.user_id, COALESCE(seen.signup_page, '(no sign-up page)') AS s
        CASE WHEN did_nothing.created_at >= settings.continue_page_since THEN 'keep: made since v11.24.0'
             WHEN seen.last_seen > settings.quiet_since OR did_nothing.created_at > settings.quiet_since
               THEN 'keep: made or active in the last day'
+            WHEN did_nothing.has_infra3d_access THEN 'keep: has infra3D access'
             WHEN EXISTS (SELECT 1 FROM sidewalk_login.user_utm WHERE user_utm.user_id = did_nothing.user_id)
               THEN 'keep: has campaign rows'
             ELSE 'delete' END AS decision
@@ -194,11 +196,13 @@ CREATE TEMP TABLE left_behind (table_schema TEXT, table_name TEXT, row_count BIG
       WHERE user_id IN (SELECT user_id FROM batch_ids)
       FOR UPDATE;
 
-      -- The list is old by now, so anyone who has since registered, been given a role, or done anything comes off.
+      -- The list is old by now, so anyone who has since registered, been given a role or infra3D access, or done
+      -- anything comes off.
       -- Tables the lock doesn't cover go last, so less time passes between their check and the delete.
       DELETE FROM batch_ids
       WHERE NOT EXISTS (SELECT 1 FROM sidewalk_login.user_role
-                        WHERE user_role.user_id = batch_ids.user_id AND user_role.role::text = 'Anonymous');
+                        WHERE user_role.user_id = batch_ids.user_id AND user_role.role::text = 'Anonymous'
+                          AND NOT user_role.zurich_infra3d_access AND NOT user_role.winterthur_infra3d_access);
       FOR source IN SELECT * FROM sources WHERE kind <> 'visitor row' ORDER BY has_foreign_key DESC LOOP
         EXECUTE format(
           'DELETE FROM batch_ids
