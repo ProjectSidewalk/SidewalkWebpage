@@ -45,7 +45,8 @@ header says in what order.
 
 The runner opens connections read-only, which blocks temp tables too, so a script that needs either starts with
 `SET default_transaction_read_only = off;`. `5532-backfill-user-created-at.sql` predates that: add the line to the
-copy you send. `5612-delete-visit-only-anon-accounts.sql` must run as a database superuser; its header says why.
+copy you send. `5612-delete-visit-only-anon-accounts.sql` and its second round,
+`6146-delete-idle-anon-accounts.sql`, must run as a database superuser; their headers say why.
 `6196-backfill-user-registration.sql` comes with `6196-backfill-check.sh`, which runs it and its undo script against
 fixtures in the local dev DB, and `6196-undo-backfill.sql`, which restores from one of the timestamped CSVs the
 backfill writes on each apply that changes something.

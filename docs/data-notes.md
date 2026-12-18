@@ -9,6 +9,13 @@ impact, add a dated, version-tagged entry here (newest first) so future analysts
 
 ## Data caveats by release
 
+### Anonymous accounts that never did anything were deleted (#6146)
+
+Until v11.24.0, opening Explore, Validate or any other page that needs an account made one, and most of those went
+to crawlers. The roughly 1.03 million made before that release that never got as far as a mission, or any other row
+of their own, were deleted the same way as #5612's. So for dates before v11.24.0, counts of anonymous accounts and
+sign-ups are lower than older reports show, and so is the first step ("visited") of the engagement funnels.
+
 ### Visit-only anonymous accounts were deleted (#5612)
 
 Until v11.8.0, opening any page made an anonymous account. The roughly 5.3 million that never did anything and never
