@@ -197,8 +197,10 @@ Run this against any page you substantially change, and against the whole set pe
 - macOS: **VoiceOver** + Safari.
 - Walk the page by heading (`H`) and by landmark (`D`/rotor): the heading levels descend without gaps, and the
   page has `main`, `nav`, and `footer` landmarks.
-- Every control announces a name, a role, and its state. Dynamic updates (a validation result, a toast, a loaded
-  section) are announced via a live region ([#4235](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4235)).
+- Every control announces a short name, a role, and its state. An "i" button's name is "More information" or the
+  like, never its explanation (the "i" button rule in `docs/style-guide.md`). Dynamic updates (a validation result,
+  a toast, a loaded section) are announced via a live region
+  ([#4235](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4235)).
 - Images carry meaningful `alt` text, and decorative ones carry `alt=""` or `aria-hidden="true"`.
 
 **Zoom and reflow:**
