@@ -161,12 +161,18 @@ its default either way.
    version history, `config` with its tutorial street, tags, survey questions), creates the role, bumps the
    sequences, grants `readonly_user`. The clone marks every evolution applied, so the rows an evolution seeded once
    (360.sql's tutorial panos, 281.sql's SidewalkAI `user_stat` row and `aiValidation` missions) come from
-   `db/scripts/seed-city-rows.sql` instead, here and again in the step 9 dump (#6036). The donor defaults to the dev
-   container's `DATABASE_USER`; pass `--donor` to choose. A donor is refused below evolution 373 (its `label_type`
-   is still a table that `tag` references, so the seed copy fails half-way; such a schema is usually stranded below
-   372 too, which no boot can fix — see `docs/dev-environment.md`) and when it has applied an evolution beyond this
-   checkout's highest — a dev schema that hosted another branch's QA, which would otherwise carry that branch's
-   evolution into the new city. The same
+   `db/scripts/seed-city-rows.sql` instead, here and again in the step 9 dump (#6036). The donor is a dev
+   database's copy of a city, and a dev database loses what a city schema holds on to in `sidewalk_login`:
+   replacing the login schema (`make import-users replace=1`) drops it from every city, and a city restored before
+   its users exist comes up without some foreign keys. So `db/scripts/login-schema-dependencies.sql` lists all of
+   it (the foreign keys to `sidewalk_user`, the `survey_question.survey_user_role` column, the `label_comments_agg`
+   view), adds the keys the clone lacks, here and again in the step 9 dump, and stops on a donor that lost the
+   column or the view, which it cannot rebuild: re-import that donor or pass another (#6229). The donor defaults
+   to the dev container's `DATABASE_USER`; pass `--donor` to choose. A donor is refused below evolution 373 (its
+   `label_type` is still a table that `tag` references, so the seed copy fails half-way; such a schema is usually
+   stranded below 372 too, which no boot can fix — see `docs/dev-environment.md`) and when it has applied an
+   evolution beyond this checkout's highest — a dev schema that hosted another branch's QA, which would otherwise
+   carry that branch's evolution into the new city. The same
    schema can also hold another branch's evolution under the *same* number, so the donor's top evolution is
    checked too: it passes when its `play_evolutions` hash is the one Play computes from this checkout's file
    (`make` and the orchestrator pass it in); otherwise every other city schema that has applied that number must
@@ -218,7 +224,8 @@ its default either way.
      `background_job_run`, …). The step prints what it left out.
    - **Second pass.** `pg_dump` keeps or drops a whole table, and the seed rows a city needs share tables with QA
      data. So the local schema is renamed aside (`<schema>_set_aside`), the first dump is restored under the real
-     name as a clean copy, and the copy gets `seed-city-rows.sql` and every street priority back at the fill's 1.
+     name as a clean copy, and the copy gets any foreign key to `sidewalk_login` the local schema lost since the
+     clone (`login-schema-dependencies.sql`), `seed-city-rows.sql`, and every street priority back at the fill's 1.
      The copy is dumped whole and dropped, and the local schema gets its name back with its QA data untouched.
    - **A running app.** The city's role cannot log in while the copy holds the name, so an app running as the
      city loses its connections for those seconds and reconnects by itself. Nothing needs stopping.

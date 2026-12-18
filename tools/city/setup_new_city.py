@@ -1191,6 +1191,9 @@ def dump_schema(schema):
     restored under the real name as a clean copy, and the copy is seeded and dumped whole. Then the copy is dropped
     and the local schema renamed back, untouched (#6036).
 
+    The copy also gets back any foreign key to the login schema that the local schema lost since it was cloned
+    (login-schema-dependencies.sql), because this dump is the last thing checked before a city launches (#6229).
+
     Returns:
         The number of objects the dump lists (a sanity check that it isn't empty).
     """
@@ -1227,6 +1230,7 @@ def dump_schema(schema):
         run_or_exit([*psql, '-v', f'schema={schema}',
                      '-c', f"DO $$ BEGIN EXECUTE format('COMMENT ON SCHEMA {set_aside_name(schema)} IS %L', "
                            f"'{COPY_NOTE}' || '{schema}'::regnamespace::oid); END $$",
+                     '-f', '/opt/scripts/login-schema-dependencies.sql',
                      '-f', '/opt/scripts/seed-city-rows.sql',
                      '-c', f'UPDATE {schema}.street_edge_priority SET priority = 1 WHERE priority <> 1'],
                     f'seeding the clean copy of {schema} failed',

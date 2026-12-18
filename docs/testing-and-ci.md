@@ -44,7 +44,9 @@ phases**, the first of which requires *zero tests to exist* so it can land immed
   and `sidewalk_teaneck` is cloned from it by `create-new-schema.sh`, dumped by `setup_new_city.py`'s `dump_schema`
   and restored by `import-dump.sh`, the steps that stand up a real city. The script then fails if a table with
   rows in the donor came through empty, unless it names the table with a reason. So a row an evolution seeds
-  reaches the specs only if it would reach a launched city.
+  reaches the specs only if it would reach a launched city. It also fails if the donor depends on `sidewalk_login`
+  in any other way than `db/scripts/login-schema-dependencies.sql` lists, and unless a donor that lost a foreign
+  key is mended and one that lost the view is refused (#6229).
 - Connection comes from env vars so the *same* tests run against the CI database or a local dev DB (`DATABASE_URL`
   overrides the default).
 - **Schema:** `play.evolutions.db.default.autoApply=true` is already set and `conf/application.test.conf` does `include
