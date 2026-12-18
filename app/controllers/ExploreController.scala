@@ -7,7 +7,7 @@ import formats.json.ExploreFormats.{given, *}
 import formats.json.MissionFormats.given
 import models.audit.*
 import models.auth.DefaultEnv
-import models.label.{LabelType, POV}
+import models.label.POV
 import models.mission.MissionType
 import models.pano.PanoSource
 import models.street.{StreetEdgeIssue, StreetEdgeIssueType}
@@ -408,9 +408,8 @@ class ExploreController @Inject() (
               })
               .map { _ =>
                 // Send labels to SidewalkAI API for AI validation. Only available for some label types and imagery sources.
-                val labelsToSend = returnData.newLabels.filter { l =>
-                  LabelType.aiLabelTypes.contains(l.labelType) && l.panoSource == PanoSource.Gsv && !l.tutorial
-                }
+                val labelsToSend =
+                  returnData.newLabels.filter(l => PanoSource.aiValidates(l.panoSource, l.labelType) && !l.tutorial)
                 aiService
                   .validateLabelsWithAi(labelsToSend.map(_.labelId))
                   .onComplete {

@@ -1,7 +1,7 @@
 package models.pano
 
 import com.google.inject.ImplementedBy
-import models.label.LabelTableDef
+import models.label.{LabelTableDef, LabelType}
 import models.utils.MyPostgresProfile
 import models.utils.MyPostgresProfile.api.{given, *}
 import models.utils.{NamedEnum, PgEnumCompanion}
@@ -102,6 +102,37 @@ object PanoSource extends PgEnumCompanion[PanoSource]("pano_source") {
    * score in which recency is one weight among several, and Infra3d takes the nearest frame.
    */
   val exploreOpensNewest: Set[PanoSource] = Set(Gsv)
+
+  /**
+   * Sources whose labels are sent to the Sidewalk AI API for validation (#5852). Mapillary qualifies because its
+   * labels' pano_x/pano_y are already image pixels (MapillaryViewer.getPov reads MapillaryJS's original-image
+   * coordinates), so the API needs no pose correction; offline, the served validators scored Mapillary labels at AUC
+   * 0.98 (Richmond) and 0.93 (Laurens) without retraining (sidewalk-validator-ai PR 69). Panoramax waits on the API's
+   * per-source pose handling (sidewalk-ai-api issue 27): its stored pitch has the opposite sign to GSV's and it needs a
+   * pitch-only offset. Infra3d has no AI support.
+   *
+   * SurfaceProblem is held back on Mapillary: it is the weakest served validator on unseen GSV cities, and its Mapillary
+   * check (sidewalk-validator-ai PR 145) rests on 38 agreeing votes against 1, mostly from leads. A masked expert
+   * rating of its Agree votes decides whether to add it.
+   */
+  val aiLabelTypesBySource: Map[PanoSource, Set[LabelType]] = Map(
+    Gsv       -> LabelType.aiLabelTypes,
+    Mapillary -> (LabelType.aiLabelTypes - LabelType.SurfaceProblem)
+  )
+
+  /** Sources with at least one label type the AI validates. */
+  val aiValidatableSources: Set[PanoSource] = aiLabelTypesBySource.keySet
+
+  /**
+   * Whether a label of this type on this source goes to the AI validator.
+   *
+   * {{{
+   * PanoSource.aiValidates(PanoSource.Mapillary, LabelType.CurbRamp)       // true
+   * PanoSource.aiValidates(PanoSource.Mapillary, LabelType.SurfaceProblem) // false
+   * }}}
+   */
+  def aiValidates(source: PanoSource, labelType: LabelType): Boolean =
+    aiLabelTypesBySource.get(source).exists(_.contains(labelType))
 
   /** Only what a client may name, so no submission format can let one claim `Tutorial` by oversight. */
   override protected def readable: Seq[PanoSource] = values.toSeq.filter(clientSubmittableSources.contains)
