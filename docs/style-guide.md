@@ -61,9 +61,10 @@ These apply across every language in the repo.
 - **An "i" button has a short name and its explanation in a pinnable psTooltip card**, never the explanation as its
   `aria-label`: a screen reader would read a paragraph before it said "button". Use `views/common/term`'s markup
   drawn as `.info-button` (`ps-map/measureInfo.js`, `AccessScorePanelShell.infoHtml`): a `role="button"` span with
-  `aria-haspopup="dialog"`, a short name, `data-ps-tooltip` and `data-ps-tooltip-pinnable`. psTooltip makes the card
-  its description while it shows, and pinning is how touch and browse-mode screen-reader users reach it. A listener
-  that also answers Escape lets a showing card have that press (`common/tooltipShowing.js`).
+  `tabindex="0"`, `aria-haspopup="dialog"`, `aria-expanded="false"`, a short name, `data-ps-tooltip` and
+  `data-ps-tooltip-pinnable`. psTooltip makes the card its description while it shows, and pinning is how touch and
+  browse-mode screen-reader users reach it. Anything else that closes on Escape lets a showing card have that press
+  (`common/tooltipShowing.js`, whose comment says where the check has to run).
 - **Controls only admins see go in one `.ps-admin-only` block** (`views/common/adminOnly`: a dashed asphalt border on
   a faint neutral ground, and an "Admin" pill with a shield icon and a pinnable tooltip saying other users get the
   default). Mark the zone, not each control: one block per sidebar, holding every admin-only control there, so an
