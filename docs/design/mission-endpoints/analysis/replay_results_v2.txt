@@ -1,0 +1,214 @@
+
+=== seattle: 18097 open streets, 468 region walks ===
+A. Later missions (quota 152.4 m). Today: 0.453 jumps inside a mission.
+   window        rule     n      intersection  jump    deadEnd  midBlock  regionEnd  len p10/p50/p90   jumps inside  region-walk mean p10/p50/p90
+   [0.5, 2]      nearest  83429  54.1%         39.0%   0.0%     6.4%      0.6%       92/155/218        0.084         151/159/170
+   [1, 1.5]      first    75812  38.1%         21.8%   0.0%     39.5%     0.6%       152/166/210       0.303         170/174/181
+   [1, 2]        first    65587  53.8%         31.4%   0.0%     14.1%     0.7%       152/197/270       0.289         196/202/210
+   [0.85, 2]     first    68616  54.9%         32.6%   0.0%     11.9%     0.7%       148/189/262       0.249         186/194/201
+B/C. First two missions: end at the first stop at or past the minimum, else mid-block at the cap. Today (76.2 m twice): 100% mid-block, 0.186 jumps inside.
+   session starts at: intersection 88%, deadEnd 7%, other 5% (n=468 walks)
+   min  cap   n     intersection  jump    deadEnd  midBlock  under 40 m  one street  len p10/p50/p90  mission-1 len p10/p50/p90  jumps inside
+   0    150   936   50.9%         26.3%   0.0%     22.9%     9.0%        98.9%       42/97/150        43/97/150                  0.000
+   0    200   936   57.1%         28.6%   0.0%     14.3%     10.6%       98.7%       39/97/200        43/97/200                  0.000
+   30   150   936   50.6%         24.7%   0.0%     24.7%     2.2%        91.7%       52/98/150        55/98/150                  0.044
+   30   200   936   56.1%         27.2%   0.0%     16.7%     1.9%        89.7%       57/100/200       55/98/200                  0.047
+   50   150   936   49.8%         22.8%   0.0%     27.5%     0.0%        83.7%       70/102/150       74/102/150                 0.080
+   50   200   936   56.0%         26.0%   0.0%     18.1%     0.0%        82.9%       76/103/200       74/102/200                 0.080
+
+=== niteroi_br: 6303 open streets, 482 region walks ===
+A. Later missions (quota 152.4 m). Today: 0.346 jumps inside a mission.
+   window        rule     n      intersection  jump    deadEnd  midBlock  regionEnd  len p10/p50/p90   jumps inside  region-walk mean p10/p50/p90
+   [0.5, 2]      nearest  43881  57.9%         27.0%   0.0%     14.0%     1.1%       105/152/238       0.107         153/165/177
+   [1, 1.5]      first    42298  37.7%         14.6%   0.0%     46.6%     1.1%       152/156/212       0.245         164/171/176
+   [1, 2]        first    36659  54.1%         21.3%   0.0%     23.3%     1.3%       152/188/267       0.238         185/195/207
+   [0.85, 2]     first    39006  57.7%         22.2%   0.0%     18.9%     1.2%       142/169/258       0.202         177/185/195
+B/C. First two missions: end at the first stop at or past the minimum, else mid-block at the cap. Today (76.2 m twice): 100% mid-block, 0.053 jumps inside.
+   session starts at: intersection 85%, deadEnd 7%, other 8% (n=482 walks)
+   min  cap   n     intersection  jump    deadEnd  midBlock  under 40 m  one street  len p10/p50/p90  mission-1 len p10/p50/p90  jumps inside
+   0    150   964   66.9%         6.0%    0.0%     27.1%     18.9%       95.3%       26/85/150        33/83/150                  0.000
+   0    200   964   77.4%         6.3%    0.0%     16.3%     17.8%       95.0%       29/85/200        33/83/200                  0.000
+   30   150   964   64.2%         5.3%    0.0%     30.5%     7.8%        83.0%       43/99/150        43/92/150                  0.012
+   30   200   964   76.1%         6.0%    0.0%     17.8%     8.0%        84.4%       43/97/200        43/92/200                  0.009
+   50   150   964   60.8%         4.0%    0.0%     35.2%     0.0%        69.8%       63/116/150       62/116/150                 0.028
+   50   200   964   74.2%         4.9%    0.0%     21.0%     0.0%        70.6%       63/114/200       62/116/200                 0.025
+
+=== goiania_br: 2483 open streets, 39 region walks ===
+A. Later missions (quota 152.4 m). Today: 0.350 jumps inside a mission.
+   window        rule     n      intersection  jump    deadEnd  midBlock  regionEnd  len p10/p50/p90   jumps inside  region-walk mean p10/p50/p90
+   [0.5, 2]      nearest  14991  68.3%         26.1%   0.0%     5.4%      0.3%       92/154/224        0.103         155/157/162
+   [1, 1.5]      first    13602  48.1%         14.7%   0.0%     36.9%     0.3%       152/165/214       0.254         173/174/177
+   [1, 2]        first    11825  67.3%         20.2%   0.0%     12.2%     0.3%       152/193/264       0.259         198/200/206
+   [0.85, 2]     first    12509  68.5%         21.2%   0.0%     10.0%     0.3%       144/179/259       0.223         182/190/198
+B/C. First two missions: end at the first stop at or past the minimum, else mid-block at the cap. Today (76.2 m twice): 100% mid-block, 0.038 jumps inside.
+   session starts at: other 13%, intersection 82%, deadEnd 5% (n=39 walks)
+   min  cap   n     intersection  jump    deadEnd  midBlock  under 40 m  one street  len p10/p50/p90  mission-1 len p10/p50/p90  jumps inside
+   0    150   78    71.8%         9.0%    0.0%     19.2%     14.1%       96.2%       35/80/150        33/75/150                  0.000
+   0    200   78    83.3%         9.0%    0.0%     7.7%      12.8%       96.2%       35/80/190        33/75/190                  0.000
+   30   150   78    74.4%         6.4%    0.0%     19.2%     7.7%        89.7%       41/86/150        38/80/150                  0.026
+   30   200   78    83.3%         7.7%    0.0%     9.0%      7.7%        89.7%       41/86/190        38/80/191                  0.013
+   50   150   78    73.1%         5.1%    0.0%     21.8%     0.0%        74.4%       64/97/150        62/107/150                 0.038
+   50   200   78    82.1%         7.7%    0.0%     10.3%     0.0%        73.1%       63/100/191       62/107/200                 0.013
+
+=== tel_aviv_il: 1873 open streets, 69 region walks ===
+A. Later missions (quota 152.4 m). Today: 0.479 jumps inside a mission.
+   window        rule     n      intersection  jump    deadEnd  midBlock  regionEnd  len p10/p50/p90   jumps inside  region-walk mean p10/p50/p90
+   [0.5, 2]      nearest  9682   64.1%         30.9%   0.0%     4.3%      0.7%       99/152/213        0.178         150/155/158
+   [1, 1.5]      first    8522   51.6%         18.7%   0.0%     28.9%     0.8%       152/171/212       0.367         170/175/179
+   [1, 2]        first    7607   65.2%         24.0%   0.0%     9.8%      0.9%       153/189/254       0.380         187/195/204
+   [0.85, 2]     first    8268   67.2%         24.6%   0.0%     7.4%      0.8%       139/170/243       0.325         168/182/188
+B/C. First two missions: end at the first stop at or past the minimum, else mid-block at the cap. Today (76.2 m twice): 100% mid-block, 0.058 jumps inside.
+   session starts at: intersection 88%, other 3%, deadEnd 9% (n=69 walks)
+   min  cap   n     intersection  jump    deadEnd  midBlock  under 40 m  one street  len p10/p50/p90  mission-1 len p10/p50/p90  jumps inside
+   0    150   138   81.2%         6.5%    0.0%     12.3%     21.7%       94.2%       29/62/150        29/57/130                  0.000
+   0    200   138   88.4%         6.5%    0.0%     5.1%      19.6%       92.8%       30/64/167        29/57/130                  0.000
+   30   150   138   79.0%         5.8%    0.0%     15.2%     11.6%       82.6%       36/67/150        36/63/150                  0.007
+   30   200   138   86.2%         5.8%    0.0%     8.0%      11.6%       81.9%       38/69/185        36/63/174                  0.007
+   50   150   138   78.3%         3.6%    0.0%     18.1%     0.0%        62.3%       55/87/150        55/80/150                  0.043
+   50   200   138   86.2%         3.6%    0.0%     10.1%     0.0%        62.3%       55/86/194        55/80/194                  0.043
+
+=== rio_linda_ca: 473 open streets, 29 region walks ===
+A. Later missions (quota 152.4 m). Today: 0.261 jumps inside a mission.
+   window        rule     n      intersection  jump    deadEnd  midBlock  regionEnd  len p10/p50/p90   jumps inside  region-walk mean p10/p50/p90
+   [0.5, 2]      nearest  4710   50.2%         21.8%   0.0%     27.3%     0.6%       102/152/248       0.076         165/169/180
+   [1, 1.5]      first    4863   27.1%         12.2%   0.0%     60.2%     0.6%       152/152/202       0.163         159/167/171
+   [1, 2]        first    4149   45.5%         18.2%   0.0%     35.6%     0.7%       152/174/274       0.152         185/191/208
+   [0.85, 2]     first    4271   46.5%         20.0%   0.0%     32.8%     0.7%       152/166/268       0.125         180/185/201
+B/C. First two missions: end at the first stop at or past the minimum, else mid-block at the cap. Today (76.2 m twice): 100% mid-block, 0.017 jumps inside.
+   session starts at: intersection 76%, deadEnd 21%, other 3% (n=29 walks)
+   min  cap   n     intersection  jump    deadEnd  midBlock  under 40 m  one street  len p10/p50/p90  mission-1 len p10/p50/p90  jumps inside
+   0    150   58    53.4%         1.7%    0.0%     44.8%     8.6%        96.6%       40/122/150       40/129/150                 0.000
+   0    200   58    65.5%         1.7%    0.0%     32.8%     6.9%        96.6%       42/131/200       40/129/200                 0.000
+   30   150   58    53.4%         0.0%    0.0%     46.6%     1.7%        89.7%       60/129/150       60/144/150                 0.017
+   30   200   58    65.5%         0.0%    0.0%     34.5%     5.2%        93.1%       60/131/200       60/144/200                 0.017
+   50   150   58    48.3%         0.0%    0.0%     51.7%     0.0%        82.8%       78/150/150       82/144/150                 0.017
+   50   200   58    58.6%         0.0%    0.0%     41.4%     0.0%        84.5%       81/163/200       82/144/200                 0.017
+
+=== laurens_ia: 163 open streets, 25 region walks ===
+A. Later missions (quota 152.4 m). Today: 0.297 jumps inside a mission.
+   window        rule     n      intersection  jump    deadEnd  midBlock  regionEnd  len p10/p50/p90   jumps inside  region-walk mean p10/p50/p90
+   [0.5, 2]      nearest  1267   68.8%         26.1%   0.0%     3.1%      2.0%       106/114/217       0.018         135/143/149
+   [1, 1.5]      first    971    43.0%         18.7%   0.0%     35.6%     2.6%       152/186/225       0.177         182/185/195
+   [1, 2]        first    845    61.1%         25.6%   0.0%     10.4%     3.0%       152/220/270       0.163         202/215/222
+   [0.85, 2]     first    870    60.7%         27.4%   0.0%     9.1%      2.9%       152/217/254       0.133         200/208/215
+B/C. First two missions: end at the first stop at or past the minimum, else mid-block at the cap. Today (76.2 m twice): 100% mid-block, 0.060 jumps inside.
+   session starts at: intersection 100% (n=25 walks)
+   min  cap   n     intersection  jump    deadEnd  midBlock  under 40 m  one street  len p10/p50/p90  mission-1 len p10/p50/p90  jumps inside
+   0    150   50    76.0%         14.0%   0.0%     10.0%     0.0%        100.0%      83/112/147       91/112/150                 0.000
+   0    200   50    78.0%         14.0%   0.0%     8.0%      2.0%        100.0%      75/111/147       91/112/200                 0.000
+   30   150   50    76.0%         14.0%   0.0%     10.0%     0.0%        100.0%      83/112/147       91/112/150                 0.000
+   30   200   50    78.0%         14.0%   0.0%     8.0%      0.0%        98.0%       83/112/147       91/112/200                 0.000
+   50   150   50    74.0%         14.0%   0.0%     12.0%     0.0%        96.0%       89/112/150       92/112/150                 0.000
+   50   200   50    78.0%         14.0%   0.0%     8.0%      0.0%        96.0%       83/112/164       92/112/200                 0.000
+
+=== tucson: 314 open streets, 5 region walks ===
+A. Later missions (quota 152.4 m). Today: 0.324 jumps inside a mission.
+   window        rule     n      intersection  jump    deadEnd  midBlock  regionEnd  len p10/p50/p90   jumps inside  region-walk mean p10/p50/p90
+   [0.5, 2]      nearest  329    64.4%         26.4%   0.0%     7.6%      1.5%       112/144/218       0.058         142/168/190
+   [1, 1.5]      first    289    23.9%         13.5%   0.0%     60.9%     1.7%       152/152/217       0.232         159/173/174
+   [1, 2]        first    227    51.5%         27.3%   0.0%     18.9%     2.2%       152/226/279       0.194         190/196/208
+   [0.85, 2]     first    256    58.6%         27.3%   0.0%     12.1%     2.0%       144/186/259       0.141         182/190/193
+B/C. First two missions: end at the first stop at or past the minimum, else mid-block at the cap. Today (76.2 m twice): 100% mid-block, 0.300 jumps inside.
+   session starts at: intersection 60%, other 40% (n=5 walks)
+   min  cap   n     intersection  jump    deadEnd  midBlock  under 40 m  one street  len p10/p50/p90  mission-1 len p10/p50/p90  jumps inside
+   0    150   10    20.0%         40.0%   0.0%     40.0%     10.0%       90.0%       27/141/150       78/141/150                 0.000
+   0    200   10    20.0%         50.0%   0.0%     30.0%     10.0%       90.0%       27/114/200       78/141/200                 0.000
+   30   150   10    20.0%         30.0%   0.0%     50.0%     0.0%        80.0%       78/144/150       78/141/150                 0.100
+   30   200   10    20.0%         40.0%   0.0%     40.0%     0.0%        80.0%       78/141/200       78/141/200                 0.100
+   50   150   10    20.0%         30.0%   0.0%     50.0%     0.0%        80.0%       78/144/150       78/141/150                 0.100
+   50   200   10    20.0%         40.0%   0.0%     40.0%     0.0%        80.0%       78/141/200       78/141/200                 0.100
+
+=== juneau_ak: 238 open streets, 39 region walks ===
+A. Later missions (quota 152.4 m). Today: 0.344 jumps inside a mission.
+   window        rule     n      intersection  jump    deadEnd  midBlock  regionEnd  len p10/p50/p90   jumps inside  region-walk mean p10/p50/p90
+   [0.5, 2]      nearest  1716   54.8%         24.2%   0.0%     18.8%     2.3%       111/152/231       0.124         154/159/168
+   [1, 1.5]      first    1578   37.0%         16.2%   0.0%     44.4%     2.5%       152/159/214       0.236         166/177/181
+   [1, 2]        first    1446   48.2%         20.3%   0.0%     28.8%     2.7%       152/181/253       0.231         183/190/200
+   [0.85, 2]     first    1591   52.2%         20.8%   0.0%     24.5%     2.5%       141/152/247       0.187         167/173/181
+B/C. First two missions: end at the first stop at or past the minimum, else mid-block at the cap. Today (76.2 m twice): 100% mid-block, 0.038 jumps inside.
+   session starts at: intersection 77%, deadEnd 15%, other 8% (n=39 walks)
+   min  cap   n     intersection  jump    deadEnd  midBlock  under 40 m  one street  len p10/p50/p90  mission-1 len p10/p50/p90  jumps inside
+   0    150   78    73.1%         3.8%    0.0%     23.1%     12.8%       98.7%       33/71/150        41/72/150                  0.000
+   0    200   78    78.2%         3.8%    0.0%     17.9%     11.5%       98.7%       36/71/200        41/72/200                  0.000
+   30   150   78    73.1%         2.6%    0.0%     24.4%     6.4%        92.3%       41/72/150        44/73/150                  0.013
+   30   200   78    79.5%         2.6%    0.0%     17.9%     6.4%        93.6%       41/72/200        44/73/200                  0.013
+   50   150   78    66.7%         0.0%    0.0%     33.3%     0.0%        78.2%       58/98/150        57/86/150                  0.038
+   50   200   78    76.9%         0.0%    0.0%     23.1%     0.0%        80.8%       57/98/200        57/86/200                  0.038
+
+##### Extra: one-sided windows at lower quotas (4 starts per region) #####
+   columns: window, rule, n, intersection, jump, deadEnd, midBlock, regionEnd, len p10/p50/p90, jumps inside, region-walk mean p10/p50/p90
+### quota 152.4 m
+=== seattle: 18097 open streets, 228 region walks ===
+   [1, 1.75]     first    34489  46.6%         27.0%   0.0%     25.7%     0.7%       152/186/238       0.287         182/188/197
+   [1, 2]        first    32144  53.8%         31.1%   0.0%     14.4%     0.7%       152/197/271       0.286         195/202/209
+=== niteroi_br: 6303 open streets, 193 region walks ===
+   [1, 1.75]     first    15490  46.7%         18.5%   0.0%     33.5%     1.2%       152/174/239       0.237         172/184/191
+   [1, 2]        first    14466  54.0%         21.4%   0.0%     23.3%     1.3%       152/188/268       0.238         184/195/207
+=== goiania_br: 2483 open streets, 16 region walks ===
+   [1, 1.75]     first    5156   59.1%         18.3%   0.0%     22.2%     0.3%       152/184/241       0.252         187/190/191
+   [1, 2]        first    4874   67.2%         19.7%   0.0%     12.8%     0.3%       152/193/263       0.264         198/200/206
+=== tel_aviv_il: 1873 open streets, 27 region walks ===
+   [1, 1.75]     first    3109   61.9%         21.9%   0.0%     15.3%     0.9%       152/185/241       0.381         181/190/194
+   [1, 2]        first    3003   65.3%         24.1%   0.0%     9.8%      0.9%       153/190/253       0.381         184/196/203
+=== rio_linda_ca: 473 open streets, 12 region walks ===
+   [1, 1.75]     first    1865   37.3%         15.3%   0.0%     46.8%     0.6%       152/158/238       0.157         172/176/185
+   [1, 2]        first    1707   45.8%         18.3%   0.0%     35.1%     0.7%       152/176/275       0.155         186/190/205
+=== laurens_ia: 163 open streets, 11 region walks ===
+   [1, 1.75]     first    397    52.4%         22.9%   0.0%     21.9%     2.8%       152/211/235       0.174         190/198/215
+   [1, 2]        first    374    62.3%         24.6%   0.0%     10.2%     2.9%       152/217/262       0.182         202/213/222
+=== tucson: 314 open streets, 6 region walks ===
+   [1, 1.75]     first    266    40.6%         20.7%   0.0%     36.5%     2.3%       152/192/259       0.203         160/178/186
+   [1, 2]        first    243    49.0%         26.3%   0.0%     22.2%     2.5%       152/224/277       0.185         181/190/208
+=== juneau_ak: 238 open streets, 16 region walks ===
+   [1, 1.75]     first    612    44.1%         19.9%   0.0%     33.3%     2.6%       152/175/238       0.230         177/181/198
+   [1, 2]        first    593    48.1%         20.7%   0.0%     28.5%     2.7%       152/181/253       0.236         185/190/198
+### quota 120 m
+=== seattle: 18097 open streets, 228 region walks ===
+   [1, 1.75]     first    42803  40.8%         24.2%   0.0%     34.4%     0.5%       120/144/200       0.206         143/152/161
+   [1, 2]        first    40289  47.1%         27.9%   0.0%     24.5%     0.6%       120/159/208       0.198         154/161/170
+=== niteroi_br: 6303 open streets, 193 region walks ===
+   [1, 1.75]     first    19969  42.3%         16.3%   0.0%     40.4%     1.0%       120/132/188       0.164         134/144/149
+   [1, 2]        first    18717  49.0%         19.5%   0.0%     30.5%     1.0%       120/142/209       0.154         142/153/160
+=== goiania_br: 2483 open streets, 16 region walks ===
+   [1, 1.75]     first    6599   50.8%         16.0%   0.0%     33.0%     0.2%       120/140/192       0.181         146/148/150
+   [1, 2]        first    6192   58.6%         18.2%   0.0%     23.0%     0.3%       120/152/210       0.181         157/157/159
+=== tel_aviv_il: 1873 open streets, 27 region walks ===
+   [1, 1.75]     first    3998   54.7%         20.2%   0.0%     24.4%     0.7%       120/141/190       0.265         141/148/151
+   [1, 2]        first    3758   61.8%         22.1%   0.0%     15.4%     0.7%       120/149/210       0.276         151/155/162
+=== rio_linda_ca: 473 open streets, 12 region walks ===
+   [1, 1.75]     first    2356   32.4%         13.5%   0.0%     53.6%     0.5%       120/120/192       0.110         132/141/151
+   [1, 2]        first    2237   37.1%         16.5%   0.0%     45.8%     0.5%       120/128/202       0.093         138/149/158
+=== laurens_ia: 163 open streets, 11 region walks ===
+   [1, 1.75]     first    545    30.3%         15.2%   0.0%     52.5%     2.0%       120/120/202       0.141         141/146/151
+   [1, 2]        first    449    53.0%         23.2%   0.0%     21.4%     2.4%       120/182/226       0.125         173/178/183
+=== tucson: 314 open streets, 6 region walks ===
+   [1, 1.75]     first    392    29.8%         15.8%   0.0%     52.8%     1.5%       120/120/169       0.120         122/127/136
+   [1, 2]        first    344    45.1%         21.5%   0.0%     31.7%     1.7%       120/140/224       0.102         127/136/158
+=== juneau_ak: 238 open streets, 16 region walks ===
+   [1, 1.75]     first    819    41.3%         15.0%   0.0%     41.8%     2.0%       120/130/175       0.171         133/137/144
+   [1, 2]        first    785    45.4%         18.0%   0.0%     34.6%     2.0%       120/139/192       0.155         140/143/149
+### quota 100 m
+=== seattle: 18097 open streets, 228 region walks ===
+   [1, 1.75]     first    56214  29.4%         17.9%   0.0%     52.3%     0.4%       100/100/159       0.163         110/115/120
+   [1, 2]        first    50424  41.4%         24.5%   0.0%     33.6%     0.5%       100/111/185       0.136         120/128/140
+=== niteroi_br: 6303 open streets, 193 region walks ===
+   [1, 1.75]     first    24214  37.2%         14.3%   0.0%     47.7%     0.8%       100/103/156       0.127         111/117/122
+   [1, 2]        first    22613  44.4%         17.4%   0.0%     37.4%     0.9%       100/115/174       0.116         116/127/132
+=== goiania_br: 2483 open streets, 16 region walks ===
+   [1, 1.75]     first    8115   42.5%         14.3%   0.0%     42.9%     0.2%       100/108/160       0.133         117/121/122
+   [1, 2]        first    7480   53.2%         16.7%   0.0%     29.9%     0.2%       100/122/178       0.133         128/131/133
+=== tel_aviv_il: 1873 open streets, 27 region walks ===
+   [1, 1.75]     first    4859   49.0%         17.6%   0.0%     32.8%     0.6%       100/115/157       0.208         119/121/124
+   [1, 2]        first    4536   56.3%         21.1%   0.0%     21.9%     0.6%       100/125/175       0.200         125/130/132
+=== rio_linda_ca: 473 open streets, 12 region walks ===
+   [1, 1.75]     first    2979   24.3%         10.8%   0.0%     64.5%     0.4%       100/100/153       0.086         109/110/117
+   [1, 2]        first    2794   33.0%         14.0%   0.0%     52.6%     0.4%       100/100/168       0.067         113/122/123
+=== laurens_ia: 163 open streets, 11 region walks ===
+   [1, 1.75]     first    710    42.8%         15.5%   0.0%     40.1%     1.5%       100/109/134       0.070         107/111/117
+   [1, 2]        first    645    57.1%         20.8%   0.0%     20.5%     1.7%       100/112/179       0.040         120/124/124
+=== tucson: 314 open streets, 6 region walks ===
+   [1, 1.75]     first    444    45.7%         15.5%   0.0%     37.4%     1.4%       100/114/146       0.090         110/110/117
+   [1, 2]        first    418    52.2%         19.1%   0.0%     27.3%     1.4%       100/115/156       0.069         111/115/128
+=== juneau_ak: 238 open streets, 16 region walks ===
+   [1, 1.75]     first    936    37.8%         15.2%   0.0%     45.3%     1.7%       100/108/154       0.129         114/122/127
+   [1, 2]        first    906    41.6%         16.4%   0.0%     40.2%     1.8%       100/119/164       0.126         118/126/132
