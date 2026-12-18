@@ -35,7 +35,7 @@
   "panel-neighborhood-report": "Neighbourhood Report",
   "card-grade-measured": "Gradient measured on",
   "panel-kind-region": "Neighbourhood",
-  "region-drivers-help": "Each type's average effect per explored street, crossings included, under the current weights. A negative effect lowers the score. The tick is the median across scored neighbourhoods. Press a row to see only that type's photos and map dots.",
+  "region-drivers-help": "Each type's average effect per explored street, crossings included, under the current weights. A negative effect lowers the score. The tick is the median across scored neighbourhoods. Press a row to see only that type's photos and map dots. For a type scored once per street, the line under its name is the share of explored street length on streets where it was reported, each such street counted whole, so it can rank neighbourhoods differently from the bar.",
   "region-tick": "Median neighbourhood",
   "region-chip-better": "Better than the median neighbourhood",
   "region-chip-worse": "Worse than the median neighbourhood",

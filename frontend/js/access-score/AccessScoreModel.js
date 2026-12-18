@@ -338,6 +338,8 @@ export class AccessScoreModel {
   #regionIndexById = new Map();
   /** @type {Map<number, AccessScoreRegionGrade>} By region id, filled once at load: no state changes it. */
   #regionGrades = new Map();
+  /** @type {Map<number, Record<string, ?number>>} By region id, filled once at load: see `regionConditionShares`. */
+  #regionConditionShares = new Map();
 
   /** @type {AccessScoreState} */
   #state;
@@ -413,6 +415,7 @@ export class AccessScoreModel {
     this.#loadStreets(streets.features || []);
     this.#loadRegions(regions || []);
     this.#rollUpRegionGrades();
+    this.#rollUpConditionShares();
 
     this.#state = { ...AccessScoreModel.DEFAULT_STATE, ...initialState };
     if (!this.#state.weights) this.#state.weights = { ...config.presets.default };
@@ -915,6 +918,23 @@ export class AccessScoreModel {
    */
   explainRegionGrade(regionId) {
     return this.#regionGrades.get(regionId) ?? null;
+  }
+
+  /**
+   * For each type the engine scores as a street condition (`scoring: 'street_condition'`, e.g. NoSidewalk), the share
+   * of a region's explored street length that lies on streets with at least one cluster of the type. A flagged street
+   * counts by its whole length, however many clusters it has: such a type describes the street, not a point on it, so
+   * a cluster count reads as a tally of spots when the label really says "this street has no sidewalk". Weights don't
+   * enter it, so it is fixed at load.
+   * @param {number} regionId - The region's id.
+   * @returns {?Record<string, ?number>} Keyed by street-condition type only, each a share in 0–1, or null where the
+   *   region has no explored length; null for an unknown region.
+   * @example
+   *   // An explored 300 m street with a NoSidewalk cluster and an explored 100 m street without one:
+   *   model.regionConditionShares(1); // { NoSidewalk: 0.75 }
+   */
+  regionConditionShares(regionId) {
+    return this.#regionConditionShares.get(regionId) ?? null;
   }
 
   /**
@@ -1586,6 +1606,35 @@ export class AccessScoreModel {
         steepestStreetId: sum.steepestId,
         sufficient: typeof floor === 'number' && sum.graded > 0 && coverage >= floor,
       });
+    }
+  }
+
+  /**
+   * Fills `regionConditionShares` once: lengths, cluster counts and audit state never change after load, so this sits
+   * beside the grade roll-up rather than in `#rollUpContributions`, which reruns on every weight change.
+   */
+  #rollUpConditionShares() {
+    const T = this.#types.length;
+    const conditionTypes = [];
+    for (let t = 0; t < T; t++) if (this.#scoring[t] === 'street_condition') conditionTypes.push(t);
+    const sums = new Map(this.#regions.map((r) => [
+      r.region_id, { explored: 0, flagged: new Float64Array(conditionTypes.length) },
+    ]));
+    for (let i = 0; i < this.#n; i++) {
+      if (this.#audited[i] !== 1) continue;
+      const sum = sums.get(this.#regionIds[i]);
+      if (!sum) continue;
+      sum.explored += this.#lengths[i];
+      conditionTypes.forEach((t, k) => {
+        if (this.#clusterCounts[i * T + t] > 0) sum.flagged[k] += this.#lengths[i];
+      });
+    }
+    for (const [id, sum] of sums) {
+      const shares = {};
+      conditionTypes.forEach((t, k) => {
+        shares[this.#types[t]] = sum.explored > 0 ? sum.flagged[k] / sum.explored : null;
+      });
+      this.#regionConditionShares.set(id, shares);
     }
   }
 

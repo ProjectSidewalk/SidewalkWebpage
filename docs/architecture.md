@@ -928,16 +928,18 @@ loaded by the corresponding Twirl view:
   dock folds to its bar when it opens from closed, and a place's panel is its nearest street's headed by the place; a
   neighborhood's panel (`AccessScoreRegionPanel.js`, #6152) is the frame's other view, filled from
   `AccessScoreRegionProfile.js`: the score with its rank and the median, steps to the neighbors in rank, what drives
-  the score with the median neighborhood's effect as a tick on each bar, its lowest-scoring streets, photos and grade
-  facts; a street there opens the street panel in the streets unit and the street panel's neighborhood name comes
-  back, `main.js`'s `select()` being the one entry point, so the views replace one another without the frame closing
-  in between), the clusters' shared cache (`AccessScoreClusterFeed.js`: a region's `/v3/api/labelClusters`
-  feed and the `/label/id` JSON behind each picture, fetched once for the panel and the photo strip), the cluster
-  sheet (`AccessScoreClusterSheet.js`: every label in a clicked cluster at once, as crop cards, the sheet as many
-  cards wide as the cluster has up to the window's width, and tied to its dot as LabelMap's card is to its label
-  through the shared `ps-map/labelSpotlight.js`: a beacon on the dot, the camera parking it in the free gutter
-  beside the sheet, between the drawers, and a tail from sheet to dot, with prev and next arrows that tour the
-  clusters on the map through the same `ps-map/nearbyLabelNavigator.js` LabelMap's card uses, nearest unvisited
+  the score with the median neighborhood's effect as a tick on each bar (a type scored once per street, such as
+  NoSidewalk, notes the share of explored street length on streets where it was reported, each counted whole, in
+  place of a cluster count: `AccessScoreModel.regionConditionShares`, rolled up once at load, #6225), its
+  lowest-scoring streets, photos and grade facts; a street there opens the street panel in the streets unit and the
+  street panel's neighborhood name comes back, `main.js`'s `select()` being the one entry point, so the views
+  replace one another without the frame closing in between), the clusters' shared cache (`AccessScoreClusterFeed.js`:
+  a region's `/v3/api/labelClusters` feed and the `/label/id` JSON behind each picture, fetched once for the panel and
+  the photo strip), the cluster sheet (`AccessScoreClusterSheet.js`: every label in a clicked cluster at once, as crop
+  cards, the sheet as many cards wide as the cluster has up to the window's width, and tied to its dot as LabelMap's
+  card is to its label through the shared `ps-map/labelSpotlight.js`: a beacon on the dot, the camera parking it in the
+  free gutter beside the sheet, between the drawers, and a tail from sheet to dot, with prev and next arrows that tour
+  the clusters on the map through the same `ps-map/nearbyLabelNavigator.js` LabelMap's card uses, nearest unvisited
   next and the trail back), the weights sidebar, URL state, and the insights band along the bottom of the map (`AccessScoreDock.js`
   coordinating four hand-rolled HTML views — the score histogram, which doubles as the legend and takes a
   drag-and-keyboard brush; what's here, a per-type cluster count split by rating and pooled over streets and
