@@ -2,7 +2,7 @@
  * The AccessScore panel's frame (#6152): the `<aside id="acs-panel">` beside the map, without anything a street or a
  * neighborhood puts in it. It shows and hides the panel, owns the map's right padding and the two CSS variables that
  * publish the panel's width, follows the narrow-window rule, and handles the close button, Escape, where focus goes,
- * and the `Panel` and `PanelClose` logs. Escape is left to a psTooltip card while one is showing.
+ * and the `Panel` and `PanelClose` logs. The panel never closes on the Escape that a showing psTooltip card takes.
  *
  * What fills it is a view: the street panel or the neighborhood panel. The shell holds one view at a time.
  * A view claims the shell before it renders, which releases the view it replaces without closing in between, so a
@@ -86,12 +86,14 @@ export class AccessScorePanelShell {
     });
     root.querySelector('#acs-panel-close').addEventListener('click', () => this.#requestClose('button'));
     root.addEventListener('keydown', (e) => {
-      // A showing psTooltip card takes this press and psTooltip closes it, so the view's card and the panel stay.
-      // The check is page-wide, since the card is one element for the whole page: any card showing takes the first
-      // Escape, the panel the next one.
-      if (e.key !== 'Escape' || tooltipShowing()) return;
+      if (e.key !== 'Escape') return;
       e.preventDefault();
+      // The view's own card goes even with a psTooltip card showing: a crossing's dot opens both at once, and one
+      // press should take down both.
       if (this.#view?.onEscape?.()) return;
+      // psTooltip closes a showing card on this press, so the panel stays. The check is page-wide, since the card
+      // is one element for the whole page: any card showing takes the first Escape, the panel the next one.
+      if (tooltipShowing()) return;
       this.#requestClose('escape');
     });
     this.#narrowMq.addEventListener?.('change', () => this.applyPadding());
