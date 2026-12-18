@@ -3466,7 +3466,10 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       .join(panoData)
       .on { case ((label, point), pd) => label.panoId === pd.panoId }
       .filter { case ((label, point), pd) =>
-        pd.width.isDefined && pd.height.isDefined && (pd.source inSet PanoSource.aiValidatableSources)
+        pd.width.isDefined && pd.height.isDefined &&
+        PanoSource.aiLabelTypesBySource
+          .map { case (source, types) => pd.source === source && (label.labelType inSet types) }
+          .reduce(_ || _)
       }
       .sortBy { case ((label, point), pd) =>
         (

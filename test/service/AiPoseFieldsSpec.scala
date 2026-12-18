@@ -1,5 +1,6 @@
 package service
 
+import models.label.LabelType
 import models.pano.PanoSource
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
@@ -28,5 +29,17 @@ class AiPoseFieldsSpec extends AnyFunSuite with Matchers {
 
   test("only GSV and Mapillary labels are sent to the AI") {
     PanoSource.aiValidatableSources shouldBe Set(PanoSource.Gsv, PanoSource.Mapillary)
+  }
+
+  test("SurfaceProblem is held back on Mapillary; every other AI type goes to the AI on both sources") {
+    PanoSource.aiValidates(PanoSource.Mapillary, LabelType.SurfaceProblem) shouldBe false
+    PanoSource.aiValidates(PanoSource.Gsv, LabelType.SurfaceProblem) shouldBe true
+    for {
+      t <- LabelType.aiLabelTypes - LabelType.SurfaceProblem
+      s <- Seq(PanoSource.Gsv, PanoSource.Mapillary)
+    }
+      PanoSource.aiValidates(s, t) shouldBe true
+    PanoSource.aiValidates(PanoSource.Panoramax, LabelType.CurbRamp) shouldBe false
+    PanoSource.aiValidates(PanoSource.Gsv, LabelType.NoSidewalk) shouldBe false
   }
 }
