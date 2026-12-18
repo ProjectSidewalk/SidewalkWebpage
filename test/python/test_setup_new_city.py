@@ -667,6 +667,8 @@ def test_dump_schema_seeds_a_clean_copy_and_dumps_that(monkeypatch):
     assert joined[restore].endswith('/opt/sidewalk_bayonne-dump.first-pass')
     assert '-v schema=sidewalk_bayonne' in joined[seed]
     assert joined[seed].index('COMMENT ON SCHEMA sidewalk_bayonne_set_aside') < joined[seed].index('seed-city-rows')
+    # The keys to the login schema go back on first, so the seed rows that name a user are checked by them (#6229).
+    assert joined[seed].index('login-schema-dependencies.sql') < joined[seed].index('seed-city-rows')
     assert 'UPDATE sidewalk_bayonne.street_edge_priority SET priority = 1' in joined[seed]
     assert 'DROP SCHEMA IF EXISTS sidewalk_bayonne CASCADE' in joined[back]
     assert 'COMMENT ON SCHEMA sidewalk_bayonne_set_aside IS NULL' in joined[back]

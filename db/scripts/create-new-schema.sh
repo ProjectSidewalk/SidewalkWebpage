@@ -10,6 +10,9 @@
 # play_evolutions marks every evolution applied, so the rows an evolution seeded once (the tutorial panos, the
 # SidewalkAI user's per-schema rows) are written here instead, by seed-city-rows.sql (#6036).
 #
+# A dev database's copy of a city may have lost foreign keys to sidewalk_login that no evolution brings back, so
+# login-schema-dependencies.sql gives the clone the keys its donor lacks and stops on a donor it cannot mend (#6229).
+#
 # It clones a donor rather than restoring the committed `sidewalk_init` template: a template frozen below 372 can't be
 # replayed past evolutions 270/295/355, which read `sidewalk_login.role` that 372 dropped (#5198), and one at any level
 # goes stale. A donor at the current evolution level never does. `init.sh` restores the template for the dev DB's
@@ -158,6 +161,9 @@ copy_rows survey_option   "SELECT * FROM $DONOR.survey_option ORDER BY survey_op
 copy_rows street_edge     "SELECT * FROM $DONOR.street_edge
                            WHERE street_edge_id = (SELECT tutorial_street_edge_id FROM $DONOR.config)"
 copy_rows config          "SELECT * FROM $DONOR.config"
+
+# Ahead of the seed rows, so the rows that name a user are checked like any the app writes later.
+psql -v ON_ERROR_STOP=1 -q -U postgres -d sidewalk -v schema="$NAME" -f /opt/scripts/login-schema-dependencies.sql
 
 psql -v ON_ERROR_STOP=1 -q -U postgres -d sidewalk -v schema="$NAME" -f /opt/scripts/seed-city-rows.sql
 

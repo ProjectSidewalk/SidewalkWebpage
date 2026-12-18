@@ -271,7 +271,7 @@ things about it shape this suite:
 | `../../playwright.config.js` | Config: `testDir`, retries, reporters, the `setup` → `chromium` projects |
 | `../../docker/e2e/Dockerfile` | The runner image `make test-e2e` builds and runs (Chromium + the pinned runner) |
 | `fixtures.js` | `consoleErrors` + `googleMapsLeaks` fixtures, Mapbox / minimap-basemap / Google Maps / ML-API stubs, `loadAndSettle`, `waitForAppReady`, `loadValidate` and its mission helpers, `signInAsAdmin`, `withoutMissingBackups`, `requireData`, `firstGalleryLabelId`, `openStreetSegment`, `horizontalOverflowReport`, allowlist |
-| `fixtures/build-ci-city.sh` | Rebuilds the CI city by clone, dump and restore, checks no needed rows were lost, and drops the donor. Run by both CI jobs before the seed |
+| `fixtures/build-ci-city.sh` | Rebuilds the CI city by clone, dump and restore, checks no needed rows were lost and that `db/scripts/login-schema-dependencies.sql` matches the donor (#6229), and drops the donor. Run by both CI jobs before the seed |
 | `fixtures/ci-seed.sql` | The CI test city: region, streets, users, labels, missions, panos, clusters, a place, a story. Applied by both CI jobs |
 | `fixtures/install-media.sh` | Copies `fixtures/media/` into the app's pano and crop directories |
 | `fixtures/media/` | The seeded labels' real imagery, downscaled: backup panoramas and label crops |

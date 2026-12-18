@@ -147,7 +147,8 @@ skips finished steps. The script's flags go through `args=` (`make onboard-city 
 - **The dump (step 9).** The dump leaves out the data of every table the clone, fill, scan and gradient do not write
   (`region_completion` too, which the app recomputes), so a local QA pass or a job run as the city (from
   `/clustering`, or an app left pointed at the schema) stays local and out of the dump; the step prints what it
-  left out. It then sets the local schema aside, restores that dump as a clean copy, adds the seed rows every city
+  left out. It then sets the local schema aside, restores that dump as a clean copy, adds any foreign key to
+  `sidewalk_login` the schema lost (`db/scripts/login-schema-dependencies.sql`), the seed rows every city
   needs (`db/scripts/seed-city-rows.sql`) and the fill's street priorities, dumps the copy, and puts the local
   schema back untouched. It asks nothing and needs no app stopped: an app running as the city loses its database
   connections for a few seconds. `--dump-only` reruns only this step, which is how a city QA'd after its first

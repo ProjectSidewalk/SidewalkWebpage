@@ -73,8 +73,9 @@ class StoryTableDef(tag: Tag) extends Table[Story](tag, "story") {
   def * =
     (storyId, labelId, userId, storyText, displayNameMode, visible, moderatedBy, moderatedAt, createdAt).mapTo[Story]
 
-  def label = foreignKey("story_label_id_fkey", labelId, TableQuery[LabelTableDef])(_.labelId)
-  def user  = foreignKey("story_user_id_fkey", userId, TableQuery[SidewalkUserTableDef])(_.userId)
+  def label     = foreignKey("story_label_id_fkey", labelId, TableQuery[LabelTableDef])(_.labelId)
+  def user      = foreignKey("story_user_id_fkey", userId, TableQuery[SidewalkUserTableDef])(_.userId)
+  def moderator = foreignKey("story_moderated_by_fkey", moderatedBy, TableQuery[SidewalkUserTableDef])(_.userId.?)
 
   def labelUserUnique = index("story_label_id_user_id_key", (labelId, userId), unique = true)
 }

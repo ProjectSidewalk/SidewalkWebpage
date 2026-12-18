@@ -3,6 +3,7 @@ package controllers
 import models.label.{LabelTableDef, LabelType}
 import models.pano.{PanoDataTableDef, PanoSource}
 import models.story.Story
+import models.user.Role
 import models.utils.MyPostgresProfile.api.*
 import org.apache.pekko.stream.Materializer
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
@@ -15,7 +16,7 @@ import play.api.test.CSRFTokenHelper.*
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import service.{LabelService, StoryService}
-import util.{AnonSession, RolledBackDb, SidewalkSpec}
+import util.{AnonSession, RoleSession, RolledBackDb, SidewalkSpec}
 
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
@@ -33,7 +34,12 @@ import scala.concurrent.duration.*
  *
  * Requires a Postgres+PostGIS database (via DATABASE_URL / DATABASE_USER / DATABASE_PASSWORD env, as in dev/CI).
  */
-class StoryControllerSpec extends SidewalkSpec with RolledBackDb with AnonSession with GuiceOneAppPerSuite {
+class StoryControllerSpec
+    extends SidewalkSpec
+    with RolledBackDb
+    with RoleSession
+    with AnonSession
+    with GuiceOneAppPerSuite {
 
   override def fakeApplication(): Application =
     GuiceApplicationBuilder()
@@ -56,6 +62,9 @@ class StoryControllerSpec extends SidewalkSpec with RolledBackDb with AnonSessio
   private val maxAltTextLength: Int    = app.configuration.get[Int]("stories.max-alt-text-length")
   private val maxPerDay: Int           = app.configuration.get[Int]("stories.max-per-user-per-day")
   private val impactNames: Set[String] = LabelType.ordered.map(_.accessImpact.name).toSet
+
+  /** A real admin account, since story.moderated_by has to name a user. */
+  private lazy val moderatorId: String = userIdOf(sessionAs(Role.Administrator))
 
   private lazy val labelIds: Seq[Int] =
     Await.result(labelService.getRecentLabelMetadata(50), 60.seconds).map(_.labelId).distinct
@@ -613,7 +622,7 @@ class StoryControllerSpec extends SidewalkSpec with RolledBackDb with AnonSessio
           val storyId  = (contentAsJson(posted) \ "story_id").as[Int]
           val mediaUrl = (contentAsJson(posted) \ "media" \ "url").as[String]
           try {
-            Await.result(storyService.setStoryVisibility(storyId, "spec-admin", hidden = true), 30.seconds) mustBe true
+            Await.result(storyService.setStoryVisibility(storyId, moderatorId, hidden = true), 30.seconds) mustBe true
             // Even a valid signed URL serves nothing to a signed-out viewer once the story is quarantined...
             status(route(app, FakeRequest(GET, mediaUrl)).get) mustBe NOT_FOUND
             // ...but the author still sees their own photo (they keep sight of the story and the right to retract).
@@ -631,7 +640,7 @@ class StoryControllerSpec extends SidewalkSpec with RolledBackDb with AnonSessio
           status(posted) mustBe OK
           val storyId = (contentAsJson(posted) \ "story_id").as[Int]
           try {
-            Await.result(storyService.setStoryVisibility(storyId, "spec-admin", hidden = true), 30.seconds) mustBe true
+            Await.result(storyService.setStoryVisibility(storyId, moderatorId, hidden = true), 30.seconds) mustBe true
 
             storiesArray(contentAsJson(getStories(id))).exists(s => (s \ "story_id").as[Int] == storyId) mustBe false
             val ownView = storiesArray(contentAsJson(getStories(id, session)))
@@ -639,7 +648,7 @@ class StoryControllerSpec extends SidewalkSpec with RolledBackDb with AnonSessio
             ownView mustBe defined
             (ownView.get \ "hidden").as[Boolean] mustBe true
 
-            Await.result(storyService.setStoryVisibility(storyId, "spec-admin", hidden = false), 30.seconds) mustBe true
+            Await.result(storyService.setStoryVisibility(storyId, moderatorId, hidden = false), 30.seconds) mustBe true
             storiesArray(contentAsJson(getStories(id))).exists(s => (s \ "story_id").as[Int] == storyId) mustBe true
           } finally { val _ = status(deleteStory(session, storyId)) }
       }

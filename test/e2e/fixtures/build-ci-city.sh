@@ -10,7 +10,9 @@
 #
 # HOW IT'S RUN (from the repo root, in CI, with the db container up and sidewalk_teaneck already evolved to HEAD):
 #   bash test/e2e/fixtures/build-ci-city.sh build        clone sidewalk_teaneck into a fresh one via a dump
-#   bash test/e2e/fixtures/build-ci-city.sh check        fail if a table lost every row the donor had (see below)
+#   bash test/e2e/fixtures/build-ci-city.sh check        fail if a table lost every row the donor had (see below),
+#                                                        or the donor's ties to sidewalk_login are not the listed ones
+#   bash test/e2e/fixtures/build-ci-city.sh check-repair fail unless a lost key is put back and a lost view is refused
 #   bash test/e2e/fixtures/build-ci-city.sh drop-donor   drop the donor, so CI stays single-city
 #
 # It runs the real scripts (create-new-schema.sh, dump_schema, import-dump.sh), so every spec in both DB jobs tests
@@ -98,6 +100,29 @@ check() {
 	END \$\$;
 	EOSQL
   echo "Every table the donor has rows in has rows in $CITY, or is allowed to start empty."
+
+  # This donor is the committed template after every evolution, the one schema known to be whole. So it is what the
+  # list has to agree with, or a real clone would be mended to a stale list.
+  db_psql -v schema="$DONOR" -v exact=1 -f /opt/scripts/login-schema-dependencies.sql
+  echo "$DONOR depends on sidewalk_login exactly as db/scripts/login-schema-dependencies.sql lists."
+}
+
+# CI's donor is whole, so nothing above runs the mending (#6229). It is dropped next, so it is the one to break.
+check_repair() {
+  db_psql -c "ALTER TABLE $DONOR.audit_task DROP CONSTRAINT audit_task_user_id_fkey;
+              ALTER TABLE $DONOR.user_current_region DROP CONSTRAINT user_current_region_user_id_fkey;"
+  db_psql -v schema="$DONOR" -f /opt/scripts/login-schema-dependencies.sql
+  db_psql -v schema="$DONOR" -v exact=1 -f /opt/scripts/login-schema-dependencies.sql
+  echo "A schema that lost foreign keys to sidewalk_login got them back as they were."
+
+  local refusal
+  db_psql -c "DROP VIEW $DONOR.label_comments_agg;"
+  if refusal=$(db_psql -v schema="$DONOR" -f /opt/scripts/login-schema-dependencies.sql 2>&1) \
+      || [[ "$refusal" != *"is missing: view label_comments_agg"* ]]; then
+    echo "login-schema-dependencies.sql has to refuse a schema with no label_comments_agg view. It said: $refusal" >&2
+    exit 1
+  fi
+  echo "A schema that lost its view on sidewalk_login was refused."
 }
 
 drop_donor() {
@@ -107,6 +132,7 @@ drop_donor() {
 case "${1:-}" in
   build) build ;;
   check) check ;;
+  check-repair) check_repair ;;
   drop-donor) drop_donor ;;
-  *) echo "Usage: build-ci-city.sh build|check|drop-donor" >&2; exit 2 ;;
+  *) echo "Usage: build-ci-city.sh build|check|check-repair|drop-donor" >&2; exit 2 ;;
 esac
