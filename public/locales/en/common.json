@@ -52,6 +52,7 @@
   "zoom-in": "Zoom in",
   "zoom-out": "Zoom out",
   "more-options": "More options",
+  "more-information": "More information",
   "map": {
     "title": "Map of neighborhoods",
     "distance-left_one": "Only {{count}} {{unitNameSingular}} left!",

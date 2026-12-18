@@ -52,6 +52,7 @@
   "zoom-in": "Hineinzoomen",
   "zoom-out": "Hinauszoomen",
   "more-options": "Mehr Optionen",
+  "more-information": "Weitere Informationen",
   "map": {
     "title": "Karte der Quartiere",
     "distance-left_one": "Nur {{count}} {{unitNameSingular}} übrig!",

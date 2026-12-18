@@ -51,6 +51,7 @@
   "zoom-in": "放大",
   "zoom-out": "縮小",
   "more-options": "更多選項",
+  "more-information": "更多資訊",
   "map": {
     "title": "鄰里地圖",
     "distance-left_other": "只剩下{{count}}{{unitName}}了!",
