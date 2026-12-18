@@ -9,6 +9,7 @@
  * to the search box nested inside them. Owning that state here means it is wired the moment the map exists,
  * rather than after a load a phone may wait minutes for and may never finish.
  */
+import { tooltipShowing } from '../common/tooltipShowing.js';
 import { setPaddingEdges } from './mapPadding.js';
 
 export class MapSidebarDrawer {
@@ -60,9 +61,15 @@ export class MapSidebarDrawer {
     this.#closeBtn?.addEventListener('click', () => this.close());
 
     // While the drawer covers the map its own close button can scroll out of reach inside the panel's scroller,
-    // and there is no backdrop to tap, so Escape is the only dismissal that always works.
+    // and there is no backdrop to tap, so Escape is the only dismissal that always works. A showing psTooltip card
+    // (an "i" in the sidebar) takes the press instead, and psTooltip's own document listener hides it before this
+    // one runs, so whether one was showing is read on the way down.
+    let escapeTaken = false;
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.#open && this.#narrowMq.matches) this.close();
+      escapeTaken = e.key === 'Escape' && tooltipShowing();
+    }, { capture: true });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !escapeTaken && this.#open && this.#narrowMq.matches) this.close();
     });
 
     this.#narrowMq.addEventListener('change', () => this.#onBreakpointCross());

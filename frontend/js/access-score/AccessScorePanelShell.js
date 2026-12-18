@@ -2,7 +2,7 @@
  * The AccessScore panel's frame (#6152): the `<aside id="acs-panel">` beside the map, without anything a street or a
  * neighborhood puts in it. It shows and hides the panel, owns the map's right padding and the two CSS variables that
  * publish the panel's width, follows the narrow-window rule, and handles the close button, Escape, where focus goes,
- * and the `Panel` and `PanelClose` logs.
+ * and the `Panel` and `PanelClose` logs. The panel never closes on the Escape that a showing psTooltip card takes.
  *
  * What fills it is a view: the street panel or the neighborhood panel. The shell holds one view at a time.
  * A view claims the shell before it renders, which releases the view it replaces without closing in between, so a
@@ -20,6 +20,8 @@
  * shell.show({ reveal: lngLat });
  */
 
+import i18next from 'i18next';
+import { tooltipShowing } from '../common/tooltipShowing.js';
 import { util } from '../common/utilities.js';
 import { setPaddingEdges } from '../ps-map/mapPadding.js';
 
@@ -86,7 +88,12 @@ export class AccessScorePanelShell {
     root.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
+      // The view's own card goes even with a psTooltip card showing: a crossing's dot opens both at once, and one
+      // press should take down both.
       if (this.#view?.onEscape?.()) return;
+      // psTooltip closes a showing card on this press, so the panel stays. The check is page-wide, since the card
+      // is one element for the whole page: any card showing takes the first Escape, the panel the next one.
+      if (tooltipShowing()) return;
       this.#requestClose('escape');
     });
     this.#narrowMq.addEventListener?.('change', () => this.applyPadding());
@@ -225,15 +232,21 @@ export class AccessScorePanelShell {
   }
 
   /**
-   * The sidebar's "i" button: the explanation in words, shown on hover and focus, and the button's own accessible
-   * name, so a screen reader hears the explanation rather than a bare "more information".
+   * The panel's "i" button, `views/common/term`'s markup as the Label Map's `measureInfo` draws it. Its name is a
+   * short "More information", so a screen reader hears what it is before anything long. The explanation is its
+   * psTooltip card, shown on hover and focus and pinned by a click, a tap, Enter or Space, which is how touch and
+   * browse-mode screen-reader users reach it. While the card shows, psTooltip makes it the button's description.
+   * A `role="button"` span, not a `<button>`: a native button's own click action would fight the pin.
+   *
+   * Every "i" has the same name for now; a name per topic is #6232.
    * @param {string} text - The explanation, as plain text.
    * @returns {string} The button's markup.
    */
   static infoHtml(text) {
-    const esc = util.escapeHTML(text);
-    return `<button type="button" class="acs-info info-button" data-ps-tooltip="${esc}" aria-label="${esc}">
-      <span aria-hidden="true">i</span></button>`;
+    const name = util.escapeHTML(i18next.t('common:more-information'));
+    return `<span class="acs-info info-button" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false"
+      aria-label="${name}" data-ps-tooltip="${util.escapeHTML(text)}" data-ps-tooltip-pinnable>
+      <span aria-hidden="true">i</span></span>`;
   }
 
   #setShown(shown) {

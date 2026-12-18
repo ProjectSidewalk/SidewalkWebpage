@@ -471,6 +471,16 @@ describe('AccessScoreDock', () => {
     expect(document.querySelectorAll('.acs-rank__row')).toHaveLength(REGIONS.length);
   });
 
+  test('a unit switch rewrites the rank "i"\'s explanation but leaves its short name alone (#6230)', () => {
+    const info = document.querySelector('.acs-dock__panel--rank .acs-info');
+    expect(info.getAttribute('data-ps-tooltip')).toBe('chart-rank-streets-help');
+    model.setState({unit: 'regions'});
+    dock.applyChange({kind: 'Unit', final: true});
+    flush();
+    expect(info.getAttribute('data-ps-tooltip')).toBe('chart-rank-help');
+    expect(info.getAttribute('aria-label')).toBe('More information');
+  });
+
   test('the photo strip shows the region\'s worst clusters first, opens the label card, and ignores a late feed', async () => {
     model.setState({unit: 'regions'});
     dock.applyChange({kind: 'Unit', final: true});

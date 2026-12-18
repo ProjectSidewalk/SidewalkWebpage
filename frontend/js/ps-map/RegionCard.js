@@ -29,7 +29,8 @@
 import i18next from 'i18next';
 import maplibregl from '../common/maplibregl.js';
 import { util } from '../common/utilities.js';
-import { measureInfo, tooltipShowing } from './measureInfo.js';
+import { tooltipShowing } from '../common/tooltipShowing.js';
+import { measureInfo } from './measureInfo.js';
 import {
   cardActions, hasStreets, leftMeters, needOf, percentOf, regionCtaActivity, reportUrl,
 } from './regionProgress.js';

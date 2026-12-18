@@ -52,6 +52,7 @@
   "zoom-in": "Inzoomen",
   "zoom-out": "Uitzoomen",
   "more-options": "Meer opties",
+  "more-information": "Meer informatie",
   "map": {
     "title": "Kaart van wijken",
     "distance-left_one": "Nog maar {{count}} {{unitNameSingular}} te gaan!",

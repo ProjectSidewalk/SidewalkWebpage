@@ -52,6 +52,7 @@
   "zoom-in": "Zoom avant",
   "zoom-out": "Zoom arrière",
   "more-options": "Plus d'options",
+  "more-information": "Plus d'informations",
   "map": {
     "title": "Carte des quartiers",
     "distance-left_one": "Plus que {{count}} {{unitNameSingular}} !",

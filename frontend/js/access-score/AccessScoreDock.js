@@ -500,12 +500,8 @@ export class AccessScoreDock {
     const limit = AccessScoreModel.RANK_LIMIT;
     const titleKey = `accessscore:chart-rank${streets ? '-streets' : ''}`;
     if (this.#els.rankTitle) this.#els.rankTitle.textContent = i18next.t(titleKey);
-    if (this.#els.rankInfo) {
-      // The help sits in both attributes the shared info button uses: the styled tooltip and its accessible name.
-      const help = i18next.t(`${titleKey}-help`);
-      this.#els.rankInfo.setAttribute('data-ps-tooltip', help);
-      this.#els.rankInfo.setAttribute('aria-label', help);
-    }
+    // The help is the "i"'s card only; its name stays the short one the page gave it (#6230).
+    this.#els.rankInfo?.setAttribute('data-ps-tooltip', i18next.t(`${titleKey}-help`));
     // The City Report compares neighborhoods, so its link has nothing to say over a list of streets.
     if (this.#els.rankCaption) this.#els.rankCaption.hidden = streets;
     if (this.#els.rankOrder) {

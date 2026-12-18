@@ -185,6 +185,31 @@ describe('MapSidebarDrawer', () => {
       expect(drawer.isOpen).toBe(false);
     });
 
+    it('leaves the Escape that closes a showing psTooltip card to the card, and closes on the next (#6230)',
+      async () => {
+        // psTooltip's own document listener, registered before the drawer's as the page loads it, hides the card
+        // before a bubble-phase listener on the document could see it.
+        const tip = document.createElement('div');
+        const hideTip = (e) => {
+          if (e.key === 'Escape') tip.classList.remove('ps-tooltip--visible');
+        };
+        document.addEventListener('keydown', hideTip);
+        try {
+          const {drawer, openBtn} = await build({narrow: true});
+          tip.className = 'ps-tooltip ps-tooltip--visible';
+          document.body.append(tip);
+          openBtn.click();
+
+          document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+          expect(tip.classList.contains('ps-tooltip--visible')).toBe(false);
+          expect(drawer.isOpen).toBe(true);
+          document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+          expect(drawer.isOpen).toBe(false);
+        } finally {
+          document.removeEventListener('keydown', hideTip);
+        }
+      });
+
     it('leaves Escape alone on a wide viewport, where the map is still reachable beside the panel', async () => {
       const {drawer} = await build();
 

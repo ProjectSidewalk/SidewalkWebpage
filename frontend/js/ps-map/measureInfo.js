@@ -40,11 +40,3 @@ export function measureInfo(measure, { placement } = {}) {
   button.append(glyph);
   return button;
 }
-
-/**
- * @returns {boolean} Whether a psTooltip card is on screen. Escape then belongs to it (WCAG 1.4.13), and whatever
- *     else listens for Escape should let that press go by.
- */
-export function tooltipShowing() {
-  return Boolean(document.querySelector('.ps-tooltip--visible'));
-}

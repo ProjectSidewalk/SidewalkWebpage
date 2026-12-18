@@ -137,6 +137,17 @@ test.describe('/accessScore', () => {
     await expect(page.locator('#filter-sidebar')).not.toHaveClass(/filter-sidebar--loading/);
   });
 
+  test('a sidebar "i" is a short-named button whose explanation is its pinnable card (#6230)', async ({page}) => {
+    await page.goto('/accessScore');
+    await waitForAppReady(page);
+    await waitForTool(page);
+    const info = page.locator('.acs-check-row:has(#acs-show-clusters) .acs-info');
+    await expect(info).toHaveAttribute('role', 'button');
+    await expect(info).toHaveAttribute('aria-label', 'More information');
+    await expect(info).toHaveAttribute('data-ps-tooltip', /built on these sidewalk label clusters/);
+    await expect(info).toHaveAttribute('data-ps-tooltip-pinnable', '');
+  });
+
   test('a weight slider re-scores in the browser and marks the weights custom', async ({page, context, consoleErrors}) => {
     const scoreRequests = [];
     await context.route('**/v3/api/accessScoreStreets*', (route) => {
@@ -489,9 +500,12 @@ test.describe('/accessScore', () => {
       await expect(panel.locator('.acs-panel__score')).toHaveText('81.8/ 100');
       await expect(panel.locator('#acs-panel-meta [data-acs-hop="OpenReport_value=panel"]'))
         .toHaveAttribute('href', '/report/neighborhood/1');
-      // No prose: the explanation is the "i" beside the score, which is also its name for a screen reader.
+      // No prose: the explanation is on the card of the "i" beside the score. The "i" itself has a short name, and
+      // psTooltip makes the card its description while it shows (#6230).
       await expect(panel.locator('.acs-panel__sentence')).toHaveCount(0);
-      await expect(panel.locator('.acs-panel__headline .acs-info')).toHaveAttribute('aria-label', /averaged with/);
+      const scoreInfo = panel.locator('.acs-panel__headline .acs-info');
+      await expect(scoreInfo).toHaveAttribute('data-ps-tooltip', /averaged with/);
+      await expect(scoreInfo).toHaveAttribute('aria-label', 'More information');
       // The stubbed intersections feed is empty: no scored crossing, so the street's score is the block's, and the
       // block is drawn as a bar (the fixture city has no elevation profile) between two grey dots.
       await expect(panel.locator('.acs-panel__block')).toContainText('Block 81.8');
@@ -526,6 +540,13 @@ test.describe('/accessScore', () => {
       await expect(panel).toBeVisible();
       await expect(panel.locator('.acs-panel__score')).toHaveText('50.0/ 100');
       await expect(tile.locator('.acs-tile__effect')).toHaveText('+0.00');
+      // A press pins the "i"'s card, and Escape takes the card down, not the panel (#6230).
+      await scoreInfo.click();
+      await expect(page.locator('#ps-tooltip')).toHaveClass(/ps-tooltip--pinned/);
+      await expect(scoreInfo).toHaveAttribute('aria-expanded', 'true');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#ps-tooltip')).not.toHaveClass(/ps-tooltip--visible/);
+      await expect(panel).toBeVisible();
       // Escape in the panel deselects.
       await panel.locator('#acs-panel-title').focus();
       await page.keyboard.press('Escape');
@@ -814,7 +835,8 @@ test.describe('/accessScore', () => {
       await expect(page.locator('#acs-slope-barrier')).toBeChecked();
       await expect(page.locator('.acs-panel__block')).toContainText('barrier: 0');
       await expect(page.locator('[data-acs-grade-line] .acs-info'))
-        .toHaveAttribute('aria-label', 'The segment scores 0: steeper than the 10% barrier.');
+        .toHaveAttribute('data-ps-tooltip', 'The segment scores 0: steeper than the 10% barrier.');
+      await expect(page.locator('[data-acs-grade-line] .acs-info')).toHaveAttribute('aria-label', 'More information');
       await expect(page.locator('.acs-row[data-type="grade"] .acs-row__effect')).toHaveText('barrier: 0');
 
       await page.locator('#acs-slope-reset').click();

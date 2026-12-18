@@ -52,6 +52,7 @@
   "zoom-in": "Aumentar zoom",
   "zoom-out": "Diminuir zoom",
   "more-options": "Mais opções",
+  "more-information": "Mais informações",
   "map": {
     "title": "Mapa dos bairros",
     "distance-left_one": "Apenas {{count}} {{unitNameSingular}} restante!",
