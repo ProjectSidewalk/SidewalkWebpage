@@ -93,19 +93,21 @@
 }
 
 /* Text sits on a dark pill above the flag, never on the cloth: white on the start green or finish red fails AA at this
-   size. */
+   size. The pill is see-through so it doesn't outweigh the flag; at 65% dark over the worst case, white imagery, white
+   text still clears 4.5:1, and the blur keeps busy imagery from showing through the letters. */
 .street-flag-distance {
   margin-bottom: calc(2px * var(--ui-scale));
   padding: calc(1px * var(--ui-scale)) calc(6px * var(--ui-scale));
   border-radius: calc(8px * var(--ui-scale));
-  background: var(--color-neutral-900);
+  background: color-mix(in srgb, var(--color-neutral-900) 65%, transparent);
+  backdrop-filter: blur(calc(3px * var(--ui-scale)));
   color: var(--color-neutral-white);
   font: var(--text-caption-semibold);
   white-space: nowrap;
 }
 
 /* A flag whose sight line leaves the street, so probably behind a house or around a corner: a see-through outline,
-   the way a game shows a waypoint behind a wall. The distance pill stays solid so it is still readable. */
+   the way a game shows a waypoint behind a wall. Its pill fades with it, to a dashed outline over a lighter tint. */
 .street-flag--ghost .street-flag-svg {
   opacity: 0.55;
   filter: none;
@@ -125,4 +127,13 @@
 .street-flag--start.street-flag--ghost .street-flag-cloth-casing,
 .street-flag--finish.street-flag--ghost .street-flag-cloth-casing {
   fill: none;
+}
+
+/* Below the 4.5:1 the visible pill keeps, on purpose: a ghost should read as secondary. It is aria-hidden, and the
+   mission progress bar under the minimap carries the distance at full contrast. */
+.street-flag--ghost .street-flag-distance {
+  background: color-mix(in srgb, var(--color-neutral-900) 35%, transparent);
+  outline: calc(1px * var(--ui-scale)) dashed color-mix(in srgb, var(--color-neutral-white) 70%, transparent);
+  outline-offset: calc(-1px * var(--ui-scale));
+  color: color-mix(in srgb, var(--color-neutral-white) 85%, transparent);
 }
