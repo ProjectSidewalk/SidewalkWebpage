@@ -211,6 +211,7 @@
       "route-finish-flag": "Einde van de route",
       "mission-start-flag": "Waar deze missie begon",
       "mission-finish-flag": "Waar deze missie eindigt",
+      "street-flag-distance": "{{meters, distance(style: fine)}}",
       "map-title": "Kaart van de omgeving om je heen",
       "unavailable": "Deze browser kan de kaart niet weergeven. Je kunt zonder kaart verder verkennen.",
       "recenter": "Terug naar uw locatie"

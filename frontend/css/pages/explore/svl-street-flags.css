@@ -1,0 +1,103 @@
+/* The mission's start and finish flags standing in the street on the pano (#6212, StreetFlags.js). The layer sits
+   over the imagery and under the labeling layers, and lets every click through so labeling under a flag works. */
+#street-flag-layer {
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: calc(4px * var(--ui-scale));
+}
+
+/* Positioned at the pole's foot by StreetFlags, which sets --street-flag-height from the distance. */
+.street-flag {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -100%);
+}
+
+.street-flag[hidden] {
+  display: none;
+}
+
+.street-flag-svg {
+  overflow: visible;
+  width: calc(var(--street-flag-height) * 0.6);
+  height: var(--street-flag-height);
+  filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--color-neutral-900) 45%, transparent));
+}
+
+/* The minimap icon's look: a dark pole and a colored cloth, each with a white casing so they read on any imagery. */
+.street-flag-pole-casing,
+.street-flag-cloth-casing {
+  stroke: var(--color-neutral-white);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.street-flag-pole-casing {
+  stroke-width: 2.5px;
+}
+
+.street-flag-pole {
+  stroke: var(--color-neutral-900);
+  stroke-width: 1.2px;
+  stroke-linecap: round;
+}
+
+.street-flag-cloth-casing {
+  stroke-width: 1.5px;
+}
+
+.street-flag--start .street-flag-cloth-casing,
+.street-flag--start .street-flag-cloth-fill {
+  fill: var(--color-success-200);
+}
+
+.street-flag--finish .street-flag-cloth-casing,
+.street-flag--finish .street-flag-cloth-fill {
+  fill: var(--color-error-200);
+}
+
+.street-flag-shadow {
+  fill: color-mix(in srgb, var(--color-neutral-900) 35%, transparent);
+}
+
+/* The cloth flutters from the pole. */
+.street-flag-cloth {
+  transform-origin: 12px 7px;
+  transform-box: view-box;
+  animation: street-flag-wave 1.6s ease-in-out infinite;
+}
+
+@keyframes street-flag-wave {
+  0%,
+  100% {
+    transform: skewY(0deg) scaleX(1);
+  }
+
+  25% {
+    transform: skewY(-7deg) scaleX(0.94);
+  }
+
+  75% {
+    transform: skewY(5deg) scaleX(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .street-flag-cloth {
+    animation: none;
+  }
+}
+
+/* Text sits on a dark pill, never on the cloth: white on the start green or finish red fails AA at this size. */
+.street-flag-distance {
+  margin-top: calc(2px * var(--ui-scale));
+  padding: calc(1px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  border-radius: calc(8px * var(--ui-scale));
+  background: var(--color-neutral-900);
+  color: var(--color-neutral-white);
+  font: var(--text-caption-semibold);
+  white-space: nowrap;
+}
