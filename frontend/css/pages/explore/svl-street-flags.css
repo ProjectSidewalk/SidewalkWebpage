@@ -7,7 +7,8 @@
   border-radius: calc(4px * var(--ui-scale));
 }
 
-/* Positioned at the pole's foot by StreetFlags, which sets --street-flag-height from the distance. */
+/* Positioned by its bottom edge, the pole's foot, by StreetFlags, which sets --street-flag-height from the distance.
+   Nothing may sit below the pole, or the flag floats above its spot by that much. */
 .street-flag {
   position: absolute;
   display: flex;
@@ -91,9 +92,10 @@
   }
 }
 
-/* Text sits on a dark pill, never on the cloth: white on the start green or finish red fails AA at this size. */
+/* Text sits on a dark pill above the flag, never on the cloth: white on the start green or finish red fails AA at this
+   size. */
 .street-flag-distance {
-  margin-top: calc(2px * var(--ui-scale));
+  margin-bottom: calc(2px * var(--ui-scale));
   padding: calc(1px * var(--ui-scale)) calc(6px * var(--ui-scale));
   border-radius: calc(8px * var(--ui-scale));
   background: var(--color-neutral-900);

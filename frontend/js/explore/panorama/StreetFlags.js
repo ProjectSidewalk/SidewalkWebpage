@@ -162,7 +162,7 @@ export class StreetFlags {
   }
 
   /**
-   * One flag: a pole with a swallowtail cloth, the minimap icon's shape, and a distance pill under its foot.
+   * One flag: a pole with a swallowtail cloth, the minimap icon's shape, under a distance pill.
    * @param {FlagKind} kind - Which flag, which sets its color.
    * @returns {HTMLElement}
    */
@@ -172,17 +172,18 @@ export class StreetFlags {
     // Decorative: the minimap flags and the mission progress bar already say where the mission goes and how far is
     // left, and the overlay is click-through so labeling under it works.
     el.setAttribute('aria-hidden', 'true');
+    // The pill goes above the flag: the element is anchored by its bottom edge, which has to be the pole's foot.
     el.innerHTML = `
+      <span class="street-flag-distance"></span>
       <svg class="street-flag-svg" viewBox="0 0 24 40" preserveAspectRatio="xMidYMax meet">
         <g class="street-flag-cloth">
           <path class="street-flag-cloth-casing" d="M12 3h10l-2.6 4 2.6 4H12z"/>
           <path class="street-flag-cloth-fill" d="M12 3h10l-2.6 4 2.6 4H12z"/>
         </g>
-        <path class="street-flag-pole-casing" d="M12 39V3"/>
-        <path class="street-flag-pole" d="M12 39V3"/>
-        <ellipse class="street-flag-shadow" cx="12" cy="39" rx="4" ry="1"/>
-      </svg>
-      <span class="street-flag-distance"></span>`;
+        <path class="street-flag-pole-casing" d="M12 40V3"/>
+        <path class="street-flag-pole" d="M12 40V3"/>
+        <ellipse class="street-flag-shadow" cx="12" cy="40" rx="5" ry="1.2"/>
+      </svg>`;
     return el;
   }
 }

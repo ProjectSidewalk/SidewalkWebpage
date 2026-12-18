@@ -62,6 +62,13 @@ test('the mission\'s start flag stands in the street behind the labeler after a 
   await expect(startFlag, 'facing the mission start did not show its flag').toBeVisible();
   await expect(startFlag.locator('.street-flag-distance')).not.toBeEmpty();
   await expect(startFlag).toHaveAttribute('aria-hidden', 'true');
+  // The pole's foot is the point the flag is placed at: anything drawn under it would lift the flag off the ground.
+  const footGap = await startFlag.evaluate((el) => {
+    const svg = el.querySelector('.street-flag-svg').getBoundingClientRect();
+    const layerTop = el.parentElement.getBoundingClientRect().top;
+    return Math.abs(svg.bottom - layerTop - parseFloat(el.style.top));
+  });
+  expect(footGap, 'the pole\'s foot is not at the flag\'s ground point').toBeLessThan(1);
 
   await face(true);
   await expect(startFlag, 'the start flag still shows with the labeler facing away from it').toBeHidden();
