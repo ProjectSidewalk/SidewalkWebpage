@@ -27,11 +27,11 @@
 import i18next from 'i18next';
 import { util } from '../common/utilities.js';
 import '../common/urlQuery.js';
+import { tooltipShowing } from '../common/tooltipShowing.js';
 import { RegionCard } from './RegionCard.js';
 import { RegionProgressLayer } from './RegionProgressLayer.js';
 import { RegionProgressLegend } from './RegionProgressLegend.js';
 import { RegionProgressPanel } from './RegionProgressPanel.js';
-import { tooltipShowing } from './measureInfo.js';
 import { hasStreets, percentOf } from './regionProgress.js';
 import { percentText, tooltipText } from './regionProgressText.js';
 import '../../css/components/ps-segmented.css';
