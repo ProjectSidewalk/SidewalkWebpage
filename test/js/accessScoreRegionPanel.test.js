@@ -531,6 +531,42 @@ describe('AccessScoreRegionPanel', () => {
     expect(labelFetches).toEqual([]);
   });
 
+  describe('a street-condition row reads as a length share (#6225)', () => {
+    /** Clusters of one type, all in the first severity bucket. */
+    const clusters = (counts) => ({
+      severity_counts: Object.fromEntries(Object.entries(counts).map(([type, n]) => [type, {1: n}])),
+    });
+    /** One explored neighborhood of a flagged street and a clean one, at the given lengths. */
+    const flagged = (flaggedM, cleanM) => new AccessScoreModel(FIXTURE.config, {type: 'FeatureCollection', features: [
+      street({}, 1, {length_meters: flaggedM, ...clusters({NoSidewalk: 2, Obstacle: 1})}),
+      street({}, 2, {length_meters: cleanM}),
+    ]}, NO_INTERSECTIONS, [{region_id: 1, name: 'Only', rate: 1, total_distance_m: flaggedM + cleanM}]);
+    const note = (type) => root.querySelector(`[data-acs-driver="${type}"] .acs-row__label small`).textContent;
+
+    test('NoSidewalk gives the share of explored street length; Obstacle keeps its cluster count', () => {
+      stubFetch();
+      makePanel(flagged(300, 100)).show(1);
+      expect(note('NoSidewalk')).toBe('region-row-length-share share=75%');
+      expect(note('NoSidewalk')).not.toMatch(/clusters/);
+      expect(note('Obstacle')).toMatch(/^region-row-clusters count=1 /);
+    });
+
+    test('a share under 0.1% prints as 0.1%, never 0%', () => {
+      stubFetch();
+      makePanel(flagged(1, 9999)).show(1);
+      expect(note('NoSidewalk')).toBe('region-row-length-share share=0.1%');
+    });
+
+    test('no share, no note', () => {
+      stubFetch();
+      const model = flagged(300, 100);
+      vi.spyOn(model, 'regionConditionShares').mockReturnValue({NoSidewalk: null});
+      makePanel(model).show(1);
+      expect(note('NoSidewalk')).toBe('');
+      expect(note('Obstacle')).toMatch(/^region-row-clusters /);
+    });
+  });
+
   test('a custom weighting is stamped on the score', () => {
     stubFetch();
     callbacks.drawing.mockReturnValue({customWeights: true});

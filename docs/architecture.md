@@ -929,7 +929,9 @@ loaded by the corresponding Twirl view:
   neighborhood's panel (`AccessScoreRegionPanel.js`, #6152) is the frame's other view, filled from
   `AccessScoreRegionProfile.js`: the score with its rank and the median, steps to the neighbors in rank, what drives
   the score with the median neighborhood's effect as a tick on each bar, its lowest-scoring streets, photos and grade
-  facts; a street there opens the street panel in the streets unit and the street panel's neighborhood name comes
+  facts (under a street-condition type's row, NoSidewalk's, the share of explored street length on streets where it
+  was reported, each counted whole, not a cluster count: `AccessScoreModel.regionConditionShares`, rolled up once at
+  load, #6225); a street there opens the street panel in the streets unit and the street panel's neighborhood name comes
   back, `main.js`'s `select()` being the one entry point, so the views replace one another without the frame closing
   in between), the clusters' shared cache (`AccessScoreClusterFeed.js`: a region's `/v3/api/labelClusters`
   feed and the `/label/id` JSON behind each picture, fetched once for the panel and the photo strip), the cluster

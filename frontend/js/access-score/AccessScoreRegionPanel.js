@@ -44,6 +44,8 @@ function t(key, values = {}) {
 export class AccessScoreRegionPanel {
   /** Rows in "Lowest-scoring streets": enough to act on, short enough to leave the photos in reach. */
   static STREET_ROWS = 5;
+  /** The smallest length share a street-condition row prints (0.1%), the least the one-decimal percent can show. */
+  static MIN_SHARE = 0.001;
 
   /** @type {AccessScorePanelShell} */
   #shell;
@@ -468,18 +470,29 @@ export class AccessScoreRegionPanel {
   }
 
   /**
-   * The line under a driver's name: how many clusters stand behind a type's effect, or how steep the place is.
+   * The line under a driver's name: how steep the place is; for a type scored once per street (NoSidewalk), the share
+   * of explored street length it was reported on, since a count of its clusters would read as a tally of spots when
+   * the label describes the whole street; for any other type, how many clusters stand behind its effect.
    * @param {AccessScoreRegionDriver} d - The driver.
    * @param {?import('./AccessScoreModel.js').AccessScoreContributions} c - The neighborhood's contributions.
    * @returns {string} Escaped.
    */
   #driverNote(d, c) {
+    const percent = AccessScoreGradeRamp.percent;
     if (d.key === GRADE_DRIVER) {
       const g = this.#profile.grade;
       const limit = this.#config.grade?.walking_surface_limit;
       if (!g?.sufficient || g.over5Share === null || typeof limit !== 'number') return '';
-      const percent = AccessScoreGradeRamp.percent;
       return t('region-row-grade', { share: percent(g.over5Share), limit: percent(limit) });
+    }
+    // The model keys these by street-condition type only, so it alone decides which rows read as a length share.
+    const shares = this.#model.regionConditionShares(this.#profile.regionId);
+    if (shares && Object.hasOwn(shares, d.key)) {
+      const share = shares[d.key];
+      if (share === null) return '';
+      // A row with any flagged length must not round to "0%", which would read as none at all.
+      const shown = share > 0 ? Math.max(share, AccessScoreRegionPanel.MIN_SHARE) : share;
+      return t('region-row-length-share', { share: percent(shown) });
     }
     if (!c) return '';
     const perStreet = c.clusterMeans[d.key] ?? 0;
