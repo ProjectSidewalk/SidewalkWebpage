@@ -53,7 +53,8 @@ VALUES
   ('validation_task_comment_history', 'user_id', 'validation_task_comment_history_user_id_fkey', '', 378),
   ('label', 'deleted_by', 'label_deleted_by_fkey', '', 400),
   ('gold_example', 'user_id', 'gold_example_user_id_fkey', '', 430),
-  ('gold_example_response', 'user_id', 'gold_example_response_user_id_fkey', '', 430);
+  ('gold_example_response', 'user_id', 'gold_example_response_user_id_fkey', '', 430),
+  ('story', 'moderated_by', 'story_moderated_by_fkey', '', 442);
 
 -- What else depends on sidewalk_login. A dropped login schema takes these with it too, and unlike a key on an empty
 -- table they cannot be put back from a list, so a schema without one is refused.
