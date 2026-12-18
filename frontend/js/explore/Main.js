@@ -64,6 +64,7 @@ import { TutorialIntro } from './onboarding/TutorialIntro.js';
 import { NavArrows } from './panorama/NavArrows.js';
 import { PanoDateNote } from './panorama/PanoDateNote.js';
 import { PanoManager } from './panorama/PanoManager.js';
+import { StreetFlags } from './panorama/StreetFlags.js';
 import { Region } from './region/Region.js';
 import { RegionModel } from './region/RegionModel.js';
 import { BadgeProgress } from './sidebar/BadgeProgress.js';
@@ -132,6 +133,7 @@ import '../common/utilitiesSidewalk.js';
  * @typedef {object} StreetviewUi
  * @property {HTMLElement} drawingLayer - Where a click places a label; on top while a label type is armed.
  * @property {HTMLElement} pano - The viewer's mount.
+ * @property {HTMLElement} flagLayer - Where the mission flags stand in the street (StreetFlags).
  * @property {HTMLElement} viewControlLayer - Where a drag pans; on top while walking.
  * @property {HTMLElement} modeSwitchWalk
  * @property {SVGElement} navArrows - The `<g>` the navigation arrows are drawn into.
@@ -194,6 +196,7 @@ import '../common/utilitiesSidewalk.js';
  * @property {MissionContainer} [missionContainer]
  * @property {NavigationService} [navigationService]
  * @property {StreetProgress} [streetProgress]
+ * @property {StreetFlags} [streetFlags]
  */
 
 export class Main {
@@ -446,8 +449,10 @@ export class Main {
     streetProgress.onLabelBeforeJumpChanged((armed) => forwardCrumbs.setWalkEnded(armed));
     streetProgress.onDeadEndChanged((atDeadEnd) => forwardCrumbs.setDeadEnd(atDeadEnd));
     streetProgress.onSkippedLinksChanged((panoIds) => forwardCrumbs.setSkippedLinks(panoIds));
+    const streetFlags = new StreetFlags(ui.streetview.flagLayer, panoManager, config.viewerType.SOURCE,
+      () => taskContainer.getTasks().map((task) => task.getGeoJSON()));
     const minimapMissionProgress = new MinimapMissionProgress(ui.minimap, config, regionModel, taskContainer,
-      missionContainer, minimap);
+      missionContainer, minimap, streetFlags);
     const walkPlanLayer = new WalkPlanLayer(taskContainer, missionContainer);
     // What the ⛶ button fits: a route's every street; a region audit's mission streets plus the one being walked and
     // the planned streets previewed ahead (#5526), since at street zoom the preview is mostly off screen.
@@ -596,7 +601,10 @@ export class Main {
     // Hand the address bar to the labeler's position from here on (#5480).
     this.#syncURL();
 
-    return { config, panoManager, taskContainer, labelContainer, missionContainer, navigationService, streetProgress };
+    return {
+      config, panoManager, taskContainer, labelContainer, missionContainer, navigationService, streetProgress,
+      streetFlags,
+    };
   }
 
   /** Fetches the region's tasks and missions, or in the tutorial just the mission that frames it. */
@@ -1042,6 +1050,7 @@ export class Main {
       streetview: {
         drawingLayer: byId('label-drawing-layer'),
         pano: byId('pano'),
+        flagLayer: byId('street-flag-layer'),
         viewControlLayer: byId('view-control-layer'),
         modeSwitchWalk: byId('mode-switch-button-walk'),
         navArrows: /** @type {SVGElement} */ (/** @type {unknown} */ (byId('arrow-group'))),

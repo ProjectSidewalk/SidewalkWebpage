@@ -831,6 +831,18 @@ export class MapillaryViewer extends PanoViewer {
     return this.currPanoData.getProperty('linkedPanos');
   };
 
+  /**
+   * See PanoViewer.getPovFrame(). getPov() reads a spot on the image, and a Mapillary image need not be level (a
+   * helmet or a tilted mount), so the image's pose is reported. Null for a pose the server would reject as a failed
+   * reconstruction (extractPitchRoll's limit), where turning by it would do more harm than good.
+   * @returns {?{rotation: number[], cameraHeading: number}}
+   */
+  getPovFrame = () => {
+    const rotation = this.currImage?.rotation;
+    if (!rotation || !MapillaryViewer.extractPitchRoll(rotation)) return null;
+    return { rotation, cameraHeading: this.currCameraHeading };
+  };
+
   getPov = () => {
     // Where the viewport is centered on the image is stored in this.currCenter. Use this to compute heading/pitch.
     const headingPixelZero = (this.currCameraHeading - 180 + 360) % 360;
