@@ -73,8 +73,8 @@ function fakeInfra3dSdk({ nodes = {} } = {}) {
     getCameraView() { return this.cameraView; },
     setCameraView: vi.fn(),
   };
-  const manager = { initViewer: vi.fn(async () => viewer), setTokens: vi.fn() };
-  infra3dSdk.infra3dapi = { init: vi.fn(async () => manager) };
+  const manager = { initViewer: vi.fn(async () => viewer) };
+  infra3dSdk.infra3dapi = { init: vi.fn(async () => manager), refreshToken: vi.fn() };
   const emit = async (target, event, e) => {
     await Promise.all((listeners[target][event] ?? []).map((fn) => fn(e)));
   };

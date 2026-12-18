@@ -56,7 +56,6 @@ export class Infra3dViewer extends PanoViewer {
 
   constructor() {
     super();
-    this.manager = undefined; // Kept for setTokens() when the access token is renewed.
     this.viewer = undefined;
     this.prevNode = null;
     this.currNode = null; // This becomes null while waiting to load subsequent panos.
@@ -79,7 +78,7 @@ export class Infra3dViewer extends PanoViewer {
    */
   async initialize(canvasElem, panoOptions) {
     await Infra3dViewer.preloadLibrary();
-    this.manager = await sdk.infra3dapi.init(canvasElem.id, panoOptions.accessToken);
+    const manager = await sdk.infra3dapi.init(canvasElem.id, panoOptions.accessToken);
 
     // Each city has their own project_UID. Faster to hard code it rather than fetching projects in real time. A
     // project is one commissioned drive (a single campaign), so a city getting new imagery means a new project whose
@@ -110,7 +109,7 @@ export class Infra3dViewer extends PanoViewer {
     let initError;
     let initTimer;
     this.viewer = await Promise.race([
-      this.manager.initViewer(panoOpts),
+      manager.initViewer(panoOpts),
       new Promise((_, reject) => {
         initTimer = setTimeout(
           () => reject(new Error(`Infra3d initViewer did not finish within ${Infra3dViewer.INIT_TIMEOUT_MS} ms`)),
@@ -146,12 +145,13 @@ export class Infra3dViewer extends PanoViewer {
     // initial image and for direct moveToKey calls, which ignore graph filters.
     await this.viewer._sdk_viewer.setFilter(['in', 'cameraType', 'calotte', 'cubemap']);
 
-    // Prevent keyboard shortcuts from moving the pano.
+    // The SDK's own shortcuts stay off: the arrows and space move the pano, and Alt+P saves a screenshot of it. That
+    // one is heard on the whole page, toolbar hidden or not, so it is stopped in text fields too.
     const preventShortcuts = (e) => {
-      if (util.pano.keyBelongsToPage(e.target)) return;
-      if (['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space'].indexOf(e.code) > -1) {
-        e.stopPropagation();
-      }
+      const savesScreenshot = e.altKey && e.code === 'KeyP';
+      const movesPano = ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space'].includes(e.code)
+        && !util.pano.keyBelongsToPage(e.target);
+      if (savesScreenshot || movesPano) e.stopPropagation();
     };
     window.addEventListener('keydown', preventShortcuts, { capture: true });
 
@@ -239,9 +239,8 @@ export class Infra3dViewer extends PanoViewer {
 
   /**
    * Fetches a fresh access token and hands it to the SDK in place, retrying on failure until the old one expires.
-   * manager.setTokens() is the SDK's own path: its wrapper pushes the token into the navigator's data provider and
-   * the scene's image provider. The shape is the one the SDK builds in init(); the empty refresh_token is why it
-   * can't renew alone. Past expiry the failure is final (TokenExpired) and Explore tells the user to reload.
+   * The SDK can't renew alone: a token minted on our server comes with no refresh token. Past expiry the failure is
+   * final (TokenExpired) and Explore tells the user to reload.
    * @returns {Promise<void>}
    */
   async #refreshToken() {
@@ -255,9 +254,7 @@ export class Infra3dViewer extends PanoViewer {
       const expiryMs = util.pano.jwtExpiryMs(token) ?? Date.parse(expiresAt);
       if (!Number.isFinite(expiryMs)) throw new Error('token without a readable expiry');
       const expiresInSec = Math.max(1, Math.round((expiryMs - Date.now()) / 1000));
-      this.manager.setTokens({
-        access_token: token, expires_in: expiresInSec, id_token: '', refresh_token: '', token_type: 'Bearer',
-      });
+      sdk.infra3dapi.refreshToken(token);
       this._fireDiagnostic('TokenRefreshed', { remainingSec: expiresInSec, attempt: this.#refreshAttempts + 1 });
       this.#scheduleTokenRefresh(token);
     } catch (err) {

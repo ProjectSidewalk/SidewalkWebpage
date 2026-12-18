@@ -3,8 +3,8 @@
  *
  * Cognito issues Infra3d tokens for an hour and the SDK can't refresh them itself, so a labeling session longer than
  * the token went black at the hour mark with nothing logged. The viewer now reads the expiry from the token, fetches
- * a fresh one from /imageryAccessToken five minutes ahead, and hands it to the SDK via manager.setTokens(). This suite
- * pins the schedule, the SDK call's shape, the retry ladder, and what gets logged when it all fails.
+ * a fresh one from /imageryAccessToken five minutes ahead, and hands it to the SDK through its refreshToken(). This
+ * suite pins the schedule, the SDK call, the retry ladder, and what gets logged when it all fails.
  */
 
 import { infra3dSdk, loadInfra3dViewer, jwtExpiringAt, nodeFor } from './infra3dViewerHarness.js';
@@ -12,7 +12,7 @@ import { infra3dSdk, loadInfra3dViewer, jwtExpiringAt, nodeFor } from './infra3d
 const MINUTE_MS = 60 * 1000;
 const T0 = Date.parse('2026-09-16T12:00:00Z');
 
-/** The SDK surface initialize() touches: a Manager whose initViewer yields a viewer that can load a seed pano. */
+/** The SDK surface the viewer touches: a Manager whose viewer can load a seed pano, and the token function. */
 function fakeSdk({ initViewerResolves = true } = {}) {
   const sdkViewer = {
     setFilter: async () => {},
@@ -24,9 +24,8 @@ function fakeSdk({ initViewerResolves = true } = {}) {
   const viewer = { _sdk_viewer: sdkViewer, on: () => {}, getCameraView: () => ({ type: 'pano' }) };
   const manager = {
     initViewer: vi.fn(() => (initViewerResolves ? Promise.resolve(viewer) : new Promise(() => {}))),
-    setTokens: vi.fn(),
   };
-  infra3dSdk.infra3dapi = { init: vi.fn(async () => manager) };
+  infra3dSdk.infra3dapi = { init: vi.fn(async () => manager), refreshToken: vi.fn() };
   return manager;
 }
 
@@ -66,14 +65,15 @@ describe('Infra3dViewer access-token renewal', () => {
   });
 
   /** Creates a viewer seeded with a token expiring at `expiryMs` and subscribes the diagnostics spy. */
-  async function createViewer(expiryMs, manager = fakeSdk()) {
+  async function createViewer(expiryMs) {
+    fakeSdk();
     const viewer = await Infra3dViewer.create(mount, { accessToken: jwtExpiringAt(expiryMs), startPanoId: 'SEED' });
     viewer.addListener('diagnostic', diagnostics);
-    return { viewer, manager };
+    return { viewer, refreshToken: infra3dSdk.infra3dapi.refreshToken };
   }
 
-  it('renews five minutes before expiry and hands the SDK the new token in its own shape', async () => {
-    const { manager } = await createViewer(T0 + 60 * MINUTE_MS);
+  it('renews five minutes before expiry and hands the SDK the new token', async () => {
+    const { refreshToken } = await createViewer(T0 + 60 * MINUTE_MS);
     const renewedExpiry = T0 + 55 * MINUTE_MS + 60 * MINUTE_MS;
     fetch.mockImplementation(() => tokenResponse(renewedExpiry));
 
@@ -82,13 +82,7 @@ describe('Infra3dViewer access-token renewal', () => {
 
     await vi.advanceTimersByTimeAsync(1);
     expect(fetch).toHaveBeenCalledWith('/imageryAccessToken', expect.objectContaining({ headers: { Accept: 'application/json' } }));
-    expect(manager.setTokens).toHaveBeenCalledWith({
-      access_token: jwtExpiringAt(renewedExpiry),
-      expires_in: 60 * 60,
-      id_token: '',
-      refresh_token: '',
-      token_type: 'Bearer',
-    });
+    expect(refreshToken).toHaveBeenCalledWith(jwtExpiringAt(renewedExpiry));
     expect(diagnostics).toHaveBeenCalledWith('TokenRefreshed', { remainingSec: '3600', attempt: '1' });
 
     // The new token gets its own renewal, again five minutes ahead of its expiry.
@@ -100,16 +94,16 @@ describe('Infra3dViewer access-token renewal', () => {
 
   it('renews right away when the page arrived with a token already inside the lead window', async () => {
     fetch.mockImplementation(() => tokenResponse(T0 + 60 * MINUTE_MS));
-    const { manager } = await createViewer(T0 + 2 * MINUTE_MS);
+    const { refreshToken } = await createViewer(T0 + 2 * MINUTE_MS);
 
     await vi.advanceTimersByTimeAsync(0);
 
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(manager.setTokens).toHaveBeenCalledTimes(1);
+    expect(refreshToken).toHaveBeenCalledTimes(1);
   });
 
   it('retries a failed renewal with backoff and reports the token expired once the retries run out', async () => {
-    const { manager } = await createViewer(T0 + 60 * MINUTE_MS);
+    const { refreshToken } = await createViewer(T0 + 60 * MINUTE_MS);
     fetch.mockImplementation(() => Promise.resolve({ ok: false, status: 503 }));
 
     await vi.advanceTimersByTimeAsync(55 * MINUTE_MS); // attempt 1 at T+55:00
@@ -127,14 +121,14 @@ describe('Infra3dViewer access-token renewal', () => {
     await vi.advanceTimersByTimeAsync(90 * 1000);
     expect(fetch).toHaveBeenCalledTimes(5);
     expect(diagnostics).toHaveBeenLastCalledWith('TokenExpired', { attempts: '5' });
-    expect(manager.setTokens).not.toHaveBeenCalled();
+    expect(refreshToken).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(10 * MINUTE_MS);
     expect(fetch).toHaveBeenCalledTimes(5);
   });
 
   it('recovers from a failed attempt on the next one and resets the attempt count', async () => {
-    const { manager } = await createViewer(T0 + 60 * MINUTE_MS);
+    const { refreshToken } = await createViewer(T0 + 60 * MINUTE_MS);
     fetch
       .mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
       .mockImplementation(() => tokenResponse(T0 + 120 * MINUTE_MS));
@@ -143,17 +137,17 @@ describe('Infra3dViewer access-token renewal', () => {
 
     expect(diagnostics).toHaveBeenNthCalledWith(1, 'TokenRefreshFailed', { attempt: '1', reason: 'Failed to fetch' });
     expect(diagnostics).toHaveBeenNthCalledWith(2, 'TokenRefreshed', expect.objectContaining({ attempt: '2' }));
-    expect(manager.setTokens).toHaveBeenCalledTimes(1);
+    expect(refreshToken).toHaveBeenCalledTimes(1);
   });
 
   it('renews on demand through refreshAccessTokenNow(), replacing the scheduled renewal', async () => {
-    const { viewer, manager } = await createViewer(T0 + 60 * MINUTE_MS);
+    const { viewer, refreshToken } = await createViewer(T0 + 60 * MINUTE_MS);
     const renewedExpiry = T0 + 60 * MINUTE_MS;
     fetch.mockImplementation(() => tokenResponse(renewedExpiry));
 
     await viewer.refreshAccessTokenNow();
 
-    expect(manager.setTokens).toHaveBeenCalledTimes(1);
+    expect(refreshToken).toHaveBeenCalledTimes(1);
     expect(diagnostics).toHaveBeenCalledWith('TokenRefreshed', expect.objectContaining({ attempt: '1' }));
     // The old schedule is gone; the next renewal is five minutes before the renewed token's expiry.
     await vi.advanceTimersByTimeAsync(55 * MINUTE_MS - 1);
@@ -184,8 +178,8 @@ describe('Infra3dViewer access-token renewal', () => {
     expect(diagnostics).toHaveBeenLastCalledWith('TokenExpired', { attempts: '1' });
   });
 
-  it('treats a token without a readable expiry as a failed renewal rather than handing the SDK NaN', async () => {
-    const { manager } = await createViewer(T0 + 60 * MINUTE_MS);
+  it('treats a token without a readable expiry as a failed renewal and keeps it from the SDK', async () => {
+    const { refreshToken } = await createViewer(T0 + 60 * MINUTE_MS);
     fetch.mockImplementation(() => Promise.resolve({
       ok: true,
       headers: new Headers({ 'content-type': 'application/json' }),
@@ -194,13 +188,13 @@ describe('Infra3dViewer access-token renewal', () => {
 
     await vi.advanceTimersByTimeAsync(55 * MINUTE_MS);
 
-    expect(manager.setTokens).not.toHaveBeenCalled();
+    expect(refreshToken).not.toHaveBeenCalled();
     expect(diagnostics).toHaveBeenCalledWith('TokenRefreshFailed',
       expect.objectContaining({ reason: 'token without a readable expiry' }));
   });
 
   it('treats a 200 that is not JSON (a sign-in page) as a failed renewal with a readable reason', async () => {
-    const { manager } = await createViewer(T0 + 60 * MINUTE_MS);
+    const { refreshToken } = await createViewer(T0 + 60 * MINUTE_MS);
     fetch.mockImplementation(() => Promise.resolve({
       ok: true,
       headers: new Headers({ 'content-type': 'text/html' }),
@@ -209,15 +203,15 @@ describe('Infra3dViewer access-token renewal', () => {
 
     await vi.advanceTimersByTimeAsync(55 * MINUTE_MS);
 
-    expect(manager.setTokens).not.toHaveBeenCalled();
+    expect(refreshToken).not.toHaveBeenCalled();
     expect(diagnostics).toHaveBeenCalledWith('TokenRefreshFailed',
       expect.objectContaining({ reason: 'non-JSON response' }));
   });
 
   it('logs what the SDK threw when it refuses the new token with something other than an Error', async () => {
-    const { manager } = await createViewer(T0 + 60 * MINUTE_MS);
+    const { refreshToken } = await createViewer(T0 + 60 * MINUTE_MS);
     fetch.mockImplementation(() => tokenResponse(T0 + 115 * MINUTE_MS));
-    manager.setTokens.mockImplementation(() => { throw 'token rejected'; });
+    refreshToken.mockImplementation(() => { throw 'token rejected'; });
 
     await vi.advanceTimersByTimeAsync(55 * MINUTE_MS);
 

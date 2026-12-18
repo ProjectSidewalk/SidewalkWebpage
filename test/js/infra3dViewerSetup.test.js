@@ -1,6 +1,6 @@
 /**
  * Tests for how Infra3dViewer (frontend/js/common/pano-viewer/Infra3dViewer.js) brings the Infra3d SDK up: the project
- * each city's imagery lives in, the SDK chrome and arrows no page shows, the arrow keys it keeps from moving the pano,
+ * each city's imagery lives in, the SDK chrome and arrows no page shows, the keys it keeps from the SDK's shortcuts,
  * and the SDK events it relays to our listeners. Token renewal, init timeouts and download retries have their own
  * suites; the SDK is the fake in infra3dViewerHarness.js. (#5840)
  */
@@ -88,7 +88,7 @@ describe('Infra3dViewer setup', () => {
     expect(order).toEqual(['pano 1', 'pano 2', 'pov']);
   });
 
-  describe('the keys that would move the pano', () => {
+  describe("the keys the SDK has shortcuts for", () => {
     beforeEach(async () => {
       await create();
     });
@@ -97,12 +97,13 @@ describe('Infra3dViewer setup', () => {
      * Presses a key on an element and says whether anything past the window's capture phase heard it.
      * @param {Element} target - Where the key is pressed.
      * @param {string} code - The key's code.
+     * @param {KeyboardEventInit} [held] - Modifier keys held with it.
      * @returns {boolean} Whether a listener on the element heard it.
      */
-    function heard(target, code) {
+    function heard(target, code, held = {}) {
       const listener = vi.fn();
       target.addEventListener('keydown', listener);
-      target.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      target.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, ...held }));
       target.removeEventListener('keydown', listener);
       return listener.mock.calls.length > 0;
     }
@@ -113,8 +114,14 @@ describe('Infra3dViewer setup', () => {
       }
     });
 
+    it("stops Alt+P before the SDK's screenshot tool hears it, in a text field too", () => {
+      expect(heard(mount, 'KeyP', { altKey: true })).toBe(false);
+      expect(heard(document.getElementById('search'), 'KeyP', { altKey: true })).toBe(false);
+    });
+
     it('lets every other key through', () => {
       expect(heard(mount, 'KeyA')).toBe(true);
+      expect(heard(mount, 'KeyP')).toBe(true);
     });
 
     it('lets the arrows through to a text field, where they move the cursor', () => {

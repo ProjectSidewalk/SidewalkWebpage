@@ -164,11 +164,14 @@ version hold needs an `ignore` entry there**, or Dependabot bumps straight past 
   language's file leaves out reads that language's own `_other`.
 - **@inovitas/infra3dapi** (with **proj4**, loaded through `sdk/infra3d.js`) — `Infra3dViewer.js` reaches past the
   documented API into `_sdk_viewer` (`moveToKey`, `movePosition`, `setFilter`, `resize`, the component toggles, the
-  `nodechanged` event, `setTokens`, the navigator's `imagesByKNN$`, `graphService._graph$`, the scene engine's
-  `requestTexture`) and each node's `spatialEdges$` stream, none of which the
+  `nodechanged` event, the navigator's `imagesByKNN$`, `graphService._graph$`, the scene engine's `requestTexture`)
+  and each node's `spatialEdges$` stream, none of which the
   [changelog](https://developers.infra3d.com/javascript-api/reference/index.html#md:changelog) covers, so after a bump
-  grep the package's `infra3dapi.js` for each name. The riskiest bump here, which is why the `npm-imagery` groups wait
-  for a person.
+  grep the package's `infra3dapi.js` for each name. That page needs a login; the same changelog is the `README.md`
+  inside the npm package, and the package's `infra3dapi.js.map` holds the SDK's source unminified. Read each
+  release's notes for new keyboard shortcuts too: the SDK listens on the whole page even with its toolbars hidden
+  (Alt+P saves a screenshot of the pano), and `Infra3dViewer` stops each one by name. The riskiest bump here, which
+  is why the `npm-imagery` groups wait for a person.
 - **maplibre-gl** — draws the Explore minimap (#5429), the report maps, and the full-page maps built by `createPSMap`
   (#6164). It looks for its Web Worker beside its own file, which in the bundle is the page's chunk, so `Minimap.js`,
   `ReportMap.js` and `common/maplibregl.js` import the worker through Vite's `?worker&url` and hand the URL to
