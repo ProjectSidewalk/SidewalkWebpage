@@ -108,3 +108,70 @@ describe('StreetFlags drawing', () => {
     expect(el.hidden).toBe(true);
   });
 });
+
+describe('StreetFlags.isLikelyOccluded', () => {
+  let StreetFlags;
+  let turf;
+
+  // Meters east/north of HERE as [lng, lat].
+  const M_PER_DEG_LNG = M_PER_DEG_LAT * Math.cos((HERE.lat * Math.PI) / 180);
+  const at = (eastM, northM) => [HERE.lng + eastM / M_PER_DEG_LNG, HERE.lat + northM / M_PER_DEG_LAT];
+  const latLng = ([lng, lat]) => ({ lat, lng });
+
+  beforeEach(async () => {
+    ({ StreetFlags } = await loadModules('frontend/js/explore/panorama/StreetFlags.js'));
+    turf = await import('@turf/turf');
+  });
+
+  test('a flag down a straight street is in the open', () => {
+    const street = turf.lineString([at(0, -20), at(0, 200)]);
+    expect(StreetFlags.isLikelyOccluded(HERE, latLng(at(0, 120)), [street])).toBe(false);
+  });
+
+  test('a flag around a corner is behind the corner lot', () => {
+    // North 60 m to an intersection, then east 60 m: the straight sight line cuts across the corner.
+    const north = turf.lineString([at(0, 0), at(0, 60)]);
+    const east = turf.lineString([at(0, 60), at(60, 60)]);
+    expect(StreetFlags.isLikelyOccluded(HERE, latLng(at(60, 60)), [north, east])).toBe(true);
+  });
+
+  test('a flag just past the corner, still visible from the street, is in the open', () => {
+    const north = turf.lineString([at(0, 0), at(0, 60)]);
+    const east = turf.lineString([at(0, 60), at(60, 60)]);
+    expect(StreetFlags.isLikelyOccluded(HERE, latLng(at(8, 60)), [north, east])).toBe(false);
+  });
+
+  test('without streets to judge by, or up close, nothing is called hidden', () => {
+    expect(StreetFlags.isLikelyOccluded(HERE, latLng(at(60, 60)), [])).toBe(false);
+    const elsewhere = turf.lineString([at(500, 500), at(600, 500)]);
+    expect(StreetFlags.isLikelyOccluded(HERE, latLng(at(5, 5)), [elsewhere])).toBe(false);
+  });
+});
+
+describe('StreetFlags ghosting', () => {
+  test('a flag around a corner is drawn as a ghost, one down the street is not', async () => {
+    window.ResizeObserver = class { observe() {} };
+    const { StreetFlags } = await loadModules('frontend/js/explore/panorama/StreetFlags.js');
+    const turf = await import('@turf/turf');
+    const M_PER_DEG_LNG = M_PER_DEG_LAT * Math.cos((HERE.lat * Math.PI) / 180);
+    const at = (eastM, northM) => ({ lat: HERE.lat + northM / M_PER_DEG_LAT, lng: HERE.lng + eastM / M_PER_DEG_LNG });
+    const line = (...points) => turf.lineString(points.map(({ lat, lng }) => [lng, lat]));
+    const streets = [line(at(0, 0), at(0, 60)), line(at(0, 60), at(60, 60))];
+
+    const layer = document.createElement('div');
+    Object.defineProperty(layer, 'offsetWidth', { value: WIDTH });
+    Object.defineProperty(layer, 'offsetHeight', { value: HEIGHT });
+    document.body.appendChild(layer);
+    const viewer = { getPosition: () => HERE, getPov: () => ({ heading: 20, pitch: 0, zoom: 1 }) };
+    const flags = new StreetFlags(layer, fakePanoManager(viewer), 'gsv', () => streets);
+
+    flags.setFlag('finish', at(40, 60));
+    const el = layer.querySelector('.street-flag--finish');
+    expect(el.hidden).toBe(false);
+    expect(el.classList.contains('street-flag--ghost')).toBe(true);
+
+    flags.setFlag('finish', at(0, 50));
+    expect(el.classList.contains('street-flag--ghost')).toBe(false);
+    layer.remove();
+  });
+});

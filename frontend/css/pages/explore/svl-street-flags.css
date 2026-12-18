@@ -103,3 +103,26 @@
   font: var(--text-caption-semibold);
   white-space: nowrap;
 }
+
+/* A flag whose sight line leaves the street, so probably behind a house or around a corner: a see-through outline,
+   the way a game shows a waypoint behind a wall. The distance pill stays solid so it is still readable. */
+.street-flag--ghost .street-flag-svg {
+  opacity: 0.55;
+  filter: none;
+}
+
+.street-flag--ghost .street-flag-cloth-fill,
+.street-flag--ghost .street-flag-shadow {
+  fill-opacity: 0.25;
+}
+
+.street-flag--ghost .street-flag-cloth-casing,
+.street-flag--ghost .street-flag-pole-casing {
+  stroke-dasharray: 2 1.5;
+}
+
+/* The casing is filled with the flag color too; a ghost keeps only its dashed outline. */
+.street-flag--start.street-flag--ghost .street-flag-cloth-casing,
+.street-flag--finish.street-flag--ghost .street-flag-cloth-casing {
+  fill: none;
+}

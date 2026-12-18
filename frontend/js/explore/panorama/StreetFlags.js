@@ -6,7 +6,10 @@
  * The pano viewer is a third-party photo sphere with no 3D scene to add to, so each flag is an SVG overlay projected
  * from its lat/lng on every view change, the way PanoMarker places label markers. Its foot sits where the ground point
  * projects (a camera a fixed height above the road looking down at it), and it scales with 1/distance so it grows as
- * the user walks toward it. Buildings can't hide it: the photo has no depth.
+ * the user walks toward it.
+ *
+ * The photo has no depth, so nothing in it can hide a flag. Instead a flag whose sight line leaves the street corridor
+ * (see isLikelyOccluded) is drawn as a ghost: still there to point the way, but reading as "behind something".
  *
  * MinimapMissionProgress is the one source of where the flags are; it forwards every placement here.
  */
@@ -37,10 +40,17 @@ export class StreetFlags {
   // Screen clamps at --ui-scale 1, so a far flag stays a recognizable flag and a near one doesn't cover the street.
   static MIN_HEIGHT_PX = 28;
   static MAX_HEIGHT_PX = 220;
+  // Occlusion guess: the street is the only open space we know of between the camera and the flag, so a sight line
+  // farther than this from every street centerline (half a road plus a front yard) is taken to cross a lot, and
+  // whatever stands on it. Sampled every SIGHT_STEP_M; a flag nearer than SIGHT_MIN_M is never called hidden.
+  static CORRIDOR_M = 12;
+  static SIGHT_STEP_M = 5;
+  static SIGHT_MIN_M = 15;
 
   #layer;
   #panoManager;
   #viewerSource;
+  #getStreets;
 
   // Read when the layer resizes rather than per draw, which runs on every frame of a drag and would force a style
   // recalculation each time.
@@ -53,14 +63,24 @@ export class StreetFlags {
   #elements = { start: null, finish: null };
 
   /**
+   * The last occlusion answer per flag and the camera/flag spots it was worked out for. It depends only on where the
+   * camera and the flag stand, not on the view, so a drag never recomputes it.
+   * @type {Record<FlagKind, ?{key: string, occluded: boolean}>}
+   */
+  #occlusion = { start: null, finish: null };
+
+  /**
    * @param {HTMLElement} layer - The overlay over the pano the flags are drawn in; it is the pano's size.
    * @param {PanoManager} panoManager - Where the user stands and looks.
    * @param {string} viewerSource - The imagery's PanoViewer.SOURCE, since only GSV clamps its vertical field (#5083).
+   * @param {() => Array<import('geojson').Feature<import('geojson').LineString>>} [getStreets] - The streets around the
+   *   user, for the occlusion guess. Without it no flag is ever ghosted.
    */
-  constructor(layer, panoManager, viewerSource) {
+  constructor(layer, panoManager, viewerSource, getStreets = () => []) {
     this.#layer = layer;
     this.#panoManager = panoManager;
     this.#viewerSource = viewerSource;
+    this.#getStreets = getStreets;
     // The view-change listener also fires right after each pano change, so one covers walking and turning. The
     // ResizeObserver catches immersive mode and window resizes, which change the pano's box without a view change.
     panoManager.onPovChanged(() => this.draw());
@@ -96,8 +116,66 @@ export class StreetFlags {
     for (const kind of /** @type {FlagKind[]} */ (['start', 'finish'])) {
       const target = this.#positions[kind];
       const placement = target ? StreetFlags.place(here, target, pov, width, height, hFov, this.#uiScale) : null;
-      this.#render(kind, placement);
+      this.#render(kind, placement, placement ? this.#occluded(kind, here, target) : false);
     }
+  }
+
+  /**
+   * The occlusion guess for one flag, cached until the camera or the flag moves.
+   * @param {FlagKind} kind - Which flag.
+   * @param {{lat: number, lng: number}} here - The camera's position.
+   * @param {{lat: number, lng: number}} target - The flag's spot.
+   * @returns {boolean}
+   */
+  #occluded(kind, here, target) {
+    const key = `${here.lat},${here.lng}|${target.lat},${target.lng}`;
+    const cached = this.#occlusion[kind];
+    if (cached?.key === key) return cached.occluded;
+    const occluded = StreetFlags.isLikelyOccluded(here, target, this.#getStreets());
+    this.#occlusion[kind] = { key, occluded };
+    return occluded;
+  }
+
+  /**
+   * Whether something probably stands between the camera and the flag. The pano has no depth, so this is a guess from
+   * the street network: a sight line that strays more than CORRIDOR_M from every street is taken to cut across a lot
+   * (a house, a fence), as when the flag is around a corner or past a bend. Open lots and parks read as hidden too,
+   * and a truck or tree in the street reads as clear; both are acceptable for a guidance cue.
+   *
+   * @example
+   * // On a straight street the sight line never leaves it: visible.
+   * StreetFlags.isLikelyOccluded(start, pointFartherAlong, [street]); // false
+   *
+   * @param {{lat: number, lng: number}} here - The camera's position.
+   * @param {{lat: number, lng: number}} target - The flag's spot.
+   * @param {Array<import('geojson').Feature<import('geojson').LineString>>} streets - Street centerlines nearby.
+   * @returns {boolean} True when the sight line leaves the street corridor; false with no streets to judge by.
+   */
+  static isLikelyOccluded(here, target, streets) {
+    if (!streets.length) return false;
+    const from = [here.lng, here.lat];
+    const to = [target.lng, target.lat];
+    const distanceM = turf.distance(from, to, { units: 'meters' });
+    if (distanceM < StreetFlags.SIGHT_MIN_M) return false;
+    const sight = turf.lineString([from, to]);
+    // Only streets whose box comes within the corridor of the sight line's box can keep it in the open. The corridor
+    // in degrees, which is plenty exact over a few hundred meters.
+    const padLat = StreetFlags.CORRIDOR_M / 111320;
+    const padLng = padLat / Math.cos((here.lat * Math.PI) / 180);
+    const [west, south, east, north] = turf.bbox(sight);
+    const reach = [west - padLng, south - padLat, east + padLng, north + padLat];
+    const near = streets.filter((street) => {
+      const [w, s, e, n] = turf.bbox(street);
+      return w <= reach[2] && e >= reach[0] && s <= reach[3] && n >= reach[1];
+    });
+    if (!near.length) return true;
+    for (let m = StreetFlags.SIGHT_STEP_M; m < distanceM; m += StreetFlags.SIGHT_STEP_M) {
+      const point = turf.along(sight, m, { units: 'meters' });
+      const open = near.some((street) =>
+        turf.pointToLineDistance(point, street, { units: 'meters' }) <= StreetFlags.CORRIDOR_M);
+      if (!open) return true;
+    }
+    return false;
   }
 
   /**
@@ -138,8 +216,9 @@ export class StreetFlags {
    * Shows, moves, or hides one flag's element, creating it on first use.
    * @param {FlagKind} kind - Which flag.
    * @param {?FlagPlacement} placement - Where it goes, or null to hide it.
+   * @param {boolean} occluded - Whether to draw it as a ghost, probably behind something.
    */
-  #render(kind, placement) {
+  #render(kind, placement, occluded) {
     let el = this.#elements[kind];
     if (!placement) {
       if (el) el.hidden = true;
@@ -151,6 +230,7 @@ export class StreetFlags {
       this.#elements[kind] = el;
     }
     el.hidden = false;
+    el.classList.toggle('street-flag--ghost', occluded);
     el.style.setProperty('--street-flag-height', `${placement.heightPx}px`);
     // Anchored at the pole's foot (CSS translates by -50%/-100%), so the flag stands on its spot.
     el.style.left = `${placement.x}px`;

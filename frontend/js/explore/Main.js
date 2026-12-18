@@ -448,7 +448,8 @@ export class Main {
     streetProgress.onLabelBeforeJumpChanged((armed) => forwardCrumbs.setWalkEnded(armed));
     streetProgress.onDeadEndChanged((atDeadEnd) => forwardCrumbs.setDeadEnd(atDeadEnd));
     streetProgress.onSkippedLinksChanged((panoIds) => forwardCrumbs.setSkippedLinks(panoIds));
-    const streetFlags = new StreetFlags(ui.streetview.flagLayer, panoManager, config.viewerType.SOURCE);
+    const streetFlags = new StreetFlags(ui.streetview.flagLayer, panoManager, config.viewerType.SOURCE,
+      () => taskContainer.getTasks().map((task) => task.getGeoJSON()));
     const minimapMissionProgress = new MinimapMissionProgress(ui.minimap, config, regionModel, taskContainer,
       missionContainer, minimap, streetFlags);
     const walkPlanLayer = new WalkPlanLayer(taskContainer, missionContainer);
