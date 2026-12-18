@@ -1191,8 +1191,8 @@ def dump_schema(schema):
     restored under the real name as a clean copy, and the copy is seeded and dumped whole. Then the copy is dropped
     and the local schema renamed back, untouched (#6036).
 
-    The copy also gets back any foreign key to the login schema that the local schema lost since it was cloned
-    (login-schema-dependencies.sql), because this dump is the last thing checked before a city launches (#6229).
+    The copy also gets back any foreign key to the login schema lost since the clone (login-schema-dependencies.sql),
+    because this dump is the last thing checked before a city launches (#6229).
 
     Returns:
         The number of objects the dump lists (a sanity check that it isn't empty).

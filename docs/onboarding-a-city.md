@@ -161,18 +161,16 @@ its default either way.
    version history, `config` with its tutorial street, tags, survey questions), creates the role, bumps the
    sequences, grants `readonly_user`. The clone marks every evolution applied, so the rows an evolution seeded once
    (360.sql's tutorial panos, 281.sql's SidewalkAI `user_stat` row and `aiValidation` missions) come from
-   `db/scripts/seed-city-rows.sql` instead, here and again in the step 9 dump (#6036). The donor is a dev
-   database's copy of a city, and a dev database loses what a city schema holds on to in `sidewalk_login`:
-   replacing the login schema (`make import-users replace=1`) drops it from every city, and a city restored before
-   its users exist comes up without some foreign keys. So `db/scripts/login-schema-dependencies.sql` lists all of
-   it (the foreign keys to `sidewalk_user`, the `survey_question.survey_user_role` column, the `label_comments_agg`
-   view), adds the keys the clone lacks, here and again in the step 9 dump, and stops on a donor that lost the
-   column or the view, which it cannot rebuild: re-import that donor or pass another (#6229). The donor defaults
+   `db/scripts/seed-city-rows.sql` instead, here and again in the step 9 dump (#6036). The donor is a dev database's
+   copy of a city, which may have lost what it holds on to in `sidewalk_login` (`make import-users replace=1` drops it
+   from every city). So `db/scripts/login-schema-dependencies.sql` adds the foreign keys the clone lacks, here and again
+   in the step 9 dump, and stops on a donor that lost the `survey_question.survey_user_role` column or the
+   `label_comments_agg` view, which it cannot rebuild: re-import that donor or pass another (#6229). The donor defaults
    to the dev container's `DATABASE_USER`; pass `--donor` to choose. A donor is refused below evolution 373 (its
    `label_type` is still a table that `tag` references, so the seed copy fails half-way; such a schema is usually
-   stranded below 372 too, which no boot can fix — see `docs/dev-environment.md`) and when it has applied an
-   evolution beyond this checkout's highest — a dev schema that hosted another branch's QA, which would otherwise
-   carry that branch's evolution into the new city. The same
+   stranded below 372 too, which no boot can fix — see `docs/dev-environment.md`) and when it has applied an evolution
+   beyond this checkout's highest — a dev schema that hosted another branch's QA, which would otherwise carry that
+   branch's evolution into the new city. The same
    schema can also hold another branch's evolution under the *same* number, so the donor's top evolution is
    checked too: it passes when its `play_evolutions` hash is the one Play computes from this checkout's file
    (`make` and the orchestrator pass it in); otherwise every other city schema that has applied that number must

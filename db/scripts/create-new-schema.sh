@@ -10,9 +10,8 @@
 # play_evolutions marks every evolution applied, so the rows an evolution seeded once (the tutorial panos, the
 # SidewalkAI user's per-schema rows) are written here instead, by seed-city-rows.sql (#6036).
 #
-# The donor is a dev database's copy of a city, and may have lost what ties a city schema to sidewalk_login: a dev
-# database sheds those foreign keys, and no evolution brings the oldest back. login-schema-dependencies.sql gives the
-# clone the keys its donor lacks, and stops on a donor it cannot mend (#6229).
+# A dev database's copy of a city may have lost foreign keys to sidewalk_login that no evolution brings back, so
+# login-schema-dependencies.sql gives the clone the keys its donor lacks and stops on a donor it cannot mend (#6229).
 #
 # It clones a donor rather than restoring the committed `sidewalk_init` template: a template frozen below 372 can't be
 # replayed past evolutions 270/295/355, which read `sidewalk_login.role` that 372 dropped (#5198), and one at any level

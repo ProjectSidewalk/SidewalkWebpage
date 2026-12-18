@@ -220,12 +220,11 @@ the two ways to handle it.
 
 ## Anything in a city schema that depends on `sidewalk_login`
 
-A new city's structure is cloned from a dev database's copy of a city, and a dev database loses what a city schema
-holds on to in `sidewalk_login` (replacing the login schema drops it from every city). So
-[`db/scripts/login-schema-dependencies.sql`](../db/scripts/login-schema-dependencies.sql) lists every foreign key to
-a login table, every column of a login type and every view that reads a login table, and onboarding puts the keys
-back from that list (#6229). An evolution that adds, drops or renames one of these changes the file's lists in the
-same PR. CI compares them with a schema built from the template and every evolution, and names what differs.
+A new city is cloned from a dev database's copy of a city, and replacing a dev database's login schema drops what every
+city holds on to in it. So [`db/scripts/login-schema-dependencies.sql`](../db/scripts/login-schema-dependencies.sql)
+lists every foreign key to a login table, every column of a login type and every view that reads a login table, and
+onboarding puts the keys back from that list (#6229). An evolution that adds, drops or renames one of these changes the
+list in the same PR, and CI names any difference from a schema built from the template and every evolution.
 
 ## Style
 

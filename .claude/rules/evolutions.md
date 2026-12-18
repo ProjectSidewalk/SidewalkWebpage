@@ -23,8 +23,8 @@ Read `docs/evolutions.md` before writing or editing one. The rules that have cau
 - **A backfill that reads an `_interaction` table is a one-off script, never an evolution.** Those tables run to
   hundreds of millions of rows; the evolution adds the nullable column, the every-city runner fills it after deploy.
 - **A foreign key to a login table, a column of a login type, or a view that reads a login table** is also listed
-  in `db/scripts/login-schema-dependencies.sql`: new cities get these from that list (#6229). Add, drop or rename
-  one and you change the list in the same PR; CI fails on a difference.
+  in `db/scripts/login-schema-dependencies.sql` (#6229). Add, drop or rename one and you change the list in the
+  same PR; CI fails on a difference.
 - Cached distance columns must match their runtime recompute; changing a distance query recomputes its caches in the
   same evolution.
 - **Downs must work, and CI runs them** (`EvolutionsRoundTripSpec`): Downs then Ups and Ups then Downs leave schema

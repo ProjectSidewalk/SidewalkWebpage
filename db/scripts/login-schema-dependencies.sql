@@ -1,28 +1,24 @@
 -- =====================================================================================================================
--- login-schema-dependencies.sql — everything in a city schema that depends on the shared sidewalk_login schema, and
--- the step that makes sure a new city has all of it.
+-- login-schema-dependencies.sql — what a city schema depends on in the shared sidewalk_login schema, and the step
+-- that makes sure a new city has all of it.
 --
--- WHY THIS EXISTS: a new city's structure is copied from a donor city in a dev database, and a dev database loses
--- these without a sound. Replacing the login schema (import-users.sh --replace) drops them from every city, and a
--- city restored before its users exist comes up without the foreign keys its rows fail. No evolution recreates the
+-- WHY THIS EXISTS: a new city is cloned from a dev database's copy of a city, and a dev database loses these.
+-- Replacing the login schema (import-users.sh --replace) drops them from every city, and no evolution recreates the
 -- oldest keys, so a city cloned from such a donor would launch without them (#6229).
 --
 -- HOW IT'S RUN:  psql -v ON_ERROR_STOP=1 -U postgres -d sidewalk -v schema=<schema> -f login-schema-dependencies.sql
---   create-new-schema.sh runs it on the fresh clone and setup_new_city.py's dump_schema on the copy it ships. It
---   adds the foreign keys the schema lacks, and fails if the column or the view is gone, since neither can be
---   rebuilt here. Safe to rerun.
---   Add -v exact=1 to change nothing and fail unless the schema holds exactly what is listed. CI runs that on a
---   schema built from the committed template and every evolution (test/e2e/fixtures/build-ci-city.sh), which is
---   what keeps the two lists below true.
+--   create-new-schema.sh runs it on the fresh clone and setup_new_city.py's dump_schema on the copy it ships. It adds
+--   the foreign keys the schema lacks, and fails if the column or the view is gone, which it cannot rebuild.
+--   With -v exact=1 it changes nothing and fails unless the schema holds exactly what is listed. CI runs that on the
+--   committed template after every evolution (test/e2e/fixtures/build-ci-city.sh), which keeps the lists true.
 --
--- AN EVOLUTION THAT ADDS, DROPS OR RENAMES ONE OF THESE changes the lists below in the same PR; CI names what differs.
+-- AN EVOLUTION THAT ADDS, DROPS OR RENAMES ONE OF THESE changes the lists below in the same PR.
 -- =====================================================================================================================
 SET search_path TO :"schema", sidewalk_login, public;
 
 -- Foreign keys from a city table to sidewalk_login.sidewalk_user (user_id). on_delete is '' or 'CASCADE'.
--- since_evolution is the evolution that creates the key, 0 for the ones the 2024 move to a shared login schema made
--- by hand. A key is only added to a schema that has applied its evolution: a clone of an older donor leaves the key
--- to that evolution, which would otherwise find it already there at the next boot and fail.
+-- since_evolution is the evolution that creates the key, 0 for those made by hand in the 2024 move to a shared login
+-- schema. A key is only added once the schema has applied that evolution, which would fail on finding it there.
 CREATE TEMP TABLE expected_user_key (table_name, column_name, constraint_name, on_delete, since_evolution) AS
 VALUES
   ('audit_task', 'user_id', 'audit_task_user_id_fkey', '', 0),
@@ -56,8 +52,8 @@ VALUES
   ('gold_example_response', 'user_id', 'gold_example_response_user_id_fkey', '', 430),
   ('story', 'moderated_by', 'story_moderated_by_fkey', '', 442);
 
--- What else depends on sidewalk_login. A dropped login schema takes these with it too, and unlike a key on an empty
--- table they cannot be put back from a list, so a schema without one is refused.
+-- What else depends on sidewalk_login. A dropped login schema takes these too, and unlike a key they cannot be put
+-- back from a list, so a schema without one is refused.
 CREATE TEMP TABLE expected_other_dependency (dependency) AS
 VALUES
   ('column survey_question.survey_user_role of type role'),
@@ -77,8 +73,8 @@ WHERE pg_constraint.contype = 'f'
   AND pg_constraint.confrelid = 'sidewalk_login.sidewalk_user'::regclass
   AND cardinality(pg_constraint.conkey) = 1;
 
--- Columns of a login type, views that read a login table, and any key the list above has no shape for (one to
--- another login table, or over several columns), so that -v exact=1 reports it instead of passing it by.
+-- Columns of a login type, views that read a login table, and any key the list above has no shape for (to another
+-- login table, or over several columns), so that -v exact=1 reports it.
 CREATE TEMP VIEW actual_other_dependency AS
 SELECT format('column %s.%s of type %s', pg_class.relname, pg_attribute.attname, pg_type.typname) AS dependency
 FROM pg_attribute
