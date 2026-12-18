@@ -1,11 +1,13 @@
 /**
  * Tests for AccessScorePanelShell (frontend/js/access-score/AccessScorePanelShell.js, #6152): the AccessScore panel's
  * frame. It shows and hides the panel, pads the map's right edge by its width and publishes that width, takes no
- * padding on a narrow window, lets the view spend Escape before it closes, logs the open only from closed, and
- * releases a view once when another claims it.
+ * padding on a narrow window, lets the view spend Escape before it closes, leaves Escape to a showing psTooltip card,
+ * logs the open only from closed, and releases a view once when another claims it. Its "i" buttons (#6230) are named
+ * "More information" and carry their explanation as a pinnable psTooltip card, which psTooltip ties to the button as
+ * its description.
  */
 
-import {loadModules} from './loader.js';
+import {loadModules, mockModule} from './loader.js';
 
 /** The panel's markup, with the ids the shell reads (mirrors app/views/apps/accessScore.scala.html). */
 const PANEL_HTML = `
@@ -33,6 +35,8 @@ describe('AccessScorePanelShell', () => {
   let originalMatchMedia;
 
   beforeAll(async () => {
+    // Echoes the key, so the "i" button's name shows which string it is.
+    mockModule('i18next', () => ({default: {t: (key) => key}}));
     ({AccessScorePanelShell} = await loadModules('frontend/js/access-score/AccessScorePanelShell.js'));
   });
 
@@ -290,12 +294,83 @@ describe('AccessScorePanelShell', () => {
     expect(document.activeElement).toBe(canvas);
   });
 
-  test('the "i" button names itself by its explanation, escaped', () => {
+  test('Escape with an explanation showing is the explanation\'s, and neither the view nor the panel spends it', () => {
+    const onEscape = vi.fn(() => false);
+    const shell = makeShell();
+    shell.claim(view({onEscape}));
+    shell.show();
+    // psTooltip's card, as it is while showing: the guard reads the page, not psTooltip's state.
+    const tip = document.createElement('div');
+    tip.className = 'ps-tooltip ps-tooltip--visible';
+    document.body.append(tip);
+    escape();
+    expect(onEscape).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    // Once the card is gone, the next Escape is the panel's again.
+    tip.remove();
+    escape();
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledWith('escape');
+  });
+
+  test('the "i" is named "More information", and its explanation goes only into the card, escaped', () => {
     const holder = document.createElement('div');
     holder.innerHTML = AccessScorePanelShell.infoHtml('Scores <b>blocks</b> & crossings');
-    const button = holder.querySelector('button.acs-info');
-    expect(button.getAttribute('aria-label')).toBe('Scores <b>blocks</b> & crossings');
+    const button = holder.querySelector('.acs-info');
+    expect(button.getAttribute('aria-label')).toBe('common:more-information');
     expect(button.getAttribute('data-ps-tooltip')).toBe('Scores <b>blocks</b> & crossings');
     expect(button.querySelector('b')).toBeNull();
+  });
+
+  test('the "i" is a psTooltip trigger that pins, so a tap, a click or Enter reaches the explanation', () => {
+    const holder = document.createElement('div');
+    holder.innerHTML = AccessScorePanelShell.infoHtml('Why');
+    const button = holder.querySelector('.acs-info');
+    // A pinnable trigger can't be a native button: its own click action would fight the pin (psTooltip.js).
+    expect(button.tagName).toBe('SPAN');
+    expect(button.getAttribute('role')).toBe('button');
+    expect(button.getAttribute('tabindex')).toBe('0');
+    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(button.hasAttribute('data-ps-tooltip-pinnable')).toBe(true);
+  });
+});
+
+describe('AccessScorePanelShell.infoHtml with psTooltip', () => {
+  let AccessScorePanelShell;
+  let unload;
+
+  beforeEach(async () => {
+    mockModule('i18next', () => ({default: {t: (key) => key}}));
+    // psTooltip wires its listeners on the document at load; record them so each test can take its set back off.
+    const added = [];
+    const original = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (...args) {
+      added.push([this, args]);
+      return original.apply(this, args);
+    };
+    try {
+      ({AccessScorePanelShell} = await loadModules('frontend/js/common/psTooltip.js',
+        'frontend/js/access-score/AccessScorePanelShell.js'));
+    } finally {
+      EventTarget.prototype.addEventListener = original;
+    }
+    unload = () => added.forEach(([target, args]) => target.removeEventListener(...args));
+    document.body.innerHTML = '';
+  });
+
+  afterEach(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    unload();
+    document.body.innerHTML = '';
+  });
+
+  test('focus shows the explanation as the button\'s description, not as its name', () => {
+    document.body.innerHTML = AccessScorePanelShell.infoHtml('Scores blocks and crossings');
+    const button = document.querySelector('.acs-info');
+    button.dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
+    const described = button.getAttribute('aria-describedby');
+    expect(described).toBe('ps-tooltip');
+    expect(document.getElementById(described).textContent).toBe('Scores blocks and crossings');
+    expect(button.getAttribute('aria-label')).toBe('common:more-information');
   });
 });

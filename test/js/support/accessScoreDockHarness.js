@@ -92,7 +92,8 @@ const DOCK_HTML = `
         <section class="acs-dock__panel acs-dock__panel--rank">
           <div class="acs-dock__panel-head">
             <h2 id="acs-dock-rank-title">Neighborhoods ranked</h2>
-            <button type="button" class="acs-info" aria-label="More information">i</button>
+            <span class="acs-info info-button" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false"
+              aria-label="More information" data-ps-tooltip-pinnable><span aria-hidden="true">i</span></span>
             <button type="button" id="acs-rank-order" hidden>Show worst 20</button>
           </div>
           <p class="acs-rank__caption" hidden>

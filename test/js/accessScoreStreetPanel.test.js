@@ -178,9 +178,9 @@ describe('AccessScoreStreetPanel', () => {
     expect(document.getElementById('acs-panel-meta').textContent).toContain('length meters=100');
     const street = model.explainStreet(id);
     expect(root.querySelector('.acs-panel__score').textContent).toBe(`${(street.score * 100).toFixed(1)}/ 100`);
-    // No sentence: the explanation in words is behind the "i", which is also the button's name.
+    // No sentence: the explanation in words is behind the "i", on its card; the button's name is short (#6230).
     expect(root.querySelector('.acs-panel__sentence')).toBeNull();
-    expect(root.querySelector('.acs-panel__headline .acs-info').getAttribute('aria-label')).toBe('panel-score-help');
+    expect(root.querySelector('.acs-panel__headline .acs-info').getAttribute('aria-label')).toBe('more-information');
     expect(root.querySelector('.acs-panel__headline .acs-info').getAttribute('data-ps-tooltip')).toBe('panel-score-help');
     // The components: the block's figures on its bar, and with no scored crossing a grey dot at either end.
     expect(root.querySelector('.acs-panel__block').textContent.replace(/\s+/g, ' ').trim())
@@ -639,7 +639,8 @@ describe('AccessScoreStreetPanel', () => {
       expect(row.querySelector('.acs-row__effect').textContent).toBe(`+${total.toFixed(2)}`);
       expect(root.querySelector('.acs-panel__end--start .acs-panel__end-score').textContent)
         .toBe((crossing.score * 100).toFixed(1));
-      expect(root.querySelector('[data-acs-rows] .acs-info').getAttribute('aria-label')).toBe('panel-rows-help');
+      expect(root.querySelector('[data-acs-rows] .acs-info').getAttribute('aria-label')).toBe('more-information');
+      expect(root.querySelector('[data-acs-rows] .acs-info').getAttribute('data-ps-tooltip')).toBe('panel-rows-help');
       // The same street with its corner emptied has rows for the block alone.
       panel.showStreet(ramp);
       expect(rows().find((r) => r.dataset.type === 'CurbRamp').querySelector('.acs-row__count').textContent).toBe('1');
