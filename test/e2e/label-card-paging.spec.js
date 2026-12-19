@@ -199,7 +199,8 @@ test('the admin\'s view of a user\'s dashboard pages through their labels in the
       `KeyboardShortcut_module=LabelPopup_action=NextLabel_labelId=${labelIds[0]}_source=AdminUserDashboard`);
     expect(activities).toContain(
       `KeyboardShortcut_module=LabelPopup_action=PrevLabel_labelId=${labelIds.at(-1)}_source=AdminUserDashboard`);
-    expect(withoutMissingBackups(consoleErrors)).toEqual([]);
+    // The labeler with the fewest labels can be the seed's one with a label on the pano that has no backup.
+    expect(withoutMissingBackups(consoleErrors, {onCI: true})).toEqual([]);
   });
 
 test('the user\'s own dashboard has no paging arrows', async ({page, context}) => {

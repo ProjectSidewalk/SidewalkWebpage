@@ -445,12 +445,14 @@ async function readLabel(page, id) {
 const NO_BACKUP_404 = /status of 404 .*\/backupImage\/[^/]+\/metadata\)$/;
 
 /**
- * Drops the /backupImage 404s a dev database's expired panos log. CI's seed has every backup, so there they still fail.
+ * Drops the /backupImage 404s a dev database's expired panos log. CI's seed has a backup for every pano but its
+ * Mapillary one, so there they still fail unless the spec says it can land on that pano.
  * @param {string[]} errors - The test's consoleErrors.
+ * @param {{onCI?: boolean}} [options] - onCI: drop them on CI too.
  * @returns {string[]} The errors that count.
  */
-function withoutMissingBackups(errors) {
-  return process.env.CI ? errors : errors.filter((e) => !NO_BACKUP_404.test(e));
+function withoutMissingBackups(errors, {onCI = false} = {}) {
+  return process.env.CI && !onCI ? errors : errors.filter((e) => !NO_BACKUP_404.test(e));
 }
 
 /**
