@@ -49,6 +49,9 @@ functions — no network, no live Google/Mapillary/OSM or app calls.
 - `test_build_snapshot.py` — the data snapshot builder in [`tools/snapshot/`](../../tools/snapshot) (#5054): the
   downloads and their retries, the streaming JSON reader, how a record becomes columns, the GeoParquet and CSV
   writers, the row-count check against `/v3/api/dataset`, and `main` end to end, with the API faked.
+- `test_upload_snapshot.py` — the script that puts a snapshot on Zenodo (`tools/snapshot/upload_snapshot.py`, #5054):
+  the package check, the record's metadata, the retries, finishing a draft an earlier run left, and `main` end to
+  end, with Zenodo faked in memory.
 - `test_overpass.py` — how the fetchers talk to Overpass (`tools/city/overpass.py`): the retry schedule on a fake clock
   (at least 30 s after a 429, a 502 or a refused connection, doubling, giving up only when the window runs out, an
   attempt cut off at its deadline), what counts as a refusal and that the real osmnx never resends one on its own, the

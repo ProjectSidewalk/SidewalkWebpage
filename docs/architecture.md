@@ -557,7 +557,8 @@ home: a `*Table.scala` DAO *produces* its DTOs but never *defines* them (issue #
 - **Data snapshots are built from this API, not from the database** (#5054): `tools/snapshot/build_snapshot.py`
   downloads every public city's tables and packs them as GeoParquet and CSV for a DOI, taking its column names from
   the CSV headers and checking its row counts against `/v3/api/dataset`. So a field added to an endpoint reaches the
-  next snapshot with no change there. Runbook: [`tools/snapshot/README.md`](../tools/snapshot/README.md).
+  next snapshot with no change there. `upload_snapshot.py` then puts the package on Zenodo, which gives it the DOI.
+  Runbook: [`tools/snapshot/README.md`](../tools/snapshot/README.md).
 - **Shared helpers:** reuse `ApiModelUtils` (`escapeCsvField`, `createGeoJsonPointGeometry`, `labelTypeOrdering`,
   `csvCell`, …) rather than re-rolling CSV/GeoJSON logic.
 - **Every `/v3` DTO's serialization lives in `models.api`.** There is no shared formats object for API output and no
