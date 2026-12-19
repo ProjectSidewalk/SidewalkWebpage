@@ -108,6 +108,7 @@ const uiStub = () => document.createElement('div');
 describe('Minimap mission flags across a mission boundary', () => {
   let progress;
   let task;
+  let streetFlags;
 
   const flagByTitle = (title) => FakeMarker.created.filter((marker) => marker.title === title).at(-1);
 
@@ -132,8 +133,22 @@ describe('Minimap mission flags across a mission boundary', () => {
     const missionContainer = {
       getMissionCompletionRate: (mission) => mission.getProperty('distanceProgress') / mission.getDistance(),
     };
+    streetFlags = { setFlag: vi.fn() };
     progress = new MinimapMissionProgress(ui, { isOnboarding: false, isExploreAddressMode: false },
-      { isRoute: false }, fakeTaskContainer(() => task, { getTasks: () => [task] }), missionContainer, minimap);
+      { isRoute: false }, fakeTaskContainer(() => task, { getTasks: () => [task] }), missionContainer, minimap,
+      streetFlags);
+  });
+
+  test('every placement also stands the flag in the street on the pano (#6212)', () => {
+    task = makeTask({ furthestM: 100, missionStarts: { 1: { lat: LAT, lng: lngAt(0) } } });
+    progress.update(makeMission(1, { distanceM: 300, progressM: 100 }));
+    const last = (which) => streetFlags.setFlag.mock.calls.filter(([kind]) => kind === which).at(-1)[1];
+    expect(metersAt(last('start').lng)).toBeCloseTo(0, 0);
+    expect(metersAt(last('finish').lng)).toBeCloseTo(300, 0);
+
+    // A finish not yet knowable is taken down in the street too.
+    progress.reset(makeMission(2, { distanceM: 1000 }));
+    expect(last('finish')).toBeNull();
   });
 
   test('closing the modal turns the reached finish flag into the next mission\'s start flag', () => {
