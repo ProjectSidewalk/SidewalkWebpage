@@ -3,6 +3,8 @@ package views
 import play.api.libs.json.{Json, Writes}
 import play.twirl.api.Html
 
+import scala.util.Random
+
 /**
  * A call-to-action button on the shared error page: where an error leaves the user is often more useful than an
  * apology, and only the raising controller knows where that is (a dead /r/ link belongs at the route list, #5164).
@@ -29,4 +31,12 @@ object ViewHelpers {
    */
   def jsonForScript[A](value: A)(using writes: Writes[A]): Html =
     Html(Json.stringify(Json.toJson(value)).replace("<", "\\u003c"))
+
+  /** Message keys for the headings the start-up overlay picks from (#6244). Each may take two lines on a phone, no more. */
+  val LoadingHeadlines: Seq[String] =
+    Seq("motion", "ramping", "way", "both-ways", "corner", "ramps", "block", "missing", "scout", "ready", "on-map",
+      "side-streets", "sizing", "connecting", "touring", "clues").map(name => s"loading.headline.$name")
+
+  /** @return One of [[LoadingHeadlines]], drawn anew for each page load. */
+  def randomLoadingHeadline(): String = LoadingHeadlines(Random.nextInt(LoadingHeadlines.size))
 }

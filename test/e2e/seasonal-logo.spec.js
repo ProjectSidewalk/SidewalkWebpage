@@ -114,6 +114,30 @@ async function headingBox(page) {
 }
 
 /**
+ * Replaces the heading, which the server picks at random.
+ * @param {import('@playwright/test').Page} page - A page with its overlay up.
+ * @param {string} text - The heading to show.
+ * @returns {Promise<void>}
+ */
+async function setHeading(page, text) {
+  await page.evaluate((heading) => {
+    document.querySelector('#loading-animation .loading-text').textContent = heading;
+  }, text);
+}
+
+/**
+ * Every heading the server can pick, in every language, read from the backend's message files.
+ * @returns {string[]} The headings.
+ */
+function allHeadings() {
+  const dir = path.join(__dirname, '../../conf/messages');
+  return fs.readdirSync(dir).filter((file) => file.startsWith('messages.')).flatMap((file) => {
+    const lines = fs.readFileSync(path.join(dir, file), 'utf8').matchAll(/^loading\.headline\.\S+ = (.+)$/gm);
+    return [...lines].map((match) => match[1].replaceAll('\'\'', '\''));
+  });
+}
+
+/**
  * Registers the check that a page's start-up heading sits centered over its loading icon, clear of it, and that its
  * pano notice is seasonal.
  * @param {string} path - The page.
@@ -124,6 +148,7 @@ function testHeading(path, viewport, lines) {
   test(`${path} at ${viewport.width}x${viewport.height}: the heading sits over the icon, clear of it`, async ({page}) => {
     await page.setViewportSize(viewport);
     await page.goto(`${path}?season=halloween`);
+    await setHeading(page, 'Touring the neighborhood...');
 
     const box = await headingBox(page);
     // Soft, so a heading that is both too close and too wide says so in one run.
@@ -151,6 +176,21 @@ test.describe('loader layout, without scripts', () => {
 
     testHeading('/mobile', {width: 390, height: 844}, 1);
     testHeading('/mobile', {width: 667, height: 375}, 1);
+
+    test('every heading in every language takes at most two lines on a small phone', async ({page}) => {
+      await page.setViewportSize({width: 320, height: 568});
+      await page.goto('/mobile');
+      const headings = allHeadings();
+      expect(headings).toContain(await page.locator('#loading-animation .loading-text').textContent());
+      for (const heading of headings) {
+        await setHeading(page, heading);
+        const box = await headingBox(page);
+        expect.soft(box.lines, heading).toBeLessThanOrEqual(2);
+        expect.soft(box.left, heading).toBeGreaterThanOrEqual(0);
+        expect.soft(box.right, heading).toBeLessThanOrEqual(320);
+        expect.soft(box.iconTop - box.bottom, heading).toBeGreaterThanOrEqual(MIN_HEADING_GAP_PX);
+      }
+    });
 
     test('a failed start keeps its title on a small landscape screen', async ({page}) => {
       await page.setViewportSize({width: 568, height: 320});
