@@ -25,6 +25,14 @@ export class ValidationMenu {
     Unsure: 'validate-unsure',
   };
 
+  // Rapid validation (#6242): how long a card asking why ignores its buttons at first, so that the second click of an
+  // accidental double-click doesn't take the vote back.
+  static #DOUBLE_CLICK_MS = 300;
+
+  // Rapid validation: the card voted on last. A vote landing after the person went on to another isn't asked about.
+  /** @type {?ValidationMenu} */
+  static #latest = null;
+
   #refCard;
   #gsvImage;
   #tracker;
@@ -38,6 +46,8 @@ export class ValidationMenu {
   #retired = false;
   // Rapid validation: when, on performance.now()'s clock, a card that just replaced another starts taking votes.
   #heldUntil = 0;
+  // Rapid validation: the vote is waiting for its reason, so the card stays: see isHeld.
+  #held = false;
 
   /**
    * @param {Card} referenceCard - The Card this menu belongs to.
@@ -161,26 +171,33 @@ export class ValidationMenu {
       const anchor = e?.currentTarget instanceof HTMLElement ? e.currentTarget : null;
       // Enter or Space on a strip button is a click with no pointer behind it; focus then belongs in the chips.
       const viaKeyboard = e instanceof MouseEvent && e.detail === 0;
-      // Whatever the pop-up was asking about is about to change under it; it comes back on the new vote's success.
-      if (reasonPopover().isOpenFor(this.#galleryCard)) reasonPopover().close();
-
       // #validateLabel has to run first: it reads the card's *previous* user_validation to set `redone` and to decide
       // whether this is a new validation worth a badge check.
-      if (rapid) this.#setVotePending(newValKey, true);
+      if (rapid) {
+        ValidationMenu.#latest = this;
+        reasonPopover().leaveFor(this.#galleryCard);
+        this.#setVotePending(newValKey, true);
+      }
+      // Whatever the pop-up was asking about is about to change under it; it comes back on the new vote's success.
+      if (reasonPopover().isOpenFor(this.#galleryCard)) reasonPopover().close();
+      const previous = this.#refCard.getProperty('user_validation') ?? null;
+      let landed = false;
       try {
-        const previous = this.#refCard.getProperty('user_validation') ?? null;
         const res = await this.#validateLabel(validationOption, thumbsClick, undone);
         // Restyle the card only once the server has taken the vote. Updating it up front would leave the card showing
         // a vote — or a cleared vote — that the backend never recorded, whenever the request fails.
         if (res.ok) {
+          landed = true;
           const current = undone ? null : validationOption;
+          const asks = !undone && this.#reasonedVote(validationOption) && (!rapid || this.#mayAsk());
+          this.#held = rapid && asks; // Before the card hears of the vote, which would otherwise send it on its way.
           this.#refCard.updateUserValidation(current);
           this.#refCard.validationInfoDisplay.animateVoteChange(previous, current);
           // Now that the vote is on record, ask why (#5475). After the POST rather than before it: a changed vote
           // archives a canned reason it doesn't offer, so a pick racing the vote could be archived by it.
-          // Not in rapid validation, where the card is already on its way out (#6242).
-          if (!undone && !rapid && this.#reasonedVote(validationOption)) {
+          if (asks) {
             this.#openReasons(validationOption, anchor, viaKeyboard);
+            if (rapid) this.holdVotes(ValidationMenu.#DOUBLE_CLICK_MS);
           }
         }
         return res;
@@ -188,9 +205,38 @@ export class ValidationMenu {
         console.error(err); // Network failure: leave the card showing what the server still holds.
         return null;
       } finally {
-        if (rapid) this.#setVotePending(newValKey, false);
+        if (rapid) {
+          this.#setVotePending(newValKey, false);
+          // A held vote that couldn't be changed still stands, and so does its question.
+          if (this.#held && !landed && this.#mayAsk()) this.#openReasons(previous, anchor, viaKeyboard);
+          this.#releaseIfDone();
+        }
       }
     };
+  }
+
+  /**
+   * Whether the vote is held: its reason is being asked for or saved, or it is being changed meanwhile. In rapid
+   * validation (#6242) this is the one thing that keeps a voted card in the grid; Card.releaseVote says when it ends.
+   * @returns {boolean}
+   */
+  isHeld() {
+    return this.#held;
+  }
+
+  /**
+   * @returns {boolean} Whether to ask about a rapid vote that has just landed: not once the person has gone on to
+   *     another card or page, nor while the pop-up holds words typed about another card, which asking would throw away.
+   */
+  #mayAsk() {
+    return ValidationMenu.#latest === this && this.#galleryCard.isConnected && !reasonPopover().hasUnsavedWords;
+  }
+
+  /** Lets a held vote go once the pop-up is gone from this card and nothing about the vote is on its way (#6242). */
+  #releaseIfDone() {
+    if (!this.#held || this.#voteLocked || reasonPopover().isOpenFor(this.#galleryCard)) return;
+    this.#held = false;
+    this.#refCard.releaseVote();
   }
 
   /** @returns {boolean} Whether this card is in a rapid validation grid; report cards and stand-ins never are. */
@@ -243,6 +289,7 @@ export class ValidationMenu {
    * @returns {Promise<?Response>} The server's answer; null when there is no vote or the request never completed.
    */
   clearVote() {
+    this.#heldUntil = 0; // Asked for by name, so no stray second click.
     return this.#currSelected ? this.validateOnClick(this.#currSelected, false)() : Promise.resolve(null);
   }
 
@@ -392,11 +439,12 @@ export class ValidationMenu {
         this.#saveReason(vote, text, null);
       },
       onDismiss: (via, kb) => this.#log('ReasonMenu_Dismiss', kb),
+      onClose: () => this.#releaseIfDone(),
     });
   }
 
   /**
-   * @param {string} vote - The vote the reason explains.
+   * @param {'Disagree'|'Unsure'} vote - The vote the reason explains.
    * @param {string} id - The reason id, from the catalog.
    * @param {boolean} viaKeyboard - Picked with a number key (or Enter/Space on the chip) rather than a pointer.
    */
@@ -411,7 +459,7 @@ export class ValidationMenu {
    * Posts the answer as the user's comment on the label, the way the label card's comment box does, and mirrors it
    * onto the card's payload so the expanded view opened next shows it.
    *
-   * @param {string} vote - The vote the reason explains.
+   * @param {'Disagree'|'Unsure'} vote - The vote the reason explains.
    * @param {string} text - The reason's text in the reader's language, or the words typed into "Other…".
    * @param {?string} reason - The reason id, or null for typed words.
    */
@@ -433,6 +481,8 @@ export class ValidationMenu {
     // The vote must hold while its reason is written, or the server's delete-on-vote-change races the pick.
     this.#setVoteControlsLocked(true);
     const popover = reasonPopover();
+    const rapid = this.#isRapid();
+    const hadFocus = popover.containsFocus();
     const stillAsking = () => popover.isOpenFor(this.#galleryCard) && refCard.getProperty('user_validation') === vote;
     try {
       const res = await util.lazyIdentityFetch('/labelmap/comment', {
@@ -444,22 +494,32 @@ export class ValidationMenu {
       // The server replaced the comment whether or not the pop-up is still up, so the card records it either way,
       // unless the vote moved meanwhile, in which case the server archived it again and the card must not show it.
       if (refCard.getProperty('user_validation') === vote) this.#recordOwnComment(text, reason, vote);
-      if (stillAsking()) popover.markSaved(reason ?? ReasonChips.OTHER);
+      if (stillAsking()) {
+        popover.markSaved(reason ?? ReasonChips.OTHER);
+        // The card leaves with the pop-up, so neither lingers on "Reason saved" (#6242).
+        if (rapid) popover.close();
+      }
     } catch (err) {
       console.error(err);
       if (stillAsking()) popover.markFailed();
     } finally {
       this.#setVoteControlsLocked(false);
+      // Save is disabled while it saves, which drops the focus it had.
+      if (rapid && hadFocus && document.activeElement === document.body) this.focusOption(vote);
+      this.#releaseIfDone();
     }
   }
 
   /**
-   * Holds the vote controls while a reason pick is in flight (#5475). The pop-up's own chips lock with it.
+   * Holds the vote controls while a reason pick is in flight (#5475). The pop-up's own chips lock with it. In rapid
+   * validation the buttons are not `disabled`, which would drop the focus the replacement card takes over (#6242).
    * @param {boolean} locked
    */
   #setVoteControlsLocked(locked) {
     this.#voteLocked = locked;
-    for (const button of Object.values(this.#validationButtons)) button.disabled = locked;
+    if (!this.#isRapid()) {
+      for (const button of Object.values(this.#validationButtons)) button.disabled = locked;
+    }
     this.#galleryCard.classList.toggle('gallery-card--vote-locked', locked);
     if (reasonPopover().isOpenFor(this.#galleryCard)) reasonPopover().setBusy(locked);
   }

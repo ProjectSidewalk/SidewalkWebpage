@@ -42,6 +42,7 @@ export class Card {
   /** @type {?string} */ #voteSource;
   #rapid;
   /** @type {?((card: Card) => void)} */ #onUserValidationChange;
+  /** @type {?((card: Card) => void)} */ #onVoteReleased;
   /** @type {?Promise<boolean>} Rapid validation's load in flight, if any. */
   #imageLoad = null;
   #regionNames;
@@ -113,11 +114,14 @@ export class Card {
    * @param {boolean} [options.rapid=false] - Whether the page is in rapid validation (#6242).
    * @param {(card: Card) => void} [options.onUserValidationChange] - Told once the viewer's vote on the card has
    *     changed, been cast or been cleared, after the card shows it.
+   * @param {(card: Card) => void} [options.onVoteReleased] - Told once a vote that was held back for its reason
+   *     (ValidationMenu.isHeld) no longer is.
    */
   constructor({ label, cropUrl, gsvImageUrl, cropMarker = null }, regionNames, tracker, cardFilter, options = {}) {
     this.#voteSource = options.voteSource ?? null;
     this.#rapid = options.rapid === true;
     this.#onUserValidationChange = options.onUserValidationChange ?? null;
+    this.#onVoteReleased = options.onVoteReleased ?? null;
     this.#params = label;
     this.#cropUrl = cropUrl;
     this.#cropMarker = cropMarker;
@@ -281,6 +285,11 @@ export class Card {
   /** @returns {boolean} Whether the page is in rapid validation, where a vote swaps the card for the next (#6242). */
   isRapid() {
     return this.#rapid;
+  }
+
+  /** Passes on that the vote, held back while its reason was asked for, now stands as it is (#6242). */
+  releaseVote() {
+    this.#onVoteReleased?.(this);
   }
 
   /** @returns {HTMLElement} The card's own element, attached or not. */

@@ -50,6 +50,7 @@ const entries = (from, to) => range(from, to).map((id) => entry(id));
 
 describe('rapid validation', () => {
   let CardContainer;
+  let reasonPopover;
   let container;
   let ui;
   let filterState;
@@ -67,6 +68,11 @@ describe('rapid validation', () => {
   /** @type {Function[]} Answers for the votes in flight, while `holdVotePosts` is on. */
   let votePending;
   let holdVotePosts;
+  /** @type {object[]} The bodies POSTed to /labelmap/comment, a picked or typed reason each. */
+  let comments;
+  /** @type {Function[]} Answers for the comments in flight, while `holdComments` is on. */
+  let commentPending;
+  let holdComments;
 
   const ok = { ok: true, status: 200 };
   const failed = { ok: false, status: 500 };
@@ -133,10 +139,14 @@ describe('rapid validation', () => {
 
   beforeAll(async () => {
     window.structuredClone ??= (v) => JSON.parse(JSON.stringify(v)); // Missing from this jsdom.
-    ({ CardContainer } = await loadModules('frontend/js/gallery/cards/CardContainer.js'));
+    ({ CardContainer, reasonPopover } = await loadModules(
+      'frontend/js/gallery/cards/CardContainer.js', 'frontend/js/common/ReasonPopover.js',
+    ));
   });
 
   beforeEach(() => {
+    reasonPopover().close();
+    const popover = document.querySelector('.reason-popover'); // The page's one, which wiping the page would detach.
     document.body.innerHTML = `
       <div id="page-loading"></div>
       <div id="labels-not-found-text"></div>
@@ -152,6 +162,7 @@ describe('rapid validation', () => {
         <button type="button" id="prev-page"></button><div id="page-number"></div>
         <button type="button" id="next-page"></button>
       </div>`;
+    document.body.append(popover);
     const byId = (id) => document.getElementById(id);
     ui = {
       holder: byId('image-card-container'), prevPage: byId('prev-page'), pageNumber: byId('page-number'),
@@ -188,10 +199,17 @@ describe('rapid validation', () => {
     votes = [];
     votePending = [];
     holdVotePosts = false;
+    comments = [];
+    commentPending = [];
+    holdComments = false;
     const fetch = (url, { body }) => new Promise((resolve) => {
       if (url === '/label/labels') {
         labelRequests.push(JSON.parse(body));
         labelPending.push(resolve);
+      } else if (url === '/labelmap/comment') {
+        comments.push(JSON.parse(body));
+        if (holdComments) commentPending.push(resolve);
+        else resolve(ok);
       } else {
         votes.push(JSON.parse(body));
         if (holdVotePosts) votePending.push(resolve);
@@ -336,11 +354,11 @@ describe('rapid validation', () => {
 
     it('moves focus to the same button on the replacement', async () => {
       await open(entries(1, 30));
-      button(4, 'disagree').focus();
+      button(4, 'agree').focus();
 
-      await vote(4, 'disagree');
+      await vote(4, 'agree');
 
-      expect(document.activeElement).toBe(button(10, 'disagree'));
+      expect(document.activeElement).toBe(button(10, 'agree'));
     });
 
     it('empties the live region first, so the same words are announced again', async () => {
@@ -895,6 +913,394 @@ describe('rapid validation', () => {
     });
   });
 
+  describe('asking why', () => {
+    const asking = () => reasonPopover().isOpen();
+    const chip = (id) => document.querySelector(`.reason-popover [data-reason-id="${id}"]`);
+    const other = () => document.querySelector('.reason-popover .reason-chips__chip--other');
+    const field = () => document.querySelector('.reason-popover .reason-chips__other-input');
+    const save = () => document.querySelector('.reason-popover .reason-chips__other-save');
+
+    /** Presses an element as a mouse does: down, focus, then the click. */
+    async function press(el) {
+      clock += 1000;
+      el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      el.closest('button')?.focus();
+      if (!el.disabled) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      await flush();
+    }
+    async function key(init) {
+      const target = document.activeElement;
+      target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+      target.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, ...init }));
+      await flush();
+    }
+    /** Types words into "Other…", unsaved. */
+    async function type(words) {
+      await press(other());
+      field().value = words;
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    async function answerComment(response = ok) {
+      commentPending.shift()(response);
+      await flush();
+    }
+    const left = () => countText().match(/"left":(\d+)/)?.[1];
+
+    it.each(['disagree', 'unsure'])('holds the card in its vote color after a %s, not counted as left', async (option) => {
+      await openList(entries(1, 30));
+      await press(button(4, option));
+
+      expect(asking()).toBe(true);
+      expect(reasonPopover().anchor).toBe(button(4, option));
+      expect(shown()).toEqual(range(1, 12));
+      expect(cardEl(4).className).toContain(`validate-${option}`);
+      expect(left()).toBe('29');
+    });
+
+    it('sends the card away as soon as a picked reason is saved', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      holdComments = true;
+      await press(chip('driveway'));
+      expect(comments).toMatchObject([{ label_id: 4, reason: 'driveway' }]);
+      expect(shown()[3]).toBe(4);
+
+      await answerComment();
+
+      expect(asking()).toBe(false);
+      expect(shown()[3]).toBe(10);
+      expect(document.activeElement).toBe(button(10, 'disagree'));
+      expect(loggedNotes('Click_DisagreeReason_Option=driveway')).toEqual([{ labelId: 4 }]);
+    });
+
+    it('takes a number key', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await key({ key: '2', code: 'Digit2' });
+
+      expect(comments).toMatchObject([{ label_id: 4, reason: 'driveway' }]);
+      expect(shown()[3]).toBe(10);
+      expect(document.activeElement).toBe(button(10, 'disagree'));
+    });
+
+    it('saves typed words, and gives back the focus that saving took', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'unsure'));
+      await type('too dark');
+      await press(save());
+
+      expect(comments).toMatchObject([{ label_id: 4, comment: 'too dark', reason: null }]);
+      expect(shown()[3]).toBe(10);
+      expect(document.activeElement).toBe(button(10, 'unsure'));
+    });
+
+    it.each([
+      ['its close control', () => press(document.querySelector('.reason-popover__close')), 'Click'],
+      ['Escape', () => key({ key: 'Escape' }), 'KeyboardShortcut'],
+      ['a click elsewhere', () => press(document.body), 'Click'],
+      ['a Tab out', () => {
+        document.querySelector('.reason-popover__close').focus();
+        return key({ key: 'Tab' });
+      }, 'KeyboardShortcut'],
+    ])('sends the card away without a reason on %s', async (_name, act, prefix) => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await act();
+
+      expect(asking()).toBe(false);
+      expect(shown()[3]).toBe(10);
+      expect(comments).toEqual([]);
+      expect(loggedNotes(`${prefix}_ReasonMenu_Dismiss`)).toEqual([{ labelId: 4 }]);
+    });
+
+    it.each([
+      ['a mouse', (el) => press(el)],
+      ['a key', async (el) => {
+        clock += 1000;
+        el.focus();
+        el.click();
+        await flush();
+      }],
+    ])('counts a vote on another card by %s as moving on, and takes it the first time', async (_name, act) => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await act(button(6, 'agree'));
+
+      expect(votes.map((v) => [v.label_id, v.validation_result])).toEqual([[4, 'Disagree'], [6, 'Agree']]);
+      expect(asking()).toBe(false);
+      expect(shown()).toEqual([1, 2, 3, 10, 5, 11, 7, 8, 9]);
+      await undoNow();
+      expect(votes.at(-1)).toMatchObject({ label_id: 6, undone: true });
+    });
+
+    it('asks about the next card once it is voted on', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await press(button(6, 'unsure'));
+
+      expect(shown()).toEqual([1, 2, 3, 10, 5, 6, 7, 8, 9]);
+      expect(reasonPopover().isOpenFor(cardEl(6))).toBe(true);
+      expect(loggedNotes('Click_ReasonMenu_Dismiss')).toEqual([{ labelId: 4 }]);
+    });
+
+    it('doesn\'t ask about a vote that lands after another card was voted on', async () => {
+      await open(entries(1, 30));
+      holdVotePosts = true;
+      await press(button(4, 'disagree'));
+      await press(button(6, 'disagree'));
+      await answerVote();
+      expect(asking()).toBe(false);
+      expect(shown()[3]).toBe(10);
+
+      await answerVote();
+      expect(reasonPopover().isOpenFor(cardEl(6))).toBe(true);
+    });
+
+    it('never throws typed words away for a vote elsewhere, which then isn\'t asked about', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await type('a tree');
+      await press(button(6, 'disagree'));
+
+      expect(reasonPopover().isOpenFor(cardEl(4))).toBe(true);
+      expect(field().value).toBe('a tree');
+      expect(shown()).toEqual([1, 2, 3, 4, 5, 10, 7, 8, 9]);
+      await press(save());
+      expect(comments).toMatchObject([{ label_id: 4, comment: 'a tree' }]);
+      expect(shown()).toEqual([1, 2, 3, 11, 5, 10, 7, 8, 9]);
+      await undoNow(); // Card 6 was voted on last, though 4 left last.
+      expect(votes.at(-1)).toMatchObject({ label_id: 6, undone: true });
+    });
+
+    it('stays, with the card, when the reason can\'t be saved', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      holdComments = true;
+      await press(chip('driveway'));
+      await answerComment(failed);
+
+      expect(asking()).toBe(true);
+      expect(shown()[3]).toBe(4);
+      holdComments = false;
+      await press(chip('driveway'));
+      expect(shown()[3]).toBe(10);
+    });
+
+    it('keeps the card until a pick being saved is answered, even when dismissed', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      holdComments = true;
+      await press(chip('driveway'));
+      await key({ key: 'Escape' });
+      expect(shown()[3]).toBe(4); // Taking the vote back now could leave the comment behind.
+
+      await answerComment(failed);
+      expect(shown()[3]).toBe(10);
+    });
+
+    it('asks again for a changed vote, and sends the card away for an Agree', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await press(button(4, 'unsure'));
+      expect(reasonPopover().anchor).toBe(button(4, 'unsure'));
+      expect(shown()[3]).toBe(4);
+
+      await press(button(4, 'agree'));
+      expect(asking()).toBe(false);
+      expect(shown()[3]).toBe(10);
+      expect(votes.map((v) => v.validation_result)).toEqual(['Disagree', 'Unsure', 'Agree']);
+      expect(loggedNotes('Click_ReasonMenu_Dismiss')).toEqual([]);
+    });
+
+    it('asks again about the standing vote when it can\'t be changed', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      holdVotePosts = true;
+      await press(button(4, 'agree'));
+      expect(shown()[3]).toBe(4);
+      await answerVote(failed);
+
+      expect(asking()).toBe(true);
+      expect(chip('driveway')).not.toBeNull();
+      await press(document.body);
+      expect(shown()[3]).toBe(10);
+    });
+
+    it('goes when the vote is cleared on the card, which stays to be voted on', async () => {
+      await openList(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await press(button(4, 'disagree'));
+
+      expect(votes.at(-1)).toMatchObject({ label_id: 4, undone: true });
+      expect(asking()).toBe(false);
+      expect(shown()).toEqual(range(1, 12));
+      expect(left()).toBe('30');
+      expect(ui.rapidUndo.disabled).toBe(true);
+      await press(button(4, 'agree'));
+      expect(shown()[3]).toBe(13);
+    });
+
+    it('isn\'t undone by the second click of a double-click', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      clock += 299;
+      button(4, 'disagree').click();
+      await flush();
+      expect(votes).toHaveLength(1);
+      expect(asking()).toBe(true);
+    });
+
+    it('never happens for a type with no reasons for that vote', async () => {
+      await open([entry(1, { label_type: 'Other' }), ...entries(2, 30)]);
+      filterState.types = ['CurbRamp', 'Other'];
+      cardFilter.update();
+      await flush();
+      await press(button(1, 'disagree'));
+      expect(asking()).toBe(false);
+      expect(shown()[0]).toBe(10);
+    });
+
+    it.each([
+      ['a page turn', () => turn('next'), range(11, 19)],
+      ['a filter change', async () => {
+        cardFilter.update();
+        await flush();
+      }, [1, 2, 3, 10, 5, 6, 7, 8, 9]],
+      ['the expanded view opening', async () => {
+        cardEl(6).querySelector('.static-gallery-image').click();
+        await flush();
+      }, [1, 2, 3, 10, 5, 6, 7, 8, 9]],
+    ])('ends with %s, the vote standing, typed words or not', async (name, act, expected) => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await type('half a thought');
+      await act();
+
+      expect(asking()).toBe(false);
+      expect(listed()).not.toContain(4);
+      expect(container.findCardByLabelId(4).getProperty('user_validation')).toBe('Disagree');
+      expect(shown()).toEqual(expected);
+      if (name.startsWith('the expanded')) expect(view.updateCardIndex).toHaveBeenCalledWith(5);
+    });
+
+    it('doesn\'t open the expanded view on the card it was about, which is leaving', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await press(cardEl(4).querySelector('.static-gallery-image'));
+      expect(view.updateCardIndex).not.toHaveBeenCalled();
+    });
+
+    it('leaves no card behind when its page is left while the reason is being saved', async () => {
+      await openList(entries(1, 30));
+      await press(button(4, 'disagree'));
+      holdComments = true;
+      await press(chip('driveway'));
+      await turn('next');
+      await answerComment();
+      await turn('prev');
+
+      expect([...listed()].sort((a, b) => a - b)).toEqual(range(1, 30).filter((id) => id !== 4));
+      expect(shown()).not.toContain(4);
+      expect(left()).toBe('29');
+    });
+
+    it('is not counted as left when the expanded view closes with its reason still being saved', async () => {
+      await openList(entries(1, 30));
+      holdVotePosts = true;
+      await press(button(4, 'disagree'));
+      view.open = true;
+      await answerVote();
+      holdComments = true;
+      await press(chip('driveway'));
+      view.open = false;
+      container.settleVotedCards();
+      expect(left()).toBe('29');
+
+      await answerComment();
+      expect(shown()[3]).toBe(13);
+    });
+
+    it('is not "all caught up" until the last card has been let go', async () => {
+      await openList(entries(1, 1));
+      await press(button(1, 'disagree'));
+      expect(note()).toBe('');
+      await press(document.body);
+      expect(note()).toBe('gallery:rapid-done');
+      expect(shown()).toEqual([null]);
+    });
+
+    it('is not "all caught up" while typed words hold a card after the last vote', async () => {
+      await openList(entries(1, 2));
+      await press(button(1, 'disagree'));
+      await type('a tree');
+      await press(button(2, 'agree'));
+      expect(shown()).toEqual([1, null]);
+      expect(note()).toBe('');
+    });
+
+    it('loses no card whose vote is being cleared on a page since left', async () => {
+      await openList(entries(1, 30));
+      await turn('next');
+      await press(button(13, 'disagree'));
+      holdVotePosts = true;
+      await press(button(13, 'disagree'));
+      holdVotePosts = false;
+      await turn('prev');
+      await vote(1);
+      await answerVote();
+      expect(listed()).toContain(13);
+      expect(left()).toBe('29');
+    });
+
+    it('is not taken for a card waiting on a failed fetch', async () => {
+      await open(entries(1, 9));
+      await press(button(4, 'disagree'));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      labelPending.shift()(failed);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(labelRequests).toHaveLength(2);
+      expect(note()).toBe('');
+    });
+
+    describe('and Undo', () => {
+      it('takes back the held vote, by pointer or by keyboard, and keeps the card', async () => {
+        await open(entries(1, 30));
+        for (const act of [() => press(ui.rapidUndo), undoNow]) {
+          await press(button(4, 'disagree'));
+          expect(ui.rapidUndo.disabled).toBe(false);
+          await act();
+
+          expect(votes.at(-1)).toMatchObject({ label_id: 4, validation_result: 'Disagree', undone: true });
+          expect(asking()).toBe(false);
+          expect(shown()).toEqual(range(1, 9));
+          expect(listed()).toEqual(range(1, 30));
+          expect(document.activeElement).toBe(button(4, 'disagree'));
+          expect(ui.rapidUndo.disabled).toBe(true);
+          await announced('gallery:rapid-undone');
+        }
+        expect(loggedNotes('RapidUndoClick')).toEqual([{ labelId: 4 }, { labelId: 4 }]);
+      });
+
+      it('takes the reason back with the vote, so it isn\'t marked when asked again', async () => {
+        await open(entries(1, 30));
+        await press(button(4, 'disagree'));
+        await press(chip('driveway'));
+        await undoNow();
+
+        expect(shown()).toEqual(range(1, 9));
+        expect(container.findCardByLabelId(4).getProperty('comments')).toEqual([]);
+        await press(button(4, 'disagree'));
+        expect(chip('driveway').getAttribute('aria-pressed')).toBe('false');
+      });
+    });
+
+    /** Presses Undo with the keyboard: no pointerdown comes first to close the pop-up. */
+    async function undoNow() {
+      ui.rapidUndo.click();
+      await flush();
+    }
+  });
+
   describe('undo', () => {
     const undo = async () => {
       ui.rapidUndo.click();
@@ -906,7 +1312,7 @@ describe('rapid validation', () => {
       expect(ui.rapidUndo.disabled).toBe(true);
       expect(ui.rapidUndo.textContent).toBe('gallery:rapid-undo');
       const el = cardEl(4);
-      await vote(4, 'disagree');
+      await vote(4, 'agree');
       expect(ui.rapidUndo.disabled).toBe(false);
 
       holdVotePosts = true;
@@ -919,11 +1325,11 @@ describe('rapid validation', () => {
       ui.rapidUndo.click();
       expect(attachedAtPost).toBe(true);
       expect(cells()[3]).toBe(el);
-      expect(document.activeElement).toBe(button(4, 'disagree'));
+      expect(document.activeElement).toBe(button(4, 'agree'));
       expect(ui.rapidUndo.disabled).toBe(true);
       await answerVote();
 
-      expect(votes.slice(1)).toMatchObject([{ label_id: 4, validation_result: 'Disagree', undone: true }]);
+      expect(votes.slice(1)).toMatchObject([{ label_id: 4, validation_result: 'Agree', undone: true }]);
       expect(listed()).toEqual(range(1, 30));
       await announced('gallery:rapid-undone');
       expect(loggedNotes('RapidUndoClick')).toEqual([{ labelId: 4 }]);

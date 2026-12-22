@@ -263,7 +263,7 @@ describe('casting a vote', () => {
 
 describe('in rapid validation (#6242)', () => {
   /** A menu on a card in the rapid grid. */
-  const makeRapidMenu = (userValidation) => makeMenu(userValidation, {}, { isRapid: () => true });
+  const makeRapidMenu = (userValidation) => makeMenu(userValidation, {}, { isRapid: () => true, releaseVote: () => {} });
 
   it('shows the vote as sent, takes no other until it is answered, and keeps the button focusable', async () => {
     let answer;
@@ -300,18 +300,6 @@ describe('in rapid validation (#6242)', () => {
     button('agree').click();
     await flush();
     expect(props.user_validation).toBe('Agree');
-  });
-
-  it('asks for no reason after a Disagree, though the usual Gallery does', async () => {
-    makeRapidMenu();
-    button('disagree').click();
-    await flush();
-    expect(reasonPopover().isOpen()).toBe(false);
-
-    makeMenu();
-    button('disagree').click();
-    await flush();
-    expect(reasonPopover().isOpen()).toBe(true);
   });
 
   it('takes no vote once retired, not even after the vote that retired it is answered', async () => {

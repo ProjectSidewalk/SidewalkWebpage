@@ -34,7 +34,7 @@ const entry = (labelId) => ({
  * @param {import('@playwright/test').Page} page
  * @param {import('@playwright/test').BrowserContext} context
  * @param {Array<() => Promise<number>|number>} [answers] - The status of each vote in turn; 200 once they run out.
- * @returns {Promise<object[]>} The vote bodies sent, filled in as they are.
+ * @returns {Promise<object[]>} The bodies of the votes and reasons sent, filled in as they are.
  */
 async function openRapid(page, context, answers = []) {
   const votes = [];
@@ -48,6 +48,10 @@ async function openRapid(page, context, answers = []) {
     votes.push(route.request().postDataJSON());
     const status = await (answers.shift()?.() ?? 200);
     await route.fulfill({status, json: {status: status === 200 ? 'Success' : 'Error'}});
+  });
+  await context.route('**/labelmap/comment', async (route) => {
+    votes.push(route.request().postDataJSON());
+    await route.fulfill({json: {username: 'tester', comment_id: 1}});
   });
   await loadAndSettle(page, context, RAPID);
   await expect(cards(page)).toHaveCount(9);
@@ -91,11 +95,11 @@ test('a vote swaps only its own card, whose buttons then show without moving the
 test('Enter votes and leaves focus on the replacement\'s button, and holding it votes once', async ({page,
   context}) => {
   const votes = await openRapid(page, context);
-  await voteButton(page, 2, 'disagree').focus();
+  await voteButton(page, 2, 'agree').focus();
 
   await page.keyboard.down('Enter');
   await expect(cards(page).nth(2)).toHaveId('gallery_card_10');
-  await expect(voteButton(page, 2, 'disagree')).toBeFocused();
+  await expect(voteButton(page, 2, 'agree')).toBeFocused();
   await page.waitForTimeout(400); // Past the pause in which a new card ignores votes, so only the key guard is left.
   for (let i = 0; i < 5; i++) await page.keyboard.down('Enter'); // Playwright marks a second down as a repeat.
   await page.keyboard.up('Enter');
@@ -103,7 +107,7 @@ test('Enter votes and leaves focus on the replacement\'s button, and holding it 
 
   await page.keyboard.press('Enter');
   await expect(cards(page).nth(2)).toHaveId('gallery_card_11');
-  expect(votes.map((v) => [v.label_id, v.validation_result])).toEqual([[3, 'Disagree'], [10, 'Disagree']]);
+  expect(votes.map((v) => [v.label_id, v.validation_result])).toEqual([[3, 'Agree'], [10, 'Agree']]);
 });
 
 test('a vote the server refuses leaves its card there to try again', async ({page, context}) => {
@@ -128,16 +132,61 @@ test('Undo brings the card back and clears its vote', async ({page, context}) =>
   const undo = page.locator('#gallery-rapid-undo');
   await expect(undo).toBeDisabled();
   await cards(page).nth(1).hover();
-  await voteButton(page, 1, 'unsure').click();
+  await voteButton(page, 1, 'agree').click();
   await expect(cards(page).nth(1)).toHaveId('gallery_card_10');
 
   await undo.click();
 
   await expect(cards(page).nth(1)).toHaveId('gallery_card_2');
-  await expect(voteButton(page, 1, 'unsure')).toBeFocused();
+  await expect(voteButton(page, 1, 'agree')).toBeFocused();
   await expect(undo).toBeDisabled();
   await expect.poll(() => votes.length).toBe(2);
-  expect(votes[1]).toMatchObject({label_id: 2, validation_result: 'Unsure', undone: true});
+  expect(votes[1]).toMatchObject({label_id: 2, validation_result: 'Agree', undone: true});
+});
+
+test('Disagree asks why, and the card is replaced once a reason is picked', async ({page, context, consoleErrors}) => {
+  const sent = await openRapid(page, context);
+  await cards(page).nth(4).hover();
+  await voteButton(page, 4, 'disagree').click();
+  const reasons = page.locator('.reason-popover');
+  await expect(reasons).toBeVisible();
+  await expect(cards(page).nth(4)).toHaveClass(/validate-disagree/);
+
+  await reasons.locator('[data-reason-id="driveway"]').click();
+
+  await expect(cards(page).nth(4)).toHaveId('gallery_card_10');
+  await expect(reasons).toBeHidden();
+  await expect(voteButton(page, 4, 'disagree')).toBeFocused();
+  expect(sent).toMatchObject([{label_id: 5, validation_result: 'Disagree'}, {label_id: 5, reason: 'driveway'}]);
+  expect(consoleErrors).toEqual([]);
+});
+
+test('a typed reason leaves focus on the replacement, though Save is disabled while it saves', async ({page,
+  context}) => {
+  await openRapid(page, context);
+  await cards(page).nth(4).hover();
+  await voteButton(page, 4, 'unsure').click();
+  await page.locator('.reason-chips__chip--other').click();
+  await page.locator('.reason-chips__other-input').fill('too dark to tell');
+  await page.locator('.reason-chips__other-save').click();
+
+  await expect(cards(page).nth(4)).toHaveId('gallery_card_10');
+  await expect(voteButton(page, 4, 'unsure')).toBeFocused();
+});
+
+test('a vote on another card while asked why goes through, and both cards are replaced', async ({page, context}) => {
+  const sent = await openRapid(page, context);
+  await cards(page).nth(3).hover();
+  await voteButton(page, 3, 'disagree').click();
+  await expect(page.locator('.reason-popover')).toBeVisible();
+
+  await cards(page).nth(8).hover();
+  await voteButton(page, 8, 'agree').click();
+
+  await expect(cards(page).nth(3)).toHaveId('gallery_card_10');
+  await expect(cards(page).nth(8)).toHaveId('gallery_card_11');
+  await expect(page.locator('.reason-popover')).toBeHidden();
+  expect(sent.map((v) => [v.label_id, v.validation_result])).toEqual([[4, 'Disagree'], [9, 'Agree']]);
 });
 
 test.describe('with less motion asked for', () => {

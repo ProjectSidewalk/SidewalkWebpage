@@ -335,6 +335,7 @@ export class CardContainer {
     uiCardContainer.holder.addEventListener('click', (event) => {
       const target = event.target.closest(cardClickSelector);
       if (!target) return;
+      if (this.#rapid) closeReasonPopover(); // Before the card is looked up, since one asking why now leaves (#6242).
       // The image carries the card's id itself. The AI icon and the no-image placeholder sit beside it in the same
       // image holder (see Card), so they borrow its id. The "+n" pill lives down in the tags, whose container is
       // named by the bare label id instead.
@@ -346,7 +347,9 @@ export class CardContainer {
       } else {
         cardId = target.closest('.image-holder').querySelector('.static-gallery-image').id;
       }
-      this.#expandedView.updateCardIndex(this.#findCardIndex(cardId));
+      const index = this.#findCardIndex(cardId);
+      if (this.#rapid && index < 0) return; // It is on its way out.
+      this.#expandedView.updateCardIndex(index);
     });
 
     // Tag pills are fitted in measured pixels at render time (TagDisplay), so a card-column width change
@@ -485,6 +488,7 @@ export class CardContainer {
       const card = new Card(labelProp, this.#params.regionNames, this.#tracker, this.#cardFilter, {
         rapid: this.#rapid,
         onUserValidationChange: (voted) => this.#onUserValidationChange(voted),
+        onVoteReleased: (voted) => this.#onVoteReleased(voted),
       });
       this.push(card);
       this.#loadedLabelIds.add(card.getLabelId());
@@ -565,7 +569,7 @@ export class CardContainer {
       cards.filterOnSeverities(severities);
       cards.filterOnValidationOptions(valOptions);
       cards.getCards().forEach((card) => {
-        if (!this.#rapid || this.#isInPlay(card)) bucket.push(card);
+        if (!this.#rapid || this.#isUnfinished(card)) bucket.push(card);
       });
     }
     bucket.getCards().sort((a, b) => this.#fetchOrder.get(a.getLabelId()) - this.#fetchOrder.get(b.getLabelId()));
@@ -649,6 +653,7 @@ export class CardContainer {
    * When a filter is updated; update which Cards are shown.
    */
   updateCardsByFilter() {
+    this.#startTurn();
     this.#startGeneration();
     const newLabelTypes = this.#cardFilter.getStatus().currentLabelTypes;
     // Only need to refresh UI if the label types changed, since the tags are swapped out.
@@ -672,6 +677,7 @@ export class CardContainer {
    * or how its author rates: a card doesn't carry either.
    */
   restartCards() {
+    this.#startTurn();
     this.#resetLoadedCards();
     this.#setPage(1);
     this.updateCardsNewPage();
@@ -963,6 +969,22 @@ export class CardContainer {
     return this.#undoing.has(card) || (!CardContainer.#isVoted(card) && !card.getProperty('from_current_user'));
   }
 
+  /**
+   * @param {Card} card
+   * @returns {boolean} Whether the card has a place in the list: it is in play, or its vote is held for its reason.
+   */
+  #isUnfinished(card) {
+    return this.#isInPlay(card) || card.validationMenu.isHeld();
+  }
+
+  /**
+   * @param {Card} card
+   * @returns {boolean} Whether a voted card is ready to leave: its vote isn't being taken back, nor held.
+   */
+  #maySettle(card) {
+    return CardContainer.#isVoted(card) && !this.#undoing.has(card) && !card.validationMenu.isHeld();
+  }
+
   /** @returns {boolean} Whether the expanded view is open, over a grid that therefore holds still. */
   #isFrozen() {
     return this.#expandedView?.open === true;
@@ -988,6 +1010,8 @@ export class CardContainer {
     if (!CardContainer.#isVoted(card)) {
       // A card waiting for its replacement can still be opened, and its vote taken back there.
       card.validationMenu.unretire();
+      if (card === this.#lastVoted) this.#forgetLastSwap();
+      this.#renderRemaining();
       return;
     }
     if (this.#isFrozen()) return;
@@ -995,7 +1019,19 @@ export class CardContainer {
   }
 
   /**
-   * Settles the latest vote in the grid, the one Undo is for.
+   * Replaces a card whose vote was held for its reason, now that it is let go. If another vote was cast meanwhile, Undo
+   * stays with that one.
+   * @param {Card} card
+   */
+  #onVoteReleased(card) {
+    if (this.#isFrozen()) return;
+    this.#settleCard(card);
+    this.#updateUndo();
+    this.#leaveEmptyPage();
+  }
+
+  /**
+   * Settles the latest vote in the grid, the one Undo is for; one held for its reason settles when it is let go.
    * @param {Card} card
    */
   #settleGridVote(card) {
@@ -1004,6 +1040,8 @@ export class CardContainer {
     this.#forgetLastSwap();
     this.#lastVoted = card;
     this.#settleCard(card);
+    this.#updateUndo();
+    this.#renderRemaining();
     this.#leaveEmptyPage();
   }
 
@@ -1021,7 +1059,7 @@ export class CardContainer {
   #settleCard(voted) {
     const cards = this.#currentCards;
     const index = cards.indexOf(voted);
-    if (index < 0 || !CardContainer.#isVoted(voted) || this.#undoing.has(voted)) return -1;
+    if (index < 0 || !this.#maySettle(voted)) return -1;
 
     voted.validationMenu.retire();
     const end = this.#pageEnd();
@@ -1084,7 +1122,7 @@ export class CardContainer {
     // From here rather than from the click, so a vote whose card had to wait for a fetch can be taken back too.
     if (voted === this.#lastVoted && !this.#isFrozen()) {
       this.#lastSwap = { voted, vote, index, next, nextOrder };
-      this.#uiCardContainer.rapidUndo.disabled = false;
+      this.#updateUndo();
     }
     if (next) this.#swapIn(el, next, vote);
     else this.#leaveHole(el);
@@ -1103,8 +1141,8 @@ export class CardContainer {
 
   /**
    * Takes the first card beyond the page that can still be voted on out of the list, dropping any voted ones before it
-   * (a label opened by id can be voted on before its turn). A card whose vote is still being taken back comes last, but
-   * does come: left behind, it would move up onto the page's list without being drawn.
+   * (a label opened by id can be voted on before its turn). A card whose vote is still being taken back, or is held,
+   * comes last, but does come: left behind, it would move up onto the page's list without being drawn.
    * @returns {?Card} Null when no such card is loaded.
    */
   #takeNext() {
@@ -1113,7 +1151,7 @@ export class CardContainer {
     let lastResort = -1;
     while (index < cards.getSize()) {
       const card = cards.getCardByIndex(index);
-      if (this.#undoing.has(card)) {
+      if (this.#undoing.has(card) || card.validationMenu.isHeld()) {
         if (lastResort < 0) lastResort = index;
         index += 1;
       } else if (CardContainer.#isVoted(card)) {
@@ -1144,6 +1182,7 @@ export class CardContainer {
   settleVotedCards() {
     if (!this.#rapid) return -1;
     const refilled = this.#settle();
+    this.#renderRemaining(); // For a vote still held while its reason is saved, which doesn't settle yet.
     this.#leaveEmptyPage();
     this.#updateNote(); // A vote taken back in the view leaves nothing to settle, but may have been the last one.
     return refilled;
@@ -1151,9 +1190,15 @@ export class CardContainer {
 
   /** Settles the voted cards of a page about to be left. Nothing is drawn, since the page turn redraws it all. */
   #settleBeforeTurn() {
+    this.#startTurn();
+    if (this.#rapid) this.#settle();
+  }
+
+  /** Stops drawing until the coming render, and lets go of a vote held for its reason, whose pop-up goes too. */
+  #startTurn() {
     if (!this.#rapid) return;
     this.#turning = true;
-    this.#settle();
+    closeReasonPopover();
   }
 
   /** Turns back a page when settling has left the current one with nothing on it. */
@@ -1399,7 +1444,7 @@ export class CardContainer {
       return;
     }
     // Voted cards sit on the page waiting for this. One more try, then say so; they stay where they are.
-    if (this.getCurrentPageCards().some((card) => CardContainer.#isVoted(card) && !this.#undoing.has(card))) {
+    if (this.getCurrentPageCards().some((card) => this.#maySettle(card))) {
       if (this.#retried) {
         this.#loadError = true;
       } else {
@@ -1488,7 +1533,7 @@ export class CardContainer {
    */
   #noteState() {
     if (this.#loadError) return 'error';
-    if (this.#currentCards.getCards().some((card) => this.#isInPlay(card))) return null;
+    if (this.#currentCards.getCards().some((card) => this.#isUnfinished(card))) return null;
     const allSeen = this.#listMode
       ? this.#listTotal > 0
       : this.#serverDry && this.#currentFilters().types.length > 0;
@@ -1528,7 +1573,22 @@ export class CardContainer {
   #forgetLastSwap() {
     this.#lastSwap = null;
     this.#lastVoted = null;
-    if (this.#rapid) this.#uiCardContainer.rapidUndo.disabled = true;
+    this.#updateUndo();
+  }
+
+  /** Offers Undo when there is a swap to take back, or a held vote, which is the last one cast. */
+  #updateUndo() {
+    if (!this.#rapid) return;
+    this.#uiCardContainer.rapidUndo.disabled = !this.#lastSwap && !this.#lastVoted?.validationMenu.isHeld();
+  }
+
+  /** Clears the last vote while it is still held for its reason. The card never left, so only the vote goes. */
+  async #undoHeldVote() {
+    const card = this.#lastVoted;
+    this.#tracker.push('RapidUndoClick', null, { labelId: card.getLabelId() });
+    card.validationMenu.focusOption(card.getProperty('user_validation'));
+    const res = await card.validationMenu.clearVote();
+    if (res?.ok) this.#announce(i18next.t('gallery:rapid-undone'));
   }
 
   /**
@@ -1537,7 +1597,10 @@ export class CardContainer {
    * again.
    */
   async #undoLastVote() {
-    if (!this.#lastSwap) return;
+    if (!this.#lastSwap) {
+      if (this.#lastVoted?.validationMenu.isHeld()) await this.#undoHeldVote();
+      return;
+    }
     const { voted, vote, index, next, nextOrder } = this.#lastSwap;
     this.#forgetLastSwap();
     this.#undoing.add(voted);

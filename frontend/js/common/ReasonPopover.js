@@ -276,6 +276,15 @@ export class ReasonPopover {
   }
 
   /**
+   * Dismisses it for a reader who has gone on to another card without a pointer, which nothing here would notice. As
+   * with a click outside, words typed into "Other…" and not yet saved keep it open.
+   * @param {HTMLElement} host - The card they went to.
+   */
+  leaveFor(host) {
+    if (this.isOpen() && !this.isOpenFor(host) && !this.hasUnsavedWords) this.#dismiss('outside', true);
+  }
+
+  /**
    * Locks the chips while a pick is in flight (or the host's vote is), so a second tap can't race the first.
    * @param {boolean} busy
    */
