@@ -270,7 +270,7 @@ things about it shape this suite:
 |---|---|
 | `../../playwright.config.js` | Config: `testDir`, retries, reporters, the `setup` → `chromium` projects |
 | `../../docker/e2e/Dockerfile` | The runner image `make test-e2e` builds and runs (Chromium + the pinned runner) |
-| `fixtures.js` | `consoleErrors` + `googleMapsLeaks` fixtures, Mapbox / minimap-basemap / Google Maps / ML-API stubs, `loadAndSettle`, `waitForAppReady`, `loadValidate` and its mission helpers, `signInAsAdmin`, `withoutMissingBackups`, `requireData`, `firstGalleryLabelId`, `openStreetSegment`, `horizontalOverflowReport`, allowlist |
+| `fixtures.js` | `consoleErrors` + `googleMapsLeaks` fixtures, Mapbox / minimap-basemap / Google Maps / ML-API stubs, `loadAndSettle`, `waitForAppReady`, `loadValidate` and its mission helpers, `signInAsAdmin`, `withoutMissingBackups`, `requireData`, `firstGalleryLabelId`, `liveLabel`, `labelerWithTwoLabels`, `openStreetSegment`, `horizontalOverflowReport`, allowlist |
 | `fixtures/build-ci-city.sh` | Rebuilds the CI city by clone, dump and restore, checks no needed rows were lost and that `db/scripts/login-schema-dependencies.sql` matches the donor (#6229), and drops the donor. Run by both CI jobs before the seed |
 | `fixtures/ci-seed.sql` | The CI test city: region, streets, users, labels, missions, panos, clusters, a place, a story. Applied by both CI jobs |
 | `fixtures/install-media.sh` | Copies `fixtures/media/` into the app's pano and crop directories |
@@ -304,6 +304,7 @@ things about it shape this suite:
 | `explore-dead-end-walk.spec.js` | The spacebar on a mission street whose link hops across its middle (#6096): over a gap in the imagery it walks to the end, gives the street up and moves on; over another drive's panos it skips the link and walks them |
 | `validate-interactions.spec.js` | Votes and undoes on a Validate mission by mouse and keyboard, and reads the votes back (#4948). Also Expert Validate as the admin (#5946), in the same file so its votes can't land between another test's count and its check |
 | `label-card-paging.spec.js` | Pages Gallery's open card to the first label; Prev switches off but keeps focus (#5135); axe over the open card and the faded grid (#5917) |
+| `label-card-image-adjustments.spec.js` | The label card's image adjustments on Gallery, the admin's view of a user's dashboard and `/label/:id`: only the imagery is filtered, the panel keeps clear of it, sliders and Escape don't reach the card, settings survive a reload, the Image pill finds room beside the counter at each width, and no pano is built early or twice (#6248) |
 | `validate-marker-click.spec.js` | Hovers, clicks, drags and keys Validate's label marker to open, pin and close its card (#4843) |
 | `fixtures/google-maps-stub.js` | The fake `google.maps` every context gets in place of Google's API (#5129); `../js/googleMapsStub.test.js` pins its contract |
 | `labelmap-viewport-fetch.spec.js` | `/labelMap`'s viewport-scoped label feed: fetches by bbox, refetches only when the view leaves the fetched area (#5002) |

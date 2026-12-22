@@ -228,6 +228,7 @@
     #provider = null;
     constructor(el, options = {}) {
       super();
+      maps.__stub.panoramasBuilt += 1;
       mount(el, 'streetview');
       this.#pov = { heading: 0, pitch: 0, zoom: 1, ...(options.pov || {}) };
       if (options.pano) setTimeout(() => this.setPano(options.pano), 0);
@@ -286,8 +287,9 @@
       ? Promise.resolve(libraries[name])
       : Promise.reject(new Error(`google-maps-stub: no library "${name}"`))
   );
-  // Test-side introspection: the options this install read, and what the fake service has minted so far.
-  maps.__stub = { options, panos: panoRegistry };
+  // Test-side introspection: the options this install read, what the fake service has minted so far, and how many
+  // panoramas the page has constructed, each of which Google would bill.
+  maps.__stub = { options, panos: panoRegistry, panoramasBuilt: 0 };
 
   // The loader passed its resolver as `callback=google.maps.__ib__`; calling it releases every pending importLibrary.
   const scriptUrl = document.currentScript?.src || 'https://maps.googleapis.com/maps/api/js';

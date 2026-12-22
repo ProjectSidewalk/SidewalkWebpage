@@ -332,6 +332,61 @@ async function firstGalleryLabelId(page, context) {
   return (await image.getAttribute('id')).replace('label_id_', '');
 }
 
+// A crop liveLabel() serves itself, so which labels have one on the connected database doesn't decide what runs.
+const STAND_IN_CROP = '/cropImage/e2e-stand-in.png';
+
+/**
+ * Finds a label and rewrites its payload as a live one, which the stub then answers for. Every pano CI's seed names
+ * is expired, and an expired label is shown from our own copy, which Google doesn't bill.
+ * @param {import('@playwright/test').Page} page - The test's page.
+ * @param {import('@playwright/test').BrowserContext} context - The page's context.
+ * @param {Object} [opts] - Options.
+ * @param {boolean} [opts.crop=true] - Whether the label has a saved crop.
+ * @returns {Promise<string>} The label's id. Skips the test if there are no labels.
+ */
+async function liveLabel(page, context, {crop = true} = {}) {
+  base.test.slow();
+  await stubMapbox(context);
+  await serveAnyPano(context);
+  await context.route(`**${STAND_IN_CROP}`, (route) =>
+    route.fulfill({body: TRANSPARENT_PIXEL, contentType: 'image/png'}));
+  await context.route('**/label/id/*', async (route) => {
+    const response = await route.fetch();
+    const label = await response.json();
+    await route.fulfill({response, json: {...label, expired: false, crop_url: crop ? STAND_IN_CROP : null}});
+  });
+  const labelId = await firstGalleryLabelId(page, context);
+  // Loading Gallery moves the mouse, which is remembered (#6145). Left alone, the label would open as it does for
+  // someone already using the site: with no wait.
+  await forgetPersonActed(context);
+  return labelId;
+}
+
+/**
+ * Picks a labeler whose dashboard map shows at least two labels, the fewest such, so the walk stays short.
+ *
+ * The arrows step only among labels the map's filters show, and an admin's view opens with every filter open,
+ * validated-incorrect labels included (#6191), so every label in the feed counts.
+ * @param {import('@playwright/test').APIRequestContext} request - A request client signed in as an admin.
+ * @returns {Promise<?{username: string, labelIds: number[]}>} The labeler and the label ids their map shows, in id
+ *     order, or null if no one has two.
+ */
+async function labelerWithTwoLabels(request) {
+  const stats = (await (await request.get('/adminapi/getUserStats')).json()).user_stats;
+  const candidates = stats.filter((u) => u.labels >= 2).sort((a, b) => a.labels - b.labels);
+  // The stat counts labels the map leaves out (no location, tutorial), so check candidates
+  // against the feed itself, fewest first; the first that qualifies ends the search. Capped, generously, so data
+  // where no one qualifies skips through requireData instead of running into the test timeout.
+  for (const user of candidates.slice(0, 50)) {
+    const response = await request.get(`/userapi/labels?userId=${user.user_id}`);
+    if (!response.ok()) continue;
+    const feed = await response.json();
+    const labelIds = feed.features.map((f) => f.properties.label_id).sort((a, b) => a - b);
+    if (labelIds.length >= 2) return {username: user.username, labelIds};
+  }
+  return null;
+}
+
 /**
  * @param {number[]} a - A [lng, lat] point.
  * @param {number[]} b - Another.
@@ -630,6 +685,8 @@ module.exports = {
   loadAndSettle,
   requireData,
   firstGalleryLabelId,
+  liveLabel,
+  labelerWithTwoLabels,
   metersBetween,
   openStreetSegment,
   openStreet,
