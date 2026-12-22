@@ -229,7 +229,7 @@
     "brightness": "Helderheid",
     "contrast": "Contrast",
     "reset": "Standaardwaarden herstellen",
-    "persist-note": "Deze instellingen blijven behouden in Ontdekken en Bevestigen totdat u ze herstelt."
+    "persist-note": "Deze instellingen blijven ook op andere pagina's behouden totdat u ze herstelt."
   },
   "mission-start-tutorial": {
     "example-type-label-correct": "JUISTE VOORBEELD",

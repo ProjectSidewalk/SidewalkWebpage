@@ -229,7 +229,7 @@
     "brightness": "Brightness",
     "contrast": "Contrast",
     "reset": "Reset to defaults",
-    "persist-note": "These settings persist across Explore and Validate until you reset them."
+    "persist-note": "These settings persist across pages until you reset them."
   },
   "mission-start-tutorial": {
     "example-type-label-correct": "CORRECT EXAMPLE",

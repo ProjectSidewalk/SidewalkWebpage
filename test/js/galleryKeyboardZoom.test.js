@@ -142,6 +142,21 @@ describe('Gallery Z / Shift+Z shortcut', () => {
     expect(tracker.push).not.toHaveBeenCalled();
   });
 
+  it('leaves Z alone while the card\'s image adjustments panel is open, wherever the focus is (#6248)', () => {
+    document.body.innerHTML = `<button class="label-detail__image-adjust" aria-expanded="true">Image</button>
+      <div class="pano-image-adjustments"><button id="reset">Reset</button></div>`;
+    release({ key: 'z', code: 'KeyZ' }); // On <body>, as after a click on a blank part of the panel.
+    document.getElementById('reset').focus();
+    release({ key: 'z', code: 'KeyZ' });
+    expect(expandedView.panoManager.zoomIn).not.toHaveBeenCalled();
+    expect(tracker.push).not.toHaveBeenCalled();
+
+    document.querySelector('.label-detail__image-adjust').setAttribute('aria-expanded', 'false');
+    document.activeElement.blur();
+    release({ key: 'z', code: 'KeyZ' });
+    expect(expandedView.panoManager.zoomIn).toHaveBeenCalledTimes(1);
+  });
+
   it('still zooms from a focused control on the card itself', () => {
     document.body.innerHTML = '<button>Agree</button><dialog><p>closed</p></dialog>';
     document.querySelector('button').focus();

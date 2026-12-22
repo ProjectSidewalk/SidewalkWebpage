@@ -1079,6 +1079,14 @@ loaded by the corresponding Twirl view:
   Each mouse/pen press on the pano holder captures the pointer, so a drag ends wherever it is let go
   (`test/e2e/label-card-drag.spec.js`): Infra3D only hears a release on its own canvas, and a disabled button over
   the imagery would swallow `mouseup` (#5295, #5294).
+  The card mounts the same image adjustments panel as Explore and Validate, on the same saved settings (#6248). Its
+  filter goes on three elements, `PopupPanoManager.adjustableImagery()`: a mount inside each viewer's canvas, and the
+  saved crop. The label markers are children of the canvases, so a filter there would recolor them; and since the
+  mounts exist before any viewer does, adjusting never builds one. The panel sits inside the card's markup, because a
+  modal `<dialog>` makes everything outside it inert, and opens just below the Image pill, as on Validate, following
+  the pill when the card or the page scrolls. While it is open it has the keyboard to itself, so an
+  arrow key never pages the card. The Image pill sits beside Hide Label; `LabelDetail` measures the row and moves it to
+  the top-right corner, then down to its icon, only where the wording or the "k of N" counter leaves no room.
   Infra3d's access token is minted server-side (`PanoDataService.getInfra3dToken`: an hour-long Cognito token, cached
   until it nears expiry), stamped into the page once, and renewed in place by `Infra3dViewer` through
   `GET /imageryAccessToken` five minutes before it expires, since the SDK has no refresh flow of its own. Failures

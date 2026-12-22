@@ -80,10 +80,11 @@ afterEach(() => {
  * The card markup the Twirl view renders, less the story composer and photo lightbox the card never touches.
  * @param {object} [opts]
  * @param {boolean} [opts.admin=false] - Include the admin details block.
- * @param {boolean} [opts.withPaging=false] - Include the prev/next arrows.
+ * @param {boolean} [opts.withPaging=false] - Include the prev/next arrows and the "k of N" counter.
+ * @param {boolean} [opts.imageAdjustments=false] - Include the Image pill and its panel (#6248).
  * @returns {string}
  */
-export function cardMarkup({ admin = false, withPaging = false } = {}) {
+export function cardMarkup({ admin = false, withPaging = false, imageAdjustments = false } = {}) {
   const votes = ['agree', 'disagree', 'unsure'];
   return `
     <header class="label-detail__header">
@@ -106,13 +107,18 @@ export function cardMarkup({ admin = false, withPaging = false } = {}) {
       <div class="label-type-popover__chips"></div>
     </div>
     <div class="label-detail__pano-wrap">
-      ${withPaging ? '<button type="button" class="label-detail__paging label-detail__paging--prev"></button>' : ''}
+      ${withPaging ? `<button type="button" class="label-detail__paging label-detail__paging--prev"></button>
+        <span class="label-detail__position" hidden></span>` : ''}
       <div class="label-detail__pano"></div>
       <div class="label-detail__deleted-notice" role="status" hidden>
         <span class="label-detail__deleted-notice-text"></span>
         <button type="button" class="label-detail__restore" hidden></button>
       </div>
-      <button type="button" class="label-detail__hide-label"></button>
+      <div class="label-detail__pano-controls">
+        <button type="button" class="label-detail__hide-label"></button>
+        ${imageAdjustments ? `<button type="button" class="label-detail__image-adjust">
+          <span class="label-detail__image-adjust-label">Image</span></button>` : ''}
+      </div>
       <div class="label-detail__pano-overlay" role="group">
         ${votes.map((v) => `<button type="button" class="label-detail__pano-overlay-button
           label-detail__pano-overlay-button--${v}" aria-pressed="false"></button>`).join('')}
@@ -195,6 +201,13 @@ export function cardMarkup({ admin = false, withPaging = false } = {}) {
       <div class="label-detail__flag-buttons">
         ${['low_quality', 'incomplete', 'stale'].map((f) => `
           <button type="button" class="label-detail__flag-button" data-flag="${f}"></button>`).join('')}
+      </div>` : ''}
+    ${imageAdjustments ? `
+      <div id="pano-image-adjustments" class="pano-image-adjustments" popover="manual">
+        <button type="button" data-action="close"></button>
+        ${['shadows', 'brightness', 'contrast'].map((key) => `
+          <output data-adjust-value="${key}"></output><input type="range" data-adjust="${key}">`).join('')}
+        <button type="button" data-action="reset"></button>
       </div>` : ''}`;
 }
 
@@ -241,6 +254,8 @@ function fakePanoManager() {
     getPov: () => ({ heading: 250.5, pitch: -12, zoom: 2 }),
     getOriginalPosition: () => ({ heading: 250.5, pitch: -12 }),
     setPano: vi.fn(() => new Promise((resolve, reject) => { pending = { resolve, reject }; })),
+    imagery: ['live', 'pannellum', 'crop'].map(() => document.createElement('div')),
+    adjustableImagery: () => manager.imagery,
     resolvePano: (shown) => pending.resolve(shown),
     rejectPano: (err) => pending.reject(err),
   };
@@ -280,13 +295,16 @@ function routedFetch(routes) {
  * @param {object} [opts]
  * @param {boolean} [opts.admin=false]
  * @param {boolean} [opts.withPaging=false]
+ * @param {boolean} [opts.imageAdjustments=false] - Mount the Image pill and its panel (#6248).
  * @param {Record<string, Route>} [opts.routes] - What each request answers; `routes` on the result may be changed
  *   later. The tag list is answered empty unless named.
  * @param {object} [opts.options] - LabelDetail constructor options on top of the defaults.
  * @returns {Promise<object>} `{card, detail, LabelDetail, panoManager, fetch, routes, q, show}`, where
  *   show(overrides, shown = true) shows a label and settles its imagery.
  */
-export async function mountCard({ admin = false, withPaging = false, routes = {}, options = {} } = {}) {
+export async function mountCard({
+  admin = false, withPaging = false, imageAdjustments = false, routes = {}, options = {},
+} = {}) {
   unexpected = [];
   Object.assign(collaborators, { toggle: null, infoPopover: null, share: null, story: null });
   collaborators.toast.mockReset();
@@ -294,7 +312,7 @@ export async function mountCard({ admin = false, withPaging = false, routes = {}
   collaborators.recordValidation.mockReset();
   window.logWebpageActivity = vi.fn();
 
-  const markup = cardMarkup({ admin, withPaging });
+  const markup = cardMarkup({ admin, withPaging, imageAdjustments });
   document.body.innerHTML = `<div id="card" class="label-detail">${markup}</div>`;
   const card = document.getElementById('card');
   panoManager = fakePanoManager();

@@ -419,6 +419,45 @@ describe('placement', () => {
     expect(placed()).toEqual({ left: '186px', top: '610px' });
   });
 
+  test('goes above rather than over the trigger when there is no room below or beside it (#6248)', () => {
+    mountAt(900, 700, { placement: 'below' });
+    expect(placed()).toEqual({ left: '816px', top: '544px' });
+    mountAt(900, 700, { placement: 'right' });
+    expect(placed()).toEqual({ left: '816px', top: '544px' });
+  });
+
+  test('stays below wherever it fits, however much room there is above (#6248)', () => {
+    mountAt(100, 500, { placement: 'below' });
+    expect(placed()).toEqual({ left: '100px', top: '536px' });
+  });
+
+  test('is cut to the roomier side of the trigger, and scrolls, when it fits on none (#6248)', () => {
+    const tall = () => {
+      popover.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 400, width: 200, height: 400 });
+    };
+    mountAt(900, 350, { placement: 'below' }); // 336 above, 374 below.
+    tall();
+    expect(placed()).toEqual({ left: '816px', top: '386px' });
+    expect(popover.style.maxHeight).toBe('374px');
+
+    mountAt(900, 400, { placement: 'below' }); // 386 above, 324 below.
+    tall();
+    expect(placed()).toEqual({ left: '816px', top: '8px' });
+    expect(popover.style.maxHeight).toBe('386px');
+  });
+
+  test('gets its full height back once it fits again (#6248)', () => {
+    mountAt(100, 50, { placement: 'below' });
+    popover.style.maxHeight = '90px';
+    expect(placed()).toEqual({ left: '100px', top: '86px' });
+    expect(popover.style.maxHeight).toBe('');
+  });
+
+  test('stays in the window when its trigger has scrolled out of the bottom (#6248)', () => {
+    mountAt(900, 800, { placement: 'below' });
+    expect(placed()).toEqual({ left: '816px', top: '610px' });
+  });
+
   test('right falls back to below when there is no room beside the trigger', () => {
     mountAt(900, 50, { placement: 'right' });
     expect(placed()).toEqual({ left: '816px', top: '86px' });
@@ -432,5 +471,51 @@ describe('placement', () => {
     side = 'right';
     expect(placed()).toEqual({ left: '186px', top: '50px' });
     expect(placement).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a pill that scrolls (#6248)', () => {
+  test('the panel follows it when a container around it scrolls, only while open and only when asked to', () => {
+    const scroller = document.createElement('div');
+    let top = 100;
+    const pillBox = () => ({ left: 300, right: 380, top, bottom: top + 30, width: 80, height: 30 });
+    mount({ placement: 'below', followScroll: true });
+    document.body.append(scroller);
+    button.getBoundingClientRect = pillBox;
+    button.click();
+    expect(popover.style.top).toBe('136px');
+    top = 50;
+    scroller.dispatchEvent(new Event('scroll')); // Doesn't bubble, as a real one doesn't.
+    expect(popover.style.top).toBe('86px');
+    top = 40;
+    popover.dispatchEvent(new Event('scroll')); // Its own contents scrolling moves nothing.
+    expect(popover.style.top).toBe('86px');
+    button.click();
+    top = 20;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(popover.style.top).toBe('86px');
+
+    mount({ placement: 'below' });
+    button.getBoundingClientRect = pillBox;
+    button.click();
+    popover.style.top = '';
+    window.dispatchEvent(new Event('scroll'));
+    expect(popover.style.top).toBe('');
+    button.click();
+  });
+});
+
+describe('Escape in a native dialog (#6248)', () => {
+  test('the Escape that closes the panel is cancelled, so a <dialog> around it stays open; the next one is not', () => {
+    mount();
+    button.click();
+    const press = () => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      document.body.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press()).toBe(true);
+    expect(shown).toBe(false);
+    expect(press()).toBe(false);
   });
 });
