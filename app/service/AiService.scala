@@ -44,10 +44,14 @@ object AiService {
    * during an outage, so only the provider saying the image is gone is final.
    *
    * A label that isn't shut out is tried again every night, with no limit. Nothing stored counts the tries, and an age
-   * limit would drop the backlog, whose labels are already old, or turn a long outage into permanent loss. The cost is
-   * one AI API call and one provider call per stuck label per night, each using one of the night's slots. The queue's
-   * order is fixed, so if a city ever had more stuck labels than slots, the labels behind them would wait.
-   * validateLabelsWithAiDaily logs the count that would show this.
+   * limit would shut an old label out on its first failed try, so one night with the store down could lose every old
+   * label tried. Labels on an image Mapillary deleted before it was scraped are retried too, since its answer for such
+   * an image is ambiguous ([[PanoDataService.readMapillaryExistence]]). Per stuck label per night, the cost is one AI
+   * API call, which on a store miss also asks Google for the pano (about two requests), and one provider call.
+   *
+   * Each try also uses one of the night's slots: 800 in production, 10 elsewhere (GetAiValidationsActor). The queue's
+   * order is fixed, so if a city had more stuck labels than slots, the labels behind them would wait; on a test server,
+   * ten are enough. validateLabelsWithAiDaily logs the count that would show this.
    *
    * {{{
    * fetchFailureIsPermanent(PanoSource.Gsv, None)               // true
@@ -298,7 +302,7 @@ class AiServiceImpl @Inject() (
    * @throws Exception if the API call fails or the response cannot be parsed.
    * @return A Future containing an optional LabelAiAssessment object.
    */
-  private def callAiApi(labelData: LabelDataForAi): Future[Option[LabelAiAssessment]] = {
+  private[service] def callAiApi(labelData: LabelDataForAi): Future[Option[LabelAiAssessment]] = {
     val SIDEWALK_AI_API_HOSTNAME: String = config.get[String]("sidewalk-ai-api-hostname")
     val url: String                      = s"https://${SIDEWALK_AI_API_HOSTNAME}/process"
     val labelId: Int                     = labelData.labelId
@@ -380,8 +384,8 @@ class AiServiceImpl @Inject() (
                 db.run(labelAiFailureTable.save(labelId, reason)).map(_ => None)
               } else {
                 logger.warn(
-                  s"AI API for label $labelId returned 502: $reason. The ${source.name} pano isn't in the scraped " +
-                    "store, so the label is left for the next nightly run."
+                  s"AI API for label $labelId returned 502: $reason. The scraped store has no usable copy of the " +
+                    s"${source.name} pano, so the label is left for the next nightly run."
                 )
                 Future.successful(None)
               }

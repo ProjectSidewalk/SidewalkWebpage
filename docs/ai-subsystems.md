@@ -39,8 +39,9 @@ Crosswalk labels, and suggests tags for them.
    (#3671). Where the city has AI validations on and accuracy ≥ `ai-validation-min-accuracy` (0.92 everywhere today), a
    real `label_validation` is saved as the `SidewalkAI` user; below that, Unsure. If the API says it can't fetch the
    panorama, a `label_ai_failure` row excludes the label for good; any other error (e.g. the 502s while the AI server
-   restarts) is retried the next night. For Mapillary, that row is written only if Mapillary says the image is gone;
-   otherwise the label is retried nightly, since its pano may just not be scraped yet (`fetchFailureIsPermanent`).
+   restarts) is retried the next night. For Mapillary, that row is written only if Mapillary clearly says the image is
+   gone; otherwise the label is retried nightly, since its pano may just not be scraped yet
+   (`fetchFailureIsPermanent`). Its usual answer for a deleted image isn't clear (`readMapillaryExistence`).
 4. Shown in the *Humans vs AI* admin dashboard (`/admin/humans-vs-ai`) and by the AI icon
    (`frontend/js/common/aiLabelIndicator.js`) in Gallery, Validate and LabelMap. On Validate's marker, the icon's "AI
    can make mistakes" tooltip sits on the label card that the same hover opens (`LabelCardView`, #5359).
