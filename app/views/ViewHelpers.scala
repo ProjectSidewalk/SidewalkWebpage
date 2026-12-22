@@ -35,7 +35,7 @@ object ViewHelpers {
   /** Keys for the headings the start-up overlay picks from (#6244). Each may take two lines on a phone, no more. */
   val LoadingHeadlines: Seq[String] =
     Seq("motion", "ramping", "way", "both-ways", "corner", "ramps", "block", "missing", "scout", "ready", "on-map",
-      "side-streets", "sizing", "connecting", "touring", "clues").map(name => s"loading.headline.$name")
+      "streets", "sidewalks", "sizing", "connecting", "touring", "clues").map(name => s"loading.headline.$name")
 
   /** @return One of [[LoadingHeadlines]], drawn anew for each page load. */
   def randomLoadingHeadline(): String = LoadingHeadlines(Random.nextInt(LoadingHeadlines.size))
