@@ -527,6 +527,31 @@ describe('the reason pop-up on the label card (#5475)', () => {
       console.error.mockRestore();
     });
 
+    test.each([
+      ['the label is deleted', 'Disagree', false],
+      ['the vote on record turns out to be another', 'Unsure', true],
+    ])('unsaved words stay away when %s while the failed change was out', async (_what, voteOnRecord, restored) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await reask({ can_edit: true });
+      click(other());
+      otherInput().value = 'a tree';
+      otherInput().dispatchEvent(new Event('input', { bubbles: true }));
+      const vote = deferred();
+      post.mockImplementationOnce(() => vote.promise);
+      window.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => meta({ user_validation: voteOnRecord }) }));
+      click(thumb('agree'));
+      q('.label-detail__delete').click();
+      await flush();
+      expect(card.classList.contains('label-detail--deleted')).toBe(true);
+      if (restored) q('.label-detail__restore').click();
+      await flush();
+      vote.resolve({ ok: false, status: 500, json: async () => ({}) });
+      await flush();
+
+      expect(popoverShown()).toBe(false);
+      console.error.mockRestore();
+    });
+
     test('unsaved words move to the comment box when the vote is refused because the type changed', async () => {
       await reask();
       click(other());
