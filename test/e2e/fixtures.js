@@ -332,12 +332,30 @@ async function firstGalleryLabelId(page, context) {
   return (await image.getAttribute('id')).replace('label_id_', '');
 }
 
-// A crop liveLabel() serves itself, so which labels have one on the connected database doesn't decide what runs.
+// A crop serveLabelsAsLive() serves itself, so which labels have one on the connected database doesn't decide what runs.
 const STAND_IN_CROP = '/cropImage/e2e-stand-in.png';
 
 /**
- * Finds a label and rewrites its payload as a live one, which the stub then answers for. Every pano CI's seed names
- * is expired, and an expired label is shown from our own copy, which Google doesn't bill.
+ * Rewrites every label a card fetches as a live one, which the Maps stub then answers for, so whether its imagery is
+ * still up doesn't decide what the card shows. Every pano CI's seed names is expired, and an expired label is shown
+ * from our own copy, which Google doesn't bill.
+ * @param {import('@playwright/test').BrowserContext} context - The browser context, before its page loads.
+ * @param {Object} [opts] - Options.
+ * @param {boolean} [opts.crop=true] - Whether the labels have a saved crop.
+ */
+async function serveLabelsAsLive(context, {crop = true} = {}) {
+  await serveAnyPano(context);
+  await context.route(`**${STAND_IN_CROP}`, (route) =>
+    route.fulfill({body: TRANSPARENT_PIXEL, contentType: 'image/png'}));
+  await context.route('**/label/id/*', async (route) => {
+    const response = await route.fetch();
+    const label = await response.json();
+    await route.fulfill({response, json: {...label, expired: false, crop_url: crop ? STAND_IN_CROP : null}});
+  });
+}
+
+/**
+ * Finds a label and has it served as a live one.
  * @param {import('@playwright/test').Page} page - The test's page.
  * @param {import('@playwright/test').BrowserContext} context - The page's context.
  * @param {Object} [opts] - Options.
@@ -347,14 +365,7 @@ const STAND_IN_CROP = '/cropImage/e2e-stand-in.png';
 async function liveLabel(page, context, {crop = true} = {}) {
   base.test.slow();
   await stubMapbox(context);
-  await serveAnyPano(context);
-  await context.route(`**${STAND_IN_CROP}`, (route) =>
-    route.fulfill({body: TRANSPARENT_PIXEL, contentType: 'image/png'}));
-  await context.route('**/label/id/*', async (route) => {
-    const response = await route.fetch();
-    const label = await response.json();
-    await route.fulfill({response, json: {...label, expired: false, crop_url: crop ? STAND_IN_CROP : null}});
-  });
+  await serveLabelsAsLive(context, {crop});
   const labelId = await firstGalleryLabelId(page, context);
   // Loading Gallery moves the mouse, which is remembered (#6145). Left alone, the label would open as it does for
   // someone already using the site: with no wait.
@@ -685,6 +696,7 @@ module.exports = {
   loadAndSettle,
   requireData,
   firstGalleryLabelId,
+  serveLabelsAsLive,
   liveLabel,
   labelerWithTwoLabels,
   metersBetween,

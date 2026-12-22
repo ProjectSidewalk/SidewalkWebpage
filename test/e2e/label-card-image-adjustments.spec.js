@@ -4,8 +4,8 @@
  * dashboard, and the page itself on `/label/:id`. What needs a browser is here (layout, focus, the native dialog, a
  * reload); the rest is in test/js/labelDetailImageAdjustments.test.js.
  */
-const {test, expect, serveAnyPano, loadAndSettle, signInAsAdmin, liveLabel, labelerWithTwoLabels, requireData,
-  waitForAppReady, firstGalleryLabelId, withoutMissingBackups} = require('./fixtures');
+const {test, expect, serveAnyPano, serveLabelsAsLive, loadAndSettle, signInAsAdmin, liveLabel, labelerWithTwoLabels,
+  requireData, waitForAppReady, firstGalleryLabelId, withoutMissingBackups} = require('./fixtures');
 const AxeBuilder = require('@axe-core/playwright').default;
 const {AXE_OPTIONS, formatViolations} = require('./a11y-allowlist');
 
@@ -131,7 +131,7 @@ test('Gallery\'s card adjusts its imagery and only that, from a panel that leave
 test('in the dashboard\'s dialog the pill finds room beside the counter, and Escape closes one thing at a time',
   async ({page, context, consoleErrors}) => {
     test.slow();
-    await serveAnyPano(context);
+    await serveLabelsAsLive(context);
     await signInAsAdmin(context);
     const labeler = await labelerWithTwoLabels(context.request);
     requireData(labeler !== null, 'labeler with two mapped labels');
@@ -191,8 +191,7 @@ test('in the dashboard\'s dialog the pill finds room beside the counter, and Esc
     await expect(hideLabel).toHaveText('Beschriftung ausblenden');
     const german = await readRow();
     expect(german.pill.left).toBeGreaterThan(german.counter.right);
-    // The labeler with the fewest labels can be the seed's one with a label on the pano that has no backup.
-    expect(withoutMissingBackups(consoleErrors, {onCI: true})).toEqual([]);
+    expect(withoutMissingBackups(consoleErrors)).toEqual([]);
   });
 
 test('a card with no counter keeps the pill beside Hide Label on a phone', async ({page, context}) => {
