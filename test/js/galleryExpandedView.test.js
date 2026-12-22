@@ -434,6 +434,41 @@ describe('in rapid validation (#6242)', () => {
     expect(isOff(next())).toBe(true);
   });
 
+  test('Next, once settling has moved the open card up, counts from its new place', async () => {
+    const container = rapidContainer({ ids: [1, 2, 3, 4], perPage: 3, listSize: 4 });
+    const view = await build(container);
+    view.updateCardIndex(2);
+    container.settleVotedCards.mockImplementation(() => {
+      // Card 1 was voted on, and so was the one waiting, so the page closes up.
+      const left = [container.getCardByIndex(1), container.getCardByIndex(2)];
+      Object.assign(container, {
+        getCardByIndex: (i) => left[i], getCurrentPageCards: () => left, isLastPage: () => true, getListSize: () => 2,
+        getCurrentCards: () => ({ getSize: () => 2, indexOf: (card) => left.indexOf(card) }),
+      });
+      return -1;
+    });
+
+    view.nextLabel(false);
+    expect(shownId()).toBe(3);
+    expect(position().textContent).toBe('common:list-position(2/2)');
+    expect(isOff(next())).toBe(true);
+    click(prev());
+    expect(shownId()).toBe(2);
+  });
+
+  test('Next closes the view when the open card was the last to go', async () => {
+    const container = rapidContainer({ ids: [1, 2, 3, 4], perPage: 3 });
+    const view = await build(container);
+    view.updateCardIndex(2);
+    Object.assign(container, {
+      isLastPage: () => true, getCurrentCards: () => ({ getSize: () => 2, indexOf: () => -1 }),
+    });
+
+    view.nextLabel(false);
+    expect(view.open).toBe(false);
+    expect(container.nextPage).not.toHaveBeenCalled();
+  });
+
   test('Next switches back on when more cards arrive behind the last one', async () => {
     const container = rapidContainer();
     const view = await build(container);

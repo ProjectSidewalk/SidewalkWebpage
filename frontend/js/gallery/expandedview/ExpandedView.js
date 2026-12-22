@@ -355,7 +355,7 @@ export class ExpandedView {
     const cards = this.#cardContainer;
     const lastIndex = (cards.getCurrentPage() - 1) * cards.getCardsPerPage() + cards.getCurrentPageCards().length - 1;
     this.leftArrow?.setAttribute('aria-disabled', String(this.cardIndex === 0));
-    this.rightArrow?.setAttribute('aria-disabled', String(cards.isLastPage() && this.cardIndex >= lastIndex));
+    this.rightArrow?.setAttribute('aria-disabled', String(cards.isLastPage() && this.cardIndex === lastIndex));
   }
 
   /**
@@ -402,12 +402,15 @@ export class ExpandedView {
         return;
       }
       if (this.#cardContainer.isLastPage()) {
-        // Cards that left without a replacement moved the rest up, this one included unless it left too.
-        const cards = this.#cardContainer.getCurrentCards();
-        const at = cards.indexOf(this.refCard);
-        this.cardIndex = at >= 0 ? at : Math.min(this.cardIndex, cards.getSize());
+        // Cards that left without a replacement moved the rest up. If this one left too, there is no place to page from.
+        const at = this.#cardContainer.getCurrentCards().indexOf(this.refCard);
+        if (at < 0) {
+          this.closeExpandedViewAndRemoveCardTransparency();
+          return;
+        }
+        this.cardIndex = at;
         this.updatePagingArrows();
-        if (at >= 0) this.#updatePosition(at);
+        this.#updatePosition(at);
         return;
       }
     }
