@@ -1238,7 +1238,6 @@ export class LabelDetail {
     const isNewValidation = !undone && !this.#prevAction;
     // Whatever the pop-up was asking about is about to change under it; it comes back on the new vote's success.
     // Quietly, so the box stays as it is until the new vote lands. If it doesn't, words typed about the old one return.
-    const standingVote = this.#prevAction;
     const standingAnchor = reasonPopover().anchor;
     const draft = reasonPopover().isOpenFor(this.#root) ? reasonPopover().unsavedWords : null;
     this.#closeReasonPopoverQuietly();
@@ -1335,8 +1334,8 @@ export class LabelDetail {
       console.error(err);
       this.#voteAnchor = null;
       this.#setVoteButtonsDisabled(false);
-      const wordsReturn = draft !== null && !this.#locked && this.#currentLabelMeta === votedLabelMeta
-        && this.#prevAction === standingVote && this.#openReasonPopover(standingAnchor, false, draft);
+      const wordsReturn = draft !== null && this.#currentLabelMeta === votedLabelMeta
+        && this.#openReasonPopover(standingAnchor, false, draft);
       if (!wordsReturn) this.#releaseReasonHold();
     });
   }

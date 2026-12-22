@@ -313,7 +313,7 @@ describe('leaving', () => {
     other().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
     const field = () => el().querySelector('.reason-chips__other-input');
     field().value = 'half typed';
-    open({ vote: 'Unsure', labelType: 'CurbRamp' });
+    expect(open({ vote: 'Unsure', labelType: 'CurbRamp' })).toBe(true);
     expect(field()?.value).toBe('half typed');
 
     const elsewhere = document.getElementById('elsewhere');
@@ -550,6 +550,34 @@ describe('after a pick', () => {
     expect(chips()[0].getAttribute('aria-disabled')).toBe('false');
     expect(el().querySelector('.reason-popover__hint').textContent).toBe('labelmap:comment-save-failed');
     expect(isShown()).toBe(true);
+  });
+
+  test('a failed save moves focus to the field only if it was left nowhere', () => {
+    open();
+    other().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    elsewhere.focus();
+    popover.markFailed();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.blur();
+    popover.markFailed();
+    expect(document.activeElement).toBe(el().querySelector('.reason-chips__other-input'));
+  });
+
+  test.each([
+    ['nowhere', () => document.activeElement.blur()],
+    ['on the card', () => host.appendChild(document.createElement('button')).focus()],
+    ['in the pop-up, asking about another card', () => {
+      const next = document.getElementById('elsewhere');
+      placeAt(next, { top: 400, left: 600 });
+      open({ host: next, anchor: next, viaKeyboard: true });
+    }],
+  ])('words brought back take focus, at their end, from %s', (_where, act) => {
+    act();
+    open({ draft: 'a tree' });
+    const field = el().querySelector('.reason-chips__other-input');
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([6, 6]);
   });
 
   test('a reopen before the hold ends cancels the close', () => {
