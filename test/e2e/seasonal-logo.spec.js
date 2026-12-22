@@ -171,6 +171,36 @@ test.describe('loader layout, without scripts', () => {
   // Narrower than the message at its desktop size, so only its width cap keeps it on screen.
   testHeading('/validate', {width: 390, height: 700}, 2);
 
+  // A review list (#5444) is the shortest Gallery page, with no sidebar to hold the footer down.
+  for (const query of ['?', '?labelIds=1,2,3&']) {
+    for (const [width, height] of [[1440, 900], [1280, 600], [390, 844], [667, 375], [320, 568]]) {
+      test(`/gallery${query} at ${width}x${height}: the loader is clear of the strip and the footer`, async ({page}) => {
+        await page.setViewportSize({width, height});
+        await page.goto(`/gallery${query}season=halloween`);
+        const headings = allHeadings();
+        expect(headings).toContain(await page.locator('#loading-animation .loading-text').textContent());
+        const [footerTop, stripBottom] = await page.evaluate(() => [
+          (document.querySelector('#gallery-footer') ?? document.querySelector('footer')).getBoundingClientRect().top,
+          document.querySelector('.gallery-list-bar')?.getBoundingClientRect().bottom ?? 0,
+        ]);
+        const iconBottom = () => page.locator('#loading-animation img')
+          .evaluate((img) => img.getBoundingClientRect().bottom);
+        // The smallest phone wraps the most of them, so only it goes through them all.
+        const longest = headings.toSorted((a, b) => b.length - a.length)[0];
+        for (const heading of width === 320 ? headings : [longest]) {
+          await setHeading(page, heading);
+          const box = await headingBox(page);
+          expect.soft(box.lines, heading).toBeLessThanOrEqual(2);
+          expect.soft(box.iconTop - box.bottom, heading).toBeGreaterThanOrEqual(MIN_HEADING_GAP_PX);
+          expect.soft(box.top, heading).toBeGreaterThanOrEqual(stripBottom);
+          expect.soft(Math.abs(box.slotCenter - width / 2), heading).toBeLessThanOrEqual(1);
+          expect.soft(await iconBottom(), heading).toBeLessThanOrEqual(footerTop);
+        }
+        await expect(page.locator('.page-control')).toBeHidden();
+      });
+    }
+  }
+
   test.describe('on a phone', () => {
     test.use(PHONE_DEVICE);
 
