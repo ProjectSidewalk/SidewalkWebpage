@@ -422,7 +422,7 @@ its siblings cache per JVM, so it also seeds that cache (`SwrCache.put`, #5418):
 computation takes longer than the reverse proxy allows a request, so a cold cache — after a deploy, or a city nobody
 opened in two days — would otherwise cost the first visitor a `502`. When the cache is cold anyway, the full-city
 endpoints wait at most 45 s and then answer `503` with `Retry-After: 30` while the computation finishes in the
-background; the AccessScore tool retries on that header and says so under its spinner. `/adminapi/cityScorecards`
+background; the AccessScore tool retries on that header and says so under its loading icon. `/adminapi/cityScorecards`
 does the same for Across Cities (`ConfigService.CrossCityColdWait`, #5432); both pages retry via `FetchWithRetry.js`.
 
 The **basemap refresh** (#5716, #6164) keeps the server's own copies of the maps' OpenStreetMap tiles, so the minimap,
@@ -1373,8 +1373,8 @@ dates and the party-hat years are listed through 2031 and need extending before 
 
 - **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the loading icon
   (`common/loadingLogo.scala.html`, the one partial that every full-page loader, pano-loading notice and map loading
-  card uses, so no page picks a season itself). The auth pages, error page, favicon, share images and JSON-LD stay plain. Cities whose `city-params.logo-img` is not the
-  standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
+  card uses, so no page picks a season itself). The auth pages, error page, favicon, share images and JSON-LD stay
+  plain. Cities whose `city-params.logo-img` is not the standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
 - **The art.** `public/images/seasonal/` is generated, not drawn by hand: `Seasonal/src/build_web_assets.py` in the
   SidewalkDesign repo writes it from the locked designs there. Navbar files are the horizontal logo padded by 37 units
   on top for the hats, and 20 on the left and 12 below for the Christmas Eve sleigh runner (#6200). `main.css` undoes

@@ -16,8 +16,9 @@ class LoadingHeadlineSpec extends AnyFunSuite with Matchers {
     }
 
   for (language <- Seq("en", "es", "nl", "de", "pt-BR", "zh-TW", "fr")) {
-    test(s"$language has a message for every heading in the pool, and no others") {
+    test(s"$language has a message for every heading in the pool and no others, each different") {
       headlines(language).keys should contain theSameElementsAs ViewHelpers.LoadingHeadlines
+      headlines(language).values.toSeq.distinct should have size ViewHelpers.LoadingHeadlines.size
     }
   }
 

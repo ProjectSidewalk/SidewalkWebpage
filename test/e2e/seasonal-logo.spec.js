@@ -180,16 +180,20 @@ test.describe('loader layout, without scripts', () => {
 
   // A review list (#5444) is the shortest Gallery page, with no sidebar to hold the footer down.
   for (const query of ['?', '?labelIds=1,2,3&']) {
-    for (const [width, height] of [[1440, 900], [1280, 600], [390, 844], [667, 375], [320, 568]]) {
+    for (const [width, height] of [[1440, 900], [1280, 600], [800, 1000], [390, 844], [667, 375], [320, 568]]) {
       test(`/gallery${query} at ${width}x${height}: the loader is clear of the strip and the footer`, async ({page}) => {
         await page.setViewportSize({width, height});
         await page.goto(`/gallery${query}season=halloween`);
         const headings = allHeadings();
         expect(headings).toContain(await page.locator('#loading-animation .loading-text').textContent());
-        const [footerTop, stripBottom] = await page.evaluate(() => [
+        const [footerTop, stripBottom, sidebarRight] = await page.evaluate(() => [
           (document.querySelector('#gallery-footer') ?? document.querySelector('footer')).getBoundingClientRect().top,
-          document.querySelector('.gallery-list-bar')?.getBoundingClientRect().bottom ?? 0,
+          // On a phone the sidebar is a row above the cards, so there it counts as a strip.
+          document.querySelector(window.innerWidth > 768 ? '.gallery-list-bar' : '.gallery-list-bar, .sidebar')
+            ?.getBoundingClientRect().bottom ?? 0,
+          window.innerWidth > 768 ? document.querySelector('.sidebar')?.getBoundingClientRect().right ?? 0 : 0,
         ]);
+        const cardsCenter = (sidebarRight + width) / 2;
         const iconBottom = () => page.locator('#loading-animation img')
           .evaluate((img) => img.getBoundingClientRect().bottom);
         // The smallest phone wraps the most of them, so only it goes through them all.
@@ -200,10 +204,19 @@ test.describe('loader layout, without scripts', () => {
           expect.soft(box.lines, heading).toBeLessThanOrEqual(2);
           expect.soft(box.iconTop - box.bottom, heading).toBeGreaterThanOrEqual(MIN_HEADING_GAP_PX);
           expect.soft(box.top, heading).toBeGreaterThanOrEqual(stripBottom);
-          expect.soft(Math.abs(box.slotCenter - width / 2), heading).toBeLessThanOrEqual(1);
+          expect.soft(Math.abs(box.slotCenter - cardsCenter), heading).toBeLessThanOrEqual(1);
+          expect.soft(box.left, heading).toBeGreaterThanOrEqual(sidebarRight);
           expect.soft(await iconBottom(), heading).toBeLessThanOrEqual(footerTop);
         }
         await expect(page.locator('.page-control')).toBeHidden();
+
+        // Once a short page of cards is in, the paging buttons follow it rather than floating down the window.
+        const gap = await page.evaluate(() => {
+          document.getElementById('page-number').textContent = '1';
+          const gallery = document.getElementById('gallery').getBoundingClientRect();
+          return document.querySelector('.page-control').getBoundingClientRect().top - gallery.bottom;
+        });
+        expect(gap).toBeLessThanOrEqual(1);
       });
     }
   }

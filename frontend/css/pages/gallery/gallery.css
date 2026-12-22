@@ -10,18 +10,29 @@
 main {
   display: flex;
   flex-direction: column;
-  min-height: max(calc(100dvh - var(--navbar-height) - var(--test-banner-height, 0px)), 440px);
+  min-height: max(calc(100dvh - var(--navbar-height) - var(--test-banner-height, 0px)), 470px);
 }
 
-/* On a short window, stops the loader's heading at 90px below the navbar, clear of a review list's strip. The other
-   100px undoes #loading-animation's negative margin. */
+/* On a short window, stops the loader's heading at 120px below the navbar, clear of a review list's strip and a
+   phone's "Filter by" row. The other 100px undoes #loading-animation's negative margin. */
 #page-loading {
-  top: max(33%, calc(var(--navbar-height) + var(--test-banner-height, 0px) + 190px));
+  top: max(33%, calc(var(--navbar-height) + var(--test-banner-height, 0px) + 220px));
   max-width: none; /* A narrower box than the 200px animation puts it off center on a phone. */
 }
 
 .loading-text {
   font-size: min(9vw, 36px);
+}
+
+/* Beside the 275px sidebar, the loader centers on the cards' area and the heading wraps to fit it. */
+@media (width > 768px) {
+  #page-loading:has(~ main .sidebar) {
+    left: calc(50% + 275px / 2);
+  }
+
+  #page-loading:has(~ main .sidebar) .loading-text {
+    max-width: calc(100vw - 275px - 40px);
+  }
 }
 
 .paging {
@@ -100,7 +111,7 @@ main {
 .page-control {
   padding-bottom: 15px;
   display: flex;
-  margin: auto;
+  margin: 0 auto; /* Not `auto`: main is a flex column, where that floats it away from the cards. */
   width: fit-content;
 }
 
