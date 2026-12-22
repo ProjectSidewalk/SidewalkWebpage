@@ -791,10 +791,16 @@ describe('rapid validation', () => {
       await open(entries(1, 5));
       await answerLabels([entry(6, {}, '/6.jpg')]);
       cardFilter.update();
+      await flush();
+      await answerLabels([]); // The one from before the change.
+      await answerLabels([entry(7, {}, '/7.jpg')]);
       while (labelPending.length) await answerLabels([]);
       picture(6).onload();
       await flush();
-      expect(shown()).toEqual(range(1, 6));
+      expect(cells()).toEqual([]);
+      picture(7).onload();
+      await flush();
+      expect(shown()).toEqual(range(1, 7));
     });
 
     it('retries once for cards that are waiting, then says so and leaves them there', async () => {
@@ -962,6 +968,44 @@ describe('rapid validation', () => {
         await turn('prev');
         await vote(5);
         expect(shown()).toEqual([1, 2, 3, 10, 4, 6, 7, 8, 9]);
+        expect(cardEl(4).className).not.toContain('leaving');
+      });
+
+      it('shows it whole after its page, where it had left an empty place, has been turned', async () => {
+        await openList(entries(1, 24));
+        await turn('next');
+        const card = container.findCardByLabelId(13);
+        await vote(13);
+        await turn('prev');
+        card.updateUserValidation(null);
+        await flush();
+        await turn('next');
+        expect(shown()[0]).toBe(13);
+        expect(cardEl(13).className).not.toContain('gone');
+        expect(cardEl(13).hasAttribute('inert')).toBe(false);
+      });
+
+      it('takes the place of the card voted on after it, whose Undo goes', async () => {
+        await open([...entries(1, 9), entry(10, {}, '/10.jpg'), entry(11, {}, '/11.jpg'), ...entries(12, 30)]);
+        const card = container.findCardByLabelId(4);
+        await vote(4);
+        container.findCardByLabelId(10).updateUserValidation('Agree');
+        await flush();
+        card.updateUserValidation(null);
+        await flush();
+        expect(shown()).toEqual(range(1, 9));
+        expect(undoOffered()).toBe(false);
+      });
+
+      it('has the view, open on a later card, count from that card\'s new place', async () => {
+        await openList(entries(1, 4));
+        const card = container.findCardByLabelId(2);
+        await vote(2);
+        view.open = true;
+        view.followCard = vi.fn();
+        card.updateUserValidation(null);
+        expect(listed()).toEqual(range(1, 4));
+        expect(view.followCard).toHaveBeenCalled();
       });
 
       it('is the same for one cast on the card behind the view', async () => {

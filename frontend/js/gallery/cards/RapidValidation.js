@@ -354,11 +354,16 @@ export class RapidValidation {
     else cards.insertAt(index, card);
 
     const el = card.getElement();
-    el.classList.remove('gallery-card--leaving', 'gallery-card--gone');
-    el.toggleAttribute('inert', false);
+    RapidValidation.#unfade(el);
     if (cell !== el) cell.replaceWith(el);
     card.afterAttach();
     if (next) this.#queueFirst(next, nextOrder);
+  }
+
+  /** @param {HTMLElement} el - The element of a card that had left, or was leaving, and is to be shown again. */
+  static #unfade(el) {
+    el.classList.remove('gallery-card--leaving', 'gallery-card--gone');
+    el.toggleAttribute('inert', false);
   }
 
   /**
@@ -404,6 +409,7 @@ export class RapidValidation {
       this.#putBack(swap, card);
       grid.getExpandedView()?.followCard?.();
     } else {
+      RapidValidation.#unfade(card.getElement());
       this.#queueFirst(card);
     }
     this.#listChanged();
@@ -411,8 +417,8 @@ export class RapidValidation {
 
   /**
    * Takes the next card to vote on out of the list, dropping voted ones before it (a label opened by id can be voted on
-   * before its turn). A card whose vote is being cleared, or is held, is used only when no other is left. It can't be
-   * passed over then: the list would close up around it and count it as on the page, where nothing draws it.
+   * before its turn). A card whose vote is being cleared is used only when no other is left. It can't be passed over
+   * then: the list would close up around it and count it as on the page, where nothing draws it.
    * @returns {?Card} Null when no such card is loaded.
    */
   #takeNext() {
@@ -421,7 +427,7 @@ export class RapidValidation {
     let lastResort = -1;
     while (index < cards.getSize()) {
       const card = cards.getCardByIndex(index);
-      if (this.#undoing.has(card) || card.validationMenu.isHeld()) {
+      if (this.#undoing.has(card)) {
         if (lastResort < 0) lastResort = index;
         index += 1;
       } else if (RapidValidation.#isVoted(card)) {
@@ -537,7 +543,6 @@ export class RapidValidation {
 
     const hadFocus = cell.contains(document.activeElement);
     cell.replaceWith(next.getElement());
-    cell.classList.remove('gallery-card--leaving'); // Its card may be shown again, once its vote is taken back.
     this.#welcome(next);
     next.validationMenu.holdVotes(RapidValidation.#ENTER_GUARD_MS);
     if (hadFocus) next.validationMenu.focusOption(vote);

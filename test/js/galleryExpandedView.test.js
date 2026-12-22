@@ -407,6 +407,20 @@ describe('in rapid validation (#6242)', () => {
     expect(container.nextPage).not.toHaveBeenCalled();
   });
 
+  test('follows its card when one comes back in ahead of it', async () => {
+    const container = rapidContainer({ ids: [1, 2, 3, 4, 5], perPage: 3 });
+    const view = await build(container);
+    view.updateCardIndex(1);
+    const cards = container.getCurrentCards();
+    vi.spyOn(cards, 'indexOf').mockReturnValue(2);
+    container.getCurrentCards = () => cards;
+    expect(view.followCard()).toBe(true);
+    expect(view.cardIndex).toBe(2);
+
+    view.closeExpandedView();
+    expect(view.followCard()).toBe(false);
+  });
+
   test('Next at the end of a page nothing was voted on turns to the next page', async () => {
     const container = rapidContainer({ ids: [1, 2, 3, 4, 5], perPage: 3 }, -1);
     const view = await build(container);
