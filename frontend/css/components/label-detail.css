@@ -358,12 +358,25 @@ dialog.label-detail[open]::backdrop {
   .label-detail .pano-viewer-logo { transition: none; }
 }
 
-/* Hide-label toggle (#2477) in the pano's top-left. Revealed on hover like the paging arrows. */
-.label-detail__hide-label {
+/* The row of pills across the pano's top: the Hide-label toggle (#2477), then the Image pill (#6248). The row lets a
+   drag through to the imagery; only its pills take the pointer. LabelDetail's #fitPanoControls knows the inset and the
+   gap. */
+.label-detail__pano-controls {
   position: absolute;
   top: 10px;
   left: 10px;
+  right: 10px;
   z-index: 6; /* Above the validation ring (5), below the info popover (10). */
+  display: flex;
+  gap: 6px;
+  pointer-events: none;
+}
+
+/* Revealed on hover like the paging arrows. */
+.label-detail__hide-label,
+.label-detail__image-adjust {
+  position: relative;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -381,27 +394,71 @@ dialog.label-detail[open]::backdrop {
   transition: opacity 150ms ease;
 }
 
+/* The Image pill also stays while its panel is open, and while the imagery is adjusted: settings are carried in from
+   other pages, and nothing else would say why the imagery looks the way it does. */
 .label-detail__pano-wrap:hover .label-detail__hide-label,
-.label-detail__hide-label:focus-visible {
+.label-detail__pano-wrap:hover .label-detail__image-adjust,
+.label-detail__hide-label:focus-visible,
+.label-detail__image-adjust:focus-visible,
+.label-detail__image-adjust[aria-expanded="true"],
+.label-detail__image-adjust.pano-overlay-button--active {
   opacity: 1;
   pointer-events: auto;
 }
 
-.label-detail__hide-label:hover {
+.label-detail__hide-label:hover,
+.label-detail__image-adjust:hover {
   background: var(--color-neutral-white);
   color: var(--color-neutral-black);
 }
 
-.label-detail__hide-label:focus-visible {
+.label-detail__hide-label:focus-visible,
+.label-detail__image-adjust:focus-visible {
   outline: 2px solid var(--color-link-100);
   outline-offset: 2px;
 }
 
 /* Optical centering. Flex centers the label's line box, but "Hide Label" / "Show Label" have no descenders, so
-   the glyphs sit ~0.05em above the pill's middle — visibly high beside the icon, which centers exactly. */
-.label-detail__hide-label span {
+   the glyphs sit ~0.05em above the pill's middle — visibly high beside the icon, which centers exactly. The Image
+   pill's word moves with it, so the two share a baseline. */
+.label-detail__hide-label span,
+.label-detail__image-adjust-label {
   position: relative;
   top: 0.05em;
+}
+
+.label-detail__image-adjust-icon {
+  width: 14px;
+  height: 14px;
+  -webkit-mask-image: url("/images/icons/sliders-white-feather.svg");
+  mask-image: url("/images/icons/sliders-white-feather.svg");
+}
+
+.label-detail__image-adjust--right {
+  margin-left: auto;
+}
+
+/* The word stays for assistive tech, which has no other name for the pill. */
+.label-detail__image-adjust--compact .label-detail__image-adjust-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The dot for adjusted imagery. Explore's and Validate's pills are dark and wear a lighter one, which would vanish on
+   this white pill. */
+.label-detail__image-adjust.pano-overlay-button--active::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-banana-900);
+  box-shadow: 0 0 0 1px var(--color-neutral-white);
 }
 
 /* GSV sets a plain cursor inline on its own drag surface, so it needs !important to lose. */
@@ -1237,7 +1294,8 @@ button.label-detail__meta-cell:focus-visible {
    column carries the same three actions through the same handler, and it is always visible. */
 @media (pointer: coarse) {
   .label-detail__paging,
-  .label-detail__hide-label {
+  .label-detail__hide-label,
+  .label-detail__image-adjust {
     opacity: 1;
     pointer-events: auto;
   }

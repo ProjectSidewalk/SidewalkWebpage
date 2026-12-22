@@ -3,7 +3,8 @@
 *
 * Uses the HTML Popover API (popover="manual"). PanoImageAdjustmentsPopover.js finds this element by
 * id="pano-image-adjustments", sets each slider's range from PanoImageAdjustments.SPECS, wires the trigger, the close
-* and reset buttons, and positions it with JS. Include once per page that mounts the control (explore, validate).
+* and reset buttons, and positions it with JS. Include once per page that mounts the control: explore, validate, and every
+* page with a label card, whose markup (labelDetail.scala.html) brings it along (#6248).
 *@
 @()(using assets: AssetsFinder)
 
@@ -19,7 +20,7 @@ aria-labelledby="pano-image-adjustments-title" aria-describedby="pano-image-adju
   </header>
   @* Persistence is otherwise invisible: without this a filter set last week reads as "the imagery looks odd". *@
   <p id="pano-image-adjustments-note" class="pano-image-adjustments__note"
-  data-i18n="common:image-adjustments.persist-note">These settings persist across Explore and Validate until you reset them.</p>
+  data-i18n="common:image-adjustments.persist-note">These settings persist across pages until you reset them.</p>
   <div class="pano-image-adjustments__row">
     <label class="pano-image-adjustments__label" for="pano-image-adjustments-shadows"
     data-i18n="common:image-adjustments.shadows">Shadows</label>

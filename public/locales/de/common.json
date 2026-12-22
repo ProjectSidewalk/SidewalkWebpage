@@ -229,7 +229,7 @@
     "brightness": "Helligkeit",
     "contrast": "Kontrast",
     "reset": "Auf Standard zurücksetzen",
-    "persist-note": "Diese Einstellungen bleiben in Erkunden und Validieren erhalten, bis Sie sie zurücksetzen."
+    "persist-note": "Diese Einstellungen bleiben seitenübergreifend erhalten, bis Sie sie zurücksetzen."
   },
   "mission-start-tutorial": {
     "example-type-label-correct": "RICHTIGES BEISPIEL",

@@ -229,7 +229,7 @@
     "brightness": "Luminosité",
     "contrast": "Contraste",
     "reset": "Rétablir les valeurs par défaut",
-    "persist-note": "Ces réglages sont conservés dans Explorer et Valider jusqu'à leur réinitialisation."
+    "persist-note": "Ces réglages sont conservés d'une page à l'autre jusqu'à leur réinitialisation."
   },
   "mission-start-tutorial": {
     "example-type-label-correct": "EXEMPLE CORRECT",

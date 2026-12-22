@@ -84,7 +84,8 @@ export class PanoImageAdjustmentsPopover {
    * @param {object} [hooks]
    * @param {() => void} [hooks.onOpen] - Called when the panel opens (log it; suspend page shortcuts).
    * @param {(via: string) => void} [hooks.onClose] - Called when the panel closes by any path, with how: 'toggle'
-   *     (the pill), 'close' (the X), 'escape', 'outside' (a click elsewhere) or 'focusout' (Tab left the panel).
+   *     (the pill), 'close' (the X), 'escape', 'outside' (a click elsewhere), 'focusout' (Tab left the panel), or
+   *     whatever a page passes close().
    * @param {(values: Record<string, number>) => void} [hooks.onChange] - Called once per committed slider change
    *     (the `change` event, i.e. on release), with the resulting values. Not called per pixel of drag.
    * @param {() => void} [hooks.onReset] - Called when the Reset button is used.

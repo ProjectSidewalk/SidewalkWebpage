@@ -4,7 +4,7 @@
 *   - Modal popup (LabelMap, Dashboard, Admin): wrapped in `common.labelPopup()` (a <dialog>).
 *   - Inline (Gallery expanded view): wrapped in a <div class="label-detail label-detail--inline"> in gallery.scala.html, with `withPaging = true` to render prev/next arrows around the pano.
 *
-* All ids that used to live inside the popup partial have been converted to BEM classes (`.label-detail__*`). The JS controller scopes its queries to the host root element so that multiple instances on different pages cannot collide with each other or with arbitrary `id="tags"`/`id="severity"` style elsewhere on the host page.
+* The card's own ids have been converted to BEM classes (`.label-detail__*`). The JS controller scopes its queries to the host root element so that multiple instances on different pages cannot collide with each other or with arbitrary `id="tags"`/`id="severity"` style elsewhere on the host page. The exception is the image adjustments panel's, which its labels need, so a page holds one card and no second copy of that panel.
 *
 * @param pageTitle On /label/:id, the label type's name: the title is then the page's h1, filled before any JS runs.
 *@
@@ -63,7 +63,15 @@
   </div>
   @* Hide-label toggle (#2477): steps the marker aside so the feature under it can be seen, leaving a dashed ring.
      LabelDetail fills in the icon and wording, which reverse with the state  . *@
-  <button type="button" class="label-detail__hide-label" data-ps-tooltip-placement="bottom"></button>
+  <div class="label-detail__pano-controls">
+    <button type="button" class="label-detail__hide-label" data-ps-tooltip-placement="bottom"></button>
+    @* Opens the image adjustments panel at the end of this file (#6248); LabelDetail moves it to the top-right corner
+       where it doesn't fit here. *@
+    <button type="button" class="label-detail__image-adjust" data-ps-tooltip-placement="bottom" data-ps-tooltip="Adjust shadows, brightness and contrast of the imagery" data-i18n-tooltip="common:image-adjustments.tooltip">
+      <span class="label-detail__image-adjust-icon ps-mask-icon" aria-hidden="true"></span>
+      <span class="label-detail__image-adjust-label" data-i18n="common:image-adjustments.button">Image</span>
+    </button>
+  </div>
   @* Hover overlay with Agree/Disagree/Unsure buttons. Toggle buttons: clicking the pressed one clears the vote
      (#4653), so `aria-pressed` is what tells assistive tech that, and LabelDetail keeps it in sync per label.
      These three are also what the card's vote shortcuts press (#5194), so they carry aria-keyshortcuts — as a
@@ -327,3 +335,6 @@
     </div>
   </details>
 }
+
+@* Inside the card rather than beside it, since a modal <dialog> host makes everything outside itself inert (#6248). *@
+@common.panoImageAdjustments()

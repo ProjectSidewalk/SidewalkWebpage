@@ -177,7 +177,9 @@ export class PopupPanoManager {
     this.#pannellumCanvas = PopupPanoManager.#build('div', 'pano-pannellum', {
       width: '100%', height: '100%', display: 'none',
     });
-    this.#pannellumImagery = PopupPanoManager.#build('div', 'pano-pannellum-imagery', { width: '100%', height: '100%' });
+    this.#pannellumImagery = PopupPanoManager.#build('div', 'pano-pannellum-imagery', {
+      width: '100%', height: '100%',
+    });
     this.#pannellumCanvas.append(this.#pannellumImagery);
 
     // No-imagery / expired-label panel (#4483): a branded logo, one concise line, and a button CTA. Absolutely fills
