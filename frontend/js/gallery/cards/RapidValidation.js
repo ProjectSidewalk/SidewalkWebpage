@@ -274,7 +274,10 @@ export class RapidValidation {
     }
     // From an earlier page and with nothing to fill its place, it would move every card on this one up.
     const onPage = index >= end - this.#grid.getCardsPerPage();
-    if (!next && !onPage && !this.#turning && this.#isAsking()) return -1;
+    if (!next && !onPage && !this.#turning && this.#isAsking()) {
+      this.#listChanged(); // Looking for a replacement may have dropped voted cards.
+      return -1;
+    }
 
     const order = this.#grid.getFetchOrder();
     const nextOrder = next ? order.get(next.getLabelId()) : undefined;

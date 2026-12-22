@@ -215,7 +215,9 @@ export class ValidationMenu {
         if (rapid) this.#setVotePending(newValKey, false);
         // The change failed, so the old vote still stands and is still asked about, from its own button.
         const asksAgain = !landed && (this.#held || draft !== null) && this.#galleryCard.isConnected;
-        if (asksAgain && this.#mayAsk({ viewWasOpen, hasDraft: draft !== null })) this.#openReasons(previous, null, viaKeyboard, draft);
+        if (asksAgain && this.#mayAsk({ viewWasOpen, hasDraft: draft !== null })) {
+          this.#openReasons(previous, null, viaKeyboard, draft);
+        }
         this.#releaseIfDone();
       }
     };

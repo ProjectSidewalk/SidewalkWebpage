@@ -1459,6 +1459,27 @@ describe('rapid validation', () => {
       expect(undoOffered()).toBe(true);
     });
 
+    it('switches Next off when a late vote takes the last page with it', async () => {
+      await openList(entries(1, 25));
+      holdVotePosts = true;
+      await vote(4);
+      await turn('next');
+      await turn('next');
+      await vote(25);
+      await turn('prev');
+      holdVotePosts = false;
+      await press(button(13, 'disagree'));
+      holdComments = true;
+      await press(chip('driveway'));
+      view.open = true;
+      await answerVote();
+      await answerVote();
+      view.open = false;
+      container.settleVotedCards();
+      expect(listed()).toHaveLength(24);
+      expect(ui.nextPage.disabled).toBe(true);
+    });
+
     it('leaves the page when taking its vote back lets a late one pull the card off it', async () => {
       await openList(entries(1, 13));
       holdVotePosts = true;
