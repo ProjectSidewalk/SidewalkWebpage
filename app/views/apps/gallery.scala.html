@@ -13,11 +13,14 @@
  * @param source  Whose labels the page shows, from `?source=` (#6105). Anyone's link may carry it.
  * @param includeLowQuality Whether the cards include low-quality contributors' labels (#6105); the controller only
  *                passes true for an admin who asked.
+ * @param rapidValidation Whether to open in rapid validation, from `?rapidValidation=true` (#6242): adds the bar above
+ *                the cards and tells the page's JS.
  *@
 @(commonData: service.CommonPageData, title: String, user: Option[models.user.SidewalkUserWithRole], labelTypes: Seq[String],
   allTags: Seq[Tag], regionIds: Seq[Int], regionNames: Map[Int, String], severities: Seq[String], tags: List[String],
   valOptions: Seq[String], aiValOptions: Seq[String], labelIds: Seq[Int], idsOverCap: Int, isAdmin: Boolean = false,
-  sort: GallerySort = GallerySort.Random, source: LabelSource = LabelSource.Default, includeLowQuality: Boolean = false
+  sort: GallerySort = GallerySort.Random, source: LabelSource = LabelSource.Default, includeLowQuality: Boolean = false,
+  rapidValidation: Boolean = false
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: play.api.Configuration)
 @currentCity = @{commonData.allCityInfo.filter(_.cityId == commonData.cityId).head}
 @* The option's message key: `most_severe` -> `gallery.sort.most.severe` for Play, `gallery:sort-most-severe` for i18next. *@
@@ -148,6 +151,16 @@
             <p class="gallery-list-bar__error" id="gallery-list-error" role="alert" hidden data-i18n="gallery:list-error">@Messages("gallery.list.error")</p>
           </div>
         }
+        @* Rapid validation (#6242). Rendered empty; CardContainer writes the text. The bar is always there, with Undo
+           disabled rather than hidden, so nothing it says or offers moves a card under the pointer. The status is a live
+           region of its own, so it announces each replacement without the sighted reader seeing the running text. *@
+        @if(rapidValidation) {
+          <div class="gallery-rapid-bar">
+            <button type="button" id="gallery-rapid-undo" class="button button--tiny button--secondary" disabled></button>
+            <p id="gallery-rapid-note" class="gallery-rapid-bar__note" tabindex="-1"></p>
+            <p id="gallery-rapid-status" class="sr-only" role="status"></p>
+          </div>
+        }
         <div id="image-card-container" class="cards"></div>
         <div class="gallery-expanded-view label-detail label-detail--inline">@common.labelDetail(withPaging = true)</div>
         @common.panoInfoPopover()
@@ -178,7 +191,7 @@
        carries them through for the card query and the URL. A non-empty labelIds puts Gallery in review-list mode:
        these labels, in this order, filters ignored. defaultValidationOptions is what a reset goes back to. source
        and includeLowQuality (#6105) have a control for admins only, so the page carries them for everyone else's
-       card query; includeLowQuality is already false unless an admin asked. *@
+       card query; includeLowQuality is already false unless an admin asked. rapidValidation (#6242) has no control. *@
     "initialFilters": {
       "regionIds": @jsonForScript(regionIds),
       "aiValidationOptions": @jsonForScript(aiValOptions),
@@ -186,7 +199,8 @@
       "labelIds": @jsonForScript(labelIds),
       "source": @jsonForScript(source.name),
       "defaultSource": @jsonForScript(LabelSource.Default.name),
-      "includeLowQuality": @includeLowQuality
+      "includeLowQuality": @includeLowQuality,
+      "rapidValidation": @rapidValidation
     },
     @* Region names, keyed by the region id each label carries, for the location line on a card. *@
     "regionNames": @jsonForScript(regionNames),

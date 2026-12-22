@@ -286,6 +286,34 @@ class GalleryPageSpec
       page must include("Labels are sorted randomly based on selected filters")
     }
 
+    // Rapid validation (#6242) has no control, so the page is the only thing that carries it to the JS.
+    "open rapid validation for ?rapidValidation=true, with its bar, in the filtered Gallery and in a list" in {
+      for (query <- Seq("?rapidValidation=true", "?rapidValidation=TRUE", "?labelIds=8,3&rapidValidation=true")) {
+        val page = galleryPage(query)
+        page must include(""""rapidValidation": true""")
+        Seq("gallery-rapid-undo", "gallery-rapid-note", "gallery-rapid-status").foreach { id =>
+          page must include(s"""id="$id"""")
+        }
+      }
+    }
+
+    "leave rapid validation off, and still serve the page, without the parameter or for anything but true" in {
+      for (query <- Seq("", "?rapidValidation=yes", "?rapidValidation=")) {
+        val page = galleryPage(query)
+        page must include(""""rapidValidation": false""")
+        page must not include "gallery-rapid-"
+      }
+    }
+
+    "log a rapid validation visit as one, and only then" in {
+      val registered = sessionAs(Role.Registered)
+      val before     = OffsetDateTime.now().minusSeconds(1)
+      galleryPage("?source=human&rapidValidation=true", registered)
+      lastGalleryVisitEndsWith(userIdOf(registered), before, "_Source=human_RapidValidation=true")
+      galleryPage("?source=human&rapidValidation=yes", registered)
+      lastGalleryVisitEndsWith(userIdOf(registered), before, "_Source=human")
+    }
+
     "render no sort control in list mode" in {
       galleryPageAsAdmin("?labelIds=8,3") must not include "gallery-sort"
     }
