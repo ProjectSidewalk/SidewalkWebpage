@@ -353,14 +353,16 @@ export class RapidValidation {
     if (next) cards.setAt(index, card);
     else cards.insertAt(index, card);
 
-    const el = card.getElement();
-    RapidValidation.#unfade(el);
-    if (cell !== el) cell.replaceWith(el);
+    RapidValidation.#unfade(cell);
+    if (cell !== card.getElement()) cell.replaceWith(card.getElement());
     card.afterAttach();
     if (next) this.#queueFirst(next, nextOrder);
   }
 
-  /** @param {HTMLElement} el - The element of a card that had left, or was leaving, and is to be shown again. */
+  /**
+   * Every element is made whole as it goes off the page, since its card is shown again if its vote is taken back.
+   * @param {HTMLElement} el - The element of a card that had left its place, or was leaving it.
+   */
   static #unfade(el) {
     el.classList.remove('gallery-card--leaving', 'gallery-card--gone');
     el.toggleAttribute('inert', false);
@@ -409,7 +411,6 @@ export class RapidValidation {
       this.#putBack(swap, card);
       grid.getExpandedView()?.followCard?.();
     } else {
-      RapidValidation.#unfade(card.getElement());
       this.#queueFirst(card);
     }
     this.#listChanged();
@@ -522,6 +523,7 @@ export class RapidValidation {
   /** Drops whatever was still to be drawn on the page just emptied. */
   onGridCleared() {
     this.#drawn = false;
+    for (const cell of this.#swaps.keys()) RapidValidation.#unfade(cell);
     this.#swaps.clear();
     this.#appending = Promise.resolve();
     this.#clears += 1;
@@ -543,6 +545,7 @@ export class RapidValidation {
 
     const hadFocus = cell.contains(document.activeElement);
     cell.replaceWith(next.getElement());
+    RapidValidation.#unfade(cell);
     this.#welcome(next);
     next.validationMenu.holdVotes(RapidValidation.#ENTER_GUARD_MS);
     if (hadFocus) next.validationMenu.focusOption(vote);

@@ -985,6 +985,30 @@ describe('rapid validation', () => {
         expect(cardEl(13).hasAttribute('inert')).toBe(false);
       });
 
+      it.each([
+        ['while the filters\' fetch is out', false],
+        ['while it doesn\'t pass the filters', true],
+      ])('shows it whole when it is drawn again, if answered %s', async (_when, hiddenByFilters) => {
+        await open(entries(1, 3));
+        await answerLabels([]);
+        const card = container.findCardByLabelId(2);
+        await vote(2);
+        expect(shown()).toEqual([1, null, 3]);
+        if (hiddenByFilters) filterState.types = ['Obstacle'];
+        cardFilter.update();
+        await flush();
+        if (hiddenByFilters) while (labelPending.length) await answerLabels([]);
+        card.updateUserValidation(null);
+        if (hiddenByFilters) {
+          filterState.types = ['CurbRamp'];
+          cardFilter.update();
+          await flush();
+        }
+        while (labelPending.length) await answerLabels([]);
+        expect(shown()).toEqual([1, 2, 3]);
+        expect(cardEl(2).hasAttribute('inert')).toBe(false);
+      });
+
       it('takes the place of the card voted on after it, whose Undo goes', async () => {
         await open([...entries(1, 9), entry(10, {}, '/10.jpg'), entry(11, {}, '/11.jpg'), ...entries(12, 30)]);
         const card = container.findCardByLabelId(4);
