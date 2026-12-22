@@ -542,9 +542,10 @@ export class ValidationMenu {
     } finally {
       this.#setVoteControlsLocked(false);
       // Focus that went nowhere (Save is disabled while it saves, and Safari never focuses a clicked button) goes to
-      // the vote, and on to the replacement with it. Not after a failed save, when Enter there would clear the vote.
+      // the vote, and on to the replacement with it. Not while the pop-up is up, for this card or another: it is there
+      // that a failed save puts it, and Enter on a vote button would vote.
       const adrift = document.activeElement === document.body && !refCard.isBehindView?.();
-      if (rapid && adrift && !popover.isOpenFor(this.#galleryCard)) this.focusOption(vote);
+      if (rapid && adrift && !popover.isOpen()) this.focusOption(vote);
       this.#releaseIfDone();
     }
   }

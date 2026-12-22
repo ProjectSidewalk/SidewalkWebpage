@@ -1509,6 +1509,34 @@ describe('rapid validation', () => {
       }
     });
 
+    it('takes no focus for a reason saved while another card\'s is being saved', async () => {
+      await open(entries(1, 30));
+      holdComments = true;
+      await press(button(4, 'disagree'));
+      await press(chip('driveway'));
+      await press(button(5, 'unsure'));
+      await type('too dark');
+      losesFocusWhenDisabled(save());
+      await press(save());
+      await answerComment();
+      expect(shown()[3]).toBe(10);
+      expect(document.activeElement).toBe(document.body);
+      await answerComment(failed);
+      expect(document.activeElement).toBe(field());
+    });
+
+    it('takes no focus behind the expanded view when its reason is saved', async () => {
+      await open(entries(1, 30));
+      holdComments = true;
+      await press(button(4, 'disagree'));
+      await press(chip('driveway'));
+      reasonPopover().close();
+      document.activeElement.blur();
+      view.open = true;
+      await answerComment();
+      expect(document.activeElement).toBe(document.body);
+    });
+
     it('leaves the grid still when its reason is saved with the expanded view open', async () => {
       await open(entries(1, 30));
       await press(button(4, 'disagree'));
