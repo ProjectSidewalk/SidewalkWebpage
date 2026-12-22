@@ -406,6 +406,7 @@ export class CardContainer {
     const newCards = response.labelsOfType.map((labelProp) => {
       const card = new Card(labelProp, this.#params.regionNames, this.#tracker, this.#cardFilter, {
         rapid: this.#rapid !== null,
+        isViewOpen: () => this.#expandedView?.open === true,
         onUserValidationChange: (voted) => this.#rapid?.onUserValidationChange(voted),
         onVoteReleased: (voted) => this.#rapid?.onVoteReleased(voted),
         onVoteLock: () => this.#rapid?.updateUndo(),

@@ -190,7 +190,7 @@ export class ValidationMenu {
         if (res.ok) {
           landed = true;
           const current = undone ? null : validationOption;
-          const asks = !undone && this.#reasonedVote(validationOption) && (!rapid || this.#mayAsk());
+          const asks = !undone && this.#reasonedVote(validationOption) && this.#mayAsk();
           this.#held = rapid && asks; // Before the card hears of the vote, which would otherwise send it on its way.
           this.#refCard.updateUserValidation(current);
           this.#refCard.validationInfoDisplay.animateVoteChange(previous, current);
@@ -208,8 +208,8 @@ export class ValidationMenu {
       } finally {
         if (rapid) {
           this.#setVotePending(newValKey, false);
-          // The change failed, so the old vote still stands and is still asked about.
-          if (this.#held && !landed && this.#mayAsk()) this.#openReasons(previous, anchor, viaKeyboard);
+          // The change failed, so the old vote still stands and is still asked about, from its own button.
+          if (this.#held && !landed && this.#mayAsk()) this.#openReasons(previous, null, viaKeyboard);
           this.#releaseIfDone();
         }
       }
@@ -231,10 +231,13 @@ export class ValidationMenu {
   }
 
   /**
-   * @returns {boolean} Whether to ask about a rapid vote that has just landed: not once the person has gone on to
-   *     another card or page, nor while the pop-up holds words typed about another card, which asking would throw away.
+   * @returns {boolean} Whether to ask about a vote that has just landed: not over the expanded view, if that has opened
+   *     meanwhile. In rapid validation, not once the person has gone on to another card or page either, nor while the
+   *     pop-up holds words typed about another card, which asking would throw away.
    */
   #mayAsk() {
+    if (this.#refCard.isBehindView?.()) return false;
+    if (!this.#isRapid()) return true;
     return this.#castOrder === ValidationMenu.#casts
       && this.#galleryCard.isConnected && !reasonPopover().hasUnsavedWords;
   }

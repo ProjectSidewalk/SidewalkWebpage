@@ -978,6 +978,21 @@ describe('rapid validation', () => {
       });
     });
 
+    it.each([true, false])('asks nothing over it about a vote that lands once it is open (rapid: %s)', async (rapid) => {
+      await open(entries(1, 30), { rapid });
+      holdVotePosts = true;
+      await vote(4, 'disagree');
+      view.open = true;
+      await answerVote();
+
+      expect(reasonPopover().isOpen()).toBe(false);
+      expect(container.findCardByLabelId(4).getProperty('user_validation')).toBe('Disagree');
+      view.open = false;
+      container.settleVotedCards();
+      await flush();
+      expect(shown()[3]).toBe(rapid ? 10 : 4);
+    });
+
     it('lets a card waiting for its replacement be voted on again once its vote is taken back there', async () => {
       await open(entries(1, 9));
       await vote(4);
@@ -1207,8 +1222,7 @@ describe('rapid validation', () => {
       expect(shown()[3]).toBe(4);
       await answerVote(failed);
 
-      expect(asking()).toBe(true);
-      expect(chip('driveway')).not.toBeNull();
+      expect(reasonPopover().anchor).toBe(button(4, 'disagree'));
       await press(document.body);
       expect(shown()[3]).toBe(10);
     });
@@ -1306,13 +1320,9 @@ describe('rapid validation', () => {
 
     it('is not counted as left when the expanded view closes with its reason still being saved', async () => {
       await openList(entries(1, 30));
-      holdVotePosts = true;
       await press(button(4, 'disagree'));
-      view.open = true;
-      await answerVote();
       holdComments = true;
       await press(chip('driveway'));
-      view.open = false;
       container.settleVotedCards();
       expect(left()).toBe('29');
 

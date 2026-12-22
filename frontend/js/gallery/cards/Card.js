@@ -43,6 +43,7 @@ export class Card {
   #rapid;
   /** @type {?((card: Card) => void)} */ #onUserValidationChange;
   /** @type {?((card: Card) => void)} */ #onVoteReleased;
+  /** @type {?(() => boolean)} */ #isViewOpen;
   /** @type {?((card: Card) => void)} */ #onVoteLock;
   /** @type {?Promise<boolean>} Rapid validation's load in flight, if any. */
   #imageLoad = null;
@@ -115,6 +116,7 @@ export class Card {
    * @param {boolean} [options.rapid=false] - Whether the page is in rapid validation (#6242).
    * @param {(card: Card) => void} [options.onUserValidationChange] - Told of each change to the viewer's vote, once
    *     the card shows it.
+   * @param {() => boolean} [options.isViewOpen] - Whether the expanded view is open over the grid.
    * @param {(card: Card) => void} [options.onVoteReleased] - Told once a vote held for its reason no longer is.
    * @param {(card: Card) => void} [options.onVoteLock] - Told as the vote is locked and unlocked in rapid validation.
    */
@@ -123,6 +125,7 @@ export class Card {
     this.#rapid = options.rapid === true;
     this.#onUserValidationChange = options.onUserValidationChange ?? null;
     this.#onVoteReleased = options.onVoteReleased ?? null;
+    this.#isViewOpen = options.isViewOpen ?? null;
     this.#onVoteLock = options.onVoteLock ?? null;
     this.#params = label;
     this.#cropUrl = cropUrl;
@@ -287,6 +290,11 @@ export class Card {
   /** @returns {boolean} Whether the page is in rapid validation, where a vote swaps the card for the next (#6242). */
   isRapid() {
     return this.#rapid;
+  }
+
+  /** @returns {boolean} Whether the expanded view is open over the grid this card is in. */
+  isBehindView() {
+    return this.#isViewOpen?.() === true;
   }
 
   /** For ValidationMenu to say that a vote held for its reason no longer is (#6242). */
