@@ -94,10 +94,11 @@ test('outside every season the plain loading icons are served', async ({page, co
 const MIN_HEADING_GAP_PX = 6;
 
 /**
- * Where the start-up overlay's heading and icon sit. The heading is measured by its glyphs, which can spill out of a
+ * Where the start-up overlay's heading and icon slot sit. The heading is measured by its glyphs, which can spill out of a
  * paragraph whose line-height is too small, and the icon by its image box, which no season's art can paint outside.
  * @param {import('@playwright/test').Page} page - A page with its overlay up.
- * @returns {Promise<{left: number, right: number, top: number, bottom: number, iconTop: number}>} Edges in px.
+ * @returns {Promise<{left: number, right: number, top: number, bottom: number, lines: number, iconTop: number,
+ *   slotCenter: number}>} Positions in px, and how many lines the heading takes.
  */
 async function headingBox(page) {
   return page.evaluate(async () => {
@@ -105,18 +106,22 @@ async function headingBox(page) {
     const glyphs = document.createRange();
     glyphs.selectNodeContents(document.querySelector('#loading-animation .loading-text'));
     const {left, right, top, bottom} = glyphs.getBoundingClientRect();
-    const iconTop = document.querySelector('#loading-animation .ps-loading-logo img').getBoundingClientRect().top;
-    return {left, right, top, bottom, iconTop};
+    const slot = document.querySelector('#loading-animation .ps-loading-logo');
+    const {left: slotLeft, right: slotRight} = slot.getBoundingClientRect();
+    return {left, right, top, bottom, lines: glyphs.getClientRects().length,
+      iconTop: slot.querySelector('img').getBoundingClientRect().top, slotCenter: (slotLeft + slotRight) / 2};
   });
 }
 
 /**
- * Registers the check that a page's start-up heading clears its loading icon, and that its pano notice is seasonal.
+ * Registers the check that a page's start-up heading sits centered over its loading icon, clear of it, and that its
+ * pano notice is seasonal.
  * @param {string} path - The page.
  * @param {{width: number, height: number}} viewport - The viewport to check it in.
+ * @param {number} lines - How many lines the heading should take there.
  */
-function testHeadingClearsIcon(path, viewport) {
-  test(`${path} at ${viewport.width}x${viewport.height}: the heading clears the icon`, async ({page}) => {
+function testHeading(path, viewport, lines) {
+  test(`${path} at ${viewport.width}x${viewport.height}: the heading sits over the icon, clear of it`, async ({page}) => {
     await page.setViewportSize(viewport);
     await page.goto(`${path}?season=halloween`);
 
@@ -124,6 +129,9 @@ function testHeadingClearsIcon(path, viewport) {
     // Soft, so a heading that is both too close and too wide says so in one run.
     expect.soft(box.iconTop - box.bottom, 'px between the heading and the icon')
       .toBeGreaterThanOrEqual(MIN_HEADING_GAP_PX);
+    expect.soft(Math.abs((box.left + box.right) / 2 - box.slotCenter), 'px the heading is off the icon\'s center')
+      .toBeLessThanOrEqual(1);
+    expect.soft(box.lines, 'lines in the heading').toBe(lines);
     expect.soft(box.left, 'heading\'s left edge').toBeGreaterThanOrEqual(0);
     expect.soft(box.right, 'heading\'s right edge').toBeLessThanOrEqual(viewport.width);
 
@@ -134,19 +142,27 @@ function testHeadingClearsIcon(path, viewport) {
 test.describe('loader layout, without scripts', () => {
   test.use({javaScriptEnabled: false, account: 'anonymous'});
 
-  testHeadingClearsIcon('/validate', {width: 1280, height: 600});
+  testHeading('/validate', {width: 1280, height: 600}, 1);
+  // Narrower than the message at its desktop size, so only its width cap keeps it on screen.
+  testHeading('/validate', {width: 390, height: 700}, 2);
 
   test.describe('on a phone', () => {
     test.use(PHONE_DEVICE);
 
-    testHeadingClearsIcon('/mobile', {width: 390, height: 844});
-    testHeadingClearsIcon('/mobile', {width: 667, height: 375});
+    testHeading('/mobile', {width: 390, height: 844}, 1);
+    testHeading('/mobile', {width: 667, height: 375}, 1);
 
-    test('a failed start keeps its title on a landscape screen', async ({page}) => {
-      await page.setViewportSize({width: 667, height: 375});
+    test('a failed start keeps its title on a small landscape screen', async ({page}) => {
+      await page.setViewportSize({width: 568, height: 320});
       await page.goto('/mobile?season=halloween');
-      // What pageSession.js does when the session request fails; its longer message is left out.
-      await page.evaluate(() => document.getElementById('page-loading').classList.add('page-loading--failed'));
+      // What pageSession.js does when the session request fails, in German, whose message is the longest.
+      const locale = JSON.parse(fs.readFileSync(path.join(__dirname, '../../public/locales/de/common.json'), 'utf8'));
+      await page.evaluate(({title, body}) => {
+        const overlay = document.getElementById('page-loading');
+        overlay.classList.add('page-loading--failed');
+        overlay.querySelector('.loading-text').textContent = title;
+        overlay.querySelector('.loading-sub-text').textContent = body;
+      }, locale['session-load-failed']);
       await expect(page.locator('#loading-animation .loading-failed-icon')).toBeVisible();
       expect((await headingBox(page)).top, 'title\'s top edge').toBeGreaterThanOrEqual(0);
       await expect(page.locator('#loading-animation .ps-loading-logo')).toBeHidden();
