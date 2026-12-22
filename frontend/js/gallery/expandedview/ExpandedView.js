@@ -359,6 +359,19 @@ export class ExpandedView {
   }
 
   /**
+   * Keeps up with the open card when rapid validation has moved it along the list (#6242).
+   * @returns {boolean} Whether the list still has it.
+   */
+  followCard() {
+    const at = this.refCard ? this.#cardContainer.getCurrentCards().indexOf(this.refCard) : -1;
+    if (!this.open || at < 0) return false;
+    this.cardIndex = at;
+    this.updatePagingArrows();
+    this.#updatePosition(at);
+    return true;
+  }
+
+  /**
    * Shows how far through a review list the current card is ("k of N"), or hides the indicator outside list mode.
    *
    * Only a `?labelIds=` list has an N: everywhere else the card set grows as the user pages, so a total would be
@@ -403,14 +416,7 @@ export class ExpandedView {
       }
       if (this.#cardContainer.isLastPage()) {
         // Cards leaving without a replacement moved the rest up, and this one may have left too.
-        const at = this.#cardContainer.getCurrentCards().indexOf(this.refCard);
-        if (at < 0) {
-          this.closeExpandedViewAndRemoveCardTransparency();
-          return;
-        }
-        this.cardIndex = at;
-        this.updatePagingArrows();
-        this.#updatePosition(at);
+        if (!this.followCard()) this.closeExpandedViewAndRemoveCardTransparency();
         return;
       }
     }

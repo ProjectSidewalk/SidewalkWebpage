@@ -9,11 +9,11 @@
  */
 
 /**
- * A vote that took its card off the page, with what Undo has to restore.
+ * A vote that took its card off the page, with what putting the card back needs.
  * @typedef {object} RapidSwap
  * @property {Card} voted - The card that left.
  * @property {'Agree'|'Disagree'|'Unsure'} vote - The vote cast on it.
- * @property {number} index - Where it was in the list.
+ * @property {HTMLElement} cell - What stood in its place: its own element, or that of the card it was still replacing.
  * @property {?Card} next - The card that replaced it; null when there was none and its place was left empty.
  * @property {number} [nextOrder] - Where `next` came in the fetch order.
  */
@@ -95,7 +95,7 @@ export class RapidValidation {
   /** @type {Set<Card>} Cards whose vote Undo is clearing: voted until the server answers, but not to be taken away. */
   #undoing = new Set();
 
-  /** @type {Map<HTMLElement, {next: ?Card}>} The latest swap still to be drawn, by the element it will replace. */
+  /** @type {Map<HTMLElement, RapidSwap>} The swaps still to be drawn, and the places left empty, by their cell. */
   #swaps = new Map();
 
   /** @type {Promise<void>} Resolves once the batches of cards being added to the end of the page are on it. */
@@ -195,6 +195,7 @@ export class RapidValidation {
       // A card waiting for its replacement can still be opened, and its vote taken back there.
       card.validationMenu.unretire();
       if (card === this.#lastVoted) this.forgetLastVote();
+      this.#rejoin(card);
       this.#renderRemaining();
       return;
     }
@@ -274,7 +275,7 @@ export class RapidValidation {
     this.#listChanged();
 
     const onPage = index >= end - this.#grid.getCardsPerPage();
-    if (!this.#turning) this.#drawSettled(voted, next, { index, nextOrder, onPage });
+    if (!this.#turning) this.#drawSettled(voted, next, { nextOrder, onPage });
     return next && onPage ? index : -1;
   }
 
@@ -283,11 +284,10 @@ export class RapidValidation {
    * @param {Card} voted
    * @param {?Card} next - Its replacement, if there was one.
    * @param {object} settled
-   * @param {number} settled.index - Where the voted card was in the list.
    * @param {number|undefined} settled.nextOrder - Where `next` came in the fetch order.
-   * @param {boolean} settled.onPage - Whether that is on the current page.
+   * @param {boolean} settled.onPage - Whether the voted card was on the current page.
    */
-  #drawSettled(voted, next, { index, nextOrder, onPage }) {
+  #drawSettled(voted, next, { nextOrder, onPage }) {
     if (!onPage) {
       // The vote landed after its page was left. With no replacement, every later card moved up, this page's included.
       if (!next) this.#grid.render();
@@ -296,20 +296,21 @@ export class RapidValidation {
     this.#tracker.push('RapidCardReplace', null, {
       labelId: voted.getLabelId(), nextLabelId: next?.getLabelId() ?? 'none',
     });
-    const el = this.#cellOf(voted);
-    if (!el) {
+    const cell = this.#cellOf(voted);
+    if (!cell) {
       // The page is still loading its images, for a list that had the voted card in it.
       this.#grid.render();
       return;
     }
-    const vote = voted.getProperty('user_validation');
+    const swap = { voted, vote: voted.getProperty('user_validation'), cell, next, nextOrder };
     // Here rather than at the click, so a vote whose card had to wait for a fetch can be undone too.
     if (voted === this.#lastVoted && !this.#isFrozen()) {
-      this.#lastSwap = { voted, vote, index, next, nextOrder };
+      this.#lastSwap = swap;
       this.#updateUndo();
     }
-    if (next) this.#swapIn(el, next, vote);
-    else this.#leaveHole(el);
+    this.#swaps.set(cell, swap);
+    if (next) this.#swapIn(swap);
+    else this.#leaveHole(swap);
   }
 
   /**
@@ -319,8 +320,79 @@ export class RapidValidation {
    */
   #cellOf(card) {
     if (card.getElement().isConnected) return card.getElement();
-    for (const [el, swap] of this.#swaps) if (swap.next === card) return el;
+    for (const [cell, swap] of this.#swaps) if (swap.next === card) return cell;
     return null;
+  }
+
+  /**
+   * Puts a card back in the place a swap took from it, and the card that took it, if any, at the head of the queue.
+   * Its place is read off the page and the list as they are now: other cards may have left since.
+   * @param {RapidSwap} swap
+   * @param {Card} card
+   */
+  #putBack(swap, card) {
+    const cards = this.#cards;
+    const { next, nextOrder } = swap;
+    const cell = next ? this.#cellOf(next) : swap.cell;
+    const index = next ? cards.indexOf(next) : this.#indexOfCell(cell);
+    this.#swaps.delete(cell);
+    if (next) cards.setAt(index, card);
+    else cards.insertAt(index, card);
+
+    const el = card.getElement();
+    el.classList.remove('gallery-card--leaving', 'gallery-card--gone');
+    el.toggleAttribute('inert', false);
+    if (cell !== el) cell.replaceWith(el);
+    card.afterAttach();
+    if (next) this.#queueFirst(next, nextOrder);
+  }
+
+  /**
+   * @param {HTMLElement} cell - A place left empty on the page.
+   * @returns {number} Where a card standing there belongs in the list.
+   */
+  #indexOfCell(cell) {
+    const cells = [...this.#ui.holder.children];
+    const filled = cells.slice(0, cells.indexOf(cell)).filter((el) => this.#swaps.get(el)?.next !== null);
+    return this.#pageEnd() - this.#grid.getCardsPerPage() + filled.length;
+  }
+
+  /**
+   * Makes a card the next to come onto the page, or puts it there now if the page has room.
+   * @param {Card} card
+   * @param {number} [order] - Where it comes in the fetch order; just ahead of the cards waiting when not given.
+   */
+  #queueFirst(card, order) {
+    const cards = this.#cards;
+    const orders = this.#grid.getFetchOrder();
+    const at = Math.min(this.#pageEnd(), cards.getSize());
+    const orderAt = (index) => orders.get(cards.getCardByIndex(index)?.getLabelId());
+    const before = orderAt(at - 1) ?? 0;
+    orders.set(card.getLabelId(), order ?? (before + (orderAt(at) ?? before + 1)) / 2);
+    cards.insertAt(at, card);
+    if (at < this.#pageEnd()) this.#showArrivals([card]);
+  }
+
+  /**
+   * Gives a card a place in the list again when its vote is taken back after it has left: a clear sent from the
+   * expanded view, or from the grid behind it, can be answered once closing the view has replaced the card.
+   * @param {Card} card - No longer voted on.
+   */
+  #rejoin(card) {
+    if (this.#turning || !this.#isInPlay(card) || this.#cards.indexOf(card) >= 0) return;
+    const grid = this.#grid;
+    if (!grid.isListMode() && grid.collectCurrentCards(grid.currentFilters()).indexOf(card) < 0) return;
+
+    // Its element may still be on screen, waiting to be replaced or in an empty place, so it can only go back there.
+    const swap = this.#swaps.get(card.getElement()) ?? [...this.#swaps.values()].find(({ voted }) => voted === card);
+    if (swap) {
+      if (swap === this.#lastSwap) this.forgetLastVote();
+      this.#putBack(swap, card);
+      grid.getExpandedView()?.followCard?.();
+    } else {
+      this.#queueFirst(card);
+    }
+    this.#listChanged();
   }
 
   /**
@@ -441,19 +513,17 @@ export class RapidValidation {
   /**
    * Fades a voted card out and, once its image is ready, the replacement in at the same place. If another swap, an Undo
    * or a redraw gets to that place first, #swaps no longer holds this swap and it is dropped.
-   * @param {HTMLElement} el - What is there now: the voted card, or an earlier one whose swap was still waiting.
-   * @param {Card} next
-   * @param {'Agree'|'Disagree'|'Unsure'} vote - The vote just cast, whose button takes the focus on the replacement.
+   * @param {RapidSwap} swap - Its vote's button takes the focus on the replacement.
    */
-  async #swapIn(el, next, vote) {
-    const swap = { next };
-    this.#swaps.set(el, swap);
-    await Promise.all([next.loadImage(), this.#exit(el)]);
-    if (this.#swaps.get(el) !== swap) return;
-    this.#swaps.delete(el);
+  async #swapIn(swap) {
+    const { cell, next, vote } = swap;
+    await Promise.all([next.loadImage(), this.#exit(cell)]);
+    if (this.#swaps.get(cell) !== swap) return;
+    this.#swaps.delete(cell);
 
-    const hadFocus = el.contains(document.activeElement);
-    el.replaceWith(next.getElement());
+    const hadFocus = cell.contains(document.activeElement);
+    cell.replaceWith(next.getElement());
+    cell.classList.remove('gallery-card--leaving'); // Its card may be shown again, once its vote is taken back.
     this.#welcome(next);
     next.validationMenu.holdVotes(RapidValidation.#ENTER_GUARD_MS);
     if (hadFocus) next.validationMenu.focusOption(vote);
@@ -462,19 +532,17 @@ export class RapidValidation {
 
   /**
    * Fades a voted card out with nothing left to replace it. It keeps its size, so the cards after it stay put.
-   * @param {HTMLElement} el - What is there now, as for #swapIn.
+   * @param {RapidSwap} swap
    */
-  async #leaveHole(el) {
-    const swap = { next: null };
-    this.#swaps.set(el, swap);
-    await this.#exit(el);
-    if (this.#swaps.get(el) !== swap) return;
-    this.#swaps.delete(el);
+  async #leaveHole(swap) {
+    const { cell } = swap;
+    await this.#exit(cell);
+    if (this.#swaps.get(cell) !== swap) return;
 
-    const hadFocus = el.contains(document.activeElement);
-    el.classList.replace('gallery-card--leaving', 'gallery-card--gone');
-    el.toggleAttribute('inert', true);
-    if (hadFocus) this.#focusNear(el);
+    const hadFocus = cell.contains(document.activeElement);
+    cell.classList.replace('gallery-card--leaving', 'gallery-card--gone');
+    cell.toggleAttribute('inert', true);
+    if (hadFocus) this.#focusNear(cell);
   }
 
   /**
@@ -656,11 +724,14 @@ export class RapidValidation {
     this.#listChanged();
     if (!this.#isFrozen()) this.#settle();
     // Some of the new cards belong on a page that was short.
-    if (arrivals.length > 0) {
-      if (this.#drawn) this.#append(arrivals);
-      else this.#grid.render();
-    }
+    if (arrivals.length > 0) this.#showArrivals(arrivals);
     this.#leaveEmptyPage();
+  }
+
+  /** @param {Card[]} arrivals - Cards just added to the end of a page that had room for them. */
+  #showArrivals(arrivals) {
+    if (this.#drawn) this.#append(arrivals);
+    else this.#grid.render();
   }
 
   /**
@@ -774,33 +845,21 @@ export class RapidValidation {
   }
 
   /**
-   * Puts the last voted card back where it was, its replacement back at the head of the queue, and clears the vote. The
-   * card goes back first because clearing a vote measures it. If the clear fails, the card leaves again.
+   * Puts the last voted card back and clears its vote. The card goes back first because clearing a vote measures it.
+   * If the clear fails, the card leaves again.
    */
   async #undoLastVote() {
     if (!this.#lastSwap) {
       if (this.#lastVoted?.validationMenu.isHeld()) await this.#undoHeldVote();
       return;
     }
-    const { voted, vote, index, next, nextOrder } = this.#lastSwap;
+    const swap = this.#lastSwap;
+    const { voted, vote } = swap;
     this.forgetLastVote();
     this.#undoing.add(voted);
     this.#tracker.push('RapidUndoClick', null, { labelId: voted.getLabelId() });
 
-    const el = voted.getElement();
-    if (next) {
-      this.#cards.setAt(index, voted);
-      this.#cards.insertAt(this.#pageEnd(), next);
-      this.#grid.getFetchOrder().set(next.getLabelId(), nextOrder);
-      // Not on the page if the swap was still waiting for its image; #swaps.delete below calls that swap off.
-      if (next.getElement().isConnected) next.getElement().replaceWith(el);
-    } else {
-      this.#cards.insertAt(index, voted);
-    }
-    this.#swaps.delete(el);
-    el.classList.remove('gallery-card--leaving', 'gallery-card--gone');
-    el.toggleAttribute('inert', false);
-    voted.afterAttach();
+    this.#putBack(swap, voted);
     voted.validationMenu.unretire();
     voted.validationMenu.focusOption(vote);
     this.#listChanged();

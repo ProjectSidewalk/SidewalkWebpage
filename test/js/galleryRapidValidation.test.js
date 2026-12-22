@@ -892,6 +892,90 @@ describe('rapid validation', () => {
       expect(ui.rapidUndo.disabled).toBe(true); // Those votes are changed in the view, not undone here.
     });
 
+    describe('and a vote taken back there, answered after it has closed,', () => {
+      /** Votes on a card in the view, closes it, and only then lands the clear. */
+      async function clearLate(id) {
+        const card = container.findCardByLabelId(id);
+        view.open = true;
+        card.updateUserValidation('Agree');
+        view.open = false;
+        container.settleVotedCards();
+        await flush();
+        card.updateUserValidation(null);
+        await flush();
+      }
+
+      it('puts the card next in line, on a page turn too', async () => {
+        await open(entries(1, 30));
+        await clearLate(4);
+        expect(shown()).toEqual([1, 2, 3, 10, 5, 6, 7, 8, 9]);
+        await turn('next');
+        expect(shown()).toEqual([4, ...range(11, 18)]);
+        await turn('prev');
+        await vote(5);
+        expect(shown()).toEqual([1, 2, 3, 10, 4, 6, 7, 8, 9]);
+      });
+
+      it('is the same for one cast on the card behind the view', async () => {
+        await open(entries(1, 30));
+        view.open = true;
+        container.findCardByLabelId(4).updateUserValidation('Agree');
+        holdVotePosts = true;
+        await vote(4);
+        view.open = false;
+        container.settleVotedCards();
+        await answerVote();
+        expect(listed()).toContain(4);
+      });
+
+      it('puts it back where it was when nothing replaced it, or the replacement is still loading', async () => {
+        await openList(entries(1, 3));
+        await clearLate(2);
+        expect(shown()).toEqual([1, 2, 3]);
+        expect(listed()).toEqual([1, 2, 3]);
+        expect(cardEl(2).hasAttribute('inert')).toBe(false);
+        await vote(2);
+        expect(shown()).toEqual([1, null, 3]);
+      });
+
+      it('calls off a replacement that is still loading', async () => {
+        await open([...entries(1, 9), entry(10, {}, '/10.jpg'), ...entries(11, 30)]);
+        await clearLate(4);
+        picture(10).onload();
+        await flush();
+        expect(shown()).toEqual(range(1, 9));
+        expect(listed()).toEqual(range(1, 30));
+      });
+
+      it('fills a page that has room for it', async () => {
+        await openList(entries(1, 13));
+        await turn('next');
+        const card = container.findCardByLabelId(13);
+        view.open = true;
+        card.updateUserValidation('Agree');
+        view.open = false;
+        container.settleVotedCards();
+        await flush();
+        await vote(1);
+        expect(shown()).toEqual([null, ...range(2, 12)]);
+        card.updateUserValidation(null);
+        await flush();
+        expect(shown()).toEqual([null, ...range(2, 13)]);
+      });
+
+      it('leaves it out when it no longer passes the filters', async () => {
+        await open(entries(1, 30));
+        const card = container.findCardByLabelId(4);
+        await vote(4);
+        filterState.types = ['Obstacle'];
+        cardFilter.update();
+        await answerLabels([entry(40, { label_type: 'Obstacle' })]);
+        await answerLabels([]);
+        card.updateUserValidation(null);
+        expect(listed()).toEqual([40]);
+      });
+    });
+
     it('lets a card waiting for its replacement be voted on again once its vote is taken back there', async () => {
       await open(entries(1, 9));
       await vote(4);
@@ -1572,6 +1656,41 @@ describe('rapid validation', () => {
       await undo();
       expect(votes.at(-1)).toMatchObject({ label_id: 6, undone: true });
       expect(shown()).toEqual([1, 10, 3, 11, 5, 6, 7, 8, 9]);
+    });
+
+    it('puts the card back in its own place after one before it has left an empty one', async () => {
+      await openList(entries(1, 4));
+      await vote(1, 'disagree');
+      holdComments = true;
+      document.querySelector('.reason-popover [data-reason-id="driveway"]').click();
+      await vote(2);
+      commentPending.shift()(ok);
+      await flush();
+      await undo();
+
+      expect(shown()).toEqual([null, 2, 3, 4]);
+      expect(listed()).toEqual([2, 3, 4]);
+    });
+
+    it('draws a card that was voted on before it was ever drawn there', async () => {
+      await open(entries(1, 30));
+      await turn('next');
+      holdVotePosts = true;
+      await vote(10);
+      await turn('prev');
+      holdVotePosts = false;
+      reducedMotion = false;
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      clock += 1000;
+      button(1).click(); // Starts to fade, for 10 to take its place.
+      await vi.advanceTimersByTimeAsync(20);
+      votePending.shift()(ok);
+      await vi.advanceTimersByTimeAsync(20);
+      ui.rapidUndo.click();
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(shown()).toEqual([10, ...range(2, 9)]);
+      expect(listed().slice(0, 9)).toEqual(shown());
     });
 
     it('survives a page turn while the clear is on its way', async () => {
