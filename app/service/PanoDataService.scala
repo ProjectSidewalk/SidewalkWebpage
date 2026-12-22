@@ -6,8 +6,6 @@ import models.label.{LabelPointTable, LabelType, POV}
 import models.pano.*
 import models.street.StreetEdge
 import models.utils.{CommonUtils, MyPostgresProfile}
-import org.apache.pekko.stream.Materializer
-import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import org.locationtech.jts.geom.Point
 import play.api.cache.AsyncCacheApi
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
@@ -688,7 +686,7 @@ class PanoDataServiceImpl @Inject() (
     panoImageryChangeTable: PanoImageryChangeTable,
     streetEdgeTable: models.street.StreetEdgeTable,
     signingService: ImageSigningService
-)(using ec: ExecutionContext, mat: Materializer)
+)(using ec: ExecutionContext)
     extends PanoDataService
     with HasDatabaseConfigProvider[MyPostgresProfile] {
 
@@ -1133,20 +1131,16 @@ class PanoDataServiceImpl @Inject() (
    * Runs `panoExists` over a batch of panos with at most `ImageryCheckConcurrency` checks in flight at once.
    *
    * @param panos Pano IDs paired with the imagery source to check each one against.
-   * @return      One result per pano, in completion order: `Some(true)` exists, `Some(false)` gone, `None` unknown.
+   * @return      One result per pano, in the order given: `Some(true)` exists, `Some(false)` gone, `None` unknown.
    */
-  private def checkImageryBounded(panos: Seq[(String, PanoSource)]): Future[Seq[Option[Boolean]]] = {
-    Source(panos.toVector)
-      .mapAsyncUnordered(ImageryCheckConcurrency) { case (panoId, source) =>
-        // One bad pano must not abort the sweep: the stream's default supervision would drop every pano not yet
-        // pulled. The providers recover their own exceptions, so this only catches a throw before their Future exists.
-        Future(panoExists(panoId, source)).flatten.recover { case NonFatal(e) =>
-          logger.warn(s"Imagery check for $panoId threw; treating as inconclusive.", e)
-          None
-        }
+  private def checkImageryBounded(panos: Seq[(String, PanoSource)]): Future[Seq[Option[Boolean]]] =
+    Batching.atMostAtOnce(panos, ImageryCheckConcurrency) { case (panoId, source) =>
+      // One bad pano must not abort the sweep. Providers recover their own failures; this catches only an early throw.
+      Future.delegate(panoExists(panoId, source)).recover { case NonFatal(e) =>
+        logger.warn(s"Imagery check for $panoId threw; treating as inconclusive.", e)
+        None
       }
-      .runWith(Sink.seq)
-  }
+    }
 
   def getCropDirectory: String = cropsDir.getPath
 
