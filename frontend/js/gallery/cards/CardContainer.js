@@ -776,6 +776,7 @@ export class CardContainer {
     ui.labelsNotFound.style.display = 'none';
     ui.pageControl.style.display = 'none';
     if (this.#rapid) {
+      clearTimeout(this.#announceTimer); // Whatever it was about to say was about the page being left.
       this.#noteHidPager = false;
       ui.rapidNote.textContent = '';
     }
@@ -998,6 +999,8 @@ export class CardContainer {
    * @param {Card} card
    */
   #settleGridVote(card) {
+    // A vote that was still on its way when the cards were reloaded has nothing to settle.
+    if (this.#currentCards.indexOf(card) < 0) return;
     this.#forgetLastSwap();
     this.#lastVoted = card;
     this.#settleCard(card);
@@ -1042,6 +1045,8 @@ export class CardContainer {
       this.#fetchOrder.set(next.getLabelId(), this.#fetchOrder.get(voted.getLabelId()));
     } else {
       cards.removeAt(index);
+      // Undo would put its replacement back beyond a page that is now short, so on the page, where nothing draws it.
+      if (this.#lastSwap?.next) this.#forgetLastSwap();
     }
     this.#listChanged();
 
@@ -1098,19 +1103,26 @@ export class CardContainer {
 
   /**
    * Takes the first card beyond the page that can still be voted on out of the list, dropping any voted ones before it
-   * (a label opened by id can be voted on before its turn).
+   * (a label opened by id can be voted on before its turn). A card whose vote is still being taken back comes last, but
+   * does come: left behind, it would move up onto the page's list without being drawn.
    * @returns {?Card} Null when no such card is loaded.
    */
   #takeNext() {
     const cards = this.#currentCards;
     let index = this.#pageEnd();
+    let lastResort = -1;
     while (index < cards.getSize()) {
       const card = cards.getCardByIndex(index);
-      if (this.#undoing.has(card)) index += 1;
-      else if (CardContainer.#isVoted(card)) cards.removeAt(index);
-      else return cards.removeAt(index);
+      if (this.#undoing.has(card)) {
+        if (lastResort < 0) lastResort = index;
+        index += 1;
+      } else if (CardContainer.#isVoted(card)) {
+        cards.removeAt(index);
+      } else {
+        return cards.removeAt(index);
+      }
     }
-    return null;
+    return lastResort < 0 ? null : cards.removeAt(lastResort);
   }
 
   /**

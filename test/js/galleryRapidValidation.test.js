@@ -354,6 +354,32 @@ describe('rapid validation', () => {
       await announced(next);
     });
 
+    it('leaves the live region empty long enough to be noticed, and starts that wait over for newer words', async () => {
+      await open(entries(1, 30));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      clock += 1000;
+      button(4).click();
+      await vi.advanceTimersByTimeAsync(60);
+      clock += 1000;
+      button(5).click();
+      await vi.advanceTimersByTimeAsync(60);
+      expect(status()).toBe('');
+      await vi.advanceTimersByTimeAsync(40);
+      expect(status()).toBe('gallery:rapid-next {"labelType":"common:curb-ramp"}');
+    });
+
+    it('is not announced once its page has been left', async () => {
+      await open(entries(1, 30));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      clock += 1000;
+      button(4).click();
+      await vi.advanceTimersByTimeAsync(20);
+      ui.nextPage.click();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(shown()).toEqual(range(11, 19));
+      expect(status()).toBe('');
+    });
+
     it('starts loading the next cards\' images before their turn', async () => {
       await open([...entries(1, 9), ...range(10, 14).map((id) => entry(id, {}, `/${id}.jpg`)), ...entries(15, 30)]);
       const loading = range(10, 14).map((id) =>
@@ -1043,6 +1069,74 @@ describe('rapid validation', () => {
       expect(shown()).toEqual([11, ...range(2, 9)]);
       await answerVote();
       expect(listed()).toContain(10);
+    });
+
+    it('is withdrawn when another waiting card leaves its place empty, which would strand the replacement', async () => {
+      await open(entries(1, 9));
+      await vote(4);
+      await vote(2);
+      await answerLabels(entries(10, 10));
+      expect(shown()).toEqual([1, 10, 3, 4, 5, 6, 7, 8, 9]);
+      expect(ui.rapidUndo.disabled).toBe(false);
+
+      await answerLabels([]);
+      expect(shown()).toEqual([1, 10, 3, null, 5, 6, 7, 8, 9]);
+      expect(ui.rapidUndo.disabled).toBe(true);
+    });
+
+    it('is still offered for the last vote when every waiting card leaves its place empty', async () => {
+      await open(entries(1, 9));
+      await vote(4);
+      await vote(2);
+      await answerLabels([]);
+      expect(shown()).toEqual([1, null, 3, null, 5, 6, 7, 8, 9]);
+
+      await undo();
+      expect(shown()).toEqual([1, 2, 3, null, 5, 6, 7, 8, 9]);
+      expect(listed()).toEqual([1, 2, 3, 5, 6, 7, 8, 9]);
+    });
+
+    it('is withdrawn by the next vote, even one that has to wait for its replacement', async () => {
+      await open(entries(1, 10));
+      await vote(4);
+      expect(ui.rapidUndo.disabled).toBe(false);
+      await vote(5);
+      expect(shown()[4]).toBe(5);
+      expect(ui.rapidUndo.disabled).toBe(true);
+    });
+
+    it('is not withdrawn by a vote landing on a card from before the cards were reloaded', async () => {
+      await open(entries(1, 30));
+      holdVotePosts = true;
+      await vote(4);
+      cardFilter.restart();
+      await answerLabels(entries(101, 130));
+      holdVotePosts = false;
+      await vote(102);
+      expect(ui.rapidUndo.disabled).toBe(false);
+
+      await answerVote();
+      expect(ui.rapidUndo.disabled).toBe(false);
+    });
+
+    it('still being sent leaves the card on screen when it is the last to fill an earlier page', async () => {
+      await openList(entries(1, 14));
+      await turn('next');
+      await vote(13);
+      holdVotePosts = true;
+      await undo();
+      const clear = votePending.shift();
+      await vote(14);
+      await answerVote();
+      await turn('prev');
+      holdVotePosts = false;
+      await vote(5);
+
+      expect(shown()).toEqual([1, 2, 3, 4, 13, 6, 7, 8, 9, 10, 11, 12]);
+      clear(ok);
+      await flush();
+      await vote(13);
+      expect(shown()[4]).toBeNull();
     });
 
     it('is offered once the replacement comes for a vote that had to wait for one', async () => {
