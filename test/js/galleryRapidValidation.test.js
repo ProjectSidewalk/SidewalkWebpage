@@ -2160,6 +2160,18 @@ describe('rapid validation', () => {
       expect(votes.at(-1)).toMatchObject({ label_id: 2, undone: true });
     });
 
+    it('waits for a grid vote on a card that a late vote from the view has already replaced', async () => {
+      await open(entries(1, 30));
+      holdVotePosts = true;
+      await vote(4, 'disagree');
+      container.findCardByLabelId(4).updateUserValidation('Agree');
+      await flush();
+      expect(shown()[3]).toBe(10);
+      expect(undoOffered()).toBe(false);
+      await answerVote();
+      expect(undoOffered()).toBe(true);
+    });
+
     it('survives a page turn while the clear is on its way', async () => {
       await openList(entries(1, 30));
       await vote(4);

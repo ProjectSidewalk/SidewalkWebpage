@@ -869,15 +869,15 @@ export class RapidValidation {
   }
 
   /**
-   * Offers Undo when there is a swap to take back, or a held vote that isn't locked. Not while a newer vote is on its
-   * way, since "last" means that one. Switched off by `aria-disabled`, so that someone waiting on it keeps the focus.
+   * Offers Undo when there is a swap to take back or a held vote, and its card isn't locked. Not while a newer vote is
+   * on its way, since "last" means that one. Switched off by `aria-disabled`, so that someone waiting on it keeps the
+   * focus.
    */
   updateUndo() {
     const menu = this.#lastVoted?.validationMenu;
     const newerOnItsWay = this.#cards.getCards().some(({ validationMenu: other }) => other.isLocked()
       && other.castOrder() > menu?.castOrder());
-    const offered = !newerOnItsWay
-      && (this.#lastSwap !== null || (menu?.isHeld() === true && !menu.isLocked()));
+    const offered = !newerOnItsWay && menu?.isLocked() === false && (this.#lastSwap !== null || menu.isHeld());
     this.#ui.rapidUndo.setAttribute('aria-disabled', String(!offered));
   }
 
