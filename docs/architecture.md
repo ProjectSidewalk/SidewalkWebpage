@@ -1372,8 +1372,8 @@ invalid value falls back to the default with a logged warning. The Lunar New Yea
 dates and the party-hat years are listed through 2031 and need extending before then.
 
 - **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the loading icon
-  (`common/loadingLogo.scala.html`, the one partial that every full-page loader and pano-loading notice uses). The auth
-  pages, error page, favicon, share images and JSON-LD stay plain. Cities whose `city-params.logo-img` is not the
+  (`common/loadingLogo.scala.html`, the one partial that every full-page loader, pano-loading notice and map loading
+  card uses, so no page picks a season itself). The auth pages, error page, favicon, share images and JSON-LD stay plain. Cities whose `city-params.logo-img` is not the
   standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
 - **The art.** `public/images/seasonal/` is generated, not drawn by hand: `Seasonal/src/build_web_assets.py` in the
   SidewalkDesign repo writes it from the locked designs there. Navbar files are the horizontal logo padded by 37 units

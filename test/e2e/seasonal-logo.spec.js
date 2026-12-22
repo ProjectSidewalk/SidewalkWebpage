@@ -171,6 +171,13 @@ test.describe('loader layout, without scripts', () => {
   // Narrower than the message at its desktop size, so only its width cap keeps it on screen.
   testHeading('/validate', {width: 390, height: 700}, 2);
 
+  for (const path of ['/labelMap', '/accessScore']) {
+    test(`${path}: the card shown while labels load has the season's icon`, async ({page}) => {
+      await page.goto(`${path}?season=halloween`);
+      await expectIcon(page.locator('#labelmap-loading-card img'), 'seasonal/loader-halloween', '');
+    });
+  }
+
   // A review list (#5444) is the shortest Gallery page, with no sidebar to hold the footer down.
   for (const query of ['?', '?labelIds=1,2,3&']) {
     for (const [width, height] of [[1440, 900], [1280, 600], [390, 844], [667, 375], [320, 568]]) {

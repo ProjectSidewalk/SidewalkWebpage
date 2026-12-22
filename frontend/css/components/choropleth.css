@@ -18,26 +18,19 @@
 
 .labelmap-loading__card {
   text-align: center;
-  color: #ffffff;
-  background: rgb(0 0 0 / 72%);
+  color: var(--color-asphalt-500);
+  background: var(--color-neutral-white); /* The loading icon's rider is nearly black. */
   padding: 24px 32px;
   border-radius: 10px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
   font-family: Raleway, sans-serif;
 }
 
-.labelmap-loading__spinner {
-  width: 40px;
-  height: 40px;
-  margin: 0 auto 14px;
-  border: 3px solid rgb(255 255 255 / 25%);
-  border-top-color: #ffffff;
-  border-radius: 50%;
-  animation: labelmap-spin 0.8s linear infinite;
-}
+/* The top margin holds the icon's overflow, which a seasonal hat fills. */
+.labelmap-loading__card .ps-loading-logo {
+  --loader-size: 96px;
 
-@keyframes labelmap-spin {
-  to { transform: rotate(360deg); }
+  margin: var(--loader-overhang) auto 14px;
 }
 
 .labelmap-loading__message {
@@ -48,12 +41,12 @@
 
 .labelmap-loading__elapsed {
   font-size: 13px;
-  color: #bbbbbb;
+  color: var(--color-neutral-700);
   margin: 6px 0 0;
 }
 
 /* What a page knows about the wait beyond the clock (MapLoadingOverlay.setStatus); kept narrow so a sentence wraps
-   under the spinner instead of widening the card. */
+   under the icon instead of widening the card. */
 .labelmap-loading__status {
   font: var(--text-body-regular);
   margin: 10px 0 0;
@@ -62,6 +55,8 @@
 
 /* The overlay ignores pointer events so the map stays draggable while loading; the retry button must not. */
 .labelmap-loading__card--error {
+  color: var(--color-neutral-white);
+  background: rgb(0 0 0 / 72%);
   pointer-events: auto;
 }
 
@@ -86,18 +81,11 @@
   outline-offset: 2px;
 }
 
-/* Respect reduced-motion: keep the spinner as a feedback cue but slow it well down. */
-@media (prefers-reduced-motion: reduce) {
-  .labelmap-loading__spinner {
-    animation-duration: 2.4s;
-  }
-}
-
 /*
  * Viewport-loading status pill (#5002): "zoom in to see labels" while the zoom floor holds fetches back, and a
  * brief note during refetches. Top-centered, where a transient help message is looked for and where nothing
  * else sits (the drawer is left, the map's controls right, its attribution along the bottom), styled like the
- * loading card above. It is pointer-events: none so it never blocks map gestures: the map listens on its canvas
+ * error card above. It is pointer-events: none so it never blocks map gestures: the map listens on its canvas
  * container, a sibling of the pill, so a wheel, drag, or pinch that lands on a hit-testable pill never reaches the
  * map (on touch the browser pinch-zooms the page instead). Only the hint's close (X) button takes the pointer.
  */

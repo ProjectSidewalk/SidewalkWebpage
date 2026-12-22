@@ -1,7 +1,7 @@
 import i18next from 'i18next';
 
 /**
- * Load-state overlay for the label maps: an indeterminate spinner with a live elapsed-time counter while the
+ * Load-state overlay for the label maps: the animated loading icon with a live elapsed-time counter while the
  * label feed streams in, and a retryable error card when it fails.
  *
  * The map itself is ready in about a second, but the feed can be tens of megabytes (Seattle is ~87 MB), during
