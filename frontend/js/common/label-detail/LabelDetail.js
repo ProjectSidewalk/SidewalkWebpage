@@ -114,6 +114,7 @@ export class LabelDetail {
 
   // Updated in each showLabel() call so PanoInfoPopover's accessor closures see the current label.
   #currentLabelMeta = null;
+  #requestedLabelId; // The label last asked for: ahead of #currentLabelMeta while its metadata is being fetched.
 
   /** @type {Array<'low_quality'|'incomplete'|'stale'>} */
   #FLAG_NAMES = ['low_quality', 'incomplete', 'stale'];
@@ -357,14 +358,14 @@ export class LabelDetail {
     if (!model.isDefault()) this.#restoredImageAdjustments = model.values();
 
     // Paging on closes the panel only after the card has moved to the next label, so its events keep the label it was
-    // opened on.
+    // opened on. That is the one asked for, since the pill is there while a label's metadata is still on its way.
     let labelId;
     const log = (action) => this.#logAction(action, false, labelId);
     this.#imageAdjustmentsPopover = new PanoImageAdjustmentsPopover(model, pill, panel, {
       placement: 'below',
       followScroll: true,
       onOpen: () => {
-        labelId = this.#currentLabelMeta?.label_id;
+        labelId = this.#requestedLabelId;
         log('ImageAdjustmentsOpen');
       },
       onClose: (via) => log(`ImageAdjustmentsClose_via=${via}`),
@@ -505,6 +506,7 @@ export class LabelDetail {
    * @param {boolean} [viaKeyboard=false] - The action came from the keyboard rather than a pointer. The two input
    *     paths are logged under different event names (`KeyboardShortcut_…` vs `Click_…`) so they stay countable
    *     apart, which is the convention every other tool's tracker follows.
+   * @param {number} [labelId] - The label to log it under, where that may not be the one now shown.
    */
   #logAction(action, viaKeyboard = false, labelId = this.#currentLabelMeta?.label_id) {
     window.logWebpageActivity(
@@ -930,10 +932,11 @@ export class LabelDetail {
     // Read and cleared before any await, so the suppression covers this one call and never a later, real open.
     const redraw = this.#redrawing;
     this.#redrawing = false;
+    const labelId = typeof idOrMeta === 'object' && idOrMeta !== null
+      ? /** @type {Record<string, any>} */ (idOrMeta).label_id
+      : idOrMeta;
+    this.#requestedLabelId = labelId;
     if (!redraw) {
-      const labelId = typeof idOrMeta === 'object' && idOrMeta !== null
-        ? /** @type {Record<string, any>} */ (idOrMeta).label_id
-        : idOrMeta;
       window.logWebpageActivity(`LabelDetail_Show_labelId=${labelId}_source=${source}`);
     }
 
@@ -951,7 +954,6 @@ export class LabelDetail {
     // The viewer's build (its first time) and this label's fetch are independent; run them side by side so a first
     // open pays for the longer of the two rather than their sum.
     this.panoManager.warmUp();
-    const labelId = idOrMeta;
     const url = this.#admin ? `/adminapi/label/id/${labelId}` : `/label/id/${labelId}`;
     const response = await fetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json' } });
     if (!response.ok) {

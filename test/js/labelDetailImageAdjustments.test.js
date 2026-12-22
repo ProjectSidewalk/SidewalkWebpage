@@ -152,6 +152,25 @@ describe('what is logged', () => {
     ]);
   });
 
+  test('a panel opened while its label is still loading is logged under that label, not the last one', async () => {
+    const answers = {};
+    const pending = (id) => () => new Promise((resolve) => { answers[id] = resolve; });
+    mounted = await mountAdjustable({ routes: { 'GET /label/id/7': pending(7), 'GET /label/id/8': pending(8) } });
+    const { detail, pill } = mounted;
+    for (const id of [7, 8]) {
+      const shown = detail.showLabel(id, 'TestSource');
+      await flush();
+      pill.click();
+      answers[id](labelMeta({ label_id: id }));
+      await shown;
+      pill.click();
+    }
+    expect(adjustmentEvents()).toEqual([7, 8].flatMap((id) => [
+      `Click_module=LabelDetail_action=ImageAdjustmentsOpen_labelId=${id}`,
+      `Click_module=LabelDetail_action=ImageAdjustmentsClose_via=toggle_labelId=${id}`,
+    ]));
+  });
+
   test('a host closing the card closes the panel, and says so', async () => {
     mounted = await mountAdjustable();
     await mounted.show();
