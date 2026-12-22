@@ -72,8 +72,8 @@ A browser sets both `Sec-Fetch-*` headers itself and a page's script can't chang
 send neither. From these, `WebpageActivityTable.sourceCase` sorts each `/v3/api/*` call into one source:
 
 - `apiDocs`: a docs page's "Try it" preview, which tags its calls `utm_source=apiDocs`.
-- `crawler`: the user agent says it is a bot, or names a browser (`Mozilla/…`) on a call with no `Sec-Fetch-Site`,
-  which is a script borrowing a browser's name.
+- `crawler`: the user agent says it is a bot, or names a browser (Chrome, Firefox or Safari) on a call with no
+  `Sec-Fetch-Site`, which is a script borrowing a browser's name.
 - `ownPages`: one of our pages fetching data to draw itself (`same-origin`, or `same-site` from one of our cities'
   hosts, and not a `navigate`), or a call tagged `utm_source=team`.
 - `external`: everything else, which is a script, a person opening or downloading a URL, or another website.

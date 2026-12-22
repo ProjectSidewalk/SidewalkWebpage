@@ -205,7 +205,7 @@ class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseCo
        |  WHEN activity LIKE '%utm_source=apiDocs%' THEN '${ApiSource.ApiDocs}'
        |  WHEN activity LIKE '%utm_source=team%' THEN '${ApiSource.OwnPages}'
        |  WHEN user_agent ~* '(bot|crawl|spider|slurp)' THEN '${ApiSource.Crawler}'
-       |  WHEN user_agent LIKE 'Mozilla/%' AND fetch_site IS NULL THEN '${ApiSource.Crawler}'
+       |  WHEN user_agent ~ '(Chrome|Firefox|Safari)/' AND fetch_site IS NULL THEN '${ApiSource.Crawler}'
        |  WHEN (fetch_site = 'same-origin' OR (fetch_site = 'same-site' AND origin_host IN ($cityHostsSql)))
        |    AND fetch_mode IS DISTINCT FROM 'navigate'
        |    AND activity NOT LIKE '%utm_source=docsDownload%' THEN '${ApiSource.OwnPages}'
