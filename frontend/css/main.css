@@ -1493,7 +1493,7 @@ kbd {
   font-family: raleway, sans-serif;
   text-align: center;
   text-wrap: balance;
-  font-size: 45px;
+  font-size: 36px;
   line-height: 1.2; /* Unitless: mobile Validate's inherited 22px let the glyphs spill into the gap below. */
   color: var(--color-asphalt-500);
 }

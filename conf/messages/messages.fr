@@ -58,6 +58,7 @@ unsure.caps.shortcut = Incertain (<u>U</u>)
 thanks = Merci !
 username = Nom d''utilisateur
 loading = Chargement...
+loading.headline = On déroule le trottoir...
 loading.encouragement = C''est parti !
 submit = Envoyer
 submit.shortcut = Envoyer (<u>S</u>)

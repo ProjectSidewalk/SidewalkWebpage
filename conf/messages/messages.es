@@ -58,6 +58,7 @@ unsure.caps.shortcut = Inseg<u>u</u>ro
 thanks = ¡Gracias!
 username = Nombre de usuario/a
 loading = Cargando...
+loading.headline = Desplegando la banqueta...
 loading.encouragement = ¡Hagámoslo!
 submit = Enviar
 submit.shortcut = Enviar (<u>s</u>)

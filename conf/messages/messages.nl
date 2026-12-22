@@ -58,6 +58,7 @@ unsure.caps.shortcut = Onzeker (<u>u</u>)
 thanks = Dank je wel!
 username = Gebruikersnaam
 loading = Laden...
+loading.headline = We rollen het trottoir uit...
 loading.encouragement = Let''s go!
 submit = Dien in
 submit.shortcut = Dien in (<u>s</u>)

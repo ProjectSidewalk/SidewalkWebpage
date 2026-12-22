@@ -6,6 +6,7 @@ missing.ramps = Missing Drop Kerbs
 no.sidewalk = No Footpath
 occlusion = Can''t See the Footpath
 crosswalk = Marked Pedestrian crossing
+loading.headline = Rolling out the footpath...
 landing.spotlight.title = Where {0}''s Footpaths Score Highest and Lowest
 cities.spotlight.title = Where Footpaths Score Highest and Lowest Across Our Cities
 landing.choropleth.title = Pick a Neighbourhood
