@@ -30,17 +30,18 @@ const entry = (labelId) => ({
 });
 
 /**
- * Opens rapid validation on labels 1 to 30, with every vote answered here.
+ * Opens rapid validation on labels 1 to `size`, with every vote answered here.
  * @param {import('@playwright/test').Page} page
  * @param {import('@playwright/test').BrowserContext} context
  * @param {Array<() => Promise<number>|number>} [answers] - The status of each vote in turn; 200 once they run out.
+ * @param {number} [size]
  * @returns {Promise<object[]>} The bodies of the votes and reasons sent, filled in as they are.
  */
-async function openRapid(page, context, answers = []) {
+async function openRapid(page, context, answers = [], size = 30) {
   const votes = [];
   let served = false;
   await context.route('**/label/labels', (route) => {
-    const labels = served ? [] : Array.from({length: 30}, (_, i) => entry(i + 1));
+    const labels = served ? [] : Array.from({length: size}, (_, i) => entry(i + 1));
     served = true;
     return route.fulfill({json: {labelsOfType: labels}});
   });
@@ -181,12 +182,25 @@ test('a typed reason that can\'t be saved is not lost to a second Enter', async 
   await typeReason(page);
   await page.locator('.reason-chips__other-save').press('Enter');
   await expect(page.locator('.reason-popover__hint')).not.toBeEmpty();
-  await expect(voteButton(page, 4, 'unsure')).not.toBeFocused();
+  await expect(page.locator('.reason-chips__other-input')).toBeFocused();
   await page.waitForTimeout(400); // Past the pause in which the vote buttons ignore a double-click.
   await page.keyboard.press('Enter');
 
   await expect(page.locator('.reason-chips__other-input')).toHaveValue('too dark to tell');
   expect(sent).toHaveLength(1);
+});
+
+test('one click on Undo takes back a vote that is asking why, with no other card to replace it', async ({page,
+  context}) => {
+  const sent = await openRapid(page, context, [], 9);
+  await typeReason(page);
+  await page.locator('#gallery-rapid-undo').click();
+
+  await expect(page.locator('.reason-popover')).toBeHidden();
+  await expect(voteButton(page, 4, 'unsure')).toBeFocused();
+  await expect(cards(page).nth(4)).not.toHaveClass(/validate-unsure/);
+  expect(sent.map((v) => [v.label_id, v.undone])).toEqual([[5, false], [5, true]]);
+  expect(await cardIds(page)).toHaveLength(9);
 });
 
 test('holding Enter on Disagree picks no reason', async ({page, context}) => {

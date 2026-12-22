@@ -889,7 +889,9 @@ loaded by the corresponding Twirl view:
   card's place in the fetch order, because a page turn rebuilds the filtered list from that order. With the expanded
   view open the grid holds still, and closing the view replaces whatever was voted on in it. A Disagree or Unsure asks
   why as usual, and its card stays until the reason is saved or the pop-up dismissed: `ValidationMenu.isHeld()` is that
-  one condition, and voting on another card ends it. "Undo last vote" takes back the last swap, or the vote still held.
+  one condition, and voting on another card ends it. "Undo last vote" takes back the last swap, or the vote still held,
+  of the vote cast last, whatever order the server answers in. A card put back, by Undo or by a vote cleared late from
+  the expanded view, gets its place from the page as it is then, never from a stored index.
   More labels are fetched, one request at a time, whenever less than a page is waiting, with `votable_only` in the
   `/label/labels` body: the query then leaves out labels the viewer placed or has voted on. A review list doesn't send
   it, and leaves those out in the browser instead, because the server reports every id it doesn't return as unavailable,
