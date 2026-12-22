@@ -96,7 +96,9 @@ class InBatchesSpec extends SidewalkSpec {
       val lanesUp  = CountDownLatch(4)
 
       val run = Batching.atMostAtOnce(gates.indices, limit = 4) { i =>
-        peak.updateAndGet(_ max inFlight.incrementAndGet())
+        // Counted first and on its own: updateAndGet reruns its function when two lanes collide.
+        val now = inFlight.incrementAndGet()
+        peak.updateAndGet(_ max now)
         lanesUp.countDown()
         gates(i).future.map { v => inFlight.decrementAndGet(); v }
       }
