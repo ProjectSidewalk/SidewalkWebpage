@@ -12,7 +12,7 @@ import scala.jdk.CollectionConverters.*
 /** Which AI verdicts become votes, from the settings in `cityparams.conf` (#5832). Pure: no app and no database. */
 class AiVotePolicySpec extends SidewalkSpec {
 
-  private val Defaults = "default { agree = vote, disagree = shadow, below-bar = unsure }"
+  private val Defaults = "default { agree = vote, disagree = unsure, below-bar = unsure }"
 
   /** A config with one city on (`on-city`), one off (`off-city`), and the given `ai-validation-modes`. */
   private def configWith(modes: String): Config = ConfigFactory.parseString(s"""
@@ -30,12 +30,12 @@ class AiVotePolicySpec extends SidewalkSpec {
     intercept[ConfigException](policy(modes)).getMessage
 
   "voteFor, by default" should {
-    "cast a confident Agree and keep every Disagree in shadow, for all the AI's label types" in {
+    "cast a confident Agree and turn every Disagree into Unsure, for all the AI's label types" in {
       LabelType.aiLabelTypes.foreach { labelType =>
         withClue(s"$labelType: ") {
           policy(Defaults).voteFor(labelType, Agree, 0.95) mustBe Some(Agree)
-          policy(Defaults).voteFor(labelType, Disagree, 0.99) mustBe None
-          policy(Defaults).voteFor(labelType, Disagree, 0.50) mustBe None
+          policy(Defaults).voteFor(labelType, Disagree, 1.0) mustBe Some(Unsure)
+          policy(Defaults).voteFor(labelType, Disagree, 0.50) mustBe Some(Unsure)
         }
       }
     }
@@ -61,6 +61,17 @@ class AiVotePolicySpec extends SidewalkSpec {
       }
     }
 
+    "cast Unsure in unsure mode, whatever the accuracy and below-bar" in {
+      for {
+        verdict  <- Seq(Agree, Disagree)
+        belowBar <- Seq("unsure", "nothing")
+        accuracy <- Seq(0.5, 0.92, 1.0)
+      } withClue(s"$verdict $belowBar $accuracy: ") {
+        policy(s"$Defaults, on-city { ${verdict.name.toLowerCase} = unsure, below-bar = $belowBar }")
+          .voteFor(Crosswalk, verdict, accuracy) mustBe Some(Unsure)
+      }
+    }
+
     "cast nothing in shadow or off, whatever the accuracy" in {
       for {
         verdict  <- Seq(Agree, Disagree)
@@ -82,12 +93,12 @@ class AiVotePolicySpec extends SidewalkSpec {
   "overrides" should {
     "apply most specific first: the city's type, the city, the default's type, the default" in {
       val layered = policy("""
-        default { agree = vote, disagree = shadow, below-bar = unsure, Obstacle { agree = off, below-bar = nothing } }
+        default { agree = vote, disagree = unsure, below-bar = unsure, Obstacle { agree = off, below-bar = nothing } }
         on-city { agree = shadow, CurbRamp { agree = vote } }
       """)
-      layered.byType(CurbRamp) mustBe AiTypePolicy(AiVerdictMode.Vote, AiVerdictMode.Shadow, AiBelowBar.Unsure)
-      layered.byType(Crosswalk) mustBe AiTypePolicy(AiVerdictMode.Shadow, AiVerdictMode.Shadow, AiBelowBar.Unsure)
-      layered.byType(Obstacle) mustBe AiTypePolicy(AiVerdictMode.Shadow, AiVerdictMode.Shadow, AiBelowBar.Nothing)
+      layered.byType(CurbRamp) mustBe AiTypePolicy(AiVerdictMode.Vote, AiVerdictMode.Unsure, AiBelowBar.Unsure)
+      layered.byType(Crosswalk) mustBe AiTypePolicy(AiVerdictMode.Shadow, AiVerdictMode.Unsure, AiBelowBar.Unsure)
+      layered.byType(Obstacle) mustBe AiTypePolicy(AiVerdictMode.Shadow, AiVerdictMode.Unsure, AiBelowBar.Nothing)
     }
 
     "leave other cities on the defaults" in {
@@ -116,19 +127,25 @@ class AiVotePolicySpec extends SidewalkSpec {
     }
 
     "send a shadow-only city's labels without tag suggestions" in {
-      policy(s"$Defaults, on-city { agree = shadow }").typesToSend(tagSuggestionsOn = false) mustBe
+      policy(s"$Defaults, on-city { agree = shadow, disagree = shadow }").typesToSend(tagSuggestionsOn = false) mustBe
         LabelType.aiLabelTypes
     }
 
-    "send a type with only one verdict off, since one call scores both" in {
-      policy(s"$Defaults, on-city { agree = off }").typesToSend(tagSuggestionsOn = false) mustBe LabelType.aiLabelTypes
+    "send a type with only one verdict off, since one call scores both, and never vote that verdict" in {
+      Seq("shadow", "unsure", "vote").foreach { mode =>
+        withClue(s"disagree = $mode: ") {
+          val agreeOff = policy(s"$Defaults, on-city { agree = off, disagree = $mode }")
+          agreeOff.typesToSend(tagSuggestionsOn = false) mustBe LabelType.aiLabelTypes
+          agreeOff.voteFor(CurbRamp, Agree, 1.0) mustBe None
+        }
+      }
     }
   }
 
   "a mistake in the config" should {
     "be refused by name, even in another city's block" in {
-      errorFrom(s"$Defaults, on-city { agree = voet }") must include("'voet' is not one of off, shadow, vote")
-      errorFrom(s"$Defaults, on-city { agree = true }") must include("'true' is not one of off, shadow, vote")
+      errorFrom(s"$Defaults, on-city { agree = voet }") must include("'voet' is not one of off, shadow, unsure, vote")
+      errorFrom(s"$Defaults, on-city { agree = true }") must include("'true' is not one of off, shadow, unsure, vote")
       errorFrom(s"$Defaults, on-city { below-bar = none }") must include("'none' is not one of unsure, nothing")
       errorFrom(s"$Defaults, on-city { agre = vote }") must include("on-city.agre")
       errorFrom(s"$Defaults, on-city { unsure = vote }") must include("on-city.unsure")
@@ -154,7 +171,7 @@ class AiVotePolicySpec extends SidewalkSpec {
     lazy val config: Config       = ConfigFactory.load()
     lazy val cityIds: Seq[String] = config.getStringList("city-params.city-ids").asScala.toSeq
 
-    "have valid settings that never let an AI Disagree vote, which is undecided (#5793)" in {
+    "have valid settings that never cast an AI Disagree as a Disagree, which is undecided (#5793)" in {
       cityIds must not be empty
       cityIds.foreach { cityId =>
         withClue(s"$cityId: ") {

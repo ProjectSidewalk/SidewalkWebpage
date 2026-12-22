@@ -94,9 +94,9 @@ class AiVoteModesDbSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolle
   } yield (saved._1, saved._2, (after._1 - before._1, after._2 - before._2, after._3 - before._3), again.nonEmpty))
 
   "saveAiResults" should {
-    "save a Disagree without a vote by default, and not pick the label again" in {
-      save(aiService(), ValidationOption.Disagree, 0.99) mustBe (("Disagree", None, (0, 0, 0), false))
-      save(aiService(), ValidationOption.Disagree, 0.80) mustBe (("Disagree", None, (0, 0, 0), false))
+    "save a Disagree with an Unsure vote by default, however accurate, and not pick the label again" in {
+      save(aiService(), ValidationOption.Disagree, 0.99) mustBe (("Disagree", Some("Unsure"), (0, 0, 1), false))
+      save(aiService(), ValidationOption.Disagree, 0.80) mustBe (("Disagree", Some("Unsure"), (0, 0, 1), false))
     }
 
     "save an Agree with its vote by default, or with an Unsure under the bar" in {
@@ -104,8 +104,10 @@ class AiVoteModesDbSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolle
       save(aiService(), ValidationOption.Agree, 0.80) mustBe (("Agree", Some("Unsure"), (0, 0, 1), false))
     }
 
-    "save an Agree without a vote in shadow, or under the bar with below-bar = nothing" in {
+    "save a verdict without a vote in shadow, or an Agree under the bar with below-bar = nothing" in {
       save(aiService("agree = shadow"), ValidationOption.Agree, 0.95) mustBe (("Agree", None, (0, 0, 0), false))
+      save(aiService("disagree = shadow"), ValidationOption.Disagree, 0.95) mustBe
+        (("Disagree", None, (0, 0, 0), false))
       save(aiService("below-bar = nothing"), ValidationOption.Agree, 0.80) mustBe (("Agree", None, (0, 0, 0), false))
     }
   }
@@ -143,7 +145,7 @@ class AiVoteModesDbSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolle
     lazy val typeOff = s"${target.labelType.name} { agree = off, disagree = off }"
 
     "be asked about a label in a shadow-only city that shows no tag suggestions" in {
-      requests("agree = shadow", tagSuggestions = false) mustBe ((1, 1, 1))
+      requests("agree = shadow, disagree = shadow", tagSuggestions = false) mustBe ((1, 1, 1))
     }
 
     "not be asked about a type with both verdicts off" in {

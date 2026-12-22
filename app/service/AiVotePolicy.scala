@@ -19,6 +19,12 @@ enum AiVerdictMode(val name: String) extends NamedEnum {
   /** Scored and saved in `label_ai_assessment`, but never voted, so its precision can be checked first. */
   case Shadow extends AiVerdictMode("shadow")
 
+  /**
+   * Scored, saved, and always voted as Unsure, whatever the accuracy estimate. People can see that the AI looked, and
+   * the verdict itself can never count for or against the label. `below-bar` doesn't apply.
+   */
+  case Unsure extends AiVerdictMode("unsure")
+
   /** Scored, saved, and voted when the accuracy estimate reaches the city's bar. */
   case Vote extends AiVerdictMode("vote")
 }
@@ -52,10 +58,10 @@ case class AiVotePolicy(minAccuracy: Double, byType: Map[LabelType, AiTypePolicy
    * The vote to cast for one of the AI's verdicts, if any.
    *
    * {{{
-   * // With agree = vote, disagree = shadow, below-bar = unsure and a bar of 0.92:
+   * // With agree = vote, disagree = unsure, below-bar = unsure and a bar of 0.92:
    * policy.voteFor(LabelType.CurbRamp, ValidationOption.Agree, 0.95)    // Some(Agree)
    * policy.voteFor(LabelType.CurbRamp, ValidationOption.Agree, 0.80)    // Some(Unsure)
-   * policy.voteFor(LabelType.CurbRamp, ValidationOption.Disagree, 0.99) // None
+   * policy.voteFor(LabelType.CurbRamp, ValidationOption.Disagree, 0.99) // Some(Unsure)
    * }}}
    * @param labelType The label's type.
    * @param verdict   The model's own answer, Agree or Disagree.
@@ -69,10 +75,16 @@ case class AiVotePolicy(minAccuracy: Double, byType: Map[LabelType, AiTypePolicy
         case ValidationOption.Disagree => policy.disagree
         case ValidationOption.Unsure   => AiVerdictMode.Off // Unsure is only ever our reading of a weak verdict.
       }
-      if (mode != AiVerdictMode.Vote) None
-      else if (accuracy >= minAccuracy) Some(verdict)
-      else if (policy.belowBar == AiBelowBar.Unsure) Some(ValidationOption.Unsure)
-      else None
+      mode match {
+        case AiVerdictMode.Off | AiVerdictMode.Shadow      => None
+        case AiVerdictMode.Unsure                          => Some(ValidationOption.Unsure)
+        case AiVerdictMode.Vote if accuracy >= minAccuracy => Some(verdict)
+        case AiVerdictMode.Vote                            =>
+          policy.belowBar match {
+            case AiBelowBar.Unsure  => Some(ValidationOption.Unsure)
+            case AiBelowBar.Nothing => None
+          }
+      }
     }
 
   /**

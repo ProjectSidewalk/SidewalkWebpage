@@ -51,19 +51,26 @@ Crosswalk labels, and suggests tags for them.
   `ai-validation-min-accuracy`, so keep the two equal.
 
 **Vote modes** (#5832): `ai-validation-modes` in `cityparams.conf` gives each city, label type and verdict (`agree`,
-`disagree`) one of three modes.
+`disagree`) one of four modes.
 
 | Mode | Assessment saved | Vote cast |
 |---|---|---|
 | `vote` | yes | the verdict when accuracy ≥ `ai-validation-min-accuracy` (0.92 everywhere today); below it, Unsure, or no vote where `below-bar = nothing` |
+| `unsure` | yes | Unsure, whatever the accuracy |
 | `shadow` | yes | none |
 | `off` | as `shadow`, unless the type has both verdicts off | none |
 
-By default Agree votes and Disagree is in shadow, for every type and city; a city's block lists only what differs. A
-type with both verdicts off isn't sent to the AI, except where `ai-tag-suggestions-enabled` is on, because one call
-returns the verdict and the tags. `ai-validation-enabled = false` overrides all of this: no votes, and nothing scored except for
-tags. So a city that should only collect scores has it `true` with `agree = shadow`. Moving a verdict to `vote` affects
-labels assessed from then on; labels already assessed in shadow aren't sent again and get no vote.
+By default the AI votes Unsure whenever it isn't confident, for every type and city: Agree is `vote` with
+`below-bar = unsure`, and Disagree is `unsure`. A lone Disagree hides a label (#5793), so `unsure` keeps the AI from
+casting one even if the AI server starts reporting higher accuracies for its Disagrees; a spec fails if any city sets
+`disagree = vote`. A city's block lists only what differs.
+
+A type with both verdicts off isn't sent to the AI, except where `ai-tag-suggestions-enabled` is on, because one call
+returns the verdict and the tags. For the same reason, with only one verdict off the type is still sent, and that
+verdict acts like `shadow` whatever the other's mode. `ai-validation-enabled = false` overrides all of this: no votes,
+and nothing scored except for tags. So a city that should only collect scores has it `true` with both verdicts in
+`shadow`. A new mode affects labels assessed from then on; labels already assessed aren't sent again, so their votes,
+or lack of one, stay as they are.
 
 **Config:** per city in `cityparams.conf`, `ai-tag-suggestions-enabled`, `ai-validation-enabled`,
 `ai-validation-modes` and `ai-validation-min-accuracy`; in `application.conf`, `ai-enabled`,
