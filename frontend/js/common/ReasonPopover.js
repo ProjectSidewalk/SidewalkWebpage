@@ -359,6 +359,8 @@ export class ReasonPopover {
     // clear closes), and logging a dismissal as well would count one gesture twice.
     const control = target.closest('[data-reason-anchor]');
     if (control && request.host.contains(control)) return;
+    // The host's own control elsewhere on the page, whose handler likewise decides (Gallery's "Undo last vote", #6242).
+    if (target.closest('[data-reason-control]')) return;
     // Words typed into "Other…" and not yet saved outlast a stray click; Escape and the ✕ still close.
     if (this.#chips.hasOtherDraft) return;
     this.#dismiss('outside', false);

@@ -114,6 +114,7 @@ export class RapidValidation {
     this.#ui = ui;
     this.#tracker = tracker;
     ui.rapidUndo.textContent = i18next.t('gallery:rapid-undo');
+    ui.rapidUndo.dataset.reasonControl = ''; // Else pressing it would dismiss the question, and let the card go.
     ui.rapidUndo.addEventListener('click', () => this.#undoLastVote());
   }
 

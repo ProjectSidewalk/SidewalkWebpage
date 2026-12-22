@@ -336,6 +336,15 @@ describe('leaving', () => {
   });
 });
 
+test('a press on a control the host marks as its own dismisses nothing, wherever on the page it is', () => {
+  open();
+  const elsewhere = document.getElementById('elsewhere');
+  elsewhere.dataset.reasonControl = '';
+  elsewhere.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+  expect(isShown()).toBe(true);
+  expect(onDismiss).not.toHaveBeenCalled();
+});
+
 describe('keys', () => {
   const key = (code, target = document.body) => {
     const event = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true });

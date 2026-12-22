@@ -1379,6 +1379,28 @@ describe('rapid validation', () => {
         expect(loggedNotes('RapidUndoClick')).toEqual([{ labelId: 4 }, { labelId: 4 }]);
       });
 
+      it.each([
+        ['a card is waiting', () => open(entries(1, 30)), 4, range(1, 9)],
+        ['the fetch for more is still out', () => open(entries(1, 9)), 4, range(1, 9)],
+        ['it is the last card of a later page', async () => {
+          await openList(entries(1, 13));
+          await turn('next');
+        }, 13, [13]],
+      ])('takes one click of the mouse when %s, words typed or not', async (_name, start, id, page) => {
+        await start();
+        for (const words of [false, true]) {
+          await press(button(id, 'disagree'));
+          if (words) await type('half a thought');
+          await press(ui.rapidUndo);
+
+          expect(votes.at(-1)).toMatchObject({ label_id: id, undone: true });
+          expect(asking()).toBe(false);
+          expect(shown()).toEqual(page);
+        }
+        expect(loggedNotes('Click_ReasonMenu_Dismiss')).toEqual([]);
+        expect(loggedNotes('RapidCardReplace')).toEqual([]);
+      });
+
       it('takes the reason back with the vote, so it isn\'t marked when asked again', async () => {
         await open(entries(1, 30));
         await press(button(4, 'disagree'));
