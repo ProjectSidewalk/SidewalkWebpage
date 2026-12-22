@@ -33,13 +33,17 @@ export class Card {
 
   #params;
   #cropUrl;
-  /** Counts loadImage() calls, so a re-sign answering after a newer call has taken over the image is dropped. */
+  /** Counts load attempts, so a re-sign answering after a newer call has taken over the image is dropped. */
   #loadAttempt = 0;
   #cropMarker;
   #gsvImageUrl;
   #tracker;
   #cardFilter;
   /** @type {?string} */ #voteSource;
+  #rapid;
+  /** @type {?((card: Card) => void)} */ #onUserValidationChange;
+  /** @type {?Promise<boolean>} Rapid validation's load in flight, if any. */
+  #imageLoad = null;
   #regionNames;
 
   #markerWrapper;
@@ -106,9 +110,14 @@ export class Card {
    * @param {object} [options]
    * @param {?string} [options.voteSource] - The source its votes are recorded under on a page other than Gallery,
    *     since analyses key on it; Gallery's own two sources otherwise.
+   * @param {boolean} [options.rapid=false] - Whether the page is in rapid validation (#6242).
+   * @param {(card: Card) => void} [options.onUserValidationChange] - Told once the viewer's vote on the card has
+   *     changed, been cast or been cleared, after the card shows it.
    */
   constructor({ label, cropUrl, gsvImageUrl, cropMarker = null }, regionNames, tracker, cardFilter, options = {}) {
     this.#voteSource = options.voteSource ?? null;
+    this.#rapid = options.rapid === true;
+    this.#onUserValidationChange = options.onUserValidationChange ?? null;
     this.#params = label;
     this.#cropUrl = cropUrl;
     this.#cropMarker = cropMarker;
@@ -269,6 +278,16 @@ export class Card {
     return this.#voteSource;
   }
 
+  /** @returns {boolean} Whether the page is in rapid validation, where a vote swaps the card for the next (#6242). */
+  isRapid() {
+    return this.#rapid;
+  }
+
+  /** @returns {HTMLElement} The card's own element, attached or not. */
+  getElement() {
+    return this.#card;
+  }
+
   /**
    * This function returns labelId property.
    *
@@ -347,9 +366,21 @@ export class Card {
   /**
    * Loads the image, preferring the crop. A crop that fails is re-signed and tried once more, since its signed URL may
    * have expired while the page sat open (#5861); after that it falls back to GSV.
+   *
+   * In rapid validation a call made while a load is in flight joins it (#6242): a card is preloaded before its turn,
+   * and starting over would take the image's handlers from the first caller, whose promise would then never settle.
    * @returns {Promise<boolean>} Resolves with true once the image has loaded, or false if all sources failed.
    */
   loadImage() {
+    if (!this.#rapid) return this.#startImageLoad();
+    this.#imageLoad ??= this.#startImageLoad().finally(() => {
+      this.#imageLoad = null;
+    });
+    return this.#imageLoad;
+  }
+
+  /** @returns {Promise<boolean>} As loadImage, which is the only caller. */
+  #startImageLoad() {
     return new Promise((resolve) => {
       if (!this.#status.imageFetched) {
         const img = this.#panoImage;
@@ -473,11 +504,14 @@ export class Card {
    * @param {HTMLElement} cardContainer - UI element to render card in.
    */
   render(cardContainer) {
-    // If the card had transparent background from the expanded view opening earlier, remove transparency on rerender.
-    if (this.#card.classList.contains('expanded-view-background-card')) {
-      this.#card.classList.remove('expanded-view-background-card');
-    }
     cardContainer.append(this.#card);
+    this.afterAttach();
+  }
+
+  /** Finishes a card just put on the page: its tags are fitted by measuring, so they need it attached. */
+  afterAttach() {
+    // Left over from the expanded view having been open the last time this card was on the page.
+    this.#card.classList.remove('expanded-view-background-card');
     this.#renderTags();
   }
 
@@ -639,6 +673,7 @@ export class Card {
         properties.val_counts.Agree, properties.val_counts.Disagree, newUserValidation,
       );
       this.validationMenu.showValidationOnCard(newUserValidation);
+      this.#onUserValidationChange?.(this);
     }
   }
 

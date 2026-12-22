@@ -15,6 +15,31 @@
   opacity: 0.4;
 }
 
+/* Rapid validation (#6242): a voted card fades out and the next one fades in at the same place. Opacity only, so
+   nothing moves under the pointer and a vote can measure its card at any moment. The lengths are CardContainer.js's
+   EXIT_MS and ENTER_MS. */
+.gallery-card--entering {
+  animation: gallery-card-enter 140ms ease-out;
+}
+
+/* Held at the end, so a card whose replacement is slow to load stays gone rather than popping back. */
+.gallery-card--leaving {
+  animation: gallery-card-leave 100ms ease-in forwards;
+}
+
+/* Nothing was left to replace it. It keeps its cell, so the cards after it stay where they are. */
+.gallery-card--gone {
+  visibility: hidden;
+}
+
+@keyframes gallery-card-enter {
+  from { opacity: 0; }
+}
+
+@keyframes gallery-card-leave {
+  to { opacity: 0; }
+}
+
 .gallery-card:hover {
   box-shadow: 0 4px 8px 0 rgb(0 0 0 / 10%), 0 6px 20px 0 rgb(0 0 0 / 5%);
 
@@ -133,6 +158,9 @@ with respect to the image holder. This allows the validation menu to be placed o
 @media (prefers-reduced-motion: reduce) {
   .image-holder .pano-viewer-logo,
   .image-holder .pano-attribution { transition: none; }
+
+  .gallery-card--entering,
+  .gallery-card--leaving { animation: none; }
 }
 
 .gallery-validation-button-holder {
@@ -435,6 +463,17 @@ with respect to the image holder. This allows the validation menu to be placed o
 .gallery-card--vote-locked .validation-button,
 .gallery-card--vote-locked .card-validation-info {
   cursor: progress;
+}
+
+/* A rapid vote on its way to the server (#6242): its button already looks pressed, and the card takes no other. */
+.gallery-card--vote-pending .validation-button,
+.gallery-card--vote-pending .card-validation-info {
+  cursor: progress;
+}
+
+.gallery-card .validation-button.is-pending,
+.gallery-card:hover .validation-button.is-pending {
+  opacity: 1;
 }
 
 /* Keyboard focus also reveals the button it is on: a keyboard user has no hover, and the reason pop-up hands focus

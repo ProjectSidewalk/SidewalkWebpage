@@ -753,4 +753,36 @@ describe('GalleryFilter', () => {
       expect(currentUrl()).toBe('/gallery?labelIds=5,6');
     });
   });
+
+  describe('rapid validation (#6242)', () => {
+    const LINK = { labelIds: [], rapidValidation: true };
+
+    it('stays in the URL through the first rewrite and a filter change, without offering a reset', () => {
+      window.history.replaceState({}, '', '/gallery?rapidValidation=true');
+      filter = build(LINK);
+      expect(currentUrl()).toBe('/gallery?rapidValidation=true');
+      expect(clearBtn().hidden).toBe(true);
+
+      typeBox('Obstacle').click();
+      expect(new URLSearchParams(window.location.search).get('rapidValidation')).toBe('true');
+      clearBtn().click();
+      expect(currentUrl()).toBe('/gallery?rapidValidation=true');
+    });
+
+    it('stays in a review list\'s URL', () => {
+      window.history.replaceState({}, '', '/gallery?labelIds=5,6&rapidValidation=true');
+      new GalleryFilter(null, null, null, {
+        regionIds: [], aiValidationOptions: [], defaultValidationOptions: DEFAULT_VALIDATIONS, ...LINK,
+        labelIds: [5, 6],
+      }, tracker);
+
+      expect(currentUrl()).toBe('/gallery?labelIds=5,6&rapidValidation=true');
+    });
+
+    it('is dropped when the server didn\'t honor it', () => {
+      window.history.replaceState({}, '', '/gallery?rapidValidation=yes');
+      filter = build({ rapidValidation: false });
+      expect(currentUrl()).toBe('/gallery');
+    });
+  });
 });

@@ -223,6 +223,32 @@
   color: var(--color-error-300); /* The contrast-safe error token; -200 fails AA on white. */
 }
 
+/* Rapid validation's bar (#6242). A fixed least height, so a note appearing on it doesn't move the cards. */
+.gallery-rapid-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 32px;
+  padding-bottom: 8px;
+}
+
+.gallery-rapid-bar .button {
+  flex: none;
+}
+
+.gallery-rapid-bar__note {
+  margin: 0;
+  font: var(--text-small-medium);
+  color: var(--color-asphalt-500);
+  text-wrap: balance;
+}
+
+/* Focus lands here when the last card goes, since there is nothing else left to hold it. */
+.gallery-rapid-bar__note:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 2px;
+}
+
 .cards {
   display: grid;
 

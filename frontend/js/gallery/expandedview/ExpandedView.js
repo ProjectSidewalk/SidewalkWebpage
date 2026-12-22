@@ -259,6 +259,7 @@ export class ExpandedView {
     this.#root.style.visibility = 'visible';
     this.open = true;
     LabelDetail.syncUrlLabelId(this.refCard.getLabelId());
+    this.#cardContainer.onExpandedViewOpened?.();
   }
 
   /**
@@ -297,15 +298,21 @@ export class ExpandedView {
 
   /**
    * Closes expanded view, removes transparency from cards, and scrolls the reference card to the top of the viewport.
+   *
+   * In rapid validation the cards voted on while the view was open are replaced now (#6242). Not from
+   * closeExpandedView(), which CardContainer calls once the page number and cards have already moved on.
    */
   closeExpandedViewAndRemoveCardTransparency() {
     const cardToScrollTo = this.refCard;
+    const slot = this.cardIndex;
     this.closeExpandedView();
     this.#removeCardTransparency();
+    this.#cardContainer.settleVotedCards?.();
     if (cardToScrollTo) {
       requestAnimationFrame(() => {
-        const cardEl = document.getElementById(`gallery_card_${cardToScrollTo.getLabelId()}`);
-        if (cardEl) {
+        const cardEl = document.getElementById(`gallery_card_${cardToScrollTo.getLabelId()}`)
+          ?? this.#cardContainer.getCardByIndex(slot)?.getElement?.();
+        if (cardEl?.isConnected) {
           const navbar = document.getElementById('header');
           const navbarHeight = navbar ? navbar.offsetHeight : 0;
           // The grid's row gap is the card's breathing room, so leaving it above the card stops it landing flush
@@ -378,7 +385,17 @@ export class ExpandedView {
     // Page size is asked of the container on every use rather than copied into this class: it differs between the
     // filtered grid and a review list (#5444), and a stale copy would page past or repeat a label at the boundary.
     const page = this.#cardContainer.getCurrentPage();
-    if (this.cardIndex < page * this.#cardContainer.getCardsPerPage() - 1) {
+    const lastSlot = page * this.#cardContainer.getCardsPerPage() - 1;
+    // Rapid validation (#6242): the cards voted on this lap make way for new ones, and the view goes round again on
+    // those. A lap with nothing voted on moves to the next page.
+    if (this.#cardContainer.isRapid?.() && this.cardIndex >= lastSlot) {
+      const refilled = this.#cardContainer.settleVotedCards();
+      if (refilled >= 0) {
+        this.#updateExpandedViewCardByIndex(refilled);
+        return;
+      }
+    }
+    if (this.cardIndex < lastSlot) {
       this.#updateExpandedViewCardByIndex(this.cardIndex + 1);
     } else {
       this.cardIndex += 1;
@@ -405,19 +422,24 @@ export class ExpandedView {
 
   /**
    * Highlights the selected thumbnail and dims the rest of the cards on the page.
-   * @param {HTMLElement} galleryCard
+   * @param {?HTMLElement} galleryCard - Null while a rapid validation replacement is still on its way in (#6242).
    */
   #highlightThumbnail(galleryCard) {
     // Scroll the selected card into view.
     const index = this.cardIndex;
     const page = this.#cardContainer.getCurrentPage();
     const totalCards = this.#cardContainer.getCurrentCards().getSize();
-    galleryCard.scrollIntoView({
+    galleryCard?.scrollIntoView({
       block: (index < page * this.#cardContainer.getCardsPerPage() - 1 && index < totalCards - 1) ? 'center' : 'end',
       behavior: 'smooth',
     });
 
     this.#dimCardsExcept(this.refCard.getLabelId());
+  }
+
+  /** Fades a card that has just come onto the page behind the open view, as the cards around it are (#6242). */
+  dimArrivals() {
+    if (this.open && this.refCard) this.#dimCardsExcept(this.refCard.getLabelId());
   }
 
   /**

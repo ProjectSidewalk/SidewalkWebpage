@@ -124,6 +124,24 @@ describe('a Gallery card\'s label marker', () => {
     expect(credit).toEqual({ logo: 'hidden', attribution: 'hidden' }); // The still brands itself.
   });
 
+  // A rapid validation card is preloaded, then asked for again when its turn comes (#6242).
+  it('answers every caller waiting on one load in rapid validation, then loads afresh after a failure', async () => {
+    const still = 'https://maps.example/still.jpg';
+    const card = new Card({ label: label(), cropUrl: null, gsvImageUrl: still }, {}, tracker, cardFilter,
+      { rapid: true });
+    document.body.replaceChildren(card.getElement());
+    const img = document.querySelector('.static-gallery-image');
+
+    const first = card.loadImage();
+    const second = card.loadImage();
+    img.onerror();
+    await expect(Promise.all([first, second])).resolves.toEqual([false, false]);
+
+    const third = card.loadImage();
+    img.onload();
+    await expect(third).resolves.toBe(true);
+  });
+
   // With `return_error_code` on the still (#5327) an expired pano 404s instead of answering with a grey "no
   // imagery" card, so a card that has lost its crop as well has nothing to show and no place to point.
   it('hides the image and the marker when neither the crop nor the still loads', async () => {

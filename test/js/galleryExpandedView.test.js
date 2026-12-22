@@ -338,6 +338,110 @@ describe('the Gallery expanded view', () => {
   });
 });
 
+describe('in rapid validation (#6242)', () => {
+  /**
+   * A rapid validation container whose voted cards are replaced when the view asks.
+   * @param {object} [opts] - As stubContainer's.
+   * @param {number} [refilled] - What settling answers: the lowest slot that got a new card, or -1.
+   */
+  function rapidContainer(opts, refilled = -1) {
+    return Object.assign(stubContainer(opts), {
+      isRapid: () => true,
+      settleVotedCards: vi.fn(() => refilled),
+      onExpandedViewOpened: vi.fn(),
+    });
+  }
+
+  test('✕ and a missing card settle the voted cards once the view is closed and the grid undimmed', async () => {
+    const container = rapidContainer();
+    const view = await build(container);
+    view.updateCardIndex(1);
+    expect(container.onExpandedViewOpened).toHaveBeenCalled();
+    const seen = [];
+    container.settleVotedCards.mockImplementation(() => {
+      seen.push([view.open, dimmed().length]);
+      return -1;
+    });
+
+    document.querySelector('[data-action="close-label-detail"]').click();
+    expect(seen).toEqual([[false, 0]]);
+  });
+
+  test('closing for a page turn leaves settling to the container, whose page has already moved on', async () => {
+    const container = rapidContainer();
+    const view = await build(container);
+    view.updateCardIndex(1);
+
+    view.closeExpandedView();
+
+    expect(container.settleVotedCards).not.toHaveBeenCalled();
+  });
+
+  test('closing scrolls to whatever now sits where the card was', async () => {
+    const container = rapidContainer();
+    const view = await build(container);
+    view.updateCardIndex(1);
+    container.settleVotedCards.mockImplementation(() => {
+      const replacement = document.createElement('div');
+      replacement.getBoundingClientRect = () => ({ top: 300 });
+      gridCard(2).replaceWith(replacement);
+      container.getCardByIndex = (i) => (i === 1 ? { getElement: () => replacement } : undefined);
+      return 1;
+    });
+
+    view.closeExpandedViewAndRemoveCardTransparency();
+
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 300, behavior: 'smooth' });
+  });
+
+  test('Next at the end of the page goes round again on the cards that just came in', async () => {
+    const container = rapidContainer({ ids: [1, 2, 3, 4, 5], perPage: 3 }, 1);
+    const view = await build(container);
+    view.updateCardIndex(1);
+    view.nextLabel(false);
+    expect(container.settleVotedCards).not.toHaveBeenCalled(); // Not the last card yet.
+
+    view.nextLabel(false);
+
+    expect(shownId()).toBe(2);
+    expect(container.nextPage).not.toHaveBeenCalled();
+  });
+
+  test('Next at the end of a page nothing was voted on turns to the next page', async () => {
+    const container = rapidContainer({ ids: [1, 2, 3, 4, 5], perPage: 3 }, -1);
+    const view = await build(container);
+    view.updateCardIndex(2);
+
+    view.nextLabel(false);
+    expect(container.nextPage).toHaveBeenCalledTimes(1);
+    renderGrid(container);
+    view.onPageCardsRendered();
+    expect(shownId()).toBe(4);
+  });
+
+  test('opens a card that is not on the page yet, and dims the ones that arrive after it', async () => {
+    const view = await build(rapidContainer());
+    gridCard(2).remove();
+    expect(() => view.updateCardIndex(1)).not.toThrow();
+    expect(shownId()).toBe(2);
+
+    gridCard(3).classList.remove('expanded-view-background-card'); // As a card just put on the page is.
+    view.dimArrivals();
+    expect(dimmed()).toEqual(['gallery_card_1', 'gallery_card_3']);
+  });
+
+  test('a review list whose ?labelId= was already voted on opens it by its id', async () => {
+    urlLabelId = 42;
+    const container = rapidContainer({ listSize: 3 }); // The list no longer holds it, so it can't be jumped to.
+    const view = await build(container);
+
+    view.restoreFromUrl();
+
+    expect(container.jumpToLabel).toHaveBeenCalledWith(42);
+    expect(labelDetail.showLabel).toHaveBeenCalledWith(42, 'GalleryExpanded');
+  });
+});
+
 describe('a ?labelId= deep link', () => {
   test('starts the viewer while the cards load, then opens the label by id once they have', async () => {
     urlLabelId = 42;

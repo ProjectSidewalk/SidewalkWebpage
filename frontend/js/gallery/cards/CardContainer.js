@@ -8,6 +8,41 @@
  * @property {HTMLElement} pageLoading - The loading notice shown while a page loads.
  * @property {HTMLElement} labelsNotFound - The "no matches" notice for a filtered query that found nothing.
  * @property {HTMLElement} expandedView - The `.gallery-expanded-view` element the expanded view is built in.
+ * @property {?HTMLButtonElement} [rapidUndo] - Rapid validation's (#6242) "Undo last vote"; null in the usual Gallery,
+ *     as are the two below.
+ * @property {?HTMLElement} [rapidNote] - Where rapid validation says there is nothing left to vote on, or an error.
+ * @property {?HTMLElement} [rapidStatus] - The live region that announces each replacement card.
+ */
+
+/**
+ * What a query for labels came back with.
+ * @typedef {object} LabelFetch
+ * @property {Card[]} newCards - The new cards, in server order.
+ * @property {number[]} [unavailableLabelIds] - For a review list, the ids the server couldn't serve.
+ * @property {number} [received] - How many labels the server sent. None means it has no more for these filters.
+ * @property {boolean} [stale] - The filters or the order changed while the request was out, so it was dropped.
+ */
+
+/**
+ * The filters the sidebar reports, in the shape the label query takes, plus the order.
+ * @typedef {object} CardFilters
+ * @property {string[]} types
+ * @property {string[]} valOptions
+ * @property {string[]|undefined} severities - Undefined when no selected type carries a rating.
+ * @property {Record<string, string[]>} tagsByType
+ * @property {string} sort
+ * @property {string} source
+ * @property {boolean} includeLowQuality
+ */
+
+/**
+ * A vote that took its card off the page, with what taking the vote back has to restore (#6242).
+ * @typedef {object} RapidSwap
+ * @property {Card} voted - The card that left.
+ * @property {'Agree'|'Disagree'|'Unsure'} vote - The vote cast on it.
+ * @property {number} index - Where it was in the list.
+ * @property {?Card} next - The card that replaced it; null when there was none and its place was left empty.
+ * @property {number} [nextOrder] - Where `next` came in the fetch order.
  */
 
 /**
@@ -46,6 +81,21 @@ export class CardContainer {
   static #listCardsPerPage = 12;
 
   static #filteredCardsPerPage = 9;
+
+  // Rapid validation's timings (#6242). EXIT_MS is the length of gallery-card.css's `gallery-card-leave` animation and
+  // ENTER_MS that of `gallery-card-enter`; each is only the fallback for a browser that never reports the end of one.
+  static #EXIT_MS = 100;
+
+  static #ENTER_MS = 140;
+
+  static #ANIMATION_SLACK_MS = 50;
+
+  // Long enough to swallow the second click of an accidental double-click on the card that was there before.
+  static #ENTER_GUARD_MS = 300;
+
+  static #PRELOAD_AHEAD = 4;
+
+  static #TOP_UP_RETRY_MS = 2000;
 
   #uiCardContainer;
   #params;
@@ -99,6 +149,52 @@ export class CardContainer {
   // belongs on screen.
   #pageHasCards = false;
 
+  // Counts the times the loaded cards stopped answering the filters, so a fetch made before one is dropped.
+  #generation = 0;
+
+  // Counts renders, so one still waiting for its images gives way to a newer one.
+  #renderToken = 0;
+
+  // Rapid validation (#6242): #currentCards holds the cards still to be voted on, and a vote swaps its card for the
+  // first one beyond the page. The cards on screen are always the page's slice of that list, in order.
+  #rapid = false;
+
+  // How many labels the review list came back with, voted on or not.
+  #listTotal = 0;
+
+  /** @type {?Promise<?LabelFetch>} The one fetch for more cards in flight, if any. */
+  #inFlight = null;
+
+  // The server has no more labels for these filters.
+  #serverDry = false;
+
+  // Fetching more labels has failed, and is not being retried.
+  #loadError = false;
+
+  /** @type {?ReturnType<typeof setTimeout>} The one retry of a failed fetch that voted cards are waiting on. */
+  #retryTimer = null;
+
+  #retried = false;
+
+  // From a page turn until its render, while the cards on screen are not (yet) the page's: the list may change, but
+  // nothing is drawn, because the render draws it all.
+  #turning = false;
+
+  // Counts page turns, so one waiting for a fetch gives way to a newer one.
+  #turnCount = 0;
+
+  // A render is waiting for its images.
+  #renderPending = false;
+
+  // The done note has taken the paging control off the page, and clearing the note puts it back.
+  #noteHidPager = false;
+
+  /** @type {?RapidSwap} The vote "Undo last vote" would take back. */
+  #lastSwap = null;
+
+  /** @type {?Card} The card whose vote is being taken back; still voted, but back on the page and going nowhere. */
+  #undoing = null;
+
   /**
    * @param {CardContainerUi} uiCardContainer - The card grid, its paging controls, and the notices around them.
    * @param {CardContainerParams} params - What the page was opened with.
@@ -113,6 +209,7 @@ export class CardContainer {
 
     this.#listLabelIds = params.initialFilters.labelIds ?? [];
     this.#listMode = this.#listLabelIds.length > 0;
+    this.#rapid = params.initialFilters.rapidValidation === true;
 
     // The sidebar is built first and owns the filter state, so the initial selection comes from it, not the page.
     this.#currentLabelTypes = cardFilter.getStatus().currentLabelTypes;
@@ -154,6 +251,10 @@ export class CardContainer {
     uiCardContainer.pageControl.style.display = 'none';
     this.#cardFilter.disable();
     uiCardContainer.prevPage.disabled = true;
+    if (this.#rapid) {
+      uiCardContainer.rapidUndo.textContent = i18next.t('gallery:rapid-undo');
+      uiCardContainer.rapidUndo.addEventListener('click', () => this.#undoLastVote());
+    }
 
     // Grab first batch of labels to show.
     if (this.#listMode) {
@@ -176,9 +277,13 @@ export class CardContainer {
           this.#notifyExpandedViewRendered();
           return;
         }
-        this.#currentCards = new CardBucket(result.newCards);
+        this.#listTotal = result.newCards.length;
+        this.#currentCards = new CardBucket(
+          this.#rapid ? result.newCards.filter((card) => this.#isInPlay(card)) : result.newCards,
+        );
         this.#lastPage = this.#currentCards.getSize() <= this.#currentPage * this.getCardsPerPage();
-        CardContainer.#renderListCount(this.#currentCards.getSize());
+        if (this.#rapid) this.#renderRemaining();
+        else CardContainer.#renderListCount(this.#currentCards.getSize());
         CardContainer.#renderListTruncated();
         CardContainer.#renderUnavailableIds(result.unavailableLabelIds);
         this.render();
@@ -198,9 +303,10 @@ export class CardContainer {
         filters.sort,
         filters.source,
         filters.includeLowQuality,
-      ).then(() => {
+      ).then((result) => {
         this.#currentCards = this.#collectCurrentCards(filters);
         this.#lastPage = this.#currentCards.getCards().length <= this.#currentPage * this.getCardsPerPage();
+        if (this.#rapid) this.#recordFetch(result);
         this.render();
       });
     }
@@ -267,6 +373,7 @@ export class CardContainer {
    * Turns to the next page. Also called by the expanded view when stepping past the page's last label.
    */
   nextPage() {
+    this.#settleBeforeTurn();
     this.#tracker.push('NextPage', null, {
       from: this.#currentPage,
       to: this.#currentPage + 1,
@@ -280,6 +387,7 @@ export class CardContainer {
    */
   prevPage() {
     if (this.#currentPage <= 1) return;
+    this.#settleBeforeTurn();
     this.#tracker.push('PrevPage', null, {
       from: this.#currentPage,
       to: this.#currentPage - 1,
@@ -318,8 +426,7 @@ export class CardContainer {
    *      page's default, so the request for the default view is unchanged.
    * @param {boolean|undefined} [includeLowQuality] - Include low-quality contributors' labels (#6105); sent only when
    *      true. The server honors it for an admin only.
-   * @returns {Promise<?{newCards: Card[], unavailableLabelIds: (number[]|undefined)}>} The new cards in server
-   *     order and, for a review list, the ids it couldn't serve. Null (not an empty list) when the request failed.
+   * @returns {Promise<?LabelFetch>} Null (not an empty list) when the request failed.
    */
   async fetchLabels(
     labelTypes, n, validationOptions, loadedLabels, regionIds, severities, tagsByLabelType, aiValidationOptions,
@@ -338,8 +445,11 @@ export class CardContainer {
       ...(isSorted(sort) && { sort }),
       ...(source !== undefined && source !== this.#params.initialFilters.defaultSource && { source }),
       ...(includeLowQuality === true && { include_low_quality: true }),
+      // Not for a review list, where the server would call the labels it left out unavailable (#6242).
+      ...(this.#rapid && !this.#listMode && { votable_only: true }),
       loaded_labels: loadedLabels,
     };
+    const generation = this.#generation;
     let response;
     try {
       const res = await fetch(url, {
@@ -352,16 +462,21 @@ export class CardContainer {
       if (!Array.isArray(response?.labelsOfType)) throw new Error(`${url} returned no labels`);
     } catch (err) {
       console.error(err);
-      return null;
+      return generation === this.#generation ? null : { newCards: [], stale: true };
     }
+    // Asked for under other filters or another order, so its labels have no place in the cache as it now stands.
+    if (generation !== this.#generation) return { newCards: [], stale: true };
     const newCards = response.labelsOfType.map((labelProp) => {
-      const card = new Card(labelProp, this.#params.regionNames, this.#tracker, this.#cardFilter);
+      const card = new Card(labelProp, this.#params.regionNames, this.#tracker, this.#cardFilter, {
+        rapid: this.#rapid,
+        onUserValidationChange: (voted) => this.#onUserValidationChange(voted),
+      });
       this.push(card);
       this.#loadedLabelIds.add(card.getLabelId());
       this.#fetchOrder.set(card.getLabelId(), this.#fetchOrder.size);
       return card;
     });
-    return { newCards, unavailableLabelIds: response.unavailableLabelIds };
+    return { newCards, unavailableLabelIds: response.unavailableLabelIds, received: newCards.length };
   }
 
   /**
@@ -394,9 +509,7 @@ export class CardContainer {
 
   /**
    * The filters the sidebar is currently reporting, in the shape the label query takes, plus the order.
-   * @returns {{types: string[], valOptions: string[], severities: (string[]|undefined),
-   *      tagsByType: Record<string, string[]>, sort: string, source: string, includeLowQuality: boolean}} The
-   *      current filter state.
+   * @returns {CardFilters} The current filter state.
    */
   #currentFilters() {
     const cardFilter = this.#cardFilter;
@@ -416,7 +529,8 @@ export class CardContainer {
   }
 
   /**
-   * Gathers the loaded cards that pass the current filters, from every selected label type.
+   * Gathers the loaded cards that pass the current filters, from every selected label type. In rapid validation, only
+   * the ones still to be voted on (#6242).
    *
    * Cards accumulate across filter changes, so this re-applies the filters the server already applied when they were
    * fetched. Tags are per type — a curb ramp's "narrow" says nothing about an obstacle — so each type is filtered
@@ -425,8 +539,7 @@ export class CardContainer {
    * #resetLoadedCards). In the random order it keeps a page stable as more cards load: grouped by type, every fetch
    * of a common type would push the rarer types' cards onto later pages.
    *
-   * @param {{types: string[], valOptions: string[], severities: (string[]|undefined),
-   *      tagsByType: Record<string, string[]>}} filters - The filters from #currentFilters().
+   * @param {CardFilters} filters - The filters from #currentFilters().
    * @returns {CardBucket} The cards to page through.
    */
   #collectCurrentCards({ types, valOptions, severities, tagsByType }) {
@@ -436,7 +549,9 @@ export class CardContainer {
       cards.filterOnTags(type === 'Occlusion' ? undefined : tagsByType[type]); // Occlusion labels carry no tags.
       cards.filterOnSeverities(severities);
       cards.filterOnValidationOptions(valOptions);
-      cards.getCards().forEach((card) => bucket.push(card));
+      cards.getCards().forEach((card) => {
+        if (!this.#rapid || this.#isInPlay(card)) bucket.push(card);
+      });
     }
     bucket.getCards().sort((a, b) => this.#fetchOrder.get(a.getLabelId()) - this.#fetchOrder.get(b.getLabelId()));
     return bucket;
@@ -453,6 +568,7 @@ export class CardContainer {
    * Gallery keeps its cache across filter changes as it always has: no order, nothing to break.
    */
   #resetLoadedCards() {
+    this.#startGeneration();
     for (const type of Object.keys(this.#cardsByType)) this.#cardsByType[type] = new CardBucket();
     this.#loadedLabelIds = new Set();
     this.#fetchOrder = new Map();
@@ -463,6 +579,11 @@ export class CardContainer {
    */
   updateCardsNewPage() {
     this.#refreshUI();
+
+    if (this.#rapid) {
+      this.#turnRapidPage();
+      return;
+    }
 
     // The list is fully loaded, so paging within it is pure arithmetic — never another query.
     if (this.#listMode) {
@@ -513,6 +634,7 @@ export class CardContainer {
    * When a filter is updated; update which Cards are shown.
    */
   updateCardsByFilter() {
+    this.#startGeneration();
     const newLabelTypes = this.#cardFilter.getStatus().currentLabelTypes;
     // Only need to refresh UI if the label types changed, since the tags are swapped out.
     if (newLabelTypes.join() !== this.#currentLabelTypes.join()) {
@@ -548,16 +670,21 @@ export class CardContainer {
     // TODO: should we try to just empty in render method? Or assume it's was emptied in a method utilizing render?
     closeReasonPopover();
     uiCardContainer.holder.replaceChildren();
+    this.#forgetLastSwap();
 
+    const token = ++this.#renderToken;
     const imagesToLoad = this.getCurrentPageCards();
     const imagePromises = imagesToLoad.map((img) => img.loadImage());
     this.#pageHasCards = imagesToLoad.length > 0;
+    this.#renderPending = this.#pageHasCards;
 
     if (imagesToLoad.length > 0) {
       uiCardContainer.nextPage.disabled = this.#lastPage;
 
       // We wait for all the promises from grabbing pano images to resolve before showing cards.
       Promise.all(imagePromises).then(() => {
+        if (token !== this.#renderToken) return;
+        this.#renderPending = false;
         imagesToLoad.forEach((card) => {
           card.render(uiCardContainer.holder);
         });
@@ -592,10 +719,12 @@ export class CardContainer {
   #notifyExpandedViewRendered() {
     if (!this.#expandedView) {
       this.#expandedViewHooksDeferred = true;
+      this.#afterRapidRender();
       return;
     }
     this.#expandedViewHooksDeferred = false;
     if (this.#pageHasCards) this.#uiCardContainer.pageControl.style.display = '';
+    this.#afterRapidRender();
     this.#cardFilter.enable();
     this.#expandedView.onPageCardsRendered();
     this.#expandedView.restoreFromUrl();
@@ -622,6 +751,11 @@ export class CardContainer {
     this.#cardFilter.disable();
     ui.labelsNotFound.style.display = 'none';
     ui.pageControl.style.display = 'none';
+    if (this.#rapid) {
+      this.#forgetLastSwap();
+      this.#noteHidPager = false;
+      ui.rapidNote.textContent = '';
+    }
   }
 
   getCurrentPage() {
@@ -670,12 +804,20 @@ export class CardContainer {
     return this.#listMode ? CardContainer.#listCardsPerPage : CardContainer.#filteredCardsPerPage;
   }
 
+  /** @returns {boolean} Whether the page is in rapid validation, where a vote swaps its card for the next (#6242). */
+  isRapid() {
+    return this.#rapid;
+  }
+
   /** @returns {boolean} Whether the page is showing an explicit `?labelIds=` review list (#5444). */
   isListMode() {
     return this.#listMode;
   }
 
-  /** @returns {number} How many labels the review list actually holds; 0 when not in list mode. */
+  /**
+   * @returns {number} How many labels the review list actually holds, or has left in rapid validation; 0 when not in
+   *     list mode.
+   */
   getListSize() {
     return this.#listMode ? this.#currentCards.getSize() : 0;
   }
@@ -724,6 +866,14 @@ export class CardContainer {
       : i18next.t('gallery:list-count', { count: shown });
   }
 
+  /** Writes how much of a review list is left to vote on into the strip (#6242); the filtered Gallery has no strip. */
+  #renderRemaining() {
+    if (!this.#listMode) return;
+    const left = this.#currentCards.getCards().filter((card) => this.#isInPlay(card)).length;
+    document.getElementById('gallery-list-count').textContent
+      = i18next.t('gallery:rapid-list-remaining', { left, count: this.#listTotal });
+  }
+
   /**
    * Restates the truncation notice the page was rendered with, in the language the rest of the panel is now in.
    *
@@ -767,5 +917,583 @@ export class CardContainer {
       return item;
     }));
     disclosure.hidden = false;
+  }
+
+  // ───────────────────────────────────────────────────────────────────
+  // Rapid validation (#6242): a vote swaps its card for the next one
+  // ───────────────────────────────────────────────────────────────────
+
+  /**
+   * @param {Card} card
+   * @returns {boolean} Whether the viewer has voted on the card's label.
+   */
+  static #isVoted(card) {
+    return (card.getProperty('user_validation') ?? null) !== null;
+  }
+
+  /**
+   * @param {Card} card
+   * @returns {boolean} Whether the card belongs in the list: the viewer can still vote on it, or is taking a vote back.
+   */
+  #isInPlay(card) {
+    return card === this.#undoing || (!CardContainer.#isVoted(card) && !card.getProperty('from_current_user'));
+  }
+
+  /** @returns {boolean} Whether the expanded view is open, over a grid that therefore holds still. */
+  #isFrozen() {
+    return this.#expandedView?.open === true;
+  }
+
+  /** @returns {number} The index just past the current page, where the cards waiting their turn start. */
+  #pageEnd() {
+    return this.#currentPage * this.getCardsPerPage();
+  }
+
+  /** @returns {boolean} Whether asking the server for more labels could bring any. */
+  #moreMayCome() {
+    return !this.#listMode && !this.#serverDry && !this.#loadError;
+  }
+
+  /**
+   * Replaces a card as soon as its vote lands. Not while the expanded view is open: the grid behind it holds still, and
+   * closing the view settles whatever was voted on in it, an admin's delete included, since that files a Disagree.
+   * @param {Card} card
+   */
+  #onUserValidationChange(card) {
+    if (!this.#rapid) return;
+    if (!CardContainer.#isVoted(card)) {
+      // A card waiting for its replacement can still be opened, and its vote taken back there.
+      card.validationMenu.unretire();
+      return;
+    }
+    if (this.#isFrozen()) return;
+    this.#settleCard(card, { undoable: true });
+    this.#leaveEmptyPage();
+  }
+
+  /**
+   * Takes a voted card out of the list and, when it is on the page, off the screen: the next card takes its place, or
+   * its cell is left empty once there are none. While more may still come from the server it stays and waits.
+   *
+   * No other card on the page moves. The list changes before this returns, so of two votes landing together each takes
+   * a different replacement; only the drawing waits, for the image and the animation.
+   *
+   * @param {Card} voted
+   * @param {object} [options]
+   * @param {boolean} [options.undoable=false] - Whether this is a vote just cast in the grid, which Undo can take back.
+   * @returns {number} The index on the current page that got a new card, or -1.
+   */
+  #settleCard(voted, { undoable = false } = {}) {
+    const cards = this.#currentCards;
+    const index = cards.indexOf(voted);
+    if (index < 0 || !CardContainer.#isVoted(voted) || voted === this.#undoing) return -1;
+
+    this.#forgetLastSwap();
+    voted.validationMenu.retire();
+    const end = this.#pageEnd();
+    if (index >= end) {
+      cards.removeAt(index);
+      this.#listChanged();
+      return -1;
+    }
+
+    const next = this.#takeNext();
+    if (!next && this.#moreMayCome()) {
+      this.#fetchInBackground();
+      this.#listChanged();
+      return -1;
+    }
+
+    const nextOrder = next ? this.#fetchOrder.get(next.getLabelId()) : undefined;
+    if (next) {
+      cards.setAt(index, next);
+      // A page turn rebuilds the filtered list in fetch order, which has to come out as the list now stands.
+      this.#fetchOrder.set(next.getLabelId(), this.#fetchOrder.get(voted.getLabelId()));
+    } else {
+      cards.removeAt(index);
+    }
+    this.#listChanged();
+
+    const onPage = index >= end - this.getCardsPerPage();
+    if (!this.#turning) this.#drawSettled(voted, next, { index, nextOrder, onPage, undoable });
+    return next && onPage ? index : -1;
+  }
+
+  /**
+   * Shows on screen what #settleCard did to the list.
+   * @param {Card} voted
+   * @param {?Card} next - Its replacement, if there was one.
+   * @param {object} settled
+   * @param {number} settled.index - Where the voted card was in the list.
+   * @param {number|undefined} settled.nextOrder - Where `next` came in the fetch order.
+   * @param {boolean} settled.onPage - Whether that is on the current page.
+   * @param {boolean} settled.undoable
+   */
+  #drawSettled(voted, next, { index, nextOrder, onPage, undoable }) {
+    if (!onPage) {
+      // A vote that landed after its page was left. A replacement filled its place out of sight; with none left, every
+      // later card moved up one, the ones on this page included.
+      if (!next) this.render();
+      return;
+    }
+    this.#tracker.push('RapidCardReplace', null, {
+      labelId: voted.getLabelId(), nextLabelId: next?.getLabelId() ?? 'none',
+    });
+    if (!voted.getElement().isConnected) {
+      // The page is still waiting for its images, so it is drawn again from the list, without the voted card.
+      this.render();
+      return;
+    }
+    const vote = voted.getProperty('user_validation');
+    if (undoable && !this.#isFrozen()) {
+      this.#lastSwap = { voted, vote, index, next, nextOrder };
+      this.#uiCardContainer.rapidUndo.disabled = false;
+    }
+    if (next) this.#swapIn(voted, next, vote);
+    else this.#leaveHole(voted);
+  }
+
+  /**
+   * Takes the first card beyond the page that can still be voted on out of the list, dropping any voted ones before it
+   * (a label opened by id can be voted on before its turn).
+   * @returns {?Card} Null when no such card is loaded.
+   */
+  #takeNext() {
+    const cards = this.#currentCards;
+    let index = this.#pageEnd();
+    while (index < cards.getSize()) {
+      const card = cards.getCardByIndex(index);
+      if (card === this.#undoing) index += 1;
+      else if (CardContainer.#isVoted(card)) cards.removeAt(index);
+      else return cards.removeAt(index);
+    }
+    return null;
+  }
+
+  /**
+   * Settles every voted card in the list.
+   * @returns {number} The lowest index on the current page that got a new card, or -1.
+   */
+  #settle() {
+    const refilled = this.#currentCards.getCards()
+      .filter((card) => CardContainer.#isVoted(card))
+      .map((card) => this.#settleCard(card))
+      .filter((index) => index >= 0);
+    return refilled.length > 0 ? Math.min(...refilled) : -1;
+  }
+
+  /**
+   * Replaces the cards voted on in the expanded view, for that view to call as it closes or comes to the page's end.
+   * @returns {number} The lowest index on the current page that got a new card, or -1.
+   */
+  settleVotedCards() {
+    if (!this.#rapid) return -1;
+    const refilled = this.#settle();
+    this.#leaveEmptyPage();
+    this.#updateNote(); // A vote taken back in the view leaves nothing to settle, but may have been the last one.
+    return refilled;
+  }
+
+  /** Settles the voted cards of a page about to be left. Nothing is drawn, since the page turn redraws it all. */
+  #settleBeforeTurn() {
+    if (!this.#rapid) return;
+    this.#turning = true;
+    this.#settle();
+  }
+
+  /** Turns back a page when settling has left the current one with nothing on it. */
+  #leaveEmptyPage() {
+    if (this.#turning || this.#isFrozen()) return;
+    if (this.#currentPage <= 1 || this.getCurrentPageCards().length > 0) return;
+    this.#setPage(this.#currentPage - 1);
+    this.updateCardsNewPage();
+  }
+
+  /** Brings everything that reads the list up to date with it, and keeps the cards beyond the page coming. */
+  #listChanged() {
+    this.#updateLastPage();
+    this.#renderRemaining();
+    this.#updateNote();
+    this.#preloadAhead();
+    this.#topUpIfLow();
+  }
+
+  /** Works out whether there is a next page to turn to. */
+  #updateLastPage() {
+    this.#lastPage = this.#currentCards.getSize() <= this.#pageEnd();
+    this.#uiCardContainer.nextPage.disabled = this.#lastPage;
+  }
+
+  /** Loads the images of the first few cards beyond the page, so a replacement is ready when its turn comes. */
+  #preloadAhead() {
+    const end = this.#pageEnd();
+    this.#currentCards.getCards().slice(end, end + CardContainer.#PRELOAD_AHEAD).forEach((card) => card.loadImage());
+  }
+
+  /** What rapid validation does once a page has been rendered, empty or not. */
+  #afterRapidRender() {
+    if (!this.#rapid) return;
+    this.#updateNote();
+    this.#preloadAhead();
+    this.#topUpIfLow();
+  }
+
+  // ── Drawing ─────────────────────────────────────────────────────────
+
+  /**
+   * Fades a voted card out and its replacement, once its image is ready, in at the same place. The list has already
+   * changed, and may have changed again by the time this draws, so both cards are looked up afresh.
+   * @param {Card} voted
+   * @param {Card} next
+   * @param {'Agree'|'Disagree'|'Unsure'} vote - The vote just cast, whose button takes the focus on the replacement.
+   */
+  async #swapIn(voted, next, vote) {
+    const el = voted.getElement();
+    await Promise.all([next.loadImage(), this.#exit(el)]);
+    // A page turn or a render took the card off the page, an Undo brought it back, or the replacement has itself gone.
+    if (!el.isConnected || this.#currentCards.indexOf(voted) >= 0) return;
+    if (!this.getCurrentPageCards().includes(next)) return;
+
+    const hadFocus = el.contains(document.activeElement);
+    el.replaceWith(next.getElement());
+    this.#welcome(next);
+    next.validationMenu.holdVotes(CardContainer.#ENTER_GUARD_MS);
+    if (hadFocus) next.validationMenu.focusOption(vote);
+    this.#announce(i18next.t('gallery:rapid-next', { labelType: util.misc.labelTypeName(next.getLabelType()) }));
+  }
+
+  /**
+   * Fades a voted card out with nothing left to replace it. Its cell keeps its size, so the cards after it stay put.
+   * @param {Card} voted
+   */
+  async #leaveHole(voted) {
+    const el = voted.getElement();
+    await this.#exit(el);
+    if (!el.isConnected || this.#currentCards.indexOf(voted) >= 0) return;
+    const hadFocus = el.contains(document.activeElement);
+    el.classList.replace('gallery-card--leaving', 'gallery-card--gone');
+    el.toggleAttribute('inert', true);
+    if (hadFocus) this.#focusNear(el);
+  }
+
+  /**
+   * Fades in a card that was just attached to a page already on screen.
+   * @param {Card} card
+   */
+  #welcome(card) {
+    card.afterAttach();
+    this.#expandedView?.dimArrivals?.();
+    const el = card.getElement();
+    el.classList.add('gallery-card--entering');
+    CardContainer.#animationEnd(el, CardContainer.#ENTER_MS)
+      .then(() => el.classList.remove('gallery-card--entering'));
+  }
+
+  /**
+   * @param {HTMLElement} el - A voted card's element, which starts to fade.
+   * @returns {Promise<void>} Resolves once it has; at once for a viewer who asked for less motion.
+   */
+  #exit(el) {
+    el.classList.add('gallery-card--leaving');
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
+    return CardContainer.#animationEnd(el, CardContainer.#EXIT_MS);
+  }
+
+  /**
+   * @param {HTMLElement} el
+   * @param {number} ms - How long the animation just started on it runs.
+   * @returns {Promise<void>} Resolves when it ends, or when it should have (a hidden tab may never say).
+   */
+  static #animationEnd(el, ms) {
+    return new Promise((resolve) => {
+      const onEnd = (e) => {
+        if (e.target !== el) return; // A child's own animation, bubbling.
+        el.removeEventListener('animationend', onEnd);
+        resolve();
+      };
+      el.addEventListener('animationend', onEnd);
+      setTimeout(() => {
+        el.removeEventListener('animationend', onEnd);
+        resolve();
+      }, ms + CardContainer.#ANIMATION_SLACK_MS);
+    });
+  }
+
+  /**
+   * Moves focus off a card that is gone: to the next card on the page, else the one before it, else the note.
+   * @param {HTMLElement} el - The gone card's element.
+   */
+  #focusNear(el) {
+    const cells = [...this.#uiCardContainer.holder.children];
+    const at = cells.indexOf(el);
+    const page = this.getCurrentPageCards();
+    const near = [...cells.slice(at + 1), ...cells.slice(0, at).reverse()]
+      .map((cell) => page.find((card) => card.getElement() === cell))
+      .find((card) => card !== undefined);
+    if (near) near.validationMenu.focusOption();
+    else this.#uiCardContainer.rapidNote.focus();
+  }
+
+  /** @param {string} text - What to tell a screen reader; the change it describes is plain to see. */
+  #announce(text) {
+    this.#uiCardContainer.rapidStatus.textContent = text;
+  }
+
+  // ── Fetching more ───────────────────────────────────────────────────
+
+  /** Drops what is known about, and being fetched for, the filters and order that applied until now. */
+  #startGeneration() {
+    this.#generation += 1;
+    this.#inFlight = null;
+    this.#serverDry = false;
+    this.#loadError = false;
+    this.#retried = false;
+    this.#cancelRetry();
+  }
+
+  /** Calls off the pending retry, if there is one. */
+  #cancelRetry() {
+    clearTimeout(this.#retryTimer);
+    this.#retryTimer = null;
+  }
+
+  /**
+   * Asks for two more pages of labels, or joins the request already out for them. One at a time, because each one tells
+   * the server what is already loaded: two at once would bring the same labels twice.
+   * @returns {Promise<?LabelFetch>} As fetchLabels; what came back is in the list, or the state, by then.
+   */
+  #fetchMore() {
+    if (this.#inFlight) return this.#inFlight;
+    this.#cancelRetry();
+    const generation = this.#generation;
+    const filters = this.#currentFilters();
+    this.#inFlight = this.fetchLabels(
+      filters.types,
+      this.getCardsPerPage() * 2,
+      filters.valOptions,
+      Array.from(this.#loadedLabelIds),
+      this.#params.initialFilters.regionIds,
+      filters.severities,
+      filters.tagsByType,
+      this.#params.initialFilters.aiValidationOptions,
+      undefined,
+      filters.sort,
+      filters.source,
+      filters.includeLowQuality,
+    ).then((result) => {
+      if (generation === this.#generation) {
+        this.#inFlight = null;
+        this.#land(result, filters);
+      }
+      return result;
+    });
+    return this.#inFlight;
+  }
+
+  /** Fetches more unless a failed fetch is about to be retried anyway. */
+  #fetchInBackground() {
+    if (this.#retryTimer === null) this.#fetchMore();
+  }
+
+  /** Fetches more once less than a page of cards is waiting beyond this one. */
+  #topUpIfLow() {
+    if (this.#turning || !this.#moreMayCome()) return;
+    // The server reads no types as every type.
+    if (this.#currentFilters().types.length === 0) return;
+    if (this.#currentCards.getSize() - this.#pageEnd() < this.getCardsPerPage()) this.#fetchInBackground();
+  }
+
+  /**
+   * Notes what a filtered fetch says about whether there is more to come.
+   * @param {?LabelFetch} result
+   */
+  #recordFetch(result) {
+    if (result === null) {
+      if (this.#currentCards.getSize() === 0) this.#loadError = true;
+      return;
+    }
+    this.#serverDry = result.received === 0;
+    this.#loadError = false;
+    this.#retried = false;
+  }
+
+  /**
+   * Takes in a fetch for more cards. A page turn waiting on it collects the cards itself.
+   * @param {?LabelFetch} result
+   * @param {CardFilters} filters - What it was fetched for.
+   */
+  #land(result, filters) {
+    this.#recordFetch(result);
+    if (this.#turning) return;
+    if (result !== null) {
+      this.#ingest(filters);
+      return;
+    }
+    // Voted cards sit on the page waiting for this. One more try, then say so; they stay where they are.
+    if (this.getCurrentPageCards().some((card) => CardContainer.#isVoted(card) && card !== this.#undoing)) {
+      if (this.#retried) {
+        this.#loadError = true;
+      } else {
+        this.#retried = true;
+        this.#retryTimer = setTimeout(() => {
+          this.#retryTimer = null;
+          this.#fetchMore();
+        }, CardContainer.#TOP_UP_RETRY_MS);
+      }
+    }
+    this.#updateNote();
+  }
+
+  /**
+   * Adds the cards a fetch brought to the end of the list. Added rather than the list rebuilt: a rebuild would drop
+   * the voted cards still waiting, and shift the indices an open expanded view is counting on.
+   * @param {CardFilters} filters
+   */
+  #ingest(filters) {
+    const cards = this.#currentCards;
+    const before = cards.getSize();
+    const have = new Set(cards.getCards());
+    this.#collectCurrentCards(filters).getCards().filter((card) => !have.has(card)).forEach((card) => cards.push(card));
+    const arrivals = cards.getCards().slice(before, this.#pageEnd());
+
+    this.#listChanged();
+    if (!this.#isFrozen()) this.#settle();
+    // The page was short, so some of these belong on it.
+    if (arrivals.length > 0) {
+      if (this.#pageHasCards && !this.#renderPending) this.#append(arrivals);
+      else this.render();
+    }
+    this.#leaveEmptyPage();
+  }
+
+  /**
+   * Adds cards to the end of a page that is already on screen, once their images are ready.
+   * @param {Card[]} arrivals
+   */
+  async #append(arrivals) {
+    const token = this.#renderToken;
+    await Promise.all(arrivals.map((card) => card.loadImage()));
+    if (token !== this.#renderToken || this.#turning) return;
+    const page = this.getCurrentPageCards();
+    arrivals.filter((card) => page.includes(card) && !card.getElement().isConnected).forEach((card) => {
+      this.#uiCardContainer.holder.append(card.getElement());
+      this.#welcome(card);
+    });
+  }
+
+  /**
+   * Loads and renders the page just turned to, fetching until it is full and a next one is known to exist, the server
+   * has no more, or a fetch fails.
+   */
+  async #turnRapidPage() {
+    const turn = ++this.#turnCount;
+    this.#turning = true;
+    if (!this.#listMode) {
+      const filters = this.#currentFilters();
+      const fetchable = filters.types.length > 0;
+      let failed = false;
+      this.#currentCards = this.#collectCurrentCards(filters);
+      while (fetchable && this.#currentCards.getSize() <= this.#pageEnd() && !this.#serverDry && !failed) {
+        failed = await this.#fetchMore() === null;
+        if (turn !== this.#turnCount) return;
+        this.#currentCards = this.#collectCurrentCards(filters);
+      }
+    }
+    // Settling the page being left can pull every card of this one onto it.
+    while (this.#currentPage > 1 && this.getCurrentPageCards().length === 0) this.#setPage(this.#currentPage - 1);
+    this.#turning = false;
+    this.#updateLastPage();
+    this.#renderRemaining();
+    this.render();
+  }
+
+  // ── The note, and Undo ──────────────────────────────────────────────
+
+  /**
+   * @returns {?('error'|'done')} What the note has to say: that more labels couldn't be fetched, or that the viewer
+   *     has voted on everything there was. Null for the rest, an empty result that never held a label included.
+   */
+  #noteState() {
+    if (this.#loadError) return 'error';
+    if (this.#currentCards.getCards().some((card) => this.#isInPlay(card))) return null;
+    const allSeen = this.#listMode
+      ? this.#listTotal > 0
+      : this.#serverDry && this.#currentFilters().types.length > 0;
+    return allSeen ? 'done' : null;
+  }
+
+  /**
+   * Writes the note, or takes it back: undoing the very last vote brings the page and its paging control back.
+   * Waits while the expanded view is open or a page is being turned; both bring it up to date afterwards.
+   */
+  #updateNote() {
+    if (!this.#rapid || this.#turning || this.#isFrozen()) return;
+    const ui = this.#uiCardContainer;
+    const state = this.#noteState();
+    const text = state ? i18next.t(state === 'done' ? 'gallery:rapid-done' : 'gallery:list-error') : '';
+    if (ui.rapidNote.textContent !== text) {
+      ui.rapidNote.textContent = text;
+      if (text) this.#announce(text);
+    }
+    // "No matches" answers a search that found nothing, which neither of these is.
+    if (state) ui.labelsNotFound.style.display = 'none';
+    if (state === 'done' && ui.pageControl.style.display !== 'none') {
+      ui.pageControl.style.display = 'none';
+      this.#noteHidPager = true;
+    } else if (state !== 'done' && this.#noteHidPager) {
+      ui.pageControl.style.display = '';
+      this.#noteHidPager = false;
+    }
+  }
+
+  /** For the expanded view to call when it opens on a card: a vote cast in the grid can't be undone from behind it. */
+  onExpandedViewOpened() {
+    this.#forgetLastSwap();
+  }
+
+  /** Withdraws the offer to undo the last vote, whose card the page has moved on from. */
+  #forgetLastSwap() {
+    this.#lastSwap = null;
+    if (this.#rapid) this.#uiCardContainer.rapidUndo.disabled = true;
+  }
+
+  /**
+   * Puts the last voted card back where it was, its replacement back at the head of the queue, and clears the vote.
+   * The card goes back first because clearing a vote measures it. If the clear fails it is still voted, so it leaves
+   * again.
+   */
+  async #undoLastVote() {
+    if (!this.#lastSwap) return;
+    const { voted, vote, index, next, nextOrder } = this.#lastSwap;
+    this.#forgetLastSwap();
+    this.#undoing = voted;
+    this.#tracker.push('RapidUndoClick', null, { labelId: voted.getLabelId() });
+
+    const el = voted.getElement();
+    if (next) {
+      this.#currentCards.setAt(index, voted);
+      this.#currentCards.insertAt(this.#pageEnd(), next);
+      this.#fetchOrder.set(next.getLabelId(), nextOrder);
+      // Not attached yet when the swap is still waiting; #swapIn then finds the voted card back in the list.
+      if (next.getElement().isConnected) next.getElement().replaceWith(el);
+    } else {
+      this.#currentCards.insertAt(index, voted);
+    }
+    el.classList.remove('gallery-card--leaving', 'gallery-card--gone');
+    el.toggleAttribute('inert', false);
+    voted.afterAttach();
+    voted.validationMenu.unretire();
+    voted.validationMenu.focusOption(vote);
+    this.#listChanged();
+
+    const res = await voted.validationMenu.clearVote();
+    this.#undoing = null;
+    if (res?.ok) {
+      this.#announce(i18next.t('gallery:rapid-undone'));
+      this.#listChanged();
+    } else if (!this.#isFrozen()) {
+      this.#settleCard(voted, { undoable: true });
+      this.#leaveEmptyPage();
+    }
   }
 }

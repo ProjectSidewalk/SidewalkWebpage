@@ -34,6 +34,10 @@ export class ValidationMenu {
   #galleryCard;
   // A reason pick in flight holds the vote it explains: see #setVoteControlsLocked (#5475).
   #voteLocked = false;
+  // Rapid validation (#6242): the card is leaving the grid, or waiting to, so its buttons take no more clicks.
+  #retired = false;
+  // Rapid validation: when, on performance.now()'s clock, a card that just replaced another starts taking votes.
+  #heldUntil = 0;
 
   /**
    * @param {Card} referenceCard - The Card this menu belongs to.
@@ -95,6 +99,12 @@ export class ValidationMenu {
         button.addEventListener('click', this.validateOnClick(valKey, false));
         // Tells the open reason pop-up that a press here is a re-vote for it to follow, not a click outside (#5475).
         button.dataset.reasonAnchor = '';
+        // Focus moves to the replacement's button (#6242), so a key still held down would vote on that card too.
+        if (this.#isRapid()) {
+          button.addEventListener('keydown', (e) => {
+            if (e.repeat) e.preventDefault();
+          });
+        }
       }
 
       this.#addValidationInfoOnClicks(refCard.validationInfoDisplay);
@@ -137,11 +147,14 @@ export class ValidationMenu {
    * @param {boolean} thumbsClick - Whether the validation came from clicking the thumb icons.
    * @returns {(e?: Event) => Promise<?Response>} A function returning a Promise that resolves once the validation
    *     has been submitted, with the server's response, or null if the request never completed or was refused
-   *     because a reason pick is still being written (#5475).
+   *     because a reason pick is still being written (#5475) or, in rapid validation, because the card already has a
+   *     vote in flight, is leaving, or only just arrived (#6242).
    */
   validateOnClick(newValKey, thumbsClick) {
     return async (e) => {
       if (this.#voteLocked) return null;
+      const rapid = this.#isRapid();
+      if (rapid && (this.#retired || performance.now() < this.#heldUntil)) return null;
       const undone = this.#currSelected === newValKey;
       const validationOption = ValidationMenu.#classToValidationOption[newValKey];
       // The reason pop-up hangs off the control that cast the vote (#5475): the strip button, or the thumb's holder.
@@ -153,6 +166,7 @@ export class ValidationMenu {
 
       // #validateLabel has to run first: it reads the card's *previous* user_validation to set `redone` and to decide
       // whether this is a new validation worth a badge check.
+      if (rapid) this.#setVotePending(newValKey, true);
       try {
         const previous = this.#refCard.getProperty('user_validation') ?? null;
         const res = await this.#validateLabel(validationOption, thumbsClick, undone);
@@ -164,7 +178,8 @@ export class ValidationMenu {
           this.#refCard.validationInfoDisplay.animateVoteChange(previous, current);
           // Now that the vote is on record, ask why (#5475). After the POST rather than before it: a changed vote
           // archives a canned reason it doesn't offer, so a pick racing the vote could be archived by it.
-          if (!undone && this.#reasonedVote(validationOption)) {
+          // Not in rapid validation, where the card is already on its way out (#6242).
+          if (!undone && !rapid && this.#reasonedVote(validationOption)) {
             this.#openReasons(validationOption, anchor, viaKeyboard);
           }
         }
@@ -172,8 +187,63 @@ export class ValidationMenu {
       } catch (err) {
         console.error(err); // Network failure: leave the card showing what the server still holds.
         return null;
+      } finally {
+        if (rapid) this.#setVotePending(newValKey, false);
       }
     };
+  }
+
+  /** @returns {boolean} Whether this card is in a rapid validation grid; report cards and stand-ins never are. */
+  #isRapid() {
+    return this.#refCard.isRapid?.() === true;
+  }
+
+  /**
+   * Marks a rapid vote as sent, and refuses another on this card until it is answered. The buttons are never
+   * `disabled`: that would drop the focus the replacement card takes over.
+   * @param {string} valKey - The option voted for.
+   * @param {boolean} pending
+   */
+  #setVotePending(valKey, pending) {
+    this.#voteLocked = pending;
+    this.#galleryCard.classList.toggle('gallery-card--vote-pending', pending);
+    this.#validationButtons[valKey].classList.toggle('is-pending', pending);
+  }
+
+  /** Stops this card taking votes, now that it is leaving the grid or waiting for a card to replace it (#6242). */
+  retire() {
+    this.#retired = true;
+  }
+
+  /** Lets the card take votes again: its own was taken back. */
+  unretire() {
+    this.#retired = false;
+  }
+
+  /**
+   * Ignores votes for a moment, so a second click aimed at the card that was here doesn't vote on this one (#6242).
+   * @param {number} ms
+   */
+  holdVotes(ms) {
+    this.#heldUntil = performance.now() + ms;
+  }
+
+  /**
+   * Moves focus to one of the vote buttons, which shows the row as focus always does.
+   * @param {?('Agree'|'Disagree'|'Unsure')} [vote] - Whose button; the first one's when not given.
+   */
+  focusOption(vote = null) {
+    const button = this.#validationButtons[ValidationMenu.#validationOptionToClass[vote] ?? 'validate-agree'];
+    // The card is on screen already, and the page must not move under the pointer.
+    button.focus({ preventScroll: true });
+  }
+
+  /**
+   * Takes back the vote the card shows, as clicking its selected button does.
+   * @returns {Promise<?Response>} The server's answer; null when there is no vote or the request never completed.
+   */
+  clearVote() {
+    return this.#currSelected ? this.validateOnClick(this.#currSelected, false)() : Promise.resolve(null);
   }
 
   /**
@@ -231,7 +301,8 @@ export class ValidationMenu {
     // A cleared vote leaves no label_validation row behind, so the event name is where it's recorded at all.
     actionStr += undone ? `Clear${action}` : action;
     this.#tracker.push(
-      actionStr, { panoId: refCard.getProperty('pano_id') }, { labelId: refCard.getProperty('label_id') },
+      actionStr, { panoId: refCard.getProperty('pano_id') },
+      { labelId: refCard.getProperty('label_id'), ...(this.#isRapid() && { rapid: true }) },
     );
 
     const validationTimestamp = new Date();
