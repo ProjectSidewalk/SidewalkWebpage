@@ -434,3 +434,80 @@ describe('placement', () => {
     expect(placement).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('placement around an anchor (#6248)', () => {
+  // Same viewport (1024x768) and panel (200x150) as above, with the pill well inside the imagery it opens beside.
+  const POP = { width: 200, height: 150 };
+
+  /**
+   * Opens the panel over an anchor of the given box, and closes it again.
+   * @param {{left: number, top: number, width: number, height: number}} box
+   * @returns {{left: string, top: string}} Where the panel was placed.
+   */
+  function placedAround(box) {
+    const anchor = document.createElement('div');
+    anchor.getBoundingClientRect = () => ({ ...box, right: box.left + box.width, bottom: box.top + box.height });
+    mount({ anchor, placement: 'below' });
+    popover.getBoundingClientRect = () => ({ left: 0, top: 0, right: POP.width, bottom: POP.height, ...POP });
+    button.click();
+    const at = { left: popover.style.left, top: popover.style.top };
+    button.click();
+    return at;
+  }
+
+  test('goes under the anchor when there is room', () => {
+    expect(placedAround({ left: 300, top: 100, width: 400, height: 300 })).toEqual({ left: '300px', top: '406px' });
+  });
+
+  test('goes to its right when there is no room under it', () => {
+    expect(placedAround({ left: 300, top: 100, width: 400, height: 600 })).toEqual({ left: '706px', top: '100px' });
+  });
+
+  test('goes to its left when there is no room under it or to its right', () => {
+    expect(placedAround({ left: 500, top: 100, width: 500, height: 600 })).toEqual({ left: '294px', top: '100px' });
+  });
+
+  test('stays in the viewport, over the anchor\'s bottom, when no side has room', () => {
+    expect(placedAround({ left: 100, top: 100, width: 900, height: 600 })).toEqual({ left: '100px', top: '610px' });
+  });
+
+  test('follows the anchor when a container around it scrolls, only while open and only with an anchor', () => {
+    const anchor = document.createElement('div');
+    let top = 100;
+    anchor.getBoundingClientRect = () => ({ left: 300, right: 700, top, bottom: top + 300, width: 400, height: 300 });
+    const scroller = document.createElement('div');
+    mount({ anchor });
+    document.body.append(scroller);
+    popover.getBoundingClientRect = () => ({ left: 0, top: 0, right: POP.width, bottom: POP.height, ...POP });
+    button.click();
+    top = 50;
+    scroller.dispatchEvent(new Event('scroll')); // Doesn't bubble, as a real one doesn't.
+    expect(popover.style.top).toBe('356px');
+    button.click();
+    top = 20;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(popover.style.top).toBe('356px');
+
+    mount();
+    button.click();
+    popover.style.top = '';
+    window.dispatchEvent(new Event('scroll'));
+    expect(popover.style.top).toBe('');
+    button.click();
+  });
+});
+
+describe('Escape in a native dialog (#6248)', () => {
+  test('the Escape that closes the panel is cancelled, so a <dialog> around it stays open; the next one is not', () => {
+    mount();
+    button.click();
+    const press = () => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      document.body.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press()).toBe(true);
+    expect(shown).toBe(false);
+    expect(press()).toBe(false);
+  });
+});
