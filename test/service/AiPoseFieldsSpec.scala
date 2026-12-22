@@ -31,15 +31,15 @@ class AiPoseFieldsSpec extends AnyFunSuite with Matchers {
     PanoSource.aiValidatableSources shouldBe Set(PanoSource.Gsv, PanoSource.Mapillary)
   }
 
-  test("SurfaceProblem is held back on Mapillary; every other AI type goes to the AI on both sources") {
-    PanoSource.aiValidates(PanoSource.Mapillary, LabelType.SurfaceProblem) shouldBe false
-    PanoSource.aiValidates(PanoSource.Gsv, LabelType.SurfaceProblem) shouldBe true
+  test("every AI label type goes to the AI on GSV and Mapillary, and nothing else does") {
+    LabelType.aiLabelTypes should contain(LabelType.SurfaceProblem)
     for {
-      t <- LabelType.aiLabelTypes - LabelType.SurfaceProblem
+      t <- LabelType.aiLabelTypes
       s <- Seq(PanoSource.Gsv, PanoSource.Mapillary)
     }
       PanoSource.aiValidates(s, t) shouldBe true
     PanoSource.aiValidates(PanoSource.Panoramax, LabelType.CurbRamp) shouldBe false
     PanoSource.aiValidates(PanoSource.Gsv, LabelType.NoSidewalk) shouldBe false
+    PanoSource.aiValidates(PanoSource.Mapillary, LabelType.NoSidewalk) shouldBe false
   }
 }

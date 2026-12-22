@@ -111,13 +111,14 @@ object PanoSource extends PgEnumCompanion[PanoSource]("pano_source") {
    * per-source pose handling (sidewalk-ai-api issue 27): its stored pitch has the opposite sign to GSV's and it needs a
    * pitch-only offset. Infra3d has no AI support.
    *
-   * SurfaceProblem is held back on Mapillary: it is the weakest served validator on unseen GSV cities, and its Mapillary
-   * check (sidewalk-validator-ai PR 145) rests on 38 agreeing votes against 1, mostly from leads. A masked expert
-   * rating of its Agree votes decides whether to add it.
+   * SurfaceProblem is the least tested type on Mapillary: in a masked rating by a project lead, 24 of 25 of the AI's
+   * Agree votes on it were right, but leads had placed every label in that sample (sidewalk-validator-ai PR 145).
+   * Check it again once the public has placed enough of them. To hold a type back on a source, take it out of the
+   * source's set here.
    */
   val aiLabelTypesBySource: Map[PanoSource, Set[LabelType]] = Map(
     Gsv       -> LabelType.aiLabelTypes,
-    Mapillary -> (LabelType.aiLabelTypes - LabelType.SurfaceProblem)
+    Mapillary -> LabelType.aiLabelTypes
   )
 
   /** Sources with at least one label type the AI validates. */
@@ -127,8 +128,8 @@ object PanoSource extends PgEnumCompanion[PanoSource]("pano_source") {
    * Whether a label of this type on this source goes to the AI validator.
    *
    * {{{
-   * PanoSource.aiValidates(PanoSource.Mapillary, LabelType.CurbRamp)       // true
-   * PanoSource.aiValidates(PanoSource.Mapillary, LabelType.SurfaceProblem) // false
+   * PanoSource.aiValidates(PanoSource.Mapillary, LabelType.CurbRamp) // true
+   * PanoSource.aiValidates(PanoSource.Panoramax, LabelType.CurbRamp) // false
    * }}}
    */
   def aiValidates(source: PanoSource, labelType: LabelType): Boolean =
