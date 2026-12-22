@@ -1290,7 +1290,9 @@ export class CardContainer {
     const region = this.#uiCardContainer.rapidStatus;
     region.textContent = '';
     clearTimeout(this.#announceTimer);
-    this.#announceTimer = setTimeout(() => { region.textContent = text; }, CardContainer.#ANNOUNCE_DELAY_MS);
+    this.#announceTimer = setTimeout(() => {
+      region.textContent = text;
+    }, CardContainer.#ANNOUNCE_DELAY_MS);
   }
 
   // ── Fetching more ───────────────────────────────────────────────────
