@@ -299,16 +299,22 @@ describe('the reason pop-up on a Gallery card (#5475)', () => {
     test('come back without taking focus from where the person has gone meanwhile', async () => {
       const { card } = makeMenu();
       const elsewhere = document.body.appendChild(document.createElement('input'));
+      const next = makeMenu({ label_id: 8 });
       await typeReason(card, 'a tree');
       let answer;
       post.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
       click(button(card, 'agree'));
+      click(button(next.card, 'disagree')); // Its question gives way to the words.
+      await flush();
       elsewhere.focus();
+      const lostFocus = vi.fn();
+      elsewhere.addEventListener('blur', lostFocus);
       answer(await refused());
       await flush();
 
       expect(field().value).toBe('a tree');
       expect(document.activeElement).toBe(elsewhere);
+      expect(lostFocus).not.toHaveBeenCalled();
     });
 
     test('go once the change lands, and a failed change with none typed asks nothing', async () => {
