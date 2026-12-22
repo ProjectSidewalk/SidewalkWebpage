@@ -203,7 +203,7 @@ export class RapidValidation {
       if (card === this.#lastVoted) this.forgetLastVote();
       this.#rejoin(card);
       this.#renderRemaining();
-      if (!this.#isFrozen()) this.#settle(); // A question on this card may be what another was waiting for.
+      this.onVoteReleased(); // A question on this card may be what another was waiting for.
       return;
     }
     if (this.#isFrozen()) return;
@@ -211,7 +211,8 @@ export class RapidValidation {
   }
 
   /**
-   * Replaces a card whose vote was held for its reason. If another vote was cast meanwhile, Undo stays with that one.
+   * Replaces a card whose vote was held for its reason, or is no more. If another vote was cast meanwhile, Undo stays
+   * with that one.
    */
   onVoteReleased() {
     if (this.#isFrozen()) return;

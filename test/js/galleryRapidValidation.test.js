@@ -1437,6 +1437,18 @@ describe('rapid validation', () => {
       expect(undoOffered()).toBe(true);
     });
 
+    it('leaves the page when taking its vote back lets a late one pull the card off it', async () => {
+      await openList(entries(1, 13));
+      holdVotePosts = true;
+      await vote(4);
+      await turn('next');
+      holdVotePosts = false;
+      await press(button(13, 'disagree'));
+      await answerVote();
+      await undoNow();
+      expect(shown()).toEqual([1, 2, 3, ...range(5, 13)]);
+    });
+
     it('doesn\'t open the card that comes next when its reason is double-clicked', async () => {
       await open(entries(1, 30));
       await press(button(4, 'disagree'));
