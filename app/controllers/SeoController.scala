@@ -124,7 +124,8 @@ class SeoController @Inject() (cc: CustomControllerComponents, config: Configura
   private val namedCrawlers: Seq[String] = Seq(
     "Googlebot", "GoogleOther", "bingbot", "Applebot", "DuckDuckBot", "YandexBot", "Baiduspider", "Baiduspider-render",
     "PetalBot", "SemrushBot", "KeenableBot", "GPTBot", "OAI-SearchBot", "ClaudeBot", "Claude-SearchBot",
-    "PerplexityBot", "meta-externalagent", "LinkupBot", "ExaSearchBot", "Bytespider", "pircrawl"
+    "PerplexityBot", "meta-externalagent", "LinkupBot", "ExaSearchBot", "Bytespider", "pircrawl", "Dola-SearchBot",
+    "DataForSeoBot"
   )
 
   /**
