@@ -146,9 +146,11 @@ class WebpageActivityAnalyticsSpec extends SidewalkSpec with RolledBackDb with G
       call(site = sameOrigin, mode = cors),
       call(site = sameSite, mode = cors, originHost = cityHost),
       call("?utm_source=team", userAgent = Some("python-requests/2.31")),
-      // A docs preview, and a crawler that says it is one.
+      // A docs preview, a crawler that says it is one, and a script that gives a browser's name but sends none of a
+      // browser's headers.
       call("?utm_source=apiDocs", site = sameOrigin, mode = cors),
-      call(userAgent = Some("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"))
+      call(userAgent = Some("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")),
+      call()
     )
 
     "follow what the request said about its caller" in {
@@ -166,10 +168,10 @@ class WebpageActivityAnalyticsSpec extends SidewalkSpec with RolledBackDb with G
         ApiSource.External -> 6L,
         ApiSource.OwnPages -> 3L,
         ApiSource.ApiDocs  -> 1L,
-        ApiSource.Crawler  -> 1L
+        ApiSource.Crawler  -> 2L
       )
       externalOnly.find(_.endpoint == endpoint).map(_.count) mustBe Some(6L)
-      everySource.find(_.endpoint == endpoint).map(_.count) mustBe Some(11L)
+      everySource.find(_.endpoint == endpoint).map(_.count) mustBe Some(12L)
       stored.map(row => (row.userAgent, row.fetchSite, row.fetchMode)) mustBe Seq(
         (Some(browser), Some(FetchSite.CrossSite), cors)
       )

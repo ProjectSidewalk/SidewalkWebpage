@@ -72,7 +72,8 @@ A browser sets both `Sec-Fetch-*` headers itself and a page's script can't chang
 send neither. From these, `WebpageActivityTable.sourceCase` sorts each `/v3/api/*` call into one source:
 
 - `apiDocs`: a docs page's "Try it" preview, which tags its calls `utm_source=apiDocs`.
-- `crawler`: the user agent says it is a bot.
+- `crawler`: the user agent says it is a bot, or names a browser (`Mozilla/…`) on a call with no `Sec-Fetch-Site`,
+  which is a script borrowing a browser's name.
 - `ownPages`: one of our pages fetching data to draw itself (`same-origin`, or `same-site` from one of our cities'
   hosts, and not a `navigate`), or a call tagged `utm_source=team`.
 - `external`: everything else, which is a script, a person opening or downloading a URL, or another website.
@@ -83,9 +84,9 @@ Two tags cover what the headers can't tell apart:
 - **A page that lets a person download API data with `fetch` adds `utm_source=docsDownload`**, as the docs pages'
   download buttons do, or the download counts as our own traffic.
 
-Rows from before these columns existed count as `external` unless tagged. Two small leaks remain: Safari before 16.4
-sends neither header, so our pages on it count as external, and a script that replays headers copied from a browser
-counts as one of our own pages.
+Rows from before these columns existed count as `external` unless tagged. Three small leaks remain: Safari before
+16.4 sends neither header, so it counts as a crawler; an outside script that gives a browser's name does too; and a
+script that replays headers copied from a browser counts as one of our own pages.
 
 The endpoint is open to everyone, so it bounds what it stores. An activity string is at most **1000 characters**; a
 longer one is refused with a 400, not truncated. It is also rate-limited (`rate-limit.webpage-activity`: 600 a
