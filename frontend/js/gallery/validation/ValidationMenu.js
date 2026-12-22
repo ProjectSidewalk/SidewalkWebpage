@@ -530,8 +530,8 @@ export class ValidationMenu {
       if (stillAsking()) popover.markFailed();
     } finally {
       this.#setVoteControlsLocked(false);
-      // Focus that went nowhere (Save is disabled while it saves, and Safari never focuses a clicked button) goes to the
-      // vote, and on to the replacement with it. Not under the pop-up of a failed save, where Enter would clear the vote.
+      // Focus that went nowhere (Save is disabled while it saves, and Safari never focuses a clicked button) goes to
+      // the vote, and on to the replacement with it. Not after a failed save, when Enter there would clear the vote.
       const adrift = document.activeElement === document.body && !refCard.isBehindView?.();
       if (rapid && adrift && !popover.isOpenFor(this.#galleryCard)) this.focusOption(vote);
       this.#releaseIfDone();

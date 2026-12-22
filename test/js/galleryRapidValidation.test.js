@@ -761,6 +761,42 @@ describe('rapid validation', () => {
       expect(labelRequests).toHaveLength(2);
     });
 
+    it('still shares the fetch that is out when one from before a filter change is answered', async () => {
+      await open(entries(1, 12));
+      cardFilter.update();
+      await flush();
+      expect(labelRequests).toHaveLength(3);
+      await answerLabels(entries(13, 15));
+      await vote(4);
+      expect(labelRequests).toHaveLength(3);
+    });
+
+    it('adds nothing to a page still loading its images, but draws it whole', async () => {
+      await open([...entries(1, 9), entry(10, {}, '/10.jpg'), ...entries(11, 12)]);
+      holdVotePosts = true;
+      await vote(4);
+      await answerLabels(null);
+      await turn('next');
+      await answerLabels(null);
+      expect(cells()).toEqual([]); // Waiting on 10's image.
+      await answerVote();
+      await answerLabels(entries(13, 14));
+      picture(10).onload();
+      await flush();
+      expect(shown()).toEqual(container.getCurrentPageCards().map((card) => card.getLabelId()));
+      expect(shown().length).toBeGreaterThan(2);
+    });
+
+    it('drops cards on their way to a page that is drawn again', async () => {
+      await open(entries(1, 5));
+      await answerLabels([entry(6, {}, '/6.jpg')]);
+      cardFilter.update();
+      while (labelPending.length) await answerLabels([]);
+      picture(6).onload();
+      await flush();
+      expect(shown()).toEqual(range(1, 6));
+    });
+
     it('retries once for cards that are waiting, then says so and leaves them there', async () => {
       await open(entries(1, 2));
       await vote(1);
@@ -1129,14 +1165,14 @@ describe('rapid validation', () => {
     });
 
     it.each([
-      ['a mouse', (el) => press(el)],
+      ['a mouse', (el) => press(el), 'Click'],
       ['a key', async (el) => {
         clock += 1000;
         el.focus();
         el.click();
         await flush();
-      }],
-    ])('counts a vote on another card by %s as moving on, and takes it the first time', async (_name, act) => {
+      }, 'KeyboardShortcut'],
+    ])('counts a vote on another card by %s as moving on, and takes it the first time', async (_name, act, prefix) => {
       await open(entries(1, 30));
       await press(button(4, 'disagree'));
       await act(button(6, 'agree'));
@@ -1144,6 +1180,7 @@ describe('rapid validation', () => {
       expect(votes.map((v) => [v.label_id, v.validation_result])).toEqual([[4, 'Disagree'], [6, 'Agree']]);
       expect(asking()).toBe(false);
       expect(shown()).toEqual([1, 2, 3, 10, 5, 11, 7, 8, 9]);
+      expect(loggedNotes(`${prefix}_ReasonMenu_Dismiss`)).toEqual([{ labelId: 4 }]);
       await undoNow();
       expect(votes.at(-1)).toMatchObject({ label_id: 6, undone: true });
     });
@@ -1268,7 +1305,7 @@ describe('rapid validation', () => {
 
       expect(field().value).toBe('a tree');
       expect(shown()).toEqual([13, 14]);
-      expect(ui.rapidUndo.disabled).toBe(false);
+      expect(undoOffered()).toBe(true);
       await act();
       expect(listed()).not.toContain(4);
       expect(shown()).toEqual(page);
@@ -1310,6 +1347,46 @@ describe('rapid validation', () => {
         await answerComment();
         expect(document.activeElement).toBe(elsewhere ? ui.nextPage : button(next, 'unsure'));
       }
+    });
+
+    it('leaves the grid still when its reason is saved with the expanded view open', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      holdComments = true;
+      await press(chip('driveway'));
+      reasonPopover().close();
+      view.open = true;
+      await answerComment();
+      expect(shown()).toEqual(range(1, 9));
+
+      view.open = false;
+      container.settleVotedCards();
+      await flush();
+      expect(shown()[3]).toBe(10);
+    });
+
+    it('withdraws Undo while the card it lets go waits for a replacement', async () => {
+      await open(entries(1, 9));
+      await press(button(4, 'disagree'));
+      await press(document.body);
+      expect(undoOffered()).toBe(false);
+    });
+
+    it('turns back from a last page it leaves empty', async () => {
+      await openList(entries(1, 13));
+      await turn('next');
+      await press(button(13, 'disagree'));
+      await press(document.body);
+      expect(shown()).toEqual(range(1, 12));
+    });
+
+    it.each(['update', 'restart'])('replaces nothing on a page about to be redrawn by a filter %s', async (change) => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      cardFilter[change]();
+      await flush();
+      expect(asking()).toBe(false);
+      expect(loggedNotes('RapidCardReplace')).toEqual([]);
     });
 
     it('goes when the vote is cleared on the card, which stays to be voted on', async () => {
@@ -1512,6 +1589,15 @@ describe('rapid validation', () => {
 
         expect(votes).toHaveLength(2);
         expect(loggedNotes('RapidUndoClick')).toEqual([{ labelId: 4 }]);
+      });
+
+      it('moves focus to the button of the vote taken back, and says so', async () => {
+        await open(entries(1, 30));
+        await press(button(4, 'unsure'));
+        ui.rapidUndo.focus();
+        await undoNow();
+        expect(document.activeElement).toBe(button(4, 'unsure'));
+        await announced('gallery:rapid-undone');
       });
 
       it('takes the reason back with the vote, so it isn\'t marked when asked again', async () => {
