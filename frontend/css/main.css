@@ -629,6 +629,7 @@ button:disabled,
   background-color: var(--color-neutral-white);
   color: var(--color-neutral-500);
   outline: 1px solid var(--color-neutral-500);
+  cursor: not-allowed;
 }
 
 /* Off, but unlike a `disabled` one it can still hold the keyboard focus. */
