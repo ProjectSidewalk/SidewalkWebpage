@@ -408,8 +408,12 @@ class ExploreController @Inject() (
               })
               .map { _ =>
                 // Send labels to SidewalkAI API for AI validation. Only available for some label types and imagery sources.
-                val labelsToSend =
-                  returnData.newLabels.filter(l => PanoSource.aiValidates(l.panoSource, l.labelType) && !l.tutorial)
+                // A source the API can't download itself waits for the nightly sweep: a pano first labeled today
+                // usually isn't in the scraped store yet, so asking now would only fail.
+                val labelsToSend = returnData.newLabels.filter { l =>
+                  PanoSource.aiValidates(l.panoSource, l.labelType) &&
+                  PanoSource.aiApiDownloadableSources.contains(l.panoSource) && !l.tutorial
+                }
                 aiService
                   .validateLabelsWithAi(labelsToSend.map(_.labelId))
                   .onComplete {

@@ -27,13 +27,39 @@ class AiApiAuthException(message: String) extends Exception(message)
 object AiService {
 
   /**
-   * Tells the AI server's own "no imagery" 502, after which the label can never be assessed, from the one its Apache
-   * sends while the server is down. The message must match the one in sidewalk-ai-api's main.py.
+   * Tells the AI server's own "no imagery" 502 from the one its Apache sends while the server is down. Whether the
+   * label can be tried again is up to [[fetchFailureIsPermanent]]. The message must match the one in sidewalk-ai-api's
+   * main.py.
    * @param body The 502 response's body.
    * @return True when the AI server itself said it couldn't fetch the panorama.
    */
   def panoFetchFailed(body: String): Boolean =
     Try((Json.parse(body) \ "error").asOpt[String]).toOption.flatten.contains("Failed to fetch panorama")
+
+  /**
+   * Whether a label whose panorama the AI server couldn't fetch is shut out of AI validation for good.
+   *
+   * For a source the API downloads itself, it tried both the scraped store and the provider, so the imagery is likely
+   * expired. For any other source it only looked in the store, which misses every pano not scraped yet and all of them
+   * during an outage, so only the provider saying the image is gone is final.
+   *
+   * A label that isn't shut out is tried again every night, with no limit. Nothing stored counts the tries, and an age
+   * limit would drop the backlog, whose labels are already old, or turn a long outage into permanent loss. The cost is
+   * one AI API call and one provider call per stuck label per night, each using one of the night's slots. The queue's
+   * order is fixed, so if a city ever had more stuck labels than slots, the labels behind them would wait.
+   * validateLabelsWithAiDaily logs the count that would show this.
+   *
+   * {{{
+   * fetchFailureIsPermanent(PanoSource.Gsv, None)               // true
+   * fetchFailureIsPermanent(PanoSource.Mapillary, Some(true))   // false: not scraped yet, or the store is down
+   * fetchFailureIsPermanent(PanoSource.Mapillary, Some(false))  // true
+   * }}}
+   * @param source The pano's imagery source.
+   * @param imageExists What PanoDataService.panoExists answered; None when it couldn't tell.
+   * @return True when a label_ai_failure row should be written.
+   */
+  def fetchFailureIsPermanent(source: PanoSource, imageExists: Option[Boolean]): Boolean =
+    PanoSource.aiApiDownloadableSources.contains(source) || imageExists.contains(false)
 
   /** Largest rig pitch or roll the AI API accepts (MAX_POSE_DEG in sidewalk-ai-api's main.py; keep the two in step). */
   val MaxPoseDeg: Double = 30.0
@@ -153,17 +179,42 @@ class AiServiceImpl @Inject() (
     if (AI_ENABLED && (AI_VALIDATIONS_ON || AI_TAG_SUGGESTIONS_ON)) {
       // Run Sidewalk AI API calls sequentially.
       db.run(labelTable.getLabelsToValidateWithAi(n)).flatMap { labelDataSeq =>
-        labelDataSeq.foldLeft(Future.successful(List.empty[Option[LabelAiAssessment]])) { (accFuture, labelData) =>
-          for {
-            acc    <- accFuture
-            result <- callAiApiAndSubmitData(labelData)
-          } yield acc :+ result
+        val run = labelDataSeq.foldLeft(Future.successful(List.empty[Option[LabelAiAssessment]])) {
+          (accFuture, labelData) =>
+            for {
+              acc    <- accFuture
+              result <- callAiApiAndSubmitData(labelData)
+            } yield acc :+ result
         }
+        run.foreach(logUnassessedStoreOnly(labelDataSeq, _))
+        run
       }
     } else {
       logger.info("AI validations or tag suggestions are disabled for this city.")
       Future.successful(Seq.empty)
     }
+  }
+
+  /**
+   * Logs how many of a nightly run's labels on imagery the AI API can't download got no result. Most are tried again
+   * every night (see [[AiService.fetchFailureIsPermanent]]), so a count that stays high means panos are missing from
+   * the scraped store.
+   * @param labelDataSeq The labels the run tried.
+   * @param results The run's results, in the same order.
+   */
+  private def logUnassessedStoreOnly(
+      labelDataSeq: Seq[LabelDataForAi],
+      results: Seq[Option[LabelAiAssessment]]
+  ): Unit = {
+    val storeOnly = labelDataSeq.zip(results).filterNot { case (labelData, _) =>
+      PanoSource.aiApiDownloadableSources.contains(labelData.panoData.source)
+    }
+    val unassessed: Int = storeOnly.count { case (_, result) => result.isEmpty }
+    if (unassessed > 0)
+      logger.warn(
+        s"$unassessed of ${storeOnly.length} labels whose panos the AI API reads only from the scraped store got no " +
+          "result tonight. Those without a label_ai_failure row will be tried again tomorrow."
+      )
   }
 
   def reassessAfterTypeChange(labelId: Int): Future[Unit] = {
@@ -319,13 +370,21 @@ class AiServiceImpl @Inject() (
               )
             )
           } else if (response.status == 502 && AiService.panoFetchFailed(response.body)) {
-            // The AI API tried both its scraped cache and a fresh download from Google and got nothing back, so the
-            // imagery is likely expired. Check expiration (panoExists records it) then record a failure row so we stop
-            // retrying this label. Sequenced with flatMap rather than Await so we don't block a pool thread on the call.
+            // Check expiration (panoExists records it), then record a failure row if that settles it, so we stop
+            // retrying this label. Sequenced with flatMap rather than Await so we don't block a pool thread.
             val reason = response.body.trim.take(500)
-            panoDataService.panoExists(labelData.panoData.panoId, labelData.panoData.source).flatMap { _ =>
-              logger.warn(s"AI API for label $labelId returned 502: $reason. Recording permanent failure.")
-              db.run(labelAiFailureTable.save(labelId, reason)).map(_ => None)
+            val source = labelData.panoData.source
+            panoDataService.panoExists(labelData.panoData.panoId, source).flatMap { imageExists =>
+              if (AiService.fetchFailureIsPermanent(source, imageExists)) {
+                logger.warn(s"AI API for label $labelId returned 502: $reason. Recording permanent failure.")
+                db.run(labelAiFailureTable.save(labelId, reason)).map(_ => None)
+              } else {
+                logger.warn(
+                  s"AI API for label $labelId returned 502: $reason. The ${source.name} pano isn't in the scraped " +
+                    "store, so the label is left for the next nightly run."
+                )
+                Future.successful(None)
+              }
             }
           } else if (response.status == 401 || response.status == 403) {
             // Wrong password means every label would fail the same way, so stop the whole run here.

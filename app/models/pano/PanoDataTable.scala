@@ -106,10 +106,13 @@ object PanoSource extends PgEnumCompanion[PanoSource]("pano_source") {
   /**
    * Sources whose labels are sent to the Sidewalk AI API for validation (#5852). Mapillary qualifies because its
    * labels' pano_x/pano_y are already image pixels (MapillaryViewer.getPov reads MapillaryJS's original-image
-   * coordinates), so the API needs no pose correction; offline, the served validators scored Mapillary labels at AUC
-   * 0.98 (Richmond) and 0.93 (Laurens) without retraining (sidewalk-validator-ai PR 69). Panoramax waits on the API's
-   * per-source pose handling (sidewalk-ai-api issue 27): its stored pitch has the opposite sign to GSV's and it needs a
-   * pitch-only offset. Infra3d has no AI support.
+   * coordinates), so the API needs no pose correction. The evidence, all offline and without retraining: the CurbRamp
+   * validator scored AUC 0.98 (Richmond) and 0.93 (Laurens) on curb ramps an AI had placed (sidewalk-validator-ai PR
+   * 69), and human-placed labels of all five types showed no sign of failure, on too few human votes to prove more
+   * (sidewalk-validator-ai PR 145). Panoramax waits on the API's per-source pose handling (sidewalk-ai-api issue 27):
+   * its stored pitch has the opposite sign to GSV's and it needs a pitch-only offset. Infra3d has no AI support.
+   *
+   * The same request returns tag suggestions, so a source listed here gets those too where the city has them on.
    *
    * SurfaceProblem is the least tested type on Mapillary: in a masked rating by a project lead, 24 of 25 of the AI's
    * Agree votes on it were right, but leads had placed every label in that sample (sidewalk-validator-ai PR 145).
@@ -121,8 +124,11 @@ object PanoSource extends PgEnumCompanion[PanoSource]("pano_source") {
     Mapillary -> LabelType.aiLabelTypes
   )
 
-  /** Sources with at least one label type the AI validates. */
-  val aiValidatableSources: Set[PanoSource] = aiLabelTypesBySource.keySet
+  /**
+   * Sources whose panos the AI API can download for itself. It reads any other source only from the store that a
+   * nightly scrape fills, so there "Failed to fetch panorama" often means "not scraped yet", not "gone" (#5852).
+   */
+  val aiApiDownloadableSources: Set[PanoSource] = Set(Gsv)
 
   /**
    * Whether a label of this type on this source goes to the AI validator.
