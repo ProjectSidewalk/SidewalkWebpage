@@ -317,6 +317,8 @@ export class ReasonPopover {
   markFailed(message = i18next.t('labelmap:comment-save-failed')) {
     if (!this.isOpen()) return;
     this.#chips.setBusy(false);
+    // Save lost its focus while disabled, and Safari never gives a clicked button any.
+    if (document.activeElement === document.body) this.#chips.focusOther();
     this.#hintEl.textContent = message;
     this.#syncFoot();
   }

@@ -507,7 +507,6 @@ export class ValidationMenu {
     };
     const popover = reasonPopover();
     const rapid = this.#isRapid();
-    const hadFocus = popover.containsFocus(); // Before the lock disables Save, which can drop its focus at once.
     // The vote must hold while its reason is written, or the server's delete-on-vote-change races the pick.
     this.#setVoteControlsLocked(true);
     const stillAsking = () => popover.isOpenFor(this.#galleryCard) && refCard.getProperty('user_validation') === vote;
@@ -531,10 +530,10 @@ export class ValidationMenu {
       if (stillAsking()) popover.markFailed();
     } finally {
       this.#setVoteControlsLocked(false);
-      // Not while the pop-up is still open over a failed save: Enter on the vote would clear it, and the words with it.
-      if (rapid && hadFocus && document.activeElement === document.body && !popover.isOpenFor(this.#galleryCard)) {
-        this.focusOption(vote);
-      }
+      // Focus that went nowhere (Save is disabled while it saves, and Safari never focuses a clicked button) goes to the
+      // vote, and on to the replacement with it. Not under the pop-up of a failed save, where Enter would clear the vote.
+      const adrift = document.activeElement === document.body && !refCard.isBehindView?.();
+      if (rapid && adrift && !popover.isOpenFor(this.#galleryCard)) this.focusOption(vote);
       this.#releaseIfDone();
     }
   }

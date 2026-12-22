@@ -1044,6 +1044,16 @@ describe('rapid validation', () => {
       field().value = words;
       field().dispatchEvent(new Event('input', { bubbles: true }));
     }
+    /** Some browsers take focus from a button the moment it is disabled, which jsdom never does. */
+    function losesFocusWhenDisabled(el) {
+      Object.defineProperty(el, 'disabled', {
+        get() { return this.hasAttribute('disabled'); },
+        set(disabled) {
+          if (disabled) this.blur();
+          this.toggleAttribute('disabled', disabled);
+        },
+      });
+    }
     async function answerComment(response = ok) {
       commentPending.shift()(response);
       await flush();
@@ -1091,14 +1101,7 @@ describe('rapid validation', () => {
       await open(entries(1, 30));
       await press(button(4, 'unsure'));
       await type('too dark');
-      // Some browsers take focus from a button the moment it is disabled, which jsdom never does.
-      Object.defineProperty(save(), 'disabled', {
-        get() { return this.hasAttribute('disabled'); },
-        set(disabled) {
-          if (disabled) this.blur();
-          this.toggleAttribute('disabled', disabled);
-        },
-      });
+      losesFocusWhenDisabled(save());
       await press(save());
 
       expect(comments).toMatchObject([{ label_id: 4, comment: 'too dark', reason: null }]);
@@ -1282,6 +1285,31 @@ describe('rapid validation', () => {
       clock += 300;
       picture(10).click();
       expect(view.updateCardIndex).toHaveBeenCalledWith(3);
+    });
+
+    it('puts focus back in the text field when the words can\'t be saved', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'unsure'));
+      await type('too dark');
+      losesFocusWhenDisabled(save());
+      holdComments = true;
+      await press(save());
+      await answerComment(failed);
+      expect(document.activeElement).toBe(field());
+    });
+
+    it('moves focus to the next card from a click that took none, unless it has gone elsewhere since', async () => {
+      await open(entries(1, 30));
+      holdComments = true;
+      for (const [id, next, elsewhere] of [[4, 10, false], [5, 11, true]]) {
+        await press(button(id, 'unsure'));
+        await type('too dark');
+        document.activeElement.blur(); // As Safari does for a click on any button.
+        save().click();
+        if (elsewhere) ui.nextPage.focus();
+        await answerComment();
+        expect(document.activeElement).toBe(elsewhere ? ui.nextPage : button(next, 'unsure'));
+      }
     });
 
     it('goes when the vote is cleared on the card, which stays to be voted on', async () => {

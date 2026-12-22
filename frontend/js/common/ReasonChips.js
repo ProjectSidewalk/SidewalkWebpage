@@ -206,6 +206,11 @@ export class ReasonChips {
     return false;
   }
 
+  /** Moves focus to the "Other…" field, if it is open. */
+  focusOther() {
+    if (this.#otherForm) this.#otherInput().focus();
+  }
+
   /** Moves focus to the picked chip, else the first, for a host opening the row from the keyboard. */
   focus() {
     (this.#chips.find((c) => c.dataset.reasonId === this.#selected) ?? this.#chips[0])?.focus();
