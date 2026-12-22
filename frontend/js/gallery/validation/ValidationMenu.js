@@ -179,8 +179,13 @@ export class ValidationMenu {
         reasonPopover().leaveFor(this.#galleryCard);
         this.#setVotePending(newValKey, true);
       }
-      // Whatever the pop-up was asking about is about to change under it; it comes back on the new vote's success.
-      if (reasonPopover().isOpenFor(this.#galleryCard)) reasonPopover().close();
+      // Whatever the pop-up was asking about is about to change under it; it comes back on the new vote's success, or
+      // on its failure with the words typed about the old one.
+      let draft = null;
+      if (reasonPopover().isOpenFor(this.#galleryCard)) {
+        draft = reasonPopover().unsavedWords;
+        reasonPopover().close();
+      }
       const previous = this.#refCard.getProperty('user_validation') ?? null;
       let landed = false;
       try {
@@ -206,12 +211,11 @@ export class ValidationMenu {
         console.error(err); // Network failure: leave the card showing what the server still holds.
         return null;
       } finally {
-        if (rapid) {
-          this.#setVotePending(newValKey, false);
-          // The change failed, so the old vote still stands and is still asked about, from its own button.
-          if (this.#held && !landed && this.#mayAsk()) this.#openReasons(previous, null, viaKeyboard);
-          this.#releaseIfDone();
-        }
+        if (rapid) this.#setVotePending(newValKey, false);
+        // The change failed, so the old vote still stands and is still asked about, from its own button.
+        const asksAgain = !landed && (this.#held || draft !== null) && this.#galleryCard.isConnected;
+        if (asksAgain && this.#mayAsk(draft !== null)) this.#openReasons(previous, null, viaKeyboard, draft);
+        this.#releaseIfDone();
       }
     };
   }
@@ -234,11 +238,12 @@ export class ValidationMenu {
    * @returns {boolean} Whether to ask about a vote that has just landed: not over the expanded view, if that has opened
    *     meanwhile. In rapid validation, not once the person has gone on to another card or page either, nor while the
    *     pop-up holds words typed about another card, which asking would throw away.
+   * @param {boolean} [hasDraft=false] - Asking brings back words typed about this vote, worth going back for.
    */
-  #mayAsk() {
+  #mayAsk(hasDraft = false) {
     if (this.#refCard.isBehindView?.()) return false;
     if (!this.#isRapid()) return true;
-    return this.#castOrder === ValidationMenu.#casts
+    return (hasDraft || this.#castOrder === ValidationMenu.#casts)
       && this.#galleryCard.isConnected && !reasonPopover().hasUnsavedWords;
   }
 
@@ -444,8 +449,9 @@ export class ValidationMenu {
    * @param {'Disagree'|'Unsure'} vote
    * @param {?HTMLElement} anchor - The control that cast the vote; the strip's button for it when unknown.
    * @param {boolean} viaKeyboard - The vote came from the keyboard, so focus moves into the chips.
+   * @param {?string} [draft] - Unsaved words to bring back into "Other…".
    */
-  #openReasons(vote, anchor, viaKeyboard) {
+  #openReasons(vote, anchor, viaKeyboard, draft = null) {
     const own = this.#ownComment();
     let selected = null;
     if (own) selected = typeof own.reason === 'string' ? own.reason : ReasonChips.OTHER;
@@ -457,6 +463,7 @@ export class ValidationMenu {
       vote,
       selected,
       otherText,
+      draft,
       viaKeyboard,
       onPick: (id, kb) => this.#pickReason(vote, id, kb),
       onOther: (kb) => this.#log(`${vote}Reason_Other`, kb),

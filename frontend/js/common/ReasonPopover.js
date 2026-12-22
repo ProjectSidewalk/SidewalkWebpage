@@ -40,6 +40,7 @@ import '../../css/components/reason-popover.css';
  * @property {string} vote - 'Disagree' or 'Unsure'.
  * @property {?(string|symbol)} [selected] - The reason already on record, or `ReasonChips.OTHER` for typed text.
  * @property {string} [otherText] - The reader's typed comment on the label, which the "Other…" field opens holding.
+ * @property {?string} [draft] - Unsaved words to bring back, from `unsavedWords` before the pop-up closed.
  * @property {boolean} [viaKeyboard] - Opened from the keyboard, so focus moves into the chips.
  * @property {(id: string, viaKeyboard: boolean) => void} onPick - A reason was chosen.
  * @property {(viaKeyboard: boolean) => void} [onOther] - "Other…" was opened into its field; for logging.
@@ -156,6 +157,11 @@ export class ReasonPopover {
     return this.isOpen() && this.#chips.hasOtherDraft;
   }
 
+  /** @returns {?string} Those words, for a host closing the pop-up to change the vote, in case the change fails. */
+  get unsavedWords() {
+    return this.hasUnsavedWords ? this.#chips.otherFieldText : null;
+  }
+
   /** @returns {boolean} Whether focus is inside the pop-up, for a host deciding whether a key is its own. */
   containsFocus() {
     return this.#el.contains(document.activeElement);
@@ -163,11 +169,13 @@ export class ReasonPopover {
 
   /**
    * Shows the reasons for a vote at its anchor. Opening while open for the same card (a re-vote, or a reopen from
-   * its Reasons button) redraws in place and logs no dismissal; opening for another card dismisses the first.
+   * its Reasons button) redraws in place and logs no dismissal; opening for another card dismisses the first, unless
+   * "Other…" holds unsaved words there: those win, and the other card isn't asked about.
    * @param {ReasonPopoverRequest} request
    * @returns {boolean} Whether anything opened; false when the type offers no reason for the vote.
    */
   open(request) {
+    if (this.hasUnsavedWords && !this.isOpenFor(request.host) && this.#request.host.isConnected) return false;
     this.#clearCloseTimer();
     // A vote landing after its card was paged away would otherwise leave an invisible pop-up still taking clicks.
     if (!request.anchor.isConnected || !request.host.isConnected) {
@@ -175,10 +183,13 @@ export class ReasonPopover {
       return false;
     }
     // A re-vote on the same card redraws the row; words half-typed into "Other…" ride across rather than vanish.
-    const draft = this.#request?.host === request.host ? this.#chips.otherFieldText : null;
+    const draft = request.draft ?? (this.isOpenFor(request.host) ? this.#chips.otherFieldText : null);
+    const returning = typeof request.draft === 'string';
+    const active = document.activeElement;
+    const isElsewhere = active !== document.body && !request.host.contains(active) && !this.containsFocus();
     const count = this.#chips.render({
       labelType: request.labelType, vote: request.vote, selected: request.selected ?? null,
-      otherText: request.otherText ?? '', draft,
+      otherText: request.otherText ?? '', draft, focusDraft: !returning,
     });
     if (count === 0) {
       this.#closeForNothing(request);
@@ -220,7 +231,11 @@ export class ReasonPopover {
       this.#position();
       this.#el.classList.add('reason-popover--open');
     });
-    if (request.viaKeyboard) this.#chips.focus();
+    if (returning) {
+      if (!isElsewhere) this.#chips.focusOther(); // They come back late, when the reader may be busy somewhere else.
+    } else if (request.viaKeyboard) {
+      this.#chips.focus();
+    }
     return true;
   }
 

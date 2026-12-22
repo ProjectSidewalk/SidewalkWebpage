@@ -83,9 +83,10 @@ export class ReasonChips {
    * @param {string} [state.otherText=''] - The reader's typed comment, which the "Other…" field opens holding.
    * @param {?string} [state.draft=null] - Words still unsaved in a field this redraw replaces; the field comes back
    *     open, holding them.
+   * @param {boolean} [state.focusDraft=true] - Whether that field takes the focus.
    * @returns {number} How many reasons are offered; 0 means the row is hidden.
    */
-  render({ labelType, vote, selected = null, otherText = '', draft = null }) {
+  render({ labelType, vote, selected = null, otherText = '', draft = null, focusDraft = true }) {
     const reasons = validationReasons.forLabel(labelType, vote);
     // Focus rides along to the same chip in the rebuilt row, so a host redrawing after a pick doesn't move it.
     const focusedId = this.#chips.find((c) => c === document.activeElement)?.dataset.reasonId ?? null;
@@ -123,7 +124,7 @@ export class ReasonChips {
     this.#root.querySelector('.reason-chips__list').appendChild(this.#otherButton);
     this.#syncState();
     if (draft !== null) {
-      this.#openOther(false, { notify: false });
+      this.#openOther(false, { notify: false, focus: focusDraft });
       this.#otherInput().value = draft;
       this.#syncOtherSave();
       return reasons.length;
@@ -208,7 +209,11 @@ export class ReasonChips {
 
   /** Moves focus to the "Other…" field, if it is open. */
   focusOther() {
-    if (this.#otherForm) this.#otherInput().focus();
+    if (!this.#otherForm) return;
+    const input = this.#otherInput();
+    input.focus();
+    // Caret at the end, so a prefilled comment is extended rather than typed over.
+    input.setSelectionRange(input.value.length, input.value.length);
   }
 
   /** Moves focus to the picked chip, else the first, for a host opening the row from the keyboard. */
@@ -261,10 +266,10 @@ export class ReasonChips {
    * Turns "Other…" into a text field and a Save button in its own place, focused, holding the reader's typed
    * comment if they have one. A second "Other…" (its number key, from outside the field) just refocuses it.
    * @param {boolean} viaKeyboard
-   * @param {{notify?: boolean}} [opts] - `notify: false` for a redraw restoring the field, which the reader didn't ask
-   *     for again and the host mustn't log twice.
+   * @param {{notify?: boolean, focus?: boolean}} [opts] - `notify: false` for a redraw restoring the field, which the
+   *     reader didn't ask for again and the host mustn't log twice; `focus: false` for a host that sees to it itself.
    */
-  #openOther(viaKeyboard, { notify = true } = {}) {
+  #openOther(viaKeyboard, { notify = true, focus = true } = {}) {
     if (this.#otherForm) {
       this.#otherInput().focus();
       return;
@@ -298,9 +303,7 @@ export class ReasonChips {
     this.#otherButton = null;
     this.#otherForm = form;
     this.#syncOtherSave();
-    input.focus();
-    // Caret at the end, so a prefilled comment is extended rather than typed over.
-    input.setSelectionRange(input.value.length, input.value.length);
+    if (focus) this.focusOther();
     if (notify) this.#onOther(viaKeyboard);
   }
 

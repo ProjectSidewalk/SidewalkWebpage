@@ -1237,7 +1237,10 @@ export class LabelDetail {
   #submitValidation(action, source, undone = false, viaKeyboard = false) {
     const isNewValidation = !undone && !this.#prevAction;
     // Whatever the pop-up was asking about is about to change under it; it comes back on the new vote's success.
-    // Quietly, so the box stays as it is until the new vote lands.
+    // Quietly, so the box stays as it is until the new vote lands. If it doesn't, words typed about the old one return.
+    const standingVote = this.#prevAction;
+    const standingAnchor = reasonPopover().anchor;
+    const draft = reasonPopover().isOpenFor(this.#root) ? reasonPopover().unsavedWords : null;
     this.#closeReasonPopoverQuietly();
     const validationTimestamp = new Date();
     // Whole pixels; the backend rejects a fraction.
@@ -1289,6 +1292,7 @@ export class LabelDetail {
         if (this.#currentLabelMeta !== votedLabelMeta) return;
         this.#setVoteButtonsDisabled(false);
         await this.#redrawShownLabel(votedLabelMeta.label_id);
+        if (draft !== null) this.#keepTypedWords(draft);
         this.#showTypeConflictToast();
         return;
       }
@@ -1331,7 +1335,9 @@ export class LabelDetail {
       console.error(err);
       this.#voteAnchor = null;
       this.#setVoteButtonsDisabled(false);
-      this.#releaseReasonHold();
+      const wordsReturn = draft !== null && !this.#locked && this.#currentLabelMeta === votedLabelMeta
+        && this.#prevAction === standingVote && this.#openReasonPopover(standingAnchor, false, draft);
+      if (!wordsReturn) this.#releaseReasonHold();
     });
   }
 
@@ -1370,9 +1376,10 @@ export class LabelDetail {
    *
    * @param {HTMLElement} anchor - The control the pop-up points at.
    * @param {boolean} viaKeyboard - Opened from the keyboard, so focus moves into the chips.
+   * @param {?string} [draft] - Unsaved words to bring back into "Other…".
    * @returns {boolean} Whether it opened.
    */
-  #openReasonPopover(anchor, viaKeyboard) {
+  #openReasonPopover(anchor, viaKeyboard, draft = null) {
     const opened = reasonPopover().open({
       anchor,
       host: this.#root,
@@ -1380,6 +1387,7 @@ export class LabelDetail {
       vote: this.#prevAction,
       selected: this.#selectedReason(),
       otherText: this.#ownTypedComment(),
+      draft,
       viaKeyboard,
       onPick: (id, kb) => this.#pickReason(id, kb),
       onOther: (kb) => this.#logAction(`${this.#prevAction}Reason_Other`, kb),

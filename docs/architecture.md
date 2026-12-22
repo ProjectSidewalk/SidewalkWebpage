@@ -1315,7 +1315,8 @@ off whichever control cast the vote once the server has it, offers the reasons a
 turns into a text field and Save in place, for a typed reason), and leaves on a pick or a save, Escape, its close
 control, a click outside (unless "Other…" holds unsaved words), or the next vote, never on mouse-leave. It shows in
 the top layer but sits inside the host's `<dialog>` when there is one, since a modal (the LabelMap card) leaves
-everything outside it inert. There is no separate way back: the next Disagree or Unsure asks again (clicking the
+everything outside it inert. Unsaved words win over a vote landing on another card, which then isn't asked about, and
+come back with the question when changing or clearing their own vote fails. There is no separate way back: the next Disagree or Unsure asks again (clicking the
 standing vote clears it, so a second click recasts it). The card's comment box holds still while the pop-up is up,
 then behaves as it does for an Agree: shut over a saved reason, open with the vote's prompt after a dismissal.
 A pick is stored as the validator's comment on the label with the id in

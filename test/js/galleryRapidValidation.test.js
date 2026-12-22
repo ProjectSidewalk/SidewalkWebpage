@@ -1355,6 +1355,35 @@ describe('rapid validation', () => {
       expect(shown()).toEqual(page);
     });
 
+    it('brings typed words back when their vote can\'t be changed, though another card was voted on since', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await type('a tree');
+      holdVotePosts = true;
+      await press(button(4, 'agree'));
+      holdVotePosts = false;
+      await press(button(5, 'disagree'));
+      await answerVote(failed);
+
+      expect(field().value).toBe('a tree');
+      expect(reasonPopover().anchor).toBe(button(4, 'disagree'));
+      expect(shown()).toEqual([1, 2, 3, 4, 10, 6, 7, 8, 9]);
+      await press(save());
+      expect(shown()).toEqual([1, 2, 3, 11, 10, 6, 7, 8, 9]);
+    });
+
+    it('brings typed words back when Undo is refused', async () => {
+      await open(entries(1, 9));
+      await press(button(4, 'disagree'));
+      await type('a tree');
+      holdVotePosts = true;
+      await undoNow();
+      await answerVote(failed);
+      expect(field().value).toBe('a tree');
+      expect(document.activeElement).toBe(field());
+      expect(undoOffered()).toBe(true);
+    });
+
     it('doesn\'t open the card that comes next when its reason is double-clicked', async () => {
       await open(entries(1, 30));
       await press(button(4, 'disagree'));

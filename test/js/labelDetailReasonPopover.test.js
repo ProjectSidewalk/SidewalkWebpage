@@ -492,6 +492,57 @@ describe('the reason pop-up on the label card (#5475)', () => {
       expect(popoverShown()).toBe(false);
     });
 
+    test('unsaved words come back about the standing vote when changing it fails, but not over another label', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await unvoted();
+      click(thumb('disagree'));
+      await flush();
+      click(other());
+      otherInput().value = 'a tree';
+      otherInput().dispatchEvent(new Event('input', { bubbles: true }));
+      post.mockImplementationOnce(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+      click(thumb('agree'));
+      expect(popoverShown()).toBe(false);
+      await flush();
+
+      expect(popoverShown()).toBe(true);
+      expect(popoverEl().classList.contains('reason-popover--disagree')).toBe(true);
+      expect(reasonPopover().anchor).toBe(thumb('disagree'));
+      expect(otherInput().value).toBe('a tree');
+      expect(commentRow().classList.contains('is-open')).toBe(false);
+      click(otherSave());
+      await flush();
+      expect(posted('/labelmap/comment').at(-1)).toMatchObject({ comment: 'a tree' });
+
+      click(other() ?? otherInput());
+      otherInput().value = 'a pole';
+      otherInput().dispatchEvent(new Event('input', { bubbles: true }));
+      const vote = deferred();
+      post.mockImplementationOnce(() => vote.promise);
+      click(thumb('agree'));
+      await showLabel({ label_id: 43, user_validation: 'Disagree' });
+      vote.resolve({ ok: false, status: 500, json: async () => ({}) });
+      await flush();
+      expect(popoverShown()).toBe(false);
+      console.error.mockRestore();
+    });
+
+    test('unsaved words move to the comment box when the vote is refused because the type changed', async () => {
+      await reask();
+      click(other());
+      otherInput().value = 'a tree';
+      otherInput().dispatchEvent(new Event('input', { bubbles: true }));
+      post.mockImplementationOnce(async () => ({ ok: false, status: 409, json: async () => ({}) }));
+      window.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => meta({ user_validation: null }) }));
+      panoManager.warmUp = vi.fn(async () => true);
+      click(thumb('agree'));
+      await flush();
+      await flush();
+
+      expect(commentRow().classList.contains('is-open')).toBe(true);
+      expect(q('.label-detail__comment-input').value).toBe('a tree');
+    });
+
     test('a dismissed pop-up comes back by pressing the vote twice: once to clear it, once to cast it', async () => {
       await unvoted();
       click(thumb('disagree'));

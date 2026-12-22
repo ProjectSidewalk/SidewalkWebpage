@@ -308,7 +308,7 @@ describe('leaving', () => {
     expect(onDismiss).toHaveBeenCalledWith('outside', false);
   });
 
-  test('a re-vote on the same card keeps half-typed words; another card starts fresh', () => {
+  test('a re-vote on the same card keeps half-typed words, and another card can\'t take their place', () => {
     open();
     other().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
     const field = () => el().querySelector('.reason-chips__other-input');
@@ -318,7 +318,19 @@ describe('leaving', () => {
 
     const elsewhere = document.getElementById('elsewhere');
     placeAt(elsewhere, { top: 400, left: 600 });
+    expect(open({ host: elsewhere, anchor: elsewhere })).toBe(false);
+    expect(field().value).toBe('half typed');
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    field().value = '';
     open({ host: elsewhere, anchor: elsewhere });
+    expect(popover.isOpenFor(elsewhere)).toBe(true);
+    expect(field()).toBeNull();
+
+    other().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    field().value = 'about a card since removed';
+    elsewhere.remove();
+    open();
     expect(field()).toBeNull();
   });
 
