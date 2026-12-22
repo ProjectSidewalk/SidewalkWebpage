@@ -751,6 +751,16 @@ describe('rapid validation', () => {
       expect(labelRequests).toHaveLength(2);
     });
 
+    it('asks for nothing on behalf of a card asking why when the filters change', async () => {
+      await open(entries(1, 9));
+      await answerLabels(null);
+      await vote(4, 'disagree');
+      filterState.types = [];
+      cardFilter.update();
+      await flush();
+      expect(labelRequests).toHaveLength(2);
+    });
+
     it('retries once for cards that are waiting, then says so and leaves them there', async () => {
       await open(entries(1, 2));
       await vote(1);
@@ -1238,6 +1248,27 @@ describe('rapid validation', () => {
 
       expect(asking()).toBe(false);
       expect(shown()[3]).toBe(10);
+    });
+
+    it.each([
+      ['answered', () => press(save()), [...range(1, 3), ...range(5, 12), 14]],
+      ['undone', () => undoNow(), [14]],
+    ])('is not cut short by a late vote from the page before, which leaves once it is %s', async (_name, act, page) => {
+      await openList(entries(1, 14));
+      holdVotePosts = true;
+      await vote(4);
+      await turn('next');
+      holdVotePosts = false;
+      await press(button(13, 'disagree'));
+      await type('a tree');
+      await answerVote();
+
+      expect(field().value).toBe('a tree');
+      expect(shown()).toEqual([13, 14]);
+      expect(ui.rapidUndo.disabled).toBe(false);
+      await act();
+      expect(listed()).not.toContain(4);
+      expect(shown()).toEqual(page);
     });
 
     it('goes when the vote is cleared on the card, which stays to be voted on', async () => {

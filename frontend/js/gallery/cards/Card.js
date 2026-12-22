@@ -42,7 +42,7 @@ export class Card {
   /** @type {?string} */ #voteSource;
   #rapid;
   /** @type {?((card: Card) => void)} */ #onUserValidationChange;
-  /** @type {?((card: Card) => void)} */ #onVoteReleased;
+  /** @type {?(() => void)} */ #onVoteReleased;
   /** @type {?(() => boolean)} */ #isViewOpen;
   /** @type {?((card: Card) => void)} */ #onVoteLock;
   /** @type {?Promise<boolean>} Rapid validation's load in flight, if any. */
@@ -117,7 +117,7 @@ export class Card {
    * @param {(card: Card) => void} [options.onUserValidationChange] - Told of each change to the viewer's vote, once
    *     the card shows it.
    * @param {() => boolean} [options.isViewOpen] - Whether the expanded view is open over the grid.
-   * @param {(card: Card) => void} [options.onVoteReleased] - Told once a vote held for its reason no longer is.
+   * @param {() => void} [options.onVoteReleased] - Told once a vote held for its reason no longer is.
    * @param {(card: Card) => void} [options.onVoteLock] - Told as the vote is locked and unlocked in rapid validation.
    */
   constructor({ label, cropUrl, gsvImageUrl, cropMarker = null }, regionNames, tracker, cardFilter, options = {}) {
@@ -299,7 +299,7 @@ export class Card {
 
   /** For ValidationMenu to say that a vote held for its reason no longer is (#6242). */
   releaseVote() {
-    this.#onVoteReleased?.(this);
+    this.#onVoteReleased?.();
   }
 
   /** For ValidationMenu to say that its isLocked has changed (#6242). */

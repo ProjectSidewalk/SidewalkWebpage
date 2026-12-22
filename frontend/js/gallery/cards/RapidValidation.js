@@ -176,6 +176,11 @@ export class RapidValidation {
     return this.#grid.getExpandedView()?.open === true;
   }
 
+  /** @returns {boolean} Whether a vote on this page is held for its reason. */
+  #isAsking() {
+    return this.#grid.getCurrentPageCards().some((card) => card.validationMenu.isHeld());
+  }
+
   /** @returns {number} The index just past the current page, where the cards waiting their turn start. */
   #pageEnd() {
     return this.#grid.getCurrentPage() * this.#grid.getCardsPerPage();
@@ -198,6 +203,7 @@ export class RapidValidation {
       if (card === this.#lastVoted) this.forgetLastVote();
       this.#rejoin(card);
       this.#renderRemaining();
+      if (!this.#isFrozen()) this.#settle(); // A question on this card may be what another was waiting for.
       return;
     }
     if (this.#isFrozen()) return;
@@ -206,11 +212,10 @@ export class RapidValidation {
 
   /**
    * Replaces a card whose vote was held for its reason. If another vote was cast meanwhile, Undo stays with that one.
-   * @param {Card} card
    */
-  onVoteReleased(card) {
+  onVoteReleased() {
     if (this.#isFrozen()) return;
-    this.#settleCard(card);
+    this.#settle(); // Every one, since the question may be what another was waiting for.
     this.updateUndo();
     this.#leaveEmptyPage();
   }
@@ -238,7 +243,8 @@ export class RapidValidation {
   /**
    * Takes a voted card out of the list and, when it is on the page, off the screen: the next card takes its place, or
    * its cell is left empty once there are none. While more may still come from the server it stays and waits, a failed
-   * fetch included: that says nothing about whether there is more, so the next vote asks again.
+   * fetch included: that says nothing about whether there is more, so the next vote asks again. It also waits when
+   * leaving would redraw the page under a question being answered.
    *
    * The list changes before this returns, so two votes landing together take different replacements. Only the drawing
    * waits, for the image and the animation.
@@ -261,10 +267,13 @@ export class RapidValidation {
 
     const next = this.#takeNext();
     if (!next && this.#moreMayCome()) {
-      this.#fetchInBackground();
+      if (!this.#turning) this.#fetchInBackground(); // The page turned to fetches what it needs itself.
       this.#listChanged();
       return -1;
     }
+    // From an earlier page and with nothing to fill its place, it would move every card on this one up.
+    const onPage = index >= end - this.#grid.getCardsPerPage();
+    if (!next && !onPage && !this.#turning && this.#isAsking()) return -1;
 
     const order = this.#grid.getFetchOrder();
     const nextOrder = next ? order.get(next.getLabelId()) : undefined;
@@ -280,7 +289,6 @@ export class RapidValidation {
     }
     this.#listChanged();
 
-    const onPage = index >= end - this.#grid.getCardsPerPage();
     if (!this.#turning) this.#drawSettled(voted, next, { nextOrder, onPage });
     return next && onPage ? index : -1;
   }

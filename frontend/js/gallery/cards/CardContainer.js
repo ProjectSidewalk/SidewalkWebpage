@@ -408,7 +408,7 @@ export class CardContainer {
         rapid: this.#rapid !== null,
         isViewOpen: () => this.#expandedView?.open === true,
         onUserValidationChange: (voted) => this.#rapid?.onUserValidationChange(voted),
-        onVoteReleased: (voted) => this.#rapid?.onVoteReleased(voted),
+        onVoteReleased: () => this.#rapid?.onVoteReleased(),
         onVoteLock: () => this.#rapid?.updateUndo(),
       });
       this.push(card);
