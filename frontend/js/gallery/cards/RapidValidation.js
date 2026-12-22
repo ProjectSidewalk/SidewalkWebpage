@@ -379,7 +379,8 @@ export class RapidValidation {
   }
 
   /**
-   * Makes a card the next to come onto the page, or puts it there now if the page has room.
+   * Makes a card the next to come onto the page, or puts it there now if the page has room: in a place left empty if
+   * there is one, because added after it the card would be one too many once Undo filled that place.
    * @param {Card} card
    * @param {number} [order] - Where it comes in the fetch order; just ahead of the cards waiting when not given.
    */
@@ -389,7 +390,18 @@ export class RapidValidation {
     const at = Math.min(this.#pageEnd(), cards.getSize());
     const orderAt = (index) => orders.get(cards.getCardByIndex(index)?.getLabelId());
     const before = orderAt(at - 1) ?? 0;
-    orders.set(card.getLabelId(), order ?? (before + (orderAt(at) ?? before + 1)) / 2);
+    const nextOrder = order ?? (before + (orderAt(at) ?? before + 1)) / 2;
+    const hole = [...this.#swaps.values()].find((swap) => swap.next === null);
+    if (hole) {
+      cards.insertAt(this.#indexOfCell(hole.cell), card);
+      orders.set(card.getLabelId(), orders.get(hole.voted.getLabelId()));
+      const swap = { ...hole, next: card, nextOrder };
+      if (hole === this.#lastSwap) this.#lastSwap = swap;
+      this.#swaps.set(hole.cell, swap);
+      this.#swapIn(swap);
+      return;
+    }
+    orders.set(card.getLabelId(), nextOrder);
     cards.insertAt(at, card);
     if (at < this.#pageEnd()) this.#showArrivals([card]);
   }

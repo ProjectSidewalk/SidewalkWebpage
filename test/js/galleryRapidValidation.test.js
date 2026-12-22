@@ -1063,7 +1063,7 @@ describe('rapid validation', () => {
         expect(listed()).toEqual(range(1, 30));
       });
 
-      it('fills a page that has room for it', async () => {
+      it('fills the place left empty on a page, and gives it back to the card Undo returns', async () => {
         await openList(entries(1, 13));
         await turn('next');
         const card = container.findCardByLabelId(13);
@@ -1076,7 +1076,29 @@ describe('rapid validation', () => {
         expect(shown()).toEqual([null, ...range(2, 12)]);
         card.updateUserValidation(null);
         await flush();
-        expect(shown()).toEqual([null, ...range(2, 13)]);
+        expect(shown()).toEqual([13, ...range(2, 12)]);
+        expect(listed()).toEqual(shown());
+
+        await vote(5);
+        ui.rapidUndo.click();
+        await flush();
+        expect(shown()).toEqual([13, ...range(2, 12)]);
+      });
+
+      it('never puts more cards on a page than it holds', async () => {
+        await openList(entries(1, 13));
+        await turn('next');
+        const card = container.findCardByLabelId(13);
+        await vote(13);
+        await turn('prev');
+        await vote(1);
+        card.updateUserValidation(null);
+        await flush();
+        ui.rapidUndo.click();
+        await flush();
+        expect(shown()).toEqual(range(1, 12));
+        await vote(2);
+        expect(shown()).toEqual([1, 13, ...range(3, 12)]);
       });
 
       it('leaves it out when it no longer passes the filters', async () => {
