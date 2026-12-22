@@ -165,7 +165,7 @@ export class ValidationMenu {
     return async (e) => {
       if (this.#voteLocked) return null;
       const rapid = this.#isRapid();
-      if (rapid && (this.#retired || performance.now() < this.#heldUntil)) return null;
+      if (rapid && (this.#retired || this.isHoldingVotes())) return null;
       const undone = this.#currSelected === newValKey;
       const validationOption = ValidationMenu.#classToValidationOption[newValKey];
       // The reason pop-up hangs off the control that cast the vote (#5475): the strip button, or the thumb's holder.
@@ -294,6 +294,11 @@ export class ValidationMenu {
    */
   holdVotes(ms) {
     this.#heldUntil = performance.now() + ms;
+  }
+
+  /** @returns {boolean} Whether a click on the card may still be meant for what was there a moment ago. */
+  isHoldingVotes() {
+    return performance.now() < this.#heldUntil;
   }
 
   /**

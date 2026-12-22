@@ -1271,6 +1271,19 @@ describe('rapid validation', () => {
       expect(shown()).toEqual(page);
     });
 
+    it('doesn\'t open the card that comes next when its reason is double-clicked', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await press(chip('driveway'));
+      expect(shown()[3]).toBe(10);
+      picture(10).click();
+      expect(view.updateCardIndex).not.toHaveBeenCalled();
+
+      clock += 300;
+      picture(10).click();
+      expect(view.updateCardIndex).toHaveBeenCalledWith(3);
+    });
+
     it('goes when the vote is cleared on the card, which stays to be voted on', async () => {
       await openList(entries(1, 30));
       await press(button(4, 'disagree'));

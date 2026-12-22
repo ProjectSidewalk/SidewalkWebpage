@@ -267,7 +267,8 @@ export class CardContainer {
         cardId = target.closest('.image-holder').querySelector('.static-gallery-image').id;
       }
       const index = this.#findCardIndex(cardId);
-      if (this.#rapid && index < 0) return; // It is on its way out.
+      // On its way out, or only just in, under the second click of a double-click on a reason (#6242).
+      if (this.#rapid && (index < 0 || this.getCardByIndex(index).validationMenu.isHoldingVotes())) return;
       this.#expandedView.updateCardIndex(index);
     });
 
