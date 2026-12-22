@@ -480,11 +480,11 @@ export class ValidationMenu {
       lat: refCard.getProperty('camera_lat') ?? refCard.getProperty('lat'),
       lng: refCard.getProperty('camera_lng') ?? refCard.getProperty('lng'),
     };
-    // The vote must hold while its reason is written, or the server's delete-on-vote-change races the pick.
-    this.#setVoteControlsLocked(true);
     const popover = reasonPopover();
     const rapid = this.#isRapid();
-    const hadFocus = popover.containsFocus();
+    const hadFocus = popover.containsFocus(); // Before the lock disables Save, which can drop its focus at once.
+    // The vote must hold while its reason is written, or the server's delete-on-vote-change races the pick.
+    this.#setVoteControlsLocked(true);
     const stillAsking = () => popover.isOpenFor(this.#galleryCard) && refCard.getProperty('user_validation') === vote;
     try {
       const res = await util.lazyIdentityFetch('/labelmap/comment', {
@@ -506,8 +506,10 @@ export class ValidationMenu {
       if (stillAsking()) popover.markFailed();
     } finally {
       this.#setVoteControlsLocked(false);
-      // Save is disabled while it saves, which drops the focus it had.
-      if (rapid && hadFocus && document.activeElement === document.body) this.focusOption(vote);
+      // Not while the pop-up is still open over a failed save: Enter on the vote would clear it, and the words with it.
+      if (rapid && hadFocus && document.activeElement === document.body && !popover.isOpenFor(this.#galleryCard)) {
+        this.focusOption(vote);
+      }
       this.#releaseIfDone();
     }
   }

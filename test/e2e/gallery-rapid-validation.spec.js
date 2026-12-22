@@ -156,17 +156,53 @@ test('Disagree asks why, and the card is replaced once a reason is picked', asyn
   expect(consoleErrors).toEqual([]);
 });
 
-test('a typed reason leaves focus on the replacement, though Save is disabled while it saves', async ({page,
-  context}) => {
-  await openRapid(page, context);
+/** Votes Unsure on card 5 and leaves words in "Other…". */
+async function typeReason(page) {
   await cards(page).nth(4).hover();
   await voteButton(page, 4, 'unsure').click();
   await page.locator('.reason-chips__chip--other').click();
   await page.locator('.reason-chips__other-input').fill('too dark to tell');
-  await page.locator('.reason-chips__other-save').click();
+}
 
+for (const [how, act] of [['clicking', (save) => save.click()], ['pressing Enter on', (save) => save.press('Enter')]]) {
+  test(`a reason typed and saved by ${how} Save leaves focus on the replacement`, async ({page, context}) => {
+    await openRapid(page, context);
+    await typeReason(page);
+    await act(page.locator('.reason-chips__other-save'));
+
+    await expect(cards(page).nth(4)).toHaveId('gallery_card_10');
+    await expect(voteButton(page, 4, 'unsure')).toBeFocused();
+  });
+}
+
+test('a typed reason that can\'t be saved is not lost to a second Enter', async ({page, context}) => {
+  const sent = await openRapid(page, context);
+  await context.route('**/labelmap/comment', (route) => route.fulfill({status: 500, json: {}}));
+  await typeReason(page);
+  await page.locator('.reason-chips__other-save').press('Enter');
+  await expect(page.locator('.reason-popover__hint')).not.toBeEmpty();
+  await expect(voteButton(page, 4, 'unsure')).not.toBeFocused();
+  await page.waitForTimeout(400); // Past the pause in which the vote buttons ignore a double-click.
+  await page.keyboard.press('Enter');
+
+  await expect(page.locator('.reason-chips__other-input')).toHaveValue('too dark to tell');
+  expect(sent).toHaveLength(1);
+});
+
+test('holding Enter on Disagree picks no reason', async ({page, context}) => {
+  const sent = await openRapid(page, context);
+  await voteButton(page, 4, 'disagree').focus();
+  await page.keyboard.down('Enter');
+  const first = page.locator('.reason-popover .reason-chips__chip').first();
+  await expect(first).toBeFocused();
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(first).toBeFocused();
+  expect(sent).toHaveLength(1);
+
+  await page.keyboard.press('Enter');
   await expect(cards(page).nth(4)).toHaveId('gallery_card_10');
-  await expect(voteButton(page, 4, 'unsure')).toBeFocused();
+  expect(sent).toHaveLength(2);
 });
 
 test('a vote on another card while asked why goes through, and both cards are replaced', async ({page, context}) => {

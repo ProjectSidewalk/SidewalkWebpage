@@ -343,6 +343,22 @@ describe('keys', () => {
     return event;
   };
 
+  test('a held Enter or Space presses nothing in the pop-up, and a held Space still types', () => {
+    open();
+    const held = (name, target, repeat = true) => {
+      target.focus();
+      const event = new KeyboardEvent('keydown', { key: name, repeat, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(held('Enter', chips()[0])).toBe(true);
+    expect(held(' ', chips()[0])).toBe(true);
+    expect(held('Enter', chips()[0], false)).toBe(false);
+    expect(held('Enter', anchor)).toBe(false);
+    other().click();
+    expect(held(' ', el().querySelector('.reason-chips__other-input'))).toBe(false);
+  });
+
   test('Tab from the vote goes into the pop-up and Tab off its end comes back to the page after the vote', () => {
     const tab = (target, shiftKey = false) => {
       const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });

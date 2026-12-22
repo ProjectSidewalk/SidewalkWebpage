@@ -384,8 +384,10 @@ export class ReasonPopover {
       e.preventDefault();
       return;
     }
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return;
     const typing = e.target instanceof HTMLElement && e.target.matches('input, textarea, select, [contenteditable]');
+    // The Enter that cast the vote, still held down as focus moves in here, would pick the first reason.
+    if (e.repeat && (e.key === 'Enter' || (e.key === ' ' && !typing)) && this.containsFocus()) e.preventDefault();
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return;
     if (typing) return;
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (digit && this.#chips.pickByNumber(Number(digit[1]))) {

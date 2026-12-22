@@ -537,7 +537,8 @@ ones whose meaning, parameters, or history aren't obvious:
 ### How long a rapid validation vote takes
 
 Seconds from a card taking a voted one's place to the vote on it (#6242). It includes the fade and any wait for the
-image, but not time spent on a reason pop-up, which comes between one card's vote and the next card's arrival, so read the median, and cap it: a card can sit for as long as the person likes before they get to it.
+image, but not time spent on a reason pop-up, which comes between one card's vote and the next card's arrival, so read
+the median, and cap it: a card can sit for as long as the person likes before they get to it.
 
 ```sql
 SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM voted.timestamp - arrived.timestamp)) AS median_s,

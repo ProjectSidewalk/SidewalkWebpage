@@ -980,6 +980,14 @@ describe('rapid validation', () => {
       await open(entries(1, 30));
       await press(button(4, 'unsure'));
       await type('too dark');
+      // Some browsers take focus from a button the moment it is disabled, which jsdom never does.
+      Object.defineProperty(save(), 'disabled', {
+        get() { return this.hasAttribute('disabled'); },
+        set(disabled) {
+          if (disabled) this.blur();
+          this.toggleAttribute('disabled', disabled);
+        },
+      });
       await press(save());
 
       expect(comments).toMatchObject([{ label_id: 4, comment: 'too dark', reason: null }]);
@@ -1116,6 +1124,19 @@ describe('rapid validation', () => {
       expect(asking()).toBe(true);
       expect(chip('driveway')).not.toBeNull();
       await press(document.body);
+      expect(shown()[3]).toBe(10);
+    });
+
+    it('lets the card go when its vote can\'t be changed after another card was voted on', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      holdVotePosts = true;
+      await press(button(4, 'unsure'));
+      await press(button(6, 'agree'));
+      expect(shown()[3]).toBe(4);
+      await answerVote(failed);
+
+      expect(asking()).toBe(false);
       expect(shown()[3]).toBe(10);
     });
 
