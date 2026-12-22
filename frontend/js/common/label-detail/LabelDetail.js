@@ -408,8 +408,8 @@ export class LabelDetail {
    * there, else in the top-right corner, and down to its icon when even that is too tight. Measured rather than set at
    * a breakpoint, since the fit turns on wording: Hide against Show, the language, the counter's digits.
    *
-   * Idempotent, like #fitMetaRow: it measures from the roomiest state, in one go, so the ResizeObserver driving it sees
-   * no net size change.
+   * Idempotent, like #fitMetaRow: it always measures from the roomiest state, in one go. The pill dropping or regaining
+   * its word does change a width the driving ResizeObserver watches, so that runs this once more, to the same result.
    */
   #fitPanoControls() {
     const { imageAdjustButton: pill, hideLabelButton, position, panoWrap } = this.#els;

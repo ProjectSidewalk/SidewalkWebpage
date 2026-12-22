@@ -120,6 +120,10 @@ test('Gallery\'s card adjusts its imagery and only that, from a panel just below
   await pill.click();
   const open = await expectPanelUnderPill(page, {pill, panel});
   expect(open.panel.left).toBeCloseTo(open.pill.left, 0);
+  // The pill stays with its panel when the pointer leaves the imagery; Hide Label doesn't.
+  await page.mouse.move(5, 5);
+  await expect(hideLabel).toHaveCSS('opacity', '0');
+  await expect(pill).toHaveCSS('opacity', '1');
 
   // The arrows move the slider and never the card.
   await expect(shadows).toBeFocused();
@@ -149,6 +153,7 @@ test('Gallery\'s card adjusts its imagery and only that, from a panel just below
   expect(await card.evaluate((el) => el.contains(document.activeElement))).toBe(true);
 
   // So does a click on the imagery it covers.
+  await imagery.hover();
   await pill.click();
   const box = await imagery.boundingBox();
   await page.mouse.click(box.x + box.width - 80, box.y + 20);

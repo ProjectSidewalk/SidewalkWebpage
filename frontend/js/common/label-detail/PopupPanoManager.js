@@ -359,8 +359,9 @@ export class PopupPanoManager {
 
   /**
    * The elements the image adjustments filter goes on: every element that can hold the label's imagery and nothing
-   * drawn over it, so the markers, the credits and the "no imagery" panel keep their own colors (#6248). They exist
-   * from init, before any viewer is built, so filtering them never brings a (billable) build forward.
+   * the card draws over it, so the markers and the "no imagery" panel keep their own colors (#6248). A credit or logo
+   * that a viewer draws inside its own canvas is filtered with it, as on Explore. They exist from init, before any
+   * viewer is built, so filtering them never brings a (billable) build forward.
    * @returns {HTMLElement[]} The live viewer's mount, the Pannellum viewer's mount, and the saved crop.
    */
   adjustableImagery() {

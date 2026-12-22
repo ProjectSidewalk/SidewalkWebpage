@@ -298,6 +298,20 @@ describe('which side the pill sits on', () => {
     expect(refit()).toEqual([]);
   });
 
+  test('keeps its gap from the counter, to the pixel', async () => {
+    const sizes = { wrap: 464, hide: 100, counter: 60 }; // The counter starts at 202, where the row and its gap end.
+    const refit = await mountSized(sizes);
+    expect(refit()).toEqual([]);
+    sizes.wrap = 462;
+    expect(refit()).toEqual([RIGHT]);
+  });
+
+  test('is left alone while it is hidden and has no width to place', async () => {
+    const refit = await mountSized({ wrap: 390, hide: 0, counter: 380 });
+    Object.defineProperty(mounted.pill, 'offsetWidth', { configurable: true, value: 0 });
+    expect(refit()).toEqual([]);
+  });
+
   test('longer Hide Label wording moves it to the right', async () => {
     const sizes = { wrap: 650, hide: 100, counter: 60 };
     const refit = await mountSized(sizes);
