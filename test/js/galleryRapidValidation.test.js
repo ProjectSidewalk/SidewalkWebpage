@@ -1107,6 +1107,22 @@ describe('rapid validation', () => {
         expect(shown()).toEqual([13, ...range(2, 12)]);
       });
 
+      it('keeps the place it filled when the filters are applied again', async () => {
+        await open(entries(1, 10));
+        await answerLabels([]);
+        await turn('next');
+        const card = container.findCardByLabelId(10);
+        await vote(10);
+        await vote(1);
+        card.updateUserValidation(null);
+        await flush();
+        expect(shown()).toEqual([10, ...range(2, 9)]);
+        cardFilter.update();
+        await flush();
+        while (labelPending.length) await answerLabels([]);
+        expect(shown()).toEqual([10, ...range(2, 9)]);
+      });
+
       it('never puts more cards on a page than it holds', async () => {
         await openList(entries(1, 13));
         await turn('next');

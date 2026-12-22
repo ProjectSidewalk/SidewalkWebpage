@@ -560,8 +560,12 @@ describe('after a pick', () => {
     popover.markFailed();
     expect(document.activeElement).toBe(elsewhere);
     elsewhere.blur();
+    const field = el().querySelector('.reason-chips__other-input');
+    field.value = 'a tree';
+    field.setSelectionRange(0, 0);
     popover.markFailed();
-    expect(document.activeElement).toBe(el().querySelector('.reason-chips__other-input'));
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([6, 6]);
   });
 
   test.each([
