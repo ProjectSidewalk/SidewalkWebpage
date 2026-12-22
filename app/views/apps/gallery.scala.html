@@ -152,11 +152,11 @@
           </div>
         }
         @* Rapid validation (#6242). Rendered empty; RapidValidation.js writes the text. The bar is always there, with Undo
-           disabled rather than hidden, so nothing it says or offers moves a card under the pointer. The status is a live
+           switched off rather than hidden, so nothing it says or offers moves a card under the pointer. The status is a live
            region of its own, so it announces each replacement without the sighted reader seeing the running text. *@
         @if(rapidValidation) {
           <div class="gallery-rapid-bar">
-            <button type="button" id="gallery-rapid-undo" class="button button--tiny button--secondary" disabled></button>
+            <button type="button" id="gallery-rapid-undo" class="button button--tiny button--secondary" aria-disabled="true"></button>
             <p id="gallery-rapid-note" class="gallery-rapid-bar__note" tabindex="-1"></p>
             <p id="gallery-rapid-status" class="sr-only" role="status"></p>
           </div>

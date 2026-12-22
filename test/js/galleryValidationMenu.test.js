@@ -263,7 +263,9 @@ describe('casting a vote', () => {
 
 describe('in rapid validation (#6242)', () => {
   /** A menu on a card in the rapid grid. */
-  const makeRapidMenu = (userValidation) => makeMenu(userValidation, {}, { isRapid: () => true, releaseVote: () => {} });
+  const makeRapidMenu = (userValidation) => makeMenu(
+    userValidation, {}, { isRapid: () => true, releaseVote: () => {}, noteVoteLock: () => {} },
+  );
 
   it('shows the vote as sent, takes no other until it is answered, and keeps the button focusable', async () => {
     let answer;

@@ -83,6 +83,8 @@ describe('rapid validation', () => {
   const listed = () => container.getCurrentCards().getCards().map((card) => card.getLabelId());
   const cardEl = (id) => container.findCardByLabelId(id).getElement();
   const button = (id, vote = 'agree') => cardEl(id).querySelector(`.gallery-card-${vote}-button`);
+  /** Never `disabled`, which would drop the focus of someone waiting on it. */
+  const undoOffered = () => !ui.rapidUndo.disabled && ui.rapidUndo.getAttribute('aria-disabled') === 'false';
   const note = () => ui.rapidNote.textContent;
   const status = () => ui.rapidStatus.textContent;
   /** Waits, since the live region is written a moment after it is emptied. */
@@ -148,7 +150,7 @@ describe('rapid validation', () => {
       <p id="gallery-list-count" data-requested="3"></p>
       <p id="gallery-list-error" hidden></p>
       <details id="gallery-list-unavailable" hidden><summary></summary><ul class="gallery-list-bar__ids"></ul></details>
-      <button type="button" id="gallery-rapid-undo" disabled></button>
+      <button type="button" id="gallery-rapid-undo" aria-disabled="true"></button>
       <p id="gallery-rapid-note" tabindex="-1"></p>
       <p id="gallery-rapid-status" role="status"></p>
       <div id="image-card-container" class="cards"></div>
@@ -889,7 +891,7 @@ describe('rapid validation', () => {
       await flush();
       expect(shown()).toEqual([1, 2, 10, 4, 5, 6, 11, 8, 9]);
       expect(container.settleVotedCards()).toBe(-1);
-      expect(ui.rapidUndo.disabled).toBe(true); // Those votes are changed in the view, not undone here.
+      expect(undoOffered()).toBe(false); // Those votes are changed in the view, not undone here.
     });
 
     describe('and a vote taken back there, answered after it has closed,', () => {
@@ -1233,7 +1235,7 @@ describe('rapid validation', () => {
       expect(asking()).toBe(false);
       expect(shown()).toEqual(range(1, 12));
       expect(left()).toBe('30');
-      expect(ui.rapidUndo.disabled).toBe(true);
+      expect(undoOffered()).toBe(false);
       await press(button(4, 'agree'));
       expect(shown()[3]).toBe(13);
     });
@@ -1365,7 +1367,7 @@ describe('rapid validation', () => {
         await open(entries(1, 30));
         for (const act of [() => press(ui.rapidUndo), undoNow]) {
           await press(button(4, 'disagree'));
-          expect(ui.rapidUndo.disabled).toBe(false);
+          expect(undoOffered()).toBe(true);
           await act();
 
           expect(votes.at(-1)).toMatchObject({ label_id: 4, validation_result: 'Disagree', undone: true });
@@ -1373,7 +1375,7 @@ describe('rapid validation', () => {
           expect(shown()).toEqual(range(1, 9));
           expect(listed()).toEqual(range(1, 30));
           expect(document.activeElement).toBe(button(4, 'disagree'));
-          expect(ui.rapidUndo.disabled).toBe(true);
+          expect(undoOffered()).toBe(false);
           await announced('gallery:rapid-undone');
         }
         expect(loggedNotes('RapidUndoClick')).toEqual([{ labelId: 4 }, { labelId: 4 }]);
@@ -1399,6 +1401,35 @@ describe('rapid validation', () => {
         }
         expect(loggedNotes('Click_ReasonMenu_Dismiss')).toEqual([]);
         expect(loggedNotes('RapidCardReplace')).toEqual([]);
+      });
+
+      it('waits while the reason is being saved, and logs nothing, but keeps the focus', async () => {
+        await open(entries(1, 30));
+        await press(button(4, 'disagree'));
+        holdComments = true;
+        await press(chip('driveway'));
+        ui.rapidUndo.focus();
+        await undoNow();
+
+        expect(undoOffered()).toBe(false);
+        expect(loggedNotes('RapidUndoClick')).toEqual([]);
+        await answerComment();
+        expect(document.activeElement).toBe(ui.rapidUndo);
+        expect(undoOffered()).toBe(true);
+        await undoNow();
+        expect(votes.at(-1)).toMatchObject({ label_id: 4, undone: true });
+      });
+
+      it('is logged once when pressed twice while the clear is out', async () => {
+        await open(entries(1, 30));
+        await press(button(4, 'disagree'));
+        holdVotePosts = true;
+        await undoNow();
+        await undoNow();
+        await answerVote();
+
+        expect(votes).toHaveLength(2);
+        expect(loggedNotes('RapidUndoClick')).toEqual([{ labelId: 4 }]);
       });
 
       it('takes the reason back with the vote, so it isn\'t marked when asked again', async () => {
@@ -1429,11 +1460,11 @@ describe('rapid validation', () => {
 
     it('puts the card back, its replacement next in line, and clears the vote', async () => {
       await open(entries(1, 30));
-      expect(ui.rapidUndo.disabled).toBe(true);
+      expect(undoOffered()).toBe(false);
       expect(ui.rapidUndo.textContent).toBe('gallery:rapid-undo');
       const el = cardEl(4);
       await vote(4, 'agree');
-      expect(ui.rapidUndo.disabled).toBe(false);
+      expect(undoOffered()).toBe(true);
 
       holdVotePosts = true;
       let attachedAtPost = null;
@@ -1446,7 +1477,7 @@ describe('rapid validation', () => {
       expect(attachedAtPost).toBe(true);
       expect(cells()[3]).toBe(el);
       expect(document.activeElement).toBe(button(4, 'agree'));
-      expect(ui.rapidUndo.disabled).toBe(true);
+      expect(undoOffered()).toBe(false);
       await answerVote();
 
       expect(votes.slice(1)).toMatchObject([{ label_id: 4, validation_result: 'Agree', undone: true }]);
@@ -1469,7 +1500,7 @@ describe('rapid validation', () => {
       await answerVote(failed);
 
       expect(shown()[3]).toBe(10);
-      expect(ui.rapidUndo.disabled).toBe(false);
+      expect(undoOffered()).toBe(true);
     });
 
     it('covers the last vote only', async () => {
@@ -1478,7 +1509,7 @@ describe('rapid validation', () => {
       await vote(5);
       await undo();
       expect(shown()).toEqual([1, 2, 3, 10, 5, 6, 7, 8, 9]);
-      expect(ui.rapidUndo.disabled).toBe(true);
+      expect(undoOffered()).toBe(false);
     });
 
     it.each([
@@ -1488,9 +1519,9 @@ describe('rapid validation', () => {
     ])('is withdrawn by %s', async (_name, act) => {
       await open(entries(1, 30));
       await vote(4);
-      expect(ui.rapidUndo.disabled).toBe(false);
+      expect(undoOffered()).toBe(true);
       await act();
-      expect(ui.rapidUndo.disabled).toBe(true);
+      expect(undoOffered()).toBe(false);
     });
 
     it('of the very last vote takes back the note and brings the paging control back', async () => {
@@ -1603,11 +1634,11 @@ describe('rapid validation', () => {
       await vote(2);
       await answerLabels(entries(10, 10));
       expect(shown()).toEqual([1, 10, 3, 4, 5, 6, 7, 8, 9]);
-      expect(ui.rapidUndo.disabled).toBe(false);
+      expect(undoOffered()).toBe(true);
 
       await answerLabels([]);
       expect(shown()).toEqual([1, 10, 3, null, 5, 6, 7, 8, 9]);
-      expect(ui.rapidUndo.disabled).toBe(true);
+      expect(undoOffered()).toBe(false);
     });
 
     it('is still offered for the last vote when every waiting card leaves its place empty', async () => {
@@ -1625,10 +1656,10 @@ describe('rapid validation', () => {
     it('is withdrawn by the next vote, even one that has to wait for its replacement', async () => {
       await open(entries(1, 10));
       await vote(4);
-      expect(ui.rapidUndo.disabled).toBe(false);
+      expect(undoOffered()).toBe(true);
       await vote(5);
       expect(shown()[4]).toBe(5);
-      expect(ui.rapidUndo.disabled).toBe(true);
+      expect(undoOffered()).toBe(false);
     });
 
     it('is not withdrawn by a vote landing on a card from before the cards were reloaded', async () => {
@@ -1639,10 +1670,10 @@ describe('rapid validation', () => {
       await answerLabels(entries(101, 130));
       holdVotePosts = false;
       await vote(102);
-      expect(ui.rapidUndo.disabled).toBe(false);
+      expect(undoOffered()).toBe(true);
 
       await answerVote();
-      expect(ui.rapidUndo.disabled).toBe(false);
+      expect(undoOffered()).toBe(true);
     });
 
     it('still being sent leaves the card on screen when it is the last to fill an earlier page', async () => {
@@ -1671,7 +1702,7 @@ describe('rapid validation', () => {
       await vote(2);
       await vote(6);
       await vote(2);
-      expect(ui.rapidUndo.disabled).toBe(true);
+      expect(undoOffered()).toBe(false);
       await answerLabels(entries(10, 27));
       expect(shown()).toEqual([1, 10, 3, 11, 5, 12, 7, 8, 9]);
 

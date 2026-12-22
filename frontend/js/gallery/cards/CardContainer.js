@@ -408,6 +408,7 @@ export class CardContainer {
         rapid: this.#rapid !== null,
         onUserValidationChange: (voted) => this.#rapid?.onUserValidationChange(voted),
         onVoteReleased: (voted) => this.#rapid?.onVoteReleased(voted),
+        onVoteLock: () => this.#rapid?.updateUndo(),
       });
       this.push(card);
       this.#loadedLabelIds.add(card.getLabelId());

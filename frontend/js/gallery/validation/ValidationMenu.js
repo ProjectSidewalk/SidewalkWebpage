@@ -235,7 +235,8 @@ export class ValidationMenu {
    *     another card or page, nor while the pop-up holds words typed about another card, which asking would throw away.
    */
   #mayAsk() {
-    return this.#castOrder === ValidationMenu.#casts && this.#galleryCard.isConnected && !reasonPopover().hasUnsavedWords;
+    return this.#castOrder === ValidationMenu.#casts
+      && this.#galleryCard.isConnected && !reasonPopover().hasUnsavedWords;
   }
 
   /**
@@ -246,6 +247,16 @@ export class ValidationMenu {
     if (!this.#held || this.#voteLocked || reasonPopover().isOpenFor(this.#galleryCard)) return;
     this.#held = false;
     this.#refCard.releaseVote();
+  }
+
+  /** @returns {boolean} Whether a vote or its reason is being sent, so that the vote can't be changed. */
+  isLocked() {
+    return this.#voteLocked;
+  }
+
+  #setLocked(locked) {
+    this.#voteLocked = locked;
+    if (this.#isRapid()) this.#refCard.noteVoteLock();
   }
 
   /** @returns {boolean} Whether this card is in a rapid validation grid; report cards and stand-ins never are. */
@@ -260,7 +271,7 @@ export class ValidationMenu {
    * @param {boolean} pending
    */
   #setVotePending(valKey, pending) {
-    this.#voteLocked = pending;
+    this.#setLocked(pending);
     this.#galleryCard.classList.toggle('gallery-card--vote-pending', pending);
     this.#validationButtons[valKey].classList.toggle('is-pending', pending);
   }
@@ -526,7 +537,7 @@ export class ValidationMenu {
    * @param {boolean} locked
    */
   #setVoteControlsLocked(locked) {
-    this.#voteLocked = locked;
+    this.#setLocked(locked);
     if (!this.#isRapid()) {
       for (const button of Object.values(this.#validationButtons)) button.disabled = locked;
     }

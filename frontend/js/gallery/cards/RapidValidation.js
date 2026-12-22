@@ -211,7 +211,7 @@ export class RapidValidation {
   onVoteReleased(card) {
     if (this.#isFrozen()) return;
     this.#settleCard(card);
-    this.#updateUndo();
+    this.updateUndo();
     this.#leaveEmptyPage();
   }
 
@@ -230,7 +230,7 @@ export class RapidValidation {
       this.#lastVoted = card;
     }
     this.#settleCard(card);
-    this.#updateUndo();
+    this.updateUndo();
     this.#renderRemaining();
     this.#leaveEmptyPage();
   }
@@ -312,7 +312,7 @@ export class RapidValidation {
     // Here rather than at the click, so a vote whose card had to wait for a fetch can be undone too.
     if (voted === this.#lastVoted && !this.#isFrozen()) {
       this.#lastSwap = swap;
-      this.#updateUndo();
+      this.updateUndo();
     }
     this.#swaps.set(cell, swap);
     if (next) this.#swapIn(swap);
@@ -833,12 +833,17 @@ export class RapidValidation {
   forgetLastVote() {
     this.#lastSwap = null;
     this.#lastVoted = null;
-    this.#updateUndo();
+    this.updateUndo();
   }
 
-  /** Offers Undo when there is a swap to take back, or a held vote, which is the last one cast. */
-  #updateUndo() {
-    this.#ui.rapidUndo.disabled = !this.#lastSwap && !this.#lastVoted?.validationMenu.isHeld();
+  /**
+   * Offers Undo when there is a swap to take back, or a held vote that isn't locked. Switched off by `aria-disabled`,
+   * so that someone waiting on it keeps the focus.
+   */
+  updateUndo() {
+    const menu = this.#lastVoted?.validationMenu;
+    const offered = this.#lastSwap !== null || (menu?.isHeld() === true && !menu.isLocked());
+    this.#ui.rapidUndo.setAttribute('aria-disabled', String(!offered));
   }
 
   /** Clears the last vote while it is held for its reason. The card never left, so there is nothing to put back. */
@@ -855,8 +860,9 @@ export class RapidValidation {
    * If the clear fails, the card leaves again.
    */
   async #undoLastVote() {
+    if (this.#ui.rapidUndo.getAttribute('aria-disabled') === 'true') return;
     if (!this.#lastSwap) {
-      if (this.#lastVoted?.validationMenu.isHeld()) await this.#undoHeldVote();
+      await this.#undoHeldVote();
       return;
     }
     const swap = this.#lastSwap;
