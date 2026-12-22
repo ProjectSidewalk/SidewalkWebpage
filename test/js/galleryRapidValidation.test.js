@@ -1693,6 +1693,28 @@ describe('rapid validation', () => {
       expect(listed().slice(0, 9)).toEqual(shown());
     });
 
+    it('stays with a newer vote when an older clear fails, or an older vote lands late', async () => {
+      await open(entries(1, 30));
+      await vote(4);
+      holdVotePosts = true;
+      await undo();
+      holdVotePosts = false;
+      await vote(5);
+      await answerVote(failed);
+      expect(shown()).toEqual([1, 2, 3, 11, 10, 6, 7, 8, 9]);
+      await undo();
+      expect(votes.at(-1)).toMatchObject({ label_id: 5, undone: true });
+      expect(shown()).toEqual([1, 2, 3, 11, 5, 6, 7, 8, 9]);
+
+      holdVotePosts = true;
+      await vote(6);
+      holdVotePosts = false;
+      await vote(7);
+      await answerVote();
+      await undo();
+      expect(votes.at(-1)).toMatchObject({ label_id: 7, undone: true });
+    });
+
     it('survives a page turn while the clear is on its way', async () => {
       await openList(entries(1, 30));
       await vote(4);

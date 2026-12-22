@@ -215,14 +215,19 @@ export class RapidValidation {
   }
 
   /**
-   * Settles the latest vote in the grid, the one Undo is for; one held for its reason settles when it is let go.
+   * Settles a vote cast in the grid, and makes it the one Undo is for unless a later one has been answered already. One
+   * held for its reason settles when it is let go.
    * @param {Card} card
    */
   #settleGridVote(card) {
     // The vote was still on its way when the cards were reloaded.
     if (this.#cards.indexOf(card) < 0) return;
-    this.forgetLastVote();
-    this.#lastVoted = card;
+    const order = card.validationMenu.castOrder();
+    // Undoing the later vote would need this card, if it came in for that one before its own vote was answered.
+    if (!(this.#lastVoted?.validationMenu.castOrder() > order) || card === this.#lastSwap?.next) {
+      this.forgetLastVote();
+      this.#lastVoted = card;
+    }
     this.#settleCard(card);
     this.#updateUndo();
     this.#renderRemaining();

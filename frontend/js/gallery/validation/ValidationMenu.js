@@ -29,9 +29,8 @@ export class ValidationMenu {
   // a double-click doesn't clear the vote.
   static #DOUBLE_CLICK_MS = 300;
 
-  // Rapid validation: the card voted on last, since a vote that lands after the next one was cast isn't asked about.
-  /** @type {?ValidationMenu} */
-  static #latest = null;
+  // Rapid validation: counts the votes cast, because they can be answered in another order.
+  static #casts = 0;
 
   #refCard;
   #gsvImage;
@@ -44,6 +43,8 @@ export class ValidationMenu {
   #voteLocked = false;
   // Rapid validation (#6242): the card is leaving the grid, or waiting to, so its buttons take no more clicks.
   #retired = false;
+  // Rapid validation: see castOrder.
+  #castOrder = 0;
   // Rapid validation: when the card starts taking votes, on performance.now()'s clock. See holdVotes.
   #heldUntil = 0;
   // Rapid validation: see isHeld.
@@ -174,7 +175,7 @@ export class ValidationMenu {
       // #validateLabel has to run first: it reads the card's *previous* user_validation to set `redone` and to decide
       // whether this is a new validation worth a badge check.
       if (rapid) {
-        ValidationMenu.#latest = this;
+        this.#castOrder = ++ValidationMenu.#casts;
         reasonPopover().leaveFor(this.#galleryCard);
         this.#setVotePending(newValKey, true);
       }
@@ -224,12 +225,17 @@ export class ValidationMenu {
     return this.#held;
   }
 
+  /** @returns {number} When the card's latest vote was cast (or taken back) in the grid, next to the other cards'. */
+  castOrder() {
+    return this.#castOrder;
+  }
+
   /**
    * @returns {boolean} Whether to ask about a rapid vote that has just landed: not once the person has gone on to
    *     another card or page, nor while the pop-up holds words typed about another card, which asking would throw away.
    */
   #mayAsk() {
-    return ValidationMenu.#latest === this && this.#galleryCard.isConnected && !reasonPopover().hasUnsavedWords;
+    return this.#castOrder === ValidationMenu.#casts && this.#galleryCard.isConnected && !reasonPopover().hasUnsavedWords;
   }
 
   /**
