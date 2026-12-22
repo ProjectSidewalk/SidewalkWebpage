@@ -1,3 +1,4 @@
+@import play.api.Configuration
 @*
 * Inner markup for the label detail view. Hosted two ways:
 *   - Modal popup (LabelMap, Dashboard, Admin): wrapped in `common.labelPopup()` (a <dialog>).
@@ -7,7 +8,9 @@
 *
 * @param pageTitle On /label/:id, the label type's name: the title is then the page's h1, filled before any JS runs.
 *@
-@(admin: Boolean = false, withPaging: Boolean = false, pageTitle: Option[String] = None)(using assets: AssetsFinder)
+@(admin: Boolean = false, withPaging: Boolean = false, pageTitle: Option[String] = None)(
+  using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration
+)
 
 @titleLevel = @{ if (pageTitle.isDefined) 1 else 2 }
 
@@ -48,7 +51,7 @@
   <div class="label-detail__pano"></div>
   @* The viewer is built on the first open (#5128), so that one wait is the longest and lands on a blank box. *@
   <div class="label-detail__pano-loading" role="status" hidden>
-    <img class="label-detail__pano-loading-img" src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt="" aria-hidden="true">
+    @common.loadingLogo(decorative = true)
     <span data-i18n="common:loading-imagery">Loading imagery...</span>
   </div>
   @* Deleted-label notice (#3591); it carries the undo so the way back is where the eye lands. *@

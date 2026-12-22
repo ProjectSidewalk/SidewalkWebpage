@@ -2,12 +2,13 @@
  * Seasonal logo decorations (#6185, models.utils.SeasonalTheme). SeasonalThemeSpec covers which season a date gets;
  * only a browser can say the season's files were served (a wrong path is a broken image with a clean console) and
  * that the padded navbar art leaves the wordmark exactly where the plain logo puts it. Gallery is used because it
- * carries both the navbar and the full-page loading icon. The last group needs no app: it rasterises each navbar
+ * carries the navbar, the full-page loading icon and the label card. The loader-layout group (#6244) turns scripts off,
+ * so no pano is built and the start-up overlay stays up to be measured. The last group needs no app: it rasterises each navbar
  * file and checks nothing is cut off at its edges (#6200, the Christmas Eve sleigh runner).
  */
 const fs = require('fs');
 const path = require('path');
-const {test, expect, stubMapbox, waitForAppReady} = require('./fixtures');
+const {test, expect, stubMapbox, waitForAppReady, PHONE_DEVICE} = require('./fixtures');
 const {PAGES} = require('./pages');
 
 const GALLERY = PAGES.find((p) => p.path === '/gallery');
@@ -45,36 +46,218 @@ const SEASONS = [
 ];
 
 /**
- * The full-page loading icon, checked to be served from the expected file and to have loaded.
- * @param {import('@playwright/test').Page} page - The page.
+ * Checks a loading icon is served from the expected file and has loaded.
+ * @param {import('@playwright/test').Locator} icon - The icon's image.
  * @param {string} file - Its path under images/, without `.svg`, as a regex source.
+ * @param {string|RegExp} alt - Its alt text; empty where the text beside it already says what is loading.
  * @returns {Promise<void>}
  */
-async function expectLoader(page, file) {
+async function expectIcon(icon, file, alt) {
   // A staged build serves files under their digest, `<digest>-<name>.svg`; the dev server under the plain name.
-  const loader = page.locator('#loading-animation .ps-loading-logo img');
-  await expect(loader).toHaveCount(1);
   const slash = file.lastIndexOf('/') + 1;
   const src = `/images/${file.slice(0, slash)}(?:[0-9a-f]+-)?${file.slice(slash)}\\.svg$`;
-  await expect(loader).toHaveAttribute('src', new RegExp(src));
-  await expect(loader).toHaveAttribute('alt', /^Loading/);
-  expect(await loaded(loader), `${file} did not load`).toBe(true);
+  await expect(icon).toHaveCount(1);
+  await expect(icon).toHaveAttribute('src', new RegExp(src));
+  await expect(icon).toHaveAttribute('alt', alt);
+  expect(await loaded(icon), `${file} did not load`).toBe(true);
+}
+
+/**
+ * Checks Gallery's two loading icons: the full-page one and the label card's "Loading imagery..." notice (#6244).
+ * @param {import('@playwright/test').Page} page - Gallery.
+ * @param {string} file - As for expectIcon.
+ * @returns {Promise<void>}
+ */
+async function expectLoaders(page, file) {
+  await expectIcon(page.locator('#loading-animation img'), file, /^Loading/);
+  await expectIcon(page.locator('.label-detail__pano-loading img'), file, '');
 }
 
 for (const s of SEASONS) {
-  test(`?season=${s.season} serves its navbar logo and loading icon`, async ({page, context}) => {
+  test(`?season=${s.season} serves its navbar logo and loading icons`, async ({page, context}) => {
     await openWithSeason(page, context, s.season);
     const logo = page.locator('#navbar-brand img');
     await expect(logo).toHaveAttribute('src', new RegExp(`/seasonal/(?:[0-9a-f]+-)?${s.navbar}\\.svg$`));
     await expect(logo).toHaveAttribute('alt', 'Project Sidewalk Logo');
     expect(await loaded(logo), `${s.navbar} did not load`).toBe(true);
-    await expectLoader(page, s.loader);
+    await expectLoaders(page, s.loader);
   });
 }
 
-test('outside every season the plain loading icon is served', async ({page, context}) => {
+test('outside every season the plain loading icons are served', async ({page, context}) => {
   await openWithSeason(page, context, 'none');
-  await expectLoader(page, 'loader');
+  await expectLoaders(page, 'loader');
+});
+
+// The least space allowed between the heading's glyphs and the loading icon's box. The CSS leaves 8px plus whatever
+// the line box adds, about 9px.
+const MIN_HEADING_GAP_PX = 6;
+
+/**
+ * Where the start-up overlay's heading and icon slot sit. The heading is measured by its glyphs, which can spill out of a
+ * paragraph whose line-height is too small, and the icon by its image box, which no season's art can paint outside.
+ * @param {import('@playwright/test').Page} page - A page with its overlay up.
+ * @returns {Promise<{left: number, right: number, top: number, bottom: number, lines: number, iconTop: number,
+ *   slotCenter: number}>} Positions in px, and how many lines the heading takes.
+ */
+async function headingBox(page) {
+  return page.evaluate(async () => {
+    await document.fonts.ready;
+    const glyphs = document.createRange();
+    glyphs.selectNodeContents(document.querySelector('#loading-animation .loading-text'));
+    const {left, right, top, bottom} = glyphs.getBoundingClientRect();
+    const slot = document.querySelector('#loading-animation .ps-loading-logo');
+    const {left: slotLeft, right: slotRight} = slot.getBoundingClientRect();
+    return {left, right, top, bottom, lines: glyphs.getClientRects().length,
+      iconTop: slot.querySelector('img').getBoundingClientRect().top, slotCenter: (slotLeft + slotRight) / 2};
+  });
+}
+
+/**
+ * Replaces the heading, which the server picks at random.
+ * @param {import('@playwright/test').Page} page - A page with its overlay up.
+ * @param {string} text - The heading to show.
+ * @returns {Promise<void>}
+ */
+async function setHeading(page, text) {
+  await page.evaluate((heading) => {
+    document.querySelector('#loading-animation .loading-text').textContent = heading;
+  }, text);
+}
+
+/**
+ * Every heading the server can pick, in every language, read from the backend's message files.
+ * @returns {string[]} The headings.
+ */
+function allHeadings() {
+  const dir = path.join(__dirname, '../../conf/messages');
+  return fs.readdirSync(dir).filter((file) => file.startsWith('messages.')).flatMap((file) => {
+    const lines = fs.readFileSync(path.join(dir, file), 'utf8').matchAll(/^loading\.headline\.\S+ = (.+)$/gm);
+    return [...lines].map((match) => match[1].replaceAll('\'\'', '\''));
+  });
+}
+
+/**
+ * Registers the check that a page's start-up heading sits centered over its loading icon, clear of it, and that its
+ * pano notice is seasonal.
+ * @param {string} path - The page.
+ * @param {{width: number, height: number}} viewport - The viewport to check it in.
+ * @param {number} lines - How many lines the heading should take there.
+ */
+function testHeading(path, viewport, lines) {
+  test(`${path} at ${viewport.width}x${viewport.height}: the heading sits over the icon, clear of it`, async ({page}) => {
+    await page.setViewportSize(viewport);
+    await page.goto(`${path}?season=halloween`);
+    await setHeading(page, 'Touring the neighborhood...');
+
+    const box = await headingBox(page);
+    // Soft, so a heading that is both too close and too wide says so in one run.
+    expect.soft(box.iconTop - box.bottom, 'px between the heading and the icon')
+      .toBeGreaterThanOrEqual(MIN_HEADING_GAP_PX);
+    expect.soft(Math.abs((box.left + box.right) / 2 - box.slotCenter), 'px the heading is off the icon\'s center')
+      .toBeLessThanOrEqual(1);
+    expect.soft(box.lines, 'lines in the heading').toBe(lines);
+    expect.soft(box.left, 'heading\'s left edge').toBeGreaterThanOrEqual(0);
+    expect.soft(box.right, 'heading\'s right edge').toBeLessThanOrEqual(viewport.width);
+
+    await expectIcon(page.locator('#svv-pano-loading img'), 'seasonal/loader-halloween', '');
+  });
+}
+
+test.describe('loader layout, without scripts', () => {
+  test.use({javaScriptEnabled: false, account: 'anonymous'});
+
+  testHeading('/validate', {width: 1280, height: 600}, 1);
+  // Narrower than the message at its desktop size, so only its width cap keeps it on screen.
+  testHeading('/validate', {width: 390, height: 700}, 2);
+
+  for (const path of ['/labelMap', '/accessScore']) {
+    test(`${path}: the card shown while labels load has the season's icon`, async ({page}) => {
+      await page.goto(`${path}?season=halloween`);
+      await expectIcon(page.locator('#labelmap-loading-card img'), 'seasonal/loader-halloween', '');
+    });
+  }
+
+  // A review list (#5444) is the shortest Gallery page, with no sidebar to hold the footer down.
+  for (const query of ['?', '?labelIds=1,2,3&']) {
+    for (const [width, height] of [[1440, 900], [1280, 600], [800, 1000], [390, 844], [667, 375], [320, 568]]) {
+      test(`/gallery${query} at ${width}x${height}: the loader is clear of the strip and the footer`, async ({page}) => {
+        await page.setViewportSize({width, height});
+        await page.goto(`/gallery${query}season=halloween`);
+        const headings = allHeadings();
+        expect(headings).toContain(await page.locator('#loading-animation .loading-text').textContent());
+        const [footerTop, stripBottom, sidebarRight] = await page.evaluate(() => [
+          (document.querySelector('#gallery-footer') ?? document.querySelector('footer')).getBoundingClientRect().top,
+          // On a phone the sidebar is a row above the cards, so there it counts as a strip.
+          document.querySelector(window.innerWidth > 768 ? '.gallery-list-bar' : '.gallery-list-bar, .sidebar')
+            ?.getBoundingClientRect().bottom ?? 0,
+          window.innerWidth > 768 ? document.querySelector('.sidebar')?.getBoundingClientRect().right ?? 0 : 0,
+        ]);
+        const cardsCenter = (sidebarRight + width) / 2;
+        const iconBottom = () => page.locator('#loading-animation img')
+          .evaluate((img) => img.getBoundingClientRect().bottom);
+        // The smallest phone wraps the most of them, so only it goes through them all.
+        const longest = headings.toSorted((a, b) => b.length - a.length)[0];
+        for (const heading of width === 320 ? headings : [longest]) {
+          await setHeading(page, heading);
+          const box = await headingBox(page);
+          expect.soft(box.lines, heading).toBeLessThanOrEqual(2);
+          expect.soft(box.iconTop - box.bottom, heading).toBeGreaterThanOrEqual(MIN_HEADING_GAP_PX);
+          expect.soft(box.top, heading).toBeGreaterThanOrEqual(stripBottom);
+          expect.soft(Math.abs(box.slotCenter - cardsCenter), heading).toBeLessThanOrEqual(1);
+          expect.soft(box.left, heading).toBeGreaterThanOrEqual(sidebarRight);
+          expect.soft(await iconBottom(), heading).toBeLessThanOrEqual(footerTop);
+        }
+        await expect(page.locator('.page-control')).toBeHidden();
+
+        // Once a short page of cards is in, the paging buttons follow it rather than floating down the window.
+        const gap = await page.evaluate(() => {
+          document.getElementById('page-number').textContent = '1';
+          const gallery = document.getElementById('gallery').getBoundingClientRect();
+          return document.querySelector('.page-control').getBoundingClientRect().top - gallery.bottom;
+        });
+        expect(gap).toBeLessThanOrEqual(1);
+      });
+    }
+  }
+
+  test.describe('on a phone', () => {
+    test.use(PHONE_DEVICE);
+
+    testHeading('/mobile', {width: 390, height: 844}, 1);
+    testHeading('/mobile', {width: 667, height: 375}, 1);
+
+    test('every heading in every language takes at most two lines on a small phone', async ({page}) => {
+      await page.setViewportSize({width: 320, height: 568});
+      await page.goto('/mobile');
+      const headings = allHeadings();
+      expect(headings).toContain(await page.locator('#loading-animation .loading-text').textContent());
+      for (const heading of headings) {
+        await setHeading(page, heading);
+        const box = await headingBox(page);
+        expect.soft(box.lines, heading).toBeLessThanOrEqual(2);
+        expect.soft(box.left, heading).toBeGreaterThanOrEqual(0);
+        expect.soft(box.right, heading).toBeLessThanOrEqual(320);
+        expect.soft(box.iconTop - box.bottom, heading).toBeGreaterThanOrEqual(MIN_HEADING_GAP_PX);
+      }
+    });
+
+    test('a failed start keeps its title on a small landscape screen', async ({page}) => {
+      await page.setViewportSize({width: 568, height: 320});
+      await page.goto('/mobile?season=halloween');
+      // What pageSession.js does when the session request fails, in German, whose message is the longest.
+      const locale = JSON.parse(fs.readFileSync(path.join(__dirname, '../../public/locales/de/common.json'), 'utf8'));
+      await page.evaluate(({title, body}) => {
+        const overlay = document.getElementById('page-loading');
+        overlay.classList.add('page-loading--failed');
+        overlay.querySelector('.loading-text').textContent = title;
+        overlay.querySelector('.loading-sub-text').textContent = body;
+      }, locale['session-load-failed']);
+      await expect(page.locator('#loading-animation .loading-failed-icon')).toBeVisible();
+      expect((await headingBox(page)).top, 'title\'s top edge').toBeGreaterThanOrEqual(0);
+      await expect(page.locator('#loading-animation .ps-loading-logo')).toBeHidden();
+    });
+  });
 });
 
 // The horizontal logo's size in the seasonal art's user units (build_web_assets.py's W and H): the navbar files draw

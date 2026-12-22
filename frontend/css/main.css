@@ -1442,21 +1442,36 @@ kbd {
   overflow:visible;
 }
 
+/* A centered column, so a message wider than the 200px box spills evenly past both of its sides. */
 #loading-animation {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   width: 200px;
   height: 200px;
   margin-top: -50%;
   margin-left: -50%;
 }
 
-/* The slot the loading icon fills; pages size it, the image inside overflows it on purpose. */
+/* The slot the loading icon fills; the image inside overflows it on purpose. */
 .ps-loading-logo {
+  --loader-size: 200px;
+
+  /* Matches the image's `top` offset below. */
+  --loader-overhang: calc(var(--loader-size) * 0.1675);
+
   position: relative;
   display: block;
-  width: 200px;
-  height: 200px;
+  flex: none;
+  width: var(--loader-size);
+  height: var(--loader-size);
   margin: 0 auto;
+}
+
+/* The witch hat fills nearly all of the overhang, so text above the icon has to clear all of it. */
+.loading-text + .ps-loading-logo {
+  margin-top: calc(var(--loader-overhang) + 8px);
 }
 
 /* The loader SVG (#6195) leaves room above the rider for a seasonal hat: its box is 1456 units square, of which the
@@ -1472,9 +1487,14 @@ kbd {
 }
 
 .loading-text {
+  width: max-content;
+  max-width: 90vw;
+  margin: 0;
   font-family: raleway, sans-serif;
   text-align: center;
-  font-size: 45px;
+  text-wrap: balance;
+  font-size: 36px;
+  line-height: 1.2; /* Unitless: mobile Validate's inherited 22px let the glyphs spill into the gap below. */
   color: var(--color-asphalt-500);
 }
 
@@ -1490,16 +1510,17 @@ kbd {
    triangle takes its place and the text says to reload. */
 .loading-failed-icon {
   display: none;
+  flex: none;
   width: 120px;
   height: 120px;
-  margin: 40px auto;
+  margin: min(40px, 6vh) auto; /* Shrinks on a landscape phone, where the title has no room to spare. */
   color: var(--color-error-200);
   -webkit-mask-image: url("/images/icons/alert-triangle-feather.svg");
   mask-image: url("/images/icons/alert-triangle-feather.svg");
 }
 
-/* Keyed on the id too, to outrank the id-scoped rule that sizes and shows the animation. */
-#page-loading.page-loading--failed img {
+/* The whole slot, not just its image: left empty, it pushes the title off the top of a landscape phone. */
+.page-loading--failed .ps-loading-logo {
   display: none;
 }
 
@@ -1507,9 +1528,9 @@ kbd {
   display: block;
 }
 
-/* "Chargement impossible" at the heading's 45px would spill past the box; a smaller title still reads as one. */
+/* Smaller than the loading message, so a long title ("Não foi possível carregar") stays on one line on a phone. */
 .page-loading--failed .loading-text {
-  font-size: 28px;
+  font-size: min(6vw, 28px);
 }
 
 /*

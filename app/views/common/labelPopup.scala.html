@@ -1,3 +1,4 @@
+@import play.api.Configuration
 @*
 * Modal-popup wrapper around label detail using a native <dialog> with the `.label-detail` styling.
 *
@@ -5,7 +6,9 @@
 * Stories pages. Each host page instantiates the JS controller via `LabelPopup(...)`, whose module brings
 * `label-detail.css` into the page's bundle.
 *@
-@(admin: Boolean = false, withPaging: Boolean = false)(using assets: AssetsFinder)
+@(admin: Boolean = false, withPaging: Boolean = false)(
+  using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration
+)
 
 <dialog id="label-modal" class="label-detail" aria-label="Label details">
   @common.labelDetail(admin = admin, withPaging = withPaging)

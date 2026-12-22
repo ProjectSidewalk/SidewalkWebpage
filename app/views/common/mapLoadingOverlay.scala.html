@@ -9,9 +9,11 @@
  * Place inside the map's .choropleth-holder, which is the positioned ancestor the overlay anchors to.
  * Requires the "labelmap" i18n namespace and css/components/choropleth.css.
  *@
+@import play.api.Configuration
+@()(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 <div id="labelmap-loading" class="labelmap-loading" hidden role="status" aria-live="polite" aria-busy="true">
   <div id="labelmap-loading-card" class="labelmap-loading__card">
-    <div class="labelmap-loading__spinner" aria-hidden="true"></div>
+    @common.loadingLogo(decorative = true)
     <p class="labelmap-loading__message" data-i18n="labelmap:loading-labels">Loading sidewalk labels…</p>
     <p id="labelmap-loading-elapsed" class="labelmap-loading__elapsed"></p>
     <p id="labelmap-loading-status" class="labelmap-loading__status" hidden></p>
