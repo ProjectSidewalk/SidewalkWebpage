@@ -1236,8 +1236,9 @@ export class LabelDetail {
    */
   #submitValidation(action, source, undone = false, viaKeyboard = false) {
     const isNewValidation = !undone && !this.#prevAction;
-    // Whatever the pop-up was asking about is about to change under it; it comes back on the new vote's success.
-    // Quietly, so the box stays as it is until the new vote lands. If it doesn't, words typed about the old one return.
+    // Whatever the pop-up was asking about is about to change under it; it comes back once the vote is
+    // answered, with any words typed and not saved, unless the vote is now an Agree or none. Quietly, so the box stays
+    // as it is until then.
     const standingVote = this.#prevAction;
     const standingAnchor = reasonPopover().anchor;
     const draft = reasonPopover().isOpenFor(this.#root) ? reasonPopover().unsavedWords : null;
@@ -1328,7 +1329,7 @@ export class LabelDetail {
       // button stands in for it.
       const anchor = this.#voteAnchor ?? this.#els.voteButtons[action];
       this.#voteAnchor = null;
-      if (this.#awaitingReason && !this.#openReasonPopover(anchor, viaKeyboard)) this.#releaseReasonHold();
+      if (this.#awaitingReason && !this.#openReasonPopover(anchor, viaKeyboard, draft)) this.#releaseReasonHold();
       if (isNewValidation) BadgeAchievements.recordValidation(this.panoManager.svHolder);
       if (typeof this.#onVote === 'function') this.#onVote(newAction, this.#currentLabelMeta);
     }).catch((err) => {

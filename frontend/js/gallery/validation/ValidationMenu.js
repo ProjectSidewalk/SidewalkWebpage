@@ -180,14 +180,15 @@ export class ValidationMenu {
         reasonPopover().leaveFor(this.#galleryCard);
         this.#setVotePending(newValKey, true);
       }
-      // Whatever the pop-up was asking about is about to change under it; it comes back on the new vote's success, or
-      // on its failure with the words typed about the old one.
+      // Whatever the pop-up was asking about is about to change under it; it comes back once the vote is answered, with
+      // any words typed and not saved, unless the vote is now an Agree or none.
       let draft = null;
       if (reasonPopover().isOpenFor(this.#galleryCard)) {
         draft = reasonPopover().unsavedWords;
         reasonPopover().close();
       }
       const previous = this.#refCard.getProperty('user_validation') ?? null;
+      const hasDraft = draft !== null;
       let landed = false;
       try {
         const res = await this.#validateLabel(validationOption, thumbsClick, undone);
@@ -196,14 +197,14 @@ export class ValidationMenu {
         if (res.ok) {
           landed = true;
           const current = undone ? null : validationOption;
-          const asks = !undone && this.#reasonedVote(validationOption) && this.#mayAsk({ viewWasOpen });
+          const asks = !undone && this.#reasonedVote(validationOption) && this.#mayAsk({ viewWasOpen, hasDraft });
           this.#held = rapid && asks; // Before the card hears of the vote, which would otherwise send it on its way.
           this.#refCard.updateUserValidation(current);
           this.#refCard.validationInfoDisplay.animateVoteChange(previous, current);
           // Now that the vote is on record, ask why (#5475). After the POST rather than before it: a changed vote
           // archives a canned reason it doesn't offer, so a pick racing the vote could be archived by it.
           if (asks) {
-            this.#openReasons(validationOption, anchor, viaKeyboard);
+            this.#openReasons(validationOption, anchor, viaKeyboard, draft);
             if (rapid) this.holdVotes(ValidationMenu.#DOUBLE_CLICK_MS);
           }
         }
@@ -214,10 +215,8 @@ export class ValidationMenu {
       } finally {
         if (rapid) this.#setVotePending(newValKey, false);
         // The change failed, so the old vote still stands and is still asked about, from its own button.
-        const asksAgain = !landed && (this.#held || draft !== null) && this.#galleryCard.isConnected;
-        if (asksAgain && this.#mayAsk({ viewWasOpen, hasDraft: draft !== null })) {
-          this.#openReasons(previous, null, viaKeyboard, draft);
-        }
+        const asksAgain = !landed && (this.#held || hasDraft) && this.#galleryCard.isConnected;
+        if (asksAgain && this.#mayAsk({ viewWasOpen, hasDraft })) this.#openReasons(previous, null, viaKeyboard, draft);
         this.#releaseIfDone();
       }
     };
@@ -240,7 +239,7 @@ export class ValidationMenu {
   /**
    * @param {object} vote
    * @param {boolean} vote.viewWasOpen - Whether the expanded view was open beside the card when the vote was cast.
-   * @param {boolean} [vote.hasDraft=false] - Asking brings back words typed about this vote, worth going back for.
+   * @param {boolean} [vote.hasDraft=false] - Asking brings back words typed on this card, worth going back for.
    * @returns {boolean} Whether to ask about a vote that has just landed: not over the expanded view, if that has opened
    *     meanwhile. In rapid validation, not beside it at all, as the grid holds still, nor once the person has gone on
    *     to another card or page, nor while the pop-up holds words typed about another card, which would be lost.

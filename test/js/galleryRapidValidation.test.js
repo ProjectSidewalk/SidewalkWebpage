@@ -1463,6 +1463,40 @@ describe('rapid validation', () => {
       expect(shown()).toEqual([1, 2, 3, 11, 10, 6, 7, 8, 9]);
     });
 
+    it('keeps the card and its typed words when a Disagree becomes an Unsure', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await type('a tree');
+      holdVotePosts = true;
+      await press(button(4, 'unsure'));
+      holdVotePosts = false;
+      await vote(5);
+      expect(shown()).toEqual([1, 2, 3, 4, 10, 6, 7, 8, 9]);
+      await answerVote();
+
+      expect(shown()).toEqual([1, 2, 3, 4, 10, 6, 7, 8, 9]);
+      expect(reasonPopover().anchor).toBe(button(4, 'unsure'));
+      expect(field().value).toBe('a tree');
+      await press(save());
+      expect(comments).toMatchObject([{ label_id: 4, comment: 'a tree' }]);
+      expect(shown()).toEqual([1, 2, 3, 11, 10, 6, 7, 8, 9]);
+    });
+
+    it('drops typed words with the vote on Undo, or on a change to Agree', async () => {
+      await open(entries(1, 30));
+      await press(button(4, 'disagree'));
+      await type('a tree');
+      await undoNow();
+      expect(asking()).toBe(false);
+      await press(button(4, 'unsure'));
+      expect(field()).toBeNull();
+      await type('a tree');
+      await press(button(4, 'agree'));
+      expect(asking()).toBe(false);
+      expect(shown()[3]).toBe(10);
+      expect(comments).toEqual([]);
+    });
+
     it('brings typed words back when Undo is refused', async () => {
       await open(entries(1, 9));
       await press(button(4, 'disagree'));

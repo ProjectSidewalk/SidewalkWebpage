@@ -264,9 +264,9 @@ describe('the reason pop-up on a Gallery card (#5475)', () => {
     const field = () => popoverEl().querySelector('.reason-chips__other-input');
     const refused = async () => ({ ok: false, status: 500, json: async () => ({}) });
 
-    /** Casts a Disagree and types a reason for it. */
-    async function typeReason(card, words) {
-      click(button(card, 'disagree'));
+    /** Casts a vote and types a reason for it. */
+    async function typeReason(card, words, vote = 'disagree') {
+      click(button(card, vote));
       await flush();
       click(other());
       field().value = words;
@@ -296,6 +296,51 @@ describe('the reason pop-up on a Gallery card (#5475)', () => {
       console.error.mockRestore();
     });
 
+    test.each([['disagree', 'unsure'], ['unsure', 'disagree']])('move from a %s to an %s, and are saved as its reason', async (from, to) => {
+      const { card } = makeMenu();
+      await typeReason(card, 'a tree', from);
+      click(button(card, to));
+      await flush();
+
+      expect(popoverEl().classList.contains(`reason-popover--${to}`)).toBe(true);
+      expect(reasonPopover().anchor).toBe(button(card, to));
+      expect(field().value).toBe('a tree');
+      expect(document.activeElement).toBe(field());
+      expect(reasonPopover().hasUnsavedWords).toBe(true);
+      expect(posted('/labelmap/comment')).toHaveLength(0);
+
+      click(popoverEl().querySelector('.reason-chips__other-save'));
+      await flush();
+      expect(posted('/labelmap/comment')).toMatchObject([{ comment: 'a tree' }]);
+      expect(events().at(-1)).toContain(`${to === 'unsure' ? 'Unsure' : 'Disagree'}Reason_Other_Save`);
+    });
+
+    test.each(['changed', 'refused'])('leave focus where the person has gone when their vote is %s', async (outcome) => {
+      const { card } = makeMenu();
+      const elsewhere = document.body.appendChild(document.createElement('input'));
+      await typeReason(card, 'a tree');
+      if (outcome === 'refused') post.mockImplementationOnce(refused);
+      click(button(card, 'unsure'));
+      elsewhere.focus();
+      await flush();
+      expect(field().value).toBe('a tree');
+      expect(document.activeElement).toBe(elsewhere);
+    });
+
+    test('give way to words typed on another card before the change lands', async () => {
+      const { card } = makeMenu();
+      const next = makeMenu({ label_id: 8 });
+      await typeReason(card, 'a tree');
+      let answer;
+      post.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+      click(button(card, 'unsure'));
+      await typeReason(next.card, 'a pole');
+      answer({ ok: true, status: 200, json: async () => ({}) });
+      await flush();
+      expect(reasonPopover().isOpenFor(next.card)).toBe(true);
+      expect(field().value).toBe('a pole');
+    });
+
     test('come back without taking focus from where the person has gone meanwhile', async () => {
       const { card } = makeMenu();
       const elsewhere = document.body.appendChild(document.createElement('input'));
@@ -317,7 +362,7 @@ describe('the reason pop-up on a Gallery card (#5475)', () => {
       expect(lostFocus).not.toHaveBeenCalled();
     });
 
-    test('go once the change lands, and a failed change with none typed asks nothing', async () => {
+    test('go once a change to Agree lands, and a failed change with none typed asks nothing', async () => {
       const { card } = makeMenu();
       await typeReason(card, 'a tree');
       click(button(card, 'agree'));

@@ -492,6 +492,26 @@ describe('the reason pop-up on the label card (#5475)', () => {
       expect(popoverShown()).toBe(false);
     });
 
+    test('unsaved words move to the new vote when a Disagree becomes an Unsure, and go with an Agree', async () => {
+      await reask();
+      click(other());
+      otherInput().value = 'a tree';
+      otherInput().dispatchEvent(new Event('input', { bubbles: true }));
+      click(thumb('unsure'));
+      await flush();
+      expect(popoverEl().classList.contains('reason-popover--unsure')).toBe(true);
+      expect(otherInput().value).toBe('a tree');
+      expect(document.activeElement).toBe(otherInput());
+      expect(posted('/labelmap/comment')).toHaveLength(0);
+
+      click(thumb('agree'));
+      await flush();
+      expect(popoverShown()).toBe(false);
+      click(thumb('disagree'));
+      await flush();
+      expect(otherInput()).toBeNull();
+    });
+
     test('unsaved words come back about the standing vote when changing it fails, but not over another label', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       await unvoted();

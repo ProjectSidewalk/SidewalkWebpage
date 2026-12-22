@@ -157,7 +157,7 @@ export class ReasonPopover {
     return this.isOpen() && this.#chips.hasOtherDraft;
   }
 
-  /** @returns {?string} Those words, for a host closing the pop-up to change the vote, in case the change fails. */
+  /** @returns {?string} Those words, for a host closing the pop-up to change the vote, to give back. */
   get unsavedWords() {
     return this.hasUnsavedWords ? this.#chips.otherFieldText : null;
   }
