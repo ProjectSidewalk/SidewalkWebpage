@@ -1371,8 +1371,8 @@ than the container's UTC), so a city far from that zone, in Europe or Taiwan say
 invalid value falls back to the default with a logged warning. The Lunar New Year
 dates and the party-hat years are listed through 2031 and need extending before then.
 
-- **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the full-page loading icon
-  (`common/loadingLogo.scala.html`, the one partial every full-page loader uses). The pano-loading spinners, auth
+- **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the loading icon
+  (`common/loadingLogo.scala.html`, the one partial that every full-page loader and pano-loading notice uses). The auth
   pages, error page, favicon, share images and JSON-LD stay plain. Cities whose `city-params.logo-img` is not the
   standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
 - **The art.** `public/images/seasonal/` is generated, not drawn by hand: `Seasonal/src/build_web_assets.py` in the
@@ -1381,15 +1381,16 @@ dates and the party-hat years are listed through 2031 and need extending before 
   every pad with a negative margin, so the image's margin box is the plain logo's and the wordmark doesn't move; the
   38px bar leaves 4.5px above the logo, so navbar-size hats are scaled to paint no higher than that. The generator
   never deletes a file it stops writing: remove one by hand (`SeasonalThemeSpec` fails until you do), and
-  `seasonal-logo.spec.js` fails if any navbar file paints outside its own viewBox. The full-page loading
+  `seasonal-logo.spec.js` fails if any navbar file paints outside its own viewBox. The loading
   icon is an SVG with CSS keyframes (#6195), translated from the After Effects comp's Lottie export by
   `Seasonal/src/gen_loader.py`: a 1 s loop of the wheel turning, the arm pushing and the sidewalk filling in. There is
   a plain one (`images/loader.svg`) and one per season (`images/seasonal/loader-<id>.svg`) built from the same art as
   that season's navbar logo, colours, hat, sleigh, sprout, Pride fan and lantern included. Each holds still under
   `prefers-reduced-motion` (an SVG shown as an `<img>` still honours the OS setting). Its box leaves room above the
-  rider for a hat, so `main.css` draws it at 115.6% of the loader slot and shifts it up and left. The Lunar New Year
+  rider for a hat, so `main.css` draws it at 115.6% of the loader slot and shifts it up and left; text above the icon
+  is spaced by that overhang (`--loader-overhang`). Validate's pano-loading notice is near black, so the icon sits on a
+  white chip there. The Lunar New Year
   navbar file is the one navbar logo that moves: its lantern sways from the pole, with the same reduced-motion rule.
-  The pano-loading spinners still use the plain animated WebP.
 - **QA and off switch.** `?season=<id>` (`christmas`, `christmas-eve`, `idpd`, `new-year`, `lunar-new-year`,
   `earth-day`, `disability-pride`, `halloween`, or `none`) overrides the date on any page but the landing page, which
   redirects its query string away. `seasonal-logos.enabled = false` in config turns the feature off.

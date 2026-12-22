@@ -53,7 +53,7 @@
          tree is announced reliably, unhiding the region itself is not. *@
       <div id="svv-pano-loading" class="svv-pano-loading" role="status" aria-live="polite">
         <div class="svv-pano-loading__box ps-hidden" aria-hidden="true">
-          <img class="svv-pano-loading__img" src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt="">
+          @views.html.common.loadingLogo(decorative = true)
           <span class="svv-pano-loading__text" data-i18n="common:loading-imagery">Loading imagery...</span>
         </div>
         <span class="svv-pano-loading__announce sr-only"></span>

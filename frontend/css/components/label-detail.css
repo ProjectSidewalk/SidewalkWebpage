@@ -282,9 +282,10 @@ dialog.label-detail[open]::backdrop {
   pointer-events: none;
 }
 
-.label-detail__pano-loading-img {
-  width: 96px;
-  height: 96px;
+.label-detail__pano-loading .ps-loading-logo {
+  --loader-size: 96px;
+
+  margin: 0;
 }
 
 /* A press of "Show imagery" leaves keyboard focus on this notice, then on the wrap (#6161). The wrap clips what is
@@ -297,11 +298,6 @@ dialog.label-detail[open]::backdrop {
 .label-detail__pano-wrap:focus-visible {
   outline: 2px solid var(--color-link-100);
   outline-offset: 2px;
-}
-
-/* The .webp animates on its own and cannot be paused, so drop it entirely and let the text carry the message. */
-@media (prefers-reduced-motion: reduce) {
-  .label-detail__pano-loading-img { display: none; }
 }
 
 /* Standard pan affordance: open hand over the draggable imagery, closed while dragging. Applies wherever the

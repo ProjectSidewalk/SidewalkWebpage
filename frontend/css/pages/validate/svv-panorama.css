@@ -83,15 +83,18 @@
   text-align: center;
 }
 
-.svv-pano-loading__img {
-  width: calc(64px * var(--ui-scale, 1));
-  height: calc(64px * var(--ui-scale, 1));
+/* The margins hold the image's overflow and the ring drawn around it inside the box. */
+.svv-pano-loading .ps-loading-logo {
+  --loader-size: calc(64px * var(--ui-scale, 1));
+
+  margin-block: calc(var(--loader-overhang) + 4px * var(--ui-scale, 1)) calc(5px * var(--ui-scale, 1));
 }
 
-/* The .webp animates on its own and cannot be paused, so drop it entirely and let the text carry the message, as the
-   label popup's loading overlay does (css/components/label-detail.css). */
-@media (prefers-reduced-motion: reduce) {
-  .svv-pano-loading__img { display: none; }
+/* The rider is nearly as dark as the box, which left a seasonal hat floating. */
+.svv-pano-loading .ps-loading-logo img {
+  background: var(--color-neutral-white);
+  border-radius: var(--border-radius-lg);
+  box-shadow: 0 0 0 calc(4px * var(--ui-scale, 1)) var(--color-neutral-white);
 }
 
 /* Colored frame on top of the pano and marker layers. Drawing it above the marker (rather than as the pano's own

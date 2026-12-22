@@ -2,12 +2,13 @@
  * Seasonal logo decorations (#6185, models.utils.SeasonalTheme). SeasonalThemeSpec covers which season a date gets;
  * only a browser can say the season's files were served (a wrong path is a broken image with a clean console) and
  * that the padded navbar art leaves the wordmark exactly where the plain logo puts it. Gallery is used because it
- * carries both the navbar and the full-page loading icon. The last group needs no app: it rasterises each navbar
+ * carries the navbar, the full-page loading icon and the label card. The loader-layout group (#6244) turns scripts off,
+ * so no pano is built and the start-up overlay stays up to be measured. The last group needs no app: it rasterises each navbar
  * file and checks nothing is cut off at its edges (#6200, the Christmas Eve sleigh runner).
  */
 const fs = require('fs');
 const path = require('path');
-const {test, expect, stubMapbox, waitForAppReady} = require('./fixtures');
+const {test, expect, stubMapbox, waitForAppReady, PHONE_DEVICE} = require('./fixtures');
 const {PAGES} = require('./pages');
 
 const GALLERY = PAGES.find((p) => p.path === '/gallery');
@@ -45,36 +46,112 @@ const SEASONS = [
 ];
 
 /**
- * The full-page loading icon, checked to be served from the expected file and to have loaded.
- * @param {import('@playwright/test').Page} page - The page.
+ * Checks a loading icon is served from the expected file and has loaded.
+ * @param {import('@playwright/test').Locator} icon - The icon's image.
  * @param {string} file - Its path under images/, without `.svg`, as a regex source.
+ * @param {string|RegExp} alt - Its alt text; empty where the text beside it already says what is loading.
  * @returns {Promise<void>}
  */
-async function expectLoader(page, file) {
+async function expectIcon(icon, file, alt) {
   // A staged build serves files under their digest, `<digest>-<name>.svg`; the dev server under the plain name.
-  const loader = page.locator('#loading-animation .ps-loading-logo img');
-  await expect(loader).toHaveCount(1);
   const slash = file.lastIndexOf('/') + 1;
   const src = `/images/${file.slice(0, slash)}(?:[0-9a-f]+-)?${file.slice(slash)}\\.svg$`;
-  await expect(loader).toHaveAttribute('src', new RegExp(src));
-  await expect(loader).toHaveAttribute('alt', /^Loading/);
-  expect(await loaded(loader), `${file} did not load`).toBe(true);
+  await expect(icon).toHaveCount(1);
+  await expect(icon).toHaveAttribute('src', new RegExp(src));
+  await expect(icon).toHaveAttribute('alt', alt);
+  expect(await loaded(icon), `${file} did not load`).toBe(true);
+}
+
+/**
+ * Checks Gallery's two loading icons: the full-page one and the label card's "Loading imagery..." notice (#6244).
+ * @param {import('@playwright/test').Page} page - Gallery.
+ * @param {string} file - As for expectIcon.
+ * @returns {Promise<void>}
+ */
+async function expectLoaders(page, file) {
+  await expectIcon(page.locator('#loading-animation img'), file, /^Loading/);
+  await expectIcon(page.locator('.label-detail__pano-loading img'), file, '');
 }
 
 for (const s of SEASONS) {
-  test(`?season=${s.season} serves its navbar logo and loading icon`, async ({page, context}) => {
+  test(`?season=${s.season} serves its navbar logo and loading icons`, async ({page, context}) => {
     await openWithSeason(page, context, s.season);
     const logo = page.locator('#navbar-brand img');
     await expect(logo).toHaveAttribute('src', new RegExp(`/seasonal/(?:[0-9a-f]+-)?${s.navbar}\\.svg$`));
     await expect(logo).toHaveAttribute('alt', 'Project Sidewalk Logo');
     expect(await loaded(logo), `${s.navbar} did not load`).toBe(true);
-    await expectLoader(page, s.loader);
+    await expectLoaders(page, s.loader);
   });
 }
 
-test('outside every season the plain loading icon is served', async ({page, context}) => {
+test('outside every season the plain loading icons are served', async ({page, context}) => {
   await openWithSeason(page, context, 'none');
-  await expectLoader(page, 'loader');
+  await expectLoaders(page, 'loader');
+});
+
+// The least space allowed between the heading's glyphs and the loading icon's box. The CSS leaves 8px plus whatever
+// the line box adds, about 9px.
+const MIN_HEADING_GAP_PX = 6;
+
+/**
+ * Where the start-up overlay's heading and icon sit. The heading is measured by its glyphs, which can spill out of a
+ * paragraph whose line-height is too small, and the icon by its image box, which no season's art can paint outside.
+ * @param {import('@playwright/test').Page} page - A page with its overlay up.
+ * @returns {Promise<{left: number, right: number, top: number, bottom: number, iconTop: number}>} Edges in px.
+ */
+async function headingBox(page) {
+  return page.evaluate(async () => {
+    await document.fonts.ready;
+    const glyphs = document.createRange();
+    glyphs.selectNodeContents(document.querySelector('#loading-animation .loading-text'));
+    const {left, right, top, bottom} = glyphs.getBoundingClientRect();
+    const iconTop = document.querySelector('#loading-animation .ps-loading-logo img').getBoundingClientRect().top;
+    return {left, right, top, bottom, iconTop};
+  });
+}
+
+/**
+ * Registers the check that a page's start-up heading clears its loading icon, and that its pano notice is seasonal.
+ * @param {string} path - The page.
+ * @param {{width: number, height: number}} viewport - The viewport to check it in.
+ */
+function testHeadingClearsIcon(path, viewport) {
+  test(`${path} at ${viewport.width}x${viewport.height}: the heading clears the icon`, async ({page}) => {
+    await page.setViewportSize(viewport);
+    await page.goto(`${path}?season=halloween`);
+
+    const box = await headingBox(page);
+    // Soft, so a heading that is both too close and too wide says so in one run.
+    expect.soft(box.iconTop - box.bottom, 'px between the heading and the icon')
+      .toBeGreaterThanOrEqual(MIN_HEADING_GAP_PX);
+    expect.soft(box.left, 'heading\'s left edge').toBeGreaterThanOrEqual(0);
+    expect.soft(box.right, 'heading\'s right edge').toBeLessThanOrEqual(viewport.width);
+
+    await expectIcon(page.locator('#svv-pano-loading img'), 'seasonal/loader-halloween', '');
+  });
+}
+
+test.describe('loader layout, without scripts', () => {
+  test.use({javaScriptEnabled: false, account: 'anonymous'});
+
+  testHeadingClearsIcon('/validate', {width: 1280, height: 600});
+
+  test.describe('on a phone', () => {
+    test.use(PHONE_DEVICE);
+
+    testHeadingClearsIcon('/mobile', {width: 390, height: 844});
+    testHeadingClearsIcon('/mobile', {width: 667, height: 375});
+
+    test('a failed start keeps its title on a landscape screen', async ({page}) => {
+      await page.setViewportSize({width: 667, height: 375});
+      await page.goto('/mobile?season=halloween');
+      // What pageSession.js does when the session request fails; its longer message is left out.
+      await page.evaluate(() => document.getElementById('page-loading').classList.add('page-loading--failed'));
+      await expect(page.locator('#loading-animation .loading-failed-icon')).toBeVisible();
+      expect((await headingBox(page)).top, 'title\'s top edge').toBeGreaterThanOrEqual(0);
+      await expect(page.locator('#loading-animation .ps-loading-logo')).toBeHidden();
+    });
+  });
 });
 
 // The horizontal logo's size in the seasonal art's user units (build_web_assets.py's W and H): the navbar files draw
