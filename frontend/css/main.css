@@ -1513,7 +1513,7 @@ kbd {
   flex: none;
   width: 120px;
   height: 120px;
-  margin: 40px auto;
+  margin: min(40px, 6vh) auto; /* Shrinks on a landscape phone, where the title has no room to spare. */
   color: var(--color-error-200);
   -webkit-mask-image: url("/images/icons/alert-triangle-feather.svg");
   mask-image: url("/images/icons/alert-triangle-feather.svg");
@@ -1528,9 +1528,9 @@ kbd {
   display: block;
 }
 
-/* Smaller than the loading message, so a long title ("Não foi possível carregar") stays on one line on most phones. */
+/* Smaller than the loading message, so a long title ("Não foi possível carregar") stays on one line on a phone. */
 .page-loading--failed .loading-text {
-  font-size: 28px;
+  font-size: min(6vw, 28px);
 }
 
 /*

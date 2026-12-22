@@ -92,6 +92,7 @@
 
 /* The rider is nearly as dark as the box, which left a seasonal hat floating. */
 .svv-pano-loading .ps-loading-logo img {
+  left: -7.8%; /* Half of its 15.6% overflow: centers the chip, where the shared rule centers the rider. */
   background: var(--color-neutral-white);
   border-radius: var(--border-radius-lg);
   box-shadow: 0 0 0 calc(4px * var(--ui-scale, 1)) var(--color-neutral-white);
