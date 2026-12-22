@@ -216,6 +216,19 @@ describe('when the pill shows', () => {
   });
 });
 
+test('the panel opens just below the pill, and stays with it as the card scrolls', async () => {
+  mounted = await mountAdjustable();
+  const { pill, panel } = mounted;
+  let top = 100;
+  pill.getBoundingClientRect = () => ({ left: 120, right: 200, top, bottom: top + 32, width: 80, height: 32 });
+  pill.click();
+  expect([panel.style.left, panel.style.top]).toEqual(['120px', '138px']);
+
+  top = 60;
+  pill.parentElement.dispatchEvent(new Event('scroll')); // Doesn't bubble, as a real one doesn't.
+  expect(panel.style.top).toBe('98px');
+});
+
 describe('which side the pill sits on', () => {
   const RIGHT = 'label-detail__image-adjust--right';
   const COMPACT = 'label-detail__image-adjust--compact';

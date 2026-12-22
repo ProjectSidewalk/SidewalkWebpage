@@ -51,6 +51,35 @@ const intersect = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left
   && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
 
 /**
+ * Checks the open panel sits just below the pill, spanning it, whole and with nothing of the card painted over it.
+ * @param {import('@playwright/test').Page} page - The page.
+ * @param {Record<string, import('@playwright/test').Locator>} parts - The card's parts, the panel open.
+ * @returns {Promise<{pill: Object, panel: Object}>} Their boxes.
+ */
+async function expectPanelUnderPill(page, {pill, panel}) {
+  await expect(panel).toBeVisible();
+  const at = await boxes(page, {pill, panel});
+  const {width, height} = page.viewportSize();
+  expect(at.panel.top - at.pill.bottom, 'the panel is not just below the pill').toBeCloseTo(6, 0);
+  expect(at.panel.left).toBeLessThanOrEqual(at.pill.left + 0.5);
+  expect(at.panel.right).toBeGreaterThanOrEqual(at.pill.right - 0.5);
+  expect(at.panel.left).toBeGreaterThanOrEqual(0);
+  expect(at.panel.right).toBeLessThanOrEqual(width);
+  expect(at.panel.bottom).toBeLessThanOrEqual(height);
+  // The paging arrows, the counter and the vote buttons all lie under it somewhere.
+  const covered = await panel.evaluate((el) => {
+    const {left, top, width: w, height: h} = el.getBoundingClientRect();
+    const spots = [];
+    for (let i = 1; i < 10; i++) {
+      for (let j = 1; j < 10; j++) spots.push([left + w * i / 10, top + h * j / 10]);
+    }
+    return spots.filter(([x, y]) => !el.contains(document.elementFromPoint(x, y))).length;
+  });
+  expect(covered, 'something is painted over the panel').toBe(0);
+  return at;
+}
+
+/**
  * The CSS filters in force on the visible imagery, and on everything from the label's marker up to the pano holder.
  * @param {import('@playwright/test').Locator} card - The label card.
  * @returns {Promise<{imagery: string[], marker: string[]}>}
@@ -66,7 +95,7 @@ const filters = (card) => card.evaluate((root) => {
   return {imagery: imagery.map(filterOf), marker};
 });
 
-test('Gallery\'s card adjusts its imagery and only that, from a panel that leaves it in view', async ({page, context,
+test('Gallery\'s card adjusts its imagery and only that, from a panel just below the pill', async ({page, context,
   consoleErrors}) => {
   await page.setViewportSize({width: 1280, height: 720});
   await serveAnyPano(context);
@@ -89,13 +118,8 @@ test('Gallery\'s card adjusts its imagery and only that, from a panel that leave
   expect(row.pill.bottom).toBeCloseTo(row.hideLabel.bottom, 0);
 
   await pill.click();
-  await expect(panel).toBeVisible();
-  const open = await boxes(page, {panel, imagery});
-  expect(intersect(open.panel, open.imagery), 'the panel covers the imagery it adjusts').toBe(false);
-  expect(open.panel.left).toBeGreaterThanOrEqual(0);
-  expect(open.panel.top).toBeGreaterThanOrEqual(0);
-  expect(open.panel.right).toBeLessThanOrEqual(1280);
-  expect(open.panel.bottom).toBeLessThanOrEqual(720);
+  const open = await expectPanelUnderPill(page, {pill, panel});
+  expect(open.panel.left).toBeCloseTo(open.pill.left, 0);
 
   // The arrows move the slider and never the card.
   await expect(shadows).toBeFocused();
@@ -117,14 +141,32 @@ test('Gallery\'s card adjusts its imagery and only that, from a panel that leave
   await expect(card).toBeVisible();
   await expect(pill).toBeFocused();
 
-  // The settings come back with the page, and so does the pill, with nothing hovered.
+  // Tabbing past the last control closes it, and lands beside the pill in the card.
+  await pill.press('Enter');
+  await panel.locator('[data-action="reset"]').focus();
+  await page.keyboard.press('Tab');
+  await expect(panel).toBeHidden();
+  expect(await card.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+
+  // So does a click on the imagery it covers.
+  await pill.click();
+  const box = await imagery.boundingBox();
+  await page.mouse.click(box.x + box.width - 80, box.y + 20);
+  await expect(panel).toBeHidden();
+
+  // The settings come back with the page. The pill says so, but only when it is wanted, like Hide Label.
   await page.mouse.move(5, 5);
   await page.reload();
   await waitForAppReady(page);
   await expect(card).toBeVisible({timeout: 30_000});
-  await expect(pill).toHaveCSS('opacity', '1');
+  await expect(card.locator('.label-detail__pano-loading')).toBeHidden({timeout: 30_000});
+  expect((await filters(card)).imagery[0]).toContain('ps-pano-tone-curve');
   await expect(hideLabel).toHaveCSS('opacity', '0');
+  await expect(pill).toHaveCSS('opacity', '0');
+  await imagery.hover();
+  await expect(pill).toHaveCSS('opacity', '1');
   await expect(pill).toHaveAccessibleName('Image (adjusted)');
+  expect(await pill.evaluate((el) => getComputedStyle(el, '::after').width)).toBe('7px');
   expect(withoutMissingBackups(consoleErrors)).toEqual([]);
 });
 
@@ -164,12 +206,26 @@ test('in the dashboard\'s dialog the pill finds room beside the counter, and Esc
     const phone = await readRow();
     expect(phone.pill.left).toBeGreaterThan(phone.counter.right);
     expect(phone.imagery.right - phone.pill.right).toBeCloseTo(10, 0);
+    await imagery.hover();
+    await pill.click();
+    await expectPanelUnderPill(page, {pill, panel});
+    await page.keyboard.press('Escape');
 
     await page.setViewportSize({width: 1280, height: 720});
     expect((await readRow()).pill.right, 'the pill stayed on the right').toBeLessThan(desktop.counter.left);
 
     await imagery.hover();
     await pill.click();
+    const open = await expectPanelUnderPill(page, {pill, panel});
+    expect(open.panel.left).toBeCloseTo(open.pill.left, 0);
+    // The pill scrolls with the dialog, and the panel with the pill.
+    await dialog.evaluate((el) => {
+      const scroller = [el, ...el.querySelectorAll('*')].find((node) => node.scrollHeight > node.clientHeight + 30
+        && /auto|scroll/.test(getComputedStyle(node).overflowY));
+      scroller.scrollTop = 30;
+    });
+    const scrolled = await expectPanelUnderPill(page, {pill, panel});
+    expect(open.pill.top - scrolled.pill.top).toBeCloseTo(30, 0);
     await expect(shadows).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(shadows).toHaveValue('1');
@@ -217,7 +273,7 @@ test('/label/:id adjusts the saved crop before any pano exists, and the panel ne
   await page.goto(`/label/${labelId}`);
   await waitForAppReady(page);
   const card = page.locator('.spotlight__detail');
-  const {pill, panel, shadows} = partsOf(card);
+  const {pill, imagery, panel, shadows} = partsOf(card);
   const built = () => page.evaluate(() => window.google?.maps?.__stub?.panoramasBuilt ?? 0);
 
   await expect(card.locator('#pano-fallback-image')).toBeVisible();
@@ -225,7 +281,8 @@ test('/label/:id adjusts the saved crop before any pano exists, and the panel ne
   expect((await filters(card)).imagery).toEqual(['brightness(1.4)']);
   expect(await built(), 'a panorama was built before anyone acted').toBe(0);
 
-  // The first thing this person does, so it brings the live pano as any other input would (#6161).
+  // Reaching for the pill is the first thing this person does, so it brings the live pano, as any input would (#6161).
+  await imagery.hover();
   await pill.click();
   await expect(panel).toBeVisible();
   await expect(card.locator('#pano-fallback-container')).toBeHidden({timeout: 30_000});

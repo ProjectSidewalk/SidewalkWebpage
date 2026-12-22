@@ -394,14 +394,12 @@ dialog.label-detail[open]::backdrop {
   transition: opacity 150ms ease;
 }
 
-/* The Image pill also stays while its panel is open, and while the imagery is adjusted: settings are carried in from
-   other pages, and nothing else would say why the imagery looks the way it does. */
+/* The Image pill also stays while its panel is open: the panel hangs from it, and takes the pointer off the imagery. */
 .label-detail__pano-wrap:hover .label-detail__hide-label,
 .label-detail__pano-wrap:hover .label-detail__image-adjust,
 .label-detail__hide-label:focus-visible,
 .label-detail__image-adjust:focus-visible,
-.label-detail__image-adjust[aria-expanded="true"],
-.label-detail__image-adjust.pano-overlay-button--active {
+.label-detail__image-adjust[aria-expanded="true"] {
   opacity: 1;
   pointer-events: auto;
 }

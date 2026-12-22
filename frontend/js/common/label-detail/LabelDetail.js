@@ -361,7 +361,8 @@ export class LabelDetail {
     let labelId;
     const log = (action) => this.#logAction(action, false, labelId);
     this.#imageAdjustmentsPopover = new PanoImageAdjustmentsPopover(model, pill, panel, {
-      anchor: panoWrap,
+      placement: 'below',
+      followScroll: true,
       onOpen: () => {
         labelId = this.#currentLabelMeta?.label_id;
         log('ImageAdjustmentsOpen');

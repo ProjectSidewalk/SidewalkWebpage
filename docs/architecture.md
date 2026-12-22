@@ -1083,8 +1083,8 @@ loaded by the corresponding Twirl view:
   filter goes on three elements, `PopupPanoManager.adjustableImagery()`: a mount inside each viewer's canvas, and the
   saved crop. The label markers are children of the canvases, so a filter there would recolor them; and since the
   mounts exist before any viewer does, adjusting never builds one. The panel sits inside the card's markup, because a
-  modal `<dialog>` makes everything outside it inert, and opens under the imagery rather than over it, else to its
-  right, else to its left (Gallery's card on a short screen). While it is open it has the keyboard to itself, so an
+  modal `<dialog>` makes everything outside it inert, and opens just below the Image pill, as on Validate, following
+  the pill when the card or the page scrolls. While it is open it has the keyboard to itself, so an
   arrow key never pages the card. The Image pill sits beside Hide Label; `LabelDetail` measures the row and moves it to
   the top-right corner, then down to its icon, only where the wording or the "k of N" counter leaves no room.
   Infra3d's access token is minted server-side (`PanoDataService.getInfra3dToken`: an hour-long Cognito token, cached

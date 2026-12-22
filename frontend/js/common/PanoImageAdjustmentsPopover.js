@@ -7,8 +7,7 @@
  * there is one place that knows what "100" means. The popover uses the native Popover API like PanoInfoPopover,
  * positioned by JS beside the button, and falls back to the `hidden` attribute where the API is missing. Where it
  * opens is the page's call (`hooks.placement`): below the pill when other pills continue the row to its right, to the
- * right when the pills form a column, as in Explore's full screen. A page can name an element to keep clear instead
- * (`hooks.anchor`): on the label card, a panel beside the pill would cover most of the imagery being adjusted.
+ * right when the pills form a column, as in Explore's full screen.
  *
  * Page-specific concerns — what to log, and keeping the page's keyboard shortcuts off the sliders so Arrow keys
  * nudge a slider instead of panning the pano — are injected as callbacks, which keeps the class mountable on any
@@ -65,7 +64,7 @@ export class PanoImageAdjustmentsPopover {
 
   /**
    * @type {{onOpen: Function, onClose: Function, onChange: Function, onReset: Function,
-   *   placement: 'right'|'below'|(() => 'right'|'below'), anchor: ?HTMLElement}}
+   *   placement: 'right'|'below'|(() => 'right'|'below'), followScroll: boolean}}
    */
   #hooks;
 
@@ -92,8 +91,8 @@ export class PanoImageAdjustmentsPopover {
    * @param {'right'|'below'|(() => 'right'|'below')} [hooks.placement] - Which side of the trigger the panel opens
    *     on, or a function asked on every open and resize for a page whose layout changes (Explore's full screen).
    *     Defaults to 'right'. Either side falls back to the other when the viewport has no room for it.
-   * @param {HTMLElement} [hooks.anchor] - An element to place the panel around in place of the trigger, so the panel
-   *     doesn't cover it: under it, else to its right, else to its left. `placement` is not used then.
+   * @param {boolean} [hooks.followScroll] - Whether to keep the panel beside the trigger as the page, or anything
+   *     around the trigger, scrolls. For a page whose pill scrolls, as the label card's does.
    */
   constructor(model, button, popover, hooks = {}) {
     this.#model = model;
@@ -105,7 +104,7 @@ export class PanoImageAdjustmentsPopover {
       onChange: hooks.onChange || (() => {}),
       onReset: hooks.onReset || (() => {}),
       placement: hooks.placement || 'right',
-      anchor: hooks.anchor || null,
+      followScroll: hooks.followScroll || false,
     };
 
     if (!this.#button || !this.#popover) {
@@ -169,8 +168,8 @@ export class PanoImageAdjustmentsPopover {
       if (this.isOpen()) this.#position();
     };
     window.addEventListener('resize', reposition);
-    // Capture: a scrolling container (the label card's dialog) moves the anchor without a window scroll.
-    if (this.#hooks.anchor) window.addEventListener('scroll', reposition, { capture: true });
+    // Capture: a scrolling container (the label card's dialog) moves the pill without a window scroll.
+    if (this.#hooks.followScroll) window.addEventListener('scroll', reposition, { capture: true });
 
     this.#model.onChange(() => this.#render());
     this.#render();
@@ -283,33 +282,27 @@ export class PanoImageAdjustmentsPopover {
 
   /**
    * Places the panel on the side of the trigger the placement hook names, keeping it off the pills that continue the
-   * trigger's row or column, or around the anchor hook's element when there is one. The first side with room wins;
-   * when none has any, the result is clamped to the viewport.
+   * trigger's row or column. When that side has no room it falls back to the other, and the result is clamped to
+   * the viewport either way.
    */
   #position() {
     const uiScale = util.uiScale();
     const gap = 6 * uiScale;
     const margin = 8;
-    const { anchor, placement } = this.#hooks;
-    const box = (anchor ?? this.#button).getBoundingClientRect();
+    const btn = this.#button.getBoundingClientRect();
     const pop = this.#popover.getBoundingClientRect();
-    const right = { left: box.right + gap, top: box.top };
-    const below = { left: box.left, top: box.bottom + gap };
-    const leftOf = { left: box.left - gap - pop.width, top: box.top };
-    const fitsRight = right.left + pop.width <= window.innerWidth - margin;
-    const fitsBelow = below.top + pop.height <= window.innerHeight - margin;
-    let spot;
-    if (anchor) {
-      if (fitsBelow) spot = below;
-      else if (fitsRight) spot = right;
-      else spot = leftOf.left >= margin ? leftOf : below;
-    } else {
-      const side = typeof placement === 'function' ? placement() : placement;
-      if (side === 'below') spot = fitsBelow ? below : right;
-      else spot = fitsRight ? right : below;
+    const { placement } = this.#hooks;
+    const side = typeof placement === 'function' ? placement() : placement;
+    const right = { left: btn.right + gap, top: btn.top };
+    const below = { left: btn.left, top: btn.bottom + gap };
+    let { left, top } = side === 'below' ? below : right;
+    if (side === 'below' && top + pop.height > window.innerHeight - margin) {
+      ({ left, top } = right);
+    } else if (side !== 'below' && left + pop.width > window.innerWidth - margin) {
+      ({ left, top } = below);
     }
-    const left = Math.max(margin, Math.min(spot.left, window.innerWidth - pop.width - margin));
-    const top = Math.max(margin, Math.min(spot.top, window.innerHeight - pop.height - margin));
+    left = Math.max(margin, Math.min(left, window.innerWidth - pop.width - margin));
+    top = Math.max(margin, Math.min(top, window.innerHeight - pop.height - margin));
     this.#popover.style.left = `${Math.round(left)}px`;
     this.#popover.style.top = `${Math.round(top)}px`;
   }
