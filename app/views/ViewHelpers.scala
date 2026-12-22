@@ -32,7 +32,7 @@ object ViewHelpers {
   def jsonForScript[A](value: A)(using writes: Writes[A]): Html =
     Html(Json.stringify(Json.toJson(value)).replace("<", "\\u003c"))
 
-  /** Message keys for the headings the start-up overlay picks from (#6244). Each may take two lines on a phone, no more. */
+  /** Keys for the headings the start-up overlay picks from (#6244). Each may take two lines on a phone, no more. */
   val LoadingHeadlines: Seq[String] =
     Seq("motion", "ramping", "way", "both-ways", "corner", "ramps", "block", "missing", "scout", "ready", "on-map",
       "side-streets", "sizing", "connecting", "touring", "clues").map(name => s"loading.headline.$name")
