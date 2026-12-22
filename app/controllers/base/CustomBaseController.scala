@@ -86,6 +86,7 @@ abstract class CustomBaseController(cc: CustomControllerComponents)
    * @param body         The streaming body to monitor, as it is handed to the response.
    * @param label        A short identifier (e.g. the download filename) for the log line.
    * @param rowsRead     How many rows have been read from the db so far, so a cut-off is reported in rows.
+   * @param requestedAt  `System.nanoTime()` when the query was started, so a cut-off's time includes the wait for it.
    * @param warnOnCutOff False logs a cut-off at INFO instead: for in-app feeds like the Label Map, where a user
    *                     leaving the page mid-load is routine.
    * @return             The same source, with logging attached.
@@ -94,9 +95,10 @@ abstract class CustomBaseController(cc: CustomControllerComponents)
       body: Source[String, ?],
       label: String,
       rowsRead: AtomicLong,
+      requestedAt: Long,
       warnOnCutOff: Boolean = true
   )(using ec: ExecutionContext): Source[String, ?] = {
-    val startedAt  = System.nanoTime()
+    val waited     = (System.nanoTime() - requestedAt) / 1e9
     var chars      = 0L
     var reachedEnd = false
     // Plain vars are safe here: they are written on the stream's thread and only read after the stream has ended.
@@ -114,11 +116,11 @@ abstract class CustomBaseController(cc: CustomControllerComponents)
               e
             )
           case Success(_: Done) if !reachedEnd =>
-            val seconds = (System.nanoTime() - startedAt) / 1e9
+            val seconds = (System.nanoTime() - requestedAt) / 1e9
             val message =
-              f"Streamed response '$label' was cut off after $seconds%.0fs, with ${rowsRead.get} rows read and " +
-                s"$chars chars sent: the client gave up or a proxy/idle timeout closed the connection, so it got a " +
-                "200 with a partial body (see #4161)."
+              f"Streamed response '$label' was cut off after $seconds%.0fs ($waited%.0fs of it waiting for the first " +
+                s"rows), with ${rowsRead.get} rows read and $chars chars sent: the client gave up or a proxy/idle " +
+                "timeout closed the connection, so it got a partial body at best (see #4161)."
             if (warnOnCutOff) logger.warn(message) else logger.info(message)
           case Success(_: Done) => // Stream completed normally; nothing to log.
         }
@@ -153,14 +155,17 @@ abstract class CustomBaseController(cc: CustomControllerComponents)
   protected def streamInBlocks(rows: Source[String, ?], label: String, warnOnCutOff: Boolean = true)(
       frame: Source[String, ?] => Source[String, ?]
   )(using ec: ExecutionContext, mat: Materializer): Future[Source[String, ?]] = {
-    val rowsRead = AtomicLong()
+    val requestedAt = System.nanoTime()
+    val rowsRead    = AtomicLong()
     frame(rows.map { row => rowsRead.incrementAndGet(); row })
       .groupedWeighted(STREAM_BLOCK_CHARS)(_.length.toLong)
       .map(_.mkString)
       // Rows are joined before this point, not after: past it every piece costs a switch between two threads.
       .prefixAndTail(1)
       .runWith(Sink.head)
-      .map { case (first, rest) => logStreamFailures(Source(first).concat(rest), label, rowsRead, warnOnCutOff) }
+      .map { case (first, rest) =>
+        logStreamFailures(Source(first).concat(rest), label, rowsRead, requestedAt, warnOnCutOff)
+      }
   }
 
   /**

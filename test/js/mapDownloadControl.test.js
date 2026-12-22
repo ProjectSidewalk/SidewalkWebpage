@@ -299,7 +299,7 @@ describe('MapDownloadControl panel', () => {
     expect(busyLabel().hidden).toBe(false);
     expect(container.querySelector('[role="status"]').textContent).toBe('Preparing your download…');
 
-    vi.advanceTimersByTime(4000);
+    vi.advanceTimersByTime(8000);
     expect(button().getAttribute('aria-busy')).toBe('false');
     expect(busyLabel().hidden).toBe(true);
     expect(container.querySelector('[role="status"]').textContent).toBe('');
@@ -321,7 +321,7 @@ describe('MapDownloadControl panel', () => {
     expect(container.querySelector('[role="status"]').textContent)
       .toBe('This file is already being prepared for another request. Please try again shortly.');
 
-    vi.advanceTimersByTime(4000);
+    vi.advanceTimersByTime(8000);
     expect(refused.hidden).toBe(true);
     expect(container.querySelector('[role="status"]').textContent).toBe('');
   });
