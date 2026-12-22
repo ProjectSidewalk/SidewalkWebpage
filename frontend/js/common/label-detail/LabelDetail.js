@@ -955,12 +955,19 @@ export class LabelDetail {
     // open pays for the longer of the two rather than their sum.
     this.panoManager.warmUp();
     const url = this.#admin ? `/adminapi/label/id/${labelId}` : `/label/id/${labelId}`;
-    const response = await fetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json' } });
-    if (!response.ok) {
-      alert('Server error. Most likely a label with this ID did not exist.');
-      throw new Error(`HTTP error ${response.status}`);
+    let meta;
+    try {
+      const response = await fetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json' } });
+      if (!response.ok) {
+        alert('Server error. Most likely a label with this ID did not exist.');
+        throw new Error(`HTTP error ${response.status}`);
+      }
+      meta = await response.json();
+    } catch (err) {
+      // The card still shows the last label, unless another has been asked for since.
+      if (this.#requestedLabelId === labelId) this.#requestedLabelId = this.#currentLabelMeta?.label_id;
+      throw err;
     }
-    const meta = await response.json();
     this.#handleData(meta);
     return meta;
   };

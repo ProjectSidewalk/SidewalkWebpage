@@ -171,6 +171,35 @@ describe('what is logged', () => {
     ]));
   });
 
+  test('a label that fails to load leaves the panel logged under the one still shown', async () => {
+    vi.stubGlobal('alert', vi.fn());
+    const answers = {};
+    const pending = (id) => () => new Promise((resolve, reject) => { answers[id] = { resolve, reject }; });
+    mounted = await mountAdjustable({ routes: {
+      'GET /label/id/8': () => Promise.reject(new Error('offline')),
+      'GET /label/id/9': { status: 404, body: {} },
+      'GET /label/id/10': pending(10),
+      'GET /label/id/11': pending(11),
+    } });
+    const { detail, pill, show } = mounted;
+    await show({ label_id: 7 });
+    for (const id of [8, 9]) {
+      await expect(detail.showLabel(id, 'TestSource')).rejects.toThrow();
+      pill.click();
+      pill.click();
+    }
+    expect(adjustmentEvents().map((event) => event.split('_labelId=')[1])).toEqual(['7', '7', '7', '7']);
+
+    // A late failure of a label already paged past says nothing about the one being loaded now.
+    const late = detail.showLabel(10, 'TestSource');
+    detail.showLabel(11, 'TestSource');
+    await flush();
+    answers[10].reject(new Error('offline'));
+    await expect(late).rejects.toThrow('offline');
+    pill.click();
+    expect(adjustmentEvents().at(-1)).toBe('Click_module=LabelDetail_action=ImageAdjustmentsOpen_labelId=11');
+  });
+
   test('a host closing the card closes the panel, and says so', async () => {
     mounted = await mountAdjustable();
     await mounted.show();
