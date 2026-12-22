@@ -594,6 +594,71 @@ class GalleryPageSpec
    * either comes back as a card or is named as unavailable — a silently shorter grid would read as "these are all
    * the labels there were", which is exactly the wrong thing to tell someone building ground truth.
    */
+  "POST /label/labels with votable_only" should {
+    val allValidations = Json.arr("correct", "incorrect", "unsure", "unvalidated")
+
+    /** Every label id of one type the request serves, paging until a page brings nothing new. */
+    def drain(cookies: Seq[Cookie], labelType: String, extra: JsObject): Set[Int] = {
+      var loaded = Set.empty[Int]
+      var pages  = 0
+      var more   = true
+      while (more && pages < 40) {
+        val request = Json.obj(
+          "n"                  -> 60,
+          "label_types"        -> Seq(labelType),
+          "loaded_labels"      -> loaded,
+          "validation_options" -> allValidations
+        ) ++ extra
+        val fresh = labelIdsIn(labelsFor(request, cookies)).toSet -- loaded
+        loaded = loaded ++ fresh
+        more = fresh.nonEmpty
+        pages += 1
+      }
+      loaded
+    }
+
+    // The random and the sorted Gallery are separate queries, and a review list must not be narrowed at all: the ids it
+    // leaves out are reported to the reviewer as unavailable (#6242).
+    "leave out a label the viewer has voted on, random or sorted, but never from a review list" in {
+      val voterId = userIdOf(adminCookies)
+      val any     = Json.obj("n" -> 30, "loaded_labels" -> Json.arr(), "validation_options" -> allValidations)
+      val first   = (labelsFor(any, adminCookies) \ "labelsOfType").as[Seq[JsObject]].headOption
+      assume(first.isDefined, "connected database serves no gallery labels")
+      val labelId   = (first.get \ "label" \ "label_id").as[Int]
+      val labelType = (first.get \ "label" \ "label_type").as[String]
+
+      val voteId = run(
+        sql"""INSERT INTO label_validation (label_id, label_type, validation_result, user_id, mission_id, heading,
+                                            pitch, zoom, canvas_height, canvas_width, start_timestamp, end_timestamp,
+                                            source, viewer_type)
+              SELECT label.label_id, label.label_type, 'Agree', $voterId, template.mission_id, template.heading,
+                     template.pitch, template.zoom, template.canvas_height, template.canvas_width,
+                     template.start_timestamp, template.end_timestamp, template.source, template.viewer_type
+              FROM label, (SELECT * FROM label_validation ORDER BY label_validation_id LIMIT 1) AS template
+              WHERE label.label_id = $labelId
+              RETURNING label_validation_id""".as[Int].headOption
+      )
+      assume(voteId.isDefined, "connected database has no vote to copy")
+      try {
+        val votable = Json.obj("votable_only" -> true)
+        val newest  = Json.obj("sort" -> "newest")
+        drain(adminCookies, labelType, Json.obj()) must contain(labelId)
+        drain(adminCookies, labelType, votable) must not contain labelId
+        drain(adminCookies, labelType, newest) must contain(labelId)
+        drain(adminCookies, labelType, newest ++ votable) must not contain labelId
+
+        val list = labelsFor(
+          votable ++ Json.obj("n" -> 1, "loaded_labels" -> Json.arr(), "label_ids" -> Seq(labelId)),
+          adminCookies
+        )
+        labelIdsIn(list) mustBe Seq(labelId)
+        (list \ "unavailableLabelIds").as[Seq[Int]] mustBe empty
+      } finally {
+        val _ = run(sqlu"DELETE FROM label_validation WHERE label_validation_id = ${voteId.get}")
+      }
+    }
+  }
+
   "POST /label/labels with a label list" should {
     // Ids the ordinary card query already served, so they are known to be renderable in the connected city. Every
     // correctness option is named because an empty set means "none of them", which serves nothing at all.
