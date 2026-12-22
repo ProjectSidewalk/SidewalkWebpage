@@ -880,6 +880,16 @@ loaded by the corresponding Twirl view:
   non-default, written to the URL only then and never in list mode, left alone by "Clear filters", and a change of
   either empties the card cache and starts over, as a sort change does. Non-default values are logged on the visit
   (`_Source=`, `_LowQuality=true`).
+  `?rapidValidation=true` (#6242) is **rapid validation**, in the filtered Gallery and in a review list alike, for
+  anyone with the link and with no control of its own: a vote swaps its card for the next one, in the same place, and
+  no other card moves. The page then holds only labels the viewer can still vote on, so `CardContainer` keeps one
+  ordered list (this page, then the cards waiting) and every vote takes its card out of it at once; only the drawing
+  waits, for the fade and the next image. A replacement inherits the voted card's place in the fetch order, because a
+  page turn rebuilds the filtered list from that order. With the expanded view open the grid holds still, and closing
+  the view replaces whatever was voted on in it. "Undo last vote" takes back the last swap. More labels are fetched, one
+  request at a time, whenever less than a page is waiting, with `votable_only` in the `/label/labels` body: the query
+  then leaves out labels the viewer placed or has voted on. A review list doesn't send it, and leaves those out in the
+  browser instead, because the server reports every id it doesn't return as unavailable, which these are not.
 - **`admin-dashboard/`** — the admin dashboard (#4272): one `<PageName>Page.js` per route, started by that page's entry
   in `pages/admin/`. `AdminShell.js` loads on every one of those
   pages (and the user dashboard's) and holds the shared shell behaviors — the "On this page" list and its
