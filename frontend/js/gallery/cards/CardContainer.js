@@ -11,7 +11,7 @@
  * @property {?HTMLButtonElement} [rapidUndo] - Rapid validation's (#6242) "Undo last vote"; null in the usual Gallery,
  *     as are the two below.
  * @property {?HTMLElement} [rapidNote] - Where rapid validation says there is nothing left to vote on, or an error.
- * @property {?HTMLElement} [rapidStatus] - The live region that announces each replacement card.
+ * @property {?HTMLElement} [rapidStatus] - The live region that announces each new card.
  */
 
 /**
@@ -128,10 +128,10 @@ export class CardContainer {
   // Counts the times the loaded cards stopped answering the filters, so a fetch made before one is dropped.
   #generation = 0;
 
-  // Counts renders, so one still waiting for its images gives way to a newer one.
+  // Counts renders, so one still loading its images gives way to a newer one.
   #renderToken = 0;
 
-  /** @type {?RapidValidation} Runs the grid when the page was opened with ?rapidValidation=true (#6242); else null. */
+  /** @type {?RapidValidation} Set when the page was opened with ?rapidValidation=true (#6242). */
   #rapid = null;
 
   /**
@@ -254,7 +254,7 @@ export class CardContainer {
     uiCardContainer.holder.addEventListener('click', (event) => {
       const target = event.target.closest(cardClickSelector);
       if (!target) return;
-      if (this.#rapid) closeReasonPopover(); // Before the card is looked up, since one asking why now leaves (#6242).
+      if (this.#rapid) closeReasonPopover(); // Before the lookup, since closing it takes that card away (#6242).
       // The image carries the card's id itself. The AI icon and the no-image placeholder sit beside it in the same
       // image holder (see Card), so they borrow its id. The "+n" pill lives down in the tags, whose container is
       // named by the bare label id instead.
@@ -532,7 +532,7 @@ export class CardContainer {
     this.#fetchOrder = new Map();
   }
 
-  /** Marks that the loaded cards stop answering the filters, so a fetch already out for them is dropped. */
+  /** Has a fetch already out dropped, now that the loaded cards no longer answer the filters. */
   #startGeneration() {
     this.#generation += 1;
     this.#rapid?.onFiltersChanged();
@@ -682,7 +682,6 @@ export class CardContainer {
     this.#expandedView.restoreFromUrl();
   }
 
-  /** Takes every card off the page. */
   #clearGrid() {
     this.#uiCardContainer.holder.replaceChildren();
     this.#rapid?.onGridCleared();
@@ -890,7 +889,7 @@ export class CardContainer {
     return this.#rapid?.settleVotedCards() ?? -1;
   }
 
-  /** For the expanded view to call when it opens on a card: a vote cast in the grid can't be undone from behind it. */
+  /** For the expanded view to call when it opens: a vote cast in the grid can't be undone from behind it. */
   onExpandedViewOpened() {
     this.#rapid?.forgetLastVote();
   }

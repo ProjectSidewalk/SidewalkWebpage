@@ -597,7 +597,6 @@ class GalleryPageSpec
   "POST /label/labels with votable_only" should {
     val allValidations = Json.arr("correct", "incorrect", "unsure", "unvalidated")
 
-    /** Every label id of one type the request serves, paging until a page brings nothing new. */
     def drain(cookies: Seq[Cookie], labelType: String, extra: JsObject): Set[Int] = {
       var loaded = Set.empty[Int]
       var pages  = 0

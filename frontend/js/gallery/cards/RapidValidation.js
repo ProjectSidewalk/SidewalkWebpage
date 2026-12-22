@@ -9,7 +9,7 @@
  */
 
 /**
- * A vote that took its card off the page, with what taking the vote back has to restore (#6242).
+ * A vote that took its card off the page, with what Undo has to restore.
  * @typedef {object} RapidSwap
  * @property {Card} voted - The card that left.
  * @property {'Agree'|'Disagree'|'Unsure'} vote - The vote cast on it.
@@ -31,8 +31,8 @@ import '../../common/utilitiesSidewalk.js';
 /** @typedef {import('../data/Tracker.js').Tracker} Tracker */
 
 export class RapidValidation {
-  // Rapid validation's timings (#6242). EXIT_MS is the length of gallery-card.css's `gallery-card-leave` animation and
-  // ENTER_MS that of `gallery-card-enter`; each is only the fallback for a browser that never reports the end of one.
+  // The lengths of gallery-card.css's `gallery-card-leave` and `gallery-card-enter` animations. Only a fallback, for a
+  // browser that never reports the end of one.
   static #EXIT_MS = 100;
 
   static #ENTER_MS = 140;
@@ -60,7 +60,7 @@ export class RapidValidation {
   /** @type {?Promise<?LabelFetch>} The one fetch for more cards in flight, if any. */
   #inFlight = null;
 
-  // The server has no more labels for these filters.
+  // The server has no more labels for the current filters.
   #serverDry = false;
 
   // Fetching more labels has failed, and is not being retried.
@@ -71,20 +71,19 @@ export class RapidValidation {
 
   #retried = false;
 
-  // From a page turn until its render, while the cards on screen are not (yet) the page's: the list may change, but
-  // nothing is drawn, because the render draws it all.
+  // From a page turn until its render. The list may change meanwhile, but nothing is drawn: the render draws it all.
   #turning = false;
 
   // Counts page turns, so one waiting for a fetch gives way to a newer one.
   #turnCount = 0;
 
-  // The page's cards are on screen, not being loaded for a render or about to be.
+  // The page's cards are on screen, rather than still loading for a render.
   #drawn = false;
 
-  // Counts the times the grid was emptied, so cards waiting to be added to it give way.
+  // Counts the times the grid was emptied, so cards waiting to be added to the page that was there are not.
   #clears = 0;
 
-  // The done note has taken the paging control off the page, and clearing the note puts it back.
+  // The done note hid the paging control, so clearing the note has to show it again.
   #noteHidPager = false;
 
   /** @type {?RapidSwap} The vote "Undo last vote" would take back. */
@@ -93,13 +92,13 @@ export class RapidValidation {
   /** @type {?Card} The card last voted on in the grid, whose swap Undo is offered for once it happens. */
   #lastVoted = null;
 
-  /** @type {Set<Card>} Cards whose vote is being taken back; still voted, but back on the page and going nowhere. */
+  /** @type {Set<Card>} Cards whose vote Undo is clearing: voted until the server answers, but not to be taken away. */
   #undoing = new Set();
 
-  /** @type {Map<HTMLElement, {next: ?Card}>} The latest swap still to be drawn in each cell, by what stands in it. */
+  /** @type {Map<HTMLElement, {next: ?Card}>} The latest swap still to be drawn, by the element it will replace. */
   #swaps = new Map();
 
-  /** @type {Promise<void>} Settles once every batch of cards being added to the end of the page is on it. */
+  /** @type {Promise<void>} Resolves once the batches of cards being added to the end of the page are on it. */
   #appending = Promise.resolve();
 
   /** @type {?ReturnType<typeof setTimeout>} The announcement about to be written to the live region. */
@@ -118,13 +117,12 @@ export class RapidValidation {
     ui.rapidUndo.addEventListener('click', () => this.#undoLastVote());
   }
 
-  /** @returns {CardBucket} The cards still to be voted on. */
   get #cards() {
     return this.#grid.getCurrentCards();
   }
 
   /**
-   * Takes in what the opening query came back with, once its cards are in the list.
+   * Takes in the opening query's result, once its cards are in the list.
    * @param {?LabelFetch} result
    */
   onOpened(result) {
@@ -136,10 +134,6 @@ export class RapidValidation {
     }
   }
 
-  /**
-   * @param {Card} card
-   * @returns {boolean} Whether the viewer has voted on the card's label.
-   */
   static #isVoted(card) {
     return (card.getProperty('user_validation') ?? null) !== null;
   }
@@ -170,7 +164,7 @@ export class RapidValidation {
 
   /**
    * @param {Card} card
-   * @returns {boolean} Whether a voted card is ready to leave: its vote isn't being taken back, nor held.
+   * @returns {boolean} Whether the card is voted on and ready to leave: its vote is neither being cleared nor held.
    */
   #maySettle(card) {
     return RapidValidation.#isVoted(card) && !this.#undoing.has(card) && !card.validationMenu.isHeld();
@@ -192,8 +186,8 @@ export class RapidValidation {
   }
 
   /**
-   * Replaces a card as soon as its vote lands. Not while the expanded view is open: the grid behind it holds still, and
-   * closing the view settles whatever was voted on in it, an admin's delete included, since that files a Disagree.
+   * Replaces a card as soon as its vote lands. Not while the expanded view is open: closing the view settles whatever
+   * was voted on in it, an admin's delete included, since that files a Disagree.
    * @param {Card} card
    */
   onUserValidationChange(card) {
@@ -209,8 +203,7 @@ export class RapidValidation {
   }
 
   /**
-   * Replaces a card whose vote was held for its reason, now that it is let go. If another vote was cast meanwhile, Undo
-   * stays with that one.
+   * Replaces a card whose vote was held for its reason. If another vote was cast meanwhile, Undo stays with that one.
    * @param {Card} card
    */
   onVoteReleased(card) {
@@ -225,7 +218,7 @@ export class RapidValidation {
    * @param {Card} card
    */
   #settleGridVote(card) {
-    // A vote that was still on its way when the cards were reloaded has nothing to settle.
+    // The vote was still on its way when the cards were reloaded.
     if (this.#cards.indexOf(card) < 0) return;
     this.forgetLastVote();
     this.#lastVoted = card;
@@ -240,8 +233,8 @@ export class RapidValidation {
    * its cell is left empty once there are none. While more may still come from the server it stays and waits, a failed
    * fetch included: that says nothing about whether there is more, so the next vote asks again.
    *
-   * No other card on the page moves. The list changes before this returns, so of two votes landing together each takes
-   * a different replacement; only the drawing waits, for the image and the animation.
+   * The list changes before this returns, so two votes landing together take different replacements. Only the drawing
+   * waits, for the image and the animation.
    *
    * @param {Card} voted
    * @returns {number} The index on the current page that got a new card, or -1.
@@ -270,11 +263,12 @@ export class RapidValidation {
     const nextOrder = next ? order.get(next.getLabelId()) : undefined;
     if (next) {
       cards.setAt(index, next);
-      // A page turn rebuilds the filtered list in fetch order, which has to come out as the list now stands.
+      // A page turn rebuilds the filtered list in fetch order, so the replacement takes the voted card's place in that.
       order.set(next.getLabelId(), order.get(voted.getLabelId()));
     } else {
       cards.removeAt(index);
-      // Undo would put its replacement back beyond a page that is now short, so on the page, where nothing draws it.
+      // Undo puts a replacement back just past the page's last place. With the page now one card short, that spot is on
+      // the page, but nothing would draw the card there. So an earlier vote can no longer be undone.
       if (this.#lastSwap?.next) this.forgetLastVote();
     }
     this.#listChanged();
@@ -285,7 +279,7 @@ export class RapidValidation {
   }
 
   /**
-   * Shows on screen what #settleCard did to the list.
+   * Draws what #settleCard did to the list.
    * @param {Card} voted
    * @param {?Card} next - Its replacement, if there was one.
    * @param {object} settled
@@ -295,8 +289,7 @@ export class RapidValidation {
    */
   #drawSettled(voted, next, { index, nextOrder, onPage }) {
     if (!onPage) {
-      // A vote that landed after its page was left. A replacement filled its place out of sight; with none left, every
-      // later card moved up one, the ones on this page included.
+      // The vote landed after its page was left. With no replacement, every later card moved up, this page's included.
       if (!next) this.#grid.render();
       return;
     }
@@ -305,12 +298,12 @@ export class RapidValidation {
     });
     const el = this.#cellOf(voted);
     if (!el) {
-      // The page is still waiting for its images, so it is drawn again from the list, without the voted card.
+      // The page is still loading its images, for a list that had the voted card in it.
       this.#grid.render();
       return;
     }
     const vote = voted.getProperty('user_validation');
-    // From here rather than from the click, so a vote whose card had to wait for a fetch can be taken back too.
+    // Here rather than at the click, so a vote whose card had to wait for a fetch can be undone too.
     if (voted === this.#lastVoted && !this.#isFrozen()) {
       this.#lastSwap = { voted, vote, index, next, nextOrder };
       this.#updateUndo();
@@ -331,9 +324,9 @@ export class RapidValidation {
   }
 
   /**
-   * Takes the first card beyond the page that can still be voted on out of the list, dropping any voted ones before it
-   * (a label opened by id can be voted on before its turn). A card whose vote is still being taken back, or is held,
-   * comes last, but does come: left behind, it would move up onto the page's list without being drawn.
+   * Takes the next card to vote on out of the list, dropping voted ones before it (a label opened by id can be voted on
+   * before its turn). A card whose vote is being cleared, or is held, is used only when no other is left. It can't be
+   * passed over then: the list would close up around it and count it as on the page, where nothing draws it.
    * @returns {?Card} Null when no such card is loaded.
    */
   #takeNext() {
@@ -372,7 +365,7 @@ export class RapidValidation {
    */
   settleVotedCards() {
     const refilled = this.#settle();
-    this.#renderRemaining(); // For a vote still held while its reason is saved, which doesn't settle yet.
+    this.#renderRemaining(); // A vote held while its reason is saved doesn't settle, but is no longer left to cast.
     this.#leaveEmptyPage();
     this.#updateNote(); // A vote taken back in the view leaves nothing to settle, but may have been the last one.
     return refilled;
@@ -390,7 +383,7 @@ export class RapidValidation {
     closeReasonPopover();
   }
 
-  /** Turns back a page when settling has left the current one with nothing on it. */
+  /** Turns back a page when settling has emptied the current one. */
   #leaveEmptyPage() {
     if (this.#turning || this.#isFrozen()) return;
     if (this.#grid.getCurrentPage() <= 1 || this.#grid.getCurrentPageCards().length > 0) return;
@@ -415,22 +408,18 @@ export class RapidValidation {
       = i18next.t('gallery:rapid-list-remaining', { left, count: this.#listTotal });
   }
 
-  /** Works out whether there is a next page to turn to. */
   #updateLastPage() {
     this.#grid.setLastPage(this.#cards.getSize() <= this.#pageEnd());
     this.#grid.getExpandedView()?.updatePagingArrows?.();
   }
 
-  /** Loads the images of the first few cards beyond the page, so a replacement is ready when its turn comes. */
+  /** Loads the images of the first few cards beyond the page, so a replacement can show at once. */
   #preloadAhead() {
     const end = this.#pageEnd();
     this.#cards.getCards().slice(end, end + RapidValidation.#PRELOAD_AHEAD).forEach((card) => card.loadImage());
   }
 
-  /**
-   * What follows once a page has been rendered.
-   * @param {boolean} hasCards - Whether there are any cards on it.
-   */
+  /** @param {boolean} hasCards - Whether the page just rendered has any cards on it. */
   onRendered(hasCards) {
     this.#drawn = hasCards;
     this.#updateNote();
@@ -438,7 +427,7 @@ export class RapidValidation {
     this.#topUpIfLow();
   }
 
-  /** Drops whatever was still to be drawn on the page, whose cards have just been taken off it. */
+  /** Drops whatever was still to be drawn on the page just emptied. */
   onGridCleared() {
     this.#drawn = false;
     this.#swaps.clear();
@@ -450,9 +439,9 @@ export class RapidValidation {
   // ── Drawing ─────────────────────────────────────────────────────────
 
   /**
-   * Fades a voted card out and its replacement, once its image is ready, in at the same place. The cell is this swap's
-   * only until something newer happens to it, which #swaps records: another swap, an Undo, or the page being redrawn.
-   * @param {HTMLElement} el - What stands in the cell.
+   * Fades a voted card out and, once its image is ready, the replacement in at the same place. If another swap, an Undo
+   * or a redraw gets to that place first, #swaps no longer holds this swap and it is dropped.
+   * @param {HTMLElement} el - What is there now: the voted card, or an earlier one whose swap was still waiting.
    * @param {Card} next
    * @param {'Agree'|'Disagree'|'Unsure'} vote - The vote just cast, whose button takes the focus on the replacement.
    */
@@ -472,8 +461,8 @@ export class RapidValidation {
   }
 
   /**
-   * Fades a voted card out with nothing left to replace it. Its cell keeps its size, so the cards after it stay put.
-   * @param {HTMLElement} el - What stands in the cell.
+   * Fades a voted card out with nothing left to replace it. It keeps its size, so the cards after it stay put.
+   * @param {HTMLElement} el - What is there now, as for #swapIn.
    */
   async #leaveHole(el) {
     const swap = { next: null };
@@ -562,7 +551,7 @@ export class RapidValidation {
 
   // ── Fetching more ───────────────────────────────────────────────────
 
-  /** Drops what is known about, and being fetched for, the filters and order that applied until now. */
+  /** Forgets what was known about, and being fetched for, the previous filters and order. */
   onFiltersChanged() {
     this.#inFlight = null;
     this.#serverDry = false;
@@ -571,7 +560,6 @@ export class RapidValidation {
     this.#cancelRetry();
   }
 
-  /** Calls off the pending retry, if there is one. */
   #cancelRetry() {
     clearTimeout(this.#retryTimer);
     this.#retryTimer = null;
@@ -587,7 +575,7 @@ export class RapidValidation {
     this.#cancelRetry();
     const filters = this.#grid.currentFilters();
     const request = this.#grid.fetchMoreLabels(filters).then((result) => {
-      if (this.#inFlight === request) { // Else the filters changed meanwhile.
+      if (this.#inFlight === request) { // Otherwise the filters changed meanwhile.
         this.#inFlight = null;
         this.#land(result, filters);
       }
@@ -637,7 +625,7 @@ export class RapidValidation {
       this.#ingest(filters);
       return;
     }
-    // Voted cards sit on the page waiting for this. One more try, then say so; they stay where they are.
+    // Voted cards are waiting on the page for this. Try once more, then say so and leave them there.
     if (this.#grid.getCurrentPageCards().some((card) => this.#maySettle(card))) {
       if (this.#retried) {
         this.#loadError = true;
@@ -667,7 +655,7 @@ export class RapidValidation {
 
     this.#listChanged();
     if (!this.#isFrozen()) this.#settle();
-    // The page was short, so some of these belong on it.
+    // Some of the new cards belong on a page that was short.
     if (arrivals.length > 0) {
       if (this.#drawn) this.#append(arrivals);
       else this.#grid.render();
@@ -676,8 +664,8 @@ export class RapidValidation {
   }
 
   /**
-   * Adds cards to the end of a page that is already on screen, once their images are ready. Batches go on in the order
-   * they came, since a later one going first would have its cards pushed along when the earlier one landed.
+   * Adds cards to the end of a page on screen, once their images are ready. Batches go on in the order they came, or an
+   * earlier one landing late would push a later one's cards along.
    * @param {Card[]} arrivals
    * @returns {Promise<void>} Resolves once they are on, or the page has been redrawn without them.
    */
@@ -701,7 +689,7 @@ export class RapidValidation {
   async turnPage() {
     const turn = ++this.#turnCount;
     this.#turning = true;
-    clearTimeout(this.#announceTimer); // Whatever it was about to say was about the page being left.
+    clearTimeout(this.#announceTimer); // It was about the page being left.
     this.#noteHidPager = false;
     this.#ui.rapidNote.textContent = '';
     if (!this.#grid.isListMode()) {
@@ -776,7 +764,7 @@ export class RapidValidation {
     this.#ui.rapidUndo.disabled = !this.#lastSwap && !this.#lastVoted?.validationMenu.isHeld();
   }
 
-  /** Clears the last vote while it is still held for its reason. The card never left, so only the vote goes. */
+  /** Clears the last vote while it is held for its reason. The card never left, so there is nothing to put back. */
   async #undoHeldVote() {
     const card = this.#lastVoted;
     this.#tracker.push('RapidUndoClick', null, { labelId: card.getLabelId() });
@@ -786,9 +774,8 @@ export class RapidValidation {
   }
 
   /**
-   * Puts the last voted card back where it was, its replacement back at the head of the queue, and clears the vote.
-   * The card goes back first because clearing a vote measures it. If the clear fails it is still voted, so it leaves
-   * again.
+   * Puts the last voted card back where it was, its replacement back at the head of the queue, and clears the vote. The
+   * card goes back first because clearing a vote measures it. If the clear fails, the card leaves again.
    */
   async #undoLastVote() {
     if (!this.#lastSwap) {
@@ -805,7 +792,7 @@ export class RapidValidation {
       this.#cards.setAt(index, voted);
       this.#cards.insertAt(this.#pageEnd(), next);
       this.#grid.getFetchOrder().set(next.getLabelId(), nextOrder);
-      // Not attached yet when the swap is still waiting; the swap is called off below.
+      // Not on the page if the swap was still waiting for its image; #swaps.delete below calls that swap off.
       if (next.getElement().isConnected) next.getElement().replaceWith(el);
     } else {
       this.#cards.insertAt(index, voted);

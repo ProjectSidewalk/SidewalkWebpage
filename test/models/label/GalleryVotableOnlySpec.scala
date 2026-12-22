@@ -66,7 +66,6 @@ class GalleryVotableOnlySpec extends SidewalkSpec with GuiceOneAppPerSuite with 
     "leave out labels the viewer has voted on, and their own, only when asked" in {
       val (labelId, typeName, source, labelerId, voterId) = pickLabel()
 
-      /** @return Whether the query returns the label to this viewer. */
       def served(viewerId: String, votableOnly: Boolean, order: GalleryOrder = GalleryOrder.Random): DBIO[Boolean] =
         labelTable
           .getGalleryLabelsQuery(

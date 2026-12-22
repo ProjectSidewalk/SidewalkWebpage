@@ -90,15 +90,16 @@ export class CardBucket {
   }
 
   /**
-   * @param {Card} card - The card to look for.
-   * @returns {number} Its position in the bucket, or -1 if it isn't there.
+   * @param {Card} card
+   * @returns {number} Its position, or -1.
    */
   indexOf(card) {
     return this.#bucket.indexOf(card);
   }
 
   /**
-   * @param {number} index - The position to empty; the cards after it move up one.
+   * Removes a card; the ones after it move up one.
+   * @param {number} index
    * @returns {Card|undefined} The card that was there.
    */
   removeAt(index) {
@@ -106,7 +107,7 @@ export class CardBucket {
   }
 
   /**
-   * Puts a card in a position, replacing the one there. No other card moves.
+   * Replaces the card at a position.
    * @param {number} index
    * @param {Card} card
    */
@@ -115,7 +116,7 @@ export class CardBucket {
   }
 
   /**
-   * Puts a card in at a position; the cards from there on move down one.
+   * Inserts a card; the ones from there on move down one.
    * @param {number} index
    * @param {Card} card
    */

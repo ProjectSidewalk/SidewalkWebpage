@@ -112,10 +112,9 @@ export class Card {
    * @param {?string} [options.voteSource] - The source its votes are recorded under on a page other than Gallery,
    *     since analyses key on it; Gallery's own two sources otherwise.
    * @param {boolean} [options.rapid=false] - Whether the page is in rapid validation (#6242).
-   * @param {(card: Card) => void} [options.onUserValidationChange] - Told once the viewer's vote on the card has
-   *     changed, been cast or been cleared, after the card shows it.
-   * @param {(card: Card) => void} [options.onVoteReleased] - Told once a vote that was held back for its reason
-   *     (ValidationMenu.isHeld) no longer is.
+   * @param {(card: Card) => void} [options.onUserValidationChange] - Told of each change to the viewer's vote, once
+   *     the card shows it.
+   * @param {(card: Card) => void} [options.onVoteReleased] - Told once a vote held for its reason no longer is.
    */
   constructor({ label, cropUrl, gsvImageUrl, cropMarker = null }, regionNames, tracker, cardFilter, options = {}) {
     this.#voteSource = options.voteSource ?? null;
@@ -287,12 +286,11 @@ export class Card {
     return this.#rapid;
   }
 
-  /** Passes on that the vote, held back while its reason was asked for, now stands as it is (#6242). */
+  /** For ValidationMenu to say that a vote held for its reason no longer is (#6242). */
   releaseVote() {
     this.#onVoteReleased?.(this);
   }
 
-  /** @returns {HTMLElement} The card's own element, attached or not. */
   getElement() {
     return this.#card;
   }
@@ -388,7 +386,7 @@ export class Card {
     return this.#imageLoad;
   }
 
-  /** @returns {Promise<boolean>} As loadImage, which is the only caller. */
+  /** @returns {Promise<boolean>} As loadImage. */
   #startImageLoad() {
     return new Promise((resolve) => {
       if (!this.#status.imageFetched) {

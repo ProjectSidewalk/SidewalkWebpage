@@ -58,19 +58,15 @@ async function openRapid(page, context, answers = []) {
   return votes;
 }
 
-/** @returns {import('@playwright/test').Locator} The cards on the page. */
 const cards = (page) => page.locator('#image-card-container > .gallery-card');
 
-/** @returns {Promise<string[]>} The cards' element ids, in order. */
 const cardIds = (page) => cards(page).evaluateAll((els) => els.map((el) => el.id));
 
-/** @returns {Promise<object[]>} Where each card sits on the page. */
 const boxes = (page) => cards(page).evaluateAll((els) => els.map((el) => {
   const {x, y, width, height} = el.getBoundingClientRect();
   return {x, y, width, height};
 }));
 
-/** @returns {import('@playwright/test').Locator} One of a card's three vote buttons. */
 const voteButton = (page, slot, option) => cards(page).nth(slot).locator(`.gallery-card-${option}-button`);
 
 test('a vote swaps only its own card, whose buttons then show without moving the pointer', async ({page, context,
@@ -84,7 +80,6 @@ test('a vote swaps only its own card, whose buttons then show without moving the
 
   await expect(cards(page).nth(4)).toHaveId('gallery_card_10');
   await expect.poll(() => cardIds(page)).toEqual(idsBefore.with(4, 'gallery_card_10'));
-  // Once the arriving card has finished settling into place.
   await expect(cards(page).nth(4)).not.toHaveClass(/gallery-card--entering/);
   expect(await boxes(page)).toEqual(boxesBefore);
   await expect(cards(page).nth(4).locator('.gallery-validation-button-holder')).toHaveCSS('opacity', '1');

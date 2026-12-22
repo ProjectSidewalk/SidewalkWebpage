@@ -276,8 +276,8 @@ export class ReasonPopover {
   }
 
   /**
-   * Dismisses it for a reader who has gone on to another card without a pointer, which nothing here would notice. As
-   * with a click outside, words typed into "Other…" and not yet saved keep it open.
+   * Dismisses it when the reader votes on another card by keyboard, which has no pointerdown to notice. Unsaved words
+   * in "Other…" keep it open, as they do for a click outside.
    * @param {HTMLElement} host - The card they went to.
    */
   leaveFor(host) {

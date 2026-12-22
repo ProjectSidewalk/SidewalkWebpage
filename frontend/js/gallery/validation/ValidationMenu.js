@@ -25,11 +25,11 @@ export class ValidationMenu {
     Unsure: 'validate-unsure',
   };
 
-  // Rapid validation (#6242): how long a card asking why ignores its buttons at first, so that the second click of an
-  // accidental double-click doesn't take the vote back.
+  // Rapid validation (#6242): how long a card that has just asked why ignores its buttons, so that the second click of
+  // a double-click doesn't clear the vote.
   static #DOUBLE_CLICK_MS = 300;
 
-  // Rapid validation: the card voted on last. A vote landing after the person went on to another isn't asked about.
+  // Rapid validation: the card voted on last, since a vote that lands after the next one was cast isn't asked about.
   /** @type {?ValidationMenu} */
   static #latest = null;
 
@@ -44,9 +44,9 @@ export class ValidationMenu {
   #voteLocked = false;
   // Rapid validation (#6242): the card is leaving the grid, or waiting to, so its buttons take no more clicks.
   #retired = false;
-  // Rapid validation: when, on performance.now()'s clock, a card that just replaced another starts taking votes.
+  // Rapid validation: when the card starts taking votes, on performance.now()'s clock. See holdVotes.
   #heldUntil = 0;
-  // Rapid validation: the vote is waiting for its reason, so the card stays: see isHeld.
+  // Rapid validation: see isHeld.
   #held = false;
 
   /**
@@ -207,7 +207,7 @@ export class ValidationMenu {
       } finally {
         if (rapid) {
           this.#setVotePending(newValKey, false);
-          // A held vote that couldn't be changed still stands, and so does its question.
+          // The change failed, so the old vote still stands and is still asked about.
           if (this.#held && !landed && this.#mayAsk()) this.#openReasons(previous, anchor, viaKeyboard);
           this.#releaseIfDone();
         }
@@ -232,7 +232,10 @@ export class ValidationMenu {
     return ValidationMenu.#latest === this && this.#galleryCard.isConnected && !reasonPopover().hasUnsavedWords;
   }
 
-  /** Lets a held vote go once the pop-up is gone from this card and nothing about the vote is on its way (#6242). */
+  /**
+   * Lets a held vote go once the pop-up has left this card. Not while a vote or reason is still being sent: with the
+   * card gone, Undo could clear the vote before the reason arrived, which would leave a comment with no vote.
+   */
   #releaseIfDone() {
     if (!this.#held || this.#voteLocked || reasonPopover().isOpenFor(this.#galleryCard)) return;
     this.#held = false;
@@ -256,12 +259,11 @@ export class ValidationMenu {
     this.#validationButtons[valKey].classList.toggle('is-pending', pending);
   }
 
-  /** Stops this card taking votes, now that it is leaving the grid or waiting for a card to replace it (#6242). */
+  /** Stops this card taking votes, now that it is leaving the grid or waiting for its replacement (#6242). */
   retire() {
     this.#retired = true;
   }
 
-  /** Lets the card take votes again: its own was taken back. */
   unretire() {
     this.#retired = false;
   }
@@ -275,12 +277,12 @@ export class ValidationMenu {
   }
 
   /**
-   * Moves focus to one of the vote buttons, which shows the row as focus always does.
+   * Moves focus to one of the vote buttons.
    * @param {?('Agree'|'Disagree'|'Unsure')} [vote] - Whose button; the first one's when not given.
    */
   focusOption(vote = null) {
     const button = this.#validationButtons[ValidationMenu.#validationOptionToClass[vote] ?? 'validate-agree'];
-    // The card is on screen already, and the page must not move under the pointer.
+    // The page must not move under the pointer.
     button.focus({ preventScroll: true });
   }
 
@@ -289,7 +291,7 @@ export class ValidationMenu {
    * @returns {Promise<?Response>} The server's answer; null when there is no vote or the request never completed.
    */
   clearVote() {
-    this.#heldUntil = 0; // Asked for by name, so no stray second click.
+    this.#heldUntil = 0; // This is Undo, not a stray second click.
     return this.#currSelected ? this.validateOnClick(this.#currSelected, false)() : Promise.resolve(null);
   }
 
@@ -496,7 +498,7 @@ export class ValidationMenu {
       if (refCard.getProperty('user_validation') === vote) this.#recordOwnComment(text, reason, vote);
       if (stillAsking()) {
         popover.markSaved(reason ?? ReasonChips.OTHER);
-        // The card leaves with the pop-up, so neither lingers on "Reason saved" (#6242).
+        // The card leaves when the pop-up closes, so it must not wait out "Reason saved" (#6242).
         if (rapid) popover.close();
       }
     } catch (err) {

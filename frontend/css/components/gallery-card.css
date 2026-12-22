@@ -27,7 +27,7 @@
   animation: gallery-card-leave 100ms ease-in forwards;
 }
 
-/* Nothing was left to replace it. It keeps its cell, so the cards after it stay where they are. */
+/* Nothing was left to replace it. Hidden rather than removed, so the cards after it stay where they are. */
 .gallery-card--gone {
   visibility: hidden;
 }

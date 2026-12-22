@@ -42,10 +42,9 @@ const entry = (labelId, overrides = {}, picture = null) => ({
   gsvImageUrl: picture,
 });
 
-/** @returns {number[]} The whole numbers from `from` to `to`, both included. */
+/** Both ends included. */
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
-/** @returns {object[]} Entries for the labels `from` to `to`, both included. */
 const entries = (from, to) => range(from, to).map((id) => entry(id));
 
 describe('rapid validation', () => {
@@ -77,23 +76,22 @@ describe('rapid validation', () => {
   const ok = { ok: true, status: 200 };
   const failed = { ok: false, status: 500 };
 
-  /** @returns {number} The label id of a card's element. */
   const idOf = (el) => Number(el.id.replace('gallery_card_', ''));
   const cells = () => [...ui.holder.children];
-  /** @returns {number[]} The label ids of the cards on screen, in order; an emptied cell reads as null. */
+  /** The label ids on screen, in order; an emptied cell reads as null. */
   const shown = () => cells().map((el) => (el.classList.contains('gallery-card--gone') ? null : idOf(el)));
   const listed = () => container.getCurrentCards().getCards().map((card) => card.getLabelId());
   const cardEl = (id) => container.findCardByLabelId(id).getElement();
   const button = (id, vote = 'agree') => cardEl(id).querySelector(`.gallery-card-${vote}-button`);
   const note = () => ui.rapidNote.textContent;
   const status = () => ui.rapidStatus.textContent;
-  /** Waits for the live region, which is written a moment after it is emptied, to say something. */
+  /** Waits, since the live region is written a moment after it is emptied. */
   const announced = (text) => vi.waitFor(() => expect(status()).toBe(text));
   const countText = () => document.getElementById('gallery-list-count').textContent;
   const loggedNotes = (action) => tracker.push.mock.calls.filter(([a]) => a === action).map(([, , notes]) => notes);
   const pagerShown = () => ui.pageControl.style.display !== 'none';
   const noMatchesShown = () => ui.labelsNotFound.style.display === 'block';
-  /** @returns {HTMLImageElement} A card's picture, for a test to settle with `.onload()` or `.onerror()`. */
+  /** For a test to settle with `.onload()` or `.onerror()`. */
   const picture = (id) => cardEl(id).querySelector('.static-gallery-image');
 
   /** Answers the oldest label request in flight, or fails it. */
@@ -104,13 +102,12 @@ describe('rapid validation', () => {
     await flush();
   }
 
-  /** Answers the oldest vote in flight. */
   async function answerVote(response = ok) {
     votePending.shift()(response);
     await flush();
   }
 
-  /** Clicks a vote button on a card on screen, past any hold on it, and lets what follows settle. */
+  /** Votes past any hold on the card, and lets what follows settle. */
   async function vote(id, option = 'agree') {
     clock += 1000;
     button(id, option).click();
@@ -128,10 +125,8 @@ describe('rapid validation', () => {
     await answerLabels(labels, unavailable ? { unavailableLabelIds: unavailable } : {});
   }
 
-  /** Opens a review list of the given entries. */
   const openList = (labels, opts = {}) => open(labels, { labelIds: labels.map((l) => l.label.label_id), ...opts });
 
-  /** Turns to the next or previous page with the pager. */
   async function turn(direction) {
     ui[`${direction}Page`].click();
     await flush();
@@ -776,7 +771,6 @@ describe('rapid validation', () => {
   });
 
   describe('after a failed fetch and its retry', () => {
-    /** Opens on two labels, votes on the first, and fails both tries at getting more. */
     async function failTwice() {
       await open(entries(1, 3));
       await vote(1);
@@ -920,7 +914,7 @@ describe('rapid validation', () => {
     const field = () => document.querySelector('.reason-popover .reason-chips__other-input');
     const save = () => document.querySelector('.reason-popover .reason-chips__other-save');
 
-    /** Presses an element as a mouse does: down, focus, then the click. */
+    /** A mouse press: the pop-up closes on the pointerdown, before the click lands. */
     async function press(el) {
       clock += 1000;
       el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
@@ -934,7 +928,6 @@ describe('rapid validation', () => {
       target.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, ...init }));
       await flush();
     }
-    /** Types words into "Other…", unsaved. */
     async function type(words) {
       await press(other());
       field().value = words;
@@ -1294,7 +1287,7 @@ describe('rapid validation', () => {
       });
     });
 
-    /** Presses Undo with the keyboard: no pointerdown comes first to close the pop-up. */
+    /** Undo by keyboard, so with no pointerdown to close the pop-up first. */
     async function undoNow() {
       ui.rapidUndo.click();
       await flush();
