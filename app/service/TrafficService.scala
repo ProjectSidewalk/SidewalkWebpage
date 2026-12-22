@@ -165,7 +165,13 @@ object TrafficService {
   /** Concurrent GA property fetches; the rest queue behind them so ~56 properties never fire at once. */
   val FanOutParallelism: Int = 8
 
-  val RequestTimeout: FiniteDuration = Duration(10, "seconds")
+  val TokenTimeout: FiniteDuration = Duration(10, "seconds")
+
+  /**
+   * As long as Google's own client libraries wait. A report Google hasn't run lately can take over 10 seconds and a
+   * repeat under one, so giving up sooner leaves a slow property failing on every refresh (#6204).
+   */
+  val ReportTimeout: FiniteDuration = Duration(60, "seconds")
 
   val TopSourcesLimit: Int = 10
 
@@ -454,7 +460,7 @@ class TrafficServiceImpl @Inject() (
         .toSeq
         .sortBy { case (propertyId, _) => propertyId }
       Batching
-        .inBatches(properties, FanOutParallelism) { case (propertyId, cityIds) =>
+        .atMostAtOnce(properties, FanOutParallelism) { case (propertyId, cityIds) =>
           fetchProperty(token, propertyId)
             .map { traffic =>
               val shared = cityIds.size > 1
@@ -481,7 +487,7 @@ class TrafficServiceImpl @Inject() (
   private def accessToken(creds: GaCredentials): Future[String] =
     cacheApi.getOrElseUpdate[String]("getGaAccessToken", TokenCacheTtl) {
       ws.url(TokenUrl)
-        .withRequestTimeout(RequestTimeout)
+        .withRequestTimeout(TokenTimeout)
         .post(
           Map(
             "grant_type" -> Seq("urn:ietf:params:oauth:grant-type:jwt-bearer"),
@@ -556,7 +562,7 @@ class TrafficServiceImpl @Inject() (
     )
     ws.url(s"https://analyticsdata.googleapis.com/v1beta/properties/$propertyId:batchRunReports")
       .addHttpHeaders("Authorization" -> s"Bearer $token")
-      .withRequestTimeout(RequestTimeout)
+      .withRequestTimeout(ReportTimeout)
       .post(body)
       .map { response =>
         if (response.status != 200)
@@ -629,7 +635,7 @@ class TrafficServiceImpl @Inject() (
     )
     ws.url(s"https://analyticsdata.googleapis.com/v1beta/properties/$propertyId:runReport")
       .addHttpHeaders("Authorization" -> s"Bearer $token")
-      .withRequestTimeout(RequestTimeout)
+      .withRequestTimeout(ReportTimeout)
       .post(body)
       .map { response =>
         if (response.status != 200)

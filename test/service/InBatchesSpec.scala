@@ -86,4 +86,74 @@ class InBatchesSpec extends SidewalkSpec {
       a[RuntimeException] must be thrownBy Await.result(out, 30.seconds)
     }
   }
+
+  "atMostAtOnce" should {
+    "never run more than the limit at once" in {
+      // Every item parks until released, so whatever has been started is still in flight and countable.
+      val inFlight = AtomicInteger(0)
+      val peak     = AtomicInteger(0)
+      val gates    = Seq.fill(20)(Promise[Int]())
+      val lanesUp  = CountDownLatch(4)
+
+      val run = Batching.atMostAtOnce(gates.indices, limit = 4) { i =>
+        peak.updateAndGet(_ max inFlight.incrementAndGet())
+        lanesUp.countDown()
+        gates(i).future.map { v => inFlight.decrementAndGet(); v }
+      }
+
+      lanesUp.await(30, TimeUnit.SECONDS) mustBe true
+      peak.get mustBe 4
+      gates.zipWithIndex.foreach { case (gate, i) => gate.success(i) }
+      Await.result(run, 30.seconds) mustBe gates.indices
+      peak.get mustBe 4
+    }
+
+    "keep starting items while a slow one is still running, so one slow GA property can't stall the rest (#6204)" in {
+      // Item 0 parks, so the other five can only all run if the second lane keeps taking items past it.
+      val gate       = Promise[Int]()
+      val othersDone = CountDownLatch(5)
+
+      val run = Batching.atMostAtOnce(0 until 6, limit = 2) { i =>
+        if (i == 0) gate.future else Future { othersDone.countDown(); i }
+      }
+
+      othersDone.await(30, TimeUnit.SECONDS) mustBe true
+      run.isCompleted mustBe false
+      gate.success(0)
+      Await.result(run, 30.seconds) mustBe (0 until 6)
+    }
+
+    "return one result per item, in the order given, whatever order they finish in" in {
+      val gates = Seq.fill(5)(Promise[String]())
+      val run   = Batching.atMostAtOnce(gates.indices, limit = 5)(i => gates(i).future)
+      gates.indices.reverse.foreach(i => gates(i).success(s"item $i"))
+      Await.result(run, 30.seconds) mustBe gates.indices.map(i => s"item $i")
+    }
+
+    "handle an empty list and a limit larger than the work" in {
+      Await.result(Batching.atMostAtOnce(Seq.empty[Int], limit = 6)(Future.successful), 30.seconds) mustBe empty
+      Await.result(Batching.atMostAtOnce(Seq(1, 2), limit = 99)(Future.successful), 30.seconds) mustBe Seq(1, 2)
+    }
+
+    "refuse a limit that would never make progress" in {
+      Seq(0, -1).foreach { bad =>
+        an[IllegalArgumentException] must be thrownBy Batching.atMostAtOnce(Seq(1), bad)(Future.successful)
+      }
+    }
+
+    "fail the whole fan-out if an item fails, and start nothing after it" in {
+      val started = AtomicInteger(0)
+      val out     = Batching.atMostAtOnce(0 until 10, limit = 1) { i =>
+        started.incrementAndGet()
+        if (i == 2) Future.failed(RuntimeException("boom")) else Future.successful(i)
+      }
+      a[RuntimeException] must be thrownBy Await.result(out, 30.seconds)
+      started.get mustBe 3
+    }
+
+    "fail, rather than throw, when the work itself throws" in {
+      val out = Batching.atMostAtOnce(Seq(1), limit = 1)(_ => throw RuntimeException("boom"))
+      a[RuntimeException] must be thrownBy Await.result(out, 30.seconds)
+    }
+  }
 }
