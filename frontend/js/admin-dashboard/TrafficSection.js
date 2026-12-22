@@ -6,6 +6,7 @@
  * GA being unconfigured or down leaves a one-line note in place of the section's contents, never a broken page.
  */
 
+import { FetchWithRetry } from '../common/FetchWithRetry.js';
 import { util } from '../common/utilities.js';
 import { AdminShell } from './AdminShell.js';
 import { MiniLineChart } from './MiniLineChart.js';
@@ -31,7 +32,11 @@ export class TrafficSection {
   async init() {
     AdminShell.setText(this.#statusId, 'Loading traffic…');
     try {
-      const data = await util.fetchJson(this.#trafficUrl);
+      const data = await FetchWithRetry.fetchJsonWithRetry(this.#trafficUrl, {
+        onWait: (_attempt, seconds) => {
+          AdminShell.setText(this.#statusId, `Still waiting on Google Analytics; trying again in ${seconds} s…`);
+        },
+      });
       if (!data || !data.available) {
         this.#setUnavailable();
         return;

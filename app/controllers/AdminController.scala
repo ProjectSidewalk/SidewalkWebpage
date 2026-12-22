@@ -17,6 +17,7 @@ import org.apache.pekko.stream.Materializer
 import play.api.cache.AsyncCacheApi
 import play.api.i18n.Messages
 import play.api.libs.json.*
+import play.api.mvc.Result
 import play.api.{Configuration, Logger}
 import play.silhouette.api.Silhouette
 import play.silhouette.impl.exceptions.IdentityNotFoundException
@@ -1140,12 +1141,13 @@ class AdminController @Inject() (
    * page's Traffic section. Owner-only (cross-deployment data). Output is snake_case per the v3 convention.
    *
    * GA being unreachable, unconfigured, or mid-outage must never break the dashboard, so every such case degrades to
-   * `available: false` (HTTP 200) and the page renders the section as unavailable.
+   * `available: false` (HTTP 200) and the page renders the section as unavailable. A fetch that is only slow gets
+   * [[getCityScorecards]]' `503` + `Retry-After` instead, and keeps filling the cache for the retry.
    */
   def getCityTraffic = cc.securityService.SecuredAction(WithOwner()) { implicit request =>
     cc.loggingService.insert(request.identity.userId, request.ipAddress, request.toString)
     trafficService
-      .getCityTraffic()
+      .getCityTraffic(Some(ConfigService.CrossCityColdWait))
       .map {
         case Some(snapshot) =>
           Ok(
@@ -1156,7 +1158,8 @@ class AdminController @Inject() (
               "failed_city_ids" -> snapshot.failedCityIds
             )
           )
-        case None => Ok(Json.obj("available" -> false))
+        case None if trafficService.cityTrafficConfigured => trafficStillLoading
+        case None                                         => Ok(Json.obj("available" -> false))
       }
       .recover { case NonFatal(e) =>
         logger.warn(s"GA traffic unavailable: ${e.getMessage}")
@@ -1166,12 +1169,12 @@ class AdminController @Inject() (
 
   /**
    * Returns this deployment's own GA traffic and top sources (#5996). Admin-gated (a city's Administrators see their
-   * own city), unlike the Owner-gated [[getCityTraffic]]; degrades to `available: false` the same way.
+   * own city), unlike the Owner-gated [[getCityTraffic]]; degrades, and answers a slow fetch, the same way.
    */
   def getCurrentCityTraffic = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>
     cc.loggingService.insert(request.identity.userId, request.ipAddress, request.toString)
     trafficService
-      .getCurrentCityTraffic()
+      .getCurrentCityTraffic(Some(ConfigService.CrossCityColdWait))
       .map {
         case Some(current) =>
           Ok(
@@ -1182,13 +1185,18 @@ class AdminController @Inject() (
               "top_sources" -> current.topSources
             )
           )
-        case None => Ok(Json.obj("available" -> false))
+        case None if trafficService.currentCityTrafficConfigured => trafficStillLoading
+        case None                                                => Ok(Json.obj("available" -> false))
       }
       .recover { case NonFatal(e) =>
         logger.warn(s"GA traffic unavailable: ${e.getMessage}")
         Ok(Json.obj("available" -> false))
       }
   }
+
+  private def trafficStillLoading: Result = ApiError.stillComputingResult(
+    "Traffic is still being fetched from Google Analytics. Retry after the number of seconds in the Retry-After header."
+  )
 
   /**
    * Returns THIS deployment's own precomputed engagement funnels for one time window (#4379), for the per-city
