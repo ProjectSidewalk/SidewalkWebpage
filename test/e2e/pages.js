@@ -71,6 +71,7 @@ const PAGES = [
   {path: '/v3/api-docs/aggregate-stats'},
   {path: '/v3/api-docs/aggregate-stats-by-day'},
   {path: '/gallery', loadingOverlay: true},
+  {path: '/gallery?rapidValidation=true', loadingOverlay: true},
   {path: '/labelMap', mapbox: true, loadingOverlay: true},
   {path: '/accessScore', mapbox: true, loadingOverlay: true},
   {path: '/routeBuilder', mapbox: true},
