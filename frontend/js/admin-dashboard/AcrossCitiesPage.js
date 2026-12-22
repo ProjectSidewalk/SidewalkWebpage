@@ -1158,7 +1158,11 @@ export class AcrossCitiesPage {
   async #loadTraffic() {
     AdminShell.setText('ac-traffic-status', 'Loading traffic…');
     try {
-      const data = await util.fetchJson(this.#trafficUrl);
+      const data = await FetchWithRetry.fetchJsonWithRetry(this.#trafficUrl, {
+        onWait: (_attempt, seconds) => {
+          AdminShell.setText('ac-traffic-status', `Still waiting on Google Analytics; trying again in ${seconds} s…`);
+        },
+      });
       if (!data || data.available === false) {
         this.#setTrafficUnavailable();
         return;
