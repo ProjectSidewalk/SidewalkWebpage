@@ -340,15 +340,22 @@ export class ExpandedView {
       return;
     }
 
+    this.#openExpandedView();
+    this.updatePagingArrows();
+    this.#updatePosition(index);
+  }
+
+  /**
+   * Switches each paging arrow off at its end of the cards. In rapid validation cards can come and go behind an open
+   * card (#6242), so the container calls this too. A card opened by its id has no place among them to work from.
+   */
+  updatePagingArrows() {
+    if (!this.open || !this.refCard) return;
     // `aria-disabled` so the arrow just pressed keeps focus (#5135).
     const cards = this.#cardContainer;
-    const onLastCard = cards.isLastPage()
-      && index === (cards.getCurrentPage() - 1) * cards.getCardsPerPage() + cards.getCurrentPageCards().length - 1;
-    this.leftArrow?.setAttribute('aria-disabled', String(index === 0));
-    this.rightArrow?.setAttribute('aria-disabled', String(onLastCard));
-
-    this.#openExpandedView();
-    this.#updatePosition(index);
+    const lastIndex = (cards.getCurrentPage() - 1) * cards.getCardsPerPage() + cards.getCurrentPageCards().length - 1;
+    this.leftArrow?.setAttribute('aria-disabled', String(this.cardIndex === 0));
+    this.rightArrow?.setAttribute('aria-disabled', String(cards.isLastPage() && this.cardIndex >= lastIndex));
   }
 
   /**
@@ -387,11 +394,20 @@ export class ExpandedView {
     const page = this.#cardContainer.getCurrentPage();
     const lastSlot = page * this.#cardContainer.getCardsPerPage() - 1;
     // Rapid validation (#6242): the cards voted on this lap make way for new ones, and the view goes round again on
-    // those. A lap with nothing voted on moves to the next page.
+    // those. A lap with nothing voted on moves to the next page, unless settling used up everything on it.
     if (this.#cardContainer.isRapid?.() && this.cardIndex >= lastSlot) {
       const refilled = this.#cardContainer.settleVotedCards();
       if (refilled >= 0) {
         this.#updateExpandedViewCardByIndex(refilled);
+        return;
+      }
+      if (this.#cardContainer.isLastPage()) {
+        // Cards that left without a replacement moved the rest up, this one included unless it left too.
+        const cards = this.#cardContainer.getCurrentCards();
+        const at = cards.indexOf(this.refCard);
+        this.cardIndex = at >= 0 ? at : Math.min(this.cardIndex, cards.getSize());
+        this.updatePagingArrows();
+        if (at >= 0) this.#updatePosition(at);
         return;
       }
     }

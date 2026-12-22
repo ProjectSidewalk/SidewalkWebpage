@@ -73,7 +73,7 @@ function stubContainer({ ids = [1, 2, 3], perPage = 3, page = 1, listSize = null
     findCardByLabelId: (id) => cards.find((c) => c.getLabelId() === id),
     getCurrentPage: () => container.page,
     getCardsPerPage: () => perPage,
-    getCurrentCards: () => ({ getSize: () => cards.length }),
+    getCurrentCards: () => ({ getSize: () => cards.length, indexOf: (card) => cards.indexOf(card) }),
     getCurrentPageCards: () => cards.slice((container.page - 1) * perPage, container.page * perPage),
     isLastPage: () => container.page * perPage >= cards.length,
     isListMode: () => listSize !== null,
@@ -417,6 +417,37 @@ describe('in rapid validation (#6242)', () => {
     renderGrid(container);
     view.onPageCardsRendered();
     expect(shownId()).toBe(4);
+  });
+
+  test('Next stays put when settling used up everything beyond the page', async () => {
+    const container = rapidContainer({ ids: [1, 2, 3, 4], perPage: 3 });
+    const view = await build(container);
+    view.updateCardIndex(2);
+    expect(isOff(next())).toBe(false);
+    container.isLastPage = () => true;
+
+    view.nextLabel(false);
+
+    expect(container.nextPage).not.toHaveBeenCalled();
+    expect(view.open).toBe(true);
+    expect(shownId()).toBe(3);
+    expect(isOff(next())).toBe(true);
+  });
+
+  test('Next switches back on when more cards arrive behind the last one', async () => {
+    const container = rapidContainer();
+    const view = await build(container);
+    view.updateCardIndex(2);
+    expect(isOff(next())).toBe(true);
+
+    container.isLastPage = () => false;
+    view.updatePagingArrows();
+    expect(isOff(next())).toBe(false);
+
+    view.closeExpandedView();
+    container.isLastPage = () => true;
+    view.updatePagingArrows();
+    expect(isOff(next())).toBe(false); // Closed, so nothing to keep up to date.
   });
 
   test('opens a card that is not on the page yet, and dims the ones that arrive after it', async () => {

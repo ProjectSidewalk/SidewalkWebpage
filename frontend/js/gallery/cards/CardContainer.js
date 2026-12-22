@@ -93,6 +93,9 @@ export class CardContainer {
   // Long enough to swallow the second click of an accidental double-click on the card that was there before.
   static #ENTER_GUARD_MS = 300;
 
+  // Long enough for a browser to report the emptied live region before it is filled again.
+  static #ANNOUNCE_DELAY_MS = 100;
+
   static #PRELOAD_AHEAD = 4;
 
   static #TOP_UP_RETRY_MS = 2000;
@@ -192,8 +195,20 @@ export class CardContainer {
   /** @type {?RapidSwap} The vote "Undo last vote" would take back. */
   #lastSwap = null;
 
-  /** @type {?Card} The card whose vote is being taken back; still voted, but back on the page and going nowhere. */
-  #undoing = null;
+  /** @type {?Card} The card last voted on in the grid, whose swap Undo is offered for once it happens. */
+  #lastVoted = null;
+
+  /** @type {Set<Card>} Cards whose vote is being taken back; still voted, but back on the page and going nowhere. */
+  #undoing = new Set();
+
+  /** @type {Map<HTMLElement, {next: ?Card}>} The latest swap still to be drawn in each cell, by what stands in it. */
+  #swaps = new Map();
+
+  /** @type {Promise<void>} Settles once every batch of cards being added to the end of the page is on it. */
+  #appending = Promise.resolve();
+
+  /** @type {?ReturnType<typeof setTimeout>} The announcement about to be written to the live region. */
+  #announceTimer = null;
 
   /**
    * @param {CardContainerUi} uiCardContainer - The card grid, its paging controls, and the notices around them.
@@ -669,8 +684,7 @@ export class CardContainer {
     const uiCardContainer = this.#uiCardContainer;
     // TODO: should we try to just empty in render method? Or assume it's was emptied in a method utilizing render?
     closeReasonPopover();
-    uiCardContainer.holder.replaceChildren();
-    this.#forgetLastSwap();
+    this.#clearGrid();
 
     const token = ++this.#renderToken;
     const imagesToLoad = this.getCurrentPageCards();
@@ -688,6 +702,8 @@ export class CardContainer {
         imagesToLoad.forEach((card) => {
           card.render(uiCardContainer.holder);
         });
+        // A page turn closes the view, but rapid validation can redraw the page behind it (#6242).
+        this.#expandedView?.dimArrivals?.();
         uiCardContainer.pageLoading.style.display = 'none';
         this.#notifyExpandedViewRendered();
       });
@@ -730,6 +746,14 @@ export class CardContainer {
     this.#expandedView.restoreFromUrl();
   }
 
+  /** Takes every card off the page, along with whatever was still to be drawn on it. */
+  #clearGrid() {
+    this.#uiCardContainer.holder.replaceChildren();
+    this.#swaps.clear();
+    this.#appending = Promise.resolve();
+    this.#forgetLastSwap();
+  }
+
   /**
    * Refreshes the UI after each query made by user.
    */
@@ -738,7 +762,7 @@ export class CardContainer {
     // and the viewer build have both finished (see #notifyExpandedViewRendered).
     this.#expandedView?.closeExpandedView();
     closeReasonPopover();
-    this.#uiCardContainer.holder.replaceChildren();
+    this.#clearGrid();
 
     // Place user back at top of page.
     window.scrollTo(0, 0);
@@ -752,7 +776,6 @@ export class CardContainer {
     ui.labelsNotFound.style.display = 'none';
     ui.pageControl.style.display = 'none';
     if (this.#rapid) {
-      this.#forgetLastSwap();
       this.#noteHidPager = false;
       ui.rapidNote.textContent = '';
     }
@@ -936,7 +959,7 @@ export class CardContainer {
    * @returns {boolean} Whether the card belongs in the list: the viewer can still vote on it, or is taking a vote back.
    */
   #isInPlay(card) {
-    return card === this.#undoing || (!CardContainer.#isVoted(card) && !card.getProperty('from_current_user'));
+    return this.#undoing.has(card) || (!CardContainer.#isVoted(card) && !card.getProperty('from_current_user'));
   }
 
   /** @returns {boolean} Whether the expanded view is open, over a grid that therefore holds still. */
@@ -951,7 +974,7 @@ export class CardContainer {
 
   /** @returns {boolean} Whether asking the server for more labels could bring any. */
   #moreMayCome() {
-    return !this.#listMode && !this.#serverDry && !this.#loadError;
+    return !this.#listMode && !this.#serverDry;
   }
 
   /**
@@ -967,28 +990,36 @@ export class CardContainer {
       return;
     }
     if (this.#isFrozen()) return;
-    this.#settleCard(card, { undoable: true });
+    this.#settleGridVote(card);
+  }
+
+  /**
+   * Settles the latest vote in the grid, the one Undo is for.
+   * @param {Card} card
+   */
+  #settleGridVote(card) {
+    this.#forgetLastSwap();
+    this.#lastVoted = card;
+    this.#settleCard(card);
     this.#leaveEmptyPage();
   }
 
   /**
    * Takes a voted card out of the list and, when it is on the page, off the screen: the next card takes its place, or
-   * its cell is left empty once there are none. While more may still come from the server it stays and waits.
+   * its cell is left empty once there are none. While more may still come from the server it stays and waits, a failed
+   * fetch included: that says nothing about whether there is more, so the next vote asks again.
    *
    * No other card on the page moves. The list changes before this returns, so of two votes landing together each takes
    * a different replacement; only the drawing waits, for the image and the animation.
    *
    * @param {Card} voted
-   * @param {object} [options]
-   * @param {boolean} [options.undoable=false] - Whether this is a vote just cast in the grid, which Undo can take back.
    * @returns {number} The index on the current page that got a new card, or -1.
    */
-  #settleCard(voted, { undoable = false } = {}) {
+  #settleCard(voted) {
     const cards = this.#currentCards;
     const index = cards.indexOf(voted);
-    if (index < 0 || !CardContainer.#isVoted(voted) || voted === this.#undoing) return -1;
+    if (index < 0 || !CardContainer.#isVoted(voted) || this.#undoing.has(voted)) return -1;
 
-    this.#forgetLastSwap();
     voted.validationMenu.retire();
     const end = this.#pageEnd();
     if (index >= end) {
@@ -1015,7 +1046,7 @@ export class CardContainer {
     this.#listChanged();
 
     const onPage = index >= end - this.getCardsPerPage();
-    if (!this.#turning) this.#drawSettled(voted, next, { index, nextOrder, onPage, undoable });
+    if (!this.#turning) this.#drawSettled(voted, next, { index, nextOrder, onPage });
     return next && onPage ? index : -1;
   }
 
@@ -1027,9 +1058,8 @@ export class CardContainer {
    * @param {number} settled.index - Where the voted card was in the list.
    * @param {number|undefined} settled.nextOrder - Where `next` came in the fetch order.
    * @param {boolean} settled.onPage - Whether that is on the current page.
-   * @param {boolean} settled.undoable
    */
-  #drawSettled(voted, next, { index, nextOrder, onPage, undoable }) {
+  #drawSettled(voted, next, { index, nextOrder, onPage }) {
     if (!onPage) {
       // A vote that landed after its page was left. A replacement filled its place out of sight; with none left, every
       // later card moved up one, the ones on this page included.
@@ -1039,18 +1069,31 @@ export class CardContainer {
     this.#tracker.push('RapidCardReplace', null, {
       labelId: voted.getLabelId(), nextLabelId: next?.getLabelId() ?? 'none',
     });
-    if (!voted.getElement().isConnected) {
+    const el = this.#cellOf(voted);
+    if (!el) {
       // The page is still waiting for its images, so it is drawn again from the list, without the voted card.
       this.render();
       return;
     }
     const vote = voted.getProperty('user_validation');
-    if (undoable && !this.#isFrozen()) {
+    // From here rather than from the click, so a vote whose card had to wait for a fetch can be taken back too.
+    if (voted === this.#lastVoted && !this.#isFrozen()) {
       this.#lastSwap = { voted, vote, index, next, nextOrder };
       this.#uiCardContainer.rapidUndo.disabled = false;
     }
-    if (next) this.#swapIn(voted, next, vote);
-    else this.#leaveHole(voted);
+    if (next) this.#swapIn(el, next, vote);
+    else this.#leaveHole(el);
+  }
+
+  /**
+   * @param {Card} card
+   * @returns {?HTMLElement} What stands in the card's cell: its own element, or that of the card it is replacing until
+   *     its image is ready. Null when it isn't on the page at all.
+   */
+  #cellOf(card) {
+    if (card.getElement().isConnected) return card.getElement();
+    for (const [el, swap] of this.#swaps) if (swap.next === card) return el;
+    return null;
   }
 
   /**
@@ -1063,7 +1106,7 @@ export class CardContainer {
     let index = this.#pageEnd();
     while (index < cards.getSize()) {
       const card = cards.getCardByIndex(index);
-      if (card === this.#undoing) index += 1;
+      if (this.#undoing.has(card)) index += 1;
       else if (CardContainer.#isVoted(card)) cards.removeAt(index);
       else return cards.removeAt(index);
     }
@@ -1122,6 +1165,7 @@ export class CardContainer {
   #updateLastPage() {
     this.#lastPage = this.#currentCards.getSize() <= this.#pageEnd();
     this.#uiCardContainer.nextPage.disabled = this.#lastPage;
+    this.#expandedView?.updatePagingArrows?.();
   }
 
   /** Loads the images of the first few cards beyond the page, so a replacement is ready when its turn comes. */
@@ -1141,18 +1185,18 @@ export class CardContainer {
   // ── Drawing ─────────────────────────────────────────────────────────
 
   /**
-   * Fades a voted card out and its replacement, once its image is ready, in at the same place. The list has already
-   * changed, and may have changed again by the time this draws, so both cards are looked up afresh.
-   * @param {Card} voted
+   * Fades a voted card out and its replacement, once its image is ready, in at the same place. The cell is this swap's
+   * only until something newer happens to it, which #swaps records: another swap, an Undo, or the page being redrawn.
+   * @param {HTMLElement} el - What stands in the cell.
    * @param {Card} next
    * @param {'Agree'|'Disagree'|'Unsure'} vote - The vote just cast, whose button takes the focus on the replacement.
    */
-  async #swapIn(voted, next, vote) {
-    const el = voted.getElement();
+  async #swapIn(el, next, vote) {
+    const swap = { next };
+    this.#swaps.set(el, swap);
     await Promise.all([next.loadImage(), this.#exit(el)]);
-    // A page turn or a render took the card off the page, an Undo brought it back, or the replacement has itself gone.
-    if (!el.isConnected || this.#currentCards.indexOf(voted) >= 0) return;
-    if (!this.getCurrentPageCards().includes(next)) return;
+    if (this.#swaps.get(el) !== swap) return;
+    this.#swaps.delete(el);
 
     const hadFocus = el.contains(document.activeElement);
     el.replaceWith(next.getElement());
@@ -1164,12 +1208,15 @@ export class CardContainer {
 
   /**
    * Fades a voted card out with nothing left to replace it. Its cell keeps its size, so the cards after it stay put.
-   * @param {Card} voted
+   * @param {HTMLElement} el - What stands in the cell.
    */
-  async #leaveHole(voted) {
-    const el = voted.getElement();
+  async #leaveHole(el) {
+    const swap = { next: null };
+    this.#swaps.set(el, swap);
     await this.#exit(el);
-    if (!el.isConnected || this.#currentCards.indexOf(voted) >= 0) return;
+    if (this.#swaps.get(el) !== swap) return;
+    this.#swaps.delete(el);
+
     const hadFocus = el.contains(document.activeElement);
     el.classList.replace('gallery-card--leaving', 'gallery-card--gone');
     el.toggleAttribute('inert', true);
@@ -1234,9 +1281,16 @@ export class CardContainer {
     else this.#uiCardContainer.rapidNote.focus();
   }
 
-  /** @param {string} text - What to tell a screen reader; the change it describes is plain to see. */
+  /**
+   * Tells a screen reader about a change that is plain to see. The region is emptied first and written a moment later,
+   * because writing the words it already holds is no change to it, and a run of one label type repeats them every vote.
+   * @param {string} text
+   */
   #announce(text) {
-    this.#uiCardContainer.rapidStatus.textContent = text;
+    const region = this.#uiCardContainer.rapidStatus;
+    region.textContent = '';
+    clearTimeout(this.#announceTimer);
+    this.#announceTimer = setTimeout(() => { region.textContent = text; }, CardContainer.#ANNOUNCE_DELAY_MS);
   }
 
   // ── Fetching more ───────────────────────────────────────────────────
@@ -1297,7 +1351,8 @@ export class CardContainer {
 
   /** Fetches more once less than a page of cards is waiting beyond this one. */
   #topUpIfLow() {
-    if (this.#turning || !this.#moreMayCome()) return;
+    // After an error only a person's next vote or page turn asks again.
+    if (this.#turning || !this.#moreMayCome() || this.#loadError) return;
     // The server reads no types as every type.
     if (this.#currentFilters().types.length === 0) return;
     if (this.#currentCards.getSize() - this.#pageEnd() < this.getCardsPerPage()) this.#fetchInBackground();
@@ -1330,7 +1385,7 @@ export class CardContainer {
       return;
     }
     // Voted cards sit on the page waiting for this. One more try, then say so; they stay where they are.
-    if (this.getCurrentPageCards().some((card) => CardContainer.#isVoted(card) && card !== this.#undoing)) {
+    if (this.getCurrentPageCards().some((card) => CardContainer.#isVoted(card) && !this.#undoing.has(card))) {
       if (this.#retried) {
         this.#loadError = true;
       } else {
@@ -1367,18 +1422,22 @@ export class CardContainer {
   }
 
   /**
-   * Adds cards to the end of a page that is already on screen, once their images are ready.
+   * Adds cards to the end of a page that is already on screen, once their images are ready. Batches go on in the order
+   * they came, since a later one going first would have its cards pushed along when the earlier one landed.
    * @param {Card[]} arrivals
+   * @returns {Promise<void>} Resolves once they are on, or the page has been redrawn without them.
    */
-  async #append(arrivals) {
+  #append(arrivals) {
     const token = this.#renderToken;
-    await Promise.all(arrivals.map((card) => card.loadImage()));
-    if (token !== this.#renderToken || this.#turning) return;
-    const page = this.getCurrentPageCards();
-    arrivals.filter((card) => page.includes(card) && !card.getElement().isConnected).forEach((card) => {
-      this.#uiCardContainer.holder.append(card.getElement());
-      this.#welcome(card);
+    this.#appending = Promise.all([this.#appending, ...arrivals.map((card) => card.loadImage())]).then(() => {
+      if (token !== this.#renderToken || this.#turning) return;
+      const page = this.getCurrentPageCards();
+      arrivals.filter((card) => page.includes(card) && !card.getElement().isConnected).forEach((card) => {
+        this.#uiCardContainer.holder.append(card.getElement());
+        this.#welcome(card);
+      });
     });
+    return this.#appending;
   }
 
   /**
@@ -1454,6 +1513,7 @@ export class CardContainer {
   /** Withdraws the offer to undo the last vote, whose card the page has moved on from. */
   #forgetLastSwap() {
     this.#lastSwap = null;
+    this.#lastVoted = null;
     if (this.#rapid) this.#uiCardContainer.rapidUndo.disabled = true;
   }
 
@@ -1466,7 +1526,7 @@ export class CardContainer {
     if (!this.#lastSwap) return;
     const { voted, vote, index, next, nextOrder } = this.#lastSwap;
     this.#forgetLastSwap();
-    this.#undoing = voted;
+    this.#undoing.add(voted);
     this.#tracker.push('RapidUndoClick', null, { labelId: voted.getLabelId() });
 
     const el = voted.getElement();
@@ -1474,11 +1534,12 @@ export class CardContainer {
       this.#currentCards.setAt(index, voted);
       this.#currentCards.insertAt(this.#pageEnd(), next);
       this.#fetchOrder.set(next.getLabelId(), nextOrder);
-      // Not attached yet when the swap is still waiting; #swapIn then finds the voted card back in the list.
+      // Not attached yet when the swap is still waiting; the swap is called off below.
       if (next.getElement().isConnected) next.getElement().replaceWith(el);
     } else {
       this.#currentCards.insertAt(index, voted);
     }
+    this.#swaps.delete(el);
     el.classList.remove('gallery-card--leaving', 'gallery-card--gone');
     el.toggleAttribute('inert', false);
     voted.afterAttach();
@@ -1487,13 +1548,12 @@ export class CardContainer {
     this.#listChanged();
 
     const res = await voted.validationMenu.clearVote();
-    this.#undoing = null;
+    this.#undoing.delete(voted);
     if (res?.ok) {
       this.#announce(i18next.t('gallery:rapid-undone'));
       this.#listChanged();
     } else if (!this.#isFrozen()) {
-      this.#settleCard(voted, { undoable: true });
-      this.#leaveEmptyPage();
+      this.#settleGridVote(voted);
     }
   }
 }
