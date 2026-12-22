@@ -60,8 +60,12 @@ export class PopupPanoManager {
   // all mutates one shared holder, so an abandoned load reaching those steps would paint over the label that
   // replaced it. LabelDetail guards its own async tail the same way, on #currentLabelMeta.
   #loadToken = 0;
+  // Each canvas holds its viewer's mount and the label markers side by side. The viewer renders into the mount, so an
+  // image filter there (#6248) leaves the markers alone.
   #panoCanvas;
   #pannellumCanvas;
+  #panoImagery;
+  #pannellumImagery;
   #panoNotAvailable;
   #waitingPanel;
   #waitingPressSeen = false; // One press of "Show imagery" can arrive as a key and then its click.
@@ -162,15 +166,19 @@ export class PopupPanoManager {
       this.svHolder.style.position = 'relative';
     }
 
-    // Panorama will be added to panoCanvas. Use 100%/100% so the viewer fills the CSS-driven container
+    // Panorama will be added to a mount inside panoCanvas. Use 100%/100% so the viewer fills the CSS-driven container
     // rather than locking in whatever pixel dimensions the element happened to measure at init time.
     this.#panoCanvas = PopupPanoManager.#build('div', 'pano', { width: '100%', height: '100%' });
+    this.#panoImagery = PopupPanoManager.#build('div', 'pano-imagery', { width: '100%', height: '100%' });
+    this.#panoCanvas.append(this.#panoImagery);
 
     // Separate container for the Pannellum fallback viewer. Created up-front but only mounted with a Pannellum
     // instance when we hit an expired pano that has a self-hosted copy.
     this.#pannellumCanvas = PopupPanoManager.#build('div', 'pano-pannellum', {
       width: '100%', height: '100%', display: 'none',
     });
+    this.#pannellumImagery = PopupPanoManager.#build('div', 'pano-pannellum-imagery', { width: '100%', height: '100%' });
+    this.#pannellumCanvas.append(this.#pannellumImagery);
 
     // No-imagery / expired-label panel (#4483): a branded logo, one concise line, and a button CTA. Absolutely fills
     // svHolder (kept position:relative above) and centers its content; styled via .pano-not-avail in label-detail.css.
@@ -300,7 +308,7 @@ export class PopupPanoManager {
       if (this.#viewerType === MapillaryViewer) panoOptions.instantTransitions = true;
       // Starts from a resolved promise so a synchronous throw in create() rejects like any other failure.
       this.#primaryViewerCreation = Promise.resolve()
-        .then(() => this.#viewerType.create(this.#panoCanvas, panoOptions))
+        .then(() => this.#viewerType.create(this.#panoImagery, panoOptions))
         .then((viewer) => {
           this.#primaryViewer = viewer;
           viewer.addListener('pano_changed', () => {
@@ -345,6 +353,16 @@ export class PopupPanoManager {
     const build = this.#ensureViewer().then(() => undefined, () => undefined);
     if (maxWaitMs === undefined) return build;
     await Promise.race([build, new Promise((resolve) => setTimeout(resolve, maxWaitMs))]);
+  }
+
+  /**
+   * The elements the image adjustments filter goes on: every element that can hold the label's imagery and nothing
+   * drawn over it, so the markers, the credits and the "no imagery" panel keep their own colors (#6248). They exist
+   * from init, before any viewer is built, so filtering them never brings a (billable) build forward.
+   * @returns {HTMLElement[]} The live viewer's mount, the Pannellum viewer's mount, and the saved crop.
+   */
+  adjustableImagery() {
+    return [this.#panoImagery, this.#pannellumImagery, this.#fallbackImage];
   }
 
   /**
@@ -576,7 +594,7 @@ export class PopupPanoManager {
     if (this.#pannellumViewer) {
       await this.#pannellumViewer.loadPano(backupImage.pano_id, backupImage, pov);
     } else {
-      this.#pannellumViewer = await PannellumViewer.create(this.#pannellumCanvas, {
+      this.#pannellumViewer = await PannellumViewer.create(this.#pannellumImagery, {
         panoMetadata: backupImage,
         startPanoId: backupImage.pano_id,
         startHeading: pov.heading,
