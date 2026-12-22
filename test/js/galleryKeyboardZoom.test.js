@@ -127,6 +127,8 @@ describe('Gallery Z / Shift+Z shortcut', () => {
     ['a focused select', '<select><option>x</option></select>', 'select'],
     ['a focused contenteditable', '<div contenteditable="true" tabindex="0">x</div>', 'div'],
     ['a button in a dialog stacked over the card', '<dialog open><button>OK</button></dialog>', 'button'],
+    ['a button in the open image adjustments panel (#6248)',
+      '<div class="pano-image-adjustments"><button>Reset</button></div>', 'button'],
   ])('leaves Z alone from %s', (_name, html, selector) => {
     document.body.innerHTML = html;
     document.querySelector(selector).focus();
