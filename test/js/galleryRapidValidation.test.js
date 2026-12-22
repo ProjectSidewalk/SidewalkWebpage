@@ -2096,6 +2096,21 @@ describe('rapid validation', () => {
       expect(votes.at(-1)).toMatchObject({ label_id: 7, undone: true });
     });
 
+    it('waits for a newer vote still on its way, and is offered again if that is refused', async () => {
+      await open(entries(1, 30));
+      await vote(2);
+      holdVotePosts = true;
+      await vote(5);
+      expect(undoOffered()).toBe(false);
+      await undo();
+      expect(votes).toHaveLength(2);
+
+      await answerVote(failed);
+      expect(undoOffered()).toBe(true);
+      await undo();
+      expect(votes.at(-1)).toMatchObject({ label_id: 2, undone: true });
+    });
+
     it('survives a page turn while the clear is on its way', async () => {
       await openList(entries(1, 30));
       await vote(4);
