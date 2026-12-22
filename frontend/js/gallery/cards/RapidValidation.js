@@ -422,11 +422,11 @@ export class RapidValidation {
     if (swap) {
       if (swap === this.#lastSwap) this.forgetLastVote();
       this.#putBack(swap, card);
-      grid.getExpandedView()?.followCard?.();
     } else {
       this.#queueFirst(card);
     }
     this.#listChanged();
+    grid.getExpandedView()?.followCard?.();
   }
 
   /**

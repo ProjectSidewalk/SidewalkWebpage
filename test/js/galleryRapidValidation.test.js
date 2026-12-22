@@ -1032,6 +1032,28 @@ describe('rapid validation', () => {
         expect(view.followCard).toHaveBeenCalled();
       });
 
+      it('has the view recount when it comes back after the open card', async () => {
+        await openList(entries(1, 13));
+        const card = container.findCardByLabelId(1);
+        await vote(1);
+        expect(ui.nextPage.disabled).toBe(true);
+        view.open = true;
+        let size;
+        view.followCard = () => { size = container.getListSize(); };
+        card.updateUserValidation(null);
+        expect(size).toBe(13);
+        expect(ui.nextPage.disabled).toBe(false);
+      });
+
+      it('leaves the other cards voted on in the view until it closes', async () => {
+        await open(entries(1, 30));
+        view.open = true;
+        for (const id of [4, 5]) container.findCardByLabelId(id).updateUserValidation('Agree');
+        container.findCardByLabelId(4).updateUserValidation(null);
+        await flush();
+        expect(shown()).toEqual(range(1, 9));
+      });
+
       it('is the same for one cast on the card behind the view', async () => {
         await open(entries(1, 30));
         view.open = true;
