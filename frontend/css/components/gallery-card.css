@@ -15,21 +15,15 @@
   opacity: 0.4;
 }
 
-/* Rapid validation (#6242): a voted card fades out and the next one fades in at the same place. Opacity only, so
-   nothing moves under the pointer and a vote can measure its card at any moment. The lengths are CardContainer.js's
-   EXIT_MS and ENTER_MS. */
+/* Rapid validation (#6242): a voted card fades out, the cards after it slide into the gap (from CardContainer.js), and
+   a new one fades in at the end of the page. The lengths are CardContainer.js's EXIT_MS and ENTER_MS. */
 .gallery-card--entering {
   animation: gallery-card-enter 140ms ease-out;
 }
 
-/* Held at the end, so a card whose replacement is slow to load stays gone rather than popping back. */
+/* Held at the end, so a faded card doesn't pop back before it is taken off the page. */
 .gallery-card--leaving {
   animation: gallery-card-leave 100ms ease-in forwards;
-}
-
-/* Nothing was left to replace it. It keeps its cell, so the cards after it stay where they are. */
-.gallery-card--gone {
-  visibility: hidden;
 }
 
 @keyframes gallery-card-enter {

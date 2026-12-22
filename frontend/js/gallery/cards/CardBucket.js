@@ -106,15 +106,6 @@ export class CardBucket {
   }
 
   /**
-   * Puts a card in a position, replacing the one there. No other card moves.
-   * @param {number} index
-   * @param {Card} card
-   */
-  setAt(index, card) {
-    this.#bucket[index] = card;
-  }
-
-  /**
    * Puts a card in at a position; the cards from there on move down one.
    * @param {number} index
    * @param {Card} card

@@ -330,20 +330,6 @@ describe('in rapid validation (#6242)', () => {
     await expect(menu.clearVote()).resolves.toBeNull(); // Nothing left to clear.
   });
 
-  it('ignores votes while held', async () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(5000);
-    const { menu } = makeRapidMenu();
-    menu.holdVotes(300);
-
-    now.mockReturnValue(5299);
-    button('agree').click();
-    expect(posted()).toHaveLength(0);
-    now.mockReturnValue(5300);
-    button('agree').click();
-    expect(posted()).toHaveLength(1);
-    await flush();
-  });
-
   it('stops a held key from voting over and over, in the rapid grid only', () => {
     const repeat = () => new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true });
     const first = () => new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });

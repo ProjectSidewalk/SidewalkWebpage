@@ -36,8 +36,6 @@ export class ValidationMenu {
   #voteLocked = false;
   // Rapid validation (#6242): the card is leaving the grid, or waiting to, so its buttons take no more clicks.
   #retired = false;
-  // Rapid validation: when, on performance.now()'s clock, a card that just replaced another starts taking votes.
-  #heldUntil = 0;
 
   /**
    * @param {Card} referenceCard - The Card this menu belongs to.
@@ -148,13 +146,13 @@ export class ValidationMenu {
    * @returns {(e?: Event) => Promise<?Response>} A function returning a Promise that resolves once the validation
    *     has been submitted, with the server's response, or null if the request never completed or was refused
    *     because a reason pick is still being written (#5475) or, in rapid validation, because the card already has a
-   *     vote in flight, is leaving, or only just arrived (#6242).
+   *     vote in flight or is leaving (#6242).
    */
   validateOnClick(newValKey, thumbsClick) {
     return async (e) => {
       if (this.#voteLocked) return null;
       const rapid = this.#isRapid();
-      if (rapid && (this.#retired || performance.now() < this.#heldUntil)) return null;
+      if (rapid && this.#retired) return null;
       const undone = this.#currSelected === newValKey;
       const validationOption = ValidationMenu.#classToValidationOption[newValKey];
       // The reason pop-up hangs off the control that cast the vote (#5475): the strip button, or the thumb's holder.
@@ -218,14 +216,6 @@ export class ValidationMenu {
   /** Lets the card take votes again: its own was taken back. */
   unretire() {
     this.#retired = false;
-  }
-
-  /**
-   * Ignores votes for a moment, so a second click aimed at the card that was here doesn't vote on this one (#6242).
-   * @param {number} ms
-   */
-  holdVotes(ms) {
-    this.#heldUntil = performance.now() + ms;
   }
 
   /**

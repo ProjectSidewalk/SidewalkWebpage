@@ -249,6 +249,13 @@
   outline-offset: 2px;
 }
 
+/* Cards change places on every vote (#6242), and the browser must not scroll to follow one. The rows keep to the top
+   when the grid holds its height as cards run out. */
+.cards--rapid {
+  align-content: start;
+  overflow-anchor: none;
+}
+
 .cards {
   display: grid;
 

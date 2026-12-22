@@ -1,6 +1,6 @@
 /**
  * Tests for Gallery's rapid validation (`/gallery?rapidValidation=true`, #6242): the grid holds only labels the viewer
- * can still vote on, and a vote swaps its card for the next one without moving any other.
+ * can still vote on, and a vote takes its card away and moves every later one up a place.
  *
  * What goes wrong here goes wrong quietly: a label shown twice or never, a second click that takes the vote back, a
  * "you're all caught up" over labels that failed to load. So the cards, their vote buttons and the container are all
@@ -74,8 +74,8 @@ describe('rapid validation', () => {
   /** @returns {number} The label id of a card's element. */
   const idOf = (el) => Number(el.id.replace('gallery_card_', ''));
   const cells = () => [...ui.holder.children];
-  /** @returns {number[]} The label ids of the cards on screen, in order; an emptied cell reads as null. */
-  const shown = () => cells().map((el) => (el.classList.contains('gallery-card--gone') ? null : idOf(el)));
+  /** @returns {number[]} The label ids of the cards on screen, in order. */
+  const shown = () => cells().map(idOf);
   const listed = () => container.getCurrentCards().getCards().map((card) => card.getLabelId());
   const cardEl = (id) => container.findCardByLabelId(id).getElement();
   const button = (id, vote = 'agree') => cardEl(id).querySelector(`.gallery-card-${vote}-button`);
@@ -212,20 +212,153 @@ describe('rapid validation', () => {
   });
 
   describe('a vote', () => {
-    it('swaps its card for the next one and leaves every other card where it is', async () => {
+    it('takes its card away and moves the later ones up, the next in line coming in at the end', async () => {
       await open(entries(1, 30));
       const before = cells();
 
       await vote(4);
 
-      expect(shown()).toEqual([1, 2, 3, 10, 5, 6, 7, 8, 9]);
-      cells().forEach((el, i) => {
-        if (i !== 3) expect(el).toBe(before[i]);
-      });
-      expect(container.getCardByIndex(3).getLabelId()).toBe(10);
+      expect(shown()).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10]);
+      expect(cells().slice(0, 8)).toEqual(before.filter((_, i) => i !== 3)); // The same elements, not redrawn ones.
+      expect(listed()).toEqual(range(1, 30).filter((id) => id !== 4));
       expect(votes).toMatchObject([{ label_id: 4, validation_result: 'Agree', undone: false }]);
       await announced('gallery:rapid-next {"labelType":"common:curb-ramp"}');
-      expect(loggedNotes('RapidCardReplace')).toEqual([{ labelId: 4, nextLabelId: 10 }]);
+      expect(loggedNotes('RapidCardReplace')).toEqual([{ labelId: 4, nextLabelId: 5 }]);
+    });
+
+    it('closes the gap without waiting for the next image, which comes in at the end when it is ready', async () => {
+      await open([...entries(1, 9), entry(10, {}, '/10.jpg'), ...entries(11, 30)]);
+      const ten = picture(10);
+      await vote(4);
+      await vote(5);
+      expect(shown()).toEqual([1, 2, 3, 6, 7, 8, 9]); // 11 is ready, but would have to make way for 10.
+      ten.onload();
+      await flush();
+      expect(shown()).toEqual([1, 2, 3, 6, 7, 8, 9, 10, 11]);
+    });
+
+    describe('with the page laid out', () => {
+      /** @type {{id: number, from: string, cancel: Function}[]} */
+      let slides;
+      /** What is left of each element's slide, as [x, y]; a browser would work this out from the clock. */
+      let offset;
+      const ORIGINAL = {};
+
+      async function openAndFakeTimers() {
+        await open(entries(1, 30));
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      }
+
+      /** As vote(), with the timers faked. */
+      async function cast(id) {
+        clock += 1000;
+        button(id).click();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+
+      /** Lays the cards out three to a row, 100px apart, which jsdom doesn't. */
+      beforeEach(() => {
+        slides = [];
+        offset = new Map();
+        const place = (el) => {
+          const at = cells().indexOf(el);
+          return [(at % 3) * 100, Math.floor(at / 3) * 100];
+        };
+        for (const [name, axis] of [['offsetLeft', 0], ['offsetTop', 1]]) {
+          ORIGINAL[name] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+          Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get() {
+            return cells().includes(this) ? place(this)[axis] : 0;
+          } });
+        }
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+          const [x, y] = cells().includes(this) ? place(this) : [0, 0];
+          const [dx, dy] = offset.get(this) ?? [0, 0];
+          return { left: x + dx, top: y + dy, width: 90, height: 90 };
+        });
+        Element.prototype.animate = function animate([from], { duration }) {
+          const slide = { id: idOf(this), from: from.transform, duration, cancel: () => offset.delete(this) };
+          if (cells().includes(this)) slides.push(slide); // Not a vote count's own animation.
+          return slide;
+        };
+        reducedMotion = false;
+      });
+
+      afterEach(() => {
+        for (const [name, was] of Object.entries(ORIGINAL)) Object.defineProperty(HTMLElement.prototype, name, was);
+        delete Element.prototype.animate;
+      });
+
+      it('fades the card, then slides each later one from its old place, up a row included', async () => {
+        await openAndFakeTimers();
+        await cast(5);
+        expect(cardEl(5).classList.contains('gallery-card--leaving')).toBe(true);
+        expect(slides).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(200);
+
+        expect(shown()).toEqual([1, 2, 3, 4, 6, 7, 8, 9, 10]);
+        expect(slides.map(({ id, from }) => [id, from])).toEqual([
+          [6, 'translate(100px, 0px)'], [7, 'translate(-200px, 100px)'], [8, 'translate(100px, 0px)'],
+          [9, 'translate(100px, 0px)'],
+        ]);
+        expect(slides[0].duration).toBe(180);
+      });
+
+      it('carries on from where a card is when another vote lands mid-slide', async () => {
+        await openAndFakeTimers();
+        await cast(5);
+        await vi.advanceTimersByTimeAsync(200);
+        offset.set(cardEl(6), [40, 0]); // Still 40px short of its place.
+        slides.length = 0;
+        button(1).click(); // Hasn't moved, so it takes the vote at once.
+        await vi.advanceTimersByTimeAsync(200);
+
+        expect(shown()).toEqual([2, 3, 4, 6, 7, 8, 9, 10, 11]);
+        expect(slides.find(({ id }) => id === 6).from).toBe('translate(140px, 0px)');
+      });
+
+      it('leaves a slide alone when a later card\'s vote doesn\'t change where it is going', async () => {
+        await openAndFakeTimers();
+        await cast(5);
+        await vi.advanceTimersByTimeAsync(200);
+        slides.length = 0;
+        await cast(9);
+        await vi.advanceTimersByTimeAsync(200);
+        expect(slides.map(({ id }) => id)).toEqual([10]);
+      });
+
+      it('has a moving or arriving card ignore every click until it stops, and the others none', async () => {
+        await openAndFakeTimers();
+        await cast(4);
+        button(4).click(); // Fading.
+        await vi.advanceTimersByTimeAsync(200);
+        clock += 179;
+        button(5).click();
+        button(10).click();
+        cardEl(5).querySelector('.static-gallery-image').click(); // Which would open the expanded view.
+        expect(votes).toHaveLength(1);
+        expect(view.updateCardIndex).not.toHaveBeenCalled();
+
+        button(3).click();
+        expect(votes).toHaveLength(2);
+        clock += 1;
+        button(5).click();
+        expect(votes.map((v) => v.label_id)).toEqual([4, 3, 5]);
+      });
+
+      it('slides nothing for less motion, but still ignores the second click of a double-click', async () => {
+        reducedMotion = true;
+        await openAndFakeTimers();
+        await cast(4);
+        expect(shown()[3]).toBe(5);
+        expect(slides).toEqual([]);
+        clock += 279;
+        button(5).click();
+        expect(votes).toHaveLength(1);
+        clock += 1;
+        button(5).click();
+        expect(votes).toHaveLength(2);
+      });
     });
 
     it('leaves the grid alone without the flag', async () => {
@@ -238,7 +371,7 @@ describe('rapid validation', () => {
       expect(cardEl(4).classList.contains('validate-agree')).toBe(true);
     });
 
-    it('takes a different replacement from another one landing with it', async () => {
+    it('landing together with another takes both cards away', async () => {
       await open(entries(1, 30));
       holdVotePosts = true;
       button(2).click();
@@ -246,79 +379,11 @@ describe('rapid validation', () => {
       votePending.forEach((resolve) => resolve(ok));
       await flush();
 
-      expect(shown()).toEqual([1, 10, 3, 4, 11, 6, 7, 8, 9]);
+      expect(shown()).toEqual([1, 3, 4, 6, 7, 8, 9, 10, 11]);
       expect(new Set(listed()).size).toBe(listed().length);
     });
 
-    it('still lands its replacement when an overlapping vote empties an earlier cell', async () => {
-      reducedMotion = false;
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      const settle = () => vi.advanceTimersByTimeAsync(400);
-      container = await CardContainer.create(ui, {
-        initialFilters: { regionIds: [], aiValidationOptions: [], labelIds: range(1, 13), rapidValidation: true },
-        regionNames: {},
-      }, cardFilter, tracker);
-      labelPending.shift()({ ok: true, json: async () => ({ labelsOfType: entries(1, 13) }) });
-      await settle();
-      expect(shown()).toEqual(range(1, 12));
-
-      // Card 6 takes the one label left; card 3 then empties its cell, which moves 6's replacement up the list.
-      clock += 1000;
-      button(6).click();
-      await vi.advanceTimersByTimeAsync(10);
-      button(3).click();
-      await settle();
-      expect(shown()).toEqual([1, 2, null, 4, 5, 13, 7, 8, 9, 10, 11, 12]);
-
-      for (const id of [1, 2, 4, 5, 13, 7, 8, 9, 10, 11, 12]) {
-        clock += 1000;
-        button(id).click();
-        await settle();
-      }
-      expect(note()).toBe('gallery:rapid-done');
-    });
-
-    it('is not taken back by a second click while the replacement\'s image loads', async () => {
-      await open([...entries(1, 9), entry(10, {}, '/10.jpg'), ...entries(11, 30)]);
-
-      await vote(4);
-      expect(shown()[3]).toBe(4); // Still there, voted on, until 10 can be shown.
-      await vote(4);
-
-      expect(votes).toHaveLength(1);
-      expect(cardEl(4).classList.contains('validate-agree')).toBe(true);
-      picture(10).onload();
-      await flush();
-      expect(shown()[3]).toBe(10);
-    });
-
-    it('is not taken back by a second click while more labels are being fetched', async () => {
-      await open(entries(1, 9)); // The page's own top-up is still out.
-      await vote(4);
-      await vote(4);
-
-      expect(votes).toHaveLength(1);
-      expect(shown()).toEqual(range(1, 9));
-      await answerLabels(entries(10, 27));
-      expect(shown()).toEqual([1, 2, 3, 10, 5, 6, 7, 8, 9]);
-    });
-
-    it('is ignored on a card that has only just arrived, so a double-click votes once', async () => {
-      await open(entries(1, 30));
-      await vote(4);
-      button(10).click();
-      await flush();
-      expect(votes).toHaveLength(1);
-
-      clock += 299;
-      button(10).click();
-      expect(votes).toHaveLength(1);
-      clock += 1;
-      button(10).click();
-      expect(votes).toHaveLength(2);
-    });
-
-    it('skips a replacement that was already voted on, by its id', async () => {
+    it('is not needed on a card voted on by its id before its turn, which never comes in', async () => {
       await open(entries(1, 30));
       container.findCardByLabelId(10).updateUserValidation('Agree'); // As the expanded view does for ?labelId=10.
       expect(listed()).not.toContain(10);
@@ -328,19 +393,20 @@ describe('rapid validation', () => {
       container.findCardByLabelId(11).updateUserValidation('Agree');
       expect(listed()).toContain(11);
       view.open = false;
+      container.settleVotedCards();
       await vote(4);
 
-      expect(shown()[3]).toBe(12);
+      expect(shown()).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 12]);
       expect(listed()).not.toContain(11);
     });
 
-    it('moves focus to the same button on the replacement', async () => {
+    it('moves focus to the same button on the card that takes its place', async () => {
       await open(entries(1, 30));
       button(4, 'disagree').focus();
 
       await vote(4, 'disagree');
 
-      expect(document.activeElement).toBe(button(10, 'disagree'));
+      expect(document.activeElement).toBe(button(5, 'disagree'));
     });
 
     it('empties the live region first, so the same words are announced again', async () => {
@@ -349,7 +415,7 @@ describe('rapid validation', () => {
       await vote(4);
       await announced(next);
 
-      await vote(5);
+      await vote(6);
       expect(status()).toBe('');
       await announced(next);
     });
@@ -405,37 +471,9 @@ describe('rapid validation', () => {
 
       holdVotePosts = false;
       await vote(4);
-      expect(shown()[3]).toBe(10);
+      expect(shown()[3]).toBe(5);
     });
 
-    it('waits for both the fade and the image, though the list has already moved on', async () => {
-      reducedMotion = false;
-      await open([...entries(1, 9), entry(10, {}, '/10.jpg'), ...entries(11, 30)]);
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-
-      clock += 1000;
-      button(4).click();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(container.getCardByIndex(3).getLabelId()).toBe(10);
-      expect(cardEl(4).classList.contains('gallery-card--leaving')).toBe(true);
-
-      await vi.advanceTimersByTimeAsync(5000);
-      expect(shown()[3]).toBe(4); // Faded, with 10's image still loading.
-      picture(10).onload();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(shown()[3]).toBe(10);
-      expect(cardEl(10).classList.contains('gallery-card--entering')).toBe(true);
-      await vi.advanceTimersByTimeAsync(500);
-      expect(cardEl(10).classList.contains('gallery-card--entering')).toBe(false);
-
-      clock += 1000; // And the other way round: 11's image is ready, so only the fade holds it up.
-      button(5).click();
-      await vi.advanceTimersByTimeAsync(20);
-      expect(shown()[4]).toBe(5);
-      cardEl(5).dispatchEvent(new Event('animationend'));
-      await vi.advanceTimersByTimeAsync(0);
-      expect(shown()[4]).toBe(11);
-    });
   });
 
   describe('paging', () => {
@@ -444,7 +482,7 @@ describe('rapid validation', () => {
       await open(entries(1, 30));
       for (const id of [2, 5, 9]) await vote(id);
       const pageOne = shown();
-      expect(pageOne).toEqual([1, 10, 3, 4, 11, 6, 7, 8, 12]);
+      expect(pageOne).toEqual([1, 3, 4, 6, 7, 8, 10, 11, 12]);
 
       await turn('next');
       const pageTwo = shown();
@@ -462,12 +500,12 @@ describe('rapid validation', () => {
         holdVotePosts = true;
         button(4).click();
         await turn('next');
-        const pageTwo = cells();
+        const pageTwo = shown();
 
         await answerVote();
 
         expect(listed()).not.toContain(4);
-        cells().forEach((el, i) => expect(el).toBe(pageTwo[i]));
+        expect(shown()).toEqual([...pageTwo.slice(1), pageTwo.at(-1) + 1]); // The first moved up to page one.
         if (list) expect(countText()).toBe('gallery:rapid-list-remaining {"left":29,"count":30}');
       });
 
@@ -487,11 +525,11 @@ describe('rapid validation', () => {
       picture(5).onload();
       await flush();
 
-      expect(shown()).toEqual([1, 2, 3, 10, 5, 6, 7, 8, 9]);
+      expect(shown()).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10]);
       expect(cardEl(4).isConnected).toBe(false);
     });
 
-    it('calls off a swap still waiting for its image', async () => {
+    it('forgets a card still waiting for its image', async () => {
       await open([...entries(1, 9), entry(10, {}, '/10.jpg'), ...entries(11, 30)]);
       await vote(4);
       const img = picture(10);
@@ -555,16 +593,13 @@ describe('rapid validation', () => {
   });
 
   describe('running out', () => {
-    it('empties the last cells without moving a card, then says so', async () => {
+    it('gets shorter from the end, then says so', async () => {
       await openList(entries(1, 4));
-      const before = cells();
       expect(countText()).toBe('gallery:rapid-list-remaining {"left":4,"count":4}');
 
       button(2).focus();
       await vote(2);
-      expect(shown()).toEqual([1, null, 3, 4]);
-      expect(cells()).toEqual(before);
-      expect(cells()[1].hasAttribute('inert')).toBe(true);
+      expect(shown()).toEqual([1, 3, 4]);
       expect(document.activeElement).toBe(button(3));
       expect(countText()).toBe('gallery:rapid-list-remaining {"left":3,"count":4}');
       expect(note()).toBe('');
@@ -575,13 +610,13 @@ describe('rapid validation', () => {
 
       await vote(1);
       await vote(3);
-      expect(shown()).toEqual([null, null, null, null]);
+      expect(shown()).toEqual([]);
       expect(note()).toBe('gallery:rapid-done');
       await announced('gallery:rapid-done');
       expect(document.activeElement).toBe(ui.rapidNote);
       expect(noMatchesShown()).toBe(false);
       expect(pagerShown()).toBe(false);
-      expect(loggedNotes('RapidCardReplace').map((n) => n.nextLabelId)).toEqual(Array(4).fill('none'));
+      expect(loggedNotes('RapidCardReplace').map((n) => n.nextLabelId)).toEqual([3, 'none', 3, 'none']);
     });
 
     it('leaves out labels already voted on, and the viewer\'s own, from a list', async () => {
@@ -654,8 +689,8 @@ describe('rapid validation', () => {
       expect(labelRequests[1].loaded_labels).toEqual(range(1, 18));
 
       await answerLabels(entries(19, 36));
-      expect(listed()).toEqual([10, 11, ...range(3, 9), ...range(12, 36)]);
-      expect(shown()).toEqual([10, 11, ...range(3, 9)]);
+      expect(listed()).toEqual(range(3, 36));
+      expect(shown()).toEqual(range(3, 11));
     });
 
     it('stops asking once the server has nothing more', async () => {
@@ -665,18 +700,17 @@ describe('rapid validation', () => {
       await vote(4);
 
       expect(labelRequests).toHaveLength(2);
-      expect(shown()).toEqual([10, 11, 12, null, 5, 6, 7, 8, 9]);
+      expect(shown()).toEqual(range(5, 12));
     });
 
-    it('keeps a voted card on the page until the fetch lands, and opens the way to the next page', async () => {
+    it('fills up again a page voted short while the fetch was out, and opens the way to the next', async () => {
       await open(entries(1, 9));
-      expect(ui.nextPage.disabled).toBe(true);
       await vote(4);
-      expect(shown()).toEqual(range(1, 9));
-
+      expect(shown()).toEqual([1, 2, 3, 5, 6, 7, 8, 9]);
+      expect(note()).toBe('');
+      expect(ui.nextPage.disabled).toBe(true);
       await answerLabels(entries(10, 27));
-
-      expect(shown()).toEqual([1, 2, 3, 10, 5, 6, 7, 8, 9]);
+      expect(shown()).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10]);
       expect(ui.nextPage.disabled).toBe(false);
     });
 
@@ -685,7 +719,7 @@ describe('rapid validation', () => {
       await vote(2);
       await answerLabels(entries(6, 20));
 
-      expect(shown()).toEqual([1, 10, 3, 4, 5, 6, 7, 8, 9]);
+      expect(shown()).toEqual([1, ...range(3, 10)]);
       expect(listed().slice(0, 9)).toEqual(shown());
     });
 
@@ -736,7 +770,7 @@ describe('rapid validation', () => {
       expect(labelRequests).toHaveLength(2);
     });
 
-    it('retries once for cards that are waiting, then says so and leaves them there', async () => {
+    it('retries once for a page with cards missing, then says so', async () => {
       await open(entries(1, 2));
       await vote(1);
       await vote(2);
@@ -752,14 +786,13 @@ describe('rapid validation', () => {
       await vi.advanceTimersByTimeAsync(10000);
 
       expect(note()).toBe('gallery:list-error');
-      expect(shown()).toEqual([1, 2]);
+      expect(shown()).toEqual([]);
       expect(labelRequests).toHaveLength(3);
     });
   });
 
   describe('after a failed fetch and its retry', () => {
-    /** Opens on two labels, votes on the first, and fails both tries at getting more. */
-    async function failTwice() {
+    it('asks again on the next vote', async () => {
       await open(entries(1, 3));
       await vote(1);
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -770,32 +803,12 @@ describe('rapid validation', () => {
       vi.useRealTimers();
       expect(note()).toBe('gallery:list-error');
       expect(labelRequests).toHaveLength(3);
-    }
 
-    it('keeps voted cards waiting, and asks again on the next vote', async () => {
-      await failTwice();
       await vote(2);
-
-      expect(shown()).toEqual([1, 2, 3]);
-      expect(loggedNotes('RapidCardReplace')).toEqual([]);
       expect(labelRequests).toHaveLength(4);
-
       await answerLabels(entries(4, 30));
-      expect(shown()).toEqual([10, 11, 3, 4, 5, 6, 7, 8, 9]);
+      expect(shown()).toEqual(range(3, 11));
       expect(note()).toBe('');
-    });
-
-    it('keeps them waiting when that fails too, and when the expanded view closes', async () => {
-      await failTwice();
-      await vote(2);
-      await answerLabels(null);
-      container.settleVotedCards();
-      await answerLabels(null);
-
-      expect(shown()).toEqual([1, 2, 3]);
-      expect(note()).toBe('gallery:list-error');
-      expect(loggedNotes('RapidCardReplace')).toEqual([]);
-      expect(labelRequests).toHaveLength(5); // One for each time something asked, and no more by itself.
     });
 
     it('calls off the retry when the filters change', async () => {
@@ -837,25 +850,6 @@ describe('rapid validation', () => {
       expect(view.updatePagingArrows).toHaveBeenCalled();
     });
 
-    it('replaces a replacement still loading in the same cell, without drawing the page again', async () => {
-      await open([...entries(1, 9), entry(10, {}, '/10.jpg'), entry(11, {}, '/11.jpg'), ...entries(12, 30)]);
-      view.open = true;
-      const before = cells();
-      container.findCardByLabelId(9).updateUserValidation('Agree');
-      expect(container.settleVotedCards()).toBe(8);
-      container.findCardByLabelId(10).updateUserValidation('Agree'); // The next lap reaches it before its image does.
-      expect(container.settleVotedCards()).toBe(8);
-      await flush();
-      expect(cells()).toEqual(before);
-
-      container.findCardByLabelId(10).getElement().querySelector('.static-gallery-image').onload();
-      await flush();
-      expect(cells()).toEqual(before); // Not 10, which has been voted on.
-      container.findCardByLabelId(11).getElement().querySelector('.static-gallery-image').onload();
-      await flush();
-      expect(shown()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 11]);
-    });
-
     it('dims the cards again when the page does have to be redrawn behind it', async () => {
       await open(entries(1, 30));
       view.dimArrivals = vi.fn(() => expect(shown()).toHaveLength(9));
@@ -864,7 +858,7 @@ describe('rapid validation', () => {
       expect(view.dimArrivals).toHaveBeenCalled();
     });
 
-    it('holds the grid still, then replaces every card voted on', async () => {
+    it('holds the grid still, then takes away every card voted on', async () => {
       await open(entries(1, 30));
       view.open = true;
       for (const id of [7, 3]) container.findCardByLabelId(id).updateUserValidation('Agree');
@@ -873,26 +867,13 @@ describe('rapid validation', () => {
       expect(listed()).toEqual(range(1, 30));
 
       view.open = false;
-      expect(container.settleVotedCards()).toBe(2);
+      expect(container.settleVotedCards()).toBe(7); // Where the first of the two new cards is.
       await flush();
-      expect(shown()).toEqual([1, 2, 10, 4, 5, 6, 11, 8, 9]);
+      expect(shown()).toEqual([1, 2, 4, 5, 6, 8, 9, 10, 11]);
       expect(container.settleVotedCards()).toBe(-1);
       expect(ui.rapidUndo.disabled).toBe(true); // Those votes are changed in the view, not undone here.
     });
 
-    it('lets a card waiting for its replacement be voted on again once its vote is taken back there', async () => {
-      await open(entries(1, 9));
-      await vote(4);
-      view.open = true;
-      container.findCardByLabelId(4).updateUserValidation(null);
-      view.open = false;
-      container.settleVotedCards();
-      await answerLabels(entries(10, 27));
-      expect(shown()).toEqual(range(1, 9));
-
-      await vote(4);
-      expect(shown()[3]).toBe(10);
-    });
   });
 
   describe('undo', () => {
@@ -901,7 +882,7 @@ describe('rapid validation', () => {
       await flush();
     };
 
-    it('puts the card back, its replacement next in line, and clears the vote', async () => {
+    it('puts the card back, moves the rest down again, and clears the vote', async () => {
       await open(entries(1, 30));
       expect(ui.rapidUndo.disabled).toBe(true);
       expect(ui.rapidUndo.textContent).toBe('gallery:rapid-undo');
@@ -929,10 +910,10 @@ describe('rapid validation', () => {
       expect(loggedNotes('RapidUndoClick')).toEqual([{ labelId: 4 }]);
       holdVotePosts = false;
       await vote(4); // The card takes votes again, and the queue picks up where it was.
-      expect(shown()[3]).toBe(10);
+      expect(shown()[3]).toBe(5);
       await turn('next');
       await turn('prev');
-      expect(shown()).toEqual([1, 2, 3, 10, 5, 6, 7, 8, 9]);
+      expect(shown()).toEqual([1, 2, 3, ...range(5, 10)]);
     });
 
     it('sends the card away again when the clear fails, and offers the undo again', async () => {
@@ -942,7 +923,7 @@ describe('rapid validation', () => {
       ui.rapidUndo.click();
       await answerVote(failed);
 
-      expect(shown()[3]).toBe(10);
+      expect(shown()[3]).toBe(5);
       expect(ui.rapidUndo.disabled).toBe(false);
     });
 
@@ -951,7 +932,7 @@ describe('rapid validation', () => {
       await vote(4);
       await vote(5);
       await undo();
-      expect(shown()).toEqual([1, 2, 3, 10, 5, 6, 7, 8, 9]);
+      expect(shown()).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10]);
       expect(ui.rapidUndo.disabled).toBe(true);
     });
 
@@ -976,14 +957,13 @@ describe('rapid validation', () => {
 
       await undo();
 
-      expect(shown()).toEqual([null, 2]);
-      expect(cardEl(2).hasAttribute('inert')).toBe(false);
+      expect(shown()).toEqual([2]);
       expect(note()).toBe('');
       expect(pagerShown()).toBe(true);
       expect(countText()).toBe('gallery:rapid-list-remaining {"left":1,"count":2}');
     });
 
-    it('during the fade of a card nothing replaces leaves that card in view', async () => {
+    it('during the fade leaves that card in view', async () => {
       reducedMotion = false;
       await openList(entries(1, 3));
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -994,11 +974,10 @@ describe('rapid validation', () => {
       await vi.advanceTimersByTimeAsync(1000);
 
       expect(shown()).toEqual([1, 2, 3]);
-      expect(cardEl(2).className).not.toMatch(/gallery-card--(leaving|gone)/);
-      expect(cardEl(2).hasAttribute('inert')).toBe(false);
+      expect(cardEl(2).className).not.toMatch(/gallery-card--leaving/);
     });
 
-    it('before the replacement has loaded keeps the card where it was', async () => {
+    it('before the next card has loaded keeps the card where it was', async () => {
       await open([...entries(1, 9), entry(10, {}, '/10.jpg'), ...entries(11, 30)]);
       await vote(4);
       await undo();
@@ -1017,22 +996,6 @@ describe('rapid validation', () => {
       expect(shown()).toEqual(range(10, 18));
       await turn('prev');
       expect(shown()).toEqual(range(1, 9));
-    });
-
-    it('then two more votes put each replacement in its own cell, whatever loads first', async () => {
-      await open([...entries(1, 9), entry(10, {}, '/10.jpg'), entry(11, {}, '/11.jpg'), ...entries(12, 30)]);
-      await vote(4);
-      await undo();
-      await vote(5); // Takes 10, which card 4's called-off swap was waiting for too.
-      await vote(4);
-      const [ten, eleven] = [10, 11].map((id) => picture(id));
-
-      ten.onload();
-      await flush();
-      expect(shown()).toEqual([1, 2, 3, 4, 10, 6, 7, 8, 9]);
-      eleven.onload();
-      await flush();
-      expect(shown()).toEqual([1, 2, 3, 11, 10, 6, 7, 8, 9]);
     });
 
     it('of two votes at once keeps both cards, whichever clear is answered first', async () => {
@@ -1055,7 +1018,7 @@ describe('rapid validation', () => {
       expect(listed()).toEqual(range(1, 30));
     });
 
-    it('never hands out as a replacement a card whose clear is still out', async () => {
+    it('keeps in the list a card whose clear is still out', async () => {
       await open(entries(1, 30));
       await turn('next');
       await vote(10);
@@ -1066,43 +1029,9 @@ describe('rapid validation', () => {
       holdVotePosts = false;
       await vote(1);
 
-      expect(shown()).toEqual([11, ...range(2, 9)]);
+      expect(shown()).toEqual(range(2, 10));
       await answerVote();
       expect(listed()).toContain(10);
-    });
-
-    it('is withdrawn when another waiting card leaves its place empty, which would strand the replacement', async () => {
-      await open(entries(1, 9));
-      await vote(4);
-      await vote(2);
-      await answerLabels(entries(10, 10));
-      expect(shown()).toEqual([1, 10, 3, 4, 5, 6, 7, 8, 9]);
-      expect(ui.rapidUndo.disabled).toBe(false);
-
-      await answerLabels([]);
-      expect(shown()).toEqual([1, 10, 3, null, 5, 6, 7, 8, 9]);
-      expect(ui.rapidUndo.disabled).toBe(true);
-    });
-
-    it('is still offered for the last vote when every waiting card leaves its place empty', async () => {
-      await open(entries(1, 9));
-      await vote(4);
-      await vote(2);
-      await answerLabels([]);
-      expect(shown()).toEqual([1, null, 3, null, 5, 6, 7, 8, 9]);
-
-      await undo();
-      expect(shown()).toEqual([1, 2, 3, null, 5, 6, 7, 8, 9]);
-      expect(listed()).toEqual([1, 2, 3, 5, 6, 7, 8, 9]);
-    });
-
-    it('is withdrawn by the next vote, even one that has to wait for its replacement', async () => {
-      await open(entries(1, 10));
-      await vote(4);
-      expect(ui.rapidUndo.disabled).toBe(false);
-      await vote(5);
-      expect(shown()[4]).toBe(5);
-      expect(ui.rapidUndo.disabled).toBe(true);
     });
 
     it('is not withdrawn by a vote landing on a card from before the cards were reloaded', async () => {
@@ -1132,26 +1061,11 @@ describe('rapid validation', () => {
       holdVotePosts = false;
       await vote(5);
 
-      expect(shown()).toEqual([1, 2, 3, 4, 13, 6, 7, 8, 9, 10, 11, 12]);
+      expect(shown()).toEqual([1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13]);
       clear(ok);
       await flush();
       await vote(13);
-      expect(shown()[4]).toBeNull();
-    });
-
-    it('is offered once the replacement comes for a vote that had to wait for one', async () => {
-      await open(entries(1, 9));
-      await vote(4);
-      await vote(2);
-      await vote(6);
-      await vote(2);
-      expect(ui.rapidUndo.disabled).toBe(true);
-      await answerLabels(entries(10, 27));
-      expect(shown()).toEqual([1, 10, 3, 11, 5, 12, 7, 8, 9]);
-
-      await undo();
-      expect(votes.at(-1)).toMatchObject({ label_id: 6, undone: true });
-      expect(shown()).toEqual([1, 10, 3, 11, 5, 6, 7, 8, 9]);
+      expect(shown()).not.toContain(13);
     });
 
     it('survives a page turn while the clear is on its way', async () => {
