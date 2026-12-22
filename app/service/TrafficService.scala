@@ -173,6 +173,9 @@ object TrafficService {
    */
   val ReportTimeout: FiniteDuration = Duration(60, "seconds")
 
+  /** The sources list is optional and its 30-day report is quick, so a stall must not hold up the main numbers. */
+  val TopSourcesTimeout: FiniteDuration = Duration(10, "seconds")
+
   val TopSourcesLimit: Int = 10
 
   /**
@@ -635,7 +638,7 @@ class TrafficServiceImpl @Inject() (
     )
     ws.url(s"https://analyticsdata.googleapis.com/v1beta/properties/$propertyId:runReport")
       .addHttpHeaders("Authorization" -> s"Bearer $token")
-      .withRequestTimeout(ReportTimeout)
+      .withRequestTimeout(TopSourcesTimeout)
       .post(body)
       .map { response =>
         if (response.status != 200)
