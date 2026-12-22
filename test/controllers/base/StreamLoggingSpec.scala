@@ -59,7 +59,8 @@ class StreamLoggingSpec extends SidewalkSpec with GuiceOneAppPerSuite with Event
     }
 
     "log an error when the source fails after the response has started" in {
-      val broken = rows.concat(Source.failed(RuntimeException("db went away")))
+      // Lazy, so it fails after the rows: a plain `concat` fails at once, before there is a response to cut short.
+      val broken = rows.concatLazy(Source.lazySource(() => Source.failed[String](RuntimeException("db went away"))))
       logged(p => Await.ready(p.body(broken).runWith(Sink.ignore), 10.seconds)) { messages =>
         messages must have size 1
         messages.head must include("failed mid-flight")
