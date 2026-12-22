@@ -151,7 +151,7 @@
             <p class="gallery-list-bar__error" id="gallery-list-error" role="alert" hidden data-i18n="gallery:list-error">@Messages("gallery.list.error")</p>
           </div>
         }
-        @* Rapid validation (#6242). Rendered empty; CardContainer writes the text. The bar is always there, with Undo
+        @* Rapid validation (#6242). Rendered empty; RapidValidation.js writes the text. The bar is always there, with Undo
            disabled rather than hidden, so nothing it says or offers moves a card under the pointer. The status is a live
            region of its own, so it announces each replacement without the sighted reader seeing the running text. *@
         @if(rapidValidation) {

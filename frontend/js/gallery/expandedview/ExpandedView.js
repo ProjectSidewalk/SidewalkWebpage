@@ -402,7 +402,8 @@ export class ExpandedView {
         return;
       }
       if (this.#cardContainer.isLastPage()) {
-        // Cards that left without a replacement moved the rest up. If this one left too, there is no place to page from.
+        // Cards that left without a replacement moved the rest up.
+        // If this one left too, there is no place to page from.
         const at = this.#cardContainer.getCurrentCards().indexOf(this.refCard);
         if (at < 0) {
           this.closeExpandedViewAndRemoveCardTransparency();

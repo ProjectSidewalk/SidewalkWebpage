@@ -882,8 +882,9 @@ loaded by the corresponding Twirl view:
   (`_Source=`, `_LowQuality=true`).
   `?rapidValidation=true` (#6242) is **rapid validation**, in the filtered Gallery and in a review list alike, for
   anyone with the link and with no control of its own: a vote swaps its card for the next one, in the same place, and
-  no other card moves. The page then holds only labels the viewer can still vote on, so `CardContainer` keeps one
-  ordered list (this page, then the cards waiting) and every vote takes its card out of it at once; only the drawing
+  no other card moves. `CardContainer` builds a `RapidValidation` (`gallery/cards/`) only for such a page: the container
+  still keeps the cards, the paging and the page render, and the module everything a vote adds. The page then holds only
+  labels the viewer can still vote on, as one ordered list (this page, then the cards waiting), and every vote takes its card out of it at once; only the drawing
   waits, for the fade and the next image. A replacement inherits the voted card's place in the fetch order, because a
   page turn rebuilds the filtered list from that order. With the expanded view open the grid holds still, and closing
   the view replaces whatever was voted on in it. A Disagree or Unsure asks why as usual, and its card stays until the
