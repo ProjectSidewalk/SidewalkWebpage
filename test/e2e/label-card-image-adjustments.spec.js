@@ -266,6 +266,13 @@ test('a card with no counter keeps the pill beside Hide Label on a phone', async
   expect(row.pill.left - row.hideLabel.right).toBeCloseTo(6, 0);
   expect(row.pill.top).toBeCloseTo(row.hideLabel.top, 0);
 
+  // Under the pill on a phone as well, though there is room above.
+  await imagery.hover();
+  await pill.click();
+  await expectPanelUnderPill(page, {pill, panel});
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+
   // On a short phone the panel fits neither below the pill nor beside it. It must still not cover the pill, which
   // closes it.
   await page.setViewportSize({width: 320, height: 568});
@@ -276,6 +283,27 @@ test('a card with no counter keeps the pill beside Hide Label on a phone', async
   expect(intersect(open.pill, open.panel), 'the panel covers its own pill').toBe(false);
   expect(open.panel.top).toBeGreaterThanOrEqual(0);
   expect(open.panel.bottom).toBeLessThanOrEqual(568);
+
+  // Scrolling the page takes the pill through spots with too little room on either side, where the panel is cut short.
+  await page.setViewportSize({width: 320, height: 480});
+  let shortest = Infinity;
+  for (let i = 0; i < 16; i++) {
+    const at = await boxes(page, {pill, panel});
+    expect(intersect(at.pill, at.panel), `the panel covers its pill at ${at.pill.top}`).toBe(false);
+    if (at.panel.bottom - at.panel.top < shortest) {
+      shortest = at.panel.bottom - at.panel.top;
+      // What is cut off can be scrolled to, and stays put once it is.
+      await panel.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      const {reset, panel: cut} = await boxes(page, {reset: panel.locator('[data-action="reset"]'), panel});
+      expect(reset.bottom).toBeLessThanOrEqual(cut.bottom);
+      await page.evaluate(() => window.scrollBy({top: 1, behavior: 'instant'}));
+      await boxes(page, {panel});
+      if (cut.bottom - cut.top < 250) expect(await panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    }
+    await page.evaluate(() => window.scrollBy({top: 10, behavior: 'instant'}));
+  }
+  expect(shortest, 'the panel was never cut short, so nothing was tested').toBeLessThan(250);
+  expect(shortest, 'too short to use').toBeGreaterThan(150);
   await pill.click();
   await expect(panel).toBeHidden();
 });

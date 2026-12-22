@@ -13,6 +13,7 @@
   left: -9999px;       /* Off-screen until positioned, so the first paint never flashes at the origin. */
   top: -9999px;
   width: calc(290px * var(--ui-scale, 1));
+  overflow-y: auto;    /* JS cuts its height where a short window has no room for all of it. */
   padding: calc(12px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
   background: var(--color-neutral-white);
   color: var(--color-neutral-900);

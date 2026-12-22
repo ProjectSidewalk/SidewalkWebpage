@@ -426,6 +426,38 @@ describe('placement', () => {
     expect(placed()).toEqual({ left: '816px', top: '544px' });
   });
 
+  test('stays below wherever it fits, however much room there is above (#6248)', () => {
+    mountAt(100, 500, { placement: 'below' });
+    expect(placed()).toEqual({ left: '100px', top: '536px' });
+  });
+
+  test('is cut to the roomier side of the trigger, and scrolls, when it fits on none (#6248)', () => {
+    const tall = () => {
+      popover.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 400, width: 200, height: 400 });
+    };
+    mountAt(900, 350, { placement: 'below' }); // 336 above, 374 below.
+    tall();
+    expect(placed()).toEqual({ left: '816px', top: '386px' });
+    expect(popover.style.maxHeight).toBe('374px');
+
+    mountAt(900, 400, { placement: 'below' }); // 386 above, 324 below.
+    tall();
+    expect(placed()).toEqual({ left: '816px', top: '8px' });
+    expect(popover.style.maxHeight).toBe('386px');
+  });
+
+  test('gets its full height back once it fits again (#6248)', () => {
+    mountAt(100, 50, { placement: 'below' });
+    popover.style.maxHeight = '90px';
+    expect(placed()).toEqual({ left: '100px', top: '86px' });
+    expect(popover.style.maxHeight).toBe('');
+  });
+
+  test('stays in the window when its trigger has scrolled out of the bottom (#6248)', () => {
+    mountAt(900, 800, { placement: 'below' });
+    expect(placed()).toEqual({ left: '816px', top: '610px' });
+  });
+
   test('right falls back to below when there is no room beside the trigger', () => {
     mountAt(900, 50, { placement: 'right' });
     expect(placed()).toEqual({ left: '816px', top: '86px' });
@@ -454,6 +486,9 @@ describe('a pill that scrolls (#6248)', () => {
     expect(popover.style.top).toBe('136px');
     top = 50;
     scroller.dispatchEvent(new Event('scroll')); // Doesn't bubble, as a real one doesn't.
+    expect(popover.style.top).toBe('86px');
+    top = 40;
+    popover.dispatchEvent(new Event('scroll')); // Its own contents scrolling moves nothing.
     expect(popover.style.top).toBe('86px');
     button.click();
     top = 20;

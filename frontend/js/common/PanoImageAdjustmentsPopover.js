@@ -169,7 +169,11 @@ export class PanoImageAdjustmentsPopover {
     };
     window.addEventListener('resize', reposition);
     // Capture: a scrolling container (the label card's dialog) moves the pill without a window scroll.
-    if (this.#hooks.followScroll) window.addEventListener('scroll', reposition, { capture: true });
+    if (this.#hooks.followScroll) {
+      window.addEventListener('scroll', (e) => {
+        if (e.target !== this.#popover) reposition();
+      }, { capture: true });
+    }
 
     this.#model.onChange(() => this.#render());
     this.#render();
@@ -283,13 +287,17 @@ export class PanoImageAdjustmentsPopover {
   /**
    * Places the panel on the side of the trigger the placement hook names, keeping it off the pills that continue the
    * trigger's row or column. When that side has no room it falls back to the other, and the result is clamped to
-   * the viewport either way; where that would cover the trigger, as on a small phone, it goes above if it fits.
+   * the viewport either way; where that would cover the trigger, as on a small phone, it goes above or below, whichever
+   * has more room, cut to that room if need be. Its contents then scroll.
    */
   #position() {
     const uiScale = util.uiScale();
     const gap = 6 * uiScale;
     const margin = 8;
     const btn = this.#button.getBoundingClientRect();
+    // Measured at full height, uncut; that loses the scroll position of a panel that was cut, so it is put back below.
+    const { scrollTop } = this.#popover;
+    this.#popover.style.maxHeight = '';
     const pop = this.#popover.getBoundingClientRect();
     const { placement } = this.#hooks;
     const side = typeof placement === 'function' ? placement() : placement;
@@ -303,10 +311,15 @@ export class PanoImageAdjustmentsPopover {
     }
     left = Math.max(margin, Math.min(left, window.innerWidth - pop.width - margin));
     top = Math.max(margin, Math.min(top, window.innerHeight - pop.height - margin));
-    // With no room on either side, that can land on the trigger, which then can't close the panel. Go above it.
-    const onTrigger = left < btn.right && left + pop.width > btn.left && top < btn.bottom && top + pop.height > btn.top;
-    const above = btn.top - gap - pop.height;
-    if (onTrigger && above >= margin) top = above;
+    // With no room on either side, that can land on the trigger, which then can't close the panel.
+    if (left < btn.right && top < btn.bottom && top + pop.height > btn.top) {
+      const roomAbove = btn.top - gap - margin;
+      const roomBelow = window.innerHeight - margin - below.top;
+      const height = Math.min(pop.height, Math.max(roomAbove, roomBelow));
+      top = roomAbove > roomBelow ? btn.top - gap - height : below.top;
+      if (height < pop.height) this.#popover.style.maxHeight = `${Math.floor(height)}px`;
+    }
+    this.#popover.scrollTop = scrollTop;
     this.#popover.style.left = `${Math.round(left)}px`;
     this.#popover.style.top = `${Math.round(top)}px`;
   }
