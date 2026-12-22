@@ -1083,6 +1083,13 @@ describe('rapid validation', () => {
       expect(shown()[3]).toBe(rapid ? 10 : 4);
     });
 
+    it.each([true, false])('asks about a vote cast beside it only in the usual Gallery (rapid: %s)', async (rapid) => {
+      await open(entries(1, 30), { rapid });
+      view.open = true;
+      await vote(4, 'disagree');
+      expect(reasonPopover().isOpen()).toBe(!rapid);
+    });
+
     it('lets a card waiting for its replacement be voted on again once its vote is taken back there', async () => {
       await open(entries(1, 9));
       await vote(4);

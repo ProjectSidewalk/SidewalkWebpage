@@ -167,6 +167,7 @@ export class ValidationMenu {
       const rapid = this.#isRapid();
       if (rapid && (this.#retired || this.isHoldingVotes())) return null;
       const undone = this.#currSelected === newValKey;
+      const viewWasOpen = this.#refCard.isBehindView?.() === true;
       const validationOption = ValidationMenu.#classToValidationOption[newValKey];
       // The reason pop-up hangs off the control that cast the vote (#5475): the strip button, or the thumb's holder.
       const anchor = e?.currentTarget instanceof HTMLElement ? e.currentTarget : null;
@@ -195,7 +196,7 @@ export class ValidationMenu {
         if (res.ok) {
           landed = true;
           const current = undone ? null : validationOption;
-          const asks = !undone && this.#reasonedVote(validationOption) && this.#mayAsk();
+          const asks = !undone && this.#reasonedVote(validationOption) && this.#mayAsk({ viewWasOpen });
           this.#held = rapid && asks; // Before the card hears of the vote, which would otherwise send it on its way.
           this.#refCard.updateUserValidation(current);
           this.#refCard.validationInfoDisplay.animateVoteChange(previous, current);
@@ -214,7 +215,7 @@ export class ValidationMenu {
         if (rapid) this.#setVotePending(newValKey, false);
         // The change failed, so the old vote still stands and is still asked about, from its own button.
         const asksAgain = !landed && (this.#held || draft !== null) && this.#galleryCard.isConnected;
-        if (asksAgain && this.#mayAsk(draft !== null)) this.#openReasons(previous, null, viaKeyboard, draft);
+        if (asksAgain && this.#mayAsk({ viewWasOpen, hasDraft: draft !== null })) this.#openReasons(previous, null, viaKeyboard, draft);
         this.#releaseIfDone();
       }
     };
@@ -235,14 +236,17 @@ export class ValidationMenu {
   }
 
   /**
+   * @param {object} vote
+   * @param {boolean} vote.viewWasOpen - Whether the expanded view was open beside the card when the vote was cast.
+   * @param {boolean} [vote.hasDraft=false] - Asking brings back words typed about this vote, worth going back for.
    * @returns {boolean} Whether to ask about a vote that has just landed: not over the expanded view, if that has opened
-   *     meanwhile. In rapid validation, not once the person has gone on to another card or page either, nor while the
-   *     pop-up holds words typed about another card, which asking would throw away.
-   * @param {boolean} [hasDraft=false] - Asking brings back words typed about this vote, worth going back for.
+   *     meanwhile. In rapid validation, not beside it at all, as the grid holds still, nor once the person has gone on
+   *     to another card or page, nor while the pop-up holds words typed about another card, which would be lost.
    */
-  #mayAsk(hasDraft = false) {
-    if (this.#refCard.isBehindView?.()) return false;
-    if (!this.#isRapid()) return true;
+  #mayAsk({ viewWasOpen, hasDraft = false }) {
+    const rapid = this.#isRapid();
+    if (this.#refCard.isBehindView?.() && (rapid || !viewWasOpen)) return false;
+    if (!rapid) return true;
     return (hasDraft || this.#castOrder === ValidationMenu.#casts)
       && this.#galleryCard.isConnected && !reasonPopover().hasUnsavedWords;
   }
