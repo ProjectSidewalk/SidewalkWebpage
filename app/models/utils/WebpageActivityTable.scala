@@ -40,7 +40,7 @@ object ApiSource {
   val External         = "external" // A script, a person opening or downloading a URL, or another website.
   val OwnPages         = "ownPages" // One of our own pages fetching data to draw itself, or one of our own scripts.
   val ApiDocs          = "apiDocs"  // The docs pages' "Try it" previews.
-  val Crawler          = "crawler"  // Anything whose user agent says it is a bot.
+  val Crawler          = "crawler"  // Says it is a bot, or names a browser but sends none of a browser's headers.
   val all: Seq[String] = Seq(External, OwnPages, ApiDocs, Crawler)
 }
 
@@ -198,12 +198,14 @@ class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseCo
    * and the known leaks are in docs/logged-events.md → "Public API requests".
    *
    * Same-site means any host under our domain, which is the whole university's, hence the check for a city's host.
+   * A browser's name with no `Sec-Fetch-Site` is a script borrowing the name: every current browser sends the header.
    */
   private val sourceCase: String =
     s"""CASE
        |  WHEN activity LIKE '%utm_source=apiDocs%' THEN '${ApiSource.ApiDocs}'
        |  WHEN activity LIKE '%utm_source=team%' THEN '${ApiSource.OwnPages}'
        |  WHEN user_agent ~* '(bot|crawl|spider|slurp)' THEN '${ApiSource.Crawler}'
+       |  WHEN user_agent ~ '(Chrome|Firefox|Safari)/' AND fetch_site IS NULL THEN '${ApiSource.Crawler}'
        |  WHEN (fetch_site = 'same-origin' OR (fetch_site = 'same-site' AND origin_host IN ($cityHostsSql)))
        |    AND fetch_mode IS DISTINCT FROM 'navigate'
        |    AND activity NOT LIKE '%utm_source=docsDownload%' THEN '${ApiSource.OwnPages}'
