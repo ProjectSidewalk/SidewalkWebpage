@@ -419,6 +419,13 @@ describe('placement', () => {
     expect(placed()).toEqual({ left: '186px', top: '610px' });
   });
 
+  test('goes above rather than over the trigger when there is no room below or beside it (#6248)', () => {
+    mountAt(900, 700, { placement: 'below' });
+    expect(placed()).toEqual({ left: '816px', top: '544px' });
+    mountAt(900, 700, { placement: 'right' });
+    expect(placed()).toEqual({ left: '816px', top: '544px' });
+  });
+
   test('right falls back to below when there is no room beside the trigger', () => {
     mountAt(900, 50, { placement: 'right' });
     expect(placed()).toEqual({ left: '816px', top: '86px' });

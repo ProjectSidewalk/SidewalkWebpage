@@ -283,7 +283,7 @@ export class PanoImageAdjustmentsPopover {
   /**
    * Places the panel on the side of the trigger the placement hook names, keeping it off the pills that continue the
    * trigger's row or column. When that side has no room it falls back to the other, and the result is clamped to
-   * the viewport either way.
+   * the viewport either way; where that would cover the trigger, as on a small phone, it goes above if it fits.
    */
   #position() {
     const uiScale = util.uiScale();
@@ -303,6 +303,10 @@ export class PanoImageAdjustmentsPopover {
     }
     left = Math.max(margin, Math.min(left, window.innerWidth - pop.width - margin));
     top = Math.max(margin, Math.min(top, window.innerHeight - pop.height - margin));
+    // With no room on either side, that can land on the trigger, which then can't close the panel. Go above it.
+    const onTrigger = left < btn.right && left + pop.width > btn.left && top < btn.bottom && top + pop.height > btn.top;
+    const above = btn.top - gap - pop.height;
+    if (onTrigger && above >= margin) top = above;
     this.#popover.style.left = `${Math.round(left)}px`;
     this.#popover.style.top = `${Math.round(top)}px`;
   }

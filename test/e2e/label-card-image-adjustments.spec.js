@@ -255,11 +255,24 @@ test('a card with no counter keeps the pill beside Hide Label on a phone', async
   await page.setViewportSize({width: 390, height: 844});
   await page.goto(`/label/${labelId}`);
   await waitForAppReady(page);
-  const {pill, hideLabel} = partsOf(page.locator('.spotlight__detail'));
+  const {pill, hideLabel, imagery, panel} = partsOf(page.locator('.spotlight__detail'));
   await expect(hideLabel).toHaveText('Hide Label');
   const row = await boxes(page, {pill, hideLabel});
   expect(row.pill.left - row.hideLabel.right).toBeCloseTo(6, 0);
   expect(row.pill.top).toBeCloseTo(row.hideLabel.top, 0);
+
+  // On a short phone the panel fits neither below the pill nor beside it. It must still not cover the pill, which
+  // closes it.
+  await page.setViewportSize({width: 320, height: 568});
+  await imagery.hover();
+  await pill.click();
+  await expect(panel).toBeVisible();
+  const open = await boxes(page, {pill, panel});
+  expect(intersect(open.pill, open.panel), 'the panel covers its own pill').toBe(false);
+  expect(open.panel.top).toBeGreaterThanOrEqual(0);
+  expect(open.panel.bottom).toBeLessThanOrEqual(568);
+  await pill.click();
+  await expect(panel).toBeHidden();
 });
 
 test('/label/:id adjusts the saved crop before any pano exists, and the panel never builds a second one', async ({page,
