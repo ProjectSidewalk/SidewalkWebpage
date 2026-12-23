@@ -40,6 +40,14 @@ class ValidationReasonSpec extends SidewalkSpec {
       }
     }
 
+    "offer reasons for both votes or neither, so words typed for one have a pop-up to move to on a change" in {
+      for ((labelType, byVote) <- ValidationReason.catalog) {
+        withClue(labelType.name) {
+          ValidationReason.reasonedVotes.filter(byVote.getOrElse(_, Seq.empty).isEmpty) mustBe empty
+        }
+      }
+    }
+
     "offer each reason at most once per vote, since a repeated id could not be told apart when picked" in {
       for {
         (labelType, byVote) <- ValidationReason.catalog

@@ -308,17 +308,29 @@ describe('leaving', () => {
     expect(onDismiss).toHaveBeenCalledWith('outside', false);
   });
 
-  test('a re-vote on the same card keeps half-typed words; another card starts fresh', () => {
+  test('a re-vote on the same card keeps half-typed words, and another card can\'t take their place', () => {
     open();
     other().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
     const field = () => el().querySelector('.reason-chips__other-input');
     field().value = 'half typed';
-    open({ vote: 'Unsure', labelType: 'CurbRamp' });
+    expect(open({ vote: 'Unsure', labelType: 'CurbRamp' })).toBe(true);
     expect(field()?.value).toBe('half typed');
 
     const elsewhere = document.getElementById('elsewhere');
     placeAt(elsewhere, { top: 400, left: 600 });
+    expect(open({ host: elsewhere, anchor: elsewhere })).toBe(false);
+    expect(field().value).toBe('half typed');
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    field().value = '';
     open({ host: elsewhere, anchor: elsewhere });
+    expect(popover.isOpenFor(elsewhere)).toBe(true);
+    expect(field()).toBeNull();
+
+    other().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    field().value = 'about a card since removed';
+    elsewhere.remove();
+    open();
     expect(field()).toBeNull();
   });
 
@@ -336,12 +348,37 @@ describe('leaving', () => {
   });
 });
 
+test('a press on a control the host marks as its own dismisses nothing, wherever on the page it is', () => {
+  open();
+  const elsewhere = document.getElementById('elsewhere');
+  elsewhere.dataset.reasonControl = '';
+  elsewhere.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+  expect(isShown()).toBe(true);
+  expect(onDismiss).not.toHaveBeenCalled();
+});
+
 describe('keys', () => {
   const key = (code, target = document.body) => {
     const event = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true });
     target.dispatchEvent(event);
     return event;
   };
+
+  test('a held Enter or Space presses nothing in the pop-up, and a held Space still types', () => {
+    open();
+    const held = (name, target, repeat = true) => {
+      target.focus();
+      const event = new KeyboardEvent('keydown', { key: name, repeat, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(held('Enter', chips()[0])).toBe(true);
+    expect(held(' ', chips()[0])).toBe(true);
+    expect(held('Enter', chips()[0], false)).toBe(false);
+    expect(held('Enter', anchor)).toBe(false);
+    other().click();
+    expect(held(' ', el().querySelector('.reason-chips__other-input'))).toBe(false);
+  });
 
   test('Tab from the vote goes into the pop-up and Tab off its end comes back to the page after the vote', () => {
     const tab = (target, shiftKey = false) => {
@@ -513,6 +550,38 @@ describe('after a pick', () => {
     expect(chips()[0].getAttribute('aria-disabled')).toBe('false');
     expect(el().querySelector('.reason-popover__hint').textContent).toBe('labelmap:comment-save-failed');
     expect(isShown()).toBe(true);
+  });
+
+  test('a failed save moves focus to the field only if it was left nowhere', () => {
+    open();
+    other().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    elsewhere.focus();
+    popover.markFailed();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.blur();
+    const field = el().querySelector('.reason-chips__other-input');
+    field.value = 'a tree';
+    field.setSelectionRange(0, 0);
+    popover.markFailed();
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([6, 6]);
+  });
+
+  test.each([
+    ['nowhere', () => document.activeElement.blur()],
+    ['on the card', () => host.appendChild(document.createElement('button')).focus()],
+    ['in the pop-up, asking about another card', () => {
+      const next = document.getElementById('elsewhere');
+      placeAt(next, { top: 400, left: 600 });
+      open({ host: next, anchor: next, viaKeyboard: true });
+    }],
+  ])('words brought back take focus, at their end, from %s', (_where, act) => {
+    act();
+    open({ draft: 'a tree' });
+    const field = el().querySelector('.reason-chips__other-input');
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([6, 6]);
   });
 
   test('a reopen before the hold ends cancels the close', () => {

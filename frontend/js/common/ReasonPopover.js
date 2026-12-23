@@ -40,6 +40,7 @@ import '../../css/components/reason-popover.css';
  * @property {string} vote - 'Disagree' or 'Unsure'.
  * @property {?(string|symbol)} [selected] - The reason already on record, or `ReasonChips.OTHER` for typed text.
  * @property {string} [otherText] - The reader's typed comment on the label, which the "Other…" field opens holding.
+ * @property {?string} [draft] - Unsaved words to bring back, from `unsavedWords` before the pop-up closed.
  * @property {boolean} [viaKeyboard] - Opened from the keyboard, so focus moves into the chips.
  * @property {(id: string, viaKeyboard: boolean) => void} onPick - A reason was chosen.
  * @property {(viaKeyboard: boolean) => void} [onOther] - "Other…" was opened into its field; for logging.
@@ -156,6 +157,11 @@ export class ReasonPopover {
     return this.isOpen() && this.#chips.hasOtherDraft;
   }
 
+  /** @returns {?string} Those words, for a host closing the pop-up to change the vote, to give back. */
+  get unsavedWords() {
+    return this.hasUnsavedWords ? this.#chips.otherFieldText : null;
+  }
+
   /** @returns {boolean} Whether focus is inside the pop-up, for a host deciding whether a key is its own. */
   containsFocus() {
     return this.#el.contains(document.activeElement);
@@ -163,11 +169,13 @@ export class ReasonPopover {
 
   /**
    * Shows the reasons for a vote at its anchor. Opening while open for the same card (a re-vote, or a reopen from
-   * its Reasons button) redraws in place and logs no dismissal; opening for another card dismisses the first.
+   * its Reasons button) redraws in place and logs no dismissal; opening for another card dismisses the first, unless
+   * "Other…" holds unsaved words there: those win, and the other card isn't asked about.
    * @param {ReasonPopoverRequest} request
    * @returns {boolean} Whether anything opened; false when the type offers no reason for the vote.
    */
   open(request) {
+    if (this.hasUnsavedWords && !this.isOpenFor(request.host) && this.#request.host.isConnected) return false;
     this.#clearCloseTimer();
     // A vote landing after its card was paged away would otherwise leave an invisible pop-up still taking clicks.
     if (!request.anchor.isConnected || !request.host.isConnected) {
@@ -175,10 +183,13 @@ export class ReasonPopover {
       return false;
     }
     // A re-vote on the same card redraws the row; words half-typed into "Other…" ride across rather than vanish.
-    const draft = this.#request?.host === request.host ? this.#chips.otherFieldText : null;
+    const draft = request.draft ?? (this.isOpenFor(request.host) ? this.#chips.otherFieldText : null);
+    const returning = typeof request.draft === 'string';
+    const active = document.activeElement;
+    const isElsewhere = active !== document.body && !request.host.contains(active) && !this.containsFocus();
     const count = this.#chips.render({
       labelType: request.labelType, vote: request.vote, selected: request.selected ?? null,
-      otherText: request.otherText ?? '', draft,
+      otherText: request.otherText ?? '', draft, focusDraft: !returning,
     });
     if (count === 0) {
       this.#closeForNothing(request);
@@ -220,7 +231,11 @@ export class ReasonPopover {
       this.#position();
       this.#el.classList.add('reason-popover--open');
     });
-    if (request.viaKeyboard) this.#chips.focus();
+    if (returning) {
+      if (!isElsewhere) this.#chips.focusOther(); // They come back late, when the reader may be busy somewhere else.
+    } else if (request.viaKeyboard) {
+      this.#chips.focus();
+    }
     return true;
   }
 
@@ -276,6 +291,15 @@ export class ReasonPopover {
   }
 
   /**
+   * Dismisses it when the reader votes on another card by keyboard, which has no pointerdown to notice. Unsaved words
+   * in "Other…" keep it open, as they do for a click outside.
+   * @param {HTMLElement} host - The card they went to.
+   */
+  leaveFor(host) {
+    if (this.isOpen() && !this.isOpenFor(host) && !this.hasUnsavedWords) this.#dismiss('outside', true);
+  }
+
+  /**
    * Locks the chips while a pick is in flight (or the host's vote is), so a second tap can't race the first.
    * @param {boolean} busy
    */
@@ -308,6 +332,8 @@ export class ReasonPopover {
   markFailed(message = i18next.t('labelmap:comment-save-failed')) {
     if (!this.isOpen()) return;
     this.#chips.setBusy(false);
+    // Save lost its focus while disabled, and Safari never gives a clicked button any.
+    if (document.activeElement === document.body) this.#chips.focusOther();
     this.#hintEl.textContent = message;
     this.#syncFoot();
   }
@@ -350,6 +376,8 @@ export class ReasonPopover {
     // clear closes), and logging a dismissal as well would count one gesture twice.
     const control = target.closest('[data-reason-anchor]');
     if (control && request.host.contains(control)) return;
+    // The host's own control elsewhere on the page, whose handler likewise decides (Gallery's "Undo last vote", #6242).
+    if (target.closest('[data-reason-control]')) return;
     // Words typed into "Other…" and not yet saved outlast a stray click; Escape and the ✕ still close.
     if (this.#chips.hasOtherDraft) return;
     this.#dismiss('outside', false);
@@ -375,8 +403,10 @@ export class ReasonPopover {
       e.preventDefault();
       return;
     }
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return;
     const typing = e.target instanceof HTMLElement && e.target.matches('input, textarea, select, [contenteditable]');
+    // The Enter that cast the vote, still held down as focus moves in here, would pick the first reason.
+    if (e.repeat && (e.key === 'Enter' || (e.key === ' ' && !typing)) && this.containsFocus()) e.preventDefault();
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return;
     if (typing) return;
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (digit && this.#chips.pickByNumber(Number(digit[1]))) {

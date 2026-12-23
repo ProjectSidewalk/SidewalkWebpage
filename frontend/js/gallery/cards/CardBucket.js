@@ -90,6 +90,41 @@ export class CardBucket {
   }
 
   /**
+   * @param {Card} card
+   * @returns {number} Its position, or -1.
+   */
+  indexOf(card) {
+    return this.#bucket.indexOf(card);
+  }
+
+  /**
+   * Removes a card; the ones after it move up one.
+   * @param {number} index
+   * @returns {Card|undefined} The card that was there.
+   */
+  removeAt(index) {
+    return this.#bucket.splice(index, 1)[0];
+  }
+
+  /**
+   * Replaces the card at a position.
+   * @param {number} index
+   * @param {Card} card
+   */
+  setAt(index, card) {
+    this.#bucket[index] = card;
+  }
+
+  /**
+   * Inserts a card; the ones from there on move down one.
+   * @param {number} index
+   * @param {Card} card
+   */
+  insertAt(index, card) {
+    this.#bucket.splice(index, 0, card);
+  }
+
+  /**
    * @param {string} imageId - The id on a card's image element (Card.getImageId()).
    * @returns {number} The position of the card showing that image, or -1 if none does.
    */

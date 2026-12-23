@@ -56,6 +56,10 @@ export async function startGallery(params) {
     pageLoading: document.getElementById('page-loading'),
     labelsNotFound: document.getElementById('labels-not-found-text'),
     expandedView: document.querySelector('.gallery-expanded-view'),
+    // Rendered in rapid validation only (#6242); null otherwise.
+    rapidUndo: /** @type {?HTMLButtonElement} */ (document.getElementById('gallery-rapid-undo')),
+    rapidNote: document.getElementById('gallery-rapid-note'),
+    rapidStatus: document.getElementById('gallery-rapid-status'),
   }, {
     initialFilters: params.initialFilters,
     regionNames: params.regionNames ?? {},

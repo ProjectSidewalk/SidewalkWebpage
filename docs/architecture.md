@@ -880,6 +880,23 @@ loaded by the corresponding Twirl view:
   non-default, written to the URL only then and never in list mode, left alone by "Clear filters", and a change of
   either empties the card cache and starts over, as a sort change does. Non-default values are logged on the visit
   (`_Source=`, `_LowQuality=true`).
+  `?rapidValidation=true` (#6242) is **rapid validation**, in the filtered Gallery and in a review list alike, for
+  anyone with the link and with no control of its own: a vote swaps its card for the next one, in the same place, and
+  no other card moves. `CardContainer` builds a `RapidValidation` (`gallery/cards/`) only for such a page: the container
+  still keeps the cards, the paging and the page render, and the module everything a vote adds. The page then holds only
+  labels the viewer can still vote on, as one ordered list (this page, then the cards waiting), and every vote takes
+  its card out of it at once; only the drawing waits, for the next image, which the old one dissolves into. A
+  replacement inherits the voted card's place in the fetch order, because a page turn rebuilds the filtered list from
+  that order. With the expanded view open the grid holds still, and closing the view replaces whatever was voted on in
+  it. A Disagree or Unsure asks why as usual, and its card stays until the reason is saved or the pop-up dismissed:
+  `ValidationMenu.isHeld()` is that one condition, and voting on another card ends it. "Undo last vote" takes back the
+  vote cast last, whatever order the server answers in, whether its card has been replaced or is still held; it is off
+  until that vote is answered. A card put back, by Undo or by a vote cleared late from the expanded view, gets its place
+  from the page as it is then, never from a stored index.
+  More labels are fetched, one request at a time, whenever less than a page is waiting, with `votable_only` in the
+  `/label/labels` body: the query then leaves out labels the viewer placed or has voted on. A review list doesn't send
+  it, and leaves those out in the browser instead, because the server reports every id it doesn't return as unavailable,
+  which these are not.
 - **`admin-dashboard/`** — the admin dashboard (#4272): one `<PageName>Page.js` per route, started by that page's entry
   in `pages/admin/`. `AdminShell.js` loads on every one of those
   pages (and the user dashboard's) and holds the shared shell behaviors — the "On this page" list and its
@@ -1307,9 +1324,12 @@ off whichever control cast the vote once the server has it, offers the reasons a
 turns into a text field and Save in place, for a typed reason), and leaves on a pick or a save, Escape, its close
 control, a click outside (unless "Other…" holds unsaved words), or the next vote, never on mouse-leave. It shows in
 the top layer but sits inside the host's `<dialog>` when there is one, since a modal (the LabelMap card) leaves
-everything outside it inert. There is no separate way back: the next Disagree or Unsure asks again (clicking the
-standing vote clears it, so a second click recasts it). The card's comment box holds still while the pop-up is up,
-then behaves as it does for an Agree: shut over a saved reason, open with the vote's prompt after a dismissal.
+everything outside it inert. Unsaved words win over a vote landing on another card, which then isn't asked about. They
+move with their own vote from Disagree to Unsure and back, still unsaved, return with the question when changing or
+clearing it fails, and go once it is an Agree or cleared. There is no separate way back: the next
+Disagree or Unsure asks again (clicking the standing vote clears it, so a second click recasts it). The card's comment
+box holds still while the pop-up is up, then behaves as it does for an Agree: shut over a saved reason, open with the
+vote's prompt after a dismissal.
 A pick is stored as the validator's comment on the label with the id in
 `validation_task_comment.reason` beside the text; the label card's comment feed carries that id back so a revisit
 marks the chosen chip and a canned reason renders in the reader's language rather than the writer's. Ids are

@@ -8,6 +8,31 @@
  * @property {HTMLElement} pageLoading - The loading notice shown while a page loads.
  * @property {HTMLElement} labelsNotFound - The "no matches" notice for a filtered query that found nothing.
  * @property {HTMLElement} expandedView - The `.gallery-expanded-view` element the expanded view is built in.
+ * @property {?HTMLButtonElement} [rapidUndo] - Rapid validation's (#6242) "Undo last vote"; null in the usual Gallery,
+ *     as are the two below.
+ * @property {?HTMLElement} [rapidNote] - Where rapid validation says there is nothing left to vote on, or an error.
+ * @property {?HTMLElement} [rapidStatus] - The live region that announces each new card.
+ */
+
+/**
+ * What a query for labels came back with.
+ * @typedef {object} LabelFetch
+ * @property {Card[]} newCards - The new cards, in server order.
+ * @property {number[]} [unavailableLabelIds] - For a review list, the ids the server couldn't serve.
+ * @property {number} [received] - How many labels the server sent. None means it has no more for these filters.
+ * @property {boolean} [stale] - The filters or the order changed while the request was out, so it was dropped.
+ */
+
+/**
+ * The filters the sidebar reports, in the shape the label query takes, plus the order.
+ * @typedef {object} CardFilters
+ * @property {string[]} types
+ * @property {string[]} valOptions
+ * @property {string[]|undefined} severities - Undefined when no selected type carries a rating.
+ * @property {Record<string, string[]>} tagsByType
+ * @property {string} sort
+ * @property {string} source
+ * @property {boolean} includeLowQuality
  */
 
 /**
@@ -24,6 +49,7 @@ import { closeReasonPopover } from '../../common/ReasonPopover.js';
 import { Card } from './Card.js';
 import { CardBucket } from './CardBucket.js';
 import { isSorted } from './cardOrder.js';
+import { RapidValidation } from './RapidValidation.js';
 import { ExpandedView } from '../expandedview/ExpandedView.js';
 import '../../common/utilitiesSidewalk.js';
 /** @typedef {import('../data/Tracker.js').Tracker} Tracker */
@@ -99,6 +125,15 @@ export class CardContainer {
   // belongs on screen.
   #pageHasCards = false;
 
+  // Counts the times the loaded cards stopped answering the filters, so a fetch made before one is dropped.
+  #generation = 0;
+
+  // Counts renders, so one still loading its images gives way to a newer one.
+  #renderToken = 0;
+
+  /** @type {?RapidValidation} Set when the page was opened with ?rapidValidation=true (#6242). */
+  #rapid = null;
+
   /**
    * @param {CardContainerUi} uiCardContainer - The card grid, its paging controls, and the notices around them.
    * @param {CardContainerParams} params - What the page was opened with.
@@ -113,6 +148,9 @@ export class CardContainer {
 
     this.#listLabelIds = params.initialFilters.labelIds ?? [];
     this.#listMode = this.#listLabelIds.length > 0;
+    if (params.initialFilters.rapidValidation === true) {
+      this.#rapid = new RapidValidation(this, uiCardContainer, tracker);
+    }
 
     // The sidebar is built first and owns the filter state, so the initial selection comes from it, not the page.
     this.#currentLabelTypes = cardFilter.getStatus().currentLabelTypes;
@@ -158,7 +196,7 @@ export class CardContainer {
     // Grab first batch of labels to show.
     if (this.#listMode) {
       // The server already applied the only selection there is (the id list) and returned it in order, so the cards
-      // go straight into the bucket — #collectCurrentCards would re-apply the sidebar's filters, which a review list
+      // go straight into the bucket — collectCurrentCards would re-apply the sidebar's filters, which a review list
       // doesn't have.
       this.fetchLabels(
         [], this.#listLabelIds.length, [], [], undefined, undefined, undefined, undefined, this.#listLabelIds,
@@ -176,15 +214,16 @@ export class CardContainer {
           this.#notifyExpandedViewRendered();
           return;
         }
-        this.#currentCards = new CardBucket(result.newCards);
+        this.#currentCards = new CardBucket(this.#rapid?.unfinished(result.newCards) ?? result.newCards);
         this.#lastPage = this.#currentCards.getSize() <= this.#currentPage * this.getCardsPerPage();
-        CardContainer.#renderListCount(this.#currentCards.getSize());
+        if (this.#rapid) this.#rapid.onOpened(result);
+        else CardContainer.#renderListCount(this.#currentCards.getSize());
         CardContainer.#renderListTruncated();
         CardContainer.#renderUnavailableIds(result.unavailableLabelIds);
         this.render();
       });
     } else {
-      const filters = this.#currentFilters();
+      const filters = this.currentFilters();
       this.fetchLabels(
         filters.types,
         CardContainer.#initialLoad,
@@ -198,9 +237,10 @@ export class CardContainer {
         filters.sort,
         filters.source,
         filters.includeLowQuality,
-      ).then(() => {
-        this.#currentCards = this.#collectCurrentCards(filters);
+      ).then((result) => {
+        this.#currentCards = this.collectCurrentCards(filters);
         this.#lastPage = this.#currentCards.getCards().length <= this.#currentPage * this.getCardsPerPage();
+        this.#rapid?.onOpened(result);
         this.render();
       });
     }
@@ -214,6 +254,7 @@ export class CardContainer {
     uiCardContainer.holder.addEventListener('click', (event) => {
       const target = event.target.closest(cardClickSelector);
       if (!target) return;
+      if (this.#rapid) closeReasonPopover(); // Before the lookup, since closing it takes that card away (#6242).
       // The image carries the card's id itself. The AI icon and the no-image placeholder sit beside it in the same
       // image holder (see Card), so they borrow its id. The "+n" pill lives down in the tags, whose container is
       // named by the bare label id instead.
@@ -225,7 +266,10 @@ export class CardContainer {
       } else {
         cardId = target.closest('.image-holder').querySelector('.static-gallery-image').id;
       }
-      this.#expandedView.updateCardIndex(this.#findCardIndex(cardId));
+      const index = this.#findCardIndex(cardId);
+      // On its way out, or only just in, under the second click of a double-click on a reason (#6242).
+      if (this.#rapid && (index < 0 || this.getCardByIndex(index).validationMenu.isHoldingVotes())) return;
+      this.#expandedView.updateCardIndex(index);
     });
 
     // Tag pills are fitted in measured pixels at render time (TagDisplay), so a card-column width change
@@ -267,11 +311,12 @@ export class CardContainer {
    * Turns to the next page. Also called by the expanded view when stepping past the page's last label.
    */
   nextPage() {
+    this.#rapid?.leavePage();
     this.#tracker.push('NextPage', null, {
       from: this.#currentPage,
       to: this.#currentPage + 1,
     });
-    this.#setPage(this.#currentPage + 1);
+    this.setPage(this.#currentPage + 1);
     this.updateCardsNewPage();
   }
 
@@ -280,12 +325,13 @@ export class CardContainer {
    */
   prevPage() {
     if (this.#currentPage <= 1) return;
+    this.#rapid?.leavePage();
     this.#tracker.push('PrevPage', null, {
       from: this.#currentPage,
       to: this.#currentPage - 1,
     });
     this.#uiCardContainer.nextPage.disabled = false;
-    this.#setPage(this.#currentPage - 1);
+    this.setPage(this.#currentPage - 1);
     this.updateCardsNewPage();
   }
 
@@ -293,7 +339,7 @@ export class CardContainer {
    * Sets the page number and the Prev button; Next is set in render(), once the last page is known.
    * @param {number} pageNumber
    */
-  #setPage(pageNumber) {
+  setPage(pageNumber) {
     this.#uiCardContainer.prevPage.disabled = pageNumber <= 1;
     this.#currentPage = pageNumber;
     this.#pageNumberDisplay.innerText = pageNumber;
@@ -318,8 +364,7 @@ export class CardContainer {
    *      page's default, so the request for the default view is unchanged.
    * @param {boolean|undefined} [includeLowQuality] - Include low-quality contributors' labels (#6105); sent only when
    *      true. The server honors it for an admin only.
-   * @returns {Promise<?{newCards: Card[], unavailableLabelIds: (number[]|undefined)}>} The new cards in server
-   *     order and, for a review list, the ids it couldn't serve. Null (not an empty list) when the request failed.
+   * @returns {Promise<?LabelFetch>} Null (not an empty list) when the request failed.
    */
   async fetchLabels(
     labelTypes, n, validationOptions, loadedLabels, regionIds, severities, tagsByLabelType, aiValidationOptions,
@@ -338,8 +383,11 @@ export class CardContainer {
       ...(isSorted(sort) && { sort }),
       ...(source !== undefined && source !== this.#params.initialFilters.defaultSource && { source }),
       ...(includeLowQuality === true && { include_low_quality: true }),
+      // Not for a review list, where the server would call the labels it left out unavailable (#6242).
+      ...(this.#rapid !== null && !this.#listMode && { votable_only: true }),
       loaded_labels: loadedLabels,
     };
+    const generation = this.#generation;
     let response;
     try {
       const res = await fetch(url, {
@@ -352,16 +400,46 @@ export class CardContainer {
       if (!Array.isArray(response?.labelsOfType)) throw new Error(`${url} returned no labels`);
     } catch (err) {
       console.error(err);
-      return null;
+      return generation === this.#generation ? null : { newCards: [], stale: true };
     }
+    // Asked for under other filters or another order, so its labels have no place in the cache as it now stands.
+    if (generation !== this.#generation) return { newCards: [], stale: true };
     const newCards = response.labelsOfType.map((labelProp) => {
-      const card = new Card(labelProp, this.#params.regionNames, this.#tracker, this.#cardFilter);
+      const card = new Card(labelProp, this.#params.regionNames, this.#tracker, this.#cardFilter, {
+        rapid: this.#rapid !== null,
+        isViewOpen: () => this.#expandedView?.open === true,
+        onUserValidationChange: (voted) => this.#rapid?.onUserValidationChange(voted),
+        onVoteReleased: () => this.#rapid?.onVoteReleased(),
+        onVoteLock: () => this.#rapid?.updateUndo(),
+      });
       this.push(card);
       this.#loadedLabelIds.add(card.getLabelId());
       this.#fetchOrder.set(card.getLabelId(), this.#fetchOrder.size);
       return card;
     });
-    return { newCards, unavailableLabelIds: response.unavailableLabelIds };
+    return { newCards, unavailableLabelIds: response.unavailableLabelIds, received: newCards.length };
+  }
+
+  /**
+   * Fetches two more pages of labels.
+   * @param {CardFilters} filters
+   * @returns {Promise<?LabelFetch>} As fetchLabels.
+   */
+  fetchMoreLabels(filters) {
+    return this.fetchLabels(
+      filters.types,
+      this.getCardsPerPage() * 2,
+      filters.valOptions,
+      Array.from(this.#loadedLabelIds),
+      this.#params.initialFilters.regionIds,
+      filters.severities,
+      filters.tagsByType,
+      this.#params.initialFilters.aiValidationOptions,
+      undefined,
+      filters.sort,
+      filters.source,
+      filters.includeLowQuality,
+    );
   }
 
   /**
@@ -394,11 +472,9 @@ export class CardContainer {
 
   /**
    * The filters the sidebar is currently reporting, in the shape the label query takes, plus the order.
-   * @returns {{types: string[], valOptions: string[], severities: (string[]|undefined),
-   *      tagsByType: Record<string, string[]>, sort: string, source: string, includeLowQuality: boolean}} The
-   *      current filter state.
+   * @returns {CardFilters} The current filter state.
    */
-  #currentFilters() {
+  currentFilters() {
     const cardFilter = this.#cardFilter;
     const types = cardFilter.getStatus().currentLabelTypes;
     // Severity is left out entirely when nothing selected can carry one — otherwise the "N/A" toggle, which those
@@ -416,7 +492,8 @@ export class CardContainer {
   }
 
   /**
-   * Gathers the loaded cards that pass the current filters, from every selected label type.
+   * Gathers the loaded cards that pass the current filters, from every selected label type. In rapid validation, only
+   * the ones still to be voted on (#6242).
    *
    * Cards accumulate across filter changes, so this re-applies the filters the server already applied when they were
    * fetched. Tags are per type — a curb ramp's "narrow" says nothing about an obstacle — so each type is filtered
@@ -425,18 +502,17 @@ export class CardContainer {
    * #resetLoadedCards). In the random order it keeps a page stable as more cards load: grouped by type, every fetch
    * of a common type would push the rarer types' cards onto later pages.
    *
-   * @param {{types: string[], valOptions: string[], severities: (string[]|undefined),
-   *      tagsByType: Record<string, string[]>}} filters - The filters from #currentFilters().
+   * @param {CardFilters} filters - The filters from currentFilters().
    * @returns {CardBucket} The cards to page through.
    */
-  #collectCurrentCards({ types, valOptions, severities, tagsByType }) {
+  collectCurrentCards({ types, valOptions, severities, tagsByType }) {
     const bucket = new CardBucket();
     for (const type of types) {
       const cards = this.#cardsByType[type].copy();
       cards.filterOnTags(type === 'Occlusion' ? undefined : tagsByType[type]); // Occlusion labels carry no tags.
       cards.filterOnSeverities(severities);
       cards.filterOnValidationOptions(valOptions);
-      cards.getCards().forEach((card) => bucket.push(card));
+      (this.#rapid?.unfinished(cards.getCards()) ?? cards.getCards()).forEach((card) => bucket.push(card));
     }
     bucket.getCards().sort((a, b) => this.#fetchOrder.get(a.getLabelId()) - this.#fetchOrder.get(b.getLabelId()));
     return bucket;
@@ -453,9 +529,16 @@ export class CardContainer {
    * Gallery keeps its cache across filter changes as it always has: no order, nothing to break.
    */
   #resetLoadedCards() {
+    this.#startGeneration();
     for (const type of Object.keys(this.#cardsByType)) this.#cardsByType[type] = new CardBucket();
     this.#loadedLabelIds = new Set();
     this.#fetchOrder = new Map();
+  }
+
+  /** Has a fetch already out dropped, now that the loaded cards no longer answer the filters. */
+  #startGeneration() {
+    this.#generation += 1;
+    this.#rapid?.onFiltersChanged();
   }
 
   /**
@@ -464,6 +547,11 @@ export class CardContainer {
   updateCardsNewPage() {
     this.#refreshUI();
 
+    if (this.#rapid) {
+      this.#rapid.turnPage();
+      return;
+    }
+
     // The list is fully loaded, so paging within it is pure arithmetic — never another query.
     if (this.#listMode) {
       this.#lastPage = this.#currentCards.getSize() <= this.#currentPage * this.getCardsPerPage();
@@ -471,7 +559,7 @@ export class CardContainer {
       return;
     }
 
-    const filters = this.#currentFilters();
+    const filters = this.currentFilters();
 
     // With no label type selected there is nothing to ask the server for, and nothing to show.
     if (filters.types.length === 0) {
@@ -481,25 +569,12 @@ export class CardContainer {
       return;
     }
 
-    this.#currentCards = this.#collectCurrentCards(filters);
+    this.#currentCards = this.collectCurrentCards(filters);
 
     if (this.#currentCards.getSize() < this.getCardsPerPage() * this.#currentPage + 1) {
       // When we don't have enough cards of specific query to show on one page, see if more can be grabbed.
-      this.fetchLabels(
-        filters.types,
-        this.getCardsPerPage() * 2,
-        filters.valOptions,
-        Array.from(this.#loadedLabelIds),
-        this.#params.initialFilters.regionIds,
-        filters.severities,
-        filters.tagsByType,
-        this.#params.initialFilters.aiValidationOptions,
-        undefined,
-        filters.sort,
-        filters.source,
-        filters.includeLowQuality,
-      ).then(() => {
-        this.#currentCards = this.#collectCurrentCards(filters);
+      this.fetchMoreLabels(filters).then(() => {
+        this.#currentCards = this.collectCurrentCards(filters);
         this.#lastPage = this.#currentCards.getCards().length <= this.#currentPage * this.getCardsPerPage();
         this.render();
       });
@@ -513,6 +588,8 @@ export class CardContainer {
    * When a filter is updated; update which Cards are shown.
    */
   updateCardsByFilter() {
+    this.#rapid?.startTurn();
+    this.#startGeneration();
     const newLabelTypes = this.#cardFilter.getStatus().currentLabelTypes;
     // Only need to refresh UI if the label types changed, since the tags are swapped out.
     if (newLabelTypes.join() !== this.#currentLabelTypes.join()) {
@@ -522,7 +599,7 @@ export class CardContainer {
 
     // In an order, a filter change starts the cache over; see #resetLoadedCards for why.
     if (isSorted(this.#cardFilter.getSort())) this.#resetLoadedCards();
-    this.#setPage(1);
+    this.setPage(1);
     this.updateCardsNewPage();
   }
 
@@ -535,8 +612,9 @@ export class CardContainer {
    * or how its author rates: a card doesn't carry either.
    */
   restartCards() {
+    this.#rapid?.startTurn();
     this.#resetLoadedCards();
-    this.#setPage(1);
+    this.setPage(1);
     this.updateCardsNewPage();
   }
 
@@ -547,8 +625,9 @@ export class CardContainer {
     const uiCardContainer = this.#uiCardContainer;
     // TODO: should we try to just empty in render method? Or assume it's was emptied in a method utilizing render?
     closeReasonPopover();
-    uiCardContainer.holder.replaceChildren();
+    this.#clearGrid();
 
+    const token = ++this.#renderToken;
     const imagesToLoad = this.getCurrentPageCards();
     const imagePromises = imagesToLoad.map((img) => img.loadImage());
     this.#pageHasCards = imagesToLoad.length > 0;
@@ -558,9 +637,12 @@ export class CardContainer {
 
       // We wait for all the promises from grabbing pano images to resolve before showing cards.
       Promise.all(imagePromises).then(() => {
+        if (token !== this.#renderToken) return;
         imagesToLoad.forEach((card) => {
           card.render(uiCardContainer.holder);
         });
+        // A page turn closes the view, but rapid validation can redraw the page behind it (#6242).
+        this.#expandedView?.dimArrivals?.();
         uiCardContainer.pageLoading.style.display = 'none';
         this.#notifyExpandedViewRendered();
       });
@@ -592,13 +674,20 @@ export class CardContainer {
   #notifyExpandedViewRendered() {
     if (!this.#expandedView) {
       this.#expandedViewHooksDeferred = true;
+      this.#rapid?.onRendered(this.#pageHasCards);
       return;
     }
     this.#expandedViewHooksDeferred = false;
     if (this.#pageHasCards) this.#uiCardContainer.pageControl.style.display = '';
+    this.#rapid?.onRendered(this.#pageHasCards);
     this.#cardFilter.enable();
     this.#expandedView.onPageCardsRendered();
     this.#expandedView.restoreFromUrl();
+  }
+
+  #clearGrid() {
+    this.#uiCardContainer.holder.replaceChildren();
+    this.#rapid?.onGridCleared();
   }
 
   /**
@@ -609,7 +698,7 @@ export class CardContainer {
     // and the viewer build have both finished (see #notifyExpandedViewRendered).
     this.#expandedView?.closeExpandedView();
     closeReasonPopover();
-    this.#uiCardContainer.holder.replaceChildren();
+    this.#clearGrid();
 
     // Place user back at top of page.
     window.scrollTo(0, 0);
@@ -670,12 +759,20 @@ export class CardContainer {
     return this.#listMode ? CardContainer.#listCardsPerPage : CardContainer.#filteredCardsPerPage;
   }
 
+  /** @returns {boolean} Whether the page is in rapid validation, where a vote swaps its card for the next (#6242). */
+  isRapid() {
+    return this.#rapid !== null;
+  }
+
   /** @returns {boolean} Whether the page is showing an explicit `?labelIds=` review list (#5444). */
   isListMode() {
     return this.#listMode;
   }
 
-  /** @returns {number} How many labels the review list actually holds; 0 when not in list mode. */
+  /**
+   * @returns {number} How many labels the review list actually holds, or has left in rapid validation; 0 when not in
+   *     list mode.
+   */
   getListSize() {
     return this.#listMode ? this.#currentCards.getSize() : 0;
   }
@@ -701,7 +798,7 @@ export class CardContainer {
       // This page's cards are already rendered (render() is what calls restoreFromUrl), so open it right away.
       this.#expandedView.onPageCardsRendered();
     } else {
-      this.#setPage(page);
+      this.setPage(page);
       this.updateCardsNewPage();
     }
     return true;
@@ -767,5 +864,36 @@ export class CardContainer {
       return item;
     }));
     disclosure.hidden = false;
+  }
+
+  // ── For rapid validation (#6242) ────────────────────────────────────
+
+  /** @param {CardBucket} cards - The cards to page through from now on. Nothing is drawn. */
+  setCurrentCards(cards) {
+    this.#currentCards = cards;
+  }
+
+  /** @returns {Map<number, number>} Where each loaded label came in the fetch order; see #fetchOrder. */
+  getFetchOrder() {
+    return this.#fetchOrder;
+  }
+
+  /** @param {boolean} isLast - Whether there is no page to turn to after this one. */
+  setLastPage(isLast) {
+    this.#lastPage = isLast;
+    this.#uiCardContainer.nextPage.disabled = isLast;
+  }
+
+  /**
+   * Replaces the cards voted on in the expanded view, for that view to call as it closes or comes to the page's end.
+   * @returns {number} The lowest index on the current page that got a new card, or -1.
+   */
+  settleVotedCards() {
+    return this.#rapid?.settleVotedCards() ?? -1;
+  }
+
+  /** For the expanded view to call when it opens: a vote cast in the grid can't be undone from behind it. */
+  onExpandedViewOpened() {
+    this.#rapid?.forgetLastVote();
   }
 }

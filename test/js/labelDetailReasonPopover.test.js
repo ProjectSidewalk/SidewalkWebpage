@@ -492,6 +492,102 @@ describe('the reason pop-up on the label card (#5475)', () => {
       expect(popoverShown()).toBe(false);
     });
 
+    test('unsaved words move to the new vote when a Disagree becomes an Unsure, and go with an Agree', async () => {
+      await reask();
+      click(other());
+      otherInput().value = 'a tree';
+      otherInput().dispatchEvent(new Event('input', { bubbles: true }));
+      click(thumb('unsure'));
+      await flush();
+      expect(popoverEl().classList.contains('reason-popover--unsure')).toBe(true);
+      expect(otherInput().value).toBe('a tree');
+      expect(document.activeElement).toBe(otherInput());
+      expect(posted('/labelmap/comment')).toHaveLength(0);
+
+      click(thumb('agree'));
+      await flush();
+      expect(popoverShown()).toBe(false);
+      click(thumb('disagree'));
+      await flush();
+      expect(otherInput()).toBeNull();
+    });
+
+    test('unsaved words come back about the standing vote when changing it fails, but not over another label', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await unvoted();
+      click(thumb('disagree'));
+      await flush();
+      click(other());
+      otherInput().value = 'a tree';
+      otherInput().dispatchEvent(new Event('input', { bubbles: true }));
+      post.mockImplementationOnce(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+      click(thumb('agree'));
+      expect(popoverShown()).toBe(false);
+      await flush();
+
+      expect(popoverShown()).toBe(true);
+      expect(popoverEl().classList.contains('reason-popover--disagree')).toBe(true);
+      expect(reasonPopover().anchor).toBe(thumb('disagree'));
+      expect(otherInput().value).toBe('a tree');
+      expect(commentRow().classList.contains('is-open')).toBe(false);
+      click(otherSave());
+      await flush();
+      expect(posted('/labelmap/comment').at(-1)).toMatchObject({ comment: 'a tree' });
+
+      click(other() ?? otherInput());
+      otherInput().value = 'a pole';
+      otherInput().dispatchEvent(new Event('input', { bubbles: true }));
+      const vote = deferred();
+      post.mockImplementationOnce(() => vote.promise);
+      click(thumb('agree'));
+      await showLabel({ label_id: 43, user_validation: 'Disagree' });
+      vote.resolve({ ok: false, status: 500, json: async () => ({}) });
+      await flush();
+      expect(popoverShown()).toBe(false);
+      console.error.mockRestore();
+    });
+
+    test.each([
+      ['the label is deleted', 'Disagree', false],
+      ['the vote on record turns out to be another', 'Unsure', true],
+    ])('unsaved words stay away when %s while the failed change was out', async (_what, voteOnRecord, restored) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await reask({ can_edit: true });
+      click(other());
+      otherInput().value = 'a tree';
+      otherInput().dispatchEvent(new Event('input', { bubbles: true }));
+      const vote = deferred();
+      post.mockImplementationOnce(() => vote.promise);
+      window.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => meta({ user_validation: voteOnRecord }) }));
+      click(thumb('agree'));
+      q('.label-detail__delete').click();
+      await flush();
+      expect(card.classList.contains('label-detail--deleted')).toBe(true);
+      if (restored) q('.label-detail__restore').click();
+      await flush();
+      vote.resolve({ ok: false, status: 500, json: async () => ({}) });
+      await flush();
+
+      expect(popoverShown()).toBe(false);
+      console.error.mockRestore();
+    });
+
+    test('unsaved words move to the comment box when the vote is refused because the type changed', async () => {
+      await reask();
+      click(other());
+      otherInput().value = 'a tree';
+      otherInput().dispatchEvent(new Event('input', { bubbles: true }));
+      post.mockImplementationOnce(async () => ({ ok: false, status: 409, json: async () => ({}) }));
+      window.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => meta({ user_validation: null }) }));
+      panoManager.warmUp = vi.fn(async () => true);
+      click(thumb('agree'));
+      await flush();
+      await flush();
+
+      expect(commentRow().classList.contains('is-open')).toBe(true);
+      expect(q('.label-detail__comment-input').value).toBe('a tree');
+    });
+
     test('a dismissed pop-up comes back by pressing the vote twice: once to clear it, once to cast it', async () => {
       await unvoted();
       click(thumb('disagree'));
