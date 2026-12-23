@@ -885,14 +885,14 @@ loaded by the corresponding Twirl view:
   no other card moves. `CardContainer` builds a `RapidValidation` (`gallery/cards/`) only for such a page: the container
   still keeps the cards, the paging and the page render, and the module everything a vote adds. The page then holds only
   labels the viewer can still vote on, as one ordered list (this page, then the cards waiting), and every vote takes
-  its card out of it at once; only the drawing waits, for the fade and the next image. A replacement inherits the voted
-  card's place in the fetch order, because a page turn rebuilds the filtered list from that order. With the expanded
-  view open the grid holds still, and closing the view replaces whatever was voted on in it. A Disagree or Unsure asks
-  why as usual, and its card stays until the reason is saved or the pop-up dismissed: `ValidationMenu.isHeld()` is that
-  one condition, and voting on another card ends it. "Undo last vote" takes back the vote cast last, whatever order the
-  server answers in, whether its card has been replaced or is still held; it is off until that vote is answered. A card
-  put back, by Undo or by a vote cleared late from the expanded view, gets its place from the page as it is then, never
-  from a stored index.
+  its card out of it at once; only the drawing waits, for the next image, which the old one dissolves into. A
+  replacement inherits the voted card's place in the fetch order, because a page turn rebuilds the filtered list from
+  that order. With the expanded view open the grid holds still, and closing the view replaces whatever was voted on in
+  it. A Disagree or Unsure asks why as usual, and its card stays until the reason is saved or the pop-up dismissed:
+  `ValidationMenu.isHeld()` is that one condition, and voting on another card ends it. "Undo last vote" takes back the
+  vote cast last, whatever order the server answers in, whether its card has been replaced or is still held; it is off
+  until that vote is answered. A card put back, by Undo or by a vote cleared late from the expanded view, gets its place
+  from the page as it is then, never from a stored index.
   More labels are fetched, one request at a time, whenever less than a page is waiting, with `votable_only` in the
   `/label/labels` body: the query then leaves out labels the viewer placed or has voted on. A review list doesn't send
   it, and leaves those out in the browser instead, because the server reports every id it doesn't return as unavailable,

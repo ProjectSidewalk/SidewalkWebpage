@@ -423,33 +423,56 @@ describe('rapid validation', () => {
       expect(shown()[3]).toBe(10);
     });
 
-    it('waits for both the fade and the image, though the list has already moved on', async () => {
+    it('keeps the old card up until the new picture is ready, then dissolves between the two', async () => {
       reducedMotion = false;
       await open([...entries(1, 9), entry(10, {}, '/10.jpg'), ...entries(11, 30)]);
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      picture(4).classList.remove('static-gallery-image--missing');
+      picture(4).src = '/4.jpg';
 
       clock += 1000;
       button(4).click();
       await vi.advanceTimersByTimeAsync(0);
       expect(container.getCardByIndex(3).getLabelId()).toBe(10);
-      expect(cardEl(4).classList.contains('gallery-card--leaving')).toBe(true);
 
       await vi.advanceTimersByTimeAsync(5000);
-      expect(shown()[3]).toBe(4); // Faded, with 10's image still loading.
+      expect(shown()[3]).toBe(4); // 10's image is still loading.
+      expect(cardEl(4).className).not.toMatch(/gallery-card--(leaving|gone)/);
       picture(10).onload();
       await vi.advanceTimersByTimeAsync(0);
       expect(shown()[3]).toBe(10);
-      expect(cardEl(10).classList.contains('gallery-card--entering')).toBe(true);
+      const old = cardEl(10).querySelector('.image-holder > .gallery-card__old-picture');
+      expect([old.getAttribute('src'), old.alt]).toEqual(['/4.jpg', '']);
+      expect(cardEl(10).className).not.toContain('entering'); // Whole from the start, so no white shows through.
       await vi.advanceTimersByTimeAsync(500);
-      expect(cardEl(10).classList.contains('gallery-card--entering')).toBe(false);
+      expect(cardEl(10).querySelector('.gallery-card__old-picture')).toBeNull();
 
-      clock += 1000; // And the other way round: 11's image is ready, so only the fade holds it up.
+      clock += 1000; // 11's image is ready, so it is there at once.
       button(5).click();
-      await vi.advanceTimersByTimeAsync(20);
-      expect(shown()[4]).toBe(5);
-      cardEl(5).dispatchEvent(new Event('animationend'));
       await vi.advanceTimersByTimeAsync(0);
       expect(shown()[4]).toBe(11);
+    });
+
+    it('doesn\'t wait for a picture the browser is slow to decode', async () => {
+      await open([...entries(1, 9), entry(10, {}, '/10.jpg'), ...entries(11, 30)]);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      picture(10).decode = () => new Promise(() => {});
+      picture(10).onload();
+
+      clock += 1000;
+      button(4).click();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(shown()[3]).toBe(4);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(shown()[3]).toBe(10);
+    });
+
+    it('only swaps the cards for a viewer who asked for less motion', async () => {
+      await open(entries(1, 30));
+      picture(4).classList.remove('static-gallery-image--missing');
+      await vote(4);
+      expect(shown()[3]).toBe(10);
+      expect(document.querySelector('.gallery-card__old-picture')).toBeNull();
     });
   });
 

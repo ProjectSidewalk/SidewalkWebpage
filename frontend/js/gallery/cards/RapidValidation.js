@@ -39,6 +39,9 @@ export class RapidValidation {
 
   static #ANIMATION_SLACK_MS = 50;
 
+  // A hidden tab may not decode a picture until it is shown again, and a vote shouldn't wait for that.
+  static #MAX_DECODE_MS = 150;
+
   // Long enough to swallow the second click of an accidental double-click on the card that was there before.
   static #ENTER_GUARD_MS = 300;
 
@@ -549,20 +552,28 @@ export class RapidValidation {
   // ── Drawing ─────────────────────────────────────────────────────────
 
   /**
-   * Fades a voted card out and, once its image is ready, the replacement in at the same place. If another swap, an Undo
-   * or a redraw gets to that place first, #swaps no longer holds this swap and it is dropped.
+   * Puts the replacement in a voted card's place once its picture can be painted. The old picture stays on top and
+   * dissolves into it, as fading one out and then the other in flashes the page's white between them. If another swap,
+   * an Undo or a redraw gets to that place first, #swaps no longer holds this swap and it is dropped.
    * @param {RapidSwap} swap - Its vote's button takes the focus on the replacement.
    */
   async #swapIn(swap) {
     const { cell, next, vote } = swap;
-    await Promise.all([next.loadImage(), this.#exit(cell)]);
+    const wasEmpty = cell.matches('.gallery-card--leaving, .gallery-card--gone');
+    const oldPicture = wasEmpty || RapidValidation.#wantsLessMotion() ? null : RapidValidation.#copyPicture(cell);
+    await Promise.all([
+      next.loadImage().then(() => RapidValidation.#decoded(RapidValidation.#pictureOf(next.getElement()))),
+      RapidValidation.#decoded(oldPicture),
+    ]);
     if (this.#swaps.get(cell) !== swap) return;
     this.#swaps.delete(cell);
 
     const hadFocus = cell.contains(document.activeElement);
     cell.replaceWith(next.getElement());
     RapidValidation.#unfade(cell);
-    this.#welcome(next);
+    if (wasEmpty) this.#welcome(next);
+    else this.#attached(next);
+    if (oldPicture) RapidValidation.#dissolve(oldPicture, next);
     next.validationMenu.holdVotes(RapidValidation.#ENTER_GUARD_MS);
     if (hadFocus) next.validationMenu.focusOption(vote);
     this.#announce(i18next.t('gallery:rapid-next', { labelType: util.misc.labelTypeName(next.getLabelType()) }));
@@ -584,12 +595,66 @@ export class RapidValidation {
   }
 
   /**
-   * Fades in a card that was just attached to a page already on screen.
+   * @param {HTMLElement} el - A card's element.
+   * @returns {?HTMLImageElement} Its picture, unless that failed to load.
+   */
+  static #pictureOf(el) {
+    return el.querySelector('.static-gallery-image:not(.static-gallery-image--missing)');
+  }
+
+  /**
+   * @param {HTMLElement} el - A card's element.
+   * @returns {?HTMLImageElement} A copy of its picture for #dissolve. The card keeps its own, for an Undo.
+   */
+  static #copyPicture(el) {
+    const copy = /** @type {?HTMLImageElement} */ (this.#pictureOf(el)?.cloneNode() ?? null);
+    if (!copy) return null;
+    copy.className = 'gallery-card__old-picture';
+    copy.alt = '';
+    return copy;
+  }
+
+  /**
+   * @param {?HTMLImageElement} img
+   * @returns {Promise<void>} Resolves once it can be painted without a blank frame first.
+   */
+  static async #decoded(img) {
+    if (!img?.decode) return;
+    await Promise.race([
+      img.decode().catch(() => {}), // One that failed to load has nothing to wait for.
+      new Promise((resolve) => {
+        setTimeout(resolve, this.#MAX_DECODE_MS);
+      }),
+    ]);
+  }
+
+  /**
+   * Fades the picture of the card that was here away, over that of the one now here.
+   * @param {HTMLImageElement} oldPicture
+   * @param {Card} card
+   */
+  static #dissolve(oldPicture, card) {
+    card.getElement().querySelector('.image-holder').append(oldPicture);
+    this.#animationEnd(oldPicture, this.#ENTER_MS).then(() => oldPicture.remove());
+  }
+
+  /** @returns {boolean} */
+  static #wantsLessMotion() {
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  }
+
+  /** @param {Card} card - A card just attached to a page already on screen. */
+  #attached(card) {
+    card.afterAttach();
+    this.#grid.getExpandedView()?.dimArrivals?.();
+  }
+
+  /**
+   * Fades in a card that was just attached where there was none to see.
    * @param {Card} card
    */
   #welcome(card) {
-    card.afterAttach();
-    this.#grid.getExpandedView()?.dimArrivals?.();
+    this.#attached(card);
     const el = card.getElement();
     el.classList.add('gallery-card--entering');
     RapidValidation.#animationEnd(el, RapidValidation.#ENTER_MS)
@@ -602,7 +667,7 @@ export class RapidValidation {
    */
   #exit(el) {
     el.classList.add('gallery-card--leaving');
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
+    if (RapidValidation.#wantsLessMotion()) return Promise.resolve();
     return RapidValidation.#animationEnd(el, RapidValidation.#EXIT_MS);
   }
 

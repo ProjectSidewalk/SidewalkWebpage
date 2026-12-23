@@ -81,7 +81,7 @@ test('a vote swaps only its own card, whose buttons then show without moving the
 
   await expect(cards(page).nth(4)).toHaveId('gallery_card_10');
   await expect.poll(() => cardIds(page)).toEqual(idsBefore.with(4, 'gallery_card_10'));
-  await expect(cards(page).nth(4)).not.toHaveClass(/gallery-card--entering/);
+  await expect(cards(page).nth(4).locator('.gallery-card__old-picture')).toHaveCount(0);
   expect(await boxes(page)).toEqual(boxesBefore);
   await expect(cards(page).nth(4).locator('.gallery-validation-button-holder')).toHaveCSS('opacity', '1');
   expect(votes).toMatchObject([{label_id: 5, validation_result: 'Agree', undone: false}]);
