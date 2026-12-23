@@ -309,28 +309,47 @@ describe('persistence', () => {
 
 // WebKit drops the whole CSS filter when it holds the Shadows url(), taking Brightness and Contrast with it (#5683).
 describe('without Shadows (WebKit)', () => {
-    test('offers only Brightness and Contrast', () => {
-        const model = new PanoImageAdjustments(target, null, { shadows: false });
-        expect(model.keys()).toEqual(['brightness', 'contrast']);
-        expect(new PanoImageAdjustments(target, null).keys()).toEqual(['shadows', 'brightness', 'contrast']);
-    });
+  test('offers only Brightness and Contrast', () => {
+    const model = new PanoImageAdjustments(target, null, { shadows: false });
+    expect(model.keys()).toEqual(['brightness', 'contrast']);
+    expect(new PanoImageAdjustments(target, null).keys()).toEqual(['shadows', 'brightness', 'contrast']);
+  });
 
-    test('ignores a stored Shadows value, so Brightness and Contrast still render', () => {
-        const storage = memoryStorage({
-            panoImageAdjustments: JSON.stringify({ v: 1, shadows: 40, brightness: 120, contrast: 90 }),
-        });
-        const model = new PanoImageAdjustments(target, storage, { shadows: false });
-        expect(model.values()).toEqual({ shadows: 0, brightness: 120, contrast: 90 });
-        expect(target.style.filter).toBe('brightness(1.2) contrast(0.9)');
-        expect(document.getElementById('ps-pano-tone-curve')).toBeNull();
+  test('ignores a stored Shadows value, so Brightness and Contrast still render', () => {
+    const storage = memoryStorage({
+      panoImageAdjustments: JSON.stringify({ v: 1, shadows: 40, brightness: 120, contrast: 90 }),
     });
+    const model = new PanoImageAdjustments(target, storage, { shadows: false });
+    expect(model.values()).toEqual({ shadows: 0, brightness: 120, contrast: 90 });
+    expect(target.style.filter).toBe('brightness(1.2) contrast(0.9)');
+    expect(document.getElementById('ps-pano-tone-curve')).toBeNull();
+  });
 
-    test('refuses to set Shadows', () => {
-        const listener = jest.fn();
-        const model = new PanoImageAdjustments(target, null, { shadows: false });
-        model.onChange(listener);
-        expect(model.set('shadows', 60)).toBe(0);
-        expect(model.currentFilter()).toBe('');
-        expect(listener).not.toHaveBeenCalled();
-    });
+  test('refuses to set Shadows', () => {
+    const listener = vi.fn();
+    const model = new PanoImageAdjustments(target, null, { shadows: false });
+    model.onChange(listener);
+    expect(model.set('shadows', 60)).toBe(0);
+    expect(model.currentFilter()).toBe('');
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['Safari on macOS', false, 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 '
+      + '(KHTML, like Gecko) Version/18.1 Safari/605.1.15'],
+    ['Chrome on iOS', false, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 '
+      + '(KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1'],
+    ['Chrome on macOS', true, 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
+      + '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'],
+    ['Firefox', true, 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0'],
+  ])('by default, %s offers Shadows: %s', async (_name, offered, userAgent) => {
+    const spy = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+    try {
+      // A fresh load, since utilities.js caches the parsed user agent.
+      ({ PanoImageAdjustments } = await loadModules('frontend/js/common/PanoImageAdjustments.js'));
+      expect(new PanoImageAdjustments(target, null).keys().includes('shadows')).toBe(offered);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

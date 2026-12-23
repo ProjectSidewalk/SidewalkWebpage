@@ -310,9 +310,9 @@ export class PanoImageAdjustments {
     return Math.min(spec.max, Math.max(spec.min, snapped));
   }
 
-  /** @returns {boolean} False on WebKit. Without bowser (a test page) there's no engine to blame, so true. */
+  /** @returns {boolean} False on WebKit. */
   static #rendersShadows() {
-    return typeof bowser === 'undefined' || !util.isWebKit();
+    return !util.isWebKit();
   }
 
   /** @returns {Storage|null} localStorage when the browser lets us touch it, else null. */
