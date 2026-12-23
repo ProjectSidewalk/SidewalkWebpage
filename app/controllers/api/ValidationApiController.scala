@@ -5,6 +5,7 @@ import models.api.{ApiError, ValidationDataForApi, ValidationFiltersForApi}
 import models.label.LabelType
 import models.utils.CommonUtils.UiSource
 import models.validation.ValidationOption
+import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
 import play.api.libs.json.Json
 import play.silhouette.api.Silhouette
@@ -32,7 +33,7 @@ class ValidationApiController @Inject() (
     cc: CustomControllerComponents,
     val silhouette: Silhouette[models.auth.DefaultEnv],
     apiService: ApiService
-)(using ec: ExecutionContext)
+)(using ec: ExecutionContext, mat: Materializer)
     extends BaseApiController(cc) {
 
   /**

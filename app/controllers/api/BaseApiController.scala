@@ -5,6 +5,7 @@ import controllers.helper.ShapefilesCreatorHelper
 import models.api.{ApiError, StreamingApiType}
 import models.label.LabelType
 import models.utils.{LatLngBBox, MapParams}
+import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.{Source, StreamConverters}
 import play.api.Logger
 import play.api.http.{ContentTypes, HttpEntity, HttpVerbs}
@@ -285,6 +286,26 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
   }
 
   /**
+   * Sends serialized rows as a streamed download. [[streamInBlocks]] says when it answers and how the rows are sent.
+   *
+   * @param filename The download's name, also the label in its log lines.
+   * @param inline   Whether the browser shows the file instead of saving it.
+   * @param frame    Puts the document around the rows: a header line, brackets, the separators between rows.
+   * @return         The chunked response, or a failed future when the query fails before its first block.
+   */
+  private def streamDownload(rows: Source[String, ?], filename: String, contentType: String, inline: Option[Boolean])(
+      frame: Source[String, ?] => Source[String, ?]
+  )(using request: RequestHeader, mat: Materializer): Future[Result] = {
+    // Play's chunked(content, inline, fileName) overload emits a properly quoted Content-Disposition that honors
+    // `inline`; adding a manual header here would both un-quote the filename and force `attachment`.
+    def respond(body: Source[String, ?]): Result =
+      Ok.chunked(body, inline.getOrElse(false), Some(filename)).as(contentType)
+    // A HEAD gets no body, and the Label Map's download button sends one before each download: don't run the query.
+    if (request.method == HttpVerbs.HEAD) Future.successful(respond(Source.empty))
+    else streamInBlocks(rows, filename)(frame).map(respond)
+  }
+
+  /**
    * Outputs a CSV stream from the provided database data stream.
    *
    * @tparam A The type of data in the stream, which must extend `StreamingApiType`.
@@ -298,16 +319,11 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
       csvHeader: String,
       inline: Option[Boolean],
       filename: String
-  ): Future[Result] = {
-    // Logging wraps the bare rows so a cut-off is reported in rows. The header carries its own newline because
-    // `intersperse` puts nothing between it and the first row.
-    val csvSource: Source[String, ?] = logStreamFailures(dbDataStream.map(row => row.toCsvRow), filename)
-      .intersperse(s"$csvHeader\n", "\n", "\n")
-
-    // Play's chunked(content, inline, fileName) overload emits a properly quoted Content-Disposition that honors
-    // `inline`; adding a manual header here would both un-quote the filename and force `attachment`.
-    Future.successful(Ok.chunked(csvSource, inline.getOrElse(false), Some(filename)).as("text/csv; charset=utf-8"))
-  }
+  )(using request: RequestHeader, mat: Materializer): Future[Result] =
+    // The header carries its own newline because `intersperse` puts nothing between it and the first row.
+    streamDownload(dbDataStream.map(_.toCsvRow), filename, "text/csv; charset=utf-8", inline)(
+      _.intersperse(s"$csvHeader\n", "\n", "\n")
+    )
 
   /**
    * Writes CSV files into a fresh download folder, zips them, and streams the zip. The URL is held before the CSVs
@@ -352,12 +368,8 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
       dbDataStream: Source[A, ?],
       inline: Option[Boolean],
       filename: String
-  ): Future[Result] = {
-    val jsonSource: Source[String, ?] =
-      geoJsonFeatureCollection(logStreamFailures(dbDataStream.map(row => row.toJson.toString), filename))
-
-    Future.successful(Ok.chunked(jsonSource, inline.getOrElse(false), Some(filename)).as(ContentTypes.JSON))
-  }
+  )(using request: RequestHeader, mat: Materializer): Future[Result] =
+    streamDownload(dbDataStream.map(_.toJson.toString), filename, ContentTypes.JSON, inline)(geoJsonFeatureCollection)
 
   /**
    * Outputs a JSON response from a stream of database data.
@@ -371,12 +383,10 @@ abstract class BaseApiController(cc: CustomControllerComponents)(using ec: Execu
       dbDataStream: Source[A, ?],
       inline: Option[Boolean],
       filename: String
-  ): Future[Result] = {
-    val jsonSource: Source[String, ?] = logStreamFailures(dbDataStream.map(row => row.toJson.toString), filename)
-      .intersperse("[", ",", "]")
-
-    Future.successful(Ok.chunked(jsonSource, inline.getOrElse(false), Some(filename)).as(ContentTypes.JSON))
-  }
+  )(using request: RequestHeader, mat: Materializer): Future[Result] =
+    streamDownload(dbDataStream.map(_.toJson.toString), filename, ContentTypes.JSON, inline)(
+      _.intersperse("[", ",", "]")
+    )
 
   /**
    * Outputs a shapefile as a downloadable ZIP file response.

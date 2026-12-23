@@ -30,11 +30,12 @@ class StreamLoggingSpec extends SidewalkSpec with GuiceOneAppPerSuite with Event
 
   /** The smallest controller that can call the protected helper. */
   private class Probe extends CustomBaseController(app.injector.instanceOf[CustomControllerComponents]) {
-    def wrap(source: Source[String, ?]): Source[String, ?]    = logStreamFailures(source, "probe")
+    def body(rows: Source[String, ?]): Source[String, ?] = Source.futureSource(streamInBlocks(rows, "probe")(identity))
     def stream(features: Source[JsObject, ?]): Future[Result] = streamGeoJson(features, "probe")
   }
 
-  private val rows: Source[String, ?] = Source(1 to 100).map(_.toString)
+  // 5,000 rows of 100 chars fill several 64 KB blocks, so a reader can leave partway through.
+  private val rows: Source[String, ?] = Source(1 to 5000).map(i => f"$i%0100d")
 
   /** Runs `body` with the probe's log captured, then retries `check` on it: the logging runs on another thread. */
   private def logged(body: Probe => Any)(check: Seq[String] => Assertion): Unit =
@@ -43,22 +44,24 @@ class StreamLoggingSpec extends SidewalkSpec with GuiceOneAppPerSuite with Event
       val _ = eventually(timeout(Span(5, Seconds)))(check(messages()))
     }
 
-  "logStreamFailures" should {
-    "log nothing for a full send, and the row count for a cut-off" in {
+  "streamInBlocks" should {
+    "log nothing for a full send, and the rows read for a cut-off" in {
       // One capture for both, so the cut-off's message proves the logging had time to run for the full send too.
       logged { p =>
-        Await.result(p.wrap(rows).runWith(Sink.ignore), 10.seconds)
-        Await.result(p.wrap(rows).take(5).runWith(Sink.ignore), 10.seconds)
+        Await.result(p.body(rows).runWith(Sink.ignore), 10.seconds)
+        Await.result(p.body(rows).take(1).runWith(Sink.ignore), 10.seconds)
       } { messages =>
         messages must have size 1
         messages.head must include("cut off")
-        messages.head must include("5 rows")
+        val rowsRead = "with (\\d+) rows read".r.findFirstMatchIn(messages.head).value.group(1).toInt
+        rowsRead must (be > 0 and be < 5000)
       }
     }
 
-    "log an error when the source itself fails" in {
-      val broken = rows.concat(Source.failed(RuntimeException("db went away")))
-      logged(p => Await.ready(p.wrap(broken).runWith(Sink.ignore), 10.seconds)) { messages =>
+    "log an error when the source fails after the response has started" in {
+      // Lazy, so it fails after the rows: a plain `concat` fails at once, before there is a response to cut short.
+      val broken = rows.concatLazy(Source.lazySource(() => Source.failed[String](RuntimeException("db went away"))))
+      logged(p => Await.ready(p.body(broken).runWith(Sink.ignore), 10.seconds)) { messages =>
         messages must have size 1
         messages.head must include("failed mid-flight")
       }

@@ -3,6 +3,7 @@ package controllers.api
 import controllers.base.CustomControllerComponents
 import controllers.helper.ShapefilesCreatorHelper
 import models.api.{ApiError, RegionDataForApi, RegionFiltersForApi}
+import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
 import play.silhouette.api.Silhouette
 import service.{ApiService, ConfigService}
@@ -31,7 +32,7 @@ class RegionApiController @Inject() (
     apiService: ApiService,
     configService: ConfigService,
     shapefileCreator: ShapefilesCreatorHelper
-)(using ec: ExecutionContext)
+)(using ec: ExecutionContext, mat: Materializer)
     extends BaseApiController(cc) {
 
   /**
