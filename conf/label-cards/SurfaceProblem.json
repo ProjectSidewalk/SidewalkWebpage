@@ -1,0 +1,748 @@
+{
+  "label_type": "SurfaceProblem",
+  "card": {
+    "title": "Surface Problem",
+    "headline": "Broken, uneven, or loose ground on the path",
+    "rule": "Label it if it would jolt, trip, or stop someone. Normal joints between slabs don't count.",
+    "standards": [
+      {
+        "label": "PROWAG R302.6",
+        "url": "https://www.access-board.gov/prowag/technical.html#r3026-surfaces"
+      }
+    ],
+    "drawing_alt": "Drawing: two cracked sidewalk slabs level with the curb and the slabs beside them, the near one in six pieces whose broken edges stand a little above each other, and a wheelchair rider approaching",
+    "photos": [
+      {
+        "alt": "A concrete sidewalk corner cracked into a web of broken pieces beside a driveway.",
+        "credit": "Image: Google Street View (Newberg, 2018-07), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=zKTmL67GV6jTc3JpLktGww&heading=222.26785278320312&pitch=-34.4375"
+      },
+      {
+        "alt": "Sidewalk slabs tilted and broken into pieces along a planting strip.",
+        "credit": "Image: Google Street View (Seattle, 2019-06), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Cq8C88iS8IJb74Y0xPC6PA&heading=216.5&pitch=-18.5"
+      },
+      {
+        "alt": "A sidewalk slab shattered into a web of wide cracks beside a parking lot.",
+        "credit": "Image: Google Street View (Waltham, 2022-09), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=skJ8XWLy1VhRCne4e5aC8Q&heading=316.29593750000004&pitch=-35.0"
+      }
+    ]
+  },
+  "tags": [
+    {
+      "tag": "bumpy",
+      "card": {
+        "title": "Bumpy",
+        "headline": "Many small bumps, with no single step",
+        "rule": "A wheel is jolted the whole way across, which is tiring and can hurt.",
+        "standards": [],
+        "drawing_alt": "Drawing: a sidewalk whose surface rises and falls in a row of bumps, with a wheelchair rider approaching",
+        "photos": [
+          {
+            "alt": "Asphalt walking path buckled and cracked by roots beside a tree.",
+            "credit": "Photo: Famartin, \"2018-04-11 16 14 06 An asphalt walking path buckled and cracked due to the roots of a Red Maple in the Franklin Glen section of Chantilly, Fairfax County, Virginia\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Famartin",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:2018-04-11_16_14_06_An_asphalt_walking_path_buckled_and_cracked_due_to_the_roots_of_a_Red_Maple_in_the_Franklin_Glen_section_of_Chantilly,_Fairfax_County,_Virginia.jpg"
+          },
+          {
+            "alt": "Rough, ridged concrete slabs across a walkway at a driveway.",
+            "credit": "Image: Google Street View (Seattle, 2019-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=uZXhS6glK81ZbIgiXrv4rQ&heading=214.10714721679688&pitch=-29.39285659790039"
+          },
+          {
+            "alt": "A sidewalk of mismatched asphalt and aggregate patches, rough and uneven.",
+            "credit": "Image: Google Street View (Clifton, 2024-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GMbgCsMkNoIsjiUYx9Agug&heading=222.61607360839844&pitch=-27.464284896850586"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "uneven/slanted",
+      "card": {
+        "title": "Uneven/slanted",
+        "headline": "The path tilts sideways, or slabs have sunk",
+        "rule": "A sideways tilt (cross-slant) can tip a wheelchair over. Check broken slabs and where the sidewalk crosses a driveway.",
+        "standards": [
+          {
+            "label": "PROWAG R302.5.1",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30251-not-contained-within-a-crosswalk"
+          },
+          {
+            "label": "PROWAG R302.6.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30262-changes-in-level"
+          }
+        ],
+        "drawing_alt": "Drawing: one sidewalk slab lifted at the back by the roots of a tree behind it and tipped toward the street, an arrow down its slope, and a wheelchair rider approaching",
+        "photos": [
+          {
+            "alt": "A sidewalk slab sunk and tilted next to a tree.",
+            "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_vmQinO_GLxa12ei0yLXPA&heading=188.1681238786166&pitch=-19.102327501191862"
+          },
+          {
+            "alt": "Sidewalk slabs tilted at different angles by a street tree's roots.",
+            "credit": "Image: Google Street View (Oradell, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Pe9y6G6KgiYger6GOw0Gcw&heading=60.466251373291016&pitch=-26.46875"
+          },
+          {
+            "alt": "Sidewalk slabs sunk and tilted where they meet a driveway.",
+            "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=qSXA5lsF0UWGtMyiowaPVA&heading=180.89732360839844&pitch=-16.90401840209961"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "cracks",
+      "card": {
+        "title": "Cracks",
+        "headline": "Cracks can catch wheels or trip pedestrians",
+        "rule": "Wide cracks can catch a small wheel or a cane tip. Hairline cracks don't count.",
+        "standards": [
+          {
+            "label": "PROWAG R302.6.3",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30263-horizontal-openings"
+          }
+        ],
+        "drawing_alt": "Drawing: a flat sidewalk covered in a web of cracks, with a person using a walker approaching",
+        "photos": [
+          {
+            "alt": "A sidewalk slab split into a web of wide cracks at the curb.",
+            "credit": "Image: Google Street View (Waltham, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=skJ8XWLy1VhRCne4e5aC8Q&heading=316.29593750000004&pitch=-35.0"
+          },
+          {
+            "alt": "Concrete slabs beside a driveway covered in a web of open cracks, still flat.",
+            "credit": "Image: Google Street View (Newberg, 2018-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=zKTmL67GV6jTc3JpLktGww&heading=222.26785278320312&pitch=-34.4375"
+          },
+          {
+            "alt": "Cracked sidewalk slabs with grass growing in the open cracks.",
+            "credit": "Image: Google Street View (Seattle, 2019-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Cq8C88iS8IJb74Y0xPC6PA&heading=216.5&pitch=-18.5"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "grass",
+      "card": {
+        "title": "Grass",
+        "headline": "Grass or weeds growing up through the sidewalk",
+        "rule": "Grass can slow wheels, make the ride bumpy, and break up the surface.",
+        "standards": [],
+        "drawing_alt": "Drawing: a sidewalk with grass growing through its joints and cracks",
+        "photos": [
+          {
+            "alt": "Sidewalk slabs almost buried under spreading lawn grass.",
+            "credit": "Image: Google Street View (Columbus, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=romwDawsmpf5-hv8sc_YIQ&heading=187.19419860839844&pitch=-28.48214340209961"
+          },
+          {
+            "alt": "Grass and weeds filling the gaps between broken sidewalk slabs.",
+            "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=nhvXBnLc8L1uyO9Zb7ifWQ&heading=101.52455139160156&pitch=-20.14285659790039"
+          },
+          {
+            "alt": "A sidewalk overgrown with grass between and over its slabs.",
+            "credit": "Image: Google Street View (St. Louis, 2022-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=rvizS5HwUQN7jbBVK8yQzA&heading=133.53463745117188&pitch=-19.473215103149414"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "narrow sidewalk",
+      "card": {
+        "title": "Narrow sidewalk",
+        "headline": "The sidewalk itself is too narrow to roll along",
+        "rule": "Tag sidewalks that appear too narrow to use easily—less than 4 feet (enough for two people to walk comfortably side-by-side).",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a sidewalk much narrower than the wheelchair rider on it, with its width marked",
+        "photos": [
+          {
+            "alt": "A very narrow sidewalk hugging a building wall.",
+            "credit": "Image: Google Street View (Mexico City, 2019-04), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=CrrUbejJXvN3lxhani6Dbg&heading=298.6875&pitch=-13.508928298950195"
+          },
+          {
+            "alt": "A thin asphalt path barely wider than a person, set in a grass strip.",
+            "credit": "Image: Google Street View (Auckland, 2022-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=exvcTSgAlU__MJSJ5q5Yrg&heading=237.0220489501953&pitch=-15.90396785736084"
+          },
+          {
+            "alt": "A narrow asphalt path running between lawns.",
+            "credit": "Image: Google Street View (Auckland, 2022-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=-AttylNk3m056Fzg6AZNGw&heading=320.6001892089844&pitch=-21.716468811035156"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "brick/cobblestone",
+      "card": {
+        "title": "Brick/cobblestone",
+        "headline": "The path is paved in brick or cobblestones",
+        "rule": "Brick, cobblestone, and stone pedestrian paths can shake a wheelchair and cause significant discomfort.",
+        "standards": [
+          {
+            "label": "PROWAG R302.6",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3026-surfaces"
+          }
+        ],
+        "drawing_alt": "Drawing: a sidewalk paved in brick ahead of a wheelchair rider",
+        "photos": [
+          {
+            "alt": "A brick sidewalk curving around a corner, with uneven, shifted bricks.",
+            "credit": "Image: Google Street View (Oradell, 2021-11), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=CWivrUfn6D3B47x7bFC6lQ&heading=47.82366180419922&pitch=-19.54464340209961"
+          },
+          {
+            "alt": "A worn brick sidewalk running between a lawn and the curb strip.",
+            "credit": "Image: Google Street View (Mendota, 2023-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IPpk5YhRo-b8V7Y7bMcwFQ&heading=185.125&pitch=-17.75"
+          },
+          {
+            "alt": "A hexagonal brick-paver sidewalk along a street.",
+            "credit": "Image: Google Street View (Tucson, 2025-01), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hJPXnDy0Mia1XpMwR0JlRA&heading=159.25&pitch=-25.8125"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "construction",
+      "card": {
+        "title": "Construction",
+        "headline": "Construction has torn up the walking surface",
+        "rule": "Use it when construction has torn up the walking surface. If barriers block an intact path, use Obstacle.",
+        "standards": [
+          {
+            "label": "PROWAG R204.1",
+            "url": "https://www.access-board.gov/prowag/scoping.html#r2041-alternate-pedestrian-access-route"
+          }
+        ],
+        "drawing_alt": "Drawing: a sidewalk slab dug out to bare soil, with rubble, a traffic cone and a striped barricade",
+        "photos": [
+          {
+            "alt": "A missing section of sidewalk taped off with caution tape and barricades.",
+            "credit": "Image: Google Street View (Chicago, 2018-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=weVtvgP5X7EnRuMVVzW09Q&heading=69.5&pitch=-22.0625"
+          },
+          {
+            "alt": "A sidewalk ripped out and framed with forms for new concrete, behind a barricade.",
+            "credit": "Image: Google Street View (Chicago, 2019-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AHoy0lkoeTpVEBYLHVZf1w&heading=337.4151916503906&pitch=-23.39285659790039"
+          },
+          {
+            "alt": "A fresh patch in a brick sidewalk between two cones.",
+            "credit": "Image: Google Street View (Keelung, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=KktobW1o53W-fx1PQ-A-dA&heading=69.64508819580078&pitch=-25.537946701049805"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "very broken",
+      "card": {
+        "title": "Very broken",
+        "headline": "Broken into loose, tilted, or missing pieces",
+        "rule": "Use this tag to flag particularly broken or damaged areas of sidewalk.",
+        "standards": [
+          {
+            "label": "PROWAG R302.6",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3026-surfaces"
+          },
+          {
+            "label": "PROWAG R302.6.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30262-changes-in-level"
+          }
+        ],
+        "drawing_alt": "Drawing: a sidewalk broken into loose, tilted pieces with bare ground between them",
+        "photos": [
+          {
+            "alt": "A sidewalk broken into scattered loose chunks of concrete below a stairway.",
+            "credit": "Image: Google Street View (Pittsburgh, 2018-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4hz9z6TiygLW2snfyv2dBQ&heading=172.8325958251953&pitch=-26.10714340209961"
+          },
+          {
+            "alt": "A sidewalk corner smashed into rubble where pedestrians are walking.",
+            "credit": "Image: Google Street View (Mexico City, 2018-01), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=wEZ0_j8UEqUbyplHs8U88A&heading=225.74330139160156&pitch=-22.8125"
+          },
+          {
+            "alt": "Sidewalk tiling shattered and missing near a tree, leaving broken rubble.",
+            "credit": "Photo: NaBUru38, \"Damaged sidewalk in Montevideo - 01\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "NaBUru38",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Damaged_sidewalk_in_Montevideo_-_01.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "height difference",
+      "card": {
+        "title": "Height difference",
+        "headline": "A sidewalk slab is lifted, often by a tree",
+        "rule": "Tree roots often push slabs up, leaving a raised edge that trips walkers and stops wheelchairs.",
+        "standards": [
+          {
+            "label": "PROWAG R302.6.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30262-changes-in-level"
+          }
+        ],
+        "drawing_alt": "Drawing: a sidewalk slab lifted above the next one, with the height of the edge marked",
+        "photos": [
+          {
+            "alt": "Sidewalk beside a tree broken and lifted by roots into an uneven step.",
+            "credit": "Photo: Ildar Sagdejev (Specious), \"2008-06-28 Broken sidewalk\", CC BY-SA 3.0, via Wikimedia Commons, cropped",
+            "author": "Ildar Sagdejev (Specious)",
+            "license": "CC BY-SA 3.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:2008-06-28_Broken_sidewalk.jpg"
+          },
+          {
+            "alt": "Sidewalk slabs heaved up by a tree, leaving a sharp step between them.",
+            "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=0OgJNtZx_an7r3p7JCeqSQ&heading=32.93526840209961&pitch=-32.94643020629883"
+          },
+          {
+            "alt": "A sidewalk slab tipped up by a tree's roots, its edge standing proud.",
+            "credit": "Image: Google Street View (Oradell, 2018-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=DSG9Pf0unJH7a5FPekxKTQ&heading=224.88812255859375&pitch=-20.332321166992188"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "rail/tram track",
+      "card": {
+        "title": "Rail/tram track",
+        "headline": "Train or tram rails cross the walking path",
+        "rule": "The groove beside each rail can trap a small wheel or a cane tip.",
+        "standards": [
+          {
+            "label": "PROWAG R302.6.4.1",
+            "url": "https://www.access-board.gov/prowag/technical.html#r302641-surface-alignment"
+          },
+          {
+            "label": "PROWAG R302.6.4.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r302642-flangeway-gaps"
+          }
+        ],
+        "drawing_alt": "Drawing: train rails crossing a sidewalk, with a wheelchair rider approaching the grooves",
+        "photos": [
+          {
+            "alt": "A sidewalk crossing a railway track over worn wooden planks.",
+            "credit": "Image: Google Street View (Knox, 2024-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=nBFUhobCJLPUeiyF6qFHNA&heading=0.875&pitch=-35.0"
+          },
+          {
+            "alt": "A sidewalk running across a railway track on concrete crossing panels.",
+            "credit": "Image: Google Street View (St. Louis, 2025-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=zQjlpjFwSD-6WYOE-G9j0w&heading=199.6875&pitch=-35.0"
+          },
+          {
+            "alt": "A railway track crossing a paved walkway with a gap at the rail.",
+            "credit": "Image: Google Street View (Chicago, 2022-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_7XGRM0PT4Vfv2bIVXl-NQ&heading=232.8482208251953&pitch=-27.321428298950195"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "sand/gravel",
+      "card": {
+        "title": "Mud/sand/gravel",
+        "headline": "Loose mud, sand, or gravel in the path",
+        "rule": "Wheels sink and slip in loose ground. A path should be firm and stable.",
+        "standards": [
+          {
+            "label": "PROWAG R302.6",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3026-surfaces"
+          }
+        ],
+        "drawing_alt": "Drawing: a stretch of sidewalk that is loose gravel instead of pavement",
+        "photos": [
+          {
+            "alt": "A gap in the sidewalk where the slabs are gone and only gravel and dirt remain.",
+            "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IgmSrsdNaOzjYbg7y1VeiA&heading=197.5736541748047&pitch=-35.0"
+          },
+          {
+            "alt": "A drift of sand covering part of a sidewalk along a fenced lot.",
+            "credit": "Image: Google Street View (Tucson, 2025-01), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9a6Sro8K9mbHTD6wvFPXyw&heading=201.28347778320312&pitch=-18.08035659790039"
+          },
+          {
+            "alt": "Drifted sand covering a sidewalk beside a fence.",
+            "credit": "Image: Google Street View (Tucson, 2025-01), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=iXKOvKYxXG-tzmDPHy6pHA&heading=357.0334777832031&pitch=-23.4375"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "uncovered manhole",
+      "card": {
+        "title": "Uncovered manhole",
+        "headline": "An open hole in the path, its cover missing",
+        "rule": "Someone who cannot see it could fall in, and a wheel could drop in.",
+        "standards": [
+          {
+            "label": "PROWAG R302.6.3",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30263-horizontal-openings"
+          }
+        ],
+        "drawing_alt": "Drawing: an open manhole in the sidewalk with its cover slid aside, and a person with a long cane approaching",
+        "photos": [
+          {
+            "alt": "An open round manhole with no cover at the edge of a sidewalk.",
+            "credit": "Image: Google Street View (Mexico City, 2024-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=kzjhTzPBV-wg9xcnBgtvrQ&heading=48.13393020629883&pitch=-35.0"
+          },
+          {
+            "alt": "An open square pit with no cover in a sidewalk corner by a gate.",
+            "credit": "Image: Google Street View (Mexico City, 2022-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=-TCpMfehrfi7W0GMnaDx_A&heading=16.4375&pitch=-35.0"
+          },
+          {
+            "alt": "An uncovered square pit in a sidewalk at a street corner.",
+            "credit": "Image: Google Street View (Mexico City, 2019-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=cJsyQXT8DaH9Ym30lcM6Fg&heading=188.9375&pitch=-35.0"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "utility panel",
+      "card": {
+        "title": "Utility panel",
+        "headline": "A raised, sunken, or slippery metal cover",
+        "rule": "Utility panels can introduce uneven surfaces and tripping hazards.",
+        "standards": [
+          {
+            "label": "PROWAG R302.6",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3026-surfaces"
+          },
+          {
+            "label": "PROWAG R302.6.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30262-changes-in-level"
+          }
+        ],
+        "drawing_alt": "Drawing: a metal utility cover set flush in the sidewalk",
+        "photos": [
+          {
+            "alt": "A utility vault lid sunk below the sidewalk, leaving a step at its edges.",
+            "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=jJmnS5uR8legeDuvZ7amqQ&heading=183.125&pitch=-35.0"
+          },
+          {
+            "alt": "A rusty utility cover set in a sidewalk with broken gaps and grass around its rim.",
+            "credit": "Image: Google Street View (Waltham, 2025-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=DEFG0qDNGAKxYMTtYHhf8A&heading=290.578125&pitch=-35.0"
+          },
+          {
+            "alt": "A manhole cover in a sidewalk corner with cracked concrete around it.",
+            "credit": "Image: Google Street View (Pittsburgh, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Tpki4zWDWeXVnB93v1tmFw&heading=232.1450958251953&pitch=-32.08035659790039"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "debris",
+      "card": {
+        "title": "Debris",
+        "headline": "Leaves or other loose debris covering the path",
+        "rule": "A thick layer can be slippery or slow a wheelchair down. A few scattered leaves don't count.",
+        "standards": [
+          {
+            "label": "PROWAG R302.6",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3026-surfaces"
+          }
+        ],
+        "drawing_alt": "Drawing: a sidewalk covered in fallen leaves with a large fallen branch across it, and a person using a cane approaching",
+        "photos": [
+          {
+            "alt": "Fallen leaves and sand almost burying a sidewalk beside a lawn.",
+            "credit": "Image: Google Street View (Gainesville, 2026-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=8v5z4HlLJgJoNCgYeeJg4A&heading=307.8020720251419&pitch=-24.401027440234518"
+          },
+          {
+            "alt": "Leaves and mulch covering a sidewalk along a wooden fence.",
+            "credit": "Image: Google Street View (Gainesville, 2026-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xLwzC7-Nw0jFN2uaS8zqkQ&heading=168.28125&pitch=-22.8125"
+          },
+          {
+            "alt": "Fallen leaves blanketing a sidewalk.",
+            "credit": "Image: Google Street View (Gainesville, 2026-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=EptsOIoRCVSRQEf2qYSq3g&heading=314.9375&pitch=-14.234375"
+          }
+        ]
+      }
+    }
+  ],
+  "tags_without_card": [],
+  "reasons": [
+    {
+      "reason": "not-pedestrian-path",
+      "card": {
+        "title": "This is not on a pedestrian path",
+        "headline": "A problem in the road or a parking lot",
+        "rule": "Damage in the street, a parking lot, or a driveway doesn't count.",
+        "standards": [],
+        "drawing_alt": "Drawing: a pothole in the street beside the curb, and a wheelchair rider on a sidewalk in good repair",
+        "photos": [
+          {
+            "alt": "A railway crossing in the road, where there is no sidewalk.",
+            "credit": "Image: Google Street View (Mendota, 2023-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=8j1K80j9zTCGPK9kiHo-rw&heading=14.0&pitch=-10.0"
+          },
+          {
+            "alt": "A cracked street lined with leaves and no sidewalk.",
+            "credit": "Image: Google Street View (Oradell, 2022-12), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=pciZ_dGFJRtrI2sxlckezA&heading=104.55357360839844&pitch=-6.964285850524902"
+          },
+          {
+            "alt": "Potholes and broken asphalt in a parking lot.",
+            "credit": "Image: Google Street View (Chicago, 2019-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=m8Um03tIvnwGlspnvLJfMw&heading=122.4124984741211&pitch=-24.6875"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "normal-tiles",
+      "card": {
+        "title": "These are normal sidewalk tiles",
+        "headline": "Flat, tight joints between slabs",
+        "rule": "This is how a sidewalk is built. Joints count only with a wide gap, a crack, or a step.",
+        "standards": [
+          {
+            "label": "PROWAG R302.6.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30262-changes-in-level"
+          },
+          {
+            "label": "PROWAG R302.6.3",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30263-horizontal-openings"
+          }
+        ],
+        "drawing_alt": "Drawing: a sidewalk of square concrete tiles with straight, even joints, in good repair, and a wheelchair rider on it",
+        "photos": [
+          {
+            "alt": "Smooth, new concrete sidewalk slabs with crisp joints between two lawns.",
+            "credit": "Image: Google Street View (Chicago, 2018-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=s5UCnlCs19wImUVgZZjj6Q&heading=314.92633056640625&pitch=-27.75"
+          },
+          {
+            "alt": "A straight run of tidy concrete slabs between mown lawns.",
+            "credit": "Image: Google Street View (Chicago, 2024-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=e2eZFdJ5sLHoTeXcp8foUg&heading=247.453125&pitch=-18.8125"
+          },
+          {
+            "alt": "A wide, intact concrete sidewalk at a bus stop with regular joints.",
+            "credit": "Image: Google Street View (Chicago, 2021-11), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=PHE9k3inzoBKg7LwG2jJBw&heading=19.0625&pitch=-32.0"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "too-minor-unsure",
+      "card": {
+        "title": "Might be too minor to label",
+        "headline": "A small flaw that may not need a label",
+        "rule": "Small problems, like a little grass between slabs, are hard to judge from a picture.",
+        "standards": [],
+        "drawing_alt": "Drawing: a sidewalk of square concrete tiles with a little grass growing in three joints, and a wheelchair rider approaching",
+        "photos": [
+          {
+            "alt": "A little grass growing in the joints of an otherwise sound sidewalk.",
+            "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=CXe8Rq8wsqrH7Aew0Z8MIQ&heading=5.348214149475098&pitch=-23.1875"
+          },
+          {
+            "alt": "A little grass and a hairline crack in an otherwise sound sidewalk.",
+            "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=8lZXWzQ9SFdlSOxMcoQ-6w&heading=225.17857360839844&pitch=-29.9375"
+          },
+          {
+            "alt": "Grass in the joints of a sidewalk that is otherwise flat.",
+            "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=dHC_koBE6JTnvdarm4WBWQ&heading=231.03794860839844&pitch=-33.359375"
+          }
+        ]
+      }
+    }
+  ],
+  "reasons_without_card": [
+    "wrong-type",
+    "better-image",
+    "placement-incorrect"
+  ]
+}

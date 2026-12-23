@@ -1,6 +1,7 @@
 package controllers.api
 
 import models.utils.{LatLngBBox, MapParams}
+import play.api.test.FakeRequest
 import util.SidewalkSpec
 
 /**
@@ -15,6 +16,15 @@ class BaseApiControllerSpec extends SidewalkSpec {
   private val cityParams = MapParams(centerLat = 47.6, centerLng = -122.35, zoom = 12, lat1 = 47.5, lng1 = -122.45,
     lat2 = 47.7, lng2 = -122.25)
   private val explicitBox = LatLngBBox(minLng = -1.0, minLat = -1.0, maxLng = 1.0, maxLat = 1.0)
+
+  "BaseApiController.downloadKey" should {
+    "hold a tagged download and a plain link to the same file under one key" in {
+      def key(url: String): String = BaseApiController.downloadKey(FakeRequest("GET", url))
+      key("/v3/api/rawLabels?filetype=csv&utm_source=docsDownload") mustBe key("/v3/api/rawLabels?filetype=csv")
+      key("/v3/api/rawLabels?utm_source=team") mustBe "/v3/api/rawLabels"
+      key("/v3/api/rawLabels?filetype=csv") must not be key("/v3/api/rawLabels?filetype=geojson")
+    }
+  }
 
   "BaseApiController.validateBBoxParam" should {
     "return None when bbox is absent" in {

@@ -5,11 +5,14 @@ each one, and the runtime shape of the servers. This is the production counterpa
 [`docs/dev-environment.md`](dev-environment.md) and the app-internal tour in [`docs/architecture.md`](architecture.md).
 
 > **Source & scope.** This document was written from an analysis (2026-07-01) of the **internal server-deployment
-> tooling maintained by UW CSE IT** — a separate ops repository, not part of this codebase. That repo remains the
-> source of truth for how the servers are actually run; this is a contributor-facing summary of the parts that affect
-> how you develop and ship. **Operational specifics that could aid an attacker are deliberately omitted** — hostnames,
-> port numbers, absolute server paths, internal DNS/auth tooling, and the operator control panel. If you need those,
-> ask UW CSE IT. Treat this file as explanatory, not as runbook.
+> tooling maintained by UW CSE IT** — the private ops repo
+> [`lab/sidewalk-tools`](https://gitlab.cs.washington.edu/lab/sidewalk-tools) (UW CSE credentials), not part of this
+> codebase. **Last verified against that repo: 2026-12-09.** It drifted within two months of the first snapshot, so
+> re-check and re-date this line whenever you read it against the ops repo. That repo remains the source of truth for
+> how the servers are actually run; this is a contributor-facing summary of the parts that affect how you develop and
+> ship. **Operational specifics that could aid an attacker are deliberately
+> omitted** — hostnames, port numbers, absolute server paths, internal DNS/auth tooling, and the operator control
+> panel. If you need those, ask UW CSE IT. Treat this file as explanatory, not as runbook.
 
 ---
 
@@ -30,6 +33,13 @@ mechanism as `application.local.conf` in local dev). For example, the Silhouette
 `prod-authenticator` in the base config and is overridden in the test/local overlays, so sessions don't collide
 across environments.
 
+**Emailed links use the city's configured address.** Password-reset and unsubscribe links are built from the
+city's `city-params.landing-page-url.<ENV_TYPE>.<SIDEWALK_CITY_ID>` entry in `conf/cityparams.conf`, so that entry
+must be the host the city is really served from.
+
+A request other than a GET, HEAD or OPTIONS that a browser marks as coming from another origin gets a 403 from
+`SameOriginFilter`, logged as `Refused cross-origin <method> <path> (Sec-Fetch-Site=…, Origin=…)`.
+
 ### Search-engine indexing
 
 The app decides whether a deployment may be indexed, from static config only. `SeoUtils.isIndexable` requires all
@@ -43,9 +53,18 @@ one predicate drives every indexing signal:
 | `X-Robots-Tag` header | `filters/SeoRobotsFilter` | `noindex, nofollow` on responses a `<meta>` tag can't reach — static assets, API bodies, redirects, routed 4xx |
 | `sitemap.xml` | `SeoController.hasSitemap` | 404, and no `Sitemap:` line in robots.txt |
 
-`robots.txt` is the deliberate exception: a **private prod** city still serves the permissive body (admin/auth/alias
+`robots.txt` is the deliberate exception: a **private prod** city still serves the permissive body (its usual
 `Disallow` lines only), because a URL blocked by robots.txt is never fetched, so the crawler never sees the
 `noindex` and can still list the bare URL from an inbound link. Only non-prod stages get `Disallow: /`.
+
+`robots.txt` has two groups (#6170): the default one, which link-preview fetchers read, and one for the crawlers in
+`SeoController.namedCrawlers`, which also keeps them off the addresses that never run out (`/label/<id>`,
+`/gallery?labelIds=`, …). A new crawler goes in that list. A preview fetcher never does, or shared links lose their
+cards.
+
+Some crawlers ignore robots.txt, so an action offered on every page is a button that posts a form, never a link. The
+navbar's language menu posts to `/changeLanguage`: as one link per language, it had a crawler asking for every page
+once per language (#6163).
 
 `SearchIndexingCheck` (a `StartupChecksModule` check) logs each instance's verdict at boot, so the rollout below is
 verifiable from the deploy log rather than by curling every host:
@@ -55,19 +74,20 @@ INFO m.SearchIndexingCheck - Search indexing: seattle-wa is INDEXABLE (environme
 pano-viewer-type=gsv); 41 of 60 configured cities are public. A vhost X-Robots-Tag header can still override this.
 ```
 
-`AiSeedRowsRepair` (the same module) logs one line per boot about the SidewalkAI user's per-schema rows, which a city
-created by cloning a donor or restoring an onboarding dump lacks until its first boot on a release that carries the
-repair (#5349). A restart is what triggers it; the two lines to expect are:
+`OrphanedJobRunSweep` (the same module) closes the `background_job_run` rows the previous process left open (#5236):
+a deploy or crash that kills a job mid-run leaves its row `running`, and nothing else would ever close it. Every run
+that started before this JVM did is marked `interrupted` (one WARN line each), which is safe because a stage runs
+exactly one process per city schema. Expect one of:
 
 ```
-INFO m.AiSeedRowsRepair - SidewalkAI seed rows: present.
-WARN m.AiSeedRowsRepair - SidewalkAI seed rows: inserted its user_stat row and aiValidation missions for CurbRamp,
-NoCurbRamp, Obstacle, SurfaceProblem, Crosswalk, Signal, NoSidewalk, Occlusion, Other. This schema was created without
-281.sql's rows (#5349).
+INFO m.OrphanedJobRunSweep - Orphaned job runs: none.
+WARN m.OrphanedJobRunSweep - Orphaned job run: #1234 crop-generation-actor (scheduled) started
+2026-09-05T06:00:01-07:00 was still open when this process started at 2026-09-07T17:09:12.345-07:00; marked
+interrupted.
 ```
 
-An `ERROR` line there means the AI's labels stay invisible in that city; the message says whether it is the
-foreign-key case (`sidewalk_login` has no SidewalkAI account).
+A WARN on a boot that followed a deploy names the jobs that deploy cut off. Each job's own outcome is logged by
+`JobRunService` as `<job> (<trigger>) run succeeded in Ns.` or `<job> (<trigger>) run failed after Ns: <error>`.
 
 It also sweeps every city's `status` and logs an error for any value that isn't `public` or `private`. Nothing there
 is fatal: an unrecognised value reads as private, which costs a launched city its search traffic silently, but
@@ -75,37 +95,32 @@ refusing to boot over it would take the city offline instead. The public/total c
 the Taiwan deployments all read `${city-params.status.taipei}`, so editing one entry moves six.
 
 `SeoRobotsFilter` is prepended to `play.filters.enabled` so it is the outermost filter — Play composes that list
-outermost-first, so appending it would leave CSRF and AllowedHosts rejections uncovered.
+outermost-first, so appending it would leave CSRF and AllowedHosts rejections uncovered. `SameOriginFilter` comes
+right after it (see `docs/architecture.md`, "Requests that change state must be same-origin").
 
-Every vhost `lab/sidewalk-tools` provisions hardcodes `Header set X-Robots-Tag "noindex, nofollow"`. Apache applies
-that *after* the backend, so it masks whatever the app says — suppressing all of production, while being the only
-thing keeping the private cities out of the index (#5120). Removing it is
-[sidewalk-tools !65](https://gitlab.cs.washington.edu/lab/sidewalk-tools/-/merge_requests/65) plus a sweep of the
-existing `/etc/httpd/conf.d/*.cs.conf` files by IT. **Ordering matters:** the app-side predicate must be deployed
-before the header is stripped from a *private* city's vhost, or that city is exposed in the gap. Public cities' vhosts
-can be swept at any time.
-
-The vhost header currently covers non-2xx responses too — measured 2026-09-09, a 404 from a private city comes back
-with `X-Robots-Tag: noindex, nofollow` — so do not plan the sweep on the assumption that the app-side header is
-strictly broader. It is broader in one direction (it follows the city's own config instead of the vhost template) and
-narrower in one: a 500 raised by an exception escaping the filter chain is recovered outside the filters and carries
-no header. Google does not index 5xx, so this costs nothing in practice, but the claim "strictly broader" is wrong.
+The app is the only source of these signals: the vhosts `lab/sidewalk-tools` provisions add no `X-Robots-Tag` of
+their own (#5120). A vhost that set one would apply it *after* the app and mask it, which is why the boot log line above
+warns about it. One gap: a 500 raised by an exception escaping the filter chain is recovered outside the filters and
+carries no header. Google does not index 5xx, so this costs nothing in practice.
 
 ## How code reaches each stage
 
 Deployment is driven by what you push to the [`SidewalkWebpage`](https://github.com/ProjectSidewalk/SidewalkWebpage)
-git history. The mapping observed in the ops tooling is:
+git history. [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs on a self-hosted runner on the
+deploy server and passes only the stage and commit to the ops tooling's deploy script, which checks again that the
+commit belongs to that stage before building:
 
 | You push… | …and it deploys to |
 |-----------|--------------------|
-| the **`develop`** branch | **test** |
+| the **`develop`** branch, once CI passes on it | **test** |
 | the **`staging`** branch | **staging** / proto |
 | a **semver release tag** (`vX.Y.Z`) | **prod** |
 
 Practical implications for contributors:
 
-- Merging a PR into `develop` is not just a merge — it triggers a **build and redeploy of the test sites**. If your
-  change breaks the build, it breaks test for everyone until fixed.
+- Merging a PR into `develop` is not just a merge — once CI passes, it triggers a **build and redeploy of the test
+  sites**. A change that fails CI never reaches test, but one that passes CI and still fails there (say, an evolution
+  that breaks on real data) breaks test for everyone until fixed.
 - Production releases are cut by **tagging**, not by pushing a branch. Only properly formatted version tags go to
   prod.
 - A redeploy re-runs the full build (below) and restarts the affected city instances, so it is not instantaneous and
@@ -113,9 +128,9 @@ Practical implications for contributors:
 
 ## Cutting a release (runbook)
 
-Production is deployed by **creating a GitHub Release with a `vX.Y.Z` tag on `master`** — per the table above, only a
+Production is deployed by **creating a GitHub Release with a `vX.Y.Z` tag on `main`** — per the table above, only a
 semver tag deploys to prod. A release is more than the tag, though: the version the site *displays* comes from the
-database, and code reaches `master` only by way of `develop`.
+database, and code reaches `main` only by way of `develop`.
 
 Releases are cut by a maintainer (**@jonfroehlich**, **@misaugstad**). Start from a `develop` that is green in CI, and
 remember that everything already merged there ships with this release — `develop` *is* the release contents. Do the
@@ -140,15 +155,30 @@ before choosing: the number is public and permanent.
 ```bash
 git fetch origin
 git switch -c prep-v<X.Y.Z>-release origin/develop
-git merge origin/master
+git merge origin/main
 ```
 
-Merging `master` in here keeps the release PR a fast-forward-able diff: hotfixes tagged straight off `master`, and
+Merging `main` in here keeps the release PR a fast-forward-able diff: hotfixes tagged straight off `main`, and
 the merge commits GitHub writes when closing a release PR, otherwise show up as phantom conflicts in step 6.
 
 ### 3. Bump the app version
 
 Edit `version := "X.Y.Z"` in [`build.sbt`](../build.sbt).
+
+Then check the two data versions nothing bumps for you (`app/models/api/DatasetVersions.scala`). See what changed in
+the clustering code, the tutorial and the labeling guide since the last release:
+
+```bash
+git diff --stat v<last X.Y.Z>..HEAD -- scripts/label_clustering.py app/views/labelingGuide \
+  frontend/js/explore/onboarding 'public/locales/en/audit*.json'
+git diff v<last X.Y.Z>..HEAD -- conf/messages/messages.en | grep '^[+-]labeling\.guide'
+```
+
+- Labels are grouped into clusters differently: bump `clustering`, and once the release is on prod re-cluster every city
+  (`POST /runClustering?allRegions=true`), since a region with unchanged labels keeps its old clusters.
+- The tutorial or guide asks people to label differently, beyond a rewording: bump `labelingProtocol`.
+
+`taxonomy` needs no check: a spec fails when a label type or tag changes without a bump.
 
 ### 4. Add a version-table evolution
 
@@ -183,17 +213,17 @@ Commit message: `<old-version> - <new-version>` (e.g. `11.7.0 - 11.8.0`). PR tit
 Merging it redeploys the **test** stage automatically, within roughly 15 minutes. **Verify the new version number
 appears in the site footer on test** before going further — that confirms both the build and the evolution applied.
 
-### 6. Open the release PR: `develop` → `master`
+### 6. Open the release PR: `develop` → `main`
 
 Title it exactly **`v<X.Y.Z>`** (e.g. `v11.7.0`). The body is the release notes — see
-[Writing the release notes](#writing-the-release-notes) below. Then merge it into `master`.
+[Writing the release notes](#writing-the-release-notes) below. Then merge it into `main`.
 
 ### 7. Create the GitHub Release
 
 Create a [new release](https://github.com/ProjectSidewalk/SidewalkWebpage/releases/new):
 
 - **Tag:** `v<X.Y.Z>` — match the existing format exactly (`v11.6.0`, `v11.5.1`, …).
-- **Target branch:** `master`.
+- **Target branch:** `main`.
 - **Title:** `v<X.Y.Z>`.
 - **Description:** the same release notes you put in the PR body.
 
@@ -201,27 +231,54 @@ Publishing this is what triggers the **prod** build and the rolling per-city res
 
 ### 8. Verify prod
 
-The build isn't instant and city instances come up one-by-one. Confirm the *new code* is live, not just that the
-server responds. Until an explicit version endpoint exists (**#4548**), the reliable check is **behavioral**: load a
-page whose behavior only the new code produces. (The `/anonSignUp` liveness probe is not sufficient — it passes even
-when a page like `/leaderboard` is crashing.) Also check the footer version and spot-check a few different cities,
-since they restart independently.
+The build isn't instant and city instances come up one-by-one, so confirm the *new code* is live in each city, not
+just that the server responds. The **Fleet** table on any prod city's `/admin/health` (Owner-only) does this for
+the whole fleet: it asks every city's `/health` and flags each row that is unreachable, reports a database error, or
+runs an older build than the most recently restarted instance. When every row is green and the build column shows
+the new tag, the new code is live everywhere. That proves the binary, not the pages: also load a page the release
+changed and check it behaves as the new code should (the #4545 hotfix would have passed every health check while
+`/leaderboard` crashed). Cities with no instance on a stage (`crowdstudy` on prod, `validation-study` on
+test, `staging` on both) are listed as absent, not down, from `city-params.not-deployed` in `cityparams.conf`;
+`sidewalk-server-tools` keeps the same list as `cities_excluded_prod` / `cities_excluded_test`.
+
+The same data is available per instance from **`GET /health`** (public, no session, JSON, never cached):
+
+```bash
+curl -s https://sidewalk-sea.cs.washington.edu/health
+# {"status":"ok","git_sha":"<full sha>","git_describe":"v11.20.0","git_dirty":false,"version":"11.20.0",
+#  "version_released_at":"...","city_id":"seattle-wa","environment":"prod","app_started_at":"..."}
+```
+
+`git_sha` is the commit the running binary was built from (baked in by `build.sbt`), so compare it to the tag's commit:
+`git rev-parse v<X.Y.Z>`. Until it matches, that city is still on the old build. `status` is `"error"` with a 503 when
+the instance is up but its database doesn't answer or can't load PostGIS. `version` is what the footer shows and comes
+from the `version` table, so it reflects step 4's evolution, not the deployed code; the two agree only when both steps
+were done.
+
+Last, check that no city missed a launch step that is easy to forget. Each check lists the cities it finds, and the
+fix is the same script given the city id. Run them from the main checkout, which holds their git-ignored key files:
+
+```bash
+python3 tools/city/uptime_monitors.py --check                  # every prod city that is up has a running monitor
+python3 tools/city/create_search_console_property.py --check   # every public city has a property a person verified
+```
 
 **Two independent gotchas, both learned from #4545:**
-- Merging to `master` alone does **not** deploy to prod — the **tag** (step 7) does.
+- Merging to `main` alone does **not** deploy to prod — the **tag** (step 7) does.
 - Bumping `build.sbt` alone does **not** change the version the site shows — the **evolution** (step 4) does.
 A hotfix that changes no schema *still* needs step 4 for the displayed version to update.
 
 > **Design note:** routing release-versioning through schema evolutions couples two unrelated concerns and duplicates
-> the version string across `build.sbt`, an evolution, and the git tag. Making the git tag / build metadata the single
-> source of truth (an `sbt-buildinfo`-backed `/version` endpoint) is tracked in **#4548**; follow that convention if it
-> lands.
+> the version string across `build.sbt`, an evolution, and the git tag. Whether to keep the `version` table at all now
+> that `/health` reports the build's git metadata is **#4552**.
 
 ### Rolling back a release
 
 Deploying an older tag rolls the **schema** back too: `autoApplyDowns=true` (`conf/application.conf`, no stage
 override) means each city instance runs the `Downs` of every evolution above the target version at startup,
-unattended. A Down that cannot apply leaves that instance **down until a human intervenes** — which is deliberate for
+unattended. CI runs the Downs of every evolution newer than the last release before it ships (#5839,
+[`evolutions.md`](evolutions.md) → "Downs have to work"), but on test data, so it can't rule out a conflict with
+real data. A Down that cannot apply leaves that instance **down until a human intervenes** — which is deliberate for
 evolutions that refuse to destroy data silently, so check those for conflicts *before* rolling back rather than
 discovering them one crashed city at a time.
 
@@ -264,7 +321,7 @@ the lookup table's **absence** as the signal and `LabelTypeSql` carries a fragme
 ### Writing the release notes
 
 The notes are written **for non-technical users** — contributors, city partners, and researchers read them. Same text
-serves the `develop` → `master` PR body and the GitHub Release description.
+serves the `develop` → `main` PR body and the GitHub Release description.
 
 Conventions, from past releases (a good model: [PR #4188](https://github.com/ProjectSidewalk/SidewalkWebpage/pull/4188),
 [PR #4614](https://github.com/ProjectSidewalk/SidewalkWebpage/pull/4614)):
@@ -304,7 +361,7 @@ work, and rewrite every title into user-facing language.
 ### Hotfixes
 
 A production bug that can't wait for the next scheduled release follows the same path — there is no way to reach prod
-that skips `develop` and `master`. Branch the fix off `develop`, merge it, then run the full runbook with a **patch**
+that skips `develop` and `main`. Branch the fix off `develop`, merge it, then run the full runbook with a **patch**
 bump. The release notes can be a single bullet.
 
 ## Runtime shape
@@ -327,13 +384,14 @@ Data isolation matches the per-city model described in [`docs/architecture.md`](
 A deploy builds the app essentially the same way you do locally, in this order:
 
 1. Install Python deps (`requirements.txt`) — needed by `label_clustering.py`, which the running app invokes
-   **in-band** during clustering. These must land in the `python3` interpreter the app shells out to, or clustering
-   fails at import time (e.g. `ModuleNotFoundError: No module named 'haversine'`). That interpreter is the server's
-   system Python (3.8), which is why `requirements.txt` stays pinned to 3.8-installable versions (#4396). The
-   out-of-band utilities are **not** deployed: `requirements-offline-tools.txt` needs ≥ 3.12 and is installed by hand
-   into the 3.13 on whichever user account runs those scripts.
-2. `npm install`, then `npx grunt`: the tools' CSS bundles, then **Rolldown** for every page's JS bundle (minified, with
-   a sourcemap beside it that carries the sources, since `frontend/js/` itself is not served).
+   **in-band** during clustering. These must land in the `/usr/bin/python3.12` the app shells out to
+   (`ClusterService`), or clustering fails at import time (e.g. `ModuleNotFoundError: No module named 'haversine'`).
+   That is Rocky 9's add-on `python3.12` package, installed beside the system Python, which stays untouched (#4396).
+   The out-of-band utilities are **not** deployed: `requirements-offline-tools.txt` is only installed in the web
+   container.
+2. `npm ci`, then `npm run build` (**Vite**): every page's JS bundle (minified, with a sourcemap beside it that
+   carries the sources, since `frontend/js/` itself is not served), the stylesheets (`frontend/css/` is not served
+   either), and the manifest `views.ViteAssets` reads to link them.
 3. **sbt** `clean stage` to compile the Scala/Play backend into a runnable package. This also bundles the `scripts/`
    directory into the staged app (via `Universal / mappings` in `build.sbt`) so the in-band `label_clustering.py` is
    present at runtime — the staged app runs from the stage dir, not the repo root, so an unbundled script can't be found.
@@ -358,6 +416,14 @@ that tree is destroyed by the next release — silently, because the database ro
 includes paths that merely climb out of the stage directory: `../media` lands in `target/universal/`, which
 `sbt clean` deletes just the same.
 
+**Every city of a stage can run from that one staged directory** (#5138): the app writes no pidfile
+(`play.server.pidfile.path` is `/dev/null`), its file log goes to `SIDEWALK_LOG_DIR`, and all it writes under its
+working directory is `api-downloads/`, where every download (single CSVs included) gets a randomly named folder that is
+swept only once nothing has written to it for two hours, so cities sharing it can't collide. Keeping a city from
+starting twice is the deployment daemon's job, not the pidfile's: the tooling deleted `RUNNING_PID` before every start
+anyway, and a second instance fails on its port. A per-city copy of the build existed only to hold that city's
+`RUNNING_PID` and `logs/`, and cost a host reboot one full copy per city, all at once.
+
 Everything users upload or that cannot be recreated therefore lives on storage the deploy never touches. The relative
 defaults in `application.conf` are for local dev only; **every deployed stage must point each of these at a path
 outside the build tree** via its environment variable (a variable that is set but blank is rejected too):
@@ -367,7 +433,7 @@ outside the build tree** via its environment variable (a variable that is set bu
 | `story.media.directory` | `SIDEWALK_STORY_MEDIA_DIR` | User-uploaded story photos (**irreplaceable**) | **App refuses to start** |
 | `pano.images.directory` | `SIDEWALK_PANO_DIR` | Self-hosted pano store — the only copies of GSV imagery Google has expired (**irreplaceable**) | **App refuses to start** |
 | `cropped.image.directory` | `SIDEWALK_IMAGES_DIR` | Label crops (re-cut from pano imagery) | Error logged at boot |
-| `share.image.directory` | `SIDEWALK_SHARE_IMAGES_DIR` | Cached social-share previews (regenerable) | Error logged at boot |
+| `share.image.directory` | `SIDEWALK_SHARE_IMAGES_DIR` | Cached social-share previews and crop thumbnails (regenerable) | Error logged at boot |
 
 `PersistentMediaDirCheck` enforces this at boot in **prod mode** — what every staged binary runs in — so it covers
 every deployed stage *and* a staged binary run by hand (export the four variables to `/tmp` paths for that; CI's
@@ -375,14 +441,22 @@ every deployed stage *and* a staged binary run by hand (export the four variable
 same env file as the media paths, so the incomplete-env-file mistake behind #4925 would disarm the guard exactly when
 it is needed. Dev and test runs (`sbt run`, the test suites) skip the check.
 
-`SIDEWALK_IMAGES_DIR` is the one the app writes on its own schedule — the nightly crop job cuts the crops — so it has
-to be local and writable by the app's user. The same job also records each crop's provenance in `label_crop` (#2660),
-and its first run after that table lands walks every crop the city has to classify it (a header read and a stat per
-file); to have that done before the next night, trigger the job from the Management page or
-`POST /adminapi/generateCrops`. The pano store they are cut *from* is read-only to that user, which is right for a
-store nothing in the app writes. The downscaled display copies of panos too wide for a WebGL texture are cut on
-demand into `SIDEWALK_IMAGES_DIR` instead, under `pano-display/` beside the crops (#5256), so the pano store holds
-nothing derived and anything copying it can take the directory whole.
+`SIDEWALK_IMAGES_DIR` is the one the app writes on its own schedule — the nightly crop job cuts the crops — so it has to
+be local and writable by the app's user. It also needs a filesystem with hard links (any local Linux one has them; some
+network mounts don't), which `POST /saveImage` uses to put a crop in place; without them every upload is a 500 with
+`Could not store the snapshot crop` in the log. The same job also records each crop's provenance in `label_crop`
+(#2660), and its first run after that table lands walks every crop the city has to classify it (a header read and a stat
+per file); to have that done before the next night, trigger the job from the Management page or
+`POST /adminapi/generateCrops`. The pano store they are cut *from* is read-only to that user, which is right for a store
+nothing in the app writes. The downscaled display copies of panos too wide for a WebGL texture are cut on demand into
+`SIDEWALK_IMAGES_DIR` instead, under `pano-display/` beside the crops (#5256), so the pano store holds nothing derived
+and anything copying it can take the directory whole.
+
+The basemap job writes there too (#5716, #6164): two tile archives in each city's `basemap/` folder (the city, and its
+surroundings at low detail), one 45 MB world archive for every city in `basemap-world/`, and one shared `pmtiles` tool
+in `tools/`. A city that can't write to a shared folder keeps its own copy. All are rebuilt if deleted; until then the
+maps draw their data over a plain background. The job needs outbound HTTPS to `build-metadata.protomaps.dev` and
+`build.protomaps.com`, and to `github.com` and `release-assets.githubusercontent.com` for the tool download.
 
 `pano-display/` is derived, disposable and deliberately unpruned. Deleting it, whole or in part, costs a ~2 s re-cut
 the next time a device asks for one. Nothing sweeps it because ordinary use cannot grow it: a copy is cut only for a
@@ -417,9 +491,11 @@ check — not a comment in `application.conf` — is what holds the contract.
 assets through `controllers.Assets.versioned`, Play answers with `max-age=31536000, immutable` rather than the
 `max-age=3600` default. Changed content always arrives under a new URL, so there is no staleness risk.
 
-The one asset family that doesn't go through `assets.path` is Rolldown's shared chunks (`public/build/js/chunks/`): a
+The one asset family that doesn't go through `assets.path` is Vite's shared JS chunks (`public/build/js/chunks/`): a
 page's bundle imports them by relative path, so they are served at their plain URL. Their file names carry a content
-hash, so `play.assets.cache` in `application.conf` gives that folder the same year-long `immutable` answer.
+hash, so `play.assets.cache` in `application.conf` gives that folder the same year-long `immutable` answer. The
+stylesheet a lazily loaded chunk brings in (`public/build/css/`) is fetched the same way but keeps the hourly default:
+the stage rewrites the icon URLs inside it after Vite has hashed its name, so a deploy can change what that URL serves.
 
 **What the plain path costs.** `max-age=3600` means a browser re-asks about every asset it holds once an hour, so a
 returning visitor to Explore or Validate spends a conditional GET per icon, cursor, badge and tutorial frame — well
@@ -471,9 +547,10 @@ form at stage time, deriving the name from the file's bytes as sbt-digest does. 
 stays relative (the digested copy sits in the original's directory), and a query string or fragment rides along.
 **A new reference needs nothing registered**: unlike
 `util.assetPath` and its `assetManifestPrefixes`, the stage resolves each `url()` against the file itself. Just name a
-file that exists, by relative path: a stylesheet Grunt bundles into `public/build/css/` has its relative `url()`s
-rewritten to `/assets/` paths first (`concat_css`'s `assetBaseUrl` in `Gruntfile.js`), which would double up an
-absolute one, so `make lint-asset-paths` (rule 6) rejects absolute ones in every stylesheet.
+file that exists. In a source stylesheet (`frontend/css/`) that is the file's root-absolute path under `public/`
+(`url("/images/icons/x.svg")`): Vite rewrites it to `/assets/…` (`renderBuiltUrl` in `vite.config.mjs`) in
+`public/build/css/`, which is what the stage then sees, so `make lint-asset-paths` (rule 6) rejects a relative path
+or an `/assets/` prefix there, and a library's stylesheet goes through the same build because a module imports it.
 
 Two things about that stage are load-bearing:
 
@@ -483,7 +560,7 @@ Two things about that stage are load-bearing:
   unchanged, year-cached URL pointing at a path the new build lacks.
 - **An unresolvable `url()` fails the build**, like the asset-manifest generator: passing it through means a broken
   reference or an asset silently left on the one-hour cache, neither of which shows up at runtime.
-  `make lint-asset-paths` applies the same rule to `public/css/` (rule 5 in
+  `make lint-asset-paths` applies the same rule to `frontend/css/` (rule 5 in
   [`tools/lint/check-asset-paths.mjs`](../tools/lint/check-asset-paths.mjs)), so in practice this fails a fast CI step instead.
   Bundles under `public/build/` are left to the stage, which sees them on disk.
 
@@ -494,28 +571,41 @@ instead, which fingerprints for no benefit and roughly triples `target/web`.
 
 ### Liveness convention
 
-Health checks treat an instance as up when an anonymous request to **`/anonSignUp`** returns a valid session cookie
-(`PLAY_SESSION`) — i.e. the app can boot into an anonymous session. This is the same anonymous-session trick used to
-exercise authenticated routes in local dev (see [`docs/dev-environment.md`](dev-environment.md)). Instances that
-return server errors are automatically restarted.
+The liveness probe should be **`GET /health`**: 200 when the instance is up and its database answers (PostGIS included),
+503 when it is up but the database doesn't, and no response at all when the instance is down. It is a plain action, so a
+probe creates no user, session, or activity row, and it is never rate-limited. The body also names the build
+(`git_sha`), which is how a deploy is verified (step 8 of the release runbook above). Each prod city's UptimeRobot
+monitor (`tools/city/uptime_monitors.py`) checks it every 5 minutes. Restart policy is the ops side's
+call, with one thing to get right: a 503 from every city at once is the shared database, and restarting the instances
+won't help, so restart on no answer and alert on 503.
+
+The ops dashboard's Status column reads this endpoint (`full-dashboard.pl` in the ops repo): it shows `ok`, `error`,
+or the web server's own status code when the instance gives no health answer.
 
 ## Logs
 
 Each running city instance writes a **rolling file log** (configured in [`conf/logback.xml`](../conf/logback.xml)):
 
-- **File name:** `application-<SIDEWALK_CITY_ID>.log` in the instance's `logs/` directory — e.g.
-  `application-newberg-or.log`. `application.home` resolves to that city's staged app directory, so **every city has its
-  own `logs/` subdirectory**; the app also mirrors output to stdout.
-- **Rotation:** daily (`application-<city>-YYYY-MM-DD.log`), 90-day history, 3 GB cap. A deploy deletes these files;
-  older lines survive only in the stdout copy (`container-<city>.log`), which the deploy tooling archives on each rebuild.
+- **File name:** `application-<SIDEWALK_CITY_ID>.log` — e.g. `application-newberg-or.log` — in `SIDEWALK_LOG_DIR`, **one
+  directory for every city of a stage**, outside the build and next to that stage's `container-<city>.log` files. It
+  must be an absolute path: logback takes a blank value as set and writes to the filesystem root, so a prod-mode start
+  logs an error for a blank, relative or in-build value (`PersistentMediaDirCheck`), and the e2e job checks that the log
+  lands there and nowhere under the build. Unset (local dev), it falls back to `logs/` under the app directory. The app
+  also mirrors every line to stdout.
+- **Rotation:** daily (`application-<city>-YYYY-MM-DD.log`), 90-day history, 3 GB cap per city, so a stage's app logs
+  are bounded by 3 GB × cities and in practice far smaller (the busiest city writes a couple of MB a day). On each
+  rebuild the deploy tooling copies every `*.log` in that directory into `archives/` and empties it, app and container
+  logs alike, so the rolling files hold the history since the last deploy and the archives the rest. A `logs/` under the
+  app directory (dev) is deleted with the build instead.
 - **Levels:** root is `INFO`, and **successful requests are not access-logged** — a working page produces *no* log
   line. Only warnings and errors appear (client 4xx via the error handler, server-side exceptions, etc.).
 
 Finding them on a server without hardcoding paths:
 
 ```bash
-# each instance's home dir + city id are on the running process's command line
+# the log dir is the process's SIDEWALK_LOG_DIR; the city id is on its command line
 pgrep -af 'java .*ProdServerStart'
+tr '\0' '\n' < /proc/<pid>/environ | grep SIDEWALK_LOG_DIR
 # or locate the files directly
 find / -name 'application-*.log' 2>/dev/null
 ```
@@ -524,26 +614,37 @@ find / -name 'application-*.log' 2>/dev/null
 may require membership in that account's group; if you're locked out, ask UW CSE IT. (Absolute on-server paths,
 hostnames, and ports are omitted here for the same reason as the rest of this doc — see the note at the top.)
 
+**Request body sizes.** The app reads at most 512K of a request body unless the route sets its own limit (listed in
+`docs/architecture.md` → "Request flow"). The largest body a browser sends is a story with its photo, 26 MiB, so a body
+limit on the reverse proxy (`LimitRequestBody`) must stay at or above that. A `413` on `/task` in the app log means a
+labeler's work was too large to save, so act on it.
+
 **A `502` with nothing in the app log — where to look.** Successful requests aren't access-logged and a reverse-proxy
 `502` can originate at the proxy itself, so a failing page may leave **no** trace in the application log. Apache's
 `ProxyTimeout` is **60 s**: a request the app takes longer than that to answer is a `502` at the client no matter
 what the JVM does next, which is why the full-city AccessScore endpoints give up waiting at 45 s and answer `503` +
-`Retry-After` instead (`AccessScoreService.FullCityColdWait`, #5418) — lower the proxy's timeout and that constant has
-to follow. That `Retry-After` reaches the browser only if the vhost does not rewrite proxied error responses
-(`ProxyErrorOverride`), which is worth checking whenever the Apache config changes; without it the AccessScore tool
-falls back to its own backoff and still converges, just more slowly. Two checks:
+`Retry-After` instead (`AccessScoreService.FullCityColdWait`, #5418), as do `/adminapi/cityScorecards` (#5432) and
+the Google Analytics traffic endpoints `/adminapi/cityTraffic` and `/adminapi/traffic`, which can wait 60 s on
+Google for one report (#6204; all three use `ConfigService.CrossCityColdWait`); lower the proxy's timeout and both
+constants have to follow. That `Retry-After` reaches the browser only if the vhost does not rewrite proxied error
+responses (`ProxyErrorOverride`), which is worth checking whenever the Apache config changes; without it the pages
+fall back to their own backoff and still converge, just more slowly. Two checks:
 
 - **Reproduce against the backend directly, bypassing the proxy** — but carry a session cookie and follow redirects
-  (`curl -L -c jar -b jar`): an anonymous request is bounced through the anon-session flow (a fast `303` to
-  `/anonSignUp?url=…`) and never runs the real page. Send the proxy's `Host` / `X-Forwarded-Proto` headers too if the
-  app also canonicalizes the host. A fast success on the *followed* request points at the proxy layer; a hang or error
-  points at the app/DB.
+  (`curl -c jar -X POST …/anonSignUp`, then `-b jar`): a request with no account gets a fast `303` to the Continue
+  page (`/anonSignUp?url=…`) and never runs the real page. Send the proxy's `Host` / `X-Forwarded-Proto` headers too if
+  the app also canonicalizes the host. A fast success on the *followed* request points at the proxy layer; a hang or
+  error points at the app/DB.
 - **If the request dies inside the database** (e.g. a PostGIS/JIT segfault,
   [#4376](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4376)), the app only sees a dropped connection — the
   real crash (`server process … was terminated by signal 11`) is written to the **Postgres server log**, not the
   application log. That log lives on the database host under the standard PostgreSQL data-directory layout; ask a running
   server for its exact location with `psql -c 'SHOW log_directory;'` (relative to `SHOW data_directory;`) rather than
   hardcoding a path. Members of the project's UW CSE group have command-line read access to it.
+
+**A `503` the app sent itself.** `Too busy to serve <method> <path>` in the app log, one warning per request, means
+the city's query queue was full (`queueSize`) and that request was turned away before it started. During an incident
+that is the queue doing its job. Any on an ordinary day mean the limit is too low for that city's busiest moments.
 
 ## Backups
 
@@ -560,22 +661,81 @@ CSE IT.
 ## Runtime configuration contract
 
 At runtime the app is configured almost entirely through **environment variables** (values are injected by the
-deployment tooling and, locally, by your `docker-compose.override.yml`). The variable **names** below are already
-part of this repo's own config files; the **values** are secrets and live only on the servers / in maintainer-held
-override files. This is the practical list to keep in sync when you add a new integration — a new secret has to be
-plumbed through both this app's config *and* the deployment tooling, or it will be missing in production.
+deployment tooling and, locally, by your `docker-compose.override.yml`). The variable **names** below are already part
+of this repo's own config files; the **values** are secrets and live only on the servers / in maintainer-held override
+files. Every optional substitution in `conf/` (a `${?…}` reference) is a requirement on the deployment side, which only
+learns about one from this table: a new secret has to be plumbed through both this app's config *and* the deployment
+tooling, or it will be missing in production. `tools/lint/check-env-contract.mjs` (`make lint`, a blocking CI step)
+fails when the names here and the references in `conf/` differ in either direction (every `${?…}`, plus every env var
+`conf/logback.xml` reads, since logback has no optional marker), so adding a variable means adding its row.
 
-| Group | Variables (names only) |
-|-------|------------------------|
-| **Database** | `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_DB`, `DATABASE_URL` |
-| **Environment / city** | `ENV_TYPE`, `SIDEWALK_CITY_ID`, the media storage directories ([above](#directories-that-must-survive-a-deploy)) |
-| **App secrets** | `SIDEWALK_APPLICATION_SECRET`, `SILHOUETTE_SIGNER_KEY`, `SILHOUETTE_CRYPTER_KEY` |
-| **Email** | `SIDEWALK_EMAIL_ADDRESS`, `SIDEWALK_EMAIL_PASSWORD` |
-| **Imagery / maps** | `GOOGLE_MAPS_API_KEY`, `GOOGLE_MAPS_SECRET`, `MAPBOX_API_KEY`, `MAPILLARY_ACCESS_TOKEN`, Infra3d client id/secret (including per-city credentials) |
-| **Other integrations** | `GEMINI_API_KEY`, `SCISTARTER_API_KEY`, `INTERNAL_API_KEY`, `SIDEWALK_AI_API_KEY` (the AI server's password; unset means every AI validation and tag suggestion fails), `GA_SERVICE_ACCOUNT_KEY` (Google Analytics reader — unset just disables the admin traffic reporting) |
+"Unset" says what the app does when the deployment doesn't pass the variable. "Required" means a prod instance can't
+run without it, whether or not it fails fast. The clustering script's own environment (`INTERNAL_API_KEY`,
+`SIDEWALK_HTTP_PORT`) is set by the app when it launches the script, so the deployment passes neither.
 
-> If this table drifts from reality, the authoritative sources are `conf/application.conf` (+ the stage overlays) in
-> this repo and the deployment tooling in the IT ops repo.
+**Database and identity**
+
+| Variable | Purpose | Unset |
+|----------|---------|-------|
+| `DATABASE_URL` | JDBC URL of the city's Postgres database | Required; falls back to the dev container's address |
+| `DATABASE_USER` | The city's database role, whose default `search_path` selects its schema | Required; falls back to the dev role |
+| `DATABASE_PASSWORD` | That role's password | Required; falls back to the dev password |
+| `SIDEWALK_CITY_ID` | Which `cityparams.conf` entry this instance is | Required; the app refuses to start |
+| `SIDEWALK_LOG_DIR` | Absolute directory for the rolling file log, shared by every city of the stage ([Logs](#logs)) | `logs/` under the app directory, which the next deploy deletes |
+| `ENV_TYPE` | Stage: `prod`, `test`, or `local`; picks per-stage city params | Required on a deployed stage: `local` silently tells search engines not to index, sends analytics to the test property, and turns off the prod-only AI validation hand-off and SciStarter reporting |
+
+**App secrets**
+
+| Variable | Purpose | Unset |
+|----------|---------|-------|
+| `SIDEWALK_APPLICATION_SECRET` | Play's application secret (session signing, CSRF tokens) | Required; Play refuses to start in prod mode |
+| `SILHOUETTE_SIGNER_KEY` | Signs the authenticator cookie | Required; the app refuses to start |
+| `SILHOUETTE_CRYPTER_KEY` | Encrypts the authenticator cookie | Required; the app refuses to start |
+| `IMAGE_SIGNING_SECRET` | Signs time-limited image URLs (`/backupImage`, `/cropImage`) | Falls back to the application secret; set it in prod so the two can be rotated independently |
+| `INTERNAL_API_KEY` | Bearer token for server-to-server calls (clustering, the AI server's callbacks) | Required; clustering fails and every internal call is refused |
+| `SIDEWALK_AI_API_KEY` | Password the AI server checks on each request | Every AI validation and tag suggestion fails |
+
+**Media directories** (the [persistent-directories](#directories-that-must-survive-a-deploy) section says what each holds)
+
+| Variable | Purpose | Unset |
+|----------|---------|-------|
+| `SIDEWALK_PANO_DIR` | Self-hosted pano store | Required; the app refuses to start in prod mode |
+| `SIDEWALK_STORY_MEDIA_DIR` | User-uploaded story media | Required; the app refuses to start in prod mode |
+| `SIDEWALK_IMAGES_DIR` | Label crops | Error logged at boot; crops written under the app directory |
+| `SIDEWALK_SHARE_IMAGES_DIR` | Cached social-share previews | Error logged at boot; previews written under the app directory |
+
+**Imagery and maps**
+
+| Variable | Purpose | Unset |
+|----------|---------|-------|
+| `GOOGLE_MAPS_API_KEY` | Browser-side Google Maps key | Required; the app fails when the pano service starts |
+| `GOOGLE_MAPS_SERVER_KEY` | Key for the server's own Google requests, which send no Referer (#5647) | Unset or blank falls back to the browser key |
+| `GOOGLE_MAPS_SECRET` | URL-signing secret for Street View Static requests | Required; the app fails when the pano service starts |
+| `MAPBOX_API_KEY` | The maps still on Mapbox (admin, Across Cities, RouteBuilder, API docs previews, mission-complete) and place search | Required; every page fails to render (it's in the common page data) |
+| `MAPILLARY_ACCESS_TOKEN` | Mapillary Graph API token | On a Mapillary city every page fails to render (the common page data builds the imagery token); elsewhere imagery-age polling skips Mapillary |
+| `INFRA3D_CLIENT_ID_ZURICH`, `INFRA3D_CLIENT_SECRET_ZURICH` | Zurich's Infra3d OAuth client | Every Zurich page fails to render (the common page data builds the imagery token) |
+| `INFRA3D_CLIENT_ID_WINTERTHUR`, `INFRA3D_CLIENT_SECRET_WINTERTHUR` | Winterthur's Infra3d OAuth client | Every Winterthur page fails to render (same) |
+
+**Other integrations**
+
+| Variable | Purpose | Unset |
+|----------|---------|-------|
+| `GEMINI_API_KEY` | Gemini vision, which analyzes canvas screenshots for the AI controller | Those requests fail |
+| `SCISTARTER_API_KEY` | Reports contributions to SciStarter | On prod, every Validate submission by a SciStarter user fails (the key is read before the request is sent) |
+| `GA_SERVICE_ACCOUNT_KEY` | Service-account JSON for the Google Analytics reader | Disables the admin traffic reporting |
+
+**Tunables** (defaults in `conf/application.conf`; the deployment passes none of these today)
+
+| Variable | Purpose | Unset |
+|----------|---------|-------|
+| `RATE_LIMIT_ENABLED` | `false` turns off every rate limit that lacks its own `enabled` flag (sign-in, sign-up, password, anon sign-up, speed limit, crop upload, activity log, …) | On |
+| `STREET_IMAGERY_POLL_BATCH_SIZE` | Streets the nightly imagery-age poll checks | 500 |
+| `STREET_IMAGERY_POLL_NO_IMAGERY_BATCH_SIZE` | Extra `no_imagery` streets it re-checks for regained imagery | 25 |
+| `WALK_PLANNER_PRIORITY_TOLERANCE` | How far below the top priority a neighboring street may be and still be walked next | 0.15 |
+| `WALK_PLANNER_TINY_STREET_M` | Streets shorter than this (m) are walked as soon as they're adjacent | 20 |
+
+> The authoritative sources are `conf/application.conf` (+ the stage overlays) in this repo and the deployment
+> tooling in the IT ops repo. The ops repo still exports a few names nothing here reads any more; they're harmless.
 
 ## What this document intentionally does not cover
 
@@ -586,6 +746,6 @@ Maintainers who need those should consult the ops repo or contact UW CSE IT (**s
 
 ---
 
-*Provenance: derived from a point-in-time (2026-07-01) reading of UW CSE IT's internal Project Sidewalk deployment
-tooling by a maintainer. The ops repo is the source of truth and may have changed since; update this summary if you
-notice drift.*
+*Provenance: derived from a maintainer's reading of UW CSE IT's internal Project Sidewalk deployment tooling, last
+verified on the date at the top of this document. The ops repo is the source of truth and may have changed since;
+update this summary and that date if you notice drift.*

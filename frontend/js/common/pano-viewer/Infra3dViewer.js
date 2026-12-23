@@ -3,13 +3,16 @@
  * Docs: https://developers.infra3d.com/javascript-api/reference/classes/Viewer.Viewer.html
  */
 
-import { svl } from '../../explore/svl.js';
+import * as turf from '@turf/turf';
 import { NoImageryError } from './NoImageryError.js';
 import { PanoData } from './PanoData.js';
 import { PanoViewer } from './PanoViewer.js';
 import { util } from '../utilities.js';
 import './panoUtilities.js';
 import '../utilitiesMath.js';
+
+/** The Infra3d SDK and proj4 from sdk/infra3d.js, once preloadLibrary() has fetched them. */
+let sdk;
 
 export class Infra3dViewer extends PanoViewer {
   /** The `pano_data.source` value, so code outside the viewer can name this source without holding the class. */
@@ -53,7 +56,6 @@ export class Infra3dViewer extends PanoViewer {
 
   constructor() {
     super();
-    this.manager = undefined; // Kept for setTokens() when the access token is renewed.
     this.viewer = undefined;
     this.prevNode = null;
     this.currNode = null; // This becomes null while waiting to load subsequent panos.
@@ -61,13 +63,33 @@ export class Infra3dViewer extends PanoViewer {
   }
 
   /**
-   * See PanoViewer.initialize().
-   * @param {HTMLElement} canvasElem
-   * @param {Record<string, any>} [panoOptions]
+   * See PanoViewer.preloadLibrary(); the chunk is sdk/infra3d.js.
    * @returns {Promise<void>}
    */
-  async initialize(canvasElem, panoOptions = {}) {
-    this.manager = await infra3dapi.init(canvasElem.id, panoOptions.accessToken);
+  static async preloadLibrary() {
+    sdk ??= await util.importOrReload(() => import('./sdk/infra3d.js'));
+  }
+
+  /**
+   * See PanoViewer.initialize().
+   * @param {HTMLElement} canvasElem
+   * @param {Record<string, any>} panoOptions
+   * @returns {Promise<void>}
+   */
+  async initialize(canvasElem, panoOptions) {
+    // The SDK's own shortcuts stay off: the arrows and space move the pano, and Alt+P saves a screenshot of it. That
+    // one is heard on the whole page, toolbar hidden or not, so it is stopped in text fields too. Set up before the
+    // SDK starts: its screenshot key works as soon as its viewer exists, even if our first pano never loads.
+    const preventShortcuts = (e) => {
+      const savesScreenshot = e.altKey && e.code === 'KeyP';
+      const movesPano = ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space'].includes(e.code)
+        && !util.pano.keyBelongsToPage(e.target);
+      if (savesScreenshot || movesPano) e.stopPropagation();
+    };
+    window.addEventListener('keydown', preventShortcuts, { capture: true });
+
+    await Infra3dViewer.preloadLibrary();
+    const manager = await sdk.infra3dapi.init(canvasElem.id, panoOptions.accessToken);
 
     // Each city has their own project_UID. Faster to hard code it rather than fetching projects in real time. A
     // project is one commissioned drive (a single campaign), so a city getting new imagery means a new project whose
@@ -79,17 +101,16 @@ export class Infra3dViewer extends PanoViewer {
 
     // Docs on Infra3D viewer options:
     // https://developers.infra3d.com/custom-content/reference/classes/Manager.Manager.html#initViewer
-    const disableDefaultUi = 'disableDefaultUi' in panoOptions ? panoOptions.disableDefaultUi : true;
+    // No page shows the SDK's own chrome.
     let panoOpts = {
       project_uid: projectId,
-      show_topbar: !disableDefaultUi,
-      show_toolbar: !disableDefaultUi,
-      show_mapWindow: !disableDefaultUi,
-      map_expand: !disableDefaultUi, // Only used if show_mapWindow is true
-      show_cockpit: !disableDefaultUi,
+      show_topbar: false,
+      show_toolbar: false,
+      show_mapWindow: false,
+      map_expand: false,
+      show_cockpit: false,
 
       defaultNavigation: false, // If true, we show infra3D viewer's navigation arrows
-      zoomControl: true,
     };
     panoOpts = { ...panoOpts, ...panoOptions };
 
@@ -99,7 +120,7 @@ export class Infra3dViewer extends PanoViewer {
     let initError;
     let initTimer;
     this.viewer = await Promise.race([
-      this.manager.initViewer(panoOpts),
+      manager.initViewer(panoOpts),
       new Promise((_, reject) => {
         initTimer = setTimeout(
           () => reject(new Error(`Infra3d initViewer did not finish within ${Infra3dViewer.INIT_TIMEOUT_MS} ms`)),
@@ -119,12 +140,9 @@ export class Infra3dViewer extends PanoViewer {
     // Before the initial move, so the first pano's images get retries too.
     this.#retryFailedImageDownloads();
 
-    // Handle a few other configs that need to be handled after initialization.
+    // The SDK has no option for its arrows, so they come off once it is up.
     if (panoOpts.defaultNavigation === false) {
       this.hideNavigationArrows();
-    }
-    if (panoOpts.zoomControl === false) {
-      this.#disableUserZoom();
     }
 
     // Initialize pano at the desired location.
@@ -137,17 +155,6 @@ export class Infra3dViewer extends PanoViewer {
     // exclude every candidate during the initial search; #filterNonPanoramicImages stays as a backstop for the
     // initial image and for direct moveToKey calls, which ignore graph filters.
     await this.viewer._sdk_viewer.setFilter(['in', 'cameraType', 'calotte', 'cubemap']);
-
-    // Prevent keyboard shortcuts from moving the pano.
-    const preventShortcuts = (e) => {
-      // Let the keys through in a text field, where they move the cursor rather than the pano.
-      const t = e.target;
-      if (t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && t.type === 'text')) return;
-      if (['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space'].indexOf(e.code) > -1) {
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener('keydown', preventShortcuts, { capture: true });
 
     // Set up event listeners. We hold a list and go through each listener ourselves to control their ordering.
     const panoChangeListener = async (e) => {
@@ -233,9 +240,8 @@ export class Infra3dViewer extends PanoViewer {
 
   /**
    * Fetches a fresh access token and hands it to the SDK in place, retrying on failure until the old one expires.
-   * manager.setTokens() is the SDK's own path: its wrapper pushes the token into the navigator's data provider and
-   * the scene's image provider. The shape is the one the SDK builds in init(); the empty refresh_token is why it
-   * can't renew alone. Past expiry the failure is final (TokenExpired) and Explore tells the user to reload.
+   * The SDK can't renew alone: a token minted on our server comes with no refresh token. Past expiry the failure is
+   * final (TokenExpired) and Explore tells the user to reload.
    * @returns {Promise<void>}
    */
   async #refreshToken() {
@@ -249,9 +255,7 @@ export class Infra3dViewer extends PanoViewer {
       const expiryMs = util.pano.jwtExpiryMs(token) ?? Date.parse(expiresAt);
       if (!Number.isFinite(expiryMs)) throw new Error('token without a readable expiry');
       const expiresInSec = Math.max(1, Math.round((expiryMs - Date.now()) / 1000));
-      this.manager.setTokens({
-        access_token: token, expires_in: expiresInSec, id_token: '', refresh_token: '', token_type: 'Bearer',
-      });
+      sdk.infra3dapi.refreshToken(token);
       this._fireDiagnostic('TokenRefreshed', { remainingSec: expiresInSec, attempt: this.#refreshAttempts + 1 });
       this.#scheduleTokenRefresh(token);
     } catch (err) {
@@ -343,11 +347,11 @@ export class Infra3dViewer extends PanoViewer {
     // Convert from WGS84 to Web Mercator (EPSG:3857), which is what Infra3D uses.
     const wgs84 = 'EPSG:4326';
     const webMercator = 'EPSG:3857';
-    const [easting, northing] = proj4(wgs84, webMercator, [latLng.lng, latLng.lat]);
+    const [easting, northing] = sdk.proj4(wgs84, webMercator, [latLng.lng, latLng.lat]);
     const newPosition = { easting, northing };
 
     // Using the internal function that returns a node, since the usual one in the API does not.
-    // TODO We should be checking if the new location is within STREETVIEW_MAX_DISTANCE. But we always have imagery
+    // TODO We should be checking if the new location is within SEARCH_RADIUS_M. But we always have imagery
     //      in the zurich test city, so this should never be a problem.
     const node = await this.viewer._sdk_viewer.movePosition(newPosition, 3857);
     const panoData = await this.#finishRecordingMetadata(node);
@@ -369,7 +373,7 @@ export class Infra3dViewer extends PanoViewer {
   //         });
   //     });
   //
-  //     // TODO We should be checking if the new location is within STREETVIEW_MAX_DISTANCE. But we always have imagery
+  //     // TODO We should be checking if the new location is within SEARCH_RADIUS_M. But we always have imagery
   //     //      in the zurich test city, so this should never be a problem. But can we get that info from the KNN data?
   //     return closestPano.then(this.setPano);
   // };
@@ -405,6 +409,9 @@ export class Infra3dViewer extends PanoViewer {
 
   supportsLocationSearch = () => true;
 
+  // The nearest frame is often a flat photo a metre or two from a pano, which findPanoNear() then can't see.
+  findPanoNearCanMiss = () => true;
+
   /**
    * See PanoViewer.findPanoNear(). Uses the SDK's nearest-frame query (`imagesByKNN$`, the same HTTP request its
    * own movePosition$ starts from) rather than movePosition(), which setLocation() relies on and which moves the
@@ -433,7 +440,7 @@ export class Infra3dViewer extends PanoViewer {
     const metersAway = turf.distance(
       turf.point([latLng.lng, latLng.lat]), turf.point([lng, lat]), { units: 'meters' },
     );
-    if (metersAway > svl.STREETVIEW_MAX_DISTANCE) return null;
+    if (metersAway > PanoViewer.SEARCH_RADIUS_M) return null;
     if ([...excludedPanos].some((pano) => pano.getPanoId() === nearest.key)) return null;
     return { panoId: nearest.key, lat, lng };
   };
@@ -644,10 +651,6 @@ export class Infra3dViewer extends PanoViewer {
     const z = Math.cos(omega) * Math.cos(phi);
 
     return (Math.atan(z / Math.sqrt(x * x + y * y)) * 180) / Math.PI;
-  };
-
-  #disableUserZoom = () => {
-    this.viewer.setUserInteraction(true, false); // first option is panning, second is zooming
   };
 
   hideNavigationArrows = () => {

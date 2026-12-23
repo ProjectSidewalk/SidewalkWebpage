@@ -15,9 +15,20 @@ import scala.concurrent.Future
 /**
  * An account, of any role.
  *
- * @param createdAt When the person first reached the site, which for most is before they registered (#5532).
+ * @param createdAt        When the person first reached the site, which for most is before they registered (#5532).
+ * @param registeredAt     When they made a real account, or None while anonymous (#6196). Accounts from before the
+ *                         column came from their earliest `SignUp` log row, and have None when there was none.
+ * @param registeredCityId The city id (`city-id`, not the schema) of the deployment they registered on. The staging
+ *                         deployment records `staging`, though backfilled rows for its schema say `zurich`.
  */
-case class SidewalkUser(userId: String, username: String, email: String, createdAt: OffsetDateTime)
+case class SidewalkUser(
+    userId: String,
+    username: String,
+    email: String,
+    createdAt: OffsetDateTime,
+    registeredAt: Option[OffsetDateTime] = None,
+    registeredCityId: Option[String] = None
+)
 
 /**
  * The user behind a request, loaded on every request. Account-wide settings ride along so pages needn't query again.
@@ -63,7 +74,10 @@ class SidewalkUserTableDef(tag: Tag) extends Table[SidewalkUser](tag, "sidewalk_
   def email: Rep[String]    = column[String]("email")
   // DEFAULT now() in the DB.
   def createdAt: Rep[OffsetDateTime] = column[OffsetDateTime]("created_at")
-  def *                              = (userId, username, email, createdAt).mapTo[SidewalkUser]
+  // CHECK (registered_city_id IS NULL OR registered_at IS NOT NULL) in the DB: a city never comes without its date.
+  def registeredAt: Rep[Option[OffsetDateTime]] = column[Option[OffsetDateTime]]("registered_at")
+  def registeredCityId: Rep[Option[String]]     = column[Option[String]]("registered_city_id")
+  def * = (userId, username, email, createdAt, registeredAt, registeredCityId).mapTo[SidewalkUser]
 
   // CHECK (email = lower(email)) and CHECK (username NOT LIKE '%@%') in the DB.
   def usernameUnique = index("sidewalk_user_username_key", username, unique = true)
@@ -115,6 +129,24 @@ class SidewalkUserTable @Inject() (
   val aiUsers = sidewalkUserToRoleJoin.filter { case (_, role) => role.role === Role.Ai }.map { case (user, _) => user }
   val humanUsers =
     sidewalkUserToRoleJoin.filter { case (_, role) => role.role =!= Role.Ai }.map { case (user, _) => user }
+
+  /**
+   * Everyone project news may be emailed to (#5864). An anonymous account promoted to a real role keeps its
+   * placeholder address, so the address is checked as well as the role.
+   * @return (user id, username, email) per recipient, sorted by email.
+   */
+  def newsEmailRecipients: Future[Seq[(String, String, String)]] = db.run(
+    sidewalkUserToRoleJoin
+      .filter { case (user, userRole) =>
+        (userRole.role inSet Role.NEWS_EMAIL_ROLES) && !(user.email like "anonymous@%")
+      }
+      .joinLeft(userSettings)
+      .on { case ((user, _), settings) => user.userId === settings.userId }
+      .filter { case (_, settings) => settings.flatMap(_.newsEmailOptOutAt).isEmpty }
+      .map { case ((user, _), _) => (user.userId, user.username, user.email) }
+      .sortBy(_._3)
+      .result
+  )
 
   def findByUserId(userId: String): Future[Option[SidewalkUserWithRole]] = {
     db.run(sidewalkUserWithRole.filter(_.userId === userId).result.headOption)
@@ -200,6 +232,22 @@ class SidewalkUserTable @Inject() (
    */
   def updateEmail(userId: String, newEmail: String): DBIO[Int] = {
     sidewalkUser.filter(_.userId === userId).map(_.email).update(newEmail.toLowerCase)
+  }
+
+  /**
+   * Stamps an anonymous account as registered, here and now (#6196). An account that already has a registration date
+   * keeps it: an account registers once.
+   *
+   * @param userId The account that just registered.
+   * @param at     When it registered.
+   * @param cityId The `city-id` of the deployment it registered on.
+   * @return The number of rows updated, 0 if the account was already registered.
+   */
+  def markRegistered(userId: String, at: OffsetDateTime, cityId: String): DBIO[Int] = {
+    sidewalkUser
+      .filter(user => user.userId === userId && user.registeredAt.isEmpty)
+      .map(user => (user.registeredAt, user.registeredCityId))
+      .update((Some(at), Some(cityId)))
   }
 
   def insert(newUser: SidewalkUser): DBIO[String] = {

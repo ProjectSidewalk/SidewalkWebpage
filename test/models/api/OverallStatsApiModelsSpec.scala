@@ -34,6 +34,7 @@ class OverallStatsApiModelsSpec extends AnyFunSuite with Matchers {
       kmExploreNoOverlap = 8.0,
       kmExploredMultipleUsers = 3.0,
       kmExploredSingleUser = 5.0, // 8.0 no-overlap − 3.0 multiple
+      kmMapped = 7.0,
       kmNeedsReaudit = 1.5,
       kmOpen = 12.0,
       kmNoImagery = 1.0,
@@ -48,6 +49,7 @@ class OverallStatsApiModelsSpec extends AnyFunSuite with Matchers {
       nResearcher = 1,
       nLabels = 50,
       nLabelsWithSeverity = 40,
+      nAiLabels = 6,
       avgLabelTimestamp = None,
       avgImageAgeByLabel = None,
       stddevLabelTimestamp = Some(Duration.ofDays(120)),
@@ -122,6 +124,7 @@ class OverallStatsApiModelsSpec extends AnyFunSuite with Matchers {
     val json = sampleStats.toJson
     (json \ "km_explored_multiple_users").as[Double] shouldBe 3.0
     (json \ "km_explored_single_user").as[Double] shouldBe 5.0
+    (json \ "km_mapped").as[Double] shouldBe 7.0
     (json \ "km_needs_reaudit").as[Double] shouldBe 1.5
     (json \ "km_explorable").as[Double] shouldBe 12.0
     (json \ "km_by_status" \ "open").as[Double] shouldBe 12.0
@@ -151,10 +154,12 @@ class OverallStatsApiModelsSpec extends AnyFunSuite with Matchers {
 
     rows.head shouldBe "launch_date,2021-06-15"
     rows should contain("km_explored,10.0")
+    rows should contain("km_mapped,7.0")
     rows should contain("km_needs_reaudit,1.5")
     rows should contain("km_by_status.open,12.0")
     rows should contain("user_counts.registered,2")
     rows should contain("labels.count,50")
+    rows should contain("labels.count_from_ai,6")
     rows should contain("labels.stddev_label_timestamp,120 days")
     rows should contain("labels.CurbRamp.severity_stddev,0.5")
 

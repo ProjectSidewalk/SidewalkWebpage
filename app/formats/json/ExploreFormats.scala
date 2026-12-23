@@ -2,8 +2,8 @@ package formats.json
 
 import formats.json.LabelFormats.POVWrites
 import formats.json.MissionFormats.given
-import formats.json.PanoFormats.PanoDate
-import models.audit.{AuditTask, AuditTaskInteraction, NewTask}
+import formats.json.PanoFormats.{panoIdReads, PanoDate}
+import models.audit.{AuditTask, AuditTaskInteraction, CoveredRange, NewTask}
 import models.label.{ComputationMethod, LabelPointTable, LabelType, POV}
 import models.mission.Mission
 import models.pano.PanoSource
@@ -84,10 +84,11 @@ object ExploreFormats {
       currentMissionStart: Option[Point],
       lastPriorityUpdateTime: OffsetDateTime,
       requestUpdatedStreetPriority: Boolean,
-      auditedDistanceM: Option[Double],
       // Which route_street row this task was served for, when auditing along a route. A route may traverse one
       // street twice (out-and-back), so street_edge_id alone can't say which traversal this is.
-      routeStreetId: Option[Int]
+      routeStreetId: Option[Int],
+      // The server unions these into the task's stored coverage and credits the street from it (#5733, #5669).
+      coveredRanges: Option[Seq[CoveredRange]] = None
   )
   case class NoStreetViewSubmission(task: TaskSubmission, missionId: Int)
   case class PanoLinkSubmission(targetPanoId: String, yawDeg: Double, description: Option[String])
@@ -133,14 +134,19 @@ object ExploreFormats {
   )
   case class SurveySingleSubmission(surveyQuestionId: String, answerText: String)
 
-  // Includes a list of labels found on a single panorama.
+  /**
+   * The labels an AI model found on a single panorama, all of one type.
+   * @param overwrite Whether to replace the AI user's live labels of this type already on the pano rather than be
+   *                  refused for duplicating them (#5382). Absent means false, so an older payload fails closed.
+   */
   case class AiLabelsSubmission(
       labelType: LabelType,
       modelId: String,
       modelTrainingDate: String,
       apiVersion: String,
       pano: PanoSubmission,
-      labels: Seq[AiLabelDetection]
+      labels: Seq[AiLabelDetection],
+      overwrite: Option[Boolean]
   )
   case class AiLabelDetection(panoX: Int, panoY: Int, confidence: Double)
 
@@ -149,6 +155,9 @@ object ExploreFormats {
    * and the pano the page should open at when the URL asked for one. `task` is None once the region is fully mapped.
    * @param routeResumed     Whether a walk already in progress was picked back up, so the page can say so.
    * @param routeUnavailable Whether a `?routeId=` named no live route and was dropped (#5156).
+   * @param streetUnavailable Whether a `?streetEdgeId=` named no street Explore can hand out and was dropped (#5824).
+   * @param regionFinished   Whether the user had already finished the `?regionId=` they asked for, so `regionId` is
+   *                         where they were moved instead (#5692).
    * @param startPov         A heading, pitch and zoom to open the pano at; only ever set alongside a pano or lat/lng.
    */
   case class ExploreSession(
@@ -157,12 +166,13 @@ object ExploreFormats {
       regionId: Int,
       regionName: String,
       nextTemporaryLabelId: Int,
-      hasCompletedMission: Boolean,
       routeId: Option[Int],
       userRouteId: Option[Int],
       routeName: Option[String],
       routeResumed: Boolean,
       routeUnavailable: Boolean,
+      streetUnavailable: Boolean,
+      regionFinished: Boolean,
       startLat: Option[Double],
       startLng: Option[Double],
       startPanoId: Option[String],
@@ -207,7 +217,8 @@ object ExploreFormats {
         // Carried on the payload so the re-audit notice costs no request of its own (#4895).
         "mapped_by_this_user" -> task.mappedByThisUser,
         "last_mapped_at"      -> task.lastMappedAt,
-        "new_imagery_date"    -> task.newImageryDate
+        "new_imagery_date"    -> task.newImageryDate,
+        "covered_ranges"      -> task.coveredRanges
       )
     )
   }
@@ -256,11 +267,11 @@ object ExploreFormats {
 
   given panoLinkSubmissionReads: Reads[PanoLinkSubmission] = Json.reads[PanoLinkSubmission]
 
-  // Ceiling on the provider blob a single submission may persist (#4806). It is stored verbatim, the JSON body parser
-  // accepts up to play.http.parser.maxMemoryBuffer (100M), and the column rides pano_data's default projection, so
-  // without a bound one caller could park an arbitrarily fat row on a table other paths read whole. Real Mapillary
-  // blobs run a few KB, so this leaves ample headroom while turning an absurd payload into a 400 rather than a row
-  // that has to be cleaned up by hand.
+  // Ceiling on the provider blob a single submission may persist (#4806). It is stored verbatim, the routes that
+  // carry it accept bodies of several MiB (/task, /ai/submitLabelsOnPano), and the column rides pano_data's default
+  // projection, so without a bound one caller could park an arbitrarily fat row on a table other paths read whole.
+  // Real Mapillary blobs run a few KB, so this leaves ample headroom while turning an absurd payload into a 400
+  // rather than a row that has to be cleaned up by hand.
   private val maxSourceMetadataBytes = 64 * 1024
 
   // Object-only: the blob is a provider metadata document, never a scalar or array. pano_data carries the matching
@@ -270,7 +281,7 @@ object ExploreFormats {
   )(blob => Json.stringify(blob).getBytes(StandardCharsets.UTF_8).length <= maxSourceMetadataBytes)
 
   given panoSubmissionReads: Reads[PanoSubmission] = (
-    (JsPath \ "pano_id").read[String] and
+    (JsPath \ "pano_id").read[String](using panoIdReads) and
       (JsPath \ "source").read[PanoSource] and
       (JsPath \ "capture_date").read[String] and
       (JsPath \ "width").readNullable[Int] and
@@ -291,7 +302,7 @@ object ExploreFormats {
   )(PanoSubmission.apply)
 
   given labelSubmissionReads: Reads[LabelSubmission] = (
-    (JsPath \ "pano_id").read[String] and
+    (JsPath \ "pano_id").read[String](using panoIdReads) and
       (JsPath \ "pano_source").read[PanoSource] and
       (JsPath \ "label_type").read[LabelType] and
       (JsPath \ "deleted").read[Boolean] and
@@ -337,5 +348,15 @@ object ExploreFormats {
 
   given aiLabelDetectionReads: Reads[AiLabelDetection] = Json.reads[AiLabelDetection]
 
-  given aiLabelSubmissionReads: Reads[AiLabelsSubmission] = Json.reads[AiLabelsSubmission]
+  // A label's lat/lng and POV are computed from the pano's size, heading and position, so a submission with labels
+  // that lacks any of them is refused here with a 400 rather than failing a `.get` deep in the write (#4808). They
+  // stay optional on a label-less (pano-only) submission.
+  given aiLabelSubmissionReads: Reads[AiLabelsSubmission] = {
+    val placementError =
+      JsonValidationError("A submission with labels needs the pano's width, height, lat, lng and camera_heading")
+    Json.reads[AiLabelsSubmission].filter(placementError) { s =>
+      val pano = s.pano
+      s.labels.isEmpty || Seq(pano.width, pano.height, pano.lat, pano.lng, pano.cameraHeading).forall(_.isDefined)
+    }
+  }
 }

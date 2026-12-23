@@ -1,0 +1,229 @@
+@import models.utils.SeoUtils
+@import service.CommonPageData
+@import models.user.SidewalkUserWithRole
+@import play.api.Configuration
+@(commonData: CommonPageData, user: Option[SidewalkUserWithRole])(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
+@cityName = @{commonData.allCityInfo.filter(c => c.cityId == commonData.cityId).head.cityNameFormatted}
+
+@content = {
+  @ViteAssets.stylesheets("api-docs/labelCards", alreadyLinked = "api-docs/layout")
+  <script type="module" src='@assets.path("build/js/api-docs/labelCards.js")'></script>
+
+  <div class="page-section" id="label-cards-intro-section">
+    <h1 class="page-heading" id="label-cards-api">Label Cards API <a href="#label-cards-api" class="permalink">#</a></h1>
+    <p>The Label Cards API returns the short definition cards that explain what each <a href="@routes.ApiDocsController.labelTypes">label type</a>, each <a href="@routes.ApiDocsController.labelTags">tag</a>, and each reason a validator can give for disagreeing with a label, or for being unsure about it, means. Each card has a title, a one-line headline, the rule a labeler applies, links to the standards that rule rests on, a drawing, and up to three example photos, each with its credit and source.</p>
+    <p>Use it to show labelers and data users the same definitions Project Sidewalk shows, or to read what a tag in the <a href="@routes.ApiDocsController.rawLabels">Raw Labels API</a> means.</p>
+    <p>The rules and standard links cite United States standards: the <a href="https://www.access-board.gov/prowag/" target="_blank" rel="noopener">Public Right-of-Way Accessibility Guidelines (PROWAG)</a> and the <a href="https://mutcd.fhwa.dot.gov/" target="_blank" rel="noopener">Manual on Uniform Traffic Control Devices (MUTCD)</a>. Measurements are in feet and inches.</p>
+  </div>
+
+  <div class="page-section" id="endpoint-section">
+    <h2 class="page-heading" id="endpoint">Endpoint <a href="#endpoint" class="permalink">#</a></h2>
+    <p>Retrieve every label-type card, the card of each tag available in this city, and every validation reason card.</p>
+    <p><code>GET /v3/api/labelCards</code></p>
+    <p>Tag cards follow the city's tags: a tag that @cityName doesn't use has no card in the response, and neither does a tag that has no card yet. Label-type and validation reason cards are the same in every city.</p>
+    <div class="api-subsection" id="endpoint-example-section">
+      <h3 class="page-heading" id="endpoint-examples">Examples<a href="#endpoint-examples" class="permalink">#</a></h3>
+      <p><code><a target="_blank" href="/v3/api/labelCards">/v3/api/labelCards</a></code> Get all label cards for @cityName (in JSON)</p>
+    </div>
+  </div>
+
+  <div class="page-section" id="quick-download-section">
+    <h2 class="page-heading" id="quick-download">Quick Download <a href="#quick-download" class="permalink">#</a></h2>
+    <p>Download the label cards directly in JSON:</p>
+
+    <div class="download-buttons">
+      <button type="button" class="download-btn" data-format="json">
+        <span class="format-icon">📄</span> JSON
+        <span class="format-hint">Standard format</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="page-section" id="language-section">
+    <h2 class="page-heading" id="language">Language <a href="#language" class="permalink">#</a></h2>
+    <p>The card text is written in English, and every card says which language it is in with its <code>language</code> field. The API always returns the cards in the best language it has, so a request in another language still gets every card, with <code>"language": "en"</code>. When translations are added, the API will return them to readers of those languages.</p>
+  </div>
+
+  <div class="page-section" id="images-section">
+    <h2 class="page-heading" id="images">Images <a href="#images" class="permalink">#</a></h2>
+    <p>Each card's <code>drawing_url</code> and photo <code>url</code> values are stable paths on this site, so you can store them. Drawings are SVG; photos are WebP, at most 720 pixels on their long edge. Most photos are Google Street View imagery from Project Sidewalk's own labels. The rest come from other sources, and each photo's <code>credit</code>, <code>author</code>, <code>license</code> and <code>source_url</code> say where it came from. Show the credit line whenever you show the photo.</p>
+  </div>
+
+  <div class="page-section" id="responses-section">
+    <h2 class="page-heading" id="responses">Responses<a href="#responses" class="permalink">#</a></h2>
+
+    <h3 class="page-heading" id="success-response-200-ok">Success Response (200 OK)<a href="#success-response-200-ok" class="permalink">#</a></h3>
+    <p>On success, the API returns an HTTP <code>200 OK</code> status code and a JSON object containing an array of cards, one item per card: each label type's card first, then its tags' cards, then its validation reason cards.</p>
+
+    <pre><code class="language-json">{
+  "status": "OK",
+  "label_cards": [
+    {
+      "kind": "tag",
+      "label_type": "CurbRamp",
+      "tag": "narrow",
+      "validation_reason": null,
+      "language": "en",
+      "title": "Narrow",
+      "headline": "Too narrow to roll down",
+      "rule": "The ramp should be at least 4 feet wide, not counting the sloped sides.",
+      "standard_links": [
+        {
+          "label": "PROWAG R304.5.1.1",
+          "url": "https://www.access-board.gov/prowag/technical.html#r304511-curb-ramps-and-blended-transitions-not-on-shared-use-paths"
+        }
+      ],
+      "drawing_url": "/assets/images/label-cards/CurbRamp/tag-narrow/drawing.svg",
+      "drawing_alt": "Drawing: a curb ramp much narrower than the wheelchair rider beside it, with its width marked",
+      "photos": [
+        {
+          "url": "/assets/images/label-cards/CurbRamp/tag-narrow/1.webp",
+          "alt": "Blue-painted ramp barely wider than the wheelchair symbol on it, squeezed between yellow curbs.",
+          "credit": "Image: Google Street View (San Pedro Garza García, 2019-07), via Project Sidewalk",
+          "author": null,
+          "license": null,
+          "license_url": null,
+          "source_url": "https://www.google.com/maps/@@?api=1&map_action=pano&pano=WIGJlftDGPo0JZ-f7erS8A&heading=190.4375&pitch=-28.4375"
+        },
+        // ... two more photos
+      ]
+    },
+    // ... more cards
+  ]
+}</code></pre>
+
+    <h4 class="page-heading" id="response-fields">Response Fields <a href="#response-fields" class="permalink">#</a></h4>
+    <div class="ps-table-wrapper" tabindex="0" role="region" aria-labelledby="response-fields">
+      <table class="ps-table">
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Type</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>status</code></td>
+            <td><code>string</code></td>
+            <td>Always "OK" for successful responses.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards</code></td>
+            <td><code>array</code></td>
+            <td>Array of card objects.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].kind</code></td>
+            <td><code>string</code></td>
+            <td>What the card explains: <code>label_type</code>, <code>tag</code>, or <code>validation_reason</code>.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].label_type</code></td>
+            <td><code>string</code></td>
+            <td>The label type the card belongs to (e.g., "CurbRamp"), as the <a href="@routes.ApiDocsController.labelTypes">Label Types API</a> names it.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].tag</code></td>
+            <td><code>string | null</code></td>
+            <td>For a tag card, the tag's name as the <a href="@routes.ApiDocsController.labelTags">Label Tags API</a> spells it (e.g., "narrow"). <code>null</code> for other cards.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].validation_reason</code></td>
+            <td><code>string | null</code></td>
+            <td>For a validation reason card, the reason's id (e.g., "driveway"), as the <code>properties.comments[].reason</code> field of the <a href="@routes.ApiDocsController.rawLabels">Raw Labels API</a> gives it. <code>null</code> for other cards.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].language</code></td>
+            <td><code>string</code></td>
+            <td>The language the card's text is in, as a language code (currently always "en").</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].title</code></td>
+            <td><code>string</code></td>
+            <td>The card's title.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].headline</code></td>
+            <td><code>string</code></td>
+            <td>One line saying what the label type, tag, or reason is.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].rule</code></td>
+            <td><code>string</code></td>
+            <td>The rule a labeler applies.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].standard_links</code></td>
+            <td><code>array</code></td>
+            <td>The standards the rule cites, each with a <code>label</code> (the standard and clause, e.g., "PROWAG R304.5.1.1") and a <code>url</code>. May be empty.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].drawing_url</code></td>
+            <td><code>string</code></td>
+            <td>Path to the card's drawing (SVG).</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].drawing_alt</code></td>
+            <td><code>string</code></td>
+            <td>A text description of the drawing, for screen readers.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].photos</code></td>
+            <td><code>array</code></td>
+            <td>Three example photos, or an empty array for a card with none.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].photos[].url</code></td>
+            <td><code>string</code></td>
+            <td>Path to the photo (WebP).</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].photos[].alt</code></td>
+            <td><code>string</code></td>
+            <td>A text description of the photo, for screen readers.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].photos[].credit</code></td>
+            <td><code>string</code></td>
+            <td>The credit line to show with the photo. It says when the photo was cropped.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].photos[].author</code></td>
+            <td><code>string | null</code></td>
+            <td>Who took or published the photo, when the source names them.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].photos[].license</code></td>
+            <td><code>string | null</code></td>
+            <td>The license the photo is published under (e.g., "CC BY-SA 4.0"), when it has one.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].photos[].license_url</code></td>
+            <td><code>string | null</code></td>
+            <td>Where that license can be read.</td>
+          </tr>
+          <tr>
+            <td><code>label_cards[].photos[].source_url</code></td>
+            <td><code>string</code></td>
+            <td>Where the photo came from: the Street View panorama, the photo's page, or the published document.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="page-heading" id="error-responses">Error Responses<a href="#error-responses" class="permalink">#</a></h3>
+    <p>If an error occurs, the API will return an appropriate HTTP status code and a JSON response body containing details about the error.</p>
+    <ul>
+      <li><strong><code>500 Internal Server Error</code>:</strong> An unexpected error occurred on the server.</li>
+      <li><strong><code>503 Service Unavailable</code>:</strong> The server is temporarily unable to handle the request (e.g., during maintenance).</li>
+    </ul>
+
+    @apiDocs.errorResponseBody()
+  </div>
+}
+
+@common.main(commonData, SeoUtils.apiDocsTitle("Label Cards API")) {
+  @common.navbar(commonData, user)
+  @apiDocs.layout("label-cards")(content)
+}

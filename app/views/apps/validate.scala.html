@@ -4,7 +4,6 @@
 @import play.api.libs.json.{JsArray, Json}
 @import service.CommonPageData
 @import models.label.Tag
-@import models.pano.PanoSource
 @import formats.json.LabelFormats.tagWrites
 @import views.ViewHelpers.jsonForScript
 @(commonData: CommonPageData, url: String, title: String, user: SidewalkUserWithRole, validateParams: ValidateParams, tagList: Seq[Tag]
@@ -16,28 +15,7 @@
   pageMeta = service.PageMeta(description = Some(Messages("seo.description.validate", currentCity.cityNameShort)))) {
   @common.navbar(commonData, Some(user))
 
-  <script src='@assets.path("vendor/turf/turf-7.4.0.min.js")'></script>
-  <script src='@assets.path("vendor/tom-select/tom-select-2.6.2.base.min.js")'></script>
-  <link rel="stylesheet" href='@assets.path("vendor/tom-select/tom-select-2.6.2.min.css")'>
-  @if(commonData.imagerySource == PanoSource.Infra3d) {
-    <script src='@assets.path("vendor/proj4/proj4-2.22.0.js")'></script>
-    <script src='@assets.path("vendor/infra3d/infra3dapi-1.12.1.js")'></script>
-  } else if (commonData.imagerySource == PanoSource.Mapillary) {
-  <script src='@assets.path("vendor/three/three-0.160.1-min.js")'></script>
-  <script src='@assets.path("vendor/mapillary/mapillary-4.1.2.min.js")'></script>
-  <link href='@assets.path("vendor/mapillary/mapillary-4.1.2.css")' rel="stylesheet">
-  } else if (commonData.imagerySource == PanoSource.Panoramax) {
-  <script src='@assets.path("vendor/photo-sphere-viewer/psv-5.15.1-bundle.min.js")'></script>
-  <link href='@assets.path("vendor/photo-sphere-viewer/psv-5.15.1.css")' rel="stylesheet">
-  }
-  <script src='@assets.path("vendor/pannellum/pannellum-2.5.7.js")'></script>
-  <link rel="stylesheet" href='@assets.path("vendor/pannellum/pannellum-2.5.7.css")'>
-  <link rel="stylesheet" href='@assets.path("build/css/validate.css")'>
-  <link rel="stylesheet" href='@assets.path("css/components/progress-bar.css")'>
-  <link rel="stylesheet" href='@assets.path("css/components/pano-overlay-buttons.css")'>
-  <link rel="stylesheet" href='@assets.path("css/components/pano-image-adjustments.css")'>
-  <link rel="stylesheet" href='@assets.path("css/components/tag-pills.css")'>
-  <link rel="stylesheet" href='@assets.path("css/components/label-type-picker.css")'>
+  @ViteAssets.stylesheets("validate")
 
   @common.missionStartTutorial()
   @common.panoInfoPopover()
@@ -47,15 +25,28 @@
 
   <div id="page-loading">
     <div id="loading-animation">
-      <p class="loading-text">@Messages("loading")</p>
-      <img src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt='@Messages("loading")'>
+      <p class="loading-text">@Messages(views.ViewHelpers.randomLoadingHeadline())</p>
+      @views.html.common.loadingLogo()
       <span class="ps-mask-icon loading-failed-icon" aria-hidden="true"></span>
       <p class="loading-sub-text">@Messages("loading.encouragement")</p>
     </div>
   </div>
 
   @* ps-invisible until the mission start tutorial overlay is ready to cover it. *@
-  <div class="tool-ui ps-invisible">
+  <main class="tool-ui ps-invisible">
+    <h1 class="sr-only">@Messages(if (validateParams.adminVersion) "navbar.expert.validate" else "navbar.validate")</h1>
+    @* The training example's explanation (#1445, ModalGoldFeedback.js): a page-level modal like ConfirmDialog, so the
+       crop has room; inside .tool-ui so it scales with the tool. *@
+    <dialog id="svv-gold-feedback" class="gold-feedback" aria-labelledby="gold-feedback-heading" aria-describedby="gold-feedback-text">
+      <img id="gold-feedback-image" class="gold-feedback__image" alt="The label you just judged" data-i18n-alt="validate:gold-feedback.image-alt">
+      <div class="gold-feedback__body">
+        <span class="gold-feedback__eyebrow" data-i18n="validate:gold-feedback.eyebrow">Training example</span>
+        <h2 id="gold-feedback-heading" class="gold-feedback__heading"></h2>
+        <p id="gold-feedback-text" class="gold-feedback__text"></p>
+        <p id="gold-feedback-advice" class="gold-feedback__advice"></p>
+        <button type="button" id="gold-feedback-ok" class="button button--primary button--medium gold-feedback__ok" data-i18n="validate:gold-feedback.ok">Got it</button>
+      </div>
+    </dialog>
 
     @* JS clones these templates, adjusts the attributes and then appends to DOM. *@
     <template id="current-tag-template">
@@ -66,7 +57,7 @@
     </template>
     <template id="admin-info-template">
       <div id="admin-info-content">
-        <h1>Admin Info</h1>
+        <h2>Admin Info</h2>
         <p id="admin-url-instructions">
           You can choose to validate a specific label type, user, team, or neighborhood by editing the URL and pressing enter. For example:
           <br><code>?labelType=CurbRamp</code>
@@ -79,11 +70,11 @@
           For example:
           <br><code>?users=User1,User2</code>
         </p>
-        <h2>Labeler</h2>
+        <h3>Labeler</h3>
         <p id="curr-label-username"></p>
-        <h2>Label ID</h2>
+        <h3>Label ID</h3>
         <p id="curr-label-id"></p>
-        <h2 id="curr-label-prev-validations">Previous Validations</h2>
+        <h3 id="curr-label-prev-validations">Previous Validations</h3>
       </div>
     </template>
 
@@ -113,7 +104,7 @@
            accessibility tree is announced reliably, unhiding the region itself is not. *@
         <div id="svv-pano-loading" class="svv-pano-loading" role="status" aria-live="polite">
           <div class="svv-pano-loading__box ps-hidden" aria-hidden="true">
-            <img class="svv-pano-loading__img" src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt="">
+            @views.html.common.loadingLogo(decorative = true)
             <span class="svv-pano-loading__text" data-i18n="common:loading-imagery">Loading imagery...</span>
           </div>
           <span class="svv-pano-loading__announce sr-only"></span>
@@ -173,7 +164,7 @@
           </div>
         }
       </div>
-      <div id="modal-mission-holder" class="ps-hidden">
+      <div id="modal-mission-holder" class="ps-hidden" data-skip-target>
         <div id="modal-mission-background" class="modal-background"></div>
         <div id="modal-mission-foreground" class="modal-foreground">
           <h1 id="modal-mission-header"></h1>
@@ -222,15 +213,15 @@
           <div id="main-validate-header" class="validation-menu-section-header">Is this a curb ramp?</div>
           @* The same thumbs mobile Validate and the mission-complete counts carry; the boxed column hides them. *@
           <div id="validation-button-holder">
-            <button type="button" id="validate-yes-button"class="validate-page-button validate-button button button--small">
+            <button type="button" id="validate-yes-button" class="validate-page-button validate-button button button--small">
               <img src='@assets.path("images/icons/validation/agree-filled.svg")' class="validate-page-button__icon" alt="">
               <span>@Html(Messages("yes.caps.shortcut"))</span>
             </button>
-            <button type="button" id="validate-no-button"class="validate-page-button validate-button button button--small">
+            <button type="button" id="validate-no-button" class="validate-page-button validate-button button button--small">
               <img src='@assets.path("images/icons/validation/disagree-filled.svg")' class="validate-page-button__icon" alt="">
               <span>@Html(Messages("no.caps.shortcut"))</span>
             </button>
-            <button type="button" id="validate-unsure-button"class="validate-page-button validate-button button button--small">
+            <button type="button" id="validate-unsure-button" class="validate-page-button validate-button button button--small">
               <img src='@assets.path("images/icons/validation/unsure-filled.svg")' class="validate-page-button__icon" alt="">
               <span>@Html(Messages("unsure.caps.shortcut"))</span>
             </button>
@@ -289,9 +280,9 @@
         <div id="validate-why-no-section" class="validation-menu-section">
           <div id="validate-why-not-header" class="validation-menu-section-header">@Messages("validate.why.not")</div>
           <div id="no-reason-options">
-            <button type="button" id="no-button-1"class="validation-reason-button button button--small"></button>
-            <button type="button" id="no-button-2"class="validation-reason-button button button--small"></button>
-            <button type="button" id="no-button-3"class="validation-reason-button button button--small"></button>
+            <button type="button" id="no-button-1" class="validation-reason-button button button--small"></button>
+            <button type="button" id="no-button-2" class="validation-reason-button button button--small"></button>
+            <button type="button" id="no-button-3" class="validation-reason-button button button--small"></button>
             <button type="button" id="no-button-4" class="validation-reason-button button button--small"></button>
             <div class="validate-text-input">
               <input type="text" placeholder="@Messages("validate.add.own.reason")" id="add-disagree-comment" size="36" aria-label="Add no reason input">
@@ -301,24 +292,24 @@
         <div id="validate-why-unsure-section" class="validation-menu-section">
           <div id="validate-why-unsure-header" class="validation-menu-section-header">@Messages("validate.why.unsure")</div>
           <div id="unsure-reason-options">
-            <button type="button" id="unsure-button-1"class="validation-reason-button button button--small"></button>
-            <button type="button" id="unsure-button-2"class="validation-reason-button button button--small"></button>
-            <button type="button" id="unsure-button-3"class="validation-reason-button button button--small"></button>
+            <button type="button" id="unsure-button-1" class="validation-reason-button button button--small"></button>
+            <button type="button" id="unsure-button-2" class="validation-reason-button button button--small"></button>
+            <button type="button" id="unsure-button-3" class="validation-reason-button button button--small"></button>
             <div class="validate-text-input">
               <input type="text" placeholder="@Messages("validate.add.own.reason")" id="add-unsure-comment" size="36" aria-label="Add unsure reason input">
             </div>
           </div>
         </div>
         <div id="validate-submit-section" class="validation-menu-section button-section">
-          <button type="button" id="validate-undo-button"class="button button--secondary button--small">
+          <button type="button" id="validate-undo-button" class="button button--secondary button--small">
             <span class="ps-mask-icon validate-undo-button__icon" aria-hidden="true"></span>
             <span>@Html(Messages("back.shortcut"))</span>
           </button>
-          <button type="button" id="validate-submit-button"class="button button--primary button--small">@Html(Messages("submit.shortcut"))</button>
+          <button type="button" id="validate-submit-button" class="button button--primary button--small">@Html(Messages("submit.shortcut"))</button>
         </div>
       </div>
     </div>
-  </div>
+  </main>
 
   @* What the Validate entry (frontend/js/validate/start.js) needs from the server, as JSON. Session scalars only: the
      mission is fetched from /validationTask/mission, so a cached copy of this page can never carry stale labels

@@ -1,0 +1,331 @@
+{
+  "label_type": "NoCurbRamp",
+  "card": {
+    "title": "Missing Curb Ramp",
+    "headline": "A crossing that meets a curb with no ramp",
+    "rule": "Each crossable area needs a curb ramp. If there is no sidewalk, use a \"No Sidewalk\" label instead.",
+    "standards": [
+      {
+        "label": "PROWAG R203.6.1.1",
+        "url": "https://www.access-board.gov/prowag/scoping.html#r203611-crosswalks-at-an-intersection"
+      }
+    ],
+    "drawing_alt": "Drawing: a crosswalk meeting a full-height curb, with a dashed outline where a ramp should be",
+    "photos": [
+      {
+        "alt": "Sidewalk and crosswalk lines meet a plain curb at the corner, no ramp.",
+        "credit": "Image: Google Street View (Mendota, 2022-11), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=8vC3zKkdM43D2XrppA9ixg&heading=189.9375&pitch=-26.1875"
+      },
+      {
+        "alt": "Zebra crossing meets a full curb by bike parking.",
+        "credit": "Image: Google Street View (Kaohsiung, 2024-08), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=npic-pHOqg3W2ZsnXm8y1w&heading=23.875&pitch=-33.6875"
+      },
+      {
+        "alt": "Corner sidewalk drops off a continuous full-height curb.",
+        "credit": "Image: Google Street View (Seattle, 2023-01), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=tx6zVy7g1JCuXzqqMHAURw&heading=139.8125&pitch=-34.4375"
+      }
+    ]
+  },
+  "tags": [
+    {
+      "tag": "alternate route present",
+      "card": {
+        "title": "Alternate route present",
+        "headline": "No ramp here, but another one is close by",
+        "rule": "Each crossing should have its own curb ramp, but it's useful to note when a nearby ramp or driveway could serve as a fallback.",
+        "standards": [
+          {
+            "label": "PROWAG R203.6.1.1",
+            "url": "https://www.access-board.gov/prowag/scoping.html#r203611-crosswalks-at-an-intersection"
+          }
+        ],
+        "drawing_alt": "Drawing: a street corner where one crossing has a curb ramp and the other does not, with the detour drawn as a dashed line",
+        "photos": [
+          {
+            "alt": "Curb with a drain has no ramp; a ramp serves the corner a few steps along.",
+            "credit": "Image: Google Street View (Niagara Falls, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=lYSvx1xTMlOFm2WJBdd8IA&heading=55.375&pitch=-23.375"
+          },
+          {
+            "alt": "A marked crosswalk on a tree-lined residential street, meeting the curb beside a utility pole.",
+            "credit": "Image: Google Street View (Waltham, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hZ_osPdwAHDdRjzPBPINGw&heading=75.90625&pitch=-11.84375"
+          },
+          {
+            "alt": "A corner ramp with a wheelchair symbol serves one crossing; the yellow curb beside it has no ramp.",
+            "credit": "Image: Google Street View (Mexico City, 2019-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=3_cHPmlGVp5vRfDUkoNBgA&heading=180.6875&pitch=-22.334821701049805"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "no alternate route",
+      "card": {
+        "title": "No alternate route",
+        "headline": "No ramp here, and none nearby",
+        "rule": "Use it when no other ramp or driveway is in view at this corner. A wheelchair user has no way on or off the sidewalk.",
+        "standards": [
+          {
+            "label": "PROWAG R203.6.1.1",
+            "url": "https://www.access-board.gov/prowag/scoping.html#r203611-crosswalks-at-an-intersection"
+          }
+        ],
+        "drawing_alt": "Drawing: a street corner with no curb ramp at either crossing, and travel lines ending in a stop bar at each curb",
+        "photos": [
+          {
+            "alt": "Close view of a rounded corner with a full curb all round and no ramp.",
+            "credit": "Image: Google Street View (Seattle, 2021-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ATJnzvi2tyYpb2wsSRTT6Q&heading=145.6875&pitch=-20.5625"
+          },
+          {
+            "alt": "Crosswalk lines meet a long full curb with no ramp anywhere along it.",
+            "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Lr1Le7EFWh3phBXZMfvgvw&heading=180.6875&pitch=-34.625"
+          },
+          {
+            "alt": "Corner at a brick apartment building with a full curb and no ramp.",
+            "credit": "Image: Google Street View (Chicago, 2021-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=lTEbDjmzgbVhc7qsQ1VfDA&heading=237.375&pitch=-12.5"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "unclear if needed",
+      "card": {
+        "title": "Unclear if needed",
+        "headline": "Not clear a ramp belongs here",
+        "rule": "Use it when it's debatable whether people cross here, like at a busy street without stop lights (that might not be safe to cross).",
+        "standards": [
+          {
+            "label": "PROWAG R203.6.1.1",
+            "url": "https://www.access-board.gov/prowag/scoping.html#r203611-crosswalks-at-an-intersection"
+          },
+          {
+            "label": "PROWAG R203.6.1.2",
+            "url": "https://www.access-board.gov/prowag/scoping.html#r203612-mid-block-and-roundabout-crosswalks"
+          }
+        ],
+        "drawing_alt": "Drawing: a full-height curb with no crosswalk and a dashed outline where a ramp might go",
+        "photos": [
+          {
+            "alt": "Sidewalk ends at a full curb at an unmarked T junction.",
+            "credit": "Image: Google Street View (Chicago, 2024-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=fFXnj32mLKmyBGycTIAf8A&heading=191.5357208251953&pitch=-28.41964340209961"
+          },
+          {
+            "alt": "A side street joins a two-lane road at a grassy corner with no marked crossing.",
+            "credit": "Image: Google Street View (Teaneck, 2023-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=da8ChsofDvdpKLoXv31QAg&heading=27.433353752940093&pitch=-25.364025983549354"
+          },
+          {
+            "alt": "People cross a multi-lane avenue at an unmarked side-street intersection.",
+            "credit": "Photo: Seattle Department of Transportation, \"Unmarked crosswalk on Madison Ave\", CC BY-NC 2.0, via Flickr, cropped",
+            "author": "Seattle Department of Transportation",
+            "license": "CC BY-NC 2.0",
+            "license_url": "https://creativecommons.org/licenses/by-nc/2.0/",
+            "source_url": "https://www.flickr.com/photos/35660569@N08/25927257873"
+          }
+        ]
+      }
+    }
+  ],
+  "tags_without_card": [],
+  "reasons": [
+    {
+      "reason": "residential-walkway",
+      "card": {
+        "title": "This is a residential walkway",
+        "headline": "A private path to a house's front door",
+        "rule": "A walkway to a front door is private, not a regulated public path, so it doesn't need a curb ramp.",
+        "standards": [],
+        "drawing_alt": "Drawing: a brick path from a house's front door across the sidewalk and a planting strip to a full-height curb, and a wheelchair rider passing on the sidewalk",
+        "photos": [
+          {
+            "alt": "Walkway crosses a lawn from the sidewalk toward a shingled house.",
+            "credit": "Image: Google Street View (Seattle, 2019-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=uZ86ovuXr4MWDK35NYzRvQ&heading=56.14285659790039&pitch=-32.75"
+          },
+          {
+            "alt": "Walkway from the curb leads to a duplex's front door steps.",
+            "credit": "Image: Google Street View (Mendota, 2022-11), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=itdtcsz-rOwK4H1CQlUUnw&heading=88.125&pitch=-9.375"
+          },
+          {
+            "alt": "Walkway from the curb crosses the lawn to a house's front door.",
+            "credit": "Image: Google Street View (Mendota, 2022-11), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=UadgdbewTrXcvSltNKI5KQ&heading=303.18499755859375&pitch=-35.0"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "no-sidewalk-here",
+      "card": {
+        "title": "There is no sidewalk here",
+        "headline": "The corner has no sidewalk",
+        "rule": "With no sidewalk, there is nothing for a ramp to reach. Use the \"No Sidewalk\" label instead.",
+        "standards": [],
+        "drawing_alt": "Drawing: a street corner with a curb and lawn but no sidewalk, and a wheelchair rider in the roadway",
+        "photos": [
+          {
+            "alt": "Large grass corner behind a curb with no sidewalk.",
+            "credit": "Image: Google Street View (Teaneck, 2022-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gh9fF5omf-fJKbxshB8kJg&heading=217.703125&pitch=-30.125"
+          },
+          {
+            "alt": "Grass corner curves along the curb with no sidewalk.",
+            "credit": "Image: Google Street View (Teaneck, 2022-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=tabF4-X2IPvrM7rah_Y0Ng&heading=244.8125&pitch=-10.1875"
+          },
+          {
+            "alt": "Dry grass and dirt corner; no sidewalk.",
+            "credit": "Image: Google Street View (Walla Walla, 2023-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=HHLy9-rsE-3CfCtEopg-Ig&heading=300.1785583496094&pitch=-21.098215103149414"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "unsafe-crossing",
+      "card": {
+        "title": "It is not safe to cross here",
+        "headline": "A place people are not meant to cross",
+        "rule": "No ramp should be built where people aren't meant to cross.",
+        "standards": [
+          {
+            "label": "PROWAG R203.6.1.1",
+            "url": "https://www.access-board.gov/prowag/scoping.html#r203611-crosswalks-at-an-intersection"
+          },
+          {
+            "label": "PROWAG R203.6.1.2",
+            "url": "https://www.access-board.gov/prowag/scoping.html#r203612-mid-block-and-roundabout-crosswalks"
+          }
+        ],
+        "drawing_alt": "Drawing: a street corner beside a divided road with a concrete median barrier and cars, with no crosswalk, and a wheelchair rider on the sidewalk",
+        "photos": [
+          {
+            "alt": "Mid-block median carrying streetcar tracks between two lanes of traffic; not a crossing.",
+            "credit": "Image: Google Street View (Washington DC, 2017-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=d0BJ6LMwOyR70O4ewPqi0g&heading=71.8125&pitch=-9.140625"
+          },
+          {
+            "alt": "'Pedestrians prohibited' sign at the start of a curving freeway ramp beneath an overpass.",
+            "credit": "Photo: williac, \"pedestrians prohibited\", CC BY-NC 2.0, via Flickr, cropped",
+            "author": "williac",
+            "license": "CC BY-NC 2.0",
+            "license_url": "https://creativecommons.org/licenses/by-nc/2.0/",
+            "source_url": "https://www.flickr.com/photos/41894198135@N01/98938366"
+          },
+          {
+            "alt": "Sign with a crossed-out walker and a 'Use crosswalk' arrow at the curb of a wide road.",
+            "credit": "Photo: ubrayj02, \"Intersection of Mission and Lincoln Park\", CC BY 2.0, via Flickr, cropped",
+            "author": "ubrayj02",
+            "license": "CC BY 2.0",
+            "license_url": "https://creativecommons.org/licenses/by/2.0/",
+            "source_url": "https://www.flickr.com/photos/45152500@N00/3255530556"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "ramp-required-unsure",
+      "card": {
+        "title": "Not sure if a curb ramp is required",
+        "headline": "A corner where it's unclear if people cross",
+        "rule": "It can be unclear whether people should cross here, for example where it isn't safe or there's nowhere to cross to.",
+        "standards": [],
+        "drawing_alt": "Drawing: a street corner beside a busy two-lane road with no marked crossing, and a dashed outline where a ramp might go",
+        "photos": [
+          {
+            "alt": "Full curb where a quiet side street meets a busier road at a stop sign; no marked crossing.",
+            "credit": "Image: Google Street View (Walla Walla, 2023-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AJv4g8BYut1A9NpGIP385g&heading=39.1875&pitch=-22.875"
+          },
+          {
+            "alt": "A concrete-slab path slopes gently down to a gravel road, with no curb at all.",
+            "credit": "Image: Google Street View (Newberg, 2012-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=UMvRefwiStaH7mwKDOGzYA&heading=284.7410583496094&pitch=-35.0"
+          },
+          {
+            "alt": "A sidewalk corner with a full curb on a multi-lane road, with no crosswalk on this side.",
+            "credit": "Image: Google Street View (Seattle, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=G3X6gWplSUdjU4irB9UFdQ&heading=255.6517791748047&pitch=-26.60714340209961"
+          }
+        ]
+      }
+    }
+  ],
+  "reasons_without_card": [
+    "wrong-type",
+    "better-image",
+    "placement-incorrect"
+  ]
+}

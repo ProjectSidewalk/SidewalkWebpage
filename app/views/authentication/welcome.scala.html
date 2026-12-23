@@ -18,7 +18,7 @@
 @* dashboard namespace: WelcomePrivacy.js reuses the Settings page's save-status strings. *@
 @common.main(commonData, Messages("seo.title.welcome"), i18Namespaces = Seq("common", "dashboard")) {
   @common.navbar(commonData, Some(user))
-  <div class="wl-page">
+  <main class="wl-page">
     <div class="wl-hero play">
       <div class="wl-confetti" aria-hidden="true">
         <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
@@ -103,7 +103,8 @@
       </div>
       <p class="wl-hint">@Html(Messages("welcome.hint.username", routes.UserDashboardController.settings.url))</p>
     </div>
-  </div>
+  </main>
+  @ViteAssets.stylesheets("welcome")
   <script type="module" id="page-entry" src='@assets.path("build/js/welcome.js")'
           data-save-url="@routes.UserDashboardController.saveSettings"></script>
 }

@@ -1,0 +1,349 @@
+{
+  "label_type": "Other",
+  "card": {
+    "title": "Other",
+    "headline": "An access problem that no other label fits",
+    "rule": "Check the other labels first, then say what you found in the description box.",
+    "standards": [],
+    "drawing_alt": "The app's Other label icon: a grey circle with three dots",
+    "photos": []
+  },
+  "tags": [
+    {
+      "tag": "missing crosswalk",
+      "card": {
+        "title": "Missing marked crosswalk",
+        "headline": "People cross here, but no crosswalk is painted",
+        "rule": "Tag a crossing with ramps or a signal but no markings. If faded paint remains, label Marked Crosswalk.",
+        "standards": [],
+        "drawing_alt": "Drawing: a curb ramp leading into a street with no painted crosswalk, with dashed outlines where the bars should be",
+        "photos": [
+          {
+            "alt": "A corner with curb ramps and a stop sign where the crossing has no crosswalk markings.",
+            "credit": "Image: Google Street View (Seattle, 2019-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=yq3ZYLj_aB8jLKE2d_NxOA&heading=54.0&pitch=-35.0"
+          },
+          {
+            "alt": "A neighborhood intersection with curb ramps on both sides and no crosswalk.",
+            "credit": "Image: Google Street View (Chicago, 2022-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gXNOv67RAutJ6rP7VWIBPg&heading=82.13392639160156&pitch=-23.75"
+          },
+          {
+            "alt": "A corner with a curb ramp and a pedestrian signal but no painted crosswalk.",
+            "credit": "Photo: Tdorante10, \"O'Donnell Memorial Park td (2019-04-08) 004\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Tdorante10",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:O%27Donnell_Memorial_Park_td_(2019-04-08)_004.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "no bus stop access",
+      "card": {
+        "title": "No bus stop access",
+        "headline": "A bus stop you can't reach from the sidewalk",
+        "rule": "A stop needs a firm boarding area at the curb, at least 8 feet deep and 5 feet wide, joined to the sidewalk.",
+        "standards": [
+          {
+            "label": "PROWAG R309.1.1.1",
+            "url": "https://www.access-board.gov/prowag/technical.html#r309111-dimensions"
+          },
+          {
+            "label": "PROWAG R309.1.3.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r309132-connection-to-existing-pedestrian-circulation-paths"
+          }
+        ],
+        "drawing_alt": "Drawing: a bus shelter and stop sign in a strip of grass, with a dashed outline where a paved boarding area should join the sidewalk to the curb",
+        "photos": [
+          {
+            "alt": "A bus stop sign in an overgrown grass strip beside a main road, with no paved standing area.",
+            "credit": "Photo: Roger Templeman, \"Bus stop for Sawley on NW side of A59 - geograph.org.uk - 7908092\", CC BY-SA 2.0, via Wikimedia Commons, cropped",
+            "author": "Roger Templeman",
+            "license": "CC BY-SA 2.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Bus_stop_for_Sawley_on_NW_side_of_A59_-_geograph.org.uk_-_7908092.jpg"
+          },
+          {
+            "alt": "A bus stop pole in long grass beside a rural road, with no sidewalk.",
+            "credit": "Photo: Luke Shaw, \"'Sawley' bus stop on southeast side of A59 - geograph.org.uk - 7834710\", CC BY-SA 2.0, via Wikimedia Commons, cropped",
+            "author": "Luke Shaw",
+            "license": "CC BY-SA 2.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:%27Sawley%27_bus_stop_on_southeast_side_of_A59_-_geograph.org.uk_-_7834710.jpg"
+          },
+          {
+            "alt": "A bus shelter and bench set back on a grassy bank, with no path to the road.",
+            "credit": "Photo: Derek Harper, \"Bus stop, Kelly Bray - geograph.org.uk - 4129971\", CC BY-SA 2.0, via Wikimedia Commons, cropped",
+            "author": "Derek Harper",
+            "license": "CC BY-SA 2.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Bus_stop,_Kelly_Bray_-_geograph.org.uk_-_4129971.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "cycle lane: protection from traffic",
+      "card": {
+        "title": "Cycle lane: protection from traffic",
+        "headline": "A cycle lane with a barrier or buffer between it and cars",
+        "rule": "Posts, a curb, planters, or a painted buffer zone count; one painted line does not.",
+        "standards": [],
+        "drawing_alt": "Drawing: a cyclist in a cycle lane with a kerb and a row of posts between the lane and a passing car",
+        "photos": [
+          {
+            "alt": "A green protected cycle lane separated from traffic by flexible posts and a curb.",
+            "credit": "Photo: Epicgenius, \"Chrystie bike lane at Canal St Mar 2017\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Epicgenius",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Chrystie_bike_lane_at_Canal_St_Mar_2017.jpg"
+          },
+          {
+            "alt": "A contraflow cycle lane separated from parked cars by yellow flexible posts.",
+            "credit": "Photo: Payton Chung from DCA, USA, \"15th St buffered contraflow bike lane (5081595832)\", CC BY 2.0, via Wikimedia Commons, cropped",
+            "author": "Payton Chung from DCA, USA",
+            "license": "CC BY 2.0",
+            "license_url": "https://creativecommons.org/licenses/by/2.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:15th_St_buffered_contraflow_bike_lane_(5081595832).jpg"
+          },
+          {
+            "alt": "A cycle lane is separated from cars by a hatched painted buffer, flex posts, and a curb island.",
+            "credit": "Image: Google Street View (Chicago, 2024-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hIkvsfe8mgyLc-c5pHHYYw&heading=354.46875&pitch=-8.616071701049805"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "cycle lane: no protection from traffic",
+      "card": {
+        "title": "Cycle lane: no protection from traffic",
+        "headline": "A cycle lane with only paint between it and cars",
+        "rule": "If you see posts, a curb, planters, or a painted buffer, use 'protection from traffic' instead.",
+        "standards": [],
+        "drawing_alt": "Drawing: a cyclist in a cycle lane with only a painted line between the lane and a passing car",
+        "photos": [
+          {
+            "alt": "A cycle lane marked only by a single white line and a bike symbol runs beside traffic.",
+            "credit": "Image: Google Street View (Chicago, 2024-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IzkEZpDX_JyZIu7hJSc4GQ&heading=292.1875&pitch=-17.9375"
+          },
+          {
+            "alt": "A cycle lane with a bike symbol is marked by plain white lines between parked cars and traffic.",
+            "credit": "Image: Google Street View (Chicago, 2024-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4Ll5esBmfpzaHe4rE7BoTg&heading=113.29911041259766&pitch=-34.25"
+          },
+          {
+            "alt": "A cycle lane marked by a single painted line beside a multi-lane road.",
+            "credit": "Photo: Famartin, \"2017-06-13 14 00 58 View north along U.S. Route 220 Business (Franklin Road) at Penarth Road in Roanoke, Virginia\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Famartin",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:2017-06-13_14_00_58_View_north_along_U.S._Route_220_Business_(Franklin_Road)_at_Penarth_Road_in_Roanoke,_Virginia.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "cycle lane: surface problem",
+      "card": {
+        "title": "Cycle lane: surface problem",
+        "headline": "The cycle lane's surface is broken or bumpy",
+        "rule": "Label cracks, holes, or bumps in the lane itself, where a rider would feel them.",
+        "standards": [],
+        "drawing_alt": "Drawing: a cycle lane with cracks and potholes ahead of a cyclist",
+        "photos": [
+          {
+            "alt": "A crack runs through the cycle lane right across its painted bike symbol.",
+            "credit": "Image: Google Street View (Chicago, 2024-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=vnOwYgAS7wVCx2SIBkWZEw&heading=168.4263458251953&pitch=-35.0"
+          },
+          {
+            "alt": "Cracks and a worn patch break up the pavement in the cycle lane.",
+            "credit": "Image: Google Street View (Chicago, 2024-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=v956awBAgAZyhSE6su04aQ&heading=225.75669860839844&pitch=-35.0"
+          },
+          {
+            "alt": "A long crack splits the pavement and the lane line in the cycle lane.",
+            "credit": "Image: Google Street View (Chicago, 2024-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=YTv2YQWHTXhOOwF5tYh8_A&heading=153.3125&pitch=-35.0"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "cycle lane: faded paint",
+      "card": {
+        "title": "Cycle lane: faded paint",
+        "headline": "The cycle lane's paint has worn away",
+        "rule": "Use it when the lane line or bike symbol is hard to see.",
+        "standards": [],
+        "drawing_alt": "Drawing: a cycle lane whose line, bike symbol and arrow have nearly worn away",
+        "photos": [
+          {
+            "alt": "The green cycle lane paint through an intersection is worn almost away.",
+            "credit": "Image: Google Street View (Chicago, 2024-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=R-mJJctWqHf6rDua-VtUYQ&heading=15.128460166284754&pitch=-30.5"
+          },
+          {
+            "alt": "The bike symbol beside the lane line is so faded it is barely visible.",
+            "credit": "Image: Google Street View (Chicago, 2022-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AfxDE9QF6HPfmuNJvKOqTg&heading=227.3125&pitch=-27.589284896850586"
+          },
+          {
+            "alt": "A cycle lane marking on cracked pavement is worn and fading.",
+            "credit": "Image: Google Street View (Chicago, 2024-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=F1dNZH1luUakU3FAA4tAyw&heading=89.48213958740234&pitch=-28.25"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "cycle lane: debris / pooled water",
+      "card": {
+        "title": "Cycle lane: debris / pooled water",
+        "headline": "Water or debris lies in the cycle lane",
+        "rule": "Use it when puddles, leaves, gravel, or litter cover part of the lane.",
+        "standards": [],
+        "drawing_alt": "Drawing: a blue puddle with leaves and debris filling a cycle lane ahead of a cyclist",
+        "photos": [
+          {
+            "alt": "A painted cycle lane filled with piles of fallen leaves along the curb.",
+            "credit": "Photo: Astro Reeves, \"Painted bike lane filled with fall leaf collection leaves\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Astro Reeves",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Painted_bike_lane_filled_with_fall_leaf_collection_leaves.jpg"
+          },
+          {
+            "alt": "A large puddle flooding a green cycle lane behind bollards.",
+            "credit": "Photo: Ridiculopathy, \"A puddle in the northbound bicycle lane along the Curry Mile, Manchester, UK 01\", CC0, via Wikimedia Commons, cropped",
+            "author": "Ridiculopathy",
+            "license": "CC0",
+            "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:A_puddle_in_the_northbound_bicycle_lane_along_the_Curry_Mile,_Manchester,_UK_01.jpg"
+          },
+          {
+            "alt": "A pile of dirty plowed snow fully blocking a cycle lane.",
+            "credit": "Photo: Nate Wessel, \"Canadian bike lanes in winter\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Nate Wessel",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Canadian_bike_lanes_in_winter.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "cycle lane: parked car",
+      "card": {
+        "title": "Cycle lane: parked car",
+        "headline": "A car is parked in the cycle lane",
+        "rule": "Riders must swerve into traffic. A car in the parking lane beside the cycle lane doesn't count.",
+        "standards": [],
+        "drawing_alt": "Drawing: a car parked in a cycle lane, with a cyclist swinging out into traffic to pass it",
+        "photos": [
+          {
+            "alt": "A delivery van parked in a painted cycle lane, blocking it.",
+            "credit": "Photo: Sdkb, \"Amazon Prime van blocking bike lane at CityCenterDC\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Sdkb",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Amazon_Prime_van_blocking_bike_lane_at_CityCenterDC.jpg"
+          },
+          {
+            "alt": "A yellow delivery van parked in a cycle lane.",
+            "credit": "Photo: Sdkb, \"DHL delivery van blocking bike lane\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Sdkb",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:DHL_delivery_van_blocking_bike_lane.jpg"
+          },
+          {
+            "alt": "A box delivery truck parked in a cycle lane.",
+            "credit": "Photo: Sdkb, \"FedEx driver parked in bike lane\", CC BY-SA 4.0, via Wikimedia Commons, cropped",
+            "author": "Sdkb",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:FedEx_driver_parked_in_bike_lane.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "cycle box",
+      "card": {
+        "title": "Cycle box",
+        "headline": "A painted box where bikes wait ahead of cars at a light",
+        "rule": "Label the box between the cars' stop line and the crossing.",
+        "standards": [],
+        "drawing_alt": "Drawing: a cyclist waiting in a green box painted across the lane ahead of a stopped car, before a crosswalk",
+        "photos": [
+          {
+            "alt": "A green cycle box with a bike symbol is painted ahead of the stop line at an intersection.",
+            "credit": "Image: Google Street View (Chicago, 2024-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xZi8rmW5v2xdhPV6DuYf6Q&heading=2.3125&pitch=-19.78125"
+          },
+          {
+            "alt": "A green cycle box painted at the stop line of an intersection.",
+            "credit": "Photo: Jim.henderson, \"Advance bike stop Madison Sq jeh\", CC0, via Wikimedia Commons, cropped",
+            "author": "Jim.henderson",
+            "license": "CC0",
+            "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Advance_bike_stop_Madison_Sq_jeh.jpg"
+          },
+          {
+            "alt": "A green cycle box with bike symbols ahead of the car stop line.",
+            "credit": "Photo: team_klzwick (Wikis Take Manhattan), \"0122 klzwick DSCN0812\", CC BY-SA 3.0, via Wikimedia Commons, cropped",
+            "author": "team_klzwick (Wikis Take Manhattan)",
+            "license": "CC BY-SA 3.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:0122_klzwick_DSCN0812.JPG"
+          }
+        ]
+      }
+    }
+  ],
+  "tags_without_card": [],
+  "reasons": [],
+  "reasons_without_card": []
+}

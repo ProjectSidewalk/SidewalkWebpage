@@ -20,6 +20,11 @@
  *     holds the engine's own weights, the ones every reset returns to.
  * @property {?string} clusters_updated_at - When the clusters were last rebuilt (ISO 8601), or null for never.
  * @property {string[]} place_categories - The place categories the map can show (#5311), in display order.
+ * @property {number} [tag_active_threshold] - The share of a cluster's labels a tag must be on to adjust its score
+ *     (#5748); optional so a config from before it is read with the engine's documented default.
+ * @property {Array<{label_type: string, tag: string, delta: number}>} [tag_adjustments] - Every tag adjustment the
+ *     engine applies, for scoring one cluster on its own (#5748); optional so a config from before it scores a
+ *     cluster's tags as nothing rather than failing.
  * @property {AccessScoreSlopeConfig} [grade_scoring] - How grade enters a segment's score (#5223): the engine's default
  *     settings and what a control may offer. Optional so a config from before it scores exactly as it always did.
  * @property {AccessScoreGradientConfig} [grade] - How to read and credit the streets' grade fields (#5223);
@@ -35,8 +40,15 @@ import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
  * @property {number} walking_surface_limit - 1:20, the running-slope limit for a walking surface.
  * @property {number} ramp_limit - 1:12, the running-slope limit for a ramp.
  * @property {number[]} map_class_breaks - Ascending grades dividing the map's slope classes.
+ * @property {number[]} [region_steep_share_class_breaks] - Ascending shares of street length (0.05 is 5% of it)
+ *     dividing the neighborhoods' classes (#6151); optional, with the floor below, so a config from before them leaves
+ *     neighborhoods colored by score.
+ * @property {number} [region_min_grade_coverage] - The share of a neighborhood's street length that must be measured
+ *     before its steep share is shown.
  * @property {Array<{dem_source: string, title: string, credit: string, licence: string, url: ?string,
- *     street_count: number}>} sources - The city's elevation models, most streets first; empty where none is sampled.
+ *     street_count: number, confidence: string}>} sources - The city's elevation models, most streets first, each
+ *     with the `grade_confidence` of its streets; empty where none is sampled.
+ * @property {boolean} approximate - Whether the city's grades are approximate as a whole (the backend's rule).
  */
 
 /**
@@ -96,7 +108,7 @@ import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
  *     meaning the engine's defaults; the model fills it in at construction.
  * @property {boolean} showUnaudited - Whether unaudited streets are drawn faintly rather than left off the map.
  * @property {boolean} showClusters - Whether the cluster evidence layer is drawn.
- * @property {boolean} showGrade - Whether streets are colored by slope instead of by score (#5223).
+ * @property {boolean} showGrade - Whether the active unit is colored by grade instead of by score (#5223, #6151).
  * @property {?AccessScoreSlopeSettings} slope - How slope enters the score. Null only in `DEFAULT_STATE`, meaning
  *     the engine's defaults; the model fills it in at construction, as it does `weights`.
  * @property {?string[]} placeCategories - The place categories drawn: null for every one the config lists, an
@@ -164,6 +176,38 @@ import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
  */
 
 /**
+ * How steep a neighborhood's streets are, from `explainRegionGrade` (#6151): a fact about the land, so no weight and
+ * no audit moves it. "Graded" length is that of the streets whose length over the limits was measured, which leaves
+ * out bridges, gaps in the elevation model, and every street of a coarse one.
+ * @typedef {object} AccessScoreRegionGrade
+ * @property {number} lengthM - All of its street length, audited or not.
+ * @property {number} gradedLengthM - The part of it that is graded.
+ * @property {number} coverage - `gradedLengthM` over `lengthM`; 0 with no streets.
+ * @property {?number} over5Share - The share of graded length steeper than the walking-surface limit; null with none.
+ * @property {?number} over8Share - The share of graded length steeper than the ramp limit; null with none.
+ * @property {?number} steepestGrade - The steepest stretch of any graded street, as a fraction; null with none.
+ * @property {?number} steepestStreetId - The street that stretch is on, so the panel can open it; null with none.
+ * @property {boolean} sufficient - Whether `coverage` reaches the configured floor, so the share stands for the place.
+ */
+
+/**
+ * What drives the scores in a scope, from `contributions` and `regionContributions`.
+ * @typedef {object} AccessScoreContributions
+ * @property {Record<string, number>} means - Per type, its mean signed term per audited street, crossings pooled in.
+ * @property {Record<string, number>} clusterMeans - Per type, its mean cluster count per audited street.
+ * @property {number} gradeMean - Grade's mean signed term per audited street; never positive, 0 with none.
+ * @property {number} streets - How many audited streets were counted.
+ * @property {number} intersections - How many intersections were counted.
+ */
+
+/**
+ * The median of each term across scored regions, from `typicalRegionContributions`.
+ * @typedef {object} AccessScoreTypicalContributions
+ * @property {Record<string, number>} means - Per type, the median of the regions' mean terms.
+ * @property {number} gradeMean - The median of the regions' grade terms.
+ */
+
+/**
  * One street's place in the rank list, from `rankedStreets` (#5223).
  * @typedef {object} AccessScoreStreetRank
  * @property {number} streetId
@@ -200,7 +244,7 @@ import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
  * crossings alone, while here such a street stays unscored. The tool's "unaudited" means nobody has looked at the
  * block yet, and a color borrowed from its corners would hide exactly that.
  *
- * No DOM, no Mapbox: inputs in, typed arrays out, so a slider move costs one pass over the arrays (~28k streets
+ * No DOM, no MapLibre: inputs in, typed arrays out, so a slider move costs one pass over the arrays (~28k streets
  * in Seattle, about a millisecond) and the map/chart adapters read the results.
  */
 export class AccessScoreModel {
@@ -247,6 +291,8 @@ export class AccessScoreModel {
   #lengthMinMeters;
   /** Indices into `#types` of the corner types an intersection is scored from (`config.intersection_types`). */
   #intTypeIdx;
+  /** @type {Map<string, Map<string, number>>} Per type, the engine's tag adjustments by tag (`clusterTerm`). */
+  #tagDeltas;
 
   // Per-street inputs, laid out type-major so a street's T values sit together: index i * T + t.
   #n = 0;
@@ -290,6 +336,10 @@ export class AccessScoreModel {
 
   #regions = [];
   #regionIndexById = new Map();
+  /** @type {Map<number, AccessScoreRegionGrade>} By region id, filled once at load: no state changes it. */
+  #regionGrades = new Map();
+  /** @type {Map<number, Record<string, ?number>>} By region id, filled once at load: see `regionConditionShares`. */
+  #regionConditionShares = new Map();
 
   /** @type {AccessScoreState} */
   #state;
@@ -313,10 +363,23 @@ export class AccessScoreModel {
   #changedCount = 0;
   /** @type {AccessScoreRegionStats[]} */
   #regionStats = [];
-  #cityContributions = null;
+  /**
+   * Per region, its `contributions` under the current state, built in one pass on first ask and dropped on the next
+   * recompute: the hover card asks for one region per feature, and the typical values need them all.
+   * @type {?Map<number, AccessScoreContributions>}
+   */
+  #regionContributions = null;
+  /** @type {?AccessScoreTypicalContributions} The median terms across scored regions; built and dropped likewise. */
+  #typicalContributions = null;
 
   /** The `streetBins` value of a street with no score. */
   static UNBINNED = 255;
+
+  /** The engine's `tagActiveThreshold`, the share of a cluster's labels a tag must be on to adjust its score. */
+  #tagActiveShare;
+
+  /** What an older config, from before it published `tag_active_threshold`, is taken to mean. */
+  static TAG_ACTIVE_SHARE_FALLBACK = 0.5;
 
   /**
    * @param {AccessScoreConfig} config - The `/v3/api/accessScoreConfig` response.
@@ -341,10 +404,18 @@ export class AccessScoreModel {
     this.#lengthMinMeters = config.length_normalization?.min_length_meters ?? 0;
     this.#intTypeIdx = Int32Array.from((config.intersection_types || []).map((t) => this.#types.indexOf(t))
       .filter((t) => t >= 0));
+    this.#tagActiveShare = config.tag_active_threshold ?? AccessScoreModel.TAG_ACTIVE_SHARE_FALLBACK;
+    this.#tagDeltas = new Map();
+    for (const { label_type: type, tag, delta } of config.tag_adjustments ?? []) {
+      if (!this.#tagDeltas.has(type)) this.#tagDeltas.set(type, new Map());
+      this.#tagDeltas.get(type).set(tag, delta);
+    }
 
     this.#loadIntersections((intersections && intersections.features) || []);
     this.#loadStreets(streets.features || []);
     this.#loadRegions(regions || []);
+    this.#rollUpRegionGrades();
+    this.#rollUpConditionShares();
 
     this.#state = { ...AccessScoreModel.DEFAULT_STATE, ...initialState };
     if (!this.#state.weights) this.#state.weights = { ...config.presets.default };
@@ -599,6 +670,17 @@ export class AccessScoreModel {
     });
   }
 
+  /**
+   * Whether the city's grades are approximate as a whole, under which each grade is a straight line between the
+   * street's ends and sits out of the score until `includeApproximate` admits it. The rule (a share of the city's
+   * sampled streets) is the backend's, published as `grade.approximate`; a config without it is not approximate.
+   * @param {AccessScoreConfig} config - The `/v3/api/accessScoreConfig` response.
+   * @returns {boolean}
+   */
+  static gradesApproximate(config) {
+    return config.grade?.approximate === true;
+  }
+
   /** Whether every slope setting equals the engine's default, so the panel can say "default" or "custom". */
   get slopeIsDefault() {
     return AccessScoreModel.slopeMatchesDefaults(this.#config, this.#state.slope);
@@ -736,6 +818,47 @@ export class AccessScoreModel {
   }
 
   /**
+   * One cluster's own part of its street's score under the current state (#5748), so a picture of the cluster can
+   * carry what it costs or earns. Exact for a per-cluster type: the engine scores a cluster from its median rating and
+   * from the tags on at least the config's `tag_active_threshold` of its labels, and the cluster feed carries both.
+   * A corner cluster scores its own crossing, where no length factor applies, so its number is the same whichever
+   * street asks and needs no street at all; a cluster on the street scores the block. A street-condition type
+   * (NoSidewalk) is pooled once per street, so its clusters have no number of their own: the street's whole term
+   * comes back, flagged `pooled`, with how many clusters share it.
+   *
+   * @param {{label_type: string, median_severity: ?number, cluster_size: number, intersection_id: ?number,
+   *   tag_counts?: Record<string, number>}} cluster - A cluster as `/v3/api/labelClusters` describes it.
+   * @param {?AccessScoreStreetExplanation} street - The street the cluster scores, from `explainStreet`; may be
+   *   null for a corner cluster, whose crossing is its own.
+   * @returns {?{term: number, pooled: boolean, count?: number}} The signed term, or null for a type the engine does
+   *   not score, or a block cluster of a street it cannot see.
+   */
+  clusterTerm(cluster, street) {
+    const type = cluster.label_type;
+    const t = this.#types.indexOf(type);
+    if (t < 0) return null;
+    const corner = cluster.intersection_id !== null && cluster.intersection_id !== undefined;
+    if (this.#scoring[t] === 'street_condition') {
+      const pooled = street?.terms?.[type];
+      return pooled ? { term: pooled.term, pooled: true, count: pooled.clusterCount } : null;
+    }
+    if (!corner && !street?.terms?.[type]) return null;
+    const bucket = String(cluster.median_severity ?? 'null');
+    let tags = 0;
+    const deltas = this.#tagDeltas.get(type);
+    if (deltas && cluster.tag_counts && cluster.cluster_size > 0) {
+      for (const [tag, count] of Object.entries(cluster.tag_counts)) {
+        if (deltas.has(tag) && count / cluster.cluster_size >= this.#tagActiveShare) {
+          tags += deltas.get(tag);
+        }
+      }
+    }
+    const lengthFactor = corner ? 1 : street.terms[type].lengthFactor;
+    const term = (this.signedWeight(type) * this.#multiplier(this.#scoring[t], bucket) + tags) * lengthFactor;
+    return { term, pooled: false };
+  }
+
+  /**
    * How an intersection's score comes about under the current state.
    *
    * @param {number} intersectionId - The intersection's `intersection_id`.
@@ -786,6 +909,46 @@ export class AccessScoreModel {
   explainRegion(regionId) {
     const r = this.#regionIndexById.get(regionId);
     return r === undefined ? null : this.#regionStats[r];
+  }
+
+  /**
+   * How steep a region's streets are.
+   * @param {number} regionId - The region's id.
+   * @returns {?AccessScoreRegionGrade} The roll-up, or null for an unknown id.
+   */
+  explainRegionGrade(regionId) {
+    return this.#regionGrades.get(regionId) ?? null;
+  }
+
+  /**
+   * For each type the engine scores as a street condition (`scoring: 'street_condition'`, e.g. NoSidewalk), the share
+   * of a region's explored street length that lies on streets with at least one cluster of the type. A flagged street
+   * counts by its whole length, however many clusters it has: such a type describes the street, not a point on it, so
+   * a cluster count reads as a tally of spots when the label really says "this street has no sidewalk". Weights don't
+   * enter it, so it is fixed at load.
+   * @param {number} regionId - The region's id.
+   * @returns {?Record<string, ?number>} Keyed by street-condition type only, each a share in 0–1, or null where the
+   *   region has no explored length; null for an unknown region.
+   * @example
+   *   // An explored 300 m street with a NoSidewalk cluster and an explored 100 m street without one:
+   *   model.regionConditionShares(1); // { NoSidewalk: 0.75 }
+   */
+  regionConditionShares(regionId) {
+    return this.#regionConditionShares.get(regionId) ?? null;
+  }
+
+  /**
+   * Whether neighborhoods can be colored by grade here at all: the config says how, with the two limits the legend and
+   * the cards quote, and at least one neighborhood is measured well enough to wear a color. False in a city on a
+   * coarse elevation model, whose streets carry no length over a limit, so that the map can't come up hatched from
+   * edge to edge.
+   * @returns {boolean}
+   */
+  get regionGradeAvailable() {
+    const grade = this.#config.grade;
+    return (grade?.region_steep_share_class_breaks ?? []).length > 0
+      && typeof grade.walking_surface_limit === 'number' && typeof grade.ramp_limit === 'number'
+      && [...this.#regionGrades.values()].some((r) => r.sufficient);
   }
 
   /**
@@ -920,9 +1083,11 @@ export class AccessScoreModel {
    * @param {object} [options] - How much of which end.
    * @param {boolean} [options.worst] - True for the worst-scoring streets, worst first; else the best, best first.
    * @param {number} [options.limit] - How many rows at most.
+   * @param {?number} [options.regionId] - Only this region's streets, filtered before the cut, so a region's worst
+   *   five are its own even where the city's worst are all elsewhere.
    * @returns {AccessScoreStreetRank[]} The rows, in the order they should be shown.
    */
-  rankedStreets({ worst = false, limit = AccessScoreModel.RANK_LIMIT } = {}) {
+  rankedStreets({ worst = false, limit = AccessScoreModel.RANK_LIMIT, regionId = null } = {}) {
     if (limit <= 0) return [];
     const sign = worst ? -1 : 1;
     /** Whether `i` outranks the row at `j`, under the end being asked for. */
@@ -932,6 +1097,7 @@ export class AccessScoreModel {
     const top = [];
     for (let i = 0; i < this.#n; i++) {
       if (this.#audited[i] !== 1) continue;
+      if (regionId !== null && this.#regionIds[i] !== regionId) continue;
       if (top.length === limit && !outranks(i, top[top.length - 1])) continue;
       let at = top.length;
       while (at > 0 && outranks(i, top[at - 1])) at -= 1;
@@ -1037,20 +1203,25 @@ export class AccessScoreModel {
    * @param {object} [options] - Scope, as for `clusterBreakdown`: one of the two, or neither for the city.
    * @param {Set<number>} [options.streetIds] - These streets plus the intersections at their ends.
    * @param {Set<number>} [options.regionIds] - The streets and intersections of these regions.
-   * @returns {{means: Record<string, number>, clusterMeans: Record<string, number>, streets: number,
-   *   intersections: number}} Mean term and mean cluster count per type, and how many audited streets and how many
-   *   intersections were counted.
+   * Grade's term is its own field, `gradeMean`, rather than a key of `means`, so everything that iterates the types
+   * is unchanged. It is the mean slope term per audited street, as the City Report's `gradeTerm` computes it: an
+   * unaudited street has no score for grade to lower.
+   *
+   * @returns {AccessScoreContributions} Mean term and mean cluster count per type, grade's mean term, and how many
+   *   audited streets and how many intersections were counted.
    */
   contributions({ streetIds, regionIds } = {}) {
     const T = this.#types.length;
     const sums = new Float64Array(T);
     const counts = new Float64Array(T);
     let streets = 0;
+    let gradeSum = 0;
     for (let i = 0; i < this.#n; i++) {
       if (this.#audited[i] !== 1) continue;
       if (streetIds && !streetIds.has(this.#ids[i])) continue;
       if (regionIds && !regionIds.has(this.#regionIds[i])) continue;
       streets += 1;
+      gradeSum += this.#slopeTerms[i];
       for (let t = 0; t < T; t++) {
         sums[t] += this.#terms[i * T + t];
         counts[t] += this.#clusterCounts[i * T + t];
@@ -1071,7 +1242,103 @@ export class AccessScoreModel {
       means[type] = streets ? sums[t] / streets : 0;
       clusterMeans[type] = streets ? counts[t] / streets : 0;
     });
-    return { means, clusterMeans, streets, intersections };
+    return { means, clusterMeans, gradeMean: streets ? gradeSum / streets : 0, streets, intersections };
+  }
+
+  /**
+   * One region's `contributions`, from a roll-up of every region made in one pass and kept until the next
+   * recompute. Equal to `contributions({ regionIds: new Set([regionId]) })`.
+   * @param {number} regionId - The region's id.
+   * @returns {?AccessScoreContributions} The roll-up, or null for an unknown id.
+   */
+  regionContributions(regionId) {
+    if (!this.#regionIndexById.has(regionId)) return null;
+    this.#regionContributions ??= this.#rollUpContributions();
+    return this.#regionContributions.get(regionId);
+  }
+
+  /**
+   * The median of each term across the scored regions (floor applied), for the tick a region's own bar is read
+   * against. A median, not a mean, as the City Report compares neighborhoods: one region with a cluster on every
+   * corner would pull a mean far from any real neighborhood.
+   * @returns {?AccessScoreTypicalContributions} The medians, or null with no scored region.
+   */
+  typicalRegionContributions() {
+    if (this.#typicalContributions) return this.#typicalContributions;
+    const scored = this.rankedRegions().map((r) => this.regionContributions(r.regionId));
+    if (scored.length === 0) return null;
+    const means = {};
+    for (const type of this.#types) means[type] = AccessScoreModel.median(scored.map((c) => c.means[type]));
+    this.#typicalContributions = { means, gradeMean: AccessScoreModel.median(scored.map((c) => c.gradeMean)) };
+    return this.#typicalContributions;
+  }
+
+  /**
+   * The median of the scored regions' scores, floor applied: the baseline the Neighborhoods unit reads against,
+   * as the City Report does. The Streets unit keeps the length-weighted street mean (`kpis().cityScore`).
+   * @returns {?number} The median, or null with no scored region.
+   */
+  medianRegionScore() {
+    const scores = this.rankedRegions().map((r) => r.score);
+    return scores.length ? AccessScoreModel.median(scores) : null;
+  }
+
+  /**
+   * The middle value, or the mean of the middle two.
+   * @param {number[]} values - Any order.
+   * @returns {number} The median; 0 for none, as the City Report's `median` returns.
+   */
+  static median(values) {
+    if (values.length === 0) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  /** Every region's `contributions` in one pass over the streets and one over the intersections. */
+  #rollUpContributions() {
+    const T = this.#types.length;
+    const R = this.#regions.length;
+    const sums = new Float64Array(R * T);
+    const counts = new Float64Array(R * T);
+    const streets = new Int32Array(R);
+    const intersections = new Int32Array(R);
+    const gradeSums = new Float64Array(R);
+    for (let i = 0; i < this.#n; i++) {
+      if (this.#audited[i] !== 1) continue;
+      const r = this.#regionIndexById.get(this.#regionIds[i]);
+      if (r === undefined) continue;
+      streets[r] += 1;
+      gradeSums[r] += this.#slopeTerms[i];
+      for (let t = 0; t < T; t++) {
+        sums[r * T + t] += this.#terms[i * T + t];
+        counts[r * T + t] += this.#clusterCounts[i * T + t];
+      }
+    }
+    const TI = this.#intTypeIdx.length;
+    for (let j = 0; j < this.#m; j++) {
+      const r = this.#regionIndexById.get(this.#intRegionIds[j]);
+      if (r === undefined) continue;
+      intersections[r] += 1;
+      for (let u = 0; u < TI; u++) {
+        sums[r * T + this.#intTypeIdx[u]] += this.#intTerms[j * TI + u];
+        counts[r * T + this.#intTypeIdx[u]] += this.#intClusterCounts[j * TI + u];
+      }
+    }
+    const out = new Map();
+    this.#regions.forEach((region, r) => {
+      const n = streets[r];
+      const means = {};
+      const clusterMeans = {};
+      this.#types.forEach((type, t) => {
+        means[type] = n ? sums[r * T + t] / n : 0;
+        clusterMeans[type] = n ? counts[r * T + t] / n : 0;
+      });
+      out.set(region.region_id, {
+        means, clusterMeans, gradeMean: n ? gradeSums[r] / n : 0, streets: n, intersections: intersections[r],
+      });
+    });
+    return out;
   }
 
   /**
@@ -1138,44 +1405,22 @@ export class AccessScoreModel {
   }
 
   /**
-   * What stands out about a street's or a region's score, for the hover tooltip: the type pushing it up
-   * the most, the type dragging it down the most, and — for a region — the type on which it differs most
-   * from the city-wide average per audited street.
+   * What is behind a street's score, for its hover tooltip: the type pushing it up the most and the type dragging
+   * it down the most. A neighborhood's equivalent is `regionProfile` (AccessScoreRegionProfile.js), which also
+   * weighs grade and reads against the other neighborhoods.
    *
-   * @param {string} unit - 'streets' or 'regions'.
-   * @param {number} id - The street or region id.
-   * @returns {?{helped: ?{type: string, value: number}, hurt: ?{type: string, value: number},
-   *   standout: ?{type: string, value: number, cityValue: number, better: boolean}}} Null for an unknown id or
-   *   an unscored feature; each part is null when nothing qualifies (e.g. no problems on the street).
+   * @param {number} streetId - The street's id.
+   * @returns {?{helped: ?{type: string, value: number}, hurt: ?{type: string, value: number}}} Null for an unknown
+   *   or unaudited street; each part is null when nothing qualifies (e.g. no problems on the street).
    */
-  notable(unit, id) {
-    let terms;
-    let standout = null;
-    if (unit === 'streets') {
-      const s = this.explainStreet(id);
-      if (!s || !s.audited) return null;
-      terms = Object.fromEntries(this.#types.map((t) => [t, s.terms[t].term]));
-    } else {
-      const r = this.explainRegion(id);
-      if (!r || r.score === null || r.belowFloor) return null;
-      terms = this.contributions({ regionIds: new Set([id]) }).means;
-      const city = this.#cityContributions.means;
-      // The type whose per-street effect here is furthest from the city's, in absolute terms, if it is at all
-      // noticeable — a tenth of a logit per street is the floor below which it is noise.
-      let best = 0.1;
-      for (const t of this.#types) {
-        const diff = terms[t] - city[t];
-        if (Math.abs(diff) > best) {
-          best = Math.abs(diff);
-          standout = { type: t, value: terms[t], cityValue: city[t], better: diff > 0 };
-        }
-      }
-    }
+  notable(streetId) {
+    const s = this.explainStreet(streetId);
+    if (!s || !s.audited) return null;
     const pick = (sign) => {
       let bestType = null;
       let bestValue = 0;
       for (const t of this.#types) {
-        const v = terms[t];
+        const v = s.terms[t].term;
         if (Math.sign(v) === sign && Math.abs(v) > Math.abs(bestValue)) {
           bestType = t;
           bestValue = v;
@@ -1183,7 +1428,7 @@ export class AccessScoreModel {
       }
       return bestType ? { type: bestType, value: bestValue } : null;
     };
-    return { helped: pick(1), hurt: pick(-1), standout };
+    return { helped: pick(1), hurt: pick(-1) };
   }
 
   /**
@@ -1328,6 +1573,71 @@ export class AccessScoreModel {
     rows.forEach((r, k) => this.#regionIndexById.set(r.region_id, k));
   }
 
+  /** Sums each region's measured steep length, once: the streets' grades and lengths never change after load. */
+  #rollUpRegionGrades() {
+    const sums = new Map(this.#regions.map((r) => [
+      r.region_id, { length: 0, graded: 0, over5: 0, over8: 0, steepest: null, steepestId: null },
+    ]));
+    for (let i = 0; i < this.#n; i++) {
+      const sum = sums.get(this.#regionIds[i]);
+      if (!sum) continue;
+      sum.length += this.#lengths[i];
+      const g = this.#gradients[i];
+      // Null on a bridge, a gap and a coarse-model row; counting one as level would draw the unmeasured as flat.
+      if (!g || g.metersOver5pct === null) continue;
+      sum.graded += this.#lengths[i];
+      sum.over5 += g.metersOver5pct;
+      sum.over8 += g.metersOver8pct ?? 0;
+      if (g.maxGrade !== null && (sum.steepest === null || g.maxGrade > sum.steepest)) {
+        sum.steepest = g.maxGrade;
+        sum.steepestId = this.#ids[i];
+      }
+    }
+    const floor = this.#config.grade?.region_min_grade_coverage;
+    for (const [id, sum] of sums) {
+      const coverage = sum.length > 0 ? sum.graded / sum.length : 0;
+      this.#regionGrades.set(id, {
+        lengthM: sum.length,
+        gradedLengthM: sum.graded,
+        coverage,
+        over5Share: sum.graded > 0 ? sum.over5 / sum.graded : null,
+        over8Share: sum.graded > 0 ? sum.over8 / sum.graded : null,
+        steepestGrade: sum.steepest,
+        steepestStreetId: sum.steepestId,
+        sufficient: typeof floor === 'number' && sum.graded > 0 && coverage >= floor,
+      });
+    }
+  }
+
+  /**
+   * Fills `regionConditionShares` once: lengths, cluster counts and audit state never change after load, so this sits
+   * beside the grade roll-up rather than in `#rollUpContributions`, which reruns on every weight change.
+   */
+  #rollUpConditionShares() {
+    const T = this.#types.length;
+    const conditionTypes = [];
+    for (let t = 0; t < T; t++) if (this.#scoring[t] === 'street_condition') conditionTypes.push(t);
+    const sums = new Map(this.#regions.map((r) => [
+      r.region_id, { explored: 0, flagged: new Float64Array(conditionTypes.length) },
+    ]));
+    for (let i = 0; i < this.#n; i++) {
+      if (this.#audited[i] !== 1) continue;
+      const sum = sums.get(this.#regionIds[i]);
+      if (!sum) continue;
+      sum.explored += this.#lengths[i];
+      conditionTypes.forEach((t, k) => {
+        if (this.#clusterCounts[i * T + t] > 0) sum.flagged[k] += this.#lengths[i];
+      });
+    }
+    for (const [id, sum] of sums) {
+      const shares = {};
+      conditionTypes.forEach((t, k) => {
+        shares[this.#types[t]] = sum.explored > 0 ? sum.flagged[k] / sum.explored : null;
+      });
+      this.#regionConditionShares.set(id, shares);
+    }
+  }
+
   /** The engine's multiplier for a cluster in `bucket` under a scoring mode; 1 for modes that ignore the rating. */
   #multiplier(scoring, bucket) {
     const table = scoring === 'positive_quality'
@@ -1442,7 +1752,8 @@ export class AccessScoreModel {
     }
     this.#changedCount = changed;
     this.#rollUpRegions();
-    this.#cityContributions = this.contributions();
+    this.#regionContributions = null;
+    this.#typicalContributions = null;
   }
 
   /** Aggregates audited street scores per region the engine's way: a street-length-weighted mean. */

@@ -3,7 +3,7 @@
  * Docs: https://mapillary.github.io/mapillary-js/api/classes/viewer.Viewer
  */
 
-import { svl } from '../../explore/svl.js';
+import * as turf from '@turf/turf';
 import { createMapillaryChunkedDataProvider } from './MapillaryChunkedDataProvider.js';
 import { NoImageryError } from './NoImageryError.js';
 import { PanoData } from './PanoData.js';
@@ -12,6 +12,9 @@ import { PanoViewer } from './PanoViewer.js';
 import { util } from '../utilities.js';
 import './panoUtilities.js';
 import '../utilitiesMath.js';
+
+/** The SDK from sdk/mapillary.js, once preloadLibrary() has fetched it. */
+let sdk;
 
 export class MapillaryViewer extends PanoViewer {
   /** The `pano_data.source` value, so code outside the viewer can name this source without holding the class. */
@@ -88,23 +91,33 @@ export class MapillaryViewer extends PanoViewer {
   }
 
   /**
-   * See PanoViewer.initialize().
-   * @param {HTMLElement} canvasElem
-   * @param {Record<string, any>} [panoOptions]
+   * See PanoViewer.preloadLibrary(); the chunk is sdk/mapillary.js.
    * @returns {Promise<void>}
    */
-  async initialize(canvasElem, panoOptions = {}) {
+  static async preloadLibrary() {
+    sdk ??= await util.importOrReload(() => import('./sdk/mapillary.js'));
+  }
+
+  /**
+   * See PanoViewer.initialize().
+   * @param {HTMLElement} canvasElem
+   * @param {Record<string, any>} panoOptions - The SDK's options, plus ours: `defaultNavigation` (the SDK's own
+   *   arrows), `preloadNeighbors`, `linkedPanos` (see wantsLinkedPanos) and `instantTransitions`, which jumps between
+   *   panos instead of animating the move, for pages where every move is to an unrelated pano.
+   * @returns {Promise<void>}
+   */
+  async initialize(canvasElem, panoOptions) {
+    await MapillaryViewer.preloadLibrary();
     // TODO Need to define a set of options and then find a nice way to map them onto viewer-specific configs.
-    const disableDefaultUi = 'disableDefaultUi' in panoOptions ? panoOptions.disableDefaultUi : true;
-    const defaultNavigation = 'defaultNavigation' in panoOptions ? panoOptions.defaultNavigation : false;
+    const { defaultNavigation } = panoOptions;
     const preloadNeighbors = 'preloadNeighbors' in panoOptions ? panoOptions.preloadNeighbors : false;
-    const { linkedPanos = true, ...sdkOptions } = panoOptions; // Ours, not the SDK's; see wantsLinkedPanos.
+    const { linkedPanos = true, instantTransitions = false, ...sdkOptions } = panoOptions;
     this.wantsLinkedPanos = linkedPanos;
     let panoOpts = {
-      dataProvider: createMapillaryChunkedDataProvider({ accessToken: panoOptions.accessToken }),
+      dataProvider: createMapillaryChunkedDataProvider(sdk.GraphDataProvider, { accessToken: panoOptions.accessToken }),
       container: canvasElem.id,
       component: {
-        bearing: !disableDefaultUi, // Shows heading viewer orb thing
+        bearing: false, // The SDK's heading orb, which no page shows.
         // Pre-downloads assets (texture + mesh) for panos linked to the current one, so nearby moves load fast.
         // Only worth it when navigation mostly follows those links (Explore); a jump to an unrelated pano
         // (Validate, label popups) never hits the cache, so the prefetch bandwidth would be wasted there.
@@ -114,12 +127,13 @@ export class MapillaryViewer extends PanoViewer {
         marker: true, // TODO "Enable an interface for showing 3D markers in the viewer"
         tag: true, // TODO "Enable an interface for drawing 2D geometries on top of images"
         pointer: true, // "Enable mouse, pen, and touch interaction for zoom and pan"
-        sequence: !disableDefaultUi, // Shows next/previous image UI at the top
-        zoom: 'zoomControl' in panoOptions ? panoOptions.zoomControl : false,
+        sequence: false, // The SDK's next/previous image strip, which no page shows.
+        zoom: false, // The SDK's zoom buttons, which no page shows.
       },
     };
     panoOpts = { ...panoOpts, ...sdkOptions };
-    this.viewer = new mapillary.Viewer(panoOpts);
+    if (instantTransitions) panoOpts.transitionMode = sdk.TransitionMode.Instantaneous;
+    this.viewer = new sdk.Viewer(panoOpts);
 
     // Restrict to panoramas -- https://mapillary.github.io/mapillary-js/api/classes/viewer.Viewer/#setfilter
     this.viewer.setFilter(['==', 'cameraType', 'spherical']);
@@ -185,6 +199,11 @@ export class MapillaryViewer extends PanoViewer {
     return this.currImage ? this.currImage.lngLat : null;
   };
 
+  // The image's EXIF GPS fix; lngLat above is the SfM-computed position when Mapillary has one (#6055).
+  getRawPosition = () => {
+    return this.currImage ? (this.currImage.originalLngLat ?? this.currImage.lngLat) : null;
+  };
+
   _getPanoramaCallback = async (newImage) => {
     const oldPov = this.currImage ? this.getPov() : null; // Save old pov so we can keep the same view.
 
@@ -233,7 +252,7 @@ export class MapillaryViewer extends PanoViewer {
     this.currCenter = newCenter;
     this.currVerticalFov = newFov;
 
-    const pitchAndRoll = this.extractPitchRoll(this.currImage.rotation);
+    const pitchAndRoll = MapillaryViewer.extractPitchRoll(this.currImage.rotation);
 
     const linkedPanos = edges
       .filter((link) => link.data.direction === 9) // Filter for only panoramas.
@@ -260,8 +279,8 @@ export class MapillaryViewer extends PanoViewer {
       lat: this.currImage.lngLat.lat,
       lng: this.currImage.lngLat.lng,
       cameraHeading: this.currImage.compassAngle,
-      cameraPitch: pitchAndRoll.pitch,
-      cameraRoll: pitchAndRoll.roll,
+      cameraPitch: pitchAndRoll?.pitch,
+      cameraRoll: pitchAndRoll?.roll,
       copyright: this.currImage.creatorUsername,
       history: [], // TODO could use /images endpoint to fill this. But can also see history in the UI https://www.mapillary.com/app/user/uwrapid?lat=47.66374856411&lng=-122.28224790652&z=17&x=0.5871305676894112&y=0.5159912788583514&zoom=0&panos=true&focus=photo&pKey=134748085384999&my_coverage=false&user_coverage=false
       linkedPanos,
@@ -277,7 +296,7 @@ export class MapillaryViewer extends PanoViewer {
   /**
    * Creates a bounding box around the given point with given radius, and creates a URL to fetch images in the box.
    *
-   * @param {turf.Point} centerPoint - The center of the output bounding box
+   * @param {GeoJSON.Feature<GeoJSON.Point>} centerPoint - The center of the output bounding box
    * @param {number} radius - A distance (in km) to extend from the center point in each direction
    * @returns {string} A URL that can be called to fetch Mapillary images within the bounding box
    */
@@ -305,15 +324,16 @@ export class MapillaryViewer extends PanoViewer {
    * Scores a candidate Mapillary image for selection, balancing multiple factors.
    *
    * @param {Record<string, any>} pano - Raw pano object from the Mapillary API response.
-   * @param {turf.Point} centerPoint - The target location we're trying to move to.
+   * @param {GeoJSON.Feature<GeoJSON.Point>} centerPoint - The target location we're trying to move to.
    * @param {string|null} currentSequenceId - The sequence ID of the current image (null on initial load).
    * @returns {number} A score between 0 and 1 where higher is better.
    */
   #scorePano = (pano, centerPoint, currentSequenceId) => {
     const scoring = util.pano.scoring('mapillary');
-    const geom = pano.computed_geometry || pano.geometry;
-    const panoPoint = turf.point(geom.coordinates);
-    const distToTarget = turf.distance(centerPoint, panoPoint, { units: 'meters' });
+    // Judged at its SfM position, where a walk on the street stands on it, not by the nearer of its two (#6055): a
+    // GPS fix lagging along the street would win a pano whose SfM position is tens of meters further on, leaving gaps.
+    const [position] = MapillaryViewer.#coordinates(pano);
+    const distToTarget = turf.distance(centerPoint, turf.point(position), { units: 'meters' });
 
     // Distance to target (dominant factor). Exponential decay, so at the default 10m scale:
     // 0m → 1.0, 10m → 0.37, 25m → 0.08.
@@ -342,43 +362,52 @@ export class MapillaryViewer extends PanoViewer {
   };
 
   /**
-   * Extracts camera pitch and roll from a Mapillary image's rotation vector.
+   * Camera pitch and roll in degrees from a Mapillary image's rotation, or null when the vector is malformed or tilted
+   * past the server's limit (`window.mapillaryMaxPoseTiltDeg`, from `PanoDataService.MapillaryMaxPoseTiltDeg`).
    *
-   * Mapillary's coordinate system: X=East, Y=North, Z=Up.
-   * The image.rotation is an axis-angle vector representing the world-to-camera transform.
-   * Camera frame: +Z=forward, -Y=up, +X=right.
+   * A line-for-line copy of `PanoDataService.mapillaryPitchRoll`, which fills the same columns for images no labeler
+   * has opened, so both must give one answer per image; change them together. Past the limit the pose is a failed
+   * reconstruction, and null leaves the stored value alone rather than overwriting the server's "unknown". The vector
+   * is OpenSfM's world→camera axis-angle rotation (world = east/north/up, camera = x right, y down, z forward).
    *
-   * NOTE I've tested that the pitch/roll values seem to be correct by transforming the original image like so:
-   * $ ffmpeg -i my-image.jpeg -vf "v360=e:e:pitch=-extractedPitch:roll=-extractedRoll" my-image-rotated.jpeg
-   *
-   * @param {number[]} rotation - The image.rotation axis-angle vector [rx, ry, rz].
-   * @returns {{ pitch: number, roll: number }} Pitch and roll in degrees.
-   *   Pitch: positive=looking up, negative=looking down.
-   *   Roll: positive=camera tilted clockwise (from photographer's perspective).
+   * @param {number[]} rotation - The image's `rotation` (Mapillary's `computed_rotation`).
+   * @returns {?{pitch: number, roll: number}} Pitch (positive looking up) and roll (positive clockwise from behind the
+   *   camera), or null.
    */
-  extractPitchRoll = (rotation) => {
-    // Invert the rotation to get camera-to-world.
-    const invR = [-rotation[0], -rotation[1], -rotation[2]];
-    const axis = new THREE.Vector3(...invR);
-    const angle = axis.length();
-    if (angle > 0) axis.normalize();
-    const matrix = new THREE.Matrix4().makeRotationAxis(axis, angle);
+  static extractPitchRoll(rotation) {
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+    const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+    // A zero vector stays zero, so a camera pointing straight up or down gets roll 0.
+    const unit = (a) => {
+      const len = Math.sqrt(dot(a, a));
+      return len > 0 ? scale(a, 1 / len) : a;
+    };
+    const clamp = (v) => Math.max(-1, Math.min(1, v));
 
-    // Camera forward is [0,0,1]; camera up is [0,-1,0].
-    const viewDir = new THREE.Vector3(0, 0, 1).applyMatrix4(matrix);
-    const upDir = new THREE.Vector3(0, -1, 0).applyMatrix4(matrix);
+    if (!Array.isArray(rotation) || rotation.length !== 3 || !rotation.every(Number.isFinite)) return null;
+    const inverted = [-rotation[0], -rotation[1], -rotation[2]];
+    const angle = Math.sqrt(dot(inverted, inverted));
+    const axis = unit(inverted);
+    // Rodrigues: v cos θ + (k × v) sin θ + k (k · v)(1 − cos θ).
+    const rotate = (v) => add(
+      add(scale(v, Math.cos(angle)), scale(cross(axis, v), Math.sin(angle))),
+      scale(axis, dot(axis, v) * (1 - Math.cos(angle))),
+    );
 
-    // Pitch: elevation of viewing direction (Z=up in world frame).
-    const pitch = Math.asin(Math.max(-1, Math.min(1, viewDir.z))) * (180 / Math.PI);
+    const viewDir = rotate([0, 0, 1]);
+    const upDir = rotate([0, -1, 0]);
+    const tiltDeg = util.math.toDegrees(Math.acos(clamp(upDir[2])));
+    if (tiltDeg > (window.mapillaryMaxPoseTiltDeg ?? Infinity)) return null;
 
-    // Roll: rotation of camera up-vector around the viewing axis, relative to the expected "level" up direction.
-    const worldUp = new THREE.Vector3(0, 0, 1);
-    const right = new THREE.Vector3().crossVectors(viewDir, worldUp).normalize();
-    const expectedUp = new THREE.Vector3().crossVectors(right, viewDir).normalize();
-    const roll = Math.atan2(upDir.dot(right), upDir.dot(expectedUp)) * (180 / Math.PI);
-
+    const worldUp = [0, 0, 1];
+    const right = unit(cross(viewDir, worldUp));
+    const expectedUp = unit(cross(right, viewDir));
+    const pitch = util.math.toDegrees(Math.asin(clamp(viewDir[2])));
+    const roll = util.math.toDegrees(Math.atan2(dot(upDir, right), dot(upDir, expectedUp)));
     return { pitch, roll };
-  };
+  }
 
   /**
    * Builds sets of excluded pano IDs and captured_at timestamps. Mapillary has an issue where duplicate images
@@ -400,7 +429,7 @@ export class MapillaryViewer extends PanoViewer {
    * viable candidate (e.g. all excluded), falls back to a fresh API call centered exactly on the target, storing
    * those results in case they're useful later as well.
    *
-   * @param {turf.Point} center - The target location.
+   * @param {GeoJSON.Feature<GeoJSON.Point>} center - The target location.
    * @param {number} radius - Search radius in kilometers.
    * @param {Set<PanoData>} excludedPanos - Panos that are not viable candidates.
    * @returns {Promise<?Record<string, any>>} The best viable candidate pano from the Mapillary API, or null.
@@ -422,7 +451,7 @@ export class MapillaryViewer extends PanoViewer {
 
   setLocation = async (latLng, excludedPanos = new Set()) => {
     const center = turf.point([latLng.lng, latLng.lat]);
-    const radius = svl.STREETVIEW_MAX_DISTANCE / 1000.0; // Convert search radius to kms.
+    const radius = PanoViewer.SEARCH_RADIUS_M / 1000.0; // Convert search radius to kms.
 
     try {
       const bestPano = await this.#searchAndSelectPano(center, radius, excludedPanos);
@@ -452,7 +481,7 @@ export class MapillaryViewer extends PanoViewer {
    */
   prefetchLocation = (latLng) => {
     const centerPoint = turf.point([latLng.lng, latLng.lat]);
-    const radius = svl.STREETVIEW_MAX_DISTANCE / 1000.0;
+    const radius = PanoViewer.SEARCH_RADIUS_M / 1000.0;
     if (!this.#findNearestPrefetch(centerPoint)) {
       this.#storePrefetch(centerPoint, radius);
     }
@@ -464,13 +493,13 @@ export class MapillaryViewer extends PanoViewer {
    * mapillary-js's cache with the winner.
    *
    * @param {{lat: number, lng: number}} latLng - The location the next move is expected to target.
-   * @param {Set<PanoData>} [excludedPanos] - Panos the next move is expected to exclude.
+   * @param {Set<PanoData>} excludedPanos - Panos the next move is expected to exclude.
    * @returns {Promise<void>}
    */
-  preloadPanoNear = async (latLng, excludedPanos = new Set()) => {
+  preloadPanoNear = async (latLng, excludedPanos) => {
     try {
       const center = turf.point([latLng.lng, latLng.lat]);
-      const radius = svl.STREETVIEW_MAX_DISTANCE / 1000.0; // Convert search radius to kms.
+      const radius = PanoViewer.SEARCH_RADIUS_M / 1000.0; // Convert search radius to kms.
       const bestPano = await this.#searchAndSelectPano(center, radius, excludedPanos);
       if (bestPano) this.#cachePanoAssets(bestPano.id);
     } catch (err) {
@@ -487,15 +516,13 @@ export class MapillaryViewer extends PanoViewer {
    */
   findPanoNear = async (latLng, excludedPanos = new Set()) => {
     const center = turf.point([latLng.lng, latLng.lat]);
-    const radius = svl.STREETVIEW_MAX_DISTANCE / 1000.0; // Convert search radius to kms.
+    const radius = PanoViewer.SEARCH_RADIUS_M / 1000.0; // Convert search radius to kms.
     const bestPano = await PanoViewer._withTimeout(
       this.#searchAndSelectPano(center, radius, excludedPanos), PanoViewer.FIND_PANO_TIMEOUT_MS,
       `Mapillary search near ${latLng.lat},${latLng.lng}`,
     );
     if (!bestPano) return null;
-    // Prefer the SfM-refined position, as #scorePano does, so the crumb sits where the move would put the peg.
-    const [lng, lat] = (bestPano.computed_geometry || bestPano.geometry).coordinates;
-    return { panoId: bestPano.id, lat, lng };
+    return { panoId: bestPano.id, ...MapillaryViewer.#positions(bestPano) };
   };
 
   /**
@@ -505,24 +532,53 @@ export class MapillaryViewer extends PanoViewer {
    */
   lookupPanoPosition = async (panoId) => {
     const node = this.#graphNode(panoId);
-    if (node && node.lngLat) return { lat: node.lngLat.lat, lng: node.lngLat.lng };
+    if (node && node.lngLat) {
+      const raw = node.originalLngLat ?? node.lngLat;
+      return { lat: node.lngLat.lat, lng: node.lngLat.lng, rawLat: raw.lat, rawLng: raw.lng };
+    }
 
     const token = this.viewer._navigator._api._data._accessToken;
     const url = `https://graph.mapillary.com/${encodeURIComponent(panoId)}`
       + `?fields=geometry,computed_geometry&access_token=${token}`;
     const image = await (await fetch(url)).json();
     if (image.error) throw new Error(image.error.message);
-    // Prefer the SfM-refined position, as #scorePano does; GeoJSON coordinates are [lng, lat].
-    const geometry = image.computed_geometry || image.geometry;
-    if (!geometry || !geometry.coordinates) return null;
-    return { lat: geometry.coordinates[1], lng: geometry.coordinates[0] };
+    return MapillaryViewer.#positions(image);
   };
+
+  /**
+   * A Graph API image's two positions: the SfM-refined one as `lat/lng`, as mapillary-js's lngLat gives it, and the
+   * raw GPS fix as `rawLat/rawLng`. Explore's walk picks between them by the street (Task.walkPosition, #6055).
+   * @param {{geometry?: GeoJSON.Point, computed_geometry?: GeoJSON.Point}} image - From the Graph API.
+   * @returns {?{lat: number, lng: number, rawLat: number, rawLng: number}} Null when the image has no position.
+   */
+  static #positions(image) {
+    const coordinates = MapillaryViewer.#coordinates(image);
+    if (!coordinates) return null;
+    const [[lng, lat], [rawLng, rawLat]] = coordinates;
+    return { lat, lng, rawLat, rawLng };
+  }
+
+  /**
+   * A Graph API image's SfM-refined and raw coordinates, each standing in for the other when Graph gives only one.
+   * Checked per field, as check_streets_for_imagery.py's _coordinates does: Graph answers a missing value with the key
+   * present and null, and a position needs at least [lng, lat].
+   * @param {{geometry?: ?GeoJSON.Point, computed_geometry?: ?GeoJSON.Point}} image - From the Graph API.
+   * @returns {?[number[], number[]]} `[refined, raw]`, each `[lng, lat]`; null when the image has no position.
+   */
+  static #coordinates(image) {
+    const read = (geometry) => (geometry?.coordinates?.length >= 2 ? geometry.coordinates : null);
+    const refined = read(image.computed_geometry);
+    const raw = read(image.geometry);
+    if (!refined && !raw) return null;
+    return [refined || raw, raw || refined];
+  }
 
   /**
    * The SDK's graph node for an image id, if it holds one. The graph sits behind a hot replayed observable, so a
    * subscribe delivers the current graph synchronously; there is no public accessor for it.
    * @param {string} panoId - The Mapillary image id.
-   * @returns {?{lngLat: ?{lat: number, lng: number}}} The mapillary-js Image, or null when the graph doesn't hold
+   * @returns {?{lngLat: ?{lat: number, lng: number}, originalLngLat?: {lat: number, lng: number}}} The mapillary-js
+   *     Image, or null when the graph doesn't hold
    *     it (or the internals moved).
    */
   #graphNode = (panoId) => {
@@ -627,9 +683,9 @@ export class MapillaryViewer extends PanoViewer {
   /**
    * Creates a prefetch entry for the given location, stores it, and returns it.
    *
-   * @param {turf.Point} centerPoint
+   * @param {GeoJSON.Feature<GeoJSON.Point>} centerPoint
    * @param {number} radius - Search radius in kilometers.
-   * @returns {{ centerPoint: turf.Point, promise: Promise<Array> }}
+   * @returns {{ centerPoint: GeoJSON.Feature<GeoJSON.Point>, promise: Promise<Array> }}
    */
   #storePrefetch = (centerPoint, radius) => {
     const entry = { centerPoint, promise: this.#fetchImages(centerPoint, radius) };
@@ -647,8 +703,8 @@ export class MapillaryViewer extends PanoViewer {
   /**
    * Finds the nearest prefetched search result to the given point, if one is close enough to be useful.
    *
-   * @param {turf.Point} centerPoint - The target location.
-   * @returns {{ centerPoint: turf.Point, promise: Promise<Array> }|null}
+   * @param {GeoJSON.Feature<GeoJSON.Point>} centerPoint - The target location.
+   * @returns {{ centerPoint: GeoJSON.Feature<GeoJSON.Point>, promise: Promise<Array> }|null}
    */
   #findNearestPrefetch = (centerPoint) => {
     let nearest = null;
@@ -667,7 +723,7 @@ export class MapillaryViewer extends PanoViewer {
   /**
    * Fetches Mapillary images near the given point, retrying with smaller radii if the API returns too many results.
    *
-   * @param {turf.Point} centerPoint - The center of the search area.
+   * @param {GeoJSON.Feature<GeoJSON.Point>} centerPoint - The center of the search area.
    * @param {number} radius - The search radius in kilometers.
    * @returns {Promise<Array>} Raw pano objects from the Mapillary API.
    */
@@ -680,7 +736,6 @@ export class MapillaryViewer extends PanoViewer {
       const url = this.#createPanoFetchUrl(centerPoint, radius);
       const response = await fetch(url);
       const data = await response.json();
-      console.log(data);
 
       if (data.data) {
         return data.data;
@@ -702,14 +757,14 @@ export class MapillaryViewer extends PanoViewer {
    * @param {Array} panos - Raw pano objects from the Mapillary API.
    * @param {Set<string>} excludedPanoIds - Pano IDs to exclude.
    * @param {Set<number>} excludedTimestamps - Capture timestamps to exclude (handles duplicate Mapillary images).
-   * @param {turf.Point} centerPoint - The target location.
+   * @param {GeoJSON.Feature<GeoJSON.Point>} centerPoint - The target location.
    * @param {string|null} currentSequenceId - The sequence ID of the current image (null on initial load).
    * @returns {?Record<string, any>} The best candidate pano, or null if none are viable.
    */
   #selectBestPano = (panos, excludedPanoIds, excludedTimestamps, centerPoint, currentSequenceId) => {
-    const candidates = panos.filter(
-      (pano) => !excludedPanoIds.has(pano.id) && !excludedTimestamps.has(pano.captured_at),
-    );
+    // An image Graph gives no position can't be stood on, so it is no candidate, as in check_streets_for_imagery.py.
+    const candidates = panos.filter((pano) => MapillaryViewer.#coordinates(pano)
+      && !excludedPanoIds.has(pano.id) && !excludedTimestamps.has(pano.captured_at));
 
     let bestPano = null;
     let bestScore = -1;
@@ -874,10 +929,10 @@ export class MapillaryViewer extends PanoViewer {
   /**
    * See PanoViewer.publicViewerLink().
    * @param {string} panoId
-   * @param {{center?: number[]}} [opts]
+   * @param {{center?: number[]}} opts
    * @returns {{url: string, i18nKey: string}}
    */
-  publicViewerLink(panoId, { center } = {}) {
+  publicViewerLink(panoId, { center }) {
     // TODO: include zoom parameter once we can retrieve it synchronously from the viewer.
     const centerStr = center ? `&x=${center[0]}&y=${center[1]}` : '';
     return {

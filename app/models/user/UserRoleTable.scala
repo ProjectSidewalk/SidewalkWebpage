@@ -16,7 +16,6 @@ case class UserRole(
     winterthurInfra3dAccess: Boolean
 )
 
-// The table still has a community_service column until #5306 drops it. Nothing reads it: user_settings holds it now.
 class UserRoleTableDef(tag: Tag) extends Table[UserRole](tag, "user_role") {
   def userRoleId: Rep[Int]                  = column[Int]("user_role_id", O.PrimaryKey, O.AutoInc)
   def userId: Rep[String]                   = column[String]("user_id")
@@ -29,6 +28,7 @@ class UserRoleTableDef(tag: Tag) extends Table[UserRole](tag, "user_role") {
   def user = foreignKey("user_role_user_id_fkey", userId, TableQuery[SidewalkUserTableDef])(_.userId)
 
   def userIdUnique = index("user_role_user_id_key", userId, unique = true)
+  def roleIndex    = index("user_role_role_idx", role)
 }
 
 @ImplementedBy(classOf[UserRoleTable])
@@ -71,6 +71,11 @@ class UserRoleTable @Inject() (protected val dbConfigProvider: DatabaseConfigPro
    */
   def updateRole(userId: String, newRole: Role): DBIO[Int] = {
     userRoles.filter(_.userId === userId).map(_.role).update(newRole)
+  }
+
+  /** Changes a role only if it is still `from`, so two racing sign-ups can't both convert one account. */
+  def updateRoleIf(userId: String, from: Role, to: Role): DBIO[Int] = {
+    userRoles.filter(r => r.userId === userId && r.role === from).map(_.role).update(to)
   }
 
   /**

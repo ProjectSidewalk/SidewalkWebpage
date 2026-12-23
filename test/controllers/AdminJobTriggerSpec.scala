@@ -1,6 +1,7 @@
 package controllers
 
 import actor.{
+  BasemapRefreshActor,
   CheckImageExpiryActor,
   ClusteringActor,
   CropGenerationActor,
@@ -12,6 +13,7 @@ import actor.{
   StreetGradientStalenessActor,
   UserStatActor
 }
+import models.street.StreetPriorityRecalc
 import models.user.Role
 import models.utils.MyPostgresProfile.api.given
 import models.utils.{BackgroundJobRun, BackgroundJobRunTable, JobRunStatus, JobRunTrigger}
@@ -30,6 +32,8 @@ import service.CropService.CropRunResult
 import service.PanoDataService.ImageryCheckResult
 import service.{
   AdminService,
+  BasemapRefreshResult,
+  BasemapService,
   ClusterService,
   ClusteringResults,
   CropService,
@@ -93,6 +97,14 @@ class AdminJobTriggerSpec
   )
 
   private val StalenessResult = StreetGradientStaleness(unsampled = 4641, stale = 4642)
+  private val PriorityRecalc  = StreetPriorityRecalc(streetsChanged = 4660, streetsWithoutRow = 4661)
+
+  private val BasemapResult =
+    BasemapRefreshResult(
+      Some("basemap-20261015-4643.pmtiles"),
+      Some("20261015"),
+      Seq("basemap-20261015-4643.pmtiles" -> 4644L)
+    )
 
   /** Set per test: this endpoint's failure path is part of its contract, and Guice owns the stub. */
   @volatile private var osmWayAnswer: Future[OsmWayRefreshResult] = Future.successful(OsmWayRefreshResult.empty)
@@ -105,6 +117,9 @@ class AdminJobTriggerSpec
 
   /** As `cropRunning`, for the places refresh, whose trigger refuses the same way. */
   @volatile private var placesRunning: Boolean = false
+
+  /** As `cropRunning`, for the basemap refresh. */
+  @volatile private var basemapRunning: Boolean = false
 
   override def fakeApplication(): Application =
     GuiceApplicationBuilder()
@@ -123,7 +138,7 @@ class AdminJobTriggerSpec
         bind[StreetService].toInstance(
           StubService.answering[StreetService](
             Map(
-              "recalculateStreetPriority"    -> Future.successful(Seq(1, 2)),
+              "recalculateStreetPriority"    -> Future.successful(PriorityRecalc),
               "countStreetGradientStaleness" -> Future.successful(StalenessResult)
             )
           )
@@ -159,6 +174,11 @@ class AdminJobTriggerSpec
         bind[PlacesService].toInstance(
           StubService.answeringWith[PlacesService](
             Map("refresh" -> (() => Future.successful(PlacesResult)), "isRunning" -> (() => placesRunning))
+          )
+        ),
+        bind[BasemapService].toInstance(
+          StubService.answeringWith[BasemapService](
+            Map("refresh" -> (() => Future.successful(BasemapResult)), "isRunning" -> (() => basemapRunning))
           )
         )
       )
@@ -198,9 +218,9 @@ class AdminJobTriggerSpec
    * Reading by id floor rather than by "the newest row for this job" is what keeps the assertion honest: against a
    * database that already holds runs of these jobs, the latter passes whether or not the request wrote anything.
    */
-  private def trigger(path: String, jobName: String, method: String = GET): (Int, String, BackgroundJobRun) = {
+  private def trigger(path: String, jobName: String): (Int, String, BackgroundJobRun) = {
     val idFloor  = highestRunId
-    val response = asAdmin(path, method)
+    val response = asAdmin(path, POST)
     val code     = status(response) // Blocks until the action settles, which is after the run row is closed.
     val body     = contentAsString(response)
 
@@ -221,7 +241,7 @@ class AdminJobTriggerSpec
     } finally super.afterAll()
   }
 
-  "GET /adminapi/updateUserStats" should {
+  "POST /adminapi/updateUserStats" should {
     "record the recompute as a manual run of the nightly user-stats job" in {
       val (code, body, jobRun) = trigger("/adminapi/updateUserStats", UserStatActor.Name)
       code mustBe OK
@@ -235,7 +255,7 @@ class AdminJobTriggerSpec
     }
   }
 
-  "GET /adminapi/updateFunnelStats" should {
+  "POST /adminapi/updateFunnelStats" should {
     "record the rebuild as a manual run of the nightly funnel-stats job" in {
       val (code, body, jobRun) = trigger("/adminapi/updateFunnelStats", FunnelStatActor.Name)
       code mustBe OK
@@ -246,7 +266,7 @@ class AdminJobTriggerSpec
     }
   }
 
-  "GET /adminapi/recalculateStreetPriority" should {
+  "POST /adminapi/recalculateStreetPriority" should {
     "record the recalculation as a manual run of the nightly street-priority job" in {
       val (code, _, jobRun) = trigger("/adminapi/recalculateStreetPriority", RecalculateStreetPriorityActor.Name)
       code mustBe OK
@@ -254,11 +274,11 @@ class AdminJobTriggerSpec
       jobRun.status mustBe JobRunStatus.Succeeded
       // This one covers only the recalculation step, not the region_completion rebuild the nightly sequence wraps
       // around it, so it reports a null count rather than a number a reader could mistake for a rebuild that ran.
-      jobRun.details.value mustBe RecalculateStreetPriorityActor.runDetails(None)
+      jobRun.details.value mustBe RecalculateStreetPriorityActor.runDetails(PriorityRecalc, None)
     }
   }
 
-  "GET /adminapi/checkImagery" should {
+  "POST /adminapi/checkImagery" should {
     "record the sweep as a manual run of the nightly imagery-expiry job, with its counts" in {
       val (code, body, jobRun) = trigger("/adminapi/checkImagery", CheckImageExpiryActor.Name)
       code mustBe OK
@@ -271,7 +291,7 @@ class AdminJobTriggerSpec
 
   "POST /adminapi/rebuildSidewalkPresence" should {
     "record the rebuild as a manual run of the nightly sidewalk-presence job, with its counts" in {
-      val (code, body, jobRun) = trigger("/adminapi/rebuildSidewalkPresence", SidewalkPresenceActor.Name, POST)
+      val (code, body, jobRun) = trigger("/adminapi/rebuildSidewalkPresence", SidewalkPresenceActor.Name)
       code mustBe OK
       body must include(PresenceResult.faces.toString)
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -296,7 +316,7 @@ class AdminJobTriggerSpec
   "POST /adminapi/recountStreetGradientStaleness" should {
     "record the recount as a manual run of the nightly staleness job, with its counts" in {
       val (code, body, jobRun) =
-        trigger("/adminapi/recountStreetGradientStaleness", StreetGradientStalenessActor.Name, POST)
+        trigger("/adminapi/recountStreetGradientStaleness", StreetGradientStalenessActor.Name)
       code mustBe OK
       body must include(StalenessResult.unsampled.toString)
       jobRun.triggeredBy mustBe JobRunTrigger.Manual
@@ -336,6 +356,34 @@ class AdminJobTriggerSpec
     }
   }
 
+  "POST /adminapi/refreshBasemap" should {
+    "answer at once and record the rebuild as a manual run of the nightly job, with its result" in {
+      val idFloor  = highestRunId
+      val response = asAdmin("/adminapi/refreshBasemap", POST)
+      status(response) mustBe ACCEPTED
+
+      val jobRun = eventually(timeout(Span(30, Seconds)), interval(Span(100, Millis))) {
+        val runs = runsSince(idFloor, BasemapRefreshActor.Name)
+        triggeredRunIds = (triggeredRunIds ++ runs.map(_.backgroundJobRunId)).distinct
+        runs.size mustBe 1
+        runs.head.status mustBe JobRunStatus.Succeeded
+        runs.head
+      }
+      jobRun.triggeredBy mustBe JobRunTrigger.Manual
+      jobRun.details.value mustBe BasemapResult.runDetails
+    }
+
+    "refuse with 409, and record nothing, while a rebuild is already in flight" in {
+      basemapRunning = true
+      try {
+        val idFloor  = highestRunId
+        val response = asAdmin("/adminapi/refreshBasemap", POST)
+        status(response) mustBe CONFLICT
+        runsSince(idFloor, BasemapRefreshActor.Name) mustBe empty
+      } finally basemapRunning = false
+    }
+  }
+
   "POST /adminapi/generateCrops" should {
     // The one trigger that answers before its job finishes (a first backfill outlives any proxy read timeout), so it
     // is also the one whose run row can't be read straight off the response.
@@ -371,7 +419,7 @@ class AdminJobTriggerSpec
     }
   }
 
-  "GET /adminapi/refreshOsmWayData" should {
+  "POST /adminapi/refreshOsmWayData" should {
     "record the refresh as a manual run of the nightly OSM job" in {
       osmWayAnswer = Future.successful(WaysRefreshed)
       val (code, body, jobRun) = trigger("/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name)
@@ -396,7 +444,7 @@ class AdminJobTriggerSpec
     }
   }
 
-  "GET /runClustering" should {
+  "POST /runClustering" should {
     "record the clustering as a manual run of the nightly clustering job" in {
       // The row is closed before the future the last chunk carries resolves, so consuming the body (which `trigger`
       // does) is what makes it safe to read back -- unlike the others, this response is chunked and returns first.
@@ -415,15 +463,16 @@ class AdminJobTriggerSpec
       // signed in, and each of these kicks off hours of work on a production city.
       val idFloor = highestRunId
       Seq(
-        (GET, "/adminapi/updateUserStats", UserStatActor.Name),
-        (GET, "/adminapi/updateFunnelStats", FunnelStatActor.Name),
-        (GET, "/adminapi/recalculateStreetPriority", RecalculateStreetPriorityActor.Name),
-        (GET, "/adminapi/checkImagery", CheckImageExpiryActor.Name),
-        (GET, "/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name),
+        (POST, "/adminapi/updateUserStats", UserStatActor.Name),
+        (POST, "/adminapi/updateFunnelStats", FunnelStatActor.Name),
+        (POST, "/adminapi/recalculateStreetPriority", RecalculateStreetPriorityActor.Name),
+        (POST, "/adminapi/checkImagery", CheckImageExpiryActor.Name),
+        (POST, "/adminapi/refreshOsmWayData", OsmWayRefreshActor.Name),
         (POST, "/adminapi/refreshPlaces", PlacesRefreshActor.Name),
+        (POST, "/adminapi/refreshBasemap", BasemapRefreshActor.Name),
         (POST, "/adminapi/recountStreetGradientStaleness", StreetGradientStalenessActor.Name),
         (POST, "/adminapi/generateCrops", CropGenerationActor.Name),
-        (GET, "/runClustering", ClusteringActor.Name)
+        (POST, "/runClustering", ClusteringActor.Name)
       ).foreach { case (method, path, jobName) =>
         val response = asVisitor(path, method)
         status(response) mustBe FORBIDDEN

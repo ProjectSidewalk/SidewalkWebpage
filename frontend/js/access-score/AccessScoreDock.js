@@ -3,6 +3,7 @@
  * @typedef {{kind: 'score', from: number, to: number}} AccessScoreScoreBrush
  */
 
+import i18next from 'i18next';
 import { ScoreRamp } from '../common/scoreRamp.js';
 import { AccessScoreChart } from './AccessScoreChart.js';
 import { AccessScoreHistogram } from './AccessScoreHistogram.js';
@@ -11,7 +12,9 @@ import { AccessScorePhotoStrip } from './AccessScorePhotoStrip.js';
 import { AccessScoreRankBars } from './AccessScoreRankBars.js';
 import { AccessScoreWhatsHere } from './AccessScoreWhatsHere.js';
 import { AccessScoreGradeRamp } from '../common/AccessScoreGradeRamp.js';
+import { boundsCenter } from '../common/geoBounds.js';
 import { util } from '../common/utilities.js';
+import { setPaddingEdges } from '../ps-map/mapPadding.js';
 /** @typedef {import('./AccessScoreSidebar.js').AccessScoreChangeMeta} AccessScoreChangeMeta */
 /** @typedef {import('./AccessScoreMapView.js').AccessScoreMapView} AccessScoreMapView */
 /** @typedef {import('./AccessScoreRankBars.js').AccessScoreRankRow} AccessScoreRankRow */
@@ -59,7 +62,7 @@ export class AccessScoreDock {
   #model;
   /** @type {AccessScoreMapView} */
   #mapView;
-  /** @type {mapboxgl.Map} */
+  /** @type {maplibregl.Map} */
   #map;
   #callbacks;
   #els;
@@ -83,6 +86,8 @@ export class AccessScoreDock {
   static PHOTO_MOVE_DEBOUNCE_MS = 500;
 
   #open = true;
+  /** Whether the band is folded to its bar for the street panel (`setFolded`), whatever `#open` says. */
+  #folded = false;
   /** @type {?AccessScoreBrush} The brush in force, of either kind; null with none. */
   #brush = null;
   /** The ascending slope-class breaks, for reading a grade brush back into streets; null in an unsampled city. */
@@ -91,6 +96,8 @@ export class AccessScoreDock {
   /** Ids of the active unit hovered in a view, or null. */
   #hover = null;
   #mapHover = null;
+  /** The neighborhood whose row the pointer or focus rests on, whose card the map shows; null for none. */
+  #rankHoverId = null;
   /** The city's short name, for the histogram's needle label. */
   #cityName;
   /** A region chosen from the rank list as the band's scope, when the map has no selection of its own. */
@@ -112,27 +119,32 @@ export class AccessScoreDock {
    * @param {object} options - Collaborators and callbacks.
    * @param {AccessScoreModel} options.model - The scoring model.
    * @param {AccessScoreMapView} options.mapView - The map view, for the dim.
-   * @param {mapboxgl.Map} options.map - The map, for the bottom padding.
+   * @param {maplibregl.Map} options.map - The map, for the bottom padding.
    * @param {string} [options.cityName] - The city's short name, as the backend states it, for the needle label.
    * @param {(row: {unit: AccessScoreUnit, id: number}) => void} options.onRankSelect - Called when a rank row is
    *   clicked, with the id in the unit the list is ranking.
+   * @param {(regionId: ?number) => void} [options.onRankHover] - Called with a neighborhood's id as the pointer or
+   *   keyboard focus rests on its row in the Neighborhoods unit, and with null when it leaves, so the map can show
+   *   that neighborhood's card (#6152).
    * @param {(labelId: number, stripLabelIds: number[]) => void} [options.onOpenLabel] - Called when a photo is
    *   chosen, with the strip's label ids for the card's arrows to page through.
    * @param {() => void} options.onStateChange - Called after any change the URL should carry.
    * @param {(kind: string, value?: string|number) => void} [options.log] - Called for an interaction worth logging.
    * @param {?number[]} [options.gradeBreaks] - The slope-class breaks a grade brush is read against (#5223); null
    *   in a city whose streets have no slope.
+   * @param {?import('./AccessScoreClusterFeed.js').AccessScoreClusterFeed} [options.feed] - The page's shared
+   *   cluster cache for the photo strip (#5748); null to let the strip keep its own.
    */
   constructor(root, {
-    model, mapView, map, cityName = '', onRankSelect, onOpenLabel = () => {}, onStateChange, log = () => {},
-    gradeBreaks = null,
+    model, mapView, map, cityName = '', onRankSelect, onRankHover = () => {}, onOpenLabel = () => {}, onStateChange,
+    log = () => {}, gradeBreaks = null, feed = null,
   }) {
     this.#gradeBreaks = gradeBreaks;
     this.#root = root;
     this.#model = model;
     this.#mapView = mapView;
     this.#map = map;
-    this.#callbacks = { onRankSelect, onOpenLabel, onStateChange, log };
+    this.#callbacks = { onRankSelect, onRankHover, onOpenLabel, onStateChange, log };
     this.#cityName = cityName;
     // With nothing selected the strip follows the map; only a reader's own move counts, as for the URL, so a fly-to
     // from a rank row or the URL's viewport never fires a fetch of its own.
@@ -156,6 +168,7 @@ export class AccessScoreDock {
       rankInfo: root.querySelector('.acs-dock__panel--rank .acs-info'),
       rankOrder: root.querySelector('#acs-rank-order'),
       rankPanel: root.querySelector('.acs-dock__panel--rank'),
+      rankCaption: root.querySelector('.acs-rank__caption'),
     };
     // The collapsed band keeps a slim ramp, so the legend is never off screen. The ramp is data, not styling.
     if (this.#els.stripBar) this.#els.stripBar.style.background = ScoreRamp.cssGradient();
@@ -169,6 +182,7 @@ export class AccessScoreDock {
       types: model.config.scored_types,
       onOpenLabel: (labelId, ids) => this.#callbacks.onOpenLabel(labelId, ids),
       log,
+      feed,
     });
     this.#rank = new AccessScoreRankBars(root.querySelector('#acs-rank-bars'), {
       // A street row is a map selection, which arrives back through `setSelection` and scopes the band itself; a
@@ -250,6 +264,10 @@ export class AccessScoreDock {
    */
   setSelection(selection) {
     this.#selection = selection ? { unit: selection.unit, id: selection.id } : null;
+    if (this.#selection && this.#rankHoverId !== null) {
+      this.#rankHoverId = null;
+      this.#callbacks.onRankHover(null);
+    }
     // A map selection is the reader's newer choice of scope.
     if (this.#selection) this.setFocusRegion(null);
     this.#schedule({ dim: true });
@@ -277,11 +295,35 @@ export class AccessScoreDock {
    */
   setOpen(open, { log = true } = {}) {
     this.#open = open;
-    this.#root.classList.toggle('acs-dock--collapsed', !open);
-    this.#els.toggle.setAttribute('aria-expanded', String(open));
-    this.#els.body.hidden = !open;
+    this.#folded = false;
+    this.#applyOpen();
     if (log) this.#callbacks.log('Dock', open ? 'open' : 'closed');
     this.#callbacks.onStateChange();
+  }
+
+  /**
+   * Folds the band to its bar while something else needs the map (the street panel, #5748), or unfolds it. A fold
+   * is not a collapse: the reader's own open/closed choice is kept, left out of the URL and the log, and comes back
+   * when the fold lifts. A click on the bar's toggle while folded lifts the fold and opens.
+   * @param {boolean} folded - True to fold.
+   */
+  setFolded(folded) {
+    if (folded === this.#folded) return;
+    this.#folded = folded;
+    this.#applyOpen();
+  }
+
+  /**
+   * The band's shown state: open unless collapsed or folded. The new height is published at once rather than left
+   * to the resize observer, so a fly-to issued in the same tick as a fold (a rank row, a deep link) reads the whole
+   * padding target.
+   */
+  #applyOpen() {
+    const shown = this.#open && !this.#folded;
+    this.#root.classList.toggle('acs-dock--collapsed', !shown);
+    this.#els.toggle.setAttribute('aria-expanded', String(shown));
+    this.#els.body.hidden = !shown;
+    this.#publishHeight();
   }
 
   /**
@@ -351,7 +393,7 @@ export class AccessScoreDock {
 
     const brushStreets = this.#brushStreetIds();
     const kpis = this.#model.kpis();
-    const cityScore = kpis.cityScore;
+    const baseline = this.#baseline(kpis);
     const histogram = this.#model.histogram();
 
     this.#histogram.draw({
@@ -359,12 +401,14 @@ export class AccessScoreDock {
       unit,
       bins: histogram.bins,
       total: histogram.total,
-      needle: cityScore === null
+      needle: baseline.score === null
         ? null
         : {
-            score: cityScore,
-            label: i18next.t('accessscore:histogram-city',
-              { city: this.#cityName, score: AccessScoreChart.score(cityScore) }),
+            score: baseline.score,
+            label: baseline.median
+              ? i18next.t('accessscore:histogram-median', { score: AccessScoreChart.score(baseline.score) })
+              : i18next.t('accessscore:histogram-city',
+                  { city: this.#cityName, score: AccessScoreChart.score(baseline.score) }),
           },
       // Only a score brush marks bins; a slope brush is not a range over this axis and marking nothing is honest.
       brush: this.#brush?.kind === 'score' ? this.#brush : null,
@@ -388,7 +432,7 @@ export class AccessScoreDock {
     if (needPhotos) this.#showPhotos(this.#photoScope());
     this.#drawRank(brushStreets, kpis.auditedStreets);
 
-    this.#renderKpis(kpis);
+    this.#renderKpis(kpis, baseline);
     this.#renderCaption();
     this.#renderBrushBar(brushStreets);
     if (!this.#mapHover) this.#markCaret(this.#selectionScore());
@@ -399,6 +443,18 @@ export class AccessScoreDock {
         ? this.#els.brushText.textContent
         : i18next.t('accessscore:brush-cleared');
     }
+  }
+
+  /**
+   * What the needle and the score tile read against. Where neighborhoods are the unit it is the median of their
+   * scores, as the City Report compares them; in the Streets unit it stays the length-weighted street mean. Both
+   * views use the one value, so the needle and the tile never print two different "city" figures side by side.
+   * @param {{cityScore: ?number}} kpis - The unscoped KPIs.
+   * @returns {{score: ?number, median: boolean}} The baseline, and whether it is the median.
+   */
+  #baseline(kpis) {
+    if (this.#model.state.unit === 'regions') return { score: this.#model.medianRegionScore(), median: true };
+    return { score: kpis.cityScore, median: false };
   }
 
   /**
@@ -444,12 +500,10 @@ export class AccessScoreDock {
     const limit = AccessScoreModel.RANK_LIMIT;
     const titleKey = `accessscore:chart-rank${streets ? '-streets' : ''}`;
     if (this.#els.rankTitle) this.#els.rankTitle.textContent = i18next.t(titleKey);
-    if (this.#els.rankInfo) {
-      // The help sits in both attributes the shared info button uses: the styled tooltip and its accessible name.
-      const help = i18next.t(`${titleKey}-help`);
-      this.#els.rankInfo.setAttribute('data-ps-tooltip', help);
-      this.#els.rankInfo.setAttribute('aria-label', help);
-    }
+    // The help is the "i"'s card only; its name stays the short one the page gave it (#6230).
+    this.#els.rankInfo?.setAttribute('data-ps-tooltip', i18next.t(`${titleKey}-help`));
+    // The City Report compares neighborhoods, so its link has nothing to say over a list of streets.
+    if (this.#els.rankCaption) this.#els.rankCaption.hidden = streets;
     if (this.#els.rankOrder) {
       this.#els.rankOrder.hidden = !streets;
       this.#els.rankOrder.textContent
@@ -461,8 +515,11 @@ export class AccessScoreDock {
       note = i18next.t(`accessscore:rank-streets-${this.#rankWorst ? 'worst' : 'best'}`,
         { shown: rows.length, total: auditedStreets });
     } else if (!streets) {
-      const floored = this.#model.regionStats.length - rows.length;
-      if (floored > 0) note = i18next.t('accessscore:rank-floored', { count: floored });
+      const unscored = rows.filter((r) => r.score === null).length;
+      if (unscored > 0) {
+        note = i18next.t('accessscore:rank-unscored',
+          { count: unscored, floor: Math.round(this.#model.minCompletion * 100) });
+      }
     }
     this.#rank.draw({
       // The roster changes with the unit and with which end of it is shown, and a street's rank changes under a
@@ -473,12 +530,20 @@ export class AccessScoreDock {
       selectedId: this.#rankSelectedId(streets),
       note,
       empty: i18next.t(`accessscore:rank-empty${streets ? '-streets' : ''}`),
+      hasCard: !streets,
     });
   }
 
-  /** @returns {AccessScoreRankRow[]} Every scored neighborhood, best first. */
+  /**
+   * Every scored neighborhood, best first, then those not scored yet, most explored first. The list is the one
+   * keyboard route to a neighborhood, so the ones without a score are listed too: they are the ones a reader can
+   * help explore.
+   * @returns {AccessScoreRankRow[]}
+   */
   #rankRegionRows() {
-    return this.#model.rankedRegions().map((r, i) => ({
+    const ranked = this.#model.rankedRegions();
+    const scored = new Set(ranked.map((r) => r.regionId));
+    const rows = ranked.map((r, i) => ({
       id: r.regionId,
       name: r.name,
       score: r.score,
@@ -487,6 +552,17 @@ export class AccessScoreDock {
         percent: Math.round(r.completion * 100),
       }),
     }));
+    const unscored = this.#model.regionStats.filter((r) => !scored.has(r.regionId))
+      .sort((a, b) => b.completion - a.completion || a.name.localeCompare(b.name));
+    for (const r of unscored) {
+      rows.push({
+        id: r.regionId,
+        name: r.name,
+        score: null,
+        label: i18next.t('accessscore:rank-row-unscored', { name: r.name, percent: Math.round(r.completion * 100) }),
+      });
+    }
+    return rows;
   }
 
   /**
@@ -580,7 +656,8 @@ export class AccessScoreDock {
     const center = this.#map.getCenter();
     const regionIds = [...visible]
       .map((id) => {
-        const c = this.#mapView.regionBoundsOf(id)?.getCenter() ?? center;
+        const bounds = this.#mapView.regionBoundsOf(id);
+        const c = bounds ? boundsCenter(bounds) : center;
         return { id, d: (c.lng - center.lng) ** 2 + (c.lat - center.lat) ** 2 };
       })
       .sort((a, b) => a.d - b.d)
@@ -737,6 +814,8 @@ export class AccessScoreDock {
     if (brush.kind === 'score') {
       const { from, to } = brush;
       return new Set(rows.filter((r) => {
+        // A neighborhood with no score is in no score range.
+        if (r.score === null) return true;
         const bin = AccessScoreModel.binOf(r.score);
         return bin < from || bin >= to;
       }).map((r) => r.id));
@@ -799,11 +878,19 @@ export class AccessScoreDock {
       const r = this.#model.explainRegion(id);
       this.#hover = { ids: [id] };
       this.#markCaret(r && !r.belowFloor ? r.score : null);
+      // The open neighborhood's panel already says what its card would, and the card would repeat it beside it.
+      const open = this.#selection?.unit === 'regions' && this.#selection.id === id;
+      this.#rankHoverId = open ? null : id;
+      this.#callbacks.onRankHover(this.#rankHoverId);
     }
     this.#applyMapDim();
   }
 
   #hoverEnd() {
+    if (this.#rankHoverId !== null) {
+      this.#rankHoverId = null;
+      this.#callbacks.onRankHover(null);
+    }
     if (!this.#hover) return;
     this.#hover = null;
     this.#rank.clearHighlight();
@@ -837,16 +924,21 @@ export class AccessScoreDock {
     return r && !r.belowFloor ? r.score : null;
   }
 
-  #renderKpis(k) {
+  /**
+   * The KPI strip. Its score tile carries the same baseline as the histogram's needle.
+   * @param {ReturnType<AccessScoreModel["kpis"]>} k - The unscoped KPIs.
+   * @param {{score: ?number, median: boolean}} baseline - From `#baseline`.
+   */
+  #renderKpis(k, baseline) {
     const unit = this.#model.state.unit;
     const of = (scored, total) => i18next.t('accessscore:kpi-of', {
       scored: AccessScoreChart.number(scored), total: AccessScoreChart.number(total),
     });
-    const score = k.cityScore === null
+    const score = baseline.score === null
       ? '—'
-      : AccessScoreChart.number(k.cityScore * 100, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      : AccessScoreChart.number(baseline.score * 100, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const tiles = [
-      ['kpi-score', score],
+      [baseline.median ? 'kpi-score-median' : 'kpi-score', score],
       unit === 'regions'
         ? ['kpi-regions', of(k.regionsScored, k.regions)]
         : ['kpi-streets', of(k.auditedStreets, k.streets)],
@@ -909,7 +1001,7 @@ export class AccessScoreDock {
 
   /**
    * A grade brush's classes as the legend words them, so the two say the same thing. Built here rather than read
-   * off the legend's DOM, which belongs to a Mapbox control the dock does not own.
+   * off the legend's DOM, which belongs to a MapLibre control the dock does not own.
    * @param {number[]} selected - The brushed class indices.
    * @returns {string[]} Gentlest first, the no-grade class last.
    */
@@ -926,7 +1018,7 @@ export class AccessScoreDock {
   }
 
   #bind() {
-    this.#els.toggle.addEventListener('click', () => this.setOpen(!this.#open));
+    this.#els.toggle.addEventListener('click', () => this.setOpen(this.#folded ? true : !this.#open));
     this.#els.brushClear.addEventListener('click', () => this.setBrush(null));
     this.#els.rankOrder?.addEventListener('click', () => {
       this.setRankWorst(!this.#rankWorst);
@@ -935,26 +1027,25 @@ export class AccessScoreDock {
   }
 
   /**
-   * Publishes the dock's height as `--acs-dock-height` on the map holder — Mapbox's attribution and logo lift
-   * above the band by it — and as the map's bottom padding, so a fly-to frames its target above the dock rather
-   * than behind it.
+   * Publishes the dock's height as `--acs-dock-height` on the map holder — MapLibre's attribution lifts above the
+   * band by it — and as the map's bottom padding, so a fly-to frames its target above the dock rather than behind it.
    */
   #observeHeight() {
-    const publish = () => {
-      const height = this.#root.offsetHeight;
-      this.#root.parentElement?.style.setProperty('--acs-dock-height', `${height}px`);
-      // Never more than half the canvas: padding that tall projects the center off the map.
-      const canvas = this.#map.getContainer().getBoundingClientRect().height;
-      const bottom = Math.min(height, Math.floor(canvas / 2));
-      if (bottom === this.#paddingBottom) return;
-      const first = this.#paddingBottom === 0;
-      this.#paddingBottom = bottom;
-      const padding = { ...this.#map.getPadding(), bottom };
-      // The first publish is page setup and jumps; a collapse or expand eases, like the drawer's.
-      if (first) this.#map.setPadding(padding);
-      else this.#map.easeTo({ padding, duration: 300 });
-    };
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(publish).observe(this.#root);
-    publish();
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => this.#publishHeight()).observe(this.#root);
+    this.#publishHeight();
+  }
+
+  /** One publish of the band's current height (see `#observeHeight`). */
+  #publishHeight() {
+    const height = this.#root.offsetHeight;
+    this.#root.parentElement?.style.setProperty('--acs-dock-height', `${height}px`);
+    // Never more than half the canvas: padding that tall projects the center off the map.
+    const canvas = this.#map.getContainer().getBoundingClientRect().height;
+    const bottom = Math.min(height, Math.floor(canvas / 2));
+    if (bottom === this.#paddingBottom) return;
+    const first = this.#paddingBottom === 0;
+    this.#paddingBottom = bottom;
+    // The first publish is page setup and jumps; a collapse or expand eases, like the drawer's.
+    setPaddingEdges(this.#map, { bottom }, { animate: !first });
   }
 }

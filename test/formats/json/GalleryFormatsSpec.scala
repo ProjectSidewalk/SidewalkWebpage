@@ -36,6 +36,16 @@ class GalleryFormatsSpec extends SidewalkSpec {
     "leave static_imagery_only as None when absent" in {
       baseRequest.validate[GalleryLabelsRequest].map(_.staticImageryOnly) mustBe JsSuccess(None)
     }
+
+    // #6105: the wire names the card query sends; the controller reads both leniently, so absent is the default.
+    "parse source and include_low_quality when present, and leave them None when absent" in {
+      val result = (baseRequest + ("source" -> JsString("ai")) + ("include_low_quality" -> JsBoolean(true)))
+        .validate[GalleryLabelsRequest]
+      result.map(r => (r.source, r.includeLowQuality)) mustBe JsSuccess((Some("ai"), Some(true)))
+      baseRequest.validate[GalleryLabelsRequest].map(r => (r.source, r.includeLowQuality)) mustBe JsSuccess(
+        (None, None)
+      )
+    }
   }
 
   "uiSourceReads" should {

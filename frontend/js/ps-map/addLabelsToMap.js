@@ -4,10 +4,10 @@ import '../common/utilitiesSidewalk.js';
 /** @typedef {import('./psMapUtilities.js').MapLayerTracker} MapLayerTracker */
 
 /**
- * Adds labels to the map, creating one Mapbox layer per label type. Resolves once all layers have loaded.
+ * Adds labels to the map, creating one layer per label type. Resolves once all layers have loaded.
  *
- * @param {mapboxgl.Map} map - The Mapbox map object.
- * @param {GeoJSON.FeatureCollection} labelData - GeoJSON FeatureCollection of labels to draw on the map.
+ * @param {maplibregl.Map|mapboxgl.Map} map - A full-page MapLibre map, or Explore's mission-complete Mapbox one.
+ * @param {GeoJSON.FeatureCollection<GeoJSON.Point>} labelData - GeoJSON FeatureCollection of labels to draw on the map.
  * @param {object} params - Properties that can change the process of choropleth creation.
  * @param {boolean} [params.highQualityFilter] - If true, only show labels from users marked as high quality.
  * @param {boolean} [params.logClicks=true] - Whether clicks should be logged.
@@ -28,7 +28,7 @@ export function addLabelsToMap(map, labelData, params) {
 
   // Apply the initial set of filters (incorrect is unchecked by default). Use highQualityFilter param if provided,
   // defaulting to false so labels aren't hidden before MapSidebarFilter takes over with the correct setting.
-  filterLabelLayers('incorrect', map, mapData, params.highQualityFilter || false);
+  filterLabelLayers(map, mapData, params.highQualityFilter || false);
 
   // Set up label hover and popup functionality.
   if (params.popupLabelViewer) {
@@ -48,20 +48,20 @@ export function addLabelsToMap(map, labelData, params) {
       } else if (!hoveredLab) {
         map.setFeatureState({ source: currLab.layer.id, id: currLab.properties.label_id }, { hover: true });
         hoveredLab = currLab;
-        document.querySelector('.mapboxgl-canvas').style.cursor = 'pointer';
+        map.getCanvas().style.cursor = 'pointer';
       }
     });
     map.on('mouseleave', allLayerNames, () => {
       if (hoveredLab) {
         map.setFeatureState({ source: hoveredLab.layer.id, id: hoveredLab.properties.label_id }, { hover: false });
         hoveredLab = null;
-        document.querySelector('.mapboxgl-canvas').style.cursor = '';
+        map.getCanvas().style.cursor = '';
       }
     });
   }
 
   /**
-   * Creates a single empty Mapbox source and circle layer for the given label type.
+   * Creates a single empty source and circle layer for the given label type.
    * @param {string} labelType - The label type key.
    * @returns {string} The layer name.
    */
@@ -111,9 +111,22 @@ export function addLabelsToMap(map, labelData, params) {
 }
 
 /**
+ * Hands one label type's layer its features again: the map keeps its own copy of what setData got, so a change to
+ * the type's array in mapData.sortedLabels shows on the map only after this.
+ * @param {maplibregl.Map} map - The map.
+ * @param {MapLayerTracker} mapData - The layer tracker from CreateMapLayerTracker.
+ * @param {string} labelType - The label type whose layer to redraw.
+ */
+function redrawType(map, mapData, labelType) {
+  const features = mapData.sortedLabels[labelType];
+  const source = /** @type {maplibregl.GeoJSONSource} */ (map.getSource(mapData.layerNames[labelType]));
+  source.setData({ type: 'FeatureCollection', features });
+}
+
+/**
  * Moves a label to its new type's layer after an edit from the card (#3671), so the dot recolors and follows that
  * type's filter at once. A label the map hasn't loaded is left to the next fetch.
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  * @param {MapLayerTracker} mapData - The layer tracker from CreateMapLayerTracker.
  * @param {number} labelId
  * @param {string} labelType - The label's new type.
@@ -126,13 +139,9 @@ function updateLabelType(map, mapData, labelId, labelType) {
     if (!mapData.sortedLabels[labelType]) return; // A map built for a subset of types has nowhere to put it.
     const [feature] = features.splice(i, 1);
     feature.properties.label_type = labelType;
-    mapData.sortedLabels[labelType]?.push(feature);
-    for (const type of [oldType, labelType]) {
-      const layerName = mapData.layerNames[type];
-      if (layerName) {
-        map.getSource(layerName)?.setData({ type: 'FeatureCollection', features: mapData.sortedLabels[type] });
-      }
-    }
+    mapData.sortedLabels[labelType].push(feature);
+    redrawType(map, mapData, oldType);
+    redrawType(map, mapData, labelType);
     return;
   }
 }
@@ -140,37 +149,32 @@ function updateLabelType(map, mapData, labelId, labelType) {
 /**
  * Takes a label off the map after a delete from the card (#3591), or puts it back after a restore. The feature is
  * kept aside so a restore needs no refetch.
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  * @param {MapLayerTracker} mapData - The layer tracker from CreateMapLayerTracker.
  * @param {number} labelId
  * @param {boolean} deleted
  */
 function setLabelDeleted(map, mapData, labelId, deleted) {
   mapData.deletedFeatures ??= new Map();
-  const redraw = (type) => {
-    const layerName = mapData.layerNames[type];
-    if (layerName) {
-      map.getSource(layerName)?.setData({ type: 'FeatureCollection', features: mapData.sortedLabels[type] });
-    }
-  };
   if (deleted) {
     for (const [type, features] of Object.entries(mapData.sortedLabels)) {
       const i = features.findIndex((f) => f.properties.label_id === labelId);
       if (i === -1) continue;
       const [feature] = features.splice(i, 1);
       mapData.deletedFeatures.set(labelId, feature);
-      redraw(type);
+      redrawType(map, mapData, type);
       return;
     }
     return;
   }
   const feature = mapData.deletedFeatures.get(labelId);
+  if (!feature) return;
   mapData.deletedFeatures.delete(labelId);
-  const type = feature?.properties.label_type;
-  const features = type && mapData.sortedLabels[type];
-  if (!features || features.some((f) => f.properties.label_id === labelId)) return;
+  const type = feature.properties.label_type;
+  const features = mapData.sortedLabels[type];
+  if (features.some((f) => f.properties.label_id === labelId)) return;
   features.push(feature);
-  redraw(type);
+  redrawType(map, mapData, type);
 }
 
 /**
@@ -181,16 +185,14 @@ function setLabelDeleted(map, mapData, labelId, deleted) {
  * Layer-level state (setFilter expressions, visibility, paint) survives setData; hover feature-state doesn't,
  * which is fine — the next mousemove restores it, and setFeatureState on an absent id is a silent no-op.
  *
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  * @param {MapLayerTracker} mapData - The layer tracker from CreateMapLayerTracker.
- * @param {GeoJSON.FeatureCollection} labelData - GeoJSON FeatureCollection of labels to draw.
+ * @param {GeoJSON.FeatureCollection<GeoJSON.Point>} labelData - GeoJSON FeatureCollection of labels to draw.
  */
 export function setLabelData(map, mapData, labelData) {
   for (const features of Object.values(mapData.sortedLabels)) features.length = 0;
   for (const feature of labelData.features) {
     mapData.sortedLabels[feature.properties.label_type]?.push(feature);
   }
-  for (const [labelType, layerName] of Object.entries(mapData.layerNames)) {
-    map.getSource(layerName)?.setData({ type: 'FeatureCollection', features: mapData.sortedLabels[labelType] });
-  }
+  for (const labelType of Object.keys(mapData.layerNames)) redrawType(map, mapData, labelType);
 }

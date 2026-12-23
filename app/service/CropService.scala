@@ -6,6 +6,7 @@ import models.label.{
   CropCandidate,
   CropMarker,
   CropSource,
+  Label,
   LabelCrop,
   LabelCropTable,
   LabelPointTable,
@@ -15,7 +16,7 @@ import models.label.{
 }
 import models.pano.PanoDataTable
 import models.utils.MyPostgresProfile.api.given
-import models.utils.{ImageUtils, MyPostgresProfile}
+import models.utils.{ImageUtils, MyPostgresProfile, SqlFragments}
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
@@ -24,19 +25,28 @@ import play.api.Logger
 import service.CropGeometry.CropBox
 import service.CropService.*
 
+import java.awt.Image
 import java.awt.image.BufferedImage
 import java.io.File
-import java.nio.file.Files
+import java.nio.file.{FileAlreadyExistsException, Files, StandardOpenOption}
 import java.time.{Duration, Instant, OffsetDateTime}
+import java.util.{Base64, UUID}
 import java.util.concurrent.atomic.AtomicBoolean
-import javax.imageio.ImageReader
+import javax.imageio.{ImageIO, ImageReader}
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.{ExecutionContext, Future}
 import scala.jdk.CollectionConverters.*
-import scala.util.Using
+import scala.util.{Try, Using}
 import scala.util.control.NonFatal
 
 object CropService {
+
+  /** The longest edge of a crop thumbnail: twice the width a report photo is shown at, so it stays sharp on a phone. */
+  val ThumbnailMaxEdge: Int = 720
+
+  val ThumbnailJpegQuality: Float = 0.8f
+
+  val ThumbnailDirName: String = "crop-thumbnails"
 
   /**
    * What one run did. The disjoint outcomes for a label are: cropped, skipped for a pano with no self-hosted image,
@@ -99,21 +109,23 @@ object CropService {
 
   /**
    * The size a snapshot of a labeling frame is stored at: [[ExploreFrameCropWidth]] wide, the frame's aspect ratio
-   * kept (#5085). The height is rounded as `ImageController.writeImageFile` rounds it.
+   * kept (#5085). The one place the height is rounded, so the stored file and the reconcile pass agree.
    */
   def exploreSnapshotSize(canvasWidth: Int, canvasHeight: Int): (Int, Int) =
     (ExploreFrameCropWidth, math.max(1, math.round(ExploreFrameCropWidth.toDouble * canvasHeight / canvasWidth).toInt))
 
   /**
-   * The shapes a browser snapshot may have, as width:height: a phone-tall portrait window through an ultrawide one.
-   * The stored size follows the upload's aspect ratio, so `POST /saveImage` refuses an upload outside this band, or
-   * over [[SnapshotMaxSourcePixels]], on its declared size before decoding it: a 1x300 file of a hundred bytes would
-   * otherwise become a 1440x432,000 raster, and a signed-in user is all it takes to send one.
+   * The shapes a browser snapshot may have, as width:height, from a phone-tall window to an ultrawide one.
+   * `POST /saveImage` refuses an upload outside this band, or over [[SnapshotMaxSourcePixels]], before decoding it:
+   * a tiny 1x300 file would otherwise be stretched into a 1440x432,000 image.
    */
   val SnapshotAspectRange: (Double, Double) = (0.5, 4.0)
 
-  /** Explore caps its snapshot at 1440 wide (`Canvas.CROP_MAX_WIDTH`), so a real one is under 5 megapixels. */
-  val SnapshotMaxSourcePixels: Long = 20000000L
+  /** About 6 megapixels. The tallest real snapshot is 1440x2880, and each decode holds the whole image in memory. */
+  val SnapshotMaxSourcePixels: Long = 6000000L
+
+  /** The formats a browser canvas produces. ImageIO would otherwise also decode TIFF, BMP, GIF and WBMP. */
+  val SnapshotFormats: Set[String] = Set("jpeg", "png")
 
   /** Whether an upload of this declared size is worth decoding as a snapshot of a labeling frame. */
   def acceptsSnapshot(width: Int, height: Int): Boolean = {
@@ -122,6 +134,36 @@ object CropService {
     width > 0 && height > 0 && aspect >= minAspect && aspect <= maxAspect &&
     width.toLong * height <= SnapshotMaxSourcePixels
   }
+
+  /** How `POST /saveImage` ended. Only `Stored` changes anything on disk or in the database. */
+  enum SnapshotOutcome {
+    case Stored(width: Int, height: Int)
+    case LabelNotFound
+    case NotOwner
+    case CropsDisabled            // The city doesn't keep crops (`config.make_crops`).
+    case WrongType                // The declared label type isn't the label's.
+    case TutorialLabel            // Tutorial labels have no crops.
+    case AlreadyHasCrop           // The labeler's or the job's; a crop is written once.
+    case Rejected(reason: String) // Not a picture of a labeling frame; `reason` is safe to send back.
+    case Failed                   // The write failed; the cause is in the server log.
+  }
+
+  /**
+   * Why a snapshot may not be stored for this label, before anything is decoded; `None` when it may.
+   *
+   * A deleted label is accepted: one placed and deleted before the first save still sends its crop.
+   */
+  def snapshotRefusal(
+      label: Label,
+      userId: String,
+      declaredType: String,
+      cropExists: Boolean
+  ): Option[SnapshotOutcome] =
+    if (label.userId != userId) Some(SnapshotOutcome.NotOwner)
+    else if (label.labelType.name != declaredType) Some(SnapshotOutcome.WrongType)
+    else if (label.tutorial) Some(SnapshotOutcome.TutorialLabel)
+    else if (cropExists) Some(SnapshotOutcome.AlreadyHasCrop)
+    else None
 
   /**
    * An Explore-frame crop is uploaded in the labeler's session, so a crop written later than this was cut by the job.
@@ -234,6 +276,19 @@ trait CropService {
   def isRunning: Boolean
 
   /**
+   * Stores the browser's snapshot of the Explore canvas as a label's crop, if [[CropService.snapshotRefusal]] allows.
+   *
+   * @param base64Image The image, base64 without the `data:` prefix.
+   * @return What happened; never a failed future for anything the upload itself can cause.
+   */
+  def storeExploreSnapshot(
+      labelId: Int,
+      userId: String,
+      declaredType: String,
+      base64Image: String
+  ): Future[SnapshotOutcome]
+
+  /**
    * Records that a label's crop is the browser's snapshot of the Explore canvas (`POST /saveImage`), so the label is
    * at its canvas fraction in it. A label with no `label_point` row yet is logged and skipped: the reconcile pass
    * records it on the next run.
@@ -245,6 +300,15 @@ trait CropService {
 
   /** [[cropMarker]] for many labels at once, keyed by label id; a label with no row is absent. */
   def cropMarkers(labelIds: Seq[Int]): Future[Map[Int, CropMarker]]
+
+  /**
+   * A label's crop scaled down to [[CropService.ThumbnailMaxEdge]] as a JPEG, for a page showing many at once: a crop
+   * is a PNG of a few MB, so a page of them, or a PDF saved from one, runs to around a hundred MB. Built on first request
+   * and cached beside the share previews, since it can always be rebuilt; rebuilt if the crop has changed since.
+   *
+   * @return The thumbnail, or None when the label has no crop.
+   */
+  def cropThumbnail(labelId: Int, labelType: LabelType): Future[Option[File]]
 }
 
 @Singleton
@@ -256,6 +320,7 @@ class CropServiceImpl @Inject() (
     labelCropTable: LabelCropTable,
     panoDataTable: PanoDataTable,
     shareImageCache: ShareImageCache,
+    configService: ConfigService,
     cpuEc: CpuIntensiveExecutionContext
 )(using ec: ExecutionContext, mat: Materializer)
     extends CropService
@@ -303,6 +368,108 @@ class CropServiceImpl @Inject() (
     }
   }
 
+  def storeExploreSnapshot(
+      labelId: Int,
+      userId: String,
+      declaredType: String,
+      base64Image: String
+  ): Future[SnapshotOutcome] = {
+    configService.getMakeCrops.flatMap {
+      case false => Future.successful(SnapshotOutcome.CropsDisabled)
+      case true  =>
+        db.run(labelTable.find(labelId)).flatMap {
+          case None        => Future.successful(SnapshotOutcome.LabelNotFound)
+          case Some(label) =>
+            val cropExists = panoDataService.cropExists(labelId, label.labelType)
+            snapshotRefusal(label, userId, declaredType, cropExists) match {
+              case Some(refusal) => Future.successful(refusal)
+              case None          => writeAndRecord(labelId, label.labelType, base64Image)
+            }
+        }
+    }
+  }
+
+  /** Decodes and writes off the request threads, then drops the stale share preview and records the crop. */
+  private def writeAndRecord(labelId: Int, labelType: LabelType, base64Image: String): Future[SnapshotOutcome] = {
+    Future(writeSnapshot(labelId, labelType, base64Image))(using cpuEc).flatMap {
+      case stored @ SnapshotOutcome.Stored(width, height) =>
+        // The share preview may have been cached before this crop existed, and that cache never expires (#4726).
+        shareImageCache.invalidate(labelId)
+        // Best effort: the crop is on disk either way, and the reconcile pass records any row this misses.
+        recordExploreFrameCrop(labelId, width, height)
+          .recover { case NonFatal(e) => logger.warn(s"Could not record crop provenance for label $labelId: $e") }
+          .map(_ => stored)
+      case other => Future.successful(other)
+    }
+  }
+
+  /**
+   * Decodes an upload and stores it [[ExploreFrameCropWidth]] wide, keeping its aspect ratio: squashing an
+   * immersive-mode frame to 3:2 would move the labeled spot on every card (#5085).
+   *
+   * The PNG is written under a temporary name and hard-linked to the real one, so a crop appears whole or not at all
+   * and never replaces an existing one (#5229). The crop store therefore needs hard links.
+   */
+  private def writeSnapshot(labelId: Int, labelType: LabelType, base64Image: String): SnapshotOutcome = {
+    val target = panoDataService.cropFile(labelId, labelType.name).toPath
+    try {
+      // Checked again here because two uploads for one label can run at once.
+      if (Files.exists(target)) SnapshotOutcome.AlreadyHasCrop
+      else {
+        Try(Base64.getDecoder.decode(base64Image)).toOption match {
+          case None             => SnapshotOutcome.Rejected("The upload is not base64.")
+          case Some(imageBytes) =>
+            ImageUtils.decodeAccepted(imageBytes, SnapshotFormats, acceptsSnapshot) match {
+              case Left(ImageUtils.DecodeRefusal.NotAccepted) =>
+                SnapshotOutcome.Rejected("The upload is not a JPEG or PNG image.")
+              case Left(ImageUtils.DecodeRefusal.BadSize(srcW, srcH)) =>
+                SnapshotOutcome.Rejected(s"Refusing a ${srcW}x$srcH upload: not the shape of a labeling frame.")
+              case Left(ImageUtils.DecodeRefusal.Undecodable(_)) =>
+                SnapshotOutcome.Rejected("The upload could not be decoded as an image.")
+              case Right(source) =>
+                val (w, h) = exploreSnapshotSize(source.getWidth, source.getHeight)
+                // The usual snapshot is already 1440 wide; rescaling it would only make a second copy in memory.
+                val sized = if (source.getWidth == w && source.getHeight == h) source else resize(source, w, h)
+                if (linkIntoPlace(target, ImageUtils.writePngBytes(sized), labelId)) SnapshotOutcome.Stored(w, h)
+                else SnapshotOutcome.AlreadyHasCrop
+            }
+        }
+      }
+    } catch {
+      case NonFatal(e) =>
+        logger.error(s"Could not store the snapshot crop of label $labelId at $target", e)
+        SnapshotOutcome.Failed
+    }
+  }
+
+  /** Writes `png` to `target` only if nothing is there. @return False when `target` already exists. */
+  private def linkIntoPlace(target: java.nio.file.Path, png: Array[Byte], labelId: Int): Boolean = {
+    val dir = target.getParent
+    val _   = Files.createDirectories(dir)
+    // Not Files.createTempFile: that makes the file owner-only, and the crop would keep those permissions.
+    val temp = dir.resolve(s".crop_$labelId.${UUID.randomUUID()}.tmp")
+    try {
+      val _ = Files.write(temp, png, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+      try {
+        val _ = Files.createLink(target, temp)
+        true
+      } catch { case _: FileAlreadyExistsException => false }
+    } finally {
+      val _ = Files.deleteIfExists(temp)
+    }
+  }
+
+  /** Scales to exactly `newWidth` x `newHeight`, keeping the source's pixel format when Java can create it. */
+  private def resize(img: BufferedImage, newWidth: Int, newHeight: Int): BufferedImage = {
+    val scaled = img.getScaledInstance(newWidth, newHeight, Image.SCALE_SMOOTH)
+    val format = if (img.getType == BufferedImage.TYPE_CUSTOM) BufferedImage.TYPE_INT_RGB else img.getType
+    val out    = BufferedImage(newWidth, newHeight, format)
+    val g2d    = out.createGraphics()
+    try { val _ = g2d.drawImage(scaled, 0, 0, null) }
+    finally g2d.dispose()
+    out
+  }
+
   def recordExploreFrameCrop(labelId: Int, width: Int, height: Int): Future[Unit] = {
     db.run(
       labelPointTable.labelPoints
@@ -328,6 +495,30 @@ class CropServiceImpl @Inject() (
   def cropMarkers(labelIds: Seq[Int]): Future[Map[Int, CropMarker]] =
     db.run(labelCropTable.getMany(labelIds)).map(_.view.mapValues(_.marker).toMap)
 
+  def cropThumbnail(labelId: Int, labelType: LabelType): Future[Option[File]] = {
+    val crop      = panoDataService.cropFile(labelId, labelType.name)
+    val thumbnail = File(File(shareImageCache.dir, ThumbnailDirName), s"crop_$labelId.jpg")
+    if (!crop.isFile) Future.successful(None)
+    // A missing thumbnail's lastModified is 0, so this also covers the first request.
+    else if (thumbnail.lastModified() >= crop.lastModified()) Future.successful(Some(thumbnail))
+    else
+      Future {
+        // A crop too damaged to decode (#5229) is the same to a caller as no crop: there's nothing to show.
+        Try(Option(ImageIO.read(crop)))
+          .recover { case NonFatal(e) =>
+            logger.warn(s"Couldn't decode the crop of label $labelId for a thumbnail.", e)
+            None
+          }
+          .toOption
+          .flatten
+          .map { image =>
+            val _ = thumbnail.getParentFile.mkdirs()
+            ImageUtils.writeJpeg(ImageUtils.scaleToMaxEdge(image, ThumbnailMaxEdge), thumbnail, ThumbnailJpegQuality)
+            thumbnail
+          }
+      }(using cpuEc)
+  }
+
   private val CropFileName = """crop_(\d+)\.png""".r
 
   /** The labels that already have a crop, by listing each type's directory once rather than stat-ing per label. */
@@ -348,7 +539,7 @@ class CropServiceImpl @Inject() (
   private def cropCandidates(existing: Map[LabelType, Set[Int]]): Future[Seq[CropCandidate]] = {
     Source
       .fromPublisher(
-        db.stream(labelTable.getCropCandidates.transactionally.withStatementParameters(fetchSize = 1000))
+        db.stream(SqlFragments.withoutTimeLimit(labelTable.getCropCandidates.withStatementParameters(fetchSize = 1000)))
       )
       .filterNot(c => existing.getOrElse(c.labelType, Set.empty).contains(c.labelId))
       .runWith(Sink.seq)
@@ -361,7 +552,11 @@ class CropServiceImpl @Inject() (
   private def reconcileProvenance(existing: Map[LabelType, Set[Int]], counts: Counts): Future[Unit] = {
     Source
       .fromPublisher(
-        db.stream(labelTable.getLabelsWithoutCropProvenance.transactionally.withStatementParameters(fetchSize = 1000))
+        db.stream(
+          SqlFragments.withoutTimeLimit(
+            labelTable.getLabelsWithoutCropProvenance.withStatementParameters(fetchSize = 1000)
+          )
+        )
       )
       .filter(c => existing.getOrElse(c.labelType, Set.empty).contains(c.labelId))
       .grouped(labelCropTable.UpsertBatchSize)
@@ -500,8 +695,8 @@ class CropServiceImpl @Inject() (
           try {
             ImageUtils.withReader(file) { (reader, width, height) =>
               counts.panosOpened += 1
-              // The label positions are in the frame pano_data recorded, so an image of another size would put
-              // every crop in the wrong place: skip loudly rather than mis-centre.
+              // A pano never changes size, so a stored image of another size was stitched at the wrong size (the old
+              // scraper upscaled small panos to 13312×6656): skip loudly rather than mis-centre.
               val recorded = labels.head
               if (recorded.panoWidth.exists(_ != width) || recorded.panoHeight.exists(_ != height)) {
                 counts.dimsMismatch += labels.size
@@ -510,10 +705,8 @@ class CropServiceImpl @Inject() (
                     s"is ${width}x$height; skipping its ${labels.size} labels rather than mis-centring their crops."
                 )
               } else {
-                // A row that records no dimensions gives that check nothing to fail on, so the crop is cut against
-                // the stored image on the assumption the label was placed on the same frame. Usually true — the
-                // scraper stores what the client saw — but nothing here confirms it, so the run says how often it
-                // had to assume rather than passing the case off as verified.
+                // With no recorded dimensions the stored image is taken as the label's frame; a mis-stitched file
+                // (above) can't be ruled out, so the run counts how often it had to assume.
                 if (recorded.panoWidth.isEmpty || recorded.panoHeight.isEmpty) {
                   counts.dimsUnverified += labels.size
                   logger.warn(

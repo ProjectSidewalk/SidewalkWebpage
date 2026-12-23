@@ -44,6 +44,16 @@ enum StreetGradientConfidence(val name: String) extends NamedEnum {
 object StreetGradientConfidence extends PgEnumCompanion[StreetGradientConfidence]("street_gradient_confidence")
 
 /**
+ * How many of a city's served streets an elevation model covers, and how far their grades can be trusted (#5223).
+ *
+ * @param demSource   The model, as `street_gradient.dem_source` names it.
+ * @param streetCount The served streets sampled from it.
+ * @param confidence  The confidence of its rows. A model has one grid size, so one confidence; should a name ever
+ *                    be stored at two, this is the lower, since the caveat is what a reader needs to hear.
+ */
+case class DemSourceCount(demSource: String, streetCount: Int, confidence: StreetGradientConfidence)
+
+/**
  * A street's slope statistics without its elevation profile: what a city-wide payload carries per street (#5223).
  *
  * Grades are fractions (0.05 is a 5% grade). Every statistic is optional because a `structure` or `no_data` row has
@@ -96,6 +106,22 @@ object StreetGradientStats {
    * 75 mm rise), so each class boundary is one a reader can look up.
    */
   val MapClassBreaks: Seq[Double] = Seq(1.0 / 48.0, WalkingSurfaceLimit, RampLimit, 1.0 / 8.0)
+
+  /**
+   * The shares of street length a map of neighborhoods is classed at, ascending (#6151): how much of a neighborhood is
+   * steeper than [[WalkingSurfaceLimit]], so 0.15 is 15% of its length and not a 15% grade. Fixed rather than taken
+   * from each city's own spread, so that a flat city reads as flat. On production data the fullest class holds 34% of
+   * Pittsburgh's neighborhoods, 41% of Seattle's and 57% of Teaneck's; breaks of 5, 10, 20 and 40% put 58% of Seattle's
+   * in one.
+   */
+  val RegionSteepShareClassBreaks: Seq[Double] = Seq(0.05, 0.15, 0.30, 0.50)
+
+  /**
+   * The share of a neighborhood's street length that must be measured before its steep share is shown. Below half, the
+   * unmeasured streets outweigh the measured: one Amsterdam neighborhood would be the city's steepest on the strength
+   * of a single street, 6% of its length.
+   */
+  val RegionMinGradeCoverage: Double = 0.5
 
   /**
    * A grade as the percentage a page states it by, to two decimals with no trailing zeros: 0.05 is "5%", 1/12 is
@@ -162,6 +188,58 @@ class StreetGradientTableDef(tag: Tag) extends Table[StreetGradient](tag, "stree
 
   def streetEdge =
     foreignKey("street_gradient_street_edge_id_fkey", streetEdgeId, TableQuery[StreetEdgeTableDef])(_.streetEdgeId)
+}
+
+/**
+ * The plain-SQL twin of [[StreetGradientTableDef.stats]], for a raw-SQL query that joins `street_gradient` in (#5431).
+ *
+ * Slick's projection can't be spliced into hand-written SQL, so the column list and its reader live here, beside the
+ * projection they mirror, and StreetGradientTableSpec reads one row both ways to hold the two together. Like the
+ * projection, it never names `profile_cm`, so a city-wide read stays free of the profile arrays.
+ */
+object StreetGradientStatsSql {
+
+  /**
+   * The statistics' columns, in [[read]]'s order, for a SELECT list.
+   *
+   * @param table The name (or alias) `street_gradient` goes by in the query.
+   */
+  def columns(table: String): String = Seq(
+    "street_edge_id", "quality", "confidence", "net_grade", "mean_grade", "max_grade", "meters_over_5pct_grade",
+    "meters_over_8pct_grade", "climb_m", "descent_m", "elev_start_m", "elev_end_m", "dem_source", "dem_resolution_m"
+  ).map(c => s"$table.$c").mkString(", ")
+
+  /**
+   * Reads [[columns]] off a result, consuming all of them either way.
+   *
+   * @return The statistics, or None where a LEFT JOIN found no row (every column null).
+   */
+  def read(r: slick.jdbc.PositionedResult): Option[StreetGradientStats] = {
+    val streetEdgeId   = r.nextIntOption()
+    val quality        = r.nextStringOption()
+    val confidence     = r.nextStringOption()
+    val netGrade       = r.nextDoubleOption()
+    val meanGrade      = r.nextDoubleOption()
+    val maxGrade       = r.nextDoubleOption()
+    val over5          = r.nextDoubleOption()
+    val over8          = r.nextDoubleOption()
+    val climbM         = r.nextDoubleOption()
+    val descentM       = r.nextDoubleOption()
+    val elevStartM     = r.nextDoubleOption()
+    val elevEndM       = r.nextDoubleOption()
+    val demSource      = r.nextStringOption()
+    val demResolutionM = r.nextDoubleOption()
+    for {
+      id         <- streetEdgeId
+      quality    <- quality
+      confidence <- confidence
+      demSource  <- demSource
+      resolution <- demResolutionM
+    } yield StreetGradientStats(
+      id, StreetGradientQuality.withName(quality), StreetGradientConfidence.withName(confidence), netGrade, meanGrade,
+      maxGrade, over5, over8, climbM, descentM, elevStartM, elevEndM, demSource, resolution
+    )
+  }
 }
 
 @ImplementedBy(classOf[StreetGradientTable]) trait StreetGradientTableRepository {}
@@ -232,15 +310,24 @@ class StreetGradientTable @Inject() (protected val dbConfigProvider: DatabaseCon
    *
    * @param servedStreetIds The streets to count, the set the public street APIs serve (`StreetEdgeTable.streets`),
    *                        so a count never includes a hidden street no API returns.
-   * @return (dem_source, street count) pairs, most streets first, so the city's main source leads a credit line.
+   * @return One entry per model, most streets first, so the city's main source leads a credit line.
    */
-  def sourceCounts(servedStreetIds: Query[Rep[Int], Int, Seq]): DBIO[Seq[(String, Int)]] =
+  def sourceCounts(servedStreetIds: Query[Rep[Int], Int, Seq]): DBIO[Seq[DemSourceCount]] =
     streetGradients
       .filter(_.streetEdgeId in servedStreetIds)
-      .groupBy(_.demSource)
-      .map { case (source, rows) => (source, rows.length) }
+      .groupBy(g => (g.demSource, g.confidence))
+      .map { case ((source, confidence), rows) => (source, confidence, rows.length) }
       .result
-      .map(_.sortBy { case (source, count) => (-count, source) })
+      .map { counts =>
+        counts
+          .groupBy(_._1)
+          .map { case (source, rows) =>
+            // Scala declares the cases best first, so the highest ordinal is the lowest confidence.
+            DemSourceCount(source, rows.map(_._3).sum, rows.map(_._2).maxBy(_.ordinal))
+          }
+          .toSeq
+          .sortBy(c => (-c.streetCount, c.demSource))
+      }
 
   // Neither has a Slick binding, and the hash has to be computed the way the export script writes it.
   private val stAsBinary = SimpleFunction.unary[LineString, Array[Byte]]("ST_AsBinary")

@@ -5,9 +5,9 @@ version: 2
 #
 # Cadence is monthly so version-currency PRs arrive as one predictable batch for a two-person team, rather
 # than a weekly trickle. This throttles *version* noise only — Dependabot *security* updates (GHSA/CVE-driven)
-# are a separate channel and still fire immediately. Green patch & minor bumps auto-merge via
-# `.github/workflows/dependency-auto-merge.yml`; majors and deliberate freezes need a human. Each ecosystem gets
-# two groups so a red major can't hold the safe patch & minor bumps hostage in the same PR (#4395).
+# are a separate channel and still fire immediately. Nothing merges on its own: a maintainer looks at every bot PR
+# first, since a merge to `develop` redeploys the test stage. Each ecosystem gets two groups so a red major can't
+# hold the safe patch & minor bumps hostage in the same PR (#4395).
 # See issue #4385 for the standing dependency/platform maintenance strategy.
 updates:
   - package-ecosystem: npm
@@ -16,6 +16,32 @@ updates:
       interval: monthly
     open-pull-requests-limit: 5
     groups:
+      # The imagery viewers (proj4 is only Infra3d's) and the maps on our own tiles (#5734, #6164): CI drives no pano
+      # and draws one map from two tiles, so a broken minor could be green. Try these in a city that uses each.
+      # Dependabot takes the first group that matches.
+      npm-imagery:
+        patterns:
+          - "mapillary-js"
+          - "pannellum"
+          - "@inovitas/infra3dapi"
+          - "@photo-sphere-viewer/*"
+          - "maplibre-gl"
+          - "pmtiles"
+          - "@protomaps/basemaps"
+          - "proj4"
+      # A group covers version updates only unless it says so, so this one groups the same packages' security updates.
+      npm-imagery-security:
+        applies-to: security-updates
+        patterns:
+          - "mapillary-js"
+          - "pannellum"
+          - "@inovitas/infra3dapi"
+          - "@photo-sphere-viewer/*"
+          - "three"
+          - "maplibre-gl"
+          - "pmtiles"
+          - "@protomaps/basemaps"
+          - "proj4"
       npm-patch-minor:
         patterns: ["*"]
         update-types: ["patch", "minor"]
@@ -23,14 +49,13 @@ updates:
         patterns: ["*"]
         update-types: ["major"]
     ignore:
-      # Everything that supplies `error`-severity rules to a blocking `frontend` step, plus the jsdom suite: a
-      # *major* here turns the build red rather than merely nagging, so majors stay a human decision while minors
-      # and patches auto-merge. That includes the rule *providers*, not just the runners — @stylistic/eslint-plugin
-      # alone contributes ~50 of the ESLint gate's rules via configs.customize(). `@eslint/js` is version-locked to
-      # eslint's major and has to move in the same PR it does: bumped alone it yields an unresolvable tree (#5106
-      # took it to 10 against eslint ^9; npm install died with ERESOLVE and nothing installed at all, surfacing
-      # downstream as `jest: not found`). `@eslint/json` is *not* so locked — its 2.x supports eslint 9 and 10 —
-      # and is here only because it gates 63 locale files.
+      # Everything that supplies `error`-severity rules to a blocking `frontend` step, plus the jsdom suite: a *major*
+      # here turns the build red rather than merely nagging, so Dependabot doesn't propose them. That includes the rule
+      # *providers*, not just the runners — @stylistic/eslint-plugin alone contributes ~50 of the ESLint gate's rules
+      # via configs.customize(). `@eslint/js` is version-locked to eslint's major and has to move in the same PR it
+      # does: bumped alone it yields an unresolvable tree (#5106 took it to 10 against eslint ^9; npm install died with
+      # ERESOLVE and nothing installed at all, surfacing downstream as `jest: not found`). `@eslint/json` is *not* so
+      # locked — its 2.x supports eslint 9 and 10 — and is here only because it gates 63 locale files.
       - dependency-name: "eslint"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@eslint/js"
@@ -39,9 +64,11 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "htmlhint"
         update-types: ["version-update:semver-major"]
-      - dependency-name: "jest"
+      - dependency-name: "vitest"
         update-types: ["version-update:semver-major"]
-      - dependency-name: "jest-environment-jsdom"
+      - dependency-name: "@vitest/coverage-v8"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "jsdom"
         update-types: ["version-update:semver-major"]
       - dependency-name: "stylelint"
         update-types: ["version-update:semver-major"]
@@ -58,6 +85,9 @@ updates:
       # A TypeScript major changes what `make lint-js-types` reports.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # Held below 3.25 on purpose; docs/upgrading-libraries.md says why. Patches within 3.24 still come through.
+      - dependency-name: "mapbox-gl"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
@@ -84,9 +114,10 @@ updates:
         patterns: ["*"]
         update-types: ["major"]
     ignore:
-      # Stay on JDK 17 (an LTS). Dependabot keeps re-proposing odd, non-LTS temurin majors (19, 21-preview…);
-      # 19 was already rejected as EOL (#4247). The Java 17→21 LTS move is a deliberate, tracked migration
-      # (#4385, #3936), not a bot bump. Minor/OS bumps within 17 (e.g. focal→jammy) are still allowed.
+      # Stay on JDK 21 (an LTS, the one prod runs). Dependabot keeps re-proposing non-LTS temurin majors; 19 was
+      # already rejected as EOL (#4247). The next LTS move (25) is a deliberate migration that has to land on prod
+      # first (#4385), not a bot bump. Patch bumps within 21 still come through; the tag's Ubuntu suffix stays put,
+      # since it is what makes the image's python3 the 3.12 prod runs (#4396).
       - dependency-name: "eclipse-temurin"
         update-types: ["version-update:semver-major"]
 
@@ -103,7 +134,3 @@ updates:
       pip-major:
         patterns: ["*"]
         update-types: ["major"]
-    # requirements.txt is frozen for the app's Python 3.8 (docs/upgrading-libraries.md): every bump fails CI and no
-    # security fix can install there either. Retiring 3.8 (#4396) brings it back.
-    exclude-paths:
-      - "requirements.txt"

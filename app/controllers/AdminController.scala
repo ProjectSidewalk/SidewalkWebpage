@@ -6,28 +6,31 @@ import formats.json.AdminFormats.{given, *}
 import formats.json.LabelFormats.*
 import formats.json.UserFormats.given
 import models.auth.{DefaultEnv, WithAdmin, WithOwner}
-import models.api.ApiModelUtils
+import models.api.{ApiError, ApiModelUtils}
 import models.label.{LabelDeletion, LabelPanoMetadata, LabelType}
+import models.street.StreetPriorityRecalc
 import models.user.Role
-import models.utils.JobRunTrigger
+import models.utils.{ApiSource, JobRunTrigger}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.dispatch.Dispatcher
+import org.apache.pekko.stream.Materializer
 import play.api.cache.AsyncCacheApi
 import play.api.i18n.Messages
 import play.api.libs.json.*
+import play.api.mvc.Result
 import play.api.{Configuration, Logger}
 import play.silhouette.api.Silhouette
 import play.silhouette.impl.exceptions.IdentityNotFoundException
 import service.*
 
 import java.time.temporal.ChronoUnit
-import java.time.{Instant, OffsetDateTime, ZoneOffset}
+import java.time.{Instant, LocalDate, OffsetDateTime, ZoneOffset}
 import java.util.concurrent.ThreadPoolExecutor
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.{ExecutionContext, Future}
 import scala.jdk.CollectionConverters.MapHasAsScala
 import scala.util.{Failure, Success, Try}
-import scala.util.control.NonFatal
+import scala.util.control.{NoStackTrace, NonFatal}
 
 @Singleton
 class AdminController @Inject() (
@@ -48,8 +51,9 @@ class AdminController @Inject() (
     trafficService: TrafficService,
     sidewalkPresenceService: SidewalkPresenceService,
     placesService: PlacesService,
+    basemapService: BasemapService,
     actorSystem: ActorSystem
-)(using ec: ExecutionContext)
+)(using ec: ExecutionContext, mat: Materializer)
     extends CustomBaseController(cc) {
 
   given Configuration = config
@@ -63,7 +67,7 @@ class AdminController @Inject() (
    */
   def getAllLabels = cc.securityService.SecuredAction(WithAdmin()) { _ =>
     val labels = labelService.getLabelsForLabelMap(Seq(), Seq(), Seq(), bbox = None, DEFAULT_BATCH_SIZE)
-    Future.successful(streamGeoJson(labels.map(labelForLabelMapToGeoJson(_, admin = true)), "adminapi/labels/all"))
+    streamGeoJson(labels.map(labelForLabelMapToGeoJson(_, admin = true)), "adminapi/labels/all")
   }
 
   /**
@@ -94,6 +98,19 @@ class AdminController @Inject() (
     adminService.getTagSeverityCounts.map { counts =>
       Ok(Json.obj("tag_severity" -> JsArray(counts.map { c =>
         Json.obj("label_type" -> c.labelType, "tag" -> c.tag, "severity" -> c.severity, "count" -> c.count)
+      })))
+    }
+  }
+
+  /** Each scored validator's graded and matched vote counts and reliability, for the Data Quality page (#5063). */
+  def getValidatorReliability = cc.securityService.SecuredAction(WithAdmin()) { _ =>
+    adminService.getValidatorReliabilityScores.map { scores =>
+      Ok(Json.obj("validators" -> JsArray(scores.map { case (graded, matched, reliability) =>
+        Json.obj(
+          "validations_graded"    -> graded,
+          "validations_matched"   -> matched,
+          "validator_reliability" -> reliability
+        )
       })))
     }
   }
@@ -131,26 +148,26 @@ class AdminController @Inject() (
   }
 
   /**
-   * Unified daily activity time series for the redesigned admin dashboard's Activity page (#4272).
-   *
-   * Returns one row per calendar day with the volume of each contribution type (labels, validations, audits, missions),
-   * sign-ins and active users split registered-vs-anonymous, and new registered accounts. Only days with activity are
-   * emitted; the client zero-fills and rolls up by range/granularity. snake_case output per the dashboard convention.
+   * Daily activity for the admin Activity page (#4272): per day, each contribution type's volume, sign-ins and active
+   * users (registered vs anonymous), new accounts and new contributors. Only active days are sent; the page fills in
+   * the gaps.
    */
   def getActivityByDay = cc.securityService.SecuredAction(WithAdmin()) { _ =>
     adminService.getActivityByDay.map { series =>
       Ok(Json.obj("series" -> JsArray(series.map { r =>
         Json.obj(
-          "date"               -> r.date.toString,
-          "labels"             -> r.labels,
-          "validations"        -> r.validations,
-          "audits"             -> r.audits,
-          "missions"           -> r.missions,
-          "signins_registered" -> r.signinsRegistered,
-          "signins_anon"       -> r.signinsAnon,
-          "active_registered"  -> r.activeRegistered,
-          "active_anon"        -> r.activeAnon,
-          "new_users"          -> r.newUsers
+          "date"                -> r.date.toString,
+          "labels"              -> r.labels,
+          "validations"         -> r.validations,
+          "audits"              -> r.audits,
+          "explored_distance_m" -> r.exploredDistanceM,
+          "missions"            -> r.missions,
+          "signins_registered"  -> r.signinsRegistered,
+          "signins_anon"        -> r.signinsAnon,
+          "active_registered"   -> r.activeRegistered,
+          "active_anon"         -> r.activeAnon,
+          "new_users"           -> r.newUsers,
+          "new_contributors"    -> r.newContributors
         )
       })))
     }
@@ -407,7 +424,11 @@ class AdminController @Inject() (
           case Some(user) =>
             userService
               .updateTaskFlagsBeforeDate(userId, submission.date, submission.flag, submission.state)
-              .map { (tasksUpdated: Int) => Ok(Json.obj("tasks_updated" -> tasksUpdated)) }
+              .map { (tasksUpdated: Int) =>
+                // A flag decides whether an audit is a good one, which is what makes its street mapped.
+                if (tasksUpdated > 0) recalculateStreetPriorityInBackground()
+                Ok(Json.obj("tasks_updated" -> tasksUpdated))
+              }
           case _ => Future.failed(IdentityNotFoundException("Username not found."))
         }
       }
@@ -419,9 +440,8 @@ class AdminController @Inject() (
   }
 
   /**
-   * Recent-activity stream for the redesigned admin dashboard's Activity page (#4272): the latest labels, validations,
-   * and comments interleaved by recency, each tagged with who did it and (where applicable) the label it points at.
-   * snake_case output per the dashboard convention.
+   * Recent activity for the admin Activity page (#4272): the latest labels, validations, and comments, newest first,
+   * each with who did it and the label it points at.
    *
    * @param n Number of feed items; kept within 1 to [[service.AdminService.MaxRecentActivity]].
    */
@@ -461,7 +481,7 @@ class AdminController @Inject() (
    * Builds the best available preview-image URL for a recent-activity item, or None when it has no label to preview.
    *
    * Prefers a saved label crop (the actual cropped label view) when one exists on disk; otherwise falls back to a
-   * Street View Static thumbnail built from the label's pano/POV metadata (GSV panos only). Mirrors the Gallery's
+   * Street View Static thumbnail built from the label's pano/POV metadata (GSV panos only). Mirrors Gallery's
    * crop-then-GSV image strategy.
    *
    * @param item     The recent-activity item.
@@ -474,7 +494,7 @@ class AdminController @Inject() (
         panoDataService
           .cropUrl(id, labelType)
           .orElse(metaById.get(id).flatMap { m =>
-            panoDataService.getImageUrl(m.panoId, m.panoSource, m.heading, m.pitch, m.zoom, m.canvasWidth,
+            panoDataService.getBrowserImageUrl(m.panoId, m.panoSource, m.heading, m.pitch, m.zoom, m.canvasWidth,
               m.canvasHeight)
           })
       case _ => None
@@ -482,8 +502,8 @@ class AdminController @Inject() (
   }
 
   /**
-   * Contributors-page leaderboards for the redesigned admin dashboard (#4272): top labelers (with label-type mix and
-   * severity distribution) and top validators (with agree/disagree/unsure split). snake_case per the dashboard convention.
+   * Leaderboards for the admin Contributors page (#4272): top labelers, with label-type and severity mix, and top
+   * validators, with their agree/disagree/unsure split.
    *
    * @param n Rows per leaderboard; kept within 1 to [[service.AdminService.MaxLeaderboardRows]].
    */
@@ -526,9 +546,8 @@ class AdminController @Inject() (
   }
 
   /**
-   * Humans-vs-AI comparison for the redesigned admin dashboard: AI vs human as labeler, validator, and tagger.
-   * Output is snake_case per the v3 naming convention; the AI group is always present (all-zero where there's no AI
-   * activity) so the page can render consistent empty states.
+   * AI vs humans as labeler, validator, and tagger, for the admin dashboard. The AI group is always present (zeros when
+   * it has done nothing) so the page's empty states stay consistent.
    */
   def getHumanVsAiStats = cc.securityService.SecuredAction(WithAdmin()) { _ =>
     adminService.getHumanVsAiStats.map { stats =>
@@ -569,9 +588,8 @@ class AdminController @Inject() (
   }
 
   /**
-   * Top-line snapshot for the redesigned admin dashboard's Overview landing page (#4272): one KPI cluster per lens
-   * (coverage, data quality, contributors, activity pulse, humans-vs-AI share, API usage). snake_case per the dashboard
-   * convention. Every percentage's denominator is included so the page can show its N.
+   * Headline numbers for the admin Overview page (#4272), one group per dashboard page. Each percentage comes with its
+   * denominator so the page can show its N.
    */
   def getOverviewSummary = cc.securityService.SecuredAction(WithAdmin()) { _ =>
     adminService.getOverviewSummary.map { s =>
@@ -591,9 +609,9 @@ class AdminController @Inject() (
           "total_streets"              -> s.totalStreets,
           "audited_streets"            -> s.auditedStreets,
           "reaudit_streets"            -> s.reauditStreets,
-          "total_distance_mi"          -> s.totalDistanceMi,
-          "audited_distance_mi"        -> s.auditedDistanceMi,
-          "reaudit_distance_mi"        -> s.reauditDistanceMi,
+          "total_distance_m"           -> s.totalDistanceM,
+          "audited_distance_m"         -> s.auditedDistanceM,
+          "reaudit_distance_m"         -> s.reauditDistanceM,
           "total_labels"               -> s.totalLabels,
           "total_validations"          -> s.totalValidations,
           "labels_past_week"           -> s.labelsPastWeek,
@@ -672,6 +690,11 @@ class AdminController @Inject() (
    * computed metrics ([[service.ConfigService.getCityScorecards]]) with each city's display name / URL / visibility
    * (from config, so they stay language-aware) and echoes the anomaly thresholds + cross-city median in the summary
    * block so the page can label the "needs attention" items. All field names are snake_case (v3 API convention).
+   *
+   * Each read fans out to every city schema behind a per-JVM cache, so on a cold JVM waiting for them all would pass
+   * Apache's 60 s proxy timeout (#5432). Each waits at most [[service.ConfigService.CrossCityColdWait]] instead; if one
+   * the page needs is still computing, this answers the AccessScore endpoints' `503` + `Retry-After` (#5418) while the
+   * fan-outs keep filling the cache for the retry.
    */
   def getCityScorecards = cc.securityService.SecuredAction(WithOwner()) { implicit request =>
     cc.loggingService.insert(request.identity.userId, request.ipAddress, request.toString)
@@ -685,20 +708,30 @@ class AdminController @Inject() (
     // this week" tiles (#4758). One 30-day read rather than a 7- and a 30-day one: the page takes the week from its
     // last seven days, so the two groups can't disagree about a shared day and the fan-out runs once.
     val dailyTrendDays = 30
-    val scorecardsF    = configService.getCityScorecards()
-    val allTimeF       = configService.getCrossCityWeeklyTrend(None)
-    val dailyF         = configService.getCrossCityDailyTrend(dailyTrendDays)
+    val scorecardsF    = required(configService.getCityScorecards())
+    val allTimeF       = required(configService.getCrossCityWeeklyTrend(None))
+    val dailyF         = required(configService.getCrossCityDailyTrend(dailyTrendDays))
     // A failed or still-computing baseline only costs the charts their average line; it must not take the rest of the
     // page down with it, nor hold it (the read's own cold wait bounds the latter).
     val baselineF = configService.getCrossCityDailyBaseline().recover { case e: Exception =>
       logger.warn(s"Daily baseline unavailable: ${e.getMessage}")
       None
     }
-    val windowSummaryF = configService.getCrossCityActivitySummary()
-    val labelingSpeedF = configService.getCrossCityLabelingSpeed()
-    val storyStatsF    = configService.getCrossCityStoryStats()
+    val windowSummaryF = required(configService.getCrossCityActivitySummary())
+    // Labeling speed scans the interaction tables, so it's the likeliest read to outlast the cold wait; the page shows
+    // a missing speed as unknown, so it's optional. Story stats stay required: an empty map would claim "no stories".
+    val labelingSpeedF = configService
+      .getCrossCityLabelingSpeed()
+      .map(_.getOrElse {
+        logger.warn("Cross-city labeling speed still computing; serving Across Cities without it.")
+        Map.empty[String, Double]
+      })
+    val storyStatsF = required(configService.getCrossCityStoryStats())
+    // People active in several cities count once here, unlike a sum of each city's contributors. Optional, like speed.
+    val contributorCountsF = configService.getCrossCityContributorCounts()
 
-    for {
+    // Every future above is already running, so the waits overlap and the response is bounded by the longest one.
+    (for {
       withFlags     <- scorecardsF
       allTimeTrend  <- allTimeF
       dailyTrend    <- dailyF
@@ -706,6 +739,7 @@ class AdminController @Inject() (
       windowSummary <- windowSummaryF
       labelingSpeed <- labelingSpeedF
       storyStats    <- storyStatsF
+      contributors  <- contributorCountsF
     } yield {
       val now        = OffsetDateTime.now()
       val scorecards = withFlags.map(_.scorecard)
@@ -745,11 +779,22 @@ class AdminController @Inject() (
           "window_by_city" -> JsObject(windowSummary.byCity.toSeq.map { case (cityId, w) =>
             cityId -> cityActivityWindowJson(w)
           }),
-          "summary" -> crossCitySummaryJson(scorecards, cityInfoById)
+          "summary" -> crossCitySummaryJson(scorecards, cityInfoById, contributors)
         )
+      )
+    }).recover { case StillComputing =>
+      ApiError.stillComputingResult(
+        "Cross-city figures are still being computed. Retry after the number of seconds in the Retry-After header."
       )
     }
   }
+
+  /** A bounded cross-city read whose fan-out outlasted its cold wait (#5432); `getCityScorecards` answers 503. */
+  private case object StillComputing extends Exception with NoStackTrace
+
+  /** Fails with [[StillComputing]] on None, so one `.recover` turns any still-computing required read into the 503. */
+  private def required[T](f: Future[Option[T]]): Future[T] =
+    f.flatMap(_.fold(Future.failed[T](StillComputing))(Future.successful))
 
   /**
    * One city's row of the scorecard table, with snake_case keys like the v3 API.
@@ -802,6 +847,9 @@ class AdminController @Inject() (
       "total_km"          -> sc.totalKm,
       "audited_km"        -> sc.auditedKm,
       "km_remaining"      -> math.max(0.0, sc.totalKm - sc.auditedKm),
+      "walked_km"         -> sc.walkedKm,
+      "mapped_km"         -> sc.mappedKm,
+      "reaudit_km"        -> ConfigService.reauditKm(sc),
       // Data + quality lens.
       "total_labels"             -> sc.totalLabels,
       "ai_labels"                -> sc.aiLabels,
@@ -958,36 +1006,46 @@ class AdminController @Inject() (
     })
 
   /**
-   * The page's headline totals, summed from the cities shown so they match the table. `total_users` adds up each
-   * city's contributors, so a person active in two cities counts twice. The anomaly thresholds ride along so the
+   * The page's headline totals, summed from the cities shown so they match the table, except `total_users` and
+   * `multi_city_users`, which count each person once across those cities. The anomaly thresholds ride along so the
    * page can flag the "needs attention" items.
    *
-   * @return The summary block.
+   * @param contributorCounts People who contributed across the cities; None if they couldn't be read.
+   * @return                  The summary block.
    */
-  private def crossCitySummaryJson(scorecards: Seq[CityScorecard], cityInfoById: Map[String, CityInfo]): JsObject = {
-    val numCountries      = scorecards.flatMap(sc => cityInfoById.get(sc.cityId).map(_.countryId)).distinct.size
-    val numLanguages      = config.get[Seq[String]]("play.i18n.langs").size
-    val totalContributors = scorecards.map(_.activeContributors).sum
-    val totalKm           = scorecards.map(_.auditedKm).sum
-    val totalLabels       = scorecards.map(_.totalLabels).sum
-    val totalValidations  = scorecards.map(_.totalValidations).sum
-    val sumAgree          = scorecards.map(_.validationsAgree).sum
-    val sumDisagree       = scorecards.map(_.validationsDisagree).sum
-    val globalAgreement   = if (sumAgree + sumDisagree > 0) sumAgree.toDouble / (sumAgree + sumDisagree) else 0.0
+  private def crossCitySummaryJson(
+      scorecards: Seq[CityScorecard],
+      cityInfoById: Map[String, CityInfo],
+      contributorCounts: Option[CrossCityContributorCounts]
+  ): JsObject = {
+    val numCountries     = scorecards.flatMap(sc => cityInfoById.get(sc.cityId).map(_.countryId)).distinct.size
+    val numLanguages     = config.get[Seq[String]]("play.i18n.langs").size
+    val totalLabels      = scorecards.map(_.totalLabels).sum
+    val totalValidations = scorecards.map(_.totalValidations).sum
+    val sumAgree         = scorecards.map(_.validationsAgree).sum
+    val sumDisagree      = scorecards.map(_.validationsDisagree).sum
+    val globalAgreement  = if (sumAgree + sumDisagree > 0) sumAgree.toDouble / (sumAgree + sumDisagree) else 0.0
     Json.obj(
-      "num_cities"                -> scorecards.length,
-      "num_countries"             -> numCountries,
-      "num_languages"             -> numLanguages,
-      "total_users"               -> totalContributors,
-      "total_km"                  -> totalKm,
-      "total_labels"              -> totalLabels,
-      "total_validations"         -> totalValidations,
-      "total_datapoints"          -> (totalLabels.toLong + totalValidations.toLong),
-      "global_agreement"          -> globalAgreement,
-      "median_disagreement_rate"  -> ConfigService.medianDisagreementRate(scorecards),
-      "active_within_days"        -> ConfigService.ActiveWithinDays,
-      "wrapped_up_coverage"       -> ConfigService.WrappedUpCoverage,
-      "low_traction_contributors" -> ConfigService.LowTractionContributors
+      "num_cities"                     -> scorecards.length,
+      "num_countries"                  -> numCountries,
+      "num_languages"                  -> numLanguages,
+      "total_users"                    -> contributorCounts.map(_.distinct),
+      "multi_city_users"               -> contributorCounts.map(_.multiCity),
+      "total_walked_km"                -> scorecards.map(_.walkedKm).sum,
+      "total_mapped_km"                -> scorecards.map(_.mappedKm).sum,
+      "total_current_km"               -> scorecards.map(_.auditedKm).sum,
+      "total_reaudit_km"               -> scorecards.map(ConfigService.reauditKm).sum,
+      "total_labels"                   -> totalLabels,
+      "ai_labels"                      -> scorecards.map(_.aiLabels).sum,
+      "total_validations"              -> totalValidations,
+      "ai_validations"                 -> scorecards.map(_.aiValidations).sum,
+      "global_agreement"               -> globalAgreement,
+      "median_disagreement_rate"       -> ConfigService.medianDisagreementRate(scorecards),
+      "active_within_days"             -> ConfigService.ActiveWithinDays,
+      "wrapped_up_coverage"            -> ConfigService.WrappedUpCoverage,
+      "low_traction_contributors"      -> ConfigService.LowTractionContributors,
+      "reaudit_backlog_share"          -> ConfigService.ReauditBacklogShare,
+      "min_mapped_km_for_reaudit_flag" -> ConfigService.MinMappedKmForReauditFlag
     )
   }
 
@@ -1008,6 +1066,22 @@ class AdminController @Inject() (
     "overall_conversion" -> ConfigService.overallConversion(seg.steps)
   )
 
+  /**
+   * @param stepKeys The funnel's step keys; the visitors' rate is measured against the second, the first real action.
+   * @return         GA's visitors for one funnel as JSON, or null when GA has none for the city.
+   */
+  private def gaVisitorsJson(visitors: Option[FunnelVisitors], stepKeys: Seq[String], all: FunnelSegment): JsValue =
+    visitors match {
+      case Some(v) =>
+        Json.obj(
+          "count"     -> v.visitors,
+          "since"     -> v.since.map(_.toString),
+          "rate"      -> v.rate(all.steps.lift(1).getOrElse(0)),
+          "rate_step" -> stepKeys.lift(1)
+        )
+      case None => JsNull
+    }
+
   def getCityFunnels(window: Option[String]) = cc.securityService.SecuredAction(WithOwner()) { implicit request =>
     cc.loggingService.insert(request.identity.userId, request.ipAddress, request.toString)
     // Only these three windows are precomputed in funnel_stat; reject anything else rather than 500 on a cache miss.
@@ -1015,15 +1089,33 @@ class AdminController @Inject() (
     val cityInfoById: Map[String, CityInfo] =
       configService.getAllCityInfo(request2Messages.lang).map(ci => ci.cityId -> ci).toMap
 
-    configService.getCityFunnels(windowKey).map { funnelsByType =>
-      def cityJson(f: CityFunnel): JsObject = {
-        val info = cityInfoById.get(f.cityId)
+    // GA being down, unconfigured, or not cached yet only costs the funnels their visitors line. None from a
+    // configured service means the fetch outlasted the wait, which the page is told so it can ask again.
+    val today                                                      = LocalDate.now(ZoneOffset.UTC)
+    val trafficFuture: Future[(Map[String, CityTraffic], Boolean)] = trafficService
+      .getCityTraffic(Some(TrafficService.FunnelColdWait))
+      .map {
+        case Some(snapshot) => (snapshot.cities.map(c => c.cityId -> c).toMap, false)
+        case None           => (Map.empty, trafficService.cityTrafficConfigured)
+      }
+      .recover { case NonFatal(_) => (Map.empty, false) }
+
+    for {
+      funnelsByType <- configService.getCityFunnels(windowKey)
+      trafficResult <- trafficFuture
+    } yield {
+      val (traffic, gaPending) = trafficResult
+
+      def cityJson(stepKeys: Seq[String])(f: CityFunnel): JsObject = {
+        val info     = cityInfoById.get(f.cityId)
+        val visitors = traffic.get(f.cityId).flatMap(TrafficService.funnelVisitors(_, windowKey, today))
         Json.obj(
           "city_id"             -> f.cityId,
           "city_name"           -> info.map(_.cityNameShort),
           "city_name_formatted" -> info.map(_.cityNameFormatted),
           "url"                 -> info.map(_.URL),
           "visibility"          -> info.map(_.visibility),
+          "ga_visitors"         -> gaVisitorsJson(visitors, stepKeys, f.all),
           "all"                 -> funnelSegJson(f.all),
           "registered"          -> funnelSegJson(f.registered),
           "anonymous"           -> funnelSegJson(f.anonymous),
@@ -1037,10 +1129,10 @@ class AdminController @Inject() (
       val funnels = JsObject(ConfigService.FunnelDefs.map { case (funnelType, stepKeys) =>
         funnelType -> Json.obj(
           "steps"  -> stepKeys,
-          "cities" -> JsArray(funnelsByType.getOrElse(funnelType, Seq.empty).map(cityJson))
+          "cities" -> JsArray(funnelsByType.getOrElse(funnelType, Seq.empty).map(cityJson(stepKeys)))
         )
       })
-      Ok(Json.obj("window" -> windowKey, "funnels" -> funnels))
+      Ok(Json.obj("window" -> windowKey, "ga_pending" -> gaPending, "funnels" -> funnels))
     }
   }
 
@@ -1049,12 +1141,13 @@ class AdminController @Inject() (
    * page's Traffic section. Owner-only (cross-deployment data). Output is snake_case per the v3 convention.
    *
    * GA being unreachable, unconfigured, or mid-outage must never break the dashboard, so every such case degrades to
-   * `available: false` (HTTP 200) and the page renders the section as unavailable.
+   * `available: false` (HTTP 200) and the page renders the section as unavailable. A fetch that is only slow gets
+   * [[getCityScorecards]]' `503` + `Retry-After` instead, and keeps filling the cache for the retry.
    */
   def getCityTraffic = cc.securityService.SecuredAction(WithOwner()) { implicit request =>
     cc.loggingService.insert(request.identity.userId, request.ipAddress, request.toString)
     trafficService
-      .getCityTraffic()
+      .getCityTraffic(Some(ConfigService.CrossCityColdWait))
       .map {
         case Some(snapshot) =>
           Ok(
@@ -1065,13 +1158,45 @@ class AdminController @Inject() (
               "failed_city_ids" -> snapshot.failedCityIds
             )
           )
-        case None => Ok(Json.obj("available" -> false))
+        case None if trafficService.cityTrafficConfigured => trafficStillLoading
+        case None                                         => Ok(Json.obj("available" -> false))
       }
       .recover { case NonFatal(e) =>
         logger.warn(s"GA traffic unavailable: ${e.getMessage}")
         Ok(Json.obj("available" -> false))
       }
   }
+
+  /**
+   * Returns this deployment's own GA traffic and top sources (#5996). Admin-gated (a city's Administrators see their
+   * own city), unlike the Owner-gated [[getCityTraffic]]; degrades, and answers a slow fetch, the same way.
+   */
+  def getCurrentCityTraffic = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>
+    cc.loggingService.insert(request.identity.userId, request.ipAddress, request.toString)
+    trafficService
+      .getCurrentCityTraffic(Some(ConfigService.CrossCityColdWait))
+      .map {
+        case Some(current) =>
+          Ok(
+            Json.obj(
+              "available"   -> true,
+              "fetched_at"  -> current.fetchedAt,
+              "traffic"     -> current.traffic,
+              "top_sources" -> current.topSources
+            )
+          )
+        case None if trafficService.currentCityTrafficConfigured => trafficStillLoading
+        case None                                                => Ok(Json.obj("available" -> false))
+      }
+      .recover { case NonFatal(e) =>
+        logger.warn(s"GA traffic unavailable: ${e.getMessage}")
+        Ok(Json.obj("available" -> false))
+      }
+  }
+
+  private def trafficStillLoading: Result = ApiError.stillComputingResult(
+    "Traffic is still being fetched from Google Analytics. Retry after the number of seconds in the Retry-After header."
+  )
 
   /**
    * Returns THIS deployment's own precomputed engagement funnels for one time window (#4379), for the per-city
@@ -1087,7 +1212,23 @@ class AdminController @Inject() (
       // Only these three windows are precomputed in funnel_stat; reject anything else rather than 500 on a cache miss.
       val windowKey = window.filter(Set("30d", "90d", "all")).getOrElse("30d")
 
-      configService.getCurrentCityFunnels(windowKey).map { result =>
+      // GA being down, unconfigured, or not cached yet only costs the funnels their visitors line. None from a
+      // configured service means the fetch outlasted the wait, which the page is told so it can ask again.
+      val today                                                     = LocalDate.now(ZoneOffset.UTC)
+      val visitorsFuture: Future[(Option[FunnelVisitors], Boolean)] = trafficService
+        .getCurrentCityTraffic(Some(TrafficService.FunnelColdWait))
+        .map {
+          case Some(t) => (TrafficService.funnelVisitors(t.traffic, windowKey, today), false)
+          case None    => (None, trafficService.currentCityTrafficConfigured)
+        }
+        .recover { case NonFatal(_) => (None, false) }
+
+      for {
+        result         <- configService.getCurrentCityFunnels(windowKey)
+        visitorsResult <- visitorsFuture
+      } yield {
+        val (visitors, gaPending) = visitorsResult
+
         def segmentsJson(f: CityFunnel): JsObject = Json.obj(
           "all"            -> funnelSegJson(f.all),
           "registered"     -> funnelSegJson(f.registered),
@@ -1099,10 +1240,22 @@ class AdminController @Inject() (
         // One entry per funnel type the city has data for, each with its ordered step keys and this city's segments.
         val funnels = JsObject(ConfigService.FunnelDefs.collect {
           case (funnelType, stepKeys) if result.byType.contains(funnelType) =>
-            funnelType -> Json.obj("steps" -> stepKeys, "segments" -> segmentsJson(result.byType(funnelType)))
+            val funnel = result.byType(funnelType)
+            funnelType -> Json.obj(
+              "steps"       -> stepKeys,
+              "ga_visitors" -> gaVisitorsJson(visitors, stepKeys, funnel.all),
+              "segments"    -> segmentsJson(funnel)
+            )
         })
         // ISO-8601 string (OffsetDateTime.toString) so the page can show a "data as of" label; null until precomputed.
-        Ok(Json.obj("window" -> windowKey, "computed_at" -> result.computedAt.map(_.toString), "funnels" -> funnels))
+        Ok(
+          Json.obj(
+            "window"      -> windowKey,
+            "computed_at" -> result.computedAt.map(_.toString),
+            "ga_pending"  -> gaPending,
+            "funnels"     -> funnels
+          )
+        )
       }
   }
 
@@ -1127,10 +1280,10 @@ class AdminController @Inject() (
   }
 
   /** Recalculates street priority for all streets, recorded as a manual run of the nightly job. */
-  private def runStreetPriorityRecalc(): Future[Seq[Int]] =
+  private def runStreetPriorityRecalc(): Future[StreetPriorityRecalc] =
     jobRunService.record(RecalculateStreetPriorityActor.Name, JobRunTrigger.Manual)(
       streetService.recalculateStreetPriority
-    )(_ => RecalculateStreetPriorityActor.runDetails(None))
+    )(RecalculateStreetPriorityActor.runDetails(_, None))
 
   /** Recalculates street priority without making the caller wait, since it rewrites every street. */
   private def recalculateStreetPriorityInBackground(): Unit =
@@ -1251,6 +1404,22 @@ class AdminController @Inject() (
     }
   }
 
+  /** Cuts the city's basemap archives now (#5716), e.g. after a region change; the run row reports the result. */
+  def refreshBasemap = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>
+    cc.loggingService.insert(request.identity.userId, request.ipAddress, request.toString)
+    if (basemapService.isRunning) {
+      Future.successful(Conflict("A basemap refresh is already in progress."))
+    } else {
+      jobRunService
+        .record(BasemapRefreshActor.Name, JobRunTrigger.Manual)(basemapService.refresh(force = true))(_.runDetails)
+        .onComplete {
+          case Success(result) => logger.info(s"Manually triggered basemap refresh finished: ${result.runDetails}")
+          case Failure(e)      => logger.error(s"Manually triggered basemap refresh failed: ${e.getMessage}")
+        }
+      Future.successful(Accepted("Basemap refresh started. It reports to the Health panel when it finishes."))
+    }
+  }
+
   /**
    * Recounts the served streets whose gradient is missing or stale (#5223), as the nightly job does, so the Health
    * panel reflects an import the moment it lands rather than the next morning. Recorded as a `Manual` run of that
@@ -1291,61 +1460,46 @@ class AdminController @Inject() (
   }
 
   /**
-   * Returns v3 API usage split by source (external vs the docs "Try it" widgets) for the redesigned admin dashboard.
-   *
-   * Pivots the per-source rows into `external`/`api_docs` columns per endpoint, day, and format so the page can show
-   * real external adoption alongside docs-driven traffic in one request.
+   * v3 API usage per endpoint, day, and format, with a count per kind of caller (see `ApiSource`).
    *
    * @param days Number of past days to include (0 = all time).
    */
   def getApiAnalyticsBySource(days: Int) = cc.securityService.SecuredAction(WithAdmin()) { _ =>
     adminService.getApiAnalyticsBySource(days).map { data =>
-      def split(rows: Seq[(String, Long)]): (Long, Long) = (
-        rows.collect { case (s, c) if s == "external" => c }.sum,
-        rows.collect { case (s, c) if s == "apiDocs" => c }.sum
+      val fieldOf = Map(
+        ApiSource.External -> "external",
+        ApiSource.OwnPages -> "own_pages",
+        ApiSource.ApiDocs  -> "api_docs",
+        ApiSource.Crawler  -> "crawlers"
       )
-      // Pivot the per-source rows for each dimension into (key, external, apiDocs); sort endpoints/formats by external
-      // usage (the signal we care about) and days chronologically.
-      val endpoints = data.endpointCounts
-        .groupBy(_.endpoint)
-        .map { case (ep, rows) => val (e, d) = split(rows.map(r => (r.source, r.count))); (ep, e, d) }
-        .toSeq
-        .sortBy { case (_, external, _) => -external }
-      val daily = data.dailyCounts
-        .groupBy(_.date)
-        .map { case (date, rows) => val (e, d) = split(rows.map(r => (r.source, r.count))); (date, e, d) }
-        .toSeq
-        .sortBy { case (date, _, _) => date }
-      val formats = data.formatCounts
-        .groupBy(_.format)
-        .map { case (fmt, rows) => val (e, d) = split(rows.map(r => (r.source, r.count))); (fmt, e, d) }
-        .toSeq
-        .sortBy { case (_, external, _) => -external }
+      val fields = ApiSource.all.map(fieldOf)
 
-      val extCalls  = endpoints.map { case (_, external, _) => external }.sum
-      val docsCalls = endpoints.map { case (_, _, apiDocs) => apiDocs }.sum
-      val extIps    = data.ipCounts.find(_.source == "external").map(_.uniqueIps).getOrElse(0L)
-      val docsIps   = data.ipCounts.find(_.source == "apiDocs").map(_.uniqueIps).getOrElse(0L)
+      /** Sums (source, count) rows into a count per source field, zero for a source that made no calls. */
+      def bySource(rows: Seq[(String, Long)]): Map[String, Long] =
+        fields.map(_ -> 0L).toMap ++ rows.groupMapReduce { case (source, _) => fieldOf(source) }(_._2)(_ + _)
 
+      /** One JSON object per key (an endpoint, a day, a format), with a count field per source. */
+      def rowsJson(rows: Seq[(String, String, Long)], keyField: String, byExternal: Boolean): JsArray = {
+        val perKey = rows.groupBy(_._1).toSeq.map { case (key, group) => key -> bySource(group.map(r => (r._2, r._3))) }
+        val sorted = if (byExternal) perKey.sortBy { case (_, counts) => -counts("external") } else perKey.sortBy(_._1)
+        JsArray(sorted.map { case (key, counts) =>
+          Json.obj(keyField -> key) ++ JsObject(fields.map(field => field -> JsNumber(counts(field))))
+        })
+      }
+
+      val calls = bySource(data.endpointCounts.map(r => (r.source, r.count)))
+      val ips   = bySource(data.ipCounts.map(r => (r.source, r.uniqueIps)))
       Ok(
         Json.obj(
           "days"             -> days,
-          "total_calls"      -> (extCalls + docsCalls),
+          "total_calls"      -> calls.values.sum,
           "total_unique_ips" -> data.totalUniqueIps,
           "last_api_call"    -> data.lastApiCall,
-          "sources"          -> Json.obj(
-            "external" -> Json.obj("calls" -> extCalls, "unique_ips" -> extIps),
-            "api_docs" -> Json.obj("calls" -> docsCalls, "unique_ips" -> docsIps)
-          ),
-          "endpoints" -> JsArray(endpoints.map { case (ep, e, d) =>
-            Json.obj("endpoint" -> ep, "external" -> e, "api_docs" -> d)
-          }),
-          "daily" -> JsArray(daily.map { case (date, e, d) =>
-            Json.obj("date" -> date, "external" -> e, "api_docs" -> d)
-          }),
-          "formats" -> JsArray(formats.map { case (fmt, e, d) =>
-            Json.obj("format" -> fmt, "external" -> e, "api_docs" -> d)
-          })
+          "sources"          -> JsObject(fields.map(f => f -> Json.obj("calls" -> calls(f), "unique_ips" -> ips(f)))),
+          // Endpoints and formats are sorted by external use (the signal we care about), days chronologically.
+          "endpoints" -> rowsJson(data.endpointCounts.map(r => (r.endpoint, r.source, r.count)), "endpoint", true),
+          "daily"     -> rowsJson(data.dailyCounts.map(r => (r.date, r.source, r.count)), "date", false),
+          "formats"   -> rowsJson(data.formatCounts.map(r => (r.format, r.source, r.count)), "format", true)
         )
       )
     }
@@ -1407,7 +1561,7 @@ class AdminController @Inject() (
       .toSeq
       .sortBy { case (thread, _) => thread.getName }
       .foreach { case (thread, frames) =>
-        val cpuSeconds = threadCpu.getThreadCpuTime(thread.getId) / 1e9
+        val cpuSeconds = threadCpu.getThreadCpuTime(thread.threadId()) / 1e9
         info.append(f"${thread.getName} - State: ${thread.getState}, CPU time: $cpuSeconds%.0fs\n")
         frames.take(15).foreach(frame => info.append(s"    at $frame\n"))
       }

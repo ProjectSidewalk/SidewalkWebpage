@@ -25,8 +25,10 @@ class ApiDocsPreviewWiringSpec extends SidewalkSpec with GuiceOneAppPerSuite {
   /** Each api-docs page with the entry it must load, named without the `.js` a staged build would fingerprint away. */
   private val pagesWithEntries: Seq[(String, String)] = Seq(
     "/v3/api-docs"                         -> "index",
+    "/v3/api-docs/dataset"                 -> "dataset",
     "/v3/api-docs/labelTypes"              -> "labelTypes",
     "/v3/api-docs/labelTags"               -> "labelTags",
+    "/v3/api-docs/labelCards"              -> "labelCards",
     "/v3/api-docs/streetTypes"             -> "streetTypes",
     "/v3/api-docs/aggregate-stats"         -> "aggregateStats",
     "/v3/api-docs/validation-result-types" -> "validationResultTypes"

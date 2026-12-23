@@ -2,13 +2,39 @@ package service
 
 import com.google.inject.ImplementedBy
 import models.region.*
-import models.street.{StreetEdgePriorityTableDef, StreetEdgeRegionTableDef, StreetEdgeTable}
-import models.utils.MyPostgresProfile
-import models.utils.MyPostgresProfile.api.*
+import models.utils.{MyPostgresProfile, SqlFragments}
+import play.api.cache.AsyncCacheApi
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 
 import javax.inject.*
+import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future}
+
+/**
+ * How much of a region was explored on imagery that newer imagery has since replaced (#6150), as
+ * [[RegionTable.imageryAge]] reads it: what the Label Map's neighborhood card says in its imagery callout.
+ *
+ * @param exploredDistance Length of the region's explored (mapped) streets.
+ * @param behindDistance   Length of them needing a re-audit: every good audit was on imagery since replaced.
+ * @param behindNewestYear The latest year of the newest imagery among the streets behind. Not a range, and nothing of
+ *                         the years they were explored on: streets behind can have left off years apart, and any one
+ *                         year or range of those misleads for some mix of them.
+ */
+case class RegionImageryAge(exploredDistance: Double, behindDistance: Double, behindNewestYear: Option[Int]) {
+
+  /**
+   * What can be said of the region: `unexplored` when no street is explored, `current` when
+   * the streets behind are too few to mention by the tolerance that makes a region "done"
+   * ([[NamedRegionCompletion.hasLeft]]), and `behind` otherwise.
+   */
+  def state: String =
+    if (exploredDistance <= 0) "unexplored"
+    else if (!NamedRegionCompletion.hasLeft(exploredDistance, exploredDistance - behindDistance)) "current"
+    else "behind"
+}
+
+/** Where a region's map label belongs: the point inside it furthest from its boundary. */
+case class RegionLabelAnchor(lng: Double, lat: Double)
 
 @ImplementedBy(classOf[RegionServiceImpl])
 trait RegionService {
@@ -18,23 +44,21 @@ trait RegionService {
   def getRegionsWithUserCompletion(userId: String, regionIds: Seq[Int]): Future[Seq[(Region, Boolean)]]
   def getRegionCompletions(regionIds: Seq[Int]): Future[Seq[NamedRegionCompletion]]
   def getOutdatedDistanceByRegion: Future[Map[Int, Double]]
-  def truncateRegionCompletionTable: Future[Int]
-  def initializeRegionCompletionTable: Future[Int]
-  def initializeRegionCompletionTableAction: DBIO[Int]
+  def getRegionLabelAnchors: Future[Map[Int, RegionLabelAnchor]]
+  def getRegionImageryAge(regionId: Int): Future[RegionImageryAge]
+  def rebuildRegionCompletionTable: Future[Int]
+  def rebuildRegionCompletionTableIfEmpty: Future[Int]
 }
 
 @Singleton
 class RegionServiceImpl @Inject() (
     protected val dbConfigProvider: DatabaseConfigProvider,
+    cacheApi: AsyncCacheApi,
     regionTable: RegionTable,
-    regionCompletionTable: RegionCompletionTable,
-    streetEdgeTable: StreetEdgeTable
+    regionCompletionTable: RegionCompletionTable
 )(using ec: ExecutionContext)
     extends RegionService
     with HasDatabaseConfigProvider[MyPostgresProfile] {
-  val regionCompletions    = regionCompletionTable.regionCompletions
-  val streetEdgeRegion     = TableQuery[StreetEdgeRegionTableDef]
-  val streetEdgePriorities = TableQuery[StreetEdgePriorityTableDef]
 
   def getAllRegions: Future[Seq[Region]] = db.run(regionTable.getAllRegions)
 
@@ -52,61 +76,29 @@ class RegionServiceImpl @Inject() (
   def getOutdatedDistanceByRegion: Future[Map[Int, Double]] =
     db.run(regionTable.outdatedDistanceByRegion).map(_.toMap)
 
-  def truncateRegionCompletionTable: Future[Int] = db.run(regionCompletionTable.truncateTable)
+  /**
+   * Cached for a day: the anchors follow from the regions' shapes alone, which change only when a city's
+   * neighborhoods are redrawn, and computing them is the costliest part of the completion feed.
+   */
+  def getRegionLabelAnchors: Future[Map[Int, RegionLabelAnchor]] =
+    cacheApi.getOrElseUpdate[Map[Int, RegionLabelAnchor]]("regionLabelAnchors", 24.hours) {
+      db.run(regionTable.labelAnchors)
+        .map(_.map { case (regionId, lng, lat) => regionId -> RegionLabelAnchor(lng, lat) }.toMap)
+    }
 
   /**
-   * If the region_completion table is empty, initializes it with the total and audited distance for each region.
-   * @return The number of rows inserted into the region_completion table.
+   * Cached for an hour per region: only an open neighborhood card asks, and the answer moves with the nightly
+   * imagery poll and with whole audits, not by the minute.
    */
-  def initializeRegionCompletionTable: Future[Int] = {
-    db.run(initializeRegionCompletionTableAction.transactionally)
-  }
+  def getRegionImageryAge(regionId: Int): Future[RegionImageryAge] =
+    cacheApi.getOrElseUpdate[RegionImageryAge](s"regionImageryAge:$regionId", 1.hour) {
+      db.run(regionTable.imageryAge(regionId)).map { case (explored, behind, newestYear) =>
+        RegionImageryAge(explored, behind, newestYear)
+      }
+    }
 
-  /**
-   * The composable action behind `initializeRegionCompletionTable` — exposed separately so tests can run the real
-   * recompute inside their own (rolled-back) transaction and compare it against the cached values.
-   */
-  def initializeRegionCompletionTableAction: DBIO[Int] = {
-    for {
-      count: Int       <- regionCompletionTable.count
-      numInserted: Int <-
-        if (count == 0) {
-          val streetsInRegion = for {
-            _edgeRegion   <- streetEdgeRegion
-            _edges        <- streetEdgeTable.streets if _edges.streetEdgeId === _edgeRegion.streetEdgeId
-            _edgePriority <- streetEdgePriorities if _edges.streetEdgeId === _edgePriority.streetEdgeId
-          } yield (_edgeRegion.regionId, _edges.geom.lengthGeodesic, _edgePriority.priority < 1.0)
+  def rebuildRegionCompletionTable: Future[Int] =
+    db.run(SqlFragments.withoutTimeLimit(regionCompletionTable.rebuild))
 
-          // Get region_id, total_distance, audited_distance for each region.
-          val regionsQuery =
-            streetsInRegion.groupBy { case (regionId, _, _) => regionId }.map { case (regionId, group) =>
-              val totalDistance   = group.map { case (_, length, _) => length }.sum.getOrElse(0.0d)
-              val auditedDistance = group
-                .map { case (_, length, audited) => Case.If(audited).Then(length).Else(0.0d) }
-                .sum
-                .getOrElse(0.0d)
-              (regionId, totalDistance, auditedDistance)
-            }
-
-          // Grab the regions with no streets in them as well, so we can insert them with 0 distances.
-          val includingEmptyRegionsQuery = regionTable.regionsWithoutDeleted
-            .joinLeft(regionsQuery)
-            .on { case (region, (regionId, _, _)) => region.regionId === regionId }
-            .map { case (region, regionData) =>
-              (
-                region.regionId,
-                regionData.map { case (_, totalDistance, _) => totalDistance }.getOrElse(0.0d),
-                regionData.map { case (_, _, auditedDistance) => auditedDistance }.getOrElse(0.0d)
-              ).mapTo[RegionCompletion]
-            }
-
-          for {
-            regions     <- includingEmptyRegionsQuery.result
-            insertCount <- (regionCompletions ++= regions).map(_.getOrElse(0))
-          } yield insertCount
-        } else {
-          DBIO.successful(0) // If the table is already initialized, 0 rows inserted.
-        }
-    } yield numInserted
-  }
+  def rebuildRegionCompletionTableIfEmpty: Future[Int] = db.run(regionCompletionTable.rebuildIfEmpty)
 }

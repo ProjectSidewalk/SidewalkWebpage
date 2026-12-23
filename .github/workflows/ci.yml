@@ -1,30 +1,30 @@
 name: CI
 
-# Every job blocks a merge except the offline-tooling leg of python-tests and dependency-review.
+# Every job blocks a merge except dependency-review.
 #
 #   - backend:         `sbt compile` + `scalafmtCheckAll` + `scalafmtSbtCheck`.
-#   - frontend:        asset build (grunt) + the lint steps (ESLint, Stylelint, HTMLHint, locale checks, CSS layout,
-#                      asset paths, vendor versions, JS types, spec base class) + the jsdom `jest` suite in test/js/.
-#                      Jest reports JS coverage but has no floor — the number can't support one yet, see #5112.
+#   - frontend:        asset build (`npm run build`) + the lint steps (ESLint, Stylelint, HTMLHint, locale checks,
+#                      CSS layout, asset paths, JS types, spec base class, env var contract) + the jsdom Vitest suite in
+#                      test/js/, which also enforces the JS coverage ratchet (#5112).
 #   - evolutions-lint: static checks on conf/evolutions/default/*.sql.
 #   - shell-lint:      ShellCheck over the repo's .sh files.
 #   - route-lint:      conf/routes reachability — fails if any route is shadowed by an earlier one.
 #   - backend-tests:   the whole of test/ against a real Postgres+PostGIS. Boots the app, which auto-applies pending
-#                      evolutions, so it doubles as the forward-apply gate. Also carries the statement-coverage
-#                      ratchet (#4743).
+#                      evolutions, so it doubles as the forward-apply gate. Also the rollback gate (#5839) and the
+#                      statement-coverage ratchet (#4743).
 #   - e2e-smoke:       Playwright browser smoke tests (test/e2e/) against a staged app + the CI database. Loads each
 #                      core page in headless Chromium and fails on uncaught console/page errors; also carries the
 #                      axe-core accessibility gate (a11y.spec.js, #5060).
-#   - python-tests:    pytest unit tests for the Python scripts in scripts/ and tools/. One leg per interpreter the web
-#                      container ships — 3.8 for the in-band script, 3.13 for the offline tooling (advisory: it covers
-#                      an operator utility that never runs on the server).
-#   - dependency-review: PRs only. Flags a dependency the PR adds or changes that has a known vulnerability (advisory:
-#                      the app's Python is stuck on 3.8, where some fixes can't install, #4396).
+#                      Both DB jobs test a city built the way a launched one is: cloned from a donor, dumped and
+#                      restored by the real onboarding scripts (test/e2e/fixtures/build-ci-city.sh, #6036).
+#   - python-tests:    pytest unit tests for the Python scripts in scripts/ and tools/, on the 3.12 the web container
+#                      and prod share.
+#   - dependency-review: PRs only. Flags a dependency the PR adds or changes that has a known vulnerability (advisory).
 
 on:
   pull_request:
   push:
-    branches: [develop, master, main]
+    branches: [develop, main]
 
 # Cancel superseded runs on the same ref to save CI minutes.
 concurrency:
@@ -34,6 +34,11 @@ concurrency:
 permissions:
   contents: read
 
+# sbt's launcher defaults to a 1 GB heap, which the coverage-instrumented compile outgrew on Java 21 (#5895). The
+# runner has 16 GB, and the test JVM sbt forks sets its own heap in build.sbt.
+env:
+  SBT_OPTS: -Xmx3g
+
 jobs:
   backend:
     name: Backend (compile + scalafmt)
@@ -41,11 +46,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: sbt
 
       - name: Set up sbt
@@ -57,6 +62,22 @@ jobs:
         env:
           SIDEWALK_APPLICATION_SECRET: dummy-ci-secret
           INTERNAL_API_KEY: dummy-ci-internal-key
+
+      # Compiled code only; the rest of target/ is gigabytes of copied static files. This job never restores it, so
+      # the compile gate stays a full build; the other sbt jobs restore it on PRs (#5972).
+      - name: Save compiled Scala
+        uses: actions/cache/save@v6
+        with:
+          path: &scala-cache-paths |
+            target/scala-*/zinc
+            target/scala-*/test-zinc
+            target/scala-*/classes/**/*.class
+            target/scala-*/classes/**/*.tasty
+            target/scala-*/test-classes/**/*.class
+            target/scala-*/test-classes/**/*.tasty
+            target/scala-*/scoverage-data/scoverage.coverage
+            project/target
+          key: &scala-cache-key scala-${{ hashFiles('build.sbt', 'project/*.*') }}-${{ hashFiles('app/**', 'conf/**') }}
 
       # `if: always()` runs these even when an earlier step failed, so compile and format problems show up in one
       # run (sbt stops at its first failing command). Auto-format locally with `make scalafmt-fix`.
@@ -74,19 +95,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Node 24
+      - name: Set up Node 26
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: npm
 
       # Not `npm install`: it would re-resolve the versions behind every blocking gate in this job on each run (#5152).
       - name: Install dependencies
         run: npm ci
 
-      # Exercises the asset build (the `default` grunt task: the CSS bundles, then Rolldown for the JS).
+      # The same command the deploy runs (sidewalk-tools' build.sh): Vite, for every page's JS and CSS bundle.
       - name: Build assets
-        run: npx grunt
+        run: npm run build
 
       # Every lint step below is `if: always()`, so all frontend problems surface in one run even when an earlier step
       # failed. Each has a `make` target of the same name for running it locally.
@@ -98,12 +119,12 @@ jobs:
         if: always()
         run: npx eslint frontend/js/ public/locales/ test/js/ test/e2e/ playwright.config.js
 
-      # Vendored/generated CSS is carved out by `.stylelintignore`. The glob is single-quoted so Stylelint's own globber
-      # expands `**` (not the shell). Like ESLint, no `--max-warnings` flag: the one `warning` rule (max-line-length)
-      # is advisory.
+      # Only our sources: vendored and built CSS live under public/, outside the glob. It is single-quoted so
+      # Stylelint's own globber expands `**` (not the shell). Like ESLint, no `--max-warnings` flag: the one `warning`
+      # rule (max-line-length) is advisory.
       - name: Stylelint (blocking)
         if: always()
-        run: npx stylelint 'public/**/*.css'
+        run: npx stylelint 'frontend/css/**/*.css'
 
       # The Twirl templates; htmlhint reads its rules from .htmlhintrc.
       - name: HTMLHint (blocking)
@@ -116,9 +137,7 @@ jobs:
         if: always()
         run: node tools/lint/check-locale-parity.mjs
 
-      # The public/css/ layout (#5030): a page's stylesheet is linked only by that page, page class prefixes stay in
-      # the page's own files, and every stylesheet a view links exists (a moved file is a 500 at render time, not a
-      # build failure).
+      # The frontend/css/ layout rules (tools/lint/check-css-layout.mjs).
       - name: CSS layout (blocking)
         if: always()
         run: node tools/lint/check-css-layout.mjs
@@ -131,12 +150,6 @@ jobs:
         if: always()
         run: node tools/lint/check-asset-paths.mjs
 
-      # The self-hosted libraries in public/vendor/ (#4399) are listed in docs/upgrading-libraries.md at the versions
-      # in their filenames. No Dependabot ecosystem watches that folder, so that doc is their whole inventory.
-      - name: Vendor versions (blocking)
-        if: always()
-        run: node tools/lint/check-vendor-versions.mjs
-
       # TypeScript checks frontend/js/ against its JSDoc types (#5278).
       - name: JS types (blocking)
         if: always()
@@ -147,8 +160,13 @@ jobs:
         if: always()
         run: node tools/lint/check-spec-base.mjs
 
-      # The jsdom unit suite (test/js/). Thin coverage is why there's no `coverageThreshold` (jest.config.js says why).
-      - name: Jest unit tests (blocking)
+      # The deploy learns which env vars to pass only from the deployment doc's contract table (#5138).
+      - name: Env var contract (blocking)
+        if: always()
+        run: node tools/lint/check-env-contract.mjs
+
+      # The jsdom unit suite (test/js/), ending on the coverage ratchet in vitest.config.mjs (#5112).
+      - name: Vitest unit tests (blocking)
         if: always()
         run: npm run test:js:coverage
 
@@ -163,6 +181,23 @@ jobs:
       # the file's executable bit, which git on some dev setups (core.fileMode=false) drops.
       - name: Lint evolution files
         run: bash db/scripts/lint-evolutions.sh
+
+      # Play hashes each evolution's text, so editing a released one, even a comment, makes every city run the Downs
+      # back to it and re-apply everything after it on the next deploy (#5839).
+      - name: Released evolutions are unchanged
+        run: |
+          set -euo pipefail
+          release=$(bash db/scripts/last-release.sh)
+          tag=${release% *}
+          released=${release#* }
+          changed=$(git diff --name-only "$tag" HEAD -- conf/evolutions/default/ \
+            | sed -n 's#^conf/evolutions/default/\([0-9]*\)\.sql$#\1#p' | awk -v max="$released" '$1 <= max')
+          if [ -n "$changed" ]; then
+            echo "::error::Evolutions already released in $tag were edited: $(echo $changed | tr ' ' ',')." \
+              "Put the change in a new evolution instead."
+            exit 1
+          fi
+          echo "No evolution up to $released (released in $tag) was edited."
 
   shell-lint:
     name: Shell script lint
@@ -181,10 +216,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Python 3.8
+      - name: Set up Python 3.12
         uses: actions/setup-python@v7
         with:
-          python-version: '3.8'
+          python-version: '3.12'
 
       # Fails if any conf/routes entry is unreachable because an earlier same-method route already matches all of its
       # request paths. Play commits to the first path-pattern match and 400s on a typed-param mismatch instead of
@@ -234,19 +269,40 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: sbt
 
       - name: Set up sbt
         uses: sbt/setup-sbt@v1
 
+      - name: Restore compiled Scala
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v6
+        with:
+          path: *scala-cache-paths
+          key: &scala-coverage-cache-key scala-coverage-${{ hashFiles('build.sbt', 'project/*.*') }}-${{ hashFiles('app/**', 'conf/**', 'test/**/*.scala') }}
+          restore-keys: scala-coverage-${{ hashFiles('build.sbt', 'project/*.*') }}-
+
+      - name: Set up Node 26
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      # The specs render views, whose stylesheet tags come from the build's manifest.
+      - name: Build frontend assets
+        run: npm run build
+
       # Bring up Postgres+PostGIS exactly as dev does (db/Dockerfile + init.sh, which restores the shared
-      # sidewalk_login schema and the sidewalk_init template). A runner starts with the `pgdata` volume empty, which is
-      # what makes the entrypoint run init.sh — locally, an existing volume makes it skip, and you get your own dev DB.
+      # sidewalk_login schema and the sidewalk_init template). A runner's `pgdata18` volume starts empty, so init.sh
+      # runs; locally, an existing volume skips it and you get your own dev DB.
       - name: Start database
         run: docker compose up -d --build db
 
@@ -276,8 +332,9 @@ jobs:
           echo "Database did not become reachable in time."; docker compose logs db | tail -50; exit 1
 
       # The real city dumps are git-ignored (too large to commit); CI only has the small, committed sidewalk_init
-      # template that init.sh restored above. So build the test city from that template: rename the schema to
-      # sidewalk_teaneck (matching cityparams.conf's `teaneck-nj = "sidewalk_teaneck"`). Beyond the seed below the
+      # template that init.sh restored above. So start the test city from that template: rename the schema to
+      # sidewalk_teaneck (matching cityparams.conf's `teaneck-nj = "sidewalk_teaneck"`), evolve it to HEAD, then
+      # rebuild it from itself the way a launched city is built (the rebuild step below). Beyond the seed below the
       # schema stays empty, so specs assert response contract/shape and self-seed whatever data they read.
       #
       # We connect the app as the `sidewalk` superuser (DATABASE_USER above), not the per-city role, and point its
@@ -299,10 +356,31 @@ jobs:
       - name: Apply evolutions
         run: sbt coverage "testOnly models.utils.EvolutionsApplySpec"
 
+      # Never from a PR run: Scala 3.9 doubles the backslashes in a restored coverage file on each compile, so a cache
+      # passed from push to push grows until sbt runs out of memory (#6047). Until when: docs/upgrading-libraries.md.
+      - name: Save compiled Scala
+        if: github.event_name != 'pull_request'
+        uses: actions/cache/save@v6
+        with:
+          path: *scala-cache-paths
+          key: *scala-coverage-cache-key
+
+      # The evolved template becomes the donor that sidewalk_teaneck is cloned from, dumped and restored by the real
+      # onboarding scripts, so the suite runs on a schema shaped like a launched city's (#6036). The check fails on
+      # a table that has rows in the donor and none in the rebuilt city, unless the script says why, and on a donor
+      # that depends on sidewalk_login in any other way than db/scripts/login-schema-dependencies.sql lists (#6229).
+      - name: Rebuild the test city by clone, dump and restore
+        run: |
+          bash test/e2e/fixtures/build-ci-city.sh build
+          bash test/e2e/fixtures/build-ci-city.sh check
+          bash test/e2e/fixtures/build-ci-city.sh check-repair
+          bash test/e2e/fixtures/build-ci-city.sh drop-donor
+
       # Without this the suite's data-dependent half cancels itself out. Must follow the step above: it writes
       # street_edge.status and needs constraints from well past the template's evolution level. Shared with test/e2e:
       # one definition of the test city.
       - name: Seed the test city
+        id: seed
         run: docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d sidewalk < test/e2e/fixtures/ci-seed.sql
 
       # Keeps this job's media dirs identical to e2e-smoke's; the script's header says why they're needed at all.
@@ -314,17 +392,44 @@ jobs:
       - name: Run the backend suite
         run: sbt coverage test
 
+      # The rollback gate (#5839, docs/evolutions.md). After the suite because it churns the seeded data, but runs even
+      # when the suite fails. Needs `coverage`, or sbt recompiles and empties the ratchet's data. The second city is a
+      # copy of the first because the template can't replay to HEAD. The copy gets its own database role first, as
+      # onboarding gives every city, because the copied grants name it. The final grep catches a renamed spec or a
+      # lost env var, which would otherwise run zero tests and pass.
+      - name: Round-trip the evolutions newer than the last release
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          release=$(bash db/scripts/last-release.sh)
+          released=${release#* }
+          head=$(ls conf/evolutions/default | sed 's#\.sql$##' | sort -n | tail -1)
+          if [ "$head" -le "$released" ]; then
+            echo "Nothing to check: no evolution past $released (released in ${release% *})."; exit 0
+          fi
+          docker compose exec -T db bash -c "set -eo pipefail
+            psql -q -v ON_ERROR_STOP=1 -U postgres -d sidewalk \
+              -c 'CREATE USER sidewalk_rollback_twin; GRANT sidewalk TO sidewalk_rollback_twin;'
+            pg_dump -U sidewalk -n sidewalk_teaneck sidewalk | sed 's/\bsidewalk_teaneck\b/sidewalk_rollback_twin/g' \
+              | psql -q -o /dev/null -v ON_ERROR_STOP=1 -U sidewalk -d sidewalk"
+          LAST_RELEASE_EVOLUTION=$released sbt coverage "testOnly models.utils.EvolutionsRoundTripSpec" \
+            | tee roundtrip.log
+          grep -q 'Tests: succeeded 1, failed 0' roundtrip.log \
+            || { echo "::error::EvolutionsRoundTripSpec didn't run its test"; exit 1; }
+
       # Enforces the ratchet in build.sbt (#4743). Deliberately not `if: always()`, unlike the lint steps: a run that
       # aborted partway measures a fraction of the real number, so it would pile a ratchet failure on top of the spec
       # failure that actually needs fixing.
       #
       # The guard is what keeps this gate from silently becoming a no-op. `coverageReport` warns and exits 0 when the
-      # data dir is empty, and the compiler plugin empties it on every instrumented compile — so anything that
+      # data dir is empty, and the compiler deletes the measurements on every instrumented compile — so anything that
       # recompiles after the spec steps (an added sbt step, a plugin bump that invalidates zinc) would turn a required
       # check green with nothing measured.
       - name: Coverage report (blocking ratchet)
         run: |
+          # Measurements are never cached, so finding them proves this run's specs ran under coverage.
           test -s target/scala-*/scoverage-data/scoverage.coverage \
+            && ls target/scala-*/scoverage-data/scoverage.measurements.* > /dev/null 2>&1 \
             || { echo "::error::no scoverage data — the spec steps above did not run under \`coverage\`, or something recompiled after them"; exit 1; }
           sbt coverageReport
 
@@ -382,20 +487,29 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: sbt
 
       - name: Set up sbt
         uses: sbt/setup-sbt@v1
 
-      - name: Set up Node 24
+      - name: Restore compiled Scala
+        id: scala-cache
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v6
+        with:
+          path: *scala-cache-paths
+          key: *scala-cache-key
+          restore-keys: scala-${{ hashFiles('build.sbt', 'project/*.*') }}-
+
+      - name: Set up Node 26
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: npm
 
       - name: Install npm dependencies
@@ -404,13 +518,15 @@ jobs:
       # MUST precede `sbt stage`: the staged app serves public/ from the packaged assets jar, and the built bundles
       # (public/build/) are git-ignored — without them every page 404s its own JS/CSS.
       - name: Build frontend assets
-        run: npx grunt
+        run: npm run build
 
+      # No `--with-deps`: the runner has Chromium's libraries; it only adds fonts from a mirror that stalls (#5915).
       - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       # DB bring-up + readiness + schema setup are copied verbatim from backend-tests; see the comments there
-      # (especially why the readiness probe must stay on TCP via `-h 127.0.0.1`).
+      # (especially why the readiness probe must stay on TCP via `-h 127.0.0.1`). The schema is rebuilt as a launched
+      # city's after the app's first boot, below.
       - name: Start database
         run: docker compose up -d --build db
 
@@ -439,15 +555,13 @@ jobs:
       - name: Stage the app (prod-mode binary)
         run: sbt stage
 
-      # pidfile to /dev/null so a retry on the same runner can't trip over a stale RUNNING_PID.
-      #
       # config.resource is load-bearing, not a stylistic choice. application.ci.conf includes application.local.conf,
       # and that overlay is half the reason: the base conf/application.conf scopes both the Play session cookie and
       # the Silhouette authenticator to Domain=".cs.washington.edu" (they are
       # shared across the per-city subdomains in production), and a browser drops any cookie whose Domain doesn't match
       # the host it is talking to. At http://localhost:9000 that means no session can ever stick, so every SecuredAction
-      # page ping-pongs with /anonSignUp until Chromium gives up with ERR_TOO_MANY_REDIRECTS. The local overlay is
-      # exactly the "app served over plain http at localhost:9000" profile — it nulls both cookie domains and pins
+      # page sends the browser back to /anonSignUp, which can only report that the cookie was dropped. The local overlay
+      # is exactly the "app served over plain http at localhost:9000" profile — it nulls both cookie domains and pins
       # play.filters.hosts.allowed to localhost:9000 — so it is the honest base to boot under here. It cannot be
       # expressed as -D flags: a system property is always a string, so -Dplay.http.session.domain=null would set the
       # literal Domain "null" rather than clearing it.
@@ -455,17 +569,22 @@ jobs:
       # application.ci.conf layers onto that overlay and additionally disables ActorModule, because this job now
       # seeds real data and then asserts on it -- see the reasoning in the file. backend-tests needs neither: its
       # specs build their own application and disable the module themselves.
+      # Started the way the deployment starts a city: from inside the stage dir, with the log dir outside the build.
+      # This first boot only evolves the template to HEAD; the app is restarted on the rebuilt city below.
       - name: Start the app
-        run: |
-          nohup target/universal/stage/bin/sidewalk-webpage \
+        env: &app-env
+          SIDEWALK_LOG_DIR: ${{ github.workspace }}/ci-logs
+        run: &start-app |
+          cd target/universal/stage
+          nohup bin/sidewalk-webpage \
             -Dconfig.resource=application.ci.conf \
-            -Dhttp.port=9000 -Dplay.server.pidfile.path=/dev/null > app.log 2>&1 &
+            -Dhttp.port=9000 >> "$GITHUB_WORKSPACE/app.log" 2>&1 &
+          echo $! > "$GITHUB_WORKSPACE/app.pid"
 
       # /signIn is a UserAwareAction: 200 with no auth and no session bootstrap — the cheapest unauthenticated
       # route that proves routing + DB + evolutions all came up.
-      - name: Wait for the app to serve HTTP
-        id: app-ready
-        run: |
+      - name: Wait for the app to evolve the template
+        run: &wait-for-app |
           for i in $(seq 1 120); do
             code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:9000/signIn || true)
             if [ "$code" = "200" ]; then echo "App is up."; exit 0; fi
@@ -473,7 +592,29 @@ jobs:
           done
           echo "App did not come up in time (last status: $code)."; tail -100 app.log; exit 1
 
-      # Shared with backend-tests. Without a region /explore is a server error; without labels the Gallery,
+      # The same rebuild as backend-tests (#6036). The restore ends every connection to the database, so the app is
+      # stopped first; Play leaves its pid file behind when killed, and refuses to start while it is there.
+      - name: Rebuild the test city by clone, dump and restore
+        run: |
+          pid=$(cat app.pid)
+          kill "$pid"
+          for i in $(seq 1 60); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+          if kill -0 "$pid" 2>/dev/null; then echo "The app did not stop within 60s."; exit 1; fi
+          rm -f target/universal/stage/RUNNING_PID
+          bash test/e2e/fixtures/build-ci-city.sh build
+          bash test/e2e/fixtures/build-ci-city.sh check
+          bash test/e2e/fixtures/build-ci-city.sh check-repair
+          bash test/e2e/fixtures/build-ci-city.sh drop-donor
+
+      - name: Restart the app on the rebuilt city
+        env: *app-env
+        run: *start-app
+
+      - name: Wait for the app to serve HTTP
+        id: app-ready
+        run: *wait-for-app
+
+      # Shared with backend-tests. Without a region /explore is a server error; without labels Gallery,
       # LabelMap and api-docs previews render empty shells the suite can't judge. Runs after the app is up, so the
       # schema is already at HEAD.
       - name: Seed the test city
@@ -491,6 +632,13 @@ jobs:
           BASE_URL: http://localhost:9000
           PLAYWRIGHT_HTML_REPORT: playwright-report/a11y
 
+      # Only the smoke half has admin specs, so it shares that half's condition: a red gate doesn't skip it.
+      - name: Create the e2e admin account
+        if: ${{ !cancelled() && steps.app-ready.outcome == 'success' }}
+        run: bash test/e2e/fixtures/ensure-admin.sh
+        env:
+          E2E_DB_ROLE: postgres
+
       # The condition runs this half even when the gate is red, but unlike `always()` skips it when the app never came
       # up, where every spec would otherwise time out against a dead server.
       - name: Run Playwright smoke suite
@@ -499,6 +647,16 @@ jobs:
         env:
           BASE_URL: http://localhost:9000
           PLAYWRIGHT_HTML_REPORT: playwright-report/smoke
+
+      # Proves the file log went where the deployment points it and nowhere under the build (#5138). Last, so a miss
+      # can't skip the seeding the smoke suite needs.
+      - name: Check where the app log landed
+        if: ${{ !cancelled() && steps.app-ready.outcome == 'success' }}
+        run: |
+          ls ci-logs/application-*.log
+          for stray in target/universal/stage/logs target/universal/stage/application.home_IS_UNDEFINED; do
+            if [ -e "$stray" ]; then echo "Stray log folder: $stray"; exit 1; fi
+          done
 
       - name: Upload Playwright report + app log
         if: failure()
@@ -509,59 +667,34 @@ jobs:
             playwright-report/
             test-results/
             app.log
+            ci-logs/
           retention-days: 7
 
   python-tests:
-    name: Python tests (${{ matrix.half }})
+    # The job's name is a required check; renaming it means updating branch protection in the same breath.
+    name: Python tests
     runs-on: ubuntu-latest
-    # Per leg, not per job: the in-band half gates merges because the running app shells out to label_clustering.py,
-    # while the offline half only covers an operator utility that never runs on the server.
-    continue-on-error: ${{ matrix.advisory }}
-    strategy:
-      fail-fast: false
-      # One leg per interpreter the web container ships, testing each script on the Python that runs it (#4396):
-      # label_clustering.py is shelled out to by the app, so it stays on prod's EOL 3.8; the offline tooling needs
-      # >= 3.12. Mirrors the `pytest-args-*` and `cov-omit-*` variables in the Makefile — each leg takes the whole
-      # directory minus the files only the other's interpreter can import (shapely/geopandas are 3.13-only here), so a
-      # new test file runs in both rather than in neither.
-      # `half` also spells the check name, and `Python tests (in-band script)` is a required check — renaming a half
-      # renames the check, which branch protection then waits forever for. Update both together.
-      matrix:
-        include:
-          - half: in-band script
-            advisory: false
-            python: '3.8'
-            requirements: -r requirements.txt -r requirements-dev.txt
-            pytest-args: >-
-              test/python --ignore=test/python/test_check_streets_for_imagery.py
-              --ignore=test/python/test_onboard_city.py --ignore=test/python/test_street_gradient.py
-            coverage-omit: tools/city/check_streets_for_imagery.py
-            coverage-omit-2: tools/city/onboard_city.py
-            coverage-omit-3: tools/city/street_gradient.py
-          - half: offline tooling
-            advisory: true
-            python: '3.13'
-            requirements: -r requirements-offline-tools.txt -r requirements-dev.txt
-            pytest-args: test/python --ignore=test/python/test_label_clustering.py
-            coverage-omit: scripts/label_clustering.py
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Python ${{ matrix.python }}
+      # Matches the web container's python3 and prod's python3.12 (#4396).
+      - name: Set up Python 3.12
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements*.txt
 
-      # The pure-logic unit tests need no DB and no network, only this half's runtime deps plus pytest.
+      # The pure-logic unit tests need no DB and no network, only the scripts' runtime deps plus pytest.
+      # Prod installs requirements.txt with Rocky 9's python3.12-pip, so a Dependabot bump has to resolve with that pip,
+      # not only the runner's newest one. The image's pip is newer than this, so passing here covers it too.
       - name: Install dependencies
-        run: pip install ${{ matrix.requirements }}
+        run: |
+          pip install pip==23.2.1
+          pip install -r requirements-offline-tools.txt -r requirements-dev.txt
 
       - name: Run pytest
-        run: pytest ${{ matrix['pytest-args'] }}
-        env:
-          COVERAGE_OMIT: ${{ matrix['coverage-omit'] }}
-          COVERAGE_OMIT2: ${{ matrix['coverage-omit-2'] }}
-          COVERAGE_OMIT3: ${{ matrix['coverage-omit-3'] }}
+        run: pytest
 
   dependency-review:
     name: Dependency review

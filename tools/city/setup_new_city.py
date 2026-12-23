@@ -31,8 +31,9 @@ It chains every remaining setup step, pausing only where a human is required:
   6. Runs fill-new-schema.sh non-interactively (you pick the tutorial region and which regions open at launch, or
      pass --tutorial-region and --regions).
   7. Runs the tools/city/check_streets_for_imagery.py scan for the city's imagery provider in the web container (which
-     holds the API keys and the python3.13 deps) against a freshly exported endpoints CSV, hides the no-imagery
-     streets, and imports the imagery-age summary into street_imagery.
+     holds the API keys and the geo libraries) against a freshly exported endpoints CSV, hides the no-imagery
+     streets, and imports the imagery-age summary into street_imagery. With --study-area, it then disables the open
+     regions' streets outside a partner's area (db/scripts/disable-streets-outside-area.sh).
   8. Samples the street gradient (#5223, docs/street-gradient.md): exports the streets with the build's
      bridge/tunnel flags (db/onboarding/<city-id>/street_structures.csv, so it needs no nightly osm_way cache),
      runs tools/city/street_gradient.py in the web container, and imports the result into street_gradient. A country
@@ -57,8 +58,10 @@ file edits and stops before any docker/db step. The pure helpers are unit-tested
 """
 
 import argparse
+import csv
 import hashlib
 import re
+import sqlite3
 import subprocess
 import sys
 import time
@@ -279,6 +282,17 @@ def default_launch_date(today):
     return (today + timedelta(days=11 - today.weekday())).isoformat()
 
 
+def is_iso_date(text):
+    """Whether ``text`` is a real date written YYYY-MM-DD, the only form the app and its tests accept (#5059)."""
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', text):
+        return False
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
 def highest_evolution(evolutions_dir=None):
     """The repo's highest evolution number — what a donor schema must not exceed."""
     evolutions_dir = evolutions_dir or EVOLUTIONS_DIR
@@ -369,11 +383,12 @@ def translation_todo(city_id, state, country, added=()):
     return lines
 
 
-def handoff_checklist(city_id, schema, prod_url, test_url, gradient):
+def handoff_checklist(city_id, schema, prod_url, test_url, gradient, study_area_owed=None):
     """
     The steps outside this repo that stand between a finished local schema and a live city.
 
     Args:
+        study_area_owed: The --study-area path when step 7 put it off for want of a scan.
         gradient: How step 8 ended — ``sampled`` (the grades ride in the dump), ``no_source`` (the country has no
                   registered elevation model), ``no_structures`` (the build wrote no street_structures.csv),
                   ``skipped`` (--skip-gradient, or a --dump-only run of a schema with no rows), or ``unknown`` (the
@@ -407,15 +422,19 @@ def handoff_checklist(city_id, schema, prod_url, test_url, gradient):
             f'''  7. Street grades were NOT sampled: rerun `make onboard-city id={city_id}` without --skip-gradient
      (or --dump-only; either way it comes straight back to step 8) before handing the dump over, {backfill}.
      Until then the AccessScore carries no grade term.''')
+    owed = '' if study_area_owed is None else f'''
+  NOT YET: the study area ({study_area_owed}) waits for the imagery scan, so this dump opens all of every open
+  region. Once the scan can run, rerun `make onboard-city id={city_id} args="--study-area db/{study_area_owed}"`
+  and hand over that dump instead.'''
     return f'''
-Server handoff for {city_id}:
+Server handoff for {city_id}:{owed}
   1. Copy the dump to the server, renaming it to the convention every file there follows (the local name stays
      `{schema}-dump`, which is what `make import-dump` restores, and which a populated prod pull also uses):
        scp db/{schema}-dump <netid>@makelab1.cs.washington.edu:/www/sidewalk/new-city-dumps/{schema}-empty-dump
      (or an ssh alias of your own that sets the user; a bare hostname without one fails with "Permission denied").
-  2. On the server, register the city with the IT tooling (uwcseit-sidewalk-tools: bin/setup-new.pl), which creates the
-     DB role, restores the dump into sidewalk_test / sidewalk_prod, and writes the vhost — test stage first.
-  3. DNS, and confirm {test_url} and {prod_url} are on the Maps API key's referrers, or the city's map and panos
+  2. Have IT run setup-new.pl (uwcseit-sidewalk-tools), test stage first. The URLs work about an hour later.
+     Once {prod_url} answers, add its UptimeRobot monitor: `python3 tools/city/uptime_monitors.py {city_id}`.
+  3. Confirm {test_url} and {prod_url} are on the Maps API key's referrers, or the city's map and panos
      won't load: step 2 offers to add them, and `python3 tools/city/maps_key_referrers.py {city_id}`
      adds them otherwise (docs/google-cloud.md).
   4. Open the PR with the config, message, and docs changes; the auto-deploy picks the city up once it lands on
@@ -429,6 +448,9 @@ Server handoff for {city_id}:
      clusters early from /clustering; the osm_way tags have their own nightly refresh (#5297).
 {gradient_line}
   8. Round-trip check any time: make import-dump db={schema} restores db/{schema}-dump into the dev DB.
+  9. Once the city is public on prod, and not before (docs/onboarding-a-city.md, "When the city goes public"):
+       python3 tools/city/create_search_console_property.py {city_id}
+     then make the two clicks it prints: verify ownership, and "Request indexing" on {prod_url}/api.
 '''
 
 
@@ -596,6 +618,20 @@ def schema_exists(schema):
     return None if answer is None else bool(answer)
 
 
+def scan_imported(schema):
+    """Whether step 7's imagery scan has been imported into street_imagery."""
+    return db_query(f"SELECT count(*) FROM {schema}.street_imagery WHERE data_source = 'imagery_scan'") not in (None,
+                                                                                                                '0')
+
+
+def db_relative(path_text):
+    """``path_text`` as a path under db/, which the db container mounts at /opt; None for a path outside it."""
+    try:
+        return str(Path(path_text).resolve().relative_to((REPO_ROOT / 'db').resolve()))
+    except ValueError:
+        return None
+
+
 def street_count(schema):
     """The schema's street_edge rows, or None when they could not be counted (a clone interrupted mid-restore)."""
     count = db_query(f'SELECT count(*) FROM {schema}.street_edge')
@@ -622,6 +658,39 @@ def mount_mismatch(local_path, container_path):
         return f'{container_path} is not in the db container'
     if theirs.stdout.split()[0] != hashlib.md5(local_path.read_bytes()).hexdigest():
         return f"the db container's {container_path} is not this checkout's {local_path}"
+    return None
+
+
+def staging_fingerprint(gpkg_path):
+    """
+    Hashes the rows of a QA GeoPackage's ``qgis_road`` and ``qgis_region`` layers.
+
+    Read through sqlite3 rather than hashing the file: an edit QGIS has saved only to the WAL side file counts, and
+    QGIS merely opening the file does not.
+
+    Returns:
+        A hex digest; the same bytes on both Python versions this repo uses.
+    """
+    digest = hashlib.sha256()
+    db = sqlite3.connect(str(gpkg_path))
+    try:
+        for layer in ('qgis_road', 'qgis_region'):
+            for row in db.execute(f'SELECT * FROM {layer} ORDER BY rowid'):
+                digest.update(repr(row).encode())
+    finally:
+        db.close()
+    return digest.hexdigest()
+
+
+def sql_fingerprint(sql_file):
+    """The staging fingerprint the build wrote into the SQL header, or None for a file from before it was recorded."""
+    with sql_file.open() as sql:
+        for line in sql:
+            if not line.startswith('--'):
+                return None
+            match = re.match(r'-- Staging fingerprint: (\w+)$', line.rstrip())
+            if match:
+                return match.group(1)
     return None
 
 
@@ -839,8 +908,6 @@ def apply_evolutions(schema, city_id, verify=False, allow_running_apps=False):
     log_hint = f'docker exec {WEB_CONTAINER} tail -50 {BOOT_LOG}'
     try:
         deadline = time.monotonic() + 30 * 60
-        # No `continue` in this loop: Python 3.8's compiler folds the jump into the preceding block's, so the
-        # tracer never reports the line and the 100% coverage gate fails on the 3.8 half of the suite.
         while time.monotonic() < deadline:
             if boot_answered():
                 applied, problem = evolution_state(schema)
@@ -895,14 +962,18 @@ def run_imagery_scan(schema, city_id, pano_type):
           'own checkpoint if interrupted)...')
     # A TTY (when we have one to give) lets the scan's tqdm progress bar render; over a plain pipe it auto-hides.
     tty = ['-t'] if sys.stdin.isatty() else []
-    subprocess.run(docker_argv(WEB_CONTAINER, 'python3.13', 'tools/city/check_streets_for_imagery.py',
+    subprocess.run(docker_argv(WEB_CONTAINER, 'python3', 'tools/city/check_streets_for_imagery.py',
                                '--city-id', city_id, flag, flags=('-i', *tty)), check=True)
 
-    no_imagery = city_dir / 'streets_with_no_imagery.csv'
-    n_hidden = max(0, len(no_imagery.read_text().strip().split('\n')) - 1) if no_imagery.exists() else 0
-    print(f'  {n_hidden} street(s) without imagery; marking them no_imagery...')
+    summary = city_dir / 'street_imagery_summary.csv'
+    n_hidden = 0
+    if summary.exists():
+        with summary.open() as handle:
+            n_hidden = sum(1 for row in csv.DictReader(handle) if row['has_imagery'] == 'False')
+    print(f'  {n_hidden} street(s) without imagery; marking them no_imagery (and reopening any the scan found imagery '
+          'on)...')
     docker_db('/opt/scripts/hide-streets-without-imagery.sh', schema,
-              f'onboarding/{city_id}/streets_with_no_imagery.csv', check=True)
+              f'onboarding/{city_id}/street_imagery_summary.csv', check=True)
 
     # On a fresh city the automatic street_imagery feeder (pano_data, via labels) has nothing yet, so the scan's
     # summary is the only source of imagery-age data (#4348).
@@ -922,7 +993,7 @@ DEM_FLAGS_EXAMPLE = '--dem-dir db/onboarding/{city_id}/dem --dem-name <product> 
 def run_street_gradient(schema, city_id, sampler_args=()):
     """
     Fills street_gradient (#5223): exports the streets with the build's structure flags, samples the elevation model
-    in the web container (which holds the python3.13 deps), and imports the result.
+    in the web container (which holds the raster libraries), and imports the result.
 
     The build's street_structures.csv stands in for the osm_way cache, which is empty until the city's first nightly
     refresh; without it every bridge would be sampled as the ravine beneath it, so the step is skipped rather than
@@ -953,7 +1024,7 @@ def run_street_gradient(schema, city_id, sampler_args=()):
                 'Fix the cause and rerun; the rerun comes straight back to this step.')
     print('  Sampling the elevation model along every street (seconds for most cities, a minute or two for a '
           'large one)...')
-    sampler = subprocess.Popen(docker_argv(WEB_CONTAINER, 'python3.13', 'tools/city/street_gradient.py',
+    sampler = subprocess.Popen(docker_argv(WEB_CONTAINER, 'python3', 'tools/city/street_gradient.py',
                                            '--city-id', city_id, *sampler_args, flags=('-i',)),
                                stderr=subprocess.PIPE, text=True)
     log = []
@@ -980,20 +1051,20 @@ def run_street_gradient(schema, city_id, sampler_args=()):
     return 'sampled'
 
 
-# The tables onboarding itself fills, and so the only ones whose rows belong in the dump: the seed rows the clone
-# copies (create-new-schema.sh), the streets and regions the fill derives (fill-new-schema.sh), the scan's
+# The tables onboarding itself fills, and so the only ones whose rows the dump step carries over: the seed rows the
+# clone copies (create-new-schema.sh), the streets and regions the fill derives (fill-new-schema.sh), the scan's
 # imagery-age summary and the status trail of the streets it hides (import-street-imagery.sh, helpers.sh), the
 # sampled street grades (import-street-gradient.sh), and
 # region_completion, which the app computes from the streets on first use — and recomputes whenever the table is
 # empty, which is why the dump leaves its data out (a QA walk moves audited_distance, which the landing page's
-# completion figure is divided by). Every other table's data stays out of the dump too: a local QA pass fills some
+# completion figure is divided by). Every other table's data stays out too: a local QA pass fills some
 # (one walk in Explore writes an audit_task and thousands of audit_task_interaction rows), the nightly jobs fill
 # others (intersection, cluster, sidewalk_presence, osm_way, background_job_run — an admin forcing them from
 # /clustering, or an app left running as the city, produces the same), and none of it belongs in a launched city.
 # Naming what is kept rather than what is left out is the point: a denylist has to know every table a QA pass or a
-# job can reach. test_setup_new_city.py pins this list against the scripts' own INSERTs, and pins the evolutions'
-# own seed rows too: an evolution applied at the boot (a donor behind the checkout) that seeded a table outside this
-# list would have that seed silently left out of the dump (#5297).
+# job can reach. The few rows a city needs in the tables left out are put back on the copy dump_schema ships
+# (seed-city-rows.sql). test_setup_new_city.py pins this list against the scripts' own INSERTs, and the evolutions'
+# seed rows too, so an evolution that seeds a table outside this list cannot have its rows silently dropped (#5297).
 ONBOARDING_TABLES = frozenset((
     'play_evolutions', 'version', 'tag', 'survey_question', 'survey_option', 'street_edge', 'config',
     'region', 'street_edge_region', 'street_edge_priority', 'osm_way_street_edge',
@@ -1066,14 +1137,67 @@ def dump_exclusions(schema):
     return patterns, counts
 
 
+# Written on the set-aside schema with the clean copy's id, so a later run can tell that copy from a stranger.
+COPY_NOTE = 'onboarding dump copy '
+
+
+def set_aside_name(schema):
+    """Where the local schema waits while the clean copy borrows its name for the dump."""
+    return f'{schema}_set_aside'
+
+
+def put_local_schema_back(schema, copy_is_ours=False):
+    """
+    Drops the clean copy, gives the set-aside local schema its name back, and lets the city's role log in again.
+    With no schema set aside it only restores the login, so it is safe after a step that failed at any point.
+
+    Args:
+        copy_is_ours: True from the run that made the copy. A later run drops only a copy whose id is noted on the
+                      set-aside schema: anything else under the city's name may be someone's only data.
+    """
+    aside = set_aside_name(schema)
+    is_aside = db_query(f"SELECT 1 FROM pg_namespace WHERE nspname = '{aside}'")
+    by_hand = (f'Your local {schema} is the schema now named {aside}. Once nothing you need is under the name '
+               f'{schema}: DROP SCHEMA {schema} CASCADE; COMMENT ON SCHEMA {aside} IS NULL; ALTER SCHEMA {aside} '
+               f'RENAME TO {schema}; ALTER ROLE {schema} LOGIN.')
+    if is_aside is None:
+        sys.exit(f'error: could not ask the database whether {aside} exists. If it does: {by_hand}')
+    if is_aside:
+        strangers = '0' if copy_is_ours else db_query(
+            f"SELECT count(*) FROM pg_namespace WHERE nspname = '{schema}' AND oid::text IS DISTINCT FROM "
+            f"(SELECT substring(obj_description(oid, 'pg_namespace') FROM '^{COPY_NOTE}(\\d+)$') "
+            f"FROM pg_namespace WHERE nspname = '{aside}')")
+        if strangers != '0':
+            sys.exit(f'error: {aside} is left from a dump step that was killed, and the schema now named {schema} '
+                     f'is not the copy that step made, so it was not dropped. {by_hand}')
+        run_or_exit(['psql', '-v', 'ON_ERROR_STOP=1', '-q', '-U', 'postgres', '-d', 'sidewalk', '-c',
+                     f'SET client_min_messages = warning; BEGIN; DROP SCHEMA IF EXISTS {schema} CASCADE; '
+                     f'COMMENT ON SCHEMA {aside} IS NULL; ALTER SCHEMA {aside} RENAME TO {schema}; COMMIT;'],
+                    f'putting the local {schema} back under its name failed', by_hand)
+    # A city that has not been cloned yet has no role.
+    docker_db('psql', '-v', 'ON_ERROR_STOP=1', '-q', '-U', 'postgres', '-d', 'sidewalk', '-c',
+              f"DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = '{schema}') THEN "
+              f'ALTER ROLE {schema} LOGIN; END IF; END $$', check=True)
+
+
 def dump_schema(schema):
     """
-    Dumps the finished schema to db/<schema>-dump in the format import-dump.sh and the server restore (-Fc), with
-    the data of every table onboarding did not write left out (see ONBOARDING_TABLES).
+    Dumps the finished schema to db/<schema>-dump in the format import-dump.sh and the server restore (-Fc), as a
+    launched city should start: the tables onboarding wrote (ONBOARDING_TABLES), the seed rows every city needs
+    (seed-city-rows.sql), and nothing a QA pass or a job left behind.
+
+    pg_dump keeps or drops a whole table, and the seed rows share tables with QA data, so this takes two passes. The
+    first dump leaves out every table onboarding did not write. The local schema is renamed aside, that dump is
+    restored under the real name as a clean copy, and the copy is seeded and dumped whole. Then the copy is dropped
+    and the local schema renamed back, untouched (#6036).
+
+    The copy also gets back any foreign key to the login schema lost since the clone (login-schema-dependencies.sql),
+    because this dump is the last thing checked before a city launches (#6229).
 
     Returns:
         The number of objects the dump lists (a sanity check that it isn't empty).
     """
+    put_local_schema_back(schema)
     exclusions = dump_exclusions(schema)
     if exclusions is None:
         sys.exit(f'error: could not read {schema}\'s catalog to decide what the dump leaves out, and "couldn\'t '
@@ -1081,30 +1205,40 @@ def dump_schema(schema):
                  '--dump-only.')
     patterns, counts = exclusions
     if counts:
-        print('  Left out of the dump (rows a QA pass or a job wrote; the launched city starts without them): '
-              + ', '.join(f'{table}: {n_rows}' for table, n_rows in counts))
-    # The one in-place value a QA walk changes in a table the dump keeps: walking a street moves its priority off
-    # the 1 the fill assigns. Derived data the app recomputes nightly, so the reset is safe to take under --yes.
-    moved = db_query(f'SELECT count(*) FROM {schema}.street_edge_priority WHERE priority <> 1')
-    if moved is None:
-        sys.exit(f'error: could not read {schema}.street_edge_priority; is the schema filled? Rerun with --dump-only.')
-    if int(moved):
-        print(f'  A QA walk moved the priority of {moved} street(s) off the 1 the fill assigns, and the dump keeps '
-              'street_edge_priority.')
-        if prompt('  Reset every priority to 1 before dumping? (y/n)', 'y') != 'y':
-            sys.exit('Stopped before writing the dump. Reset them (UPDATE street_edge_priority SET priority = 1) '
-                     'or rerun with --dump-only and answer y.')
-        # A lock timeout, because an app left running as the city with an open transaction would otherwise hang
-        # this step without a word.
-        run_or_exit(['psql', '-v', 'ON_ERROR_STOP=1', '-U', schema, '-d', 'sidewalk',
-                     '-c', "SET lock_timeout = '30s'; UPDATE street_edge_priority SET priority = 1;"],
-                    f'resetting {schema}\'s street priorities failed',
-                    'Stop any app running as the city, then rerun with --dump-only.')
-        print('  Reset.')
+        print('  Left out of the dump (rows a QA pass or a job wrote, and the seed rows put back below; your local '
+              'schema keeps them all): ' + ', '.join(f'{table}: {n_rows}' for table, n_rows in counts))
 
     dump_path = f'/opt/{schema}-dump'
-    docker_db('pg_dump', '-U', 'sidewalk', '-d', 'sidewalk', '-Fc', '-n', schema,
-              *[f'--exclude-table-data={pattern}' for pattern in patterns], '-f', dump_path, check=True)
+    first_pass = f'{dump_path}.first-pass'
+    psql = ('psql', '-v', 'ON_ERROR_STOP=1', '-q', '-U', 'postgres', '-d', 'sidewalk')
+    set_aside = False
+    try:
+        docker_db('pg_dump', '-U', 'sidewalk', '-d', 'sidewalk', '-Fc', '-n', schema,
+                  *[f'--exclude-table-data={pattern}' for pattern in patterns], '-f', first_pass, check=True)
+        # An app running as the city would write rows into the copy, and they would ship. So the role cannot log in
+        # while the copy has the name. The lock is its own statement, committed before the connections are dropped.
+        run_or_exit([*psql, '-c', f'ALTER ROLE {schema} NOLOGIN', '-c',
+                     "SET lock_timeout = '30s'; DO $$ BEGIN PERFORM pg_terminate_backend(pid) FROM pg_stat_activity "
+                     f"WHERE usename = '{schema}'; END $$; ALTER SCHEMA {schema} RENAME TO {set_aside_name(schema)};"],
+                    f'setting the local {schema} aside failed', 'Nothing was changed: rerun with --dump-only.')
+        set_aside = True
+        run_or_exit(['pg_restore', '-U', 'sidewalk', '-Fc', '-d', 'sidewalk', first_pass],
+                    f'restoring the first-pass dump as the clean copy of {schema} failed',
+                    'Your local schema was put back as it was: fix the cause and rerun with --dump-only.')
+        # A QA walk moves a street's priority off the 1 the fill assigns, in a table the dump keeps. The reset lands
+        # on the copy, so the local schema keeps what the walk did.
+        run_or_exit([*psql, '-v', f'schema={schema}',
+                     '-c', f"DO $$ BEGIN EXECUTE format('COMMENT ON SCHEMA {set_aside_name(schema)} IS %L', "
+                           f"'{COPY_NOTE}' || '{schema}'::regnamespace::oid); END $$",
+                     '-f', '/opt/scripts/login-schema-dependencies.sql',
+                     '-f', '/opt/scripts/seed-city-rows.sql',
+                     '-c', f'UPDATE {schema}.street_edge_priority SET priority = 1 WHERE priority <> 1'],
+                    f'seeding the clean copy of {schema} failed',
+                    'Your local schema was put back as it was: fix the cause and rerun with --dump-only.')
+        docker_db('pg_dump', '-U', 'sidewalk', '-d', 'sidewalk', '-Fc', '-n', schema, '-f', dump_path, check=True)
+    finally:
+        docker_db('rm', '-f', first_pass)
+        put_local_schema_back(schema, copy_is_ours=set_aside)
     listing = docker_db('pg_restore', '--list', dump_path, capture_output=True, text=True, check=True)
     n_objects = sum(1 for line in listing.stdout.split('\n') if line and not line.startswith(';'))
     size = docker_db('stat', '-c', '%s', dump_path, capture_output=True, text=True, check=True).stdout.strip()
@@ -1207,6 +1341,10 @@ def main(argv=None):
                                           'two flags below (all three or none).')
     parser.add_argument('--dem-name', help='With --dem-dir: the source name to record, e.g. "inegi-mdt-5m".')
     parser.add_argument('--dem-resolution-m', help='With --dem-dir: the rasters\' resolution in meters.')
+    parser.add_argument('--study-area',
+                        help='Step 7: a GeoJSON under db/ of a partner\'s area that cuts across regions (e.g. '
+                             'db/onboarding/<city-id>/study_area.geojson). After the scan, the open regions\' '
+                             'streets outside it are disabled.')
     parser.add_argument('--dump-only', action='store_true',
                         help='Run only step 9 — the dump and the handoff — for a city QA\'d after its first dump.')
     parser.add_argument('--allow-running-apps', action='store_true',
@@ -1228,13 +1366,22 @@ def main(argv=None):
         parser.error('--dry-run drives no container and --dump-only does nothing else; pick one')
     if args.recreate and args.dump_only:
         parser.error('--recreate drops the schema and --dump-only dumps it; pick one')
+    study_area = None
+    if args.study_area:
+        if args.dump_only:
+            parser.error('--study-area is applied after the scan, which --dump-only skips; pick one')
+        study_area = db_relative(args.study_area)
+        if study_area is None or not (REPO_ROOT / 'db' / study_area).is_file():
+            parser.error(f'--study-area must name a file under {REPO_ROOT / "db"}, which the db container reads')
 
     if args.dump_only:
         exists = schema_exists(schema)
         if exists is None:
             sys.exit(f'error: the {DB_CONTAINER} container could not be asked; is it running (make docker-up / '
                      'make dev)?')
-        if not exists:
+        # After a killed dump step the city may be under its set-aside name only.
+        put_local_schema_back(schema)
+        if not schema_exists(schema):
             sys.exit(f'error: there is no schema {schema} to dump; run without --dump-only to build it.')
         require_mounted(REPO_ROOT / 'db' / 'scripts' / 'fill-new-schema.sh', '/opt/scripts/fill-new-schema.sh')
         streets = street_count(schema)
@@ -1257,6 +1404,11 @@ def main(argv=None):
     sql_file = city_dir / 'qgis_tables.sql'
     if not sql_file.exists():
         sys.exit(f'error: {sql_file} not found — run `make build-city-data id={city_id} ...` first.')
+    gpkg = city_dir / f'{city_id}_qa.gpkg'
+    expected = sql_fingerprint(sql_file)
+    if expected and gpkg.exists() and staging_fingerprint(gpkg) != expected:
+        sys.exit(f'error: {gpkg.name} has changed since {sql_file.name} was written, so the SQL does not match what '
+                 f'was QA\'d: run `make build-city-data id={city_id} args="--from-gpkg"` first.')
     regions = parse_report(city_id)
 
     print(f'Step 0/9 — what the build produced for {city_id}:')
@@ -1282,8 +1434,10 @@ def main(argv=None):
     while pano_type not in PROVIDERS:
         pano_type = prompt(f'Unknown viewer type; one of {", ".join(PROVIDERS)}', 'gsv')
     status = prompt('Visibility status (public, private)', 'private')
-    launch_date = prompt('Launch date (convention: the Friday of the following week)',
+    launch_date = prompt('Launch date (YYYY-MM-DD; convention: the Friday of the following week)',
                          default_launch_date(date.today()))
+    while not is_iso_date(launch_date):
+        launch_date = prompt('Not a date in YYYY-MM-DD form; launch date', default_launch_date(date.today()))
     prod_url = prompt('Prod landing-page URL', default_prod_url(city_id, us_state))
     test_url = test_url_for(prod_url)
     new_country = None
@@ -1310,6 +1464,7 @@ def main(argv=None):
         (['ai-validation-enabled'], 'true'),
         (['ai-validation-min-accuracy'], '"0.92"'),
         (['pano-viewer-type'], f'"{pano_type}"'),
+        (['low-traffic'], 'false'),
     ], args.dry_run)
     if registered:
         print(f'  Left unset (false by default; opt in by hand if wanted): {", ".join(OPTIONAL_FLAG_MAPS)}.')
@@ -1354,6 +1509,9 @@ def main(argv=None):
         if not container_up(container):
             sys.exit(f'error: the {container} container is not running (make docker-up / make dev).')
     require_mounted(sql_file, f'/opt/onboarding/{city_id}/qgis_tables.sql')
+
+    # A dump step killed part-way leaves the clean copy under the city's name; no step may run on that.
+    put_local_schema_back(schema)
 
     print(f'\nStep 3/9 — create the empty schema {schema} by cloning a donor city...')
     cloned = False
@@ -1428,11 +1586,21 @@ def main(argv=None):
     print('\nStep 7/9 — imagery scan (finds streets with no street-view imagery and hides them)...')
     if args.skip_scan:
         print('  Skipped (--skip-scan); a rerun without the flag picks it up.')
-    elif db_query(f"SELECT count(*) FROM {schema}.street_imagery WHERE data_source = 'imagery_scan'") not in (None,
-                                                                                                             '0'):
+    elif scan_imported(schema):
         print('  A scan was already imported into street_imagery; skipping.')
     else:
         run_imagery_scan(schema, city_id, pano_type)
+    study_area_owed = None
+    if study_area:
+        print(f'  Disabling the open streets outside the study area ({study_area})...')
+        # The scan skips disabled streets, so one disabled first would later be put back with no imagery verdict.
+        if not scan_imported(schema):
+            print('  Not yet: it waits for the scan. A rerun picks it up.')
+            study_area_owed = study_area
+        else:
+            run_or_exit(['/opt/scripts/disable-streets-outside-area.sh', schema, study_area],
+                        f'disable-streets-outside-area.sh failed on {schema}',
+                        'It runs in one transaction, so no street changed: fix the cause and rerun.')
 
     print('\nStep 8/9 — street gradient (samples an elevation model along every street)...')
     if args.skip_gradient:
@@ -1451,7 +1619,7 @@ def main(argv=None):
 Done — {display_name}'s schema is populated. To develop against it, set SIDEWALK_CITY_ID={city_id} and
 DATABASE_USER={schema} in docker-compose.override.yml and recreate the container (make docker-stop, then make dev) —
 a running container's environment can't be changed in place.
-{handoff_checklist(city_id, schema, prod_url, test_url, gradient)}
+{handoff_checklist(city_id, schema, prod_url, test_url, gradient, study_area_owed)}
 Still on a human: the translations listed under step 1; the donor's values the clone carried in the city's config row
 — `excluded_tags`, `update_offset_hours`, `make_crops` (the fill printed them; `mapathon_event_link` was cleared, as was any official contact);
 and the GA ids if step 2 was skipped. The `/onboard-city` skill walks through all of it.''')

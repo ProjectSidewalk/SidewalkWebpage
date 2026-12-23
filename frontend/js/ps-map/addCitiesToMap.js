@@ -1,3 +1,6 @@
+import maplibregl from '../common/maplibregl.js';
+import i18next from 'i18next';
+import { peopleCount, showAiCaptions } from '../common/statCaption.js';
 import { util } from '../common/utilities.js';
 import { logPopupLinkClicks } from './psMapUtilities.js';
 import '../common/utilitiesMath.js';
@@ -5,8 +8,8 @@ import '../common/utilitiesMath.js';
 /**
  * Adds cities to the map as circles and returns a promise.
  *
- * @param {mapboxgl.Map} map - The Mapbox map object.
- * @param {GeoJSON.FeatureCollection} citiesData - GeoJSON object containing cities to draw on the map.
+ * @param {maplibregl.Map} map - The map.
+ * @param {GeoJSON.FeatureCollection<GeoJSON.Point>} citiesData - GeoJSON object containing cities to draw on the map.
  * @param {object} params - Properties that can change the process of choropleth creation.
  * @param {string} params.mapName - Name of the HTML ID of the map.
  * @param {boolean} [params.logClicks] - Whether to log click activity.
@@ -132,7 +135,7 @@ export function addCitiesToMap(map, citiesData, params) {
    * or link. Also logs click activity if enabled.
    */
   function addClickHandlers() {
-    const cityPopup = new mapboxgl.Popup({
+    const cityPopup = new maplibregl.Popup({
       focusAfterOpen: false,
       closeButton: true,
       closeOnClick: true,
@@ -145,7 +148,7 @@ export function addCitiesToMap(map, citiesData, params) {
       const thisClick = ++latestClick;
       const feature = e.features[0];
       const properties = feature.properties;
-      const coordinates = feature.geometry.coordinates.slice();
+      const coordinates = /** @type {[number, number]} */ (/** @type {GeoJSON.Point} */ (feature.geometry).coordinates);
 
       // The API withholds a url for every deployment that isn't publicly launched (#5259), so branch on the url
       // rather than on `visibility`. That keeps the client from disagreeing with the server about which cities
@@ -186,12 +189,16 @@ export function addCitiesToMap(map, citiesData, params) {
           const stats = await response.json();
 
           // If successful, fill in the stat values.
-          popupContent.querySelector('[data-stat="distance"]').textContent = formatDistance(stats.km_explored || 0);
-          popupContent.querySelector('[data-stat="labels"]').textContent = formatNumber(stats.labels?.count || 0);
-          // overallStats nests validation totals under combined/human/ai; "combined" is the human+AI total (#4591).
+          // People's work is the big number; AI's share goes in the caption (statCaption.js).
+          const aiLabels = stats.labels?.count_from_ai ?? 0;
+          popupContent.querySelector('[data-stat="distance"]').textContent = formatDistance(stats.km_mapped || 0);
+          popupContent.querySelector('[data-stat="labels"]').textContent
+            = formatNumber(peopleCount(stats.labels?.count, aiLabels));
+          // overallStats nests validation totals under combined/human/ai (#4591).
           popupContent.querySelector('[data-stat="validations"]').textContent = formatNumber(
-            stats.validations.combined?.total_validations || 0,
+            stats.validations.human?.total_validations || 0,
           );
+          showAiCaptions(popupContent, { labels: aiLabels, validations: stats.validations.ai?.total_validations });
         } catch (error) {
           // If the fetch fails, just log the error. The popup will still be shown,
           // but the stats will be the default placeholder values from the template.
@@ -235,17 +242,17 @@ export function addCitiesToMap(map, citiesData, params) {
    * Fit the map view to show all cities. Calculates bounds and adjusts map viewport.
    */
   function fitMapToCities() {
-    // Set different zoom restrictions and projection than our other maps, since we're zooming out so far.
+    // Set different zoom restrictions than our other maps, since we're zooming out so far.
     map.setMinZoom(null);
     map.setMaxZoom(10);
-    map.setProjection('mercator');
     map.setMaxBounds(null);
 
     // Extend bounds to include all cities.
     if (citiesData.features.length === 0) return;
-    const bounds = new mapboxgl.LngLatBounds();
+    const bounds = new maplibregl.LngLatBounds();
     citiesData.features.forEach((city) => {
-      bounds.extend(city.geometry.coordinates);
+      const [lng, lat] = city.geometry.coordinates;
+      bounds.extend([lng, lat]);
     });
     // A map that isn't the reason the page was opened shouldn't perform on arrival: pages that build this one
     // mid-scroll ask for the world view outright rather than flying out to it from the city's own center.

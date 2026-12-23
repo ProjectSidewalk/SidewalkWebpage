@@ -1,3 +1,4 @@
+@import controllers.helper.ControllerUtils.distanceUnitWords
 @import models.label.{LabelType, RatingScale}
 @import service.CommonPageData
 @import models.user.SidewalkUserWithRole
@@ -16,7 +17,8 @@
   else unratedTypeNames.mkString
 }
 
-@* Across Cities page for the redesigned admin dashboard (#4329). A cross-deployment overview comparing every Project Sidewalk city across four lenses — coverage (how much is left), activity (what's happening and when), data patterns (the label-type mix, city vs city), and data quality (how trustworthy the data is) — plus a "Today & this week" band of current-activity tiles, a top-cities table, and rolling 7- and 30-day daily bar charts with a trailing-year average line (#4758, #5653), a GA-backed web-traffic table (Planning#8), a "needs attention" panel of server-computed anomalies, and overview line charts of labels / validations / active users over time. Owner-only. Driven entirely client-side from /adminapi/cityScorecards (traffic from /adminapi/cityTraffic). *@
+@* Owner-only Across Cities page (#4329): every city compared on coverage, activity, label mix, and data quality.
+   Built in the browser from /adminapi/cityScorecards, with web traffic from /adminapi/cityTraffic. *@
 
 @content = {
   <div class="page-section" id="ac-intro-section">
@@ -24,20 +26,30 @@
     <p>Every city compared; figures can lag up to 2 hours.</p>
     <div class="ac-pulse" id="ac-pulse" role="status" aria-live="polite">Loading cities…</div>
 
+    @* Each card carries a visible definition, not a tooltip: the distance cards differ only in what they count. *@
     <div class="ac-hero">
       <div class="ac-hero-row">
         <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-cities">—</span><span class="ac-hero-label">Cities</span></div>
         <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-countries">—</span><span class="ac-hero-label">Countries</span></div>
         <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-languages">—</span><span class="ac-hero-label">Languages</span></div>
-        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-users">—</span><span class="ac-hero-label">Contributors</span></div>
       </div>
       <div class="ac-hero-row">
-        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-distance">—</span><span class="ac-hero-label">Distance explored</span></div>
-        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-labels">—</span><span class="ac-hero-label">Total labels</span></div>
-        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-validations">—</span><span class="ac-hero-label">Total validations</span></div>
-        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-datapoints">—</span><span class="ac-hero-label">Total datapoints</span></div>
-        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-agreement">—</span><span class="ac-hero-label">Validation agreement</span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-users">—</span><span class="ac-hero-label">Contributors</span><span class="ac-hero-def">Each person counted once across cities</span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-multi-city">—</span><span class="ac-hero-label">Multi-city contributors</span><span class="ac-hero-def">Contributed in 2 or more cities</span></div>
       </div>
+      <div class="ac-hero-row">
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-walked">—</span><span class="ac-hero-label">Distance walked</span><span class="ac-hero-def">Every audit, repeats counted</span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-mapped">—</span><span class="ac-hero-label">Distance mapped</span><span class="ac-hero-def">Streets with a good audit, any imagery</span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-current">—</span><span class="ac-hero-label">Current distance</span><span class="ac-hero-def">Mapped, with a good audit on current imagery</span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-reaudit">—</span><span class="ac-hero-label">Needs re-audit</span><span class="ac-hero-def">Mapped, but newer imagery exists</span></div>
+      </div>
+      <div class="ac-hero-row">
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-labels">—</span><span class="ac-hero-label">Labels</span><span class="ac-hero-ai" id="hero-labels-ai"></span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-validations">—</span><span class="ac-hero-label">Validations</span><span class="ac-hero-ai" id="hero-validations-ai"></span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-datapoints">—</span><span class="ac-hero-label">Datapoints</span><span class="ac-hero-ai" id="hero-datapoints-ai"></span></div>
+        <div class="ac-hero-stat"><span class="ac-hero-value" id="hero-agreement">—</span><span class="ac-hero-label">Validation agreement</span><span class="ac-hero-def">Human votes; AI excluded</span></div>
+      </div>
+      <p class="ac-hero-note">Distance mapped is the figure the public pages show and the public API's <code>km_mapped</code>; a good audit is a high-quality user's, not flagged low-quality, incomplete or stale. Distance walked is the API's <code>km_explored</code>. All count open streets only.</p>
     </div>
   </div>
 
@@ -52,7 +64,7 @@
       <div class="ac-hero-stat"><span class="ac-hero-value" id="now-contributors-today">—</span><span class="ac-hero-label">Contributors today</span><span class="ac-hero-ai" id="now-contributors-today-anon"></span><span class="ac-hero-ai" id="now-contributors-today-ai"></span></div>
     </div>
 
-    <h3 class="ac-chart-group-title" id="past-7-days">Past 7 days</h3>
+    <h3 class="ac-chart-group-title" id="past-7-days">Past 7 days @views.html.apps.report.info("The last 168 hours.")</h3>
     <div class="ac-hero-row">
       <div class="ac-hero-stat"><span class="ac-hero-value" id="now-labels-7d">—</span><span class="ac-hero-label">Labels</span><span class="ac-hero-delta" id="now-labels-7d-delta"></span><span class="ac-hero-ai" id="now-labels-7d-ai"></span></div>
       <div class="ac-hero-stat"><span class="ac-hero-value" id="now-validations-7d">—</span><span class="ac-hero-label">Validations</span><span class="ac-hero-delta" id="now-validations-7d-delta"></span><span class="ac-hero-ai" id="now-validations-7d-ai"></span></div>
@@ -62,7 +74,7 @@
       <div class="ac-hero-stat"><span class="ac-hero-value" id="now-new-contributors">—</span><span class="ac-hero-label">New contributors this calendar week</span></div>
     </div>
 
-    <h3 class="ac-chart-group-title" id="this-week">This week (rolling 7 days)</h3>
+    <h3 class="ac-chart-group-title" id="this-week">Past 7 days @views.html.apps.report.info("The past 6 days plus today so far, in Pacific time. The bars won't add up exactly to the tiles above, which count the last 168 hours.")</h3>
     <div class="ac-charts">
       <div class="ac-chart">
         <h4 class="ac-chart-title">Labels per day</h4>
@@ -78,7 +90,7 @@
       </div>
     </div>
 
-    <h3 class="ac-chart-group-title" id="this-month">This month (rolling 30 days)</h3>
+    <h3 class="ac-chart-group-title" id="this-month">Past 30 days @views.html.apps.report.info("The past 29 days plus today so far, in Pacific time.")</h3>
     <div class="ac-charts">
       <div class="ac-chart">
         <h4 class="ac-chart-title">Labels per day</h4>
@@ -150,7 +162,7 @@
         <thead>
           <tr class="ac-th-group">
             <td></td>
-            <th tabindex="0" colspan="4" scope="colgroup" data-ps-tooltip="Rolling windows ending today: 7 days for sessions, visitors and engagement, 28 for mobile share.">Recent</th>
+            <th tabindex="0" colspan="4" scope="colgroup" data-ps-tooltip="The past 6 days plus today so far (27 plus today for mobile share). analytics.google.com's 'Last 7 days' ends yesterday, so its numbers will differ.">Recent</th>
             <th tabindex="0" colspan="3" scope="colgroup" data-ps-tooltip="Each city's GA4 history, which starts when its property was created. A figure's tooltip gives that date.">All time</th>
             <td></td>
           </tr>
@@ -159,7 +171,7 @@
             <th data-sort="traffic.sessions_7d" scope="col" data-ps-tooltip="Visits in the last 7 days; the chip is the change from the 7 days before.">Sessions 7d</th>
             <th data-sort="traffic.active_users_7d" scope="col" data-ps-tooltip="Distinct people (per GA) active in the last 7 days.">Visitors 7d</th>
             <th data-sort="traffic.engagement_rate_7d" scope="col" data-ps-tooltip="Share of the last 7 days' sessions lasting 10+ seconds, with a conversion, or with 2+ pageviews.">Engagement</th>
-            <th data-sort="traffic.mobile_share_28d" scope="col" data-ps-tooltip="Share of the last 28 days' sessions from mobile or tablet devices.">Mobile share</th>
+            <th data-sort="traffic.mobile_share_30d" scope="col" data-ps-tooltip="Share of the last 30 days' sessions from mobile or tablet devices.">Mobile share</th>
             <th data-sort="traffic.sessions_all_time" scope="col" data-ps-tooltip="Sessions over the property's whole GA4 history.">Sessions</th>
             <th data-sort="traffic.visitors_all_time" scope="col" data-ps-tooltip="Distinct people (per GA) over that history.">Visitors</th>
             <th data-sort="traffic.mobile_share_all_time" scope="col" data-ps-tooltip="Share of all-time sessions from mobile or tablet devices.">Mobile share</th>
@@ -240,7 +252,7 @@
 
   <div class="page-section" id="ac-coverage-section">
     <h2 class="page-heading" id="coverage">Coverage <a href="#coverage" class="permalink">#</a></h2>
-    <p>Streets and distance audited, and what remains, per city.</p>
+    <p>Streets and distance audited on current imagery, and what remains, per city; plus everything ever mapped and how much of it has newer imagery since.</p>
     <div class="ac-table-wrap">
       <table class="ps-table ps-table--compact ac-table">
         <thead>
@@ -249,8 +261,10 @@
             <th class="ac-th-text">Progress</th>
             <th>Streets audited</th>
             <th>Streets left</th>
-            <th>km audited</th>
-            <th>km left</th>
+            <th>@distanceUnitWords.abbr audited</th>
+            <th>@distanceUnitWords.abbr left</th>
+            <th>@distanceUnitWords.abbr mapped (all time)</th>
+            <th>@distanceUnitWords.abbr needs re-audit</th>
           </tr>
         </thead>
         <tbody id="ac-coverage-tbody"></tbody>
@@ -280,7 +294,7 @@
 
   <div class="page-section" id="ac-funnel-section">
     <h2 class="page-heading" id="funnel">Engagement funnels <a href="#funnel" class="permalink">#</a></h2>
-    <p>Each funnel follows the accounts made in the window that visited that city. Bars and Overall are shares of those accounts; other percentages, of the step before.</p>
+    <p>Each funnel follows the accounts made in the window that visited that city. Bars and Overall are shares of those accounts; other percentages, of the step before. With all users shown, each funnel also gives Google Analytics' first-time visitors for the same window.</p>
     <p class="ac-note">Anonymous accounts are made per browser, so conversion reads low; the tutorial counts from any city; Explore is desktop-only, so mobile drops off early; and “Took a step” means walking in a non-tutorial mission.</p>
     <div class="ac-funnel-controls">
       <div class="ac-toggle" id="ac-funnel-window" role="group" aria-label="Funnel time window">
@@ -373,8 +387,7 @@
     </div>
   </div>
 
-  <link rel="stylesheet" href="@assets.path("vendor/mapbox-gl/mapbox-gl-3.24.1.css")">
-  <script src="@assets.path("vendor/mapbox-gl/mapbox-gl-3.24.1.js")"></script>
+  @ViteAssets.stylesheets("admin/acrossCities", alreadyLinked = "admin/shell")
   <script type="module" id="page-entry" src='@assets.path("build/js/admin/acrossCities.js")'
           data-mapbox-token="@commonData.mapboxApiKey"
           data-stories-path="@routes.AdminDashboardController.stories.url"></script>

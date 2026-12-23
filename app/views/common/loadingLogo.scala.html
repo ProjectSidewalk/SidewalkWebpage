@@ -1,0 +1,13 @@
+@import models.utils.SeasonalTheme
+@import play.api.Configuration
+@*
+ * The animated loading icon, plain or dressed for the season (#6185, #6195). Size it with --loader-size.
+ * Each file animates itself with CSS and holds still under prefers-reduced-motion. Its box leaves room above the
+ * rider for a hat, so the CSS sets it larger than the slot and shifts it up and left.
+ *
+ * @param decorative True beside text that already says what is loading, so a screen reader doesn't hear it twice.
+ *@
+@(decorative: Boolean = false)(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
+<span class="ps-loading-logo">
+  <img src='@assets.path(SeasonalTheme.loaderAsset(SeasonalTheme.forRequest()))' alt='@if(!decorative) {@Messages("loading")}'>
+</span>

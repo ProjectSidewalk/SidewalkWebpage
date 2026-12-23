@@ -11,20 +11,15 @@
 @common.main(commonData, Messages("seo.title.route.builder"), defaultI18nNamespace = "routebuilder", i18Namespaces = Seq("routebuilder", "common"), url = "/routeBuilder") {
   @common.navbar(commonData, user)
 
-  <script src='@assets.path("vendor/mapbox-gl/mapbox-gl-3.24.1.js")'></script>
-  <script src='@assets.path("vendor/mapbox-gl/mapbox-gl-language-1.0.1.js")'></script>
-  <link href='@assets.path("vendor/mapbox-gl/mapbox-gl-3.24.1.css")' rel="stylesheet">
-  <script src='@assets.path("vendor/mapbox-gl/mapbox-gl-search-1.6.0.js")'></script>
-  <script src='@assets.path("vendor/turf/turf-7.4.0.min.js")'></script>
-
-  <link rel="stylesheet" href='@assets.path("css/components/toast.css")'>
-  <link rel="stylesheet" href='@assets.path("css/pages/route-builder.css")'>
+  @ViteAssets.stylesheets("routeBuilder")
 
   @* Full-viewport map. Routing is by clicking points on the map; the floating planner card (left), the on-map CTA,
      and the always-visible legend overlay it. The planner card's data-state (empty|building) drives which sections
      show (see route-builder.css); the Start/End address block is always present so DirectionsPanel can mount its two
      MapboxSearchBox controls into the slots once. Modals live outside the map wrapper. *@
-  <div id="routebuilder-map-area">
+  <main id="routebuilder-map-area">
+    @* The panel's titles change with its state, so none of them can be the page's h1. *@
+    <h1 class="sr-only">@Messages("routebuilder.name")</h1>
     <div id="routebuilder-map"></div>
     <div id="routebuilder-panel" data-state="empty">
       <div class="routebuilder-panel__empty">
@@ -100,7 +95,7 @@
         <span>@Messages("routebuilder.legend.pois")</span>
       </label>
     </div>
-  </div>
+  </main>
   <div id="delete-route-modal-backdrop" class="routebuilder-overlay-backdrop">
     <div id="delete-route-modal" class="routebuilder-overlay routebuilder-centered-overlay">
       <div id="delete-route-title-section" class="flex-div-col">

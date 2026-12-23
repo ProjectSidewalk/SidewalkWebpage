@@ -88,6 +88,7 @@ export const AccessScoreIntersectionsPreview = {
     const bounds = features.length ? featureCollectionBounds({ type: 'FeatureCollection', features }) : null;
     const map = await ApiDocsMap.create({
       container: mapElement,
+      title: 'Map of intersection AccessScores',
       mapboxApiKey: config.mapboxApiKey,
       ...(bounds ? { bounds } : { center: [0, 0], zoom: 1 }),
     });
@@ -138,7 +139,7 @@ export const AccessScoreIntersectionsPreview = {
       const kind = p.grade_separated ? ' (grade-separated crossing)' : '';
 
       ApiDocsMap.popup(map, e.lngLat, `
-        <h4>Intersection ${util.escapeHTML(p.intersection_id)}${kind}</h4>
+        <h3>Intersection ${util.escapeHTML(p.intersection_id)}${kind}</h3>
         <p><span class="as-score">${score}</span> AccessScore</p>
         <p><strong>Streets:</strong> ${util.escapeHTML(p.degree)} &nbsp;
           <strong>Audits:</strong> ${util.escapeHTML(p.audit_count)} &nbsp;
@@ -152,7 +153,7 @@ export const AccessScoreIntersectionsPreview = {
   /**
    * Builds the popup's call to action into Explore, or an empty string where it would be a dead end.
    *
-   * @param {GeoJSON.Feature} feature - The clicked intersection feature.
+   * @param {GeoJSON.Feature<GeoJSON.Point>} feature - The clicked intersection feature.
    * @returns {string} The link's HTML, or '' on mobile.
    */
   exploreHereLink(feature) {

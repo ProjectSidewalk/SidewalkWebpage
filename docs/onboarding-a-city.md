@@ -36,7 +36,8 @@ Run the three from the **main checkout**: `db/` is the bind mount the db contain
   *filed* (for missions and completion), and routes run across borders freely, so the cutting is to be replaced by
   assigning each whole street to the region holding most of it (`docs/architecture.md` → "Streets, regions, and
   routes"). Until that lands, expect the border pieces in the report's tiny-segment share, and don't hand-split a
-  street to make it fit a region. A
+  street to make it fit a region. A city built before this tool is brought in line with it by
+  `tools/one-off/4717-consolidate-tiny-streets.sql`, which applies the same merge and 15 m rules to its streets. A
   hairline where two borders were traced a metre apart is repaired for you, by giving that ground to the smaller
   region (`--max-region-sliver-m`, 5 m). An overlap thicker than that is a real disagreement about where a region
   is, so the build stops and names the pairs for you to settle in QGIS.
@@ -73,8 +74,8 @@ It never touches the database. It writes, under `db/onboarding/<city-id>/`:
 | File | What for |
 |---|---|
 | `report.md` | Read this first: street count, km, the **tiny-segment share** (production averages 18% under 20 m; Bayonne rebuilt at 4%), loop roads (start = end — kept as OSM maps them), regions flagged `OVERSIZED` (> 60 km of streets — split it), `SPARSE`/`EMPTY` (fold it), boundary coverage. |
-| `<city-id>_qa.gpkg` | The QA GeoPackage for QGIS: `qgis_road`, `qgis_region`, `city_boundary`, plus `dropped_segments` and `rider_merges` so you can see what the rules did. |
-| `qgis_tables.sql` | The staging tables `fill-new-schema.sh` consumes (`qgis_road`: `road_id`, `osm_ids bigint[]`, `highway`, `region_id`, `geom`; `qgis_region`: `region_id`, `name`, `data_source`, `geom`). |
+| `<city-id>_qa.gpkg` | The QA GeoPackage for QGIS: `qgis_road`, `qgis_region`, `city_boundary`, plus `dropped_segments` and `rider_merges` so you can see what the rules did, `osm_way` (the whole OSM ways the streets were cut from) and `qgis_road_osm_way` (the stretch of each street every way covers, #5741; the report counts the streets it could not match whole, which are worth a look). |
+| `qgis_tables.sql` | The staging tables `fill-new-schema.sh` consumes (`qgis_road`: `road_id`, `osm_ids bigint[]`, `highway`, `region_id`, `geom`; `qgis_region`: `region_id`, `name`, `data_source`, `geom`; `qgis_road_osm_way`: one row per street and OSM way with the shared stretch of each and `same_direction`). |
 | `street_edge_endpoints.csv` | The imagery scan's input, so step 2 can run before any database exists. |
 | `street_structures.csv` | Which streets lie on a bridge, in a tunnel, or under cover, from the OSM tags the build already fetched. The street-gradient export (step 8 of the setup) reads it in place of the `osm_way` cache, which is empty until the city's first nightly refresh (#5223); each row carries the street's geometry hash, so the export refuses a file from another build. It also rides in the GeoPackage's `qgis_road` layer, so a `--from-gpkg` re-export rewrites it; a hand-built layer without the column gets no file, and the grade is sampled after launch instead. |
 
@@ -84,15 +85,16 @@ flagged region. Two ways back:
 - *Parameters:* rerun with different flags. `--merge-regions "Census Tract 513:Census Tract 523.01"` folds a sparse
   region into its neighbour by **name** and reruns the whole assignment, so streets re-split against the merged
   boundary and ids stay dense. Thresholds: `--merge-tiny-m`, `--heal-segment-m`, `--boundary-merge-tol-m`,
-  `--min-segment-m`, `--max-region-street-km`, `--max-region-sliver-m`. `--rename-regions` renames regions from
+  `--max-region-street-km`, `--max-region-sliver-m`. `--rename-regions` renames regions from
   `db/onboarding/<city-id>/region_renames.csv` (`current_name,new_name`); pass it on every build, since rows already
   applied are skipped. A repeated source name is kept as separate regions, `"X (2)"` (logged, not in the report).
 - *Hand edits:* delete a street, reassign its `region_id`, move a boundary — in the GeoPackage — then
   `make build-city-data id=<city-id> args="--from-gpkg"`, which validates the layers (unique ids, region references,
-  geometry types, non-empty names, at least one OSM way id per street, no two streets drawn on top of each other)
-  and rewrites the SQL, report, and endpoints CSV so the load matches what you QA'd. Region edits big enough that
-  streets should re-split go back in as the region source instead:
-  `--regions-file <the QA gpkg> --regions-source "..."`.
+  geometry types, non-empty names, at least one OSM way id per street, no two streets drawn on top of each other,
+  no street under 15 m), re-matches the streets to the GeoPackage's `osm_way` layer (a hand-built GeoPackage without
+  that layer links its streets to their way ids without positions) and rewrites the SQL, report, and endpoints CSV so
+  the load matches what you QA'd. Region edits big enough that streets should re-split go back in as the region
+  source instead: `--regions-file <the QA gpkg> --regions-source "..."`.
 
 Never load a stale SQL over hand edits.
 
@@ -138,11 +140,16 @@ its default either way.
 
 0. **Review** — prints the report's headline numbers and the preflight table, asks to continue.
 1. **Configs** — asks for the display name, country/state, provider, status (default `private`), launch date (the
-   Friday of next week) and URLs, then registers the city in every per-city map of `conf/cityparams.conf` (GA ids
+   Friday of next week; asked again until it is a real `YYYY-MM-DD` date) and URLs, then registers the city in
+   every per-city map of `conf/cityparams.conf` (GA ids
    empty — the layout skips the tag for an empty id), adds `city.name.<id>` (and a new state's or country's name) to
    `conf/messages/messages`, the state abbreviation to `messages.en`, the City IDs row to `docs/dev-environment.md`,
    and prints the translation keys you still owe. The false-by-default flags (`private-profiles-by-default`,
-   `global-leaderboard-excluded`, `ai-label-submission-enabled`) are left unset.
+   `global-leaderboard-excluded`, `ai-label-submission-enabled`) are left unset. A city in a new country also needs
+   a decision on `news-email-opt-out-countries` in `conf/application.conf` (#5864): list the country only if its
+   email law lets a newsletter go out without prior consent, since that is what pre-checks the sign-up form's
+   project-news box. The city's `landing-page-url` entries are also the address its emailed links carry (password
+   reset, unsubscribe), so they must be the hosts the city is really served from.
 2. **Google Analytics** — with `ga-service-account.json` in the repo root (one-time setup in
    `tools/city/create_ga_properties.py`), creates the prod and test properties inside the existing GA accounts and fills
    both the `G-…` measurement ids and the numeric property ids. Skipped with a pointer otherwise; run the script
@@ -152,19 +159,24 @@ its default either way.
    skipped with a pointer.
 3. **Schema** — `db/scripts/create-new-schema.sh` clones a **donor** city's structure and seed rows (evolutions,
    version history, `config` with its tutorial street, tags, survey questions), creates the role, bumps the
-   sequences, grants `readonly_user`. The SidewalkAI user's per-schema rows are not among the seeds: the clone
-   marks 281.sql (which seeded them) applied, so the app inserts them itself at boot — the step 4 boot here, and
-   the server's first boot after the dump is restored (`AiSeedRowsRepair`, #5349). The donor defaults to the dev
-   container's `DATABASE_USER`; pass `--donor` to choose. A donor is refused below evolution 373 (its `label_type`
-   is still a table that `tag` references, so the seed copy fails half-way; such a schema is usually stranded below
-   372 too, which no boot can fix — see `docs/dev-environment.md`) and when it has applied an evolution beyond this
-   checkout's highest — a dev schema that hosted another branch's QA, which would otherwise carry that branch's
-   evolution into the new city. The same
+   sequences, grants `readonly_user`. The clone marks every evolution applied, so the rows an evolution seeded once
+   (360.sql's tutorial panos, 281.sql's SidewalkAI `user_stat` row and `aiValidation` missions) come from
+   `db/scripts/seed-city-rows.sql` instead, here and again in the step 9 dump (#6036). The donor is a dev database's
+   copy of a city, which may have lost what it holds on to in `sidewalk_login` (`make import-users replace=1` drops it
+   from every city). So `db/scripts/login-schema-dependencies.sql` adds the foreign keys the clone lacks, here and again
+   in the step 9 dump, and stops on a donor that lost the `survey_question.survey_user_role` column or the
+   `label_comments_agg` view, which it cannot rebuild: re-import that donor or pass another (#6229). The donor defaults
+   to the dev container's `DATABASE_USER`; pass `--donor` to choose. A donor is refused below evolution 373 (its
+   `label_type` is still a table that `tag` references, so the seed copy fails half-way; such a schema is usually
+   stranded below 372 too, which no boot can fix — see `docs/dev-environment.md`) and when it has applied an evolution
+   beyond this checkout's highest — a dev schema that hosted another branch's QA, which would otherwise carry that
+   branch's evolution into the new city. The same
    schema can also hold another branch's evolution under the *same* number, so the donor's top evolution is
    checked too: it passes when its `play_evolutions` hash is the one Play computes from this checkout's file
    (`make` and the orchestrator pass it in); otherwise every other city schema that has applied that number must
    agree with the donor, and a disagreement names the schemas so you can pick another `--donor`. (The committed
-   `sidewalk_init` template is not used here: it is frozen at evolution 252 and cannot be replayed past 372, #5198.)
+   `sidewalk_init` template is not used here: it is frozen at evolution 372 and goes staler with every evolution,
+   #5198. CI evolves it and then clones, dumps and restores its test city through these same scripts, #6036.)
 4. **Evolutions** — boots the app once as the new city and waits for `play_evolutions` to reach the repo's highest.
    Right after a clone it boots even when the donor was current, because Play is the one reliable check that every
    applied evolution is this checkout's (it compares hashes and, with `autoApplyDowns`, reverts and re-applies from a
@@ -189,7 +201,10 @@ its default either way.
    comes straight back to this step.
 7. **Imagery scan** — exports the endpoints from the database, runs `check_streets_for_imagery.py` for the city's
    provider (resumable; an hour or so for a mid-sized city), hides the no-imagery streets, and imports the imagery-age
-   summary into `street_imagery`. `--skip-scan` defers it; a rerun picks it up.
+   summary into `street_imagery`. `--skip-scan` defers it; a rerun picks it up. A partner's area that cuts across
+   regions (Beringen, #5950) goes in as `--study-area <geojson under db/>`: open the regions it touches, and after
+   the scan their streets outside it become `disabled`, which no rescan, reveal or Reopen undoes. To grow the area,
+   rerun `make disable-streets-outside-area` with a larger one; it puts those streets back as they were.
 8. **Street gradient** — exports the streets with the build's `street_structures.csv` standing in for the `osm_way`
    cache, samples the elevation model registered for the city's country (`tools/city/street_gradient.py`, seconds for
    most cities), and imports the result into `street_gradient`, so the grades ride into prod inside the dump
@@ -197,16 +212,25 @@ its default either way.
    gets the hand-download recipe printed and the run goes on; once the rasters are downloaded, rerun with
    `args="--dem-dir … --dem-name … --dem-resolution-m …"` (the sampler's own flags), or backfill the live city. A
    build without `street_structures.csv` skips the step too. `--skip-gradient` defers it; a rerun picks it up.
-9. **Dump** — `pg_dump -Fc` of the finished schema to `db/<schema>-dump`, the file `make import-dump` and the
-   server both restore, with the data of every table the clone, the fill, the scan and the gradient do not write left out
-   (`--exclude-table-data`, from the schema's own catalog, with those tables' sequences), `region_completion`
-   included since the app recomputes it from an empty table. A local QA pass (one walk in Explore leaves an
-   `audit_task`, thousands of `audit_task_interaction` rows, a moved `audited_distance`) and a job run as the city
-   (`intersection`, `cluster`, `sidewalk_presence`, `background_job_run`, …) both stay in the local schema and out
-   of the dump; the step prints what it left out. The one value it has to touch is `street_edge_priority`, which a
-   QA walk moves off the fill's 1 in a table the dump keeps: it offers to reset them (default yes; `--yes` takes
-   it). Then the handoff checklist. `--dump-only` runs this step alone, and refuses a schema that is still the
-   unfilled clone.
+9. **Dump** — writes `db/<schema>-dump` (`pg_dump -Fc`), the file `make import-dump` and the server both restore,
+   in two passes (#6036).
+   - **First pass.** A dump without the data of any table the clone, the fill, the scan and the gradient do not
+     write (`--exclude-table-data`, from the schema's own catalog, with those tables' sequences);
+     `region_completion` is left out too, since the app recomputes it from an empty table. That drops what a
+     local QA pass leaves (an `audit_task`, thousands of `audit_task_interaction` rows, a moved
+     `audited_distance`) and what a job run as the city leaves (`intersection`, `cluster`, `sidewalk_presence`,
+     `background_job_run`, …). The step prints what it left out.
+   - **Second pass.** `pg_dump` keeps or drops a whole table, and the seed rows a city needs share tables with QA
+     data. So the local schema is renamed aside (`<schema>_set_aside`), the first dump is restored under the real
+     name as a clean copy, and the copy gets any foreign key to `sidewalk_login` the local schema lost since the
+     clone (`login-schema-dependencies.sql`), `seed-city-rows.sql`, and every street priority back at the fill's 1.
+     The copy is dumped whole and dropped, and the local schema gets its name back with its QA data untouched.
+   - **A running app.** The city's role cannot log in while the copy holds the name, so an app running as the
+     city loses its connections for those seconds and reconnects by itself. Nothing needs stopping.
+   - **A killed run** leaves the local schema set aside, and the next run puts it back first. If something other
+     than that run's copy now has the city's name (a dump imported since), it stops and says what to do by hand.
+
+   Then the handoff checklist. `--dump-only` runs this step alone, and refuses a schema that is still unfilled.
 
 ## 4. What stays on a person
 
@@ -216,9 +240,10 @@ its default either way.
   English, so that a missing line always means "not looked at yet" and the orchestrator can list exactly what is
   owed (`docs/internationalization.md`). `make lint-locales` must stay green.
 - **The `config` row.** The clone carries the donor's `excluded_tags` (a European city may want a different set),
-  `update_offset_hours` (assigned from the load-spreading spreadsheet), and `make_crops`; the fill prints all three
-  and clears the donor's `mapathon_event_link` and official contact. If the city's government wants residents
-  pointed to its own contact page (#5462), set it on `/admin/partners` after launch. Check them before launch.
+  `update_offset_hours` (overnight for the city, on the slot the fewest prod cities share; the `onboard-city`
+  skill has the recipe), and `make_crops`; the fill prints all three and clears the donor's `mapathon_event_link`
+  and official contact. If the city's government wants residents pointed to its own contact page (#5462), set it
+  on `/admin/partners` after launch. Check them before launch.
 - **Visual QA.** Land on the site as the new city (`SIDEWALK_CITY_ID` + `DATABASE_USER` in
   `docker-compose.override.yml`, recreate the container): the map centers on the city, neighborhood names read right,
   one street walks in Explore on the chosen imagery, the Explore tag lists match `excluded_tags`. Two things the
@@ -227,6 +252,7 @@ its default either way.
   `sidewalk_login`; and if the landing map needs a different zoom, edit `config.default_map_zoom` and clear the Play
   cache from the admin page (it caches the config row), the same after hiding streets on a live server, since the
   total street distance behind the completion percentage is cached too.
+- **The basemap needs nothing.** A new city cuts its own map tiles within an hour of first starting (#5716, #6164).
 - **What the nightly jobs still owe.** Onboarding fills only what no scheduled job can produce, so a new city's
   `intersection` table (with each street's corner links, #5095), its `cluster` table, its `sidewalk_presence`
   table, its `place` table (the schools, clinics, and transit stops the AccessScore map shows, fetched from
@@ -247,20 +273,30 @@ its default either way.
   `<schema>-dump`, which is what `make import-dump` restores and what a populated prod pull is called too. (An ssh
   alias that sets the user works as well; a bare hostname without one fails with `Permission denied`.) **If you
   QA'd the city locally, dump it again first**: `make onboard-city id=<city-id> args="--dump-only"` reruns only the
-  dump step. The QA data stays in your local schema and out of the dump; the one thing the step changes is the
-  street priorities a walk moved, which it resets to the fill's 1 on a `y`. Then the IT tooling
+  dump step. The QA data stays in your local schema and out of the dump. Then the IT tooling
   (`uwcseit-sidewalk-tools`: `bin/setup-new.pl`, test stage first), the Maps-key referrers for both URLs if step 2
-  skipped them (`python3 tools/city/maps_key_referrers.py <city-id>`), DNS, and the PR with the config, message, and docs
+  skipped them (`python3 tools/city/maps_key_referrers.py <city-id>`), and the PR with the config, message, and docs
   changes. Where the tooling can't be used, the fallback is an email to CS support asking for the test and prod
   servers, with both URLs, any redirect from an older name, `SIDEWALK_CITY_ID`, and `DATABASE_USER`.
+- **Uptime monitoring.** Once the prod server answers: `python3 tools/city/uptime_monitors.py <city-id>`.
 
-## Optional follow-ups
+## 5. When the city goes public
 
-- **Uptime monitoring.** In [Uptime Robot](https://uptimerobot.com/), add an HTTP(s) monitor at a 5-minute interval
-  on the `/signIn` endpoint of each stage (e.g. `https://sidewalk-<city>-test.cs.washington.edu/signIn`).
-- **A launch limited to an arbitrary boundary** (streets around transit stations, say) has no tooling: phased launches
-  are by region (`include:`/`exclude:` at fill time, `make reveal-or-hide-regions` later). The retired runbook's
-  hand recipe for it is in the wiki page history linked above, but it predates `street_edge.status`.
+A city is public once a release that sets its `status` to `"public"` is live on prod, at launch or later. Only then
+register it in Google Search Console, since a private city serves noindex, and a page Google crawls while it says
+noindex can stay out of its index for months (#5059). The script refuses a city that isn't public yet:
+
+```
+python3 tools/city/create_search_console_property.py <city-id>
+```
+
+Then, as the project's Google account (the one that owns the other cities' properties), open the link it prints and:
+
+1. Click "Verify your ownership" (it verifies through Google Analytics); until then the account can't see the property.
+2. Inspect the city's `/api` page and click "Request indexing", which no API can do. Google allows about 11 a day.
+
+Every release checks for a missed property or monitor (`docs/deployment-and-stages.md`, "Verify prod"), though no
+check can see whether "Request indexing" was clicked.
 
 ## Re-running, and doing it by hand
 
@@ -278,7 +314,8 @@ make create-new-schema name=sidewalk_<city> donor=sidewalk_<donor>
 docker exec -i projectsidewalk-db psql -v ON_ERROR_STOP=1 -U sidewalk_<city> -d sidewalk -f /opt/onboarding/<city-id>/qgis_tables.sql
 make fill-new-schema                      # schema, tutorial region, regions to open
 make check-imagery id=<city-id> args="--<provider>"
-make hide-streets-without-imagery         # schema, onboarding/<city-id>/streets_with_no_imagery.csv
+make hide-streets-without-imagery         # schema, onboarding/<city-id>/street_imagery_summary.csv
+make disable-streets-outside-area         # only for a study area: schema, onboarding/<city-id>/<area>.geojson
 make import-street-imagery                # schema, onboarding/<city-id>/street_imagery_summary.csv
 make export-street-gradient-input args="sidewalk_<city> <city-id> --structures onboarding/<city-id>/street_structures.csv"
 make street-gradient id=<city-id>         # or args="--dem-dir ..." for a country with no registered model

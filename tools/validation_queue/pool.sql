@@ -47,22 +47,25 @@ INNER JOIN label_point ON label.label_id = label_point.label_id
 INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
 INNER JOIN street_edge_region ON label.street_edge_id = street_edge_region.street_edge_id
 LEFT JOIN label_ai_assessment ON label.label_id = label_ai_assessment.label_id
+    -- An assessment of a type the label has since lost says nothing about it now (#3671), as in the label query.
+    AND label_ai_assessment.label_type = label.label_type
 LEFT JOIN label_validation ON label_ai_assessment.label_validation_id = label_validation.label_validation_id
 WHERE label.deleted = FALSE
-    AND label.tutorial = FALSE
-    AND user_stat.excluded = FALSE
-    AND label.street_edge_id NOT IN (SELECT tutorial_street_edge_id FROM config)
-    AND audit_task.street_edge_id NOT IN (SELECT tutorial_street_edge_id FROM config)
-    AND label_point.lat IS NOT NULL
-    AND label_point.lng IS NOT NULL
-    -- Validate only ever serves one imagery source: whichever one the city's labels mostly sit on.
-    AND pano_data.source = (SELECT source FROM pano_data GROUP BY source ORDER BY count(*) DESC LIMIT 1)
-    -- imageryViewable: live imagery, or a backup we hold together with everything Pannellum needs to render it.
-    AND (pano_data.expired = FALSE
-        OR (COALESCE(pano_data.has_backup, TRUE)
-            AND pano_data.width IS NOT NULL AND pano_data.height IS NOT NULL
-            AND pano_data.lat IS NOT NULL AND pano_data.lng IS NOT NULL
-            AND pano_data.camera_heading IS NOT NULL AND pano_data.camera_pitch IS NOT NULL))
-    AND label.label_type::text IN ('CurbRamp', 'NoCurbRamp', 'Obstacle', 'SurfaceProblem', 'Crosswalk', 'Signal',
-                                   'NoSidewalk')
+  AND label.tutorial = FALSE
+  AND user_stat.excluded = FALSE
+  AND label.street_edge_id NOT IN (SELECT tutorial_street_edge_id FROM config)
+  AND audit_task.street_edge_id NOT IN (SELECT tutorial_street_edge_id FROM config)
+  AND label_point.lat IS NOT NULL
+  AND label_point.lng IS NOT NULL
+  -- Validate only ever serves one imagery source: whichever one the city's labels mostly sit on.
+  AND pano_data.source = (SELECT source FROM pano_data GROUP BY source ORDER BY count(*) DESC LIMIT 1)
+  -- imageryViewable: live imagery, or a backup we hold together with everything Pannellum needs to render it
+  -- (PanoDataTable.hasBackupViewerFields; a pose is not needed, #5725).
+  AND (pano_data.expired = FALSE
+    OR (COALESCE(pano_data.has_backup, TRUE)
+      AND pano_data.width IS NOT NULL AND pano_data.height IS NOT NULL
+      AND pano_data.lat IS NOT NULL AND pano_data.lng IS NOT NULL
+      AND pano_data.camera_heading IS NOT NULL AND pano_data.camera_heading <> 'NaN'))
+  AND label.label_type::text IN ('CurbRamp', 'NoCurbRamp', 'Obstacle', 'SurfaceProblem', 'Crosswalk', 'Signal',
+                                 'NoSidewalk')
 ORDER BY label.label_id;

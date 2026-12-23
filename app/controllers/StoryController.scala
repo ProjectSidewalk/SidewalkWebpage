@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.base.*
-import controllers.helper.ControllerUtils.isAdmin
+import controllers.helper.ControllerUtils.{holdUtmVisit, isAdmin}
 import controllers.helper.SignedMediaUtils
 import formats.json.StoryFormats
 import models.auth.{DefaultEnv, WithAdmin}
@@ -43,18 +43,19 @@ class StoryController @Inject() (
   /**
    * Renders the public /stories page: the city's community stories, newest first (#4688).
    *
-   * A bare SecuredAction (anonymous auto-accounts included) like /leaderboard, so anyone browsing the site can read
-   * the stories that are already public on every label card.
+   * Needs no account (#6145): these stories are already public on every label card.
    */
-  def storiesPage = cc.securityService.SecuredAction { implicit request =>
+  def storiesPage = cc.securityService.UserAwareAction { implicit request =>
     for {
       commonData <- configService.getCommonPageData(request2Messages.lang)
       // One past the cap, so a city with exactly ListingMax stories isn't told some are hidden.
       stories <- storyService.getStoriesForCity(StoryController.ListingMax + 1)
     } yield {
-      cc.loggingService.insert(request.identity.userId, request.ipAddress, "Visit_Stories")
+      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_Stories")
       val truncated = stories.size > StoryController.ListingMax
-      Ok(views.html.apps.storyList(commonData, request.identity, stories.take(StoryController.ListingMax), truncated))
+      val page      =
+        views.html.apps.storyList(commonData, request.identity, stories.take(StoryController.ListingMax), truncated)
+      holdUtmVisit(Ok(page), config)
     }
   }
 
@@ -90,40 +91,41 @@ class StoryController @Inject() (
    * at that point (Play answers 413 with a non-JSON body; the composer maps that status) instead of being buffered
    * to disk in full only for StoryService to reject it.
    */
-  def submitStory = cc.securityService.SecuredAction(parse.multipartFormData(photoMaxBytes + (1L << 20))) {
-    implicit request =>
-      val userId = request.identity.userId
+  def submitStory =
+    cc.securityService.SecuredAction(signedInFirst(parse.multipartFormData(photoMaxBytes + (1L << 20)))) {
+      implicit request =>
+        val userId = request.identity.userId
 
-      def dataPart(name: String): Option[String] = request.body.dataParts.get(name).flatMap(_.headOption)
+        def dataPart(name: String): Option[String] = request.body.dataParts.get(name).flatMap(_.headOption)
 
-      // Inert-until-enabled IP burst layer on top of the always-on per-user DB limit in StoryService.
-      val ipKey   = s"story-submit:ip:${request.ipAddress}"
-      val ipLimit = rateLimiter.limit("story-submit")
-      if (!rateLimiter.allow(ipKey, ipLimit)) {
-        // Time left in this IP's window, not the whole window length — the caller is already partway through it.
-        val retryAfter = rateLimiter.retryAfterSeconds(ipKey).orElse(Some(ipLimit.window.toSeconds))
-        Future.successful(rejectionResult(StoryRejection.RateLimitedIp(retryAfter)))
-      } else {
-        dataPart("label_id").flatMap(s => Try(s.toInt).toOption) match {
-          case None          => Future.successful(BadRequest(Json.obj("error" -> "story.error.label-id-missing")))
-          case Some(labelId) =>
-            val text            = dataPart("text").getOrElse("")
-            val displayNameMode = dataPart("display_name_mode").getOrElse(Story.DisplayNameAnonymous)
-            val altText         = dataPart("alt_text").map(_.trim).filter(_.nonEmpty)
-            val photo           =
-              request.body.file("photo").map { filePart => StoryPhotoUpload(filePart.ref.path.toFile, altText) }
-            cc.loggingService.insert(
-              userId,
-              request.ipAddress,
-              s"Click_module=StorySubmit_labelId=${labelId}_hasPhoto=${photo.isDefined}"
-            )
-            storyService.submitStory(labelId, userId, text, displayNameMode, photo).map {
-              case Right(story)    => Ok(StoryFormats.storyForViewToJson(story))
-              case Left(rejection) => rejectionResult(rejection)
-            }
+        // Inert-until-enabled IP burst layer on top of the always-on per-user DB limit in StoryService.
+        val ipKey   = s"story-submit:ip:${request.ipAddress}"
+        val ipLimit = rateLimiter.limit("story-submit")
+        if (!rateLimiter.allow(ipKey, ipLimit)) {
+          // Time left in this IP's window, not the whole window length — the caller is already partway through it.
+          val retryAfter = rateLimiter.retryAfterSeconds(ipKey).orElse(Some(ipLimit.window.toSeconds))
+          Future.successful(rejectionResult(StoryRejection.RateLimitedIp(retryAfter)))
+        } else {
+          dataPart("label_id").flatMap(s => Try(s.toInt).toOption) match {
+            case None          => Future.successful(BadRequest(Json.obj("error" -> "story.error.label-id-missing")))
+            case Some(labelId) =>
+              val text            = dataPart("text").getOrElse("")
+              val displayNameMode = dataPart("display_name_mode").getOrElse(Story.DisplayNameAnonymous)
+              val altText         = dataPart("alt_text").map(_.trim).filter(_.nonEmpty)
+              val photo           =
+                request.body.file("photo").map { filePart => StoryPhotoUpload(filePart.ref.path.toFile, altText) }
+              cc.loggingService.insert(
+                userId,
+                request.ipAddress,
+                s"Click_module=StorySubmit_labelId=${labelId}_hasPhoto=${photo.isDefined}"
+              )
+              storyService.submitStory(labelId, userId, text, displayNameMode, photo).map {
+                case Right(story)    => Ok(StoryFormats.storyForViewToJson(story))
+                case Left(rejection) => rejectionResult(rejection)
+              }
+          }
         }
-      }
-  }
+    }
 
   /**
    * Edits the author's own story in place (multipart, same field names as submitStory minus `label_id`). Photo
@@ -132,11 +134,12 @@ class StoryController @Inject() (
    * still applies. A non-owner gets the same 404 as a missing story.
    */
   def updateOwnStory(storyId: Int) =
-    cc.securityService.SecuredAction(parse.multipartFormData(photoMaxBytes + (1L << 20))) { implicit request =>
-      updateStory(storyId, "StoryUpdate", request.body) { edit =>
-        storyService.updateOwnStory(storyId, request.identity.userId, edit.text, edit.displayNameMode, edit.photo,
-          edit.removePhoto, edit.altText)
-      }
+    cc.securityService.SecuredAction(signedInFirst(parse.multipartFormData(photoMaxBytes + (1L << 20)))) {
+      implicit request =>
+        updateStory(storyId, "StoryUpdate", request.body) { edit =>
+          storyService.updateOwnStory(storyId, request.identity.userId, edit.text, edit.displayNameMode, edit.photo,
+            edit.removePhoto, edit.altText)
+        }
     }
 
   /**
@@ -147,7 +150,7 @@ class StoryController @Inject() (
    * other `/adminapi/` write gives a 401 (`RouteAuthPostureSpec`).
    */
   def adminUpdateStory(storyId: Int) =
-    cc.securityService.SecuredAction(WithAdmin(), parse.anyContent(Some(photoMaxBytes + (1L << 20)))) {
+    cc.securityService.SecuredAction(WithAdmin(), signedInFirst(parse.anyContent(Some(photoMaxBytes + (1L << 20))))) {
       implicit request =>
         request.body.asMultipartFormData match {
           case None       => Future.successful(BadRequest(Json.obj("success" -> false, "error" -> "Expected a form")))

@@ -44,8 +44,17 @@ color-contrast [serious] .some-banner-link — Elements must meet minimum color 
   thresholds (https://dequeuniversity.com/rules/axe/4.13/color-contrast)
 ```
 
-axe's `best-practice` tag is deliberately **not** enabled. Those rules are good advice but are not part of WCAG, and
-a gate that fails for things outside the commitment gets ignored.
+axe's `best-practice` tag is **not** enabled as a whole, because a gate that fails for things outside WCAG gets ignored.
+The exception is its page-structure rules (#6167), listed in `AXE_OPTIONS` in `a11y-allowlist.js`: screen-reader users
+navigate by that structure, search engines read it, and UW's DubBot site scanner reports on it. Every page needs:
+
+- **One `<main>`, with all content inside a landmark.** Each page adds its own, since the shared layout has none: the
+  navbar is rendered inside each page's content. The navbar's skip link leads there, or to a screen covering it that is
+  marked `data-skip-target`.
+- **One `<h1>`, no empty headings, and no skipped levels.** A page with no room for a title, such as a full-window
+  map, gets an `.sr-only` `<h1>`.
+- **A different name for each landmark of the same kind.** The map libraries name every map "Map", so give each its
+  own name (`titleKey` in `createPSMap`, `Map.Title` elsewhere).
 
 ### Which pages are in the gate
 
@@ -80,6 +89,10 @@ Allowlist keys for these carry a ` [state]` suffix (`/v3/api-docs/rawLabels [fee
 a page's healthy render cannot silently cover its error render. `EXEMPT_PAGES` keys never take the suffix:
 exemption is looked up by bare path, and it drops every state of the page — a page nobody is holding to AA yet
 cannot be held to it the moment its feed fails.
+
+`label-card-paging.spec.js` also scans a state from outside the gate: Gallery with a card open (`/gallery [expanded
+card]`), the whole page, so the faded cards behind the open one are checked too. Its key is listed in
+`OTHER_FORCED_STATES` in `a11y-allowlist.js`, so the stale-key check accepts it.
 
 ### Announcing what was injected
 
@@ -145,8 +158,8 @@ states* above — to the violations it is currently allowed to have. **It is a w
 queue, not an exemption list.** Every entry needs:
 
 - `rule` — the axe rule id (`color-contrast`, `link-name`, `region`, …).
-- `selector` — optional, but use it. It is matched as a substring of the node's target, so `.au-body` covers
-  `#main > .au-body`. Without it the rule is silenced for the *whole page*, which hides the next instance too.
+- `selector` — optional, but use it. It must match whole names in the node's target, so `.au-body` covers
+  `#main > .au-body` but not `.au-body-title`. Without one, every instance on the *whole page* is silenced.
 - `issue` — **required**, and it must point at a real tracked issue. An entry with no issue behind it is a bug in
   the file.
 - `note` — what the violation actually is, so a reader can tell a known-and-scheduled failure from one nobody has
@@ -184,8 +197,10 @@ Run this against any page you substantially change, and against the whole set pe
 - macOS: **VoiceOver** + Safari.
 - Walk the page by heading (`H`) and by landmark (`D`/rotor): the heading levels descend without gaps, and the
   page has `main`, `nav`, and `footer` landmarks.
-- Every control announces a name, a role, and its state. Dynamic updates (a validation result, a toast, a loaded
-  section) are announced via a live region ([#4235](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4235)).
+- Every control announces a short name, a role, and its state. An "i" button's name is "More information" or the
+  like, never its explanation (the "i" button rule in `docs/style-guide.md`). Dynamic updates (a validation result,
+  a toast, a loaded section) are announced via a live region
+  ([#4235](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4235)).
 - Images carry meaningful `alt` text, and decorative ones carry `alt=""` or `aria-hidden="true"`.
 
 **Zoom and reflow:**
@@ -193,7 +208,8 @@ Run this against any page you substantially change, and against the whole set pe
 - 200% browser zoom, and 400% at a 1280px viewport (WCAG 1.4.10): no content or function is lost, and nothing needs
   horizontal scrolling except a sanctioned wide-content scroller (a table, a code block).
 - 390px-wide phone viewport: no horizontal overflow. This half is automated —
-  `test/e2e/phone-viewport.spec.js` ([#4883](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4883)).
+  `test/e2e/phone-viewport.spec.js` ([#4883](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4883)), and
+  for `/label/:id`, `test/e2e/label-page.spec.js` ([#6095](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/6095)).
 
 **Motion and color:**
 
@@ -220,9 +236,8 @@ non-semantic `div`s from the pre-2024 codebase. Bringing them to AA is a sequenc
 keyboard path to "place a label at this point in the image" even looks like — tracked as
 [#4227](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4227),
 [#4233](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4233),
-[#4234](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4234),
-[#4235](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4235), and
-[#4843](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4843).
+[#4234](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4234), and
+[#4235](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4235).
 
 So they are **not in the automated gate yet**: a page whose allowlist would be longer than its violation list
 teaches nobody anything, and a gate that is red by design gets muted. They join once the backlog above has closed

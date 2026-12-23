@@ -1,0 +1,19 @@
+@*
+ * The block that holds every control only admins see (#6105): a `.ps-admin-only` section whose heading is an "Admin"
+ * pill. The pill's pinnable psTooltip says what the block means, so touch and keyboard readers reach it too. Mark the
+ * zone, not each control, and render one block per sidebar, as its last element, so admins find it in the same place
+ * on every page. Admin UI ships English-only, so nothing here is
+ * translated; a control placed inside may keep translations it already has.
+ *
+ * Usage: `@common.adminOnly(headingLevel = 2){ <label …>…</label><select …>…</select> }`.
+ *
+ * @param headingLevel The heading's level in the host page's outline, e.g. 2 for `<h2>`.
+ * @param cssClass     Extra classes for the host's own placement (margins), or empty.
+ * @param content      The admin-only controls.
+ *@
+@(headingLevel: Int, cssClass: String = "")(content: Html)
+
+<section class="ps-admin-only@if(cssClass.nonEmpty){ @cssClass}" aria-labelledby="ps-admin-only-heading">
+  @common.heading(headingLevel, "ps-admin-only__heading", "ps-admin-only-heading"){<span class="ps-admin-only__pill" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" data-ps-tooltip="Only admins see this. Other users get the default." data-ps-tooltip-pinnable><span class="ps-mask-icon ps-admin-only__icon" aria-hidden="true"></span>Admin</span>}
+  @content
+</section>

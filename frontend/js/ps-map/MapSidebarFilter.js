@@ -1,5 +1,5 @@
 /**
- * Applies the shared filter sidebar's state to a Mapbox map.
+ * Applies the shared filter sidebar's state to a MapLibre map.
  *
  * The sidebar itself is FilterSidebar (`common/filter-sidebar/`), which owns the controls and their interaction
  * rules; this class is the map's half of that split. It mirrors the sidebar's state into the `mapData` tracker,
@@ -16,7 +16,7 @@ import { emphasizeStreetState, filterLabelLayers, filterStreetLayer, toggleLabel
 /** @typedef {import('../common/filter-sidebar/FilterSidebar.js').SidebarFilterState} SidebarFilterState */
 
 export class MapSidebarFilter {
-  /** @type {mapboxgl.Map} */
+  /** @type {maplibregl.Map} */
   #map;
   /** @type {MapLayerTracker} */
   #mapData;
@@ -36,10 +36,30 @@ export class MapSidebarFilter {
   #typeCheckboxes = new Map();
   /** @type {Array<() => void>} */
   #changeCallbacks = [];
+  /**
+   * @type {?{value: string, default: string, aiPlaced: Record<string, ?boolean>}} The label source the sidebar was
+   *   rendered with (#6105), from its `data-label-source`: the value, the default, and which labels each value keeps.
+   *   Null on a sidebar without it, which then shows every label as before.
+   */
+  #sourceConfig = null;
+  /** @type {?HTMLSelectElement} The admin's "Placed by" (#6105); absent for everyone else. */
+  #sourceSelect = null;
+  /** Whether every label layer is off the map whatever the filters say: the Label Map's Progress view (#6150). */
+  #labelLayersHidden = false;
+  /**
+   * The street rows a view starts with and the zoom those untouched defaults are drawn from (#6150); null on a map
+   * whose streets are simply what the rows say.
+   * @type {?{defaultStreets: string[], streetsFromZoom: number}}
+   */
+  #streetDefaults = null;
+  /** Whether the reader, or a link's `streets=`, has chosen the street rows. A choice is drawn at every zoom. */
+  #streetsChosen = false;
+  /** The street rows being held back for zoom right now, so a zoom event that changes nothing repaints nothing. */
+  #streetsHeldBack = [];
 
   /**
    * Initializes the sidebar filter, binding all event handlers and enabling controls.
-   * @param {mapboxgl.Map} map - The Mapbox map instance.
+   * @param {maplibregl.Map} map - The map.
    * @param {MapLayerTracker} mapData - The layer tracker from CreateMapLayerTracker.
    * @param {object} [options] - Configuration options.
    * @param {boolean} [options.highQualityFilter=true] - Whether to apply the high-quality user filter.
@@ -56,7 +76,12 @@ export class MapSidebarFilter {
     this.#sidebar = document.getElementById('filter-sidebar');
     this.#showsCounts = this.#sidebar.querySelector('.filter-sidebar__count') !== null;
 
-    this.#filters = new FilterSidebar(this.#sidebar, { onChange: (change) => this.#onFilterChange(change) });
+    this.#filters = new FilterSidebar(this.#sidebar, {
+      onChange: (change) => this.#onFilterChange(change),
+      onSectionToggle: ({ section, expanded }) => {
+        this.#logActivity(`Click_module=MapSidebar_Section${expanded ? 'Expand' : 'Collapse'}_section=${section}`);
+      },
+    });
 
     for (const labelType of Object.keys(this.#mapData.layerNames)) {
       this.#layerVisibility[labelType] = true;
@@ -64,11 +89,172 @@ export class MapSidebarFilter {
     }
 
     this.#filters.enable();
+    this.#initSource();
 
     // Sync the streets layer visibility with the initial checkbox state (the streets layer starts hidden).
-    filterStreetLayer(this.#map);
+    this.#applyStreets();
     this.#bindStreetRowEmphasis();
     this.#updateCounts();
+  }
+
+  /**
+   * Takes every label layer off the map, or puts back the ones the filters show. For the Label Map's Progress view
+   * (#6150), which is about neighborhoods: the filters keep their state while hidden and apply again on return.
+   * @param {boolean} hidden - Whether the label layers should be off the map.
+   */
+  setLabelLayersHidden(hidden) {
+    if (hidden === this.#labelLayersHidden) return;
+    this.#labelLayersHidden = hidden;
+    for (const labelType of Object.keys(this.#mapData.layerNames)) {
+      if (!this.#layerVisibility[labelType]) continue;
+      toggleLabelLayer(labelType, !hidden, this.#map, this.#mapData);
+    }
+  }
+
+  /** @returns {boolean} Whether the label layers are off the map whatever the filters say. */
+  labelLayersHidden() {
+    return this.#labelLayersHidden;
+  }
+
+  /**
+   * Puts the street rows in a view's starting state (#6150): its default rows checked, drawn only from its zoom up,
+   * so a city's whole street network does not bury what the view is about. The first change to a street row, or a
+   * `streets=` link, is a choice and is drawn at every zoom from then on.
+   *
+   * @param {{defaultStreets: string[], streetsFromZoom: number}} defaults - The view's street defaults, from the
+   *     backend's `LabelMapView`: checkbox ids, and the zoom their streets appear at.
+   * @param {?{streets: string[], chosen: boolean}} [memory=null] - What `streetMemory()` returned when this view
+   *     was last left, to come back to it as it was; null for a view's first showing.
+   */
+  useStreetDefaults(defaults, memory = null) {
+    // Only a page with per-view defaults has streets that wait on the zoom, so only it listens for one.
+    if (this.#streetDefaults === null) {
+      this.#map.on('zoom', () => this.#applyStreets({ onlyIfHeldBackChanged: true }));
+    }
+    this.#streetDefaults = defaults;
+    this.#streetsChosen = memory?.chosen ?? false;
+    const on = new Set(memory?.streets ?? defaults.defaultStreets);
+    this.#filters.setSection('streets', (value) => on.has(value));
+    this.#applyStreets();
+  }
+
+  /**
+   * @returns {{streets: string[], chosen: boolean}} The street rows as they stand, for `useStreetDefaults` to
+   *     restore when the reader comes back to this view.
+   */
+  streetMemory() {
+    return { streets: this.getState().sections.streets ?? [], chosen: this.#streetsChosen };
+  }
+
+  /**
+   * @returns {?string[]} The checkbox ids of the current view's default street rows, or null on a map with no
+   *     per-view defaults, where the rendered markup is the default.
+   */
+  streetDefaults() {
+    return this.#streetDefaults ? [...this.#streetDefaults.defaultStreets] : null;
+  }
+
+  /**
+   * @returns {boolean} Whether the street rows are a choice, not a view's untouched defaults. Only ever true on a
+   *     map with per-view defaults; a link has to carry a choice even when it equals them, or it would reopen
+   *     zoom-gated.
+   */
+  streetsChosen() {
+    return this.#streetDefaults !== null && this.#streetsChosen;
+  }
+
+  /**
+   * Draws the streets the rows ask for, holding a view's untouched defaults back until the map is zoomed in far
+   * enough, and says so under the rows while it does.
+   * @param {object} [options]
+   * @param {boolean} [options.onlyIfHeldBackChanged=false] - Skip the repaint unless what is held back changed: the
+   *     zoom handler's case, which fires many times a second.
+   */
+  #applyStreets({ onlyIfHeldBackChanged = false } = {}) {
+    const gated = this.#streetDefaults !== null && !this.#streetsChosen
+      && this.#map.getZoom() < this.#streetDefaults.streetsFromZoom;
+    const heldBack = gated ? this.#streetDefaults.defaultStreets : [];
+    if (onlyIfHeldBackChanged && heldBack.length === this.#streetsHeldBack.length) return;
+    this.#streetsHeldBack = heldBack;
+    filterStreetLayer(this.#map, heldBack);
+    const note = this.#sidebar.querySelector('.filter-sidebar__streets-note');
+    if (note) note.hidden = heldBack.length === 0;
+  }
+
+  /**
+   * Reads the label source the page opened on (#6105) and, for an admin, wires the "Placed by" select.
+   *
+   * The value-to-`aiPlaced` map comes from the sidebar's `data-label-source`, rendered from the backend enum, so this
+   * file declares no source names. A non-default source is applied here, since the server-rendered defaults that let
+   * the constructor skip a first pass don't cover it. The select renders disabled like its neighbours and is enabled
+   * here, right after them: FilterSidebar only knows checkboxes.
+   */
+  #initSource() {
+    this.#sourceConfig = MapSidebarFilter.#parseSourceConfig(this.#sidebar.dataset.labelSource);
+    if (!this.#sourceConfig) return;
+
+    this.#setSourceState(this.#sourceConfig.value);
+    if (this.getSource() !== this.getDefaultSource()) this.#applyFilters();
+
+    this.#sourceSelect = this.#sidebar.querySelector('#labelmap-source');
+    if (!this.#sourceSelect) return;
+    this.#sourceSelect.value = this.getSource();
+    this.#sourceSelect.disabled = false;
+    this.#sourceSelect.addEventListener('change', () => {
+      this.#setSourceState(this.#sourceSelect.value);
+      this.#logActivity(`Click_module=MapSidebar_Source_source=${this.getSource()}`);
+      this.#applyFilters();
+      this.#changeCallbacks.forEach((callback) => callback());
+    });
+  }
+
+  /**
+   * Parses the sidebar's `data-label-source`. The attribute is server-rendered, so a bad one is a bug there: the map
+   * then shows every label, as on a sidebar without one, rather than failing to start.
+   * @param {string|undefined} raw - The attribute's value.
+   * @returns {?{value: string, default: string, aiPlaced: Record<string, ?boolean>}} The config, or null.
+   */
+  static #parseSourceConfig(raw) {
+    if (!raw) return null;
+    let config;
+    try {
+      config = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    const { value, default: fallback, aiPlaced } = config ?? {};
+    const valid = typeof value === 'string' && typeof fallback === 'string'
+      && aiPlaced !== null && typeof aiPlaced === 'object' && !Array.isArray(aiPlaced)
+      && Object.hasOwn(aiPlaced, fallback)
+      && Object.values(aiPlaced).every((v) => v === null || typeof v === 'boolean');
+    return valid ? config : null;
+  }
+
+  /**
+   * Mirrors a source into the tracker the layer filter is built from. An unknown name is the default's.
+   * @param {string} source - A `LabelSource` name.
+   */
+  #setSourceState(source) {
+    const { aiPlaced, default: fallback } = this.#sourceConfig;
+    const known = Object.hasOwn(aiPlaced, source) ? source : fallback;
+    this.#mapData.source = known;
+    this.#mapData.sourceAiPlaced = aiPlaced[known] ?? null;
+  }
+
+  /**
+   * Whose labels the map shows (#6105).
+   * @returns {?string} A `LabelSource` name, or null on a sidebar that carries no source.
+   */
+  getSource() {
+    return this.#sourceConfig ? this.#mapData.source : null;
+  }
+
+  /**
+   * The source the map shows when the URL names none; what URL sync leaves out.
+   * @returns {?string} A `LabelSource` name, or null on a sidebar that carries no source.
+   */
+  getDefaultSource() {
+    return this.#sourceConfig?.default ?? null;
   }
 
   /**
@@ -104,7 +290,7 @@ export class MapSidebarFilter {
         apply();
       });
       row.addEventListener('focusin', (event) => {
-        if (!MapSidebarFilter.#isFocusVisible(event.target)) return;
+        if (!MapSidebarFilter.#isFocusVisible(/** @type {Element} */ (event.target))) return;
         focused = streetState;
         apply();
       });
@@ -117,11 +303,10 @@ export class MapSidebarFilter {
 
   /**
    * Whether an element is focused in a way the browser would draw a focus ring for.
-   * @param {EventTarget} element - The element that just received focus.
+   * @param {Element} element - The element that just received focus.
    * @returns {boolean} True when it matches `:focus-visible`, or when the engine can't tell us.
    */
   static #isFocusVisible(element) {
-    if (!(element instanceof Element)) return false;
     try {
       return element.matches(':focus-visible');
     } catch {
@@ -161,7 +346,7 @@ export class MapSidebarFilter {
     for (const [labelType, features] of Object.entries(this.#mapData.sortedLabels)) {
       if (!this.#typeChecked(labelType)) continue;
       for (const feature of features) {
-        if (bounds && !bounds.contains(feature.geometry.coordinates)) continue;
+        if (bounds && !bounds.contains(/** @type {[number, number]} */ (feature.geometry.coordinates))) continue;
         if (this.#passesLabelFilters(labelType, feature.properties)) total += 1;
       }
     }
@@ -220,7 +405,9 @@ export class MapSidebarFilter {
     if (streets) {
       const on = new Set(streets);
       this.#filters.setSection('streets', (value) => on.has(value));
-      filterStreetLayer(this.#map);
+      // A link that names its streets has chosen them.
+      this.#streetsChosen = true;
+      this.#applyStreets();
     }
 
     // One full pipeline pass regardless of which sections changed — the constructor deliberately skips it (the
@@ -235,9 +422,10 @@ export class MapSidebarFilter {
   #onFilterChange(change) {
     this.#log(change);
 
-    // Streets are a separate Mapbox layer with its own filter, and they carry no label counts.
+    // Streets are a separate MapLibre layer with its own filter, and they carry no label counts.
     if (change.section === 'streets') {
-      filterStreetLayer(this.#map);
+      this.#streetsChosen = true;
+      this.#applyStreets();
     } else {
       this.#applyFilters();
     }
@@ -249,12 +437,12 @@ export class MapSidebarFilter {
     const state = this.getState();
     this.#syncMapData(state);
     this.#syncLayerVisibility(state);
-    filterLabelLayers(null, this.#map, this.#mapData, this.#highQualityFilter);
+    filterLabelLayers(this.#map, this.#mapData, this.#highQualityFilter);
     this.#updateCounts();
   }
 
   /**
-   * Mirrors the sidebar's state into the mapData tracker that the Mapbox filter expressions are built from.
+   * Mirrors the sidebar's state into the mapData tracker that the MapLibre filter expressions are built from.
    * @param {SidebarFilterState} state - The state from FilterSidebar.getState().
    */
   #syncMapData(state) {
@@ -278,6 +466,10 @@ export class MapSidebarFilter {
     const adminOnly = state.sections['admin-validation'];
     if (adminOnly) this.#mapData.notAdminValidated = adminOnly.includes('not-admin-validated');
 
+    // Admin-only "Include low-quality users" (#6105), on both label maps' admin blocks.
+    const lowQuality = state.sections['admin-quality'];
+    if (lowQuality) this.#mapData.lowQualityUsers = lowQuality.includes('include-low-quality');
+
     for (const [labelType, tags] of Object.entries(state.tags)) {
       const selected = this.#mapData.selectedTags[labelType];
       if (!selected) continue;
@@ -297,7 +489,8 @@ export class MapSidebarFilter {
       const visible = shown.has(labelType);
       if (this.#layerVisibility[labelType] === visible) continue;
       this.#layerVisibility[labelType] = visible;
-      toggleLabelLayer(labelType, visible, this.#map, this.#mapData);
+      // Recorded either way, so the layers come back as the filters left them once they are shown again.
+      if (!this.#labelLayersHidden) toggleLabelLayer(labelType, visible, this.#map, this.#mapData);
     }
   }
 
@@ -319,7 +512,7 @@ export class MapSidebarFilter {
       let count = 0;
       for (const feature of features) {
         const props = feature.properties;
-        if (bounds && !bounds.contains(feature.geometry.coordinates)) continue;
+        if (bounds && !bounds.contains(/** @type {[number, number]} */ (feature.geometry.coordinates))) continue;
         if (!this.#passesQualityFilters(props)) continue;
         const severityOk = this.#passesSeverity(props);
         const tagsOk = this.#passesTags(labelType, props);
@@ -342,7 +535,7 @@ export class MapSidebarFilter {
     this.#filters.setCounts({ ...typeCounts, ...validationCounts, ...streetCounts });
   }
 
-  /** @returns {?mapboxgl.LngLatBounds} The current viewport under viewportCounts, else null (no restriction). */
+  /** @returns {?maplibregl.LngLatBounds} The current viewport under viewportCounts, else null (no restriction). */
   #countBounds() {
     return this.#viewportCounts ? this.#map.getBounds() : null;
   }
@@ -387,7 +580,7 @@ export class MapSidebarFilter {
   }
 
   /**
-   * Returns which validation checkbox a label falls under. Mirrors the Mapbox expressions in filterLabelLayers.
+   * Returns which validation checkbox a label falls under. Mirrors the MapLibre expressions in filterLabelLayers.
    * @param {Record<string, any>} props - The label's GeoJSON properties.
    * @returns {string} One of 'correct', 'incorrect', 'unsure', 'unvalidated'.
    */
@@ -398,13 +591,17 @@ export class MapSidebarFilter {
   }
 
   /**
-   * Returns true when the label passes the page-level quality filters (high-quality users, admin validation).
+   * Returns true when the label passes the page-level filters: high-quality users, admin validation, and who placed
+   * it (#6105). Mirrors the base clauses filterLabelLayers adds, so the counts agree with the map.
    * @param {Record<string, any>} props - The label's GeoJSON properties.
-   * @returns {boolean} Whether the label survives the quality/admin base filters.
+   * @returns {boolean} Whether the label survives the quality/admin/source base filters.
    */
   #passesQualityFilters(props) {
     if (this.#highQualityFilter && !this.#mapData.lowQualityUsers && props.high_quality_user !== true) return false;
     if (this.#mapData.notAdminValidated && props.has_admin_validation !== false) return false;
+    const aiPlaced = this.#mapData.sourceAiPlaced;
+    // Strict, as the layer filter's `==` is: a label whose feed row lacks ai_generated matches neither source.
+    if (aiPlaced !== null && aiPlaced !== undefined && props.ai_generated !== aiPlaced) return false;
     return true;
   }
 
@@ -448,6 +645,8 @@ export class MapSidebarFilter {
       this.#logActivity(`Click_module=MapSidebar_Street${applied}_street=${String(value).replace('-street', '')}`);
     } else if (section === 'admin-validation') {
       this.#logActivity(`Click_module=MapSidebar_NotAdminValidated_checked=${checked}`);
+    } else if (section === 'admin-quality') {
+      this.#logActivity(`Click_module=MapSidebar_IncludeLowQuality_checked=${checked}`);
     }
   }
 

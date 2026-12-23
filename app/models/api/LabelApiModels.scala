@@ -7,9 +7,10 @@
 package models.api
 
 import models.api.ApiModelUtils.createGeoJsonPointGeometry
-import models.label.StreetSide
-import models.pano.PanoSource
-import models.utils.{LatLngBBox, NamedEnum, NamedEnumCompanion}
+import models.label.{Dimensions, LabelSource, LocationXY, POV, StreetSide}
+import models.pano.{ImageryAttribution, PanoSource}
+import models.validation.ValidationResultCounts
+import models.utils.{AiTagConfidence, LatLngBBox, NamedEnum, NamedEnumCompanion}
 import play.api.libs.json.{JsArray, JsObject, JsValue, Json, Writes}
 
 import java.time.OffsetDateTime
@@ -137,6 +138,9 @@ object TagFilterForApi {
  * @param minSeverity Optional minimum severity score (1-3 scale)
  * @param maxSeverity Optional maximum severity score (1-3 scale)
  * @param validationStatuses Optional set of validation statuses to include (OR semantics)
+ * @param labelSource Whose labels to keep: the AI's, people's, or everyone's
+ * @param includeTagsConfidence Whether to read each assessment's per-tag scores
+ * @param aiProvenance False to skip the AI joins, for a reader that ignores `ai_label` and `ai_assessment`
  * @param startDate Optional start date for filtering labels by creation time
  * @param endDate Optional end date for filtering labels by creation time
  * @param regionId Optional region ID to filter labels by geographic region
@@ -151,6 +155,9 @@ case class RawLabelFiltersForApi(
     maxSeverity: Option[Int] = None,
     validationStatuses: Option[Set[RawLabelValidationStatus]] = None,
     highQualityUserOnly: Boolean = false,
+    labelSource: LabelSource = LabelSource.All,
+    includeTagsConfidence: Boolean = false,
+    aiProvenance: Boolean = true,
     startDate: Option[OffsetDateTime] = None,
     endDate: Option[OffsetDateTime] = None,
     regionId: Option[Int] = None,
@@ -169,6 +176,74 @@ case class LabelValidationSummaryForApi(userId: String, validationType: String, 
   def toJson: JsObject =
     Json.obj("user_id" -> userId, "validation" -> validationType, "validator_type" -> validatorType)
 }
+
+/**
+ * One comment in a Raw Labels entry's `comments` array. A separate list from `validations` because a validator can
+ * comment without voting; each validator has at most one comment per label (a re-comment replaces it).
+ *
+ * @param userId The anonymized identifier of the user who left the comment
+ * @param comment The comment text
+ * @param reason The canned reason's id (`ValidationReason`) when the comment is one, `None` for free text
+ * @param validation The commenter's current vote on the label ("Agree", "Disagree", or "Unsure"), `None` without one
+ * @param timeCreated When the comment was left, in UTC
+ */
+case class LabelCommentForApi(
+    userId: String,
+    comment: String,
+    reason: Option[String],
+    validation: Option[String],
+    timeCreated: OffsetDateTime
+) {
+
+  def toJson: JsObject = Json.obj(
+    "user_id"      -> userId,
+    "comment"      -> comment,
+    "reason"       -> reason,
+    "validation"   -> validation,
+    "time_created" -> timeCreated
+  )
+}
+
+/**
+ * The model behind a label the AI placed.
+ *
+ * @param modelId The detection model and its revision, e.g. "rampnet-model@606a11956743"
+ * @param modelTrainingDate When that model was trained
+ * @param confidence The model's score for this detection, about 0 to 1 (it can run slightly above)
+ * @param apiVersion Version of the AI labeler that submitted the label
+ */
+case class AiLabelForApi(modelId: String, modelTrainingDate: OffsetDateTime, confidence: Double, apiVersion: String)
+
+/**
+ * The AI validator's own answer about a label; below the city's accuracy bar its vote is saved as Unsure instead.
+ *
+ * @param validationResult The model's answer: "Agree" or "Disagree"
+ * @param validationConfidence The model's score for that answer, 0.5 to 1
+ * @param validationAccuracy How often the model is right at that score, 0 to 1; the accuracy bar is checked against it
+ * @param validatorModelId The validator model, one per label type
+ * @param validatorTrainingDate When the validator model was trained
+ * @param validatorRevision The validator model's exact version (a HuggingFace commit); `None` on older assessments
+ * @param taggerModelId The tagger model; `None` for a label type that has no tagger
+ * @param taggerTrainingDate When the tagger model was trained
+ * @param taggerRevision The tagger model's exact version (a HuggingFace commit); `None` on older assessments
+ * @param tagsConfidence The tagger's score for each tag of the label type; `None` with no tagger or when not asked for
+ * @param apiVersion Version of the AI server that answered
+ * @param assessedAt When the assessment was made
+ */
+case class AiAssessmentForApi(
+    validationResult: String,
+    validationConfidence: Double,
+    validationAccuracy: Double,
+    validatorModelId: String,
+    validatorTrainingDate: OffsetDateTime,
+    validatorRevision: Option[String],
+    taggerModelId: Option[String],
+    taggerTrainingDate: Option[OffsetDateTime],
+    taggerRevision: Option[String],
+    tagsConfidence: Option[Seq[AiTagConfidence]],
+    apiVersion: String,
+    assessedAt: OffsetDateTime
+)
 
 /**
  * Primary data structure representing a sidewalk accessibility label.
@@ -203,6 +278,10 @@ case class LabelValidationSummaryForApi(userId: String, validationType: String, 
  * @param disagreeCount Number of users who disagreed with this label
  * @param unsureCount Number of users who were unsure about this label
  * @param validations List of individual validations for this label
+ * @param comments Validator comments on this label, oldest first
+ * @param aiPlaced Whether an AI account placed the label
+ * @param aiLabel The model that placed the label; `None` for a person's label, or the AI's with no model on record
+ * @param aiAssessment The AI validator's newest assessment of the label as its current type, if it has one
  * @param auditTaskId Optional audit task identifier
  * @param missionId Optional mission identifier
  * @param imageCaptureDate Optional date when the image was captured
@@ -245,6 +324,10 @@ case class LabelDataForApi(
     disagreeCount: Int,
     unsureCount: Int,
     validations: Seq[LabelValidationSummaryForApi],
+    comments: Seq[LabelCommentForApi],
+    aiPlaced: Boolean,
+    aiLabel: Option[AiLabelForApi],
+    aiAssessment: Option[AiAssessmentForApi],
     auditTaskId: Option[Int],
     missionId: Option[Int],
     imageCaptureDate: Option[String],
@@ -263,6 +346,9 @@ case class LabelDataForApi(
     cameraPitch: Option[Double],
     cameraRoll: Option[Double]
 ) extends StreamingApiType {
+
+  /** Who placed the label; a type change by a person doesn't alter it (#6105). */
+  def labelSource: LabelSource = if (aiPlaced) LabelSource.Ai else LabelSource.Human
 
   /**
    * Builds a browser-openable link to view this label's panorama in the provider's own viewer, positioned at the
@@ -318,6 +404,8 @@ case class LabelDataForApi(
 
   // Used by every output format, so they all print the same array.
   def validationsJson: JsArray = JsArray(validations.map(_.toJson))
+
+  def commentsJson: JsArray = JsArray(comments.map(_.toJson))
 }
 
 object LabelDataForApi extends ApiFields[LabelDataForApi] {
@@ -326,6 +414,7 @@ object LabelDataForApi extends ApiFields[LabelDataForApi] {
   override val fields: Seq[ApiField[LabelDataForApi]] = Seq(
     field("label_id")(_.labelId),
     field("user_id")(_.userId),
+    field("label_source")(_.labelSource),
     field("pano_id")(_.panoId),
     field("pano_source")(_.panoSource.name),
     field("label_type")(_.labelType),
@@ -345,6 +434,23 @@ object LabelDataForApi extends ApiFields[LabelDataForApi] {
     field("disagree_count")(_.disagreeCount),
     field("unsure_count")(_.unsureCount),
     field("validations")(_.validationsJson),
+    field("comments")(_.commentsJson),
+    field("ai_label.model_id")(_.aiLabel.map(_.modelId)),
+    field("ai_label.model_training_date")(_.aiLabel.map(_.modelTrainingDate)),
+    field("ai_label.confidence")(_.aiLabel.map(_.confidence)),
+    field("ai_label.api_version")(_.aiLabel.map(_.apiVersion)),
+    field("ai_assessment.validation_result")(_.aiAssessment.map(_.validationResult)),
+    field("ai_assessment.validation_confidence")(_.aiAssessment.map(_.validationConfidence)),
+    field("ai_assessment.validation_accuracy")(_.aiAssessment.map(_.validationAccuracy)),
+    field("ai_assessment.validator_model_id")(_.aiAssessment.map(_.validatorModelId)),
+    field("ai_assessment.validator_training_date")(_.aiAssessment.map(_.validatorTrainingDate)),
+    field("ai_assessment.validator_revision")(_.aiAssessment.flatMap(_.validatorRevision)),
+    field("ai_assessment.tagger_model_id")(_.aiAssessment.flatMap(_.taggerModelId)),
+    field("ai_assessment.tagger_training_date")(_.aiAssessment.flatMap(_.taggerTrainingDate)),
+    field("ai_assessment.tagger_revision")(_.aiAssessment.flatMap(_.taggerRevision)),
+    field("ai_assessment.tags_confidence")(_.aiAssessment.flatMap(_.tagsConfidence)),
+    field("ai_assessment.api_version")(_.aiAssessment.map(_.apiVersion)),
+    field("ai_assessment.assessed_at")(_.aiAssessment.map(_.assessedAt)),
     field("audit_task_id")(_.auditTaskId),
     field("mission_id")(_.missionId),
     field("image_capture_date")(_.imageCaptureDate),
@@ -371,6 +477,9 @@ object LabelDataForApi extends ApiFields[LabelDataForApi] {
     field("longitude")(_.longitude)
   )
 
+  // Most labels have neither, and 16 null keys on each would grow a whole-city download by a third.
+  override val nullWhenEmpty: Set[String] = Set("ai_label", "ai_assessment")
+
   /**
    * Implicit JSON writer for LabelData that uses the toJson method.
    */
@@ -381,50 +490,42 @@ object LabelDataForApi extends ApiFields[LabelDataForApi] {
  * Computer-vision metadata for a single label, used by the CV/ML export (`/adminapi/labels/cvMetadata`).
  *
  * Implements StreamingApiType to support streaming output formats like JSON and CSV. Holds the panorama
- * and canvas geometry needed to locate the label within its Street View image.
+ * and canvas geometry needed to locate the label within its street-level image, and who to credit for that image.
  *
  * @param labelId Unique identifier for the label
  * @param panoId Identifier of the panorama the label was placed on
  * @param labelType Label type name (e.g. "CurbRamp")
- * @param agreeCount Number of "agree" validations the label received
- * @param disagreeCount Number of "disagree" validations the label received
- * @param unsureCount Number of "unsure" validations the label received
+ * @param validationCounts Number of agree, disagree, and unsure validations the label received
  * @param panoWidth Panorama width in pixels, if known
  * @param panoHeight Panorama height in pixels, if known
- * @param panoX X coordinate of the label within the panorama
- * @param panoY Y coordinate of the label within the panorama
- * @param canvasWidth Width of the canvas the label was placed on
- * @param canvasHeight Height of the canvas the label was placed on
- * @param canvasX X coordinate of the label on the canvas
- * @param canvasY Y coordinate of the label on the canvas
- * @param zoom Zoom level when the label was placed
- * @param heading Viewport heading when the label was placed
- * @param pitch Viewport pitch when the label was placed
+ * @param panoXY Where the label sits within the panorama
+ * @param canvasSize Size of the canvas the label was placed on
+ * @param canvasXY Where the label sits on the canvas
+ * @param pov Viewport heading, pitch, and zoom when the label was placed
  * @param cameraHeading Camera heading of the panorama
  * @param cameraPitch Camera pitch of the panorama
  * @param cameraRoll Camera roll of the panorama, if known
+ * @param source Imagery provider the panorama came from (e.g. gsv, mapillary)
+ * @param copyright Who to credit for the panorama, if the provider names someone
+ * @param license License recorded for the panorama, which only Panoramax states per picture
  */
 case class LabelCVMetadata(
     labelId: Int,
     panoId: String,
     labelType: String,
-    agreeCount: Int,
-    disagreeCount: Int,
-    unsureCount: Int,
+    validationCounts: ValidationResultCounts,
     panoWidth: Option[Int],
     panoHeight: Option[Int],
-    panoX: Int,
-    panoY: Int,
-    canvasWidth: Int,
-    canvasHeight: Int,
-    canvasX: Int,
-    canvasY: Int,
-    zoom: Double,
-    heading: Double,
-    pitch: Double,
+    panoXY: LocationXY,
+    canvasSize: Dimensions,
+    canvasXY: LocationXY,
+    pov: POV,
     cameraHeading: Double,
     cameraPitch: Double,
-    cameraRoll: Option[Double]
+    cameraRoll: Option[Double],
+    source: PanoSource,
+    copyright: Option[String],
+    license: Option[String]
 ) extends StreamingApiType {
 
   override def toJson: JsValue = LabelCVMetadata.toJson(this)
@@ -439,23 +540,27 @@ object LabelCVMetadata extends ApiFields[LabelCVMetadata] {
     field("label_id")(_.labelId),
     field("pano_id")(_.panoId),
     field("label_type")(_.labelType),
-    field("agree_count")(_.agreeCount),
-    field("disagree_count")(_.disagreeCount),
-    field("unsure_count")(_.unsureCount),
+    field("agree_count")(_.validationCounts.agreeCount),
+    field("disagree_count")(_.validationCounts.disagreeCount),
+    field("unsure_count")(_.validationCounts.unsureCount),
     field("pano_width")(_.panoWidth),
     field("pano_height")(_.panoHeight),
-    field("pano_x")(_.panoX),
-    field("pano_y")(_.panoY),
-    field("canvas_width")(_.canvasWidth),
-    field("canvas_height")(_.canvasHeight),
-    field("canvas_x")(_.canvasX),
-    field("canvas_y")(_.canvasY),
-    field("zoom")(_.zoom),
-    field("heading")(_.heading),
-    field("pitch")(_.pitch),
+    field("pano_x")(_.panoXY.x),
+    field("pano_y")(_.panoXY.y),
+    field("canvas_width")(_.canvasSize.width),
+    field("canvas_height")(_.canvasSize.height),
+    field("canvas_x")(_.canvasXY.x),
+    field("canvas_y")(_.canvasXY.y),
+    field("zoom")(_.pov.zoom),
+    field("heading")(_.pov.heading),
+    field("pitch")(_.pov.pitch),
     field("camera_heading")(_.cameraHeading),
     field("camera_pitch")(_.cameraPitch),
-    field("camera_roll")(_.cameraRoll)
+    field("camera_roll")(_.cameraRoll),
+    field("source")(_.source),
+    field("copyright")(_.copyright),
+    // Mapillary's license is the same for every picture, so it is never stored and has to be filled in here.
+    field("license")(metadata => ImageryAttribution.licenseId(metadata.source, metadata.license))
   )
 
   given writes: Writes[LabelCVMetadata] = (metadata: LabelCVMetadata) => toJson(metadata)

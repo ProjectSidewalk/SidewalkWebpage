@@ -107,6 +107,14 @@ case class TeamTotals(
 case class TeamOverview(team: Team, members: Seq[TeamMemberStats], totals: TeamTotals)
 
 /**
+ * The leaderboard's "Your team" table (#5762).
+ *
+ * @param members Teammates who qualify for the leaderboard, ranked.
+ * @param viewerOptedOut True when the viewer turned off "show me on the leaderboard", which is why they aren't listed.
+ */
+case class TeamBoard(team: Team, members: Seq[LeaderboardStat], viewerOptedOut: Boolean)
+
+/**
  * A user's accuracy for one label type, for the dashboard's learning section.
  *
  * @param labelType   LabelType name (e.g. "NoCurbRamp").
@@ -277,6 +285,14 @@ case class AdminUserProfileData(
 object UserService {
 
   /**
+   * Cache key for the global board of `n` rows, shared with the spec that plants one (#5235).
+   *
+   * @param n How many rows the board holds.
+   * @return  The key the board is cached under.
+   */
+  private[service] def globalLeaderboardCacheKey(n: Int): String = s"getGlobalLeaderboardStats_$n:v2-swr"
+
+  /**
    * Minimum cohort size for showing a numeric rank/percentile in "your standing". Below this, the UI reframes to a
    * shared-goal celebration so a small city/class never reads as e.g. "ranked 3 of 4". Source of truth for the UI.
    */
@@ -288,10 +304,9 @@ object UserService {
   /**
    * How many cities the volunteer-hours fan-out queries at once (#4526).
    *
-   * Chosen against the pool rather than the city count: `numThreads`/`maxConnections` are both 25, and one page load
-   * taking every connection would stall every other request on the instance for the duration. Six keeps most of the
-   * parallelism win — the wall clock stays near the volunteer's single heaviest city rather than the sum of 52 — while
-   * leaving the pool with room to serve everyone else.
+   * Chosen against the connection pool rather than the city count: one page load taking every connection would stall
+   * every other request on the instance. Six keeps most of the parallelism win — the wall clock stays near the
+   * volunteer's single heaviest city rather than the sum of 52 — while leaving the pool room to serve everyone else.
    */
   val CrossCityHoursBatchSize: Int = 6
 
@@ -492,6 +507,24 @@ trait UserService {
 
   /** Saves the user's units for every city; None follows the site language. */
   def setMeasurementSystem(userId: String, system: Option[MeasurementSystem]): Future[Int]
+
+  /** Opts the user out of project news by email, for every city (#5864); a repeat keeps the first time and reason. */
+  def optOutOfNewsEmail(userId: String, source: NewsEmailOptOutSource): Future[Int]
+
+  /** Records the user ticking the news box themselves, which subscribes them and is the proof of consent. */
+  def consentToNewsEmail(userId: String): Future[Int]
+
+  /** @return Where the user stands on project news by email, for every city. */
+  def getNewsEmailStatus(userId: String): Future[NewsEmailStatus]
+
+  /** @return (user id, username, email) of everyone project news may be sent to, by email. */
+  def getNewsEmailRecipients: Future[Seq[(String, String, String)]]
+
+  /**
+   * Opts out the accounts behind bounced and spam-reported addresses, all or none.
+   * @return How many accounts changed.
+   */
+  def importNewsEmailSuppressions(suppressions: Seq[NewsEmailSuppression]): Future[Int]
   def getPublicProfile(
       username: String,
       isOwner: Boolean,
@@ -504,6 +537,14 @@ trait UserService {
   def changeUsername(userId: String, newUsername: String): Future[Either[String, String]]
   def getUserTeam(userId: String): Future[Option[Team]]
   def setUserTeam(userId: String, newTeamId: Int): Future[Int]
+
+  /**
+   * Puts a user on a team of their own choosing. Only admins may put someone on a closed team, but a user an admin
+   * put on one can still re-save it (Settings posts the current team).
+   *
+   * @return Whether the user is on the team now; false if it's closed or doesn't exist.
+   */
+  def joinTeam(userId: String, teamId: Int): Future[Boolean]
   def leaveTeam(userId: String): Future[Int]
   def getAllTeams: Future[Seq[Team]]
   def getAllOpenTeams: Future[Seq[Team]]
@@ -522,13 +563,21 @@ trait UserService {
    */
   def searchUsers(query: String, limit: Int): Future[Seq[UserSearchResult]]
   def createTeam(name: String, description: String): Future[Int]
-  def getLeaderboardStats(
-      n: Int,
-      timePeriod: String = "overall",
-      byTeam: Boolean = false,
-      userIdForTeam: Option[String] = None
-  ): Future[Seq[LeaderboardStat]]
+
+  /**
+   * @param n The most rows to return.
+   * @param timePeriod Either "overall" or "weekly".
+   * @param byTeam True to rank teams against each other instead of users.
+   * @return The ranked rows, best first.
+   */
+  def getLeaderboardStats(n: Int, timePeriod: String = "overall", byTeam: Boolean = false): Future[Seq[LeaderboardStat]]
   def getUserStanding(userId: String): Future[Option[UserStanding]]
+
+  /** @return How many people have a counted label or vote in this city, up to 30 minutes old. */
+  def countContributors: Future[Int]
+
+  /** @return The viewer's team table, or None when they aren't on a team. */
+  def getTeamBoard(userId: String): Future[Option[TeamBoard]]
 
   /**
    * Gets the all-time global leaderboard: top contributors by labels summed across every included city (#3719).
@@ -599,7 +648,8 @@ class UserServiceImpl @Inject() (
     userUtmTable: UserUtmTable,
     userSettingsTable: UserSettingsTable,
     configService: ConfigService,
-    cacheApi: AsyncCacheApi
+    cacheApi: AsyncCacheApi,
+    swrCache: SwrCache
 )(using ec: ExecutionContext)
     extends UserService
     with HasDatabaseConfigProvider[MyPostgresProfile] {
@@ -697,6 +747,19 @@ class UserServiceImpl @Inject() (
 
   def setMeasurementSystem(userId: String, system: Option[MeasurementSystem]): Future[Int] =
     db.run(userSettingsTable.setMeasurementSystem(userId, system))
+
+  def optOutOfNewsEmail(userId: String, source: NewsEmailOptOutSource): Future[Int] =
+    db.run(userSettingsTable.optOutOfNewsEmail(userId, source))
+
+  def consentToNewsEmail(userId: String): Future[Int] = db.run(userSettingsTable.consentToNewsEmail(userId))
+
+  def getNewsEmailStatus(userId: String): Future[NewsEmailStatus] = db.run(userSettingsTable.getNewsEmailStatus(userId))
+
+  def getNewsEmailRecipients: Future[Seq[(String, String, String)]] = sidewalkUserTable.newsEmailRecipients
+
+  def importNewsEmailSuppressions(suppressions: Seq[NewsEmailSuppression]): Future[Int] = db.run(
+    DBIO.sequence(suppressions.map(userSettingsTable.recordNewsEmailSuppression)).map(_.sum).transactionally
+  )
 
   def getPublicProfile(
       username: String,
@@ -796,6 +859,13 @@ class UserServiceImpl @Inject() (
     db.run(updateTeamAction)
   }
 
+  def joinTeam(userId: String, teamId: Int): Future[Boolean] =
+    db.run(teamTable.find(teamId).zip(userTeamTable.getTeam(userId))).flatMap {
+      case (Some(team), current) if team.open || current.exists(_.teamId == teamId) =>
+        setUserTeam(userId, teamId).map(_ => true)
+      case _ => Future.successful(false)
+    }
+
   def leaveTeam(userId: String): Future[Int] = {
     val action: DBIO[Int] = userTeamTable.getTeam(userId).flatMap {
       case Some(team) => userTeamTable.remove(userId, team.teamId)
@@ -886,29 +956,22 @@ class UserServiceImpl @Inject() (
   def getLeaderboardStats(
       n: Int,
       timePeriod: String = "overall",
-      byTeam: Boolean = false,
-      userIdForTeam: Option[String] = None
+      byTeam: Boolean = false
   ): Future[Seq[LeaderboardStat]] = {
     db.run(for {
-      // If we are only showing the leaderboard for the user's team, get the teamId.
-      teamId: Option[Int] <- userIdForTeam match {
-        case Some(userId) => userTeamTable.getTeam(userId).map(_.map(_.teamId))
-        case None         => DBIO.successful(None)
-      }
       streetDist: Double          <- streetService.getTotalStreetDistanceDBIO
-      stats: Seq[LeaderboardStat] <- userStatTable.getLeaderboardStats(n, timePeriod, byTeam, teamId, streetDist)
+      stats: Seq[LeaderboardStat] <- userStatTable.getLeaderboardStats(n, timePeriod, byTeam, None, streetDist)
     } yield stats)
   }
 
   def getGlobalLeaderboardStats(n: Int): Future[Option[Seq[GlobalLeaderboardEntry]]] = {
-    // Cached because every city's deployment renders the same global board, so an uncached read would recompute a
-    // ~50-schema union on each of their page loads. 10 minutes matches the other cross-city reads; the board is
-    // all-time, so it barely moves between refreshes. The recover sits outside the cache so a transient DB failure
-    // isn't stored as a successful "no board" for the next 10 minutes.
-    cacheApi
-      .getOrElseUpdate[Option[Seq[GlobalLeaderboardEntry]]](
-        s"getGlobalLeaderboardStats_$n",
-        Duration(10, "minutes")
+    // SWR, not expiry: an expired entry makes the next request pay for the ~50-schema union before the page renders,
+    // on a connection Explore and Validate share (#4600, #5235). The board is all-time, so a stale copy is nearly free.
+    swrCache
+      .staleWhileRevalidate[Option[Seq[GlobalLeaderboardEntry]]](
+        UserService.globalLeaderboardCacheKey(n),
+        ConfigService.CrossCityFreshFor,
+        ConfigService.CrossCityMaxAge
       ) {
         configService.getGlobalLeaderboardScope.flatMap { scope =>
           if (scope.cities.isEmpty) {
@@ -934,7 +997,7 @@ class UserServiceImpl @Inject() (
         }
       }
       .recover { case e: Exception =>
-        // The section is supplementary, so a failure here drops it rather than taking down the whole leaderboard page.
+        // Outside the cache so a transient failure isn't cached as a real "no board"; the section drops, not the page.
         logger.warn(s"Failed to compute the global leaderboard, omitting the section: ${e.getMessage}", e)
         None
       }
@@ -1019,6 +1082,25 @@ class UserServiceImpl @Inject() (
    * Computes this week's standing (with a neighbor slice) and last week's rank in one round trip, then sets `delta`
    * to `lastWeekRank - thisWeekRank` (positive = climbed). `delta` is `None` if the user wasn't ranked last week.
    */
+  def getTeamBoard(userId: String): Future[Option[TeamBoard]] = {
+    db.run(userTeamTable.getTeam(userId).flatMap {
+      case None       => DBIO.successful(None)
+      case Some(team) =>
+        for {
+          streetDist <- streetService.getTotalStreetDistanceDBIO
+          // The whole team rather than a top 10, so everyone in a class can find themselves; the page pages it.
+          members <- userStatTable
+            .getLeaderboardStats(Int.MaxValue, teamId = Some(team.teamId), streetDistance = streetDist)
+          privacy <- userStatTable.getPrivacySettings(userId)
+        } yield Some(TeamBoard(team, members, viewerOptedOut = privacy.exists(!_._1)))
+    })
+  }
+
+  def countContributors: Future[Int] =
+    cacheApi.getOrElseUpdate[Int]("countContributors", ConfigService.CityHeadlineStatsFreshFor) {
+      db.run(userStatTable.countAllUsersContributed())
+    }
+
   def getUserStanding(userId: String): Future[Option[UserStanding]] = {
     db.run(for {
       thisWeek <- userStatTable.getUserStanding(userId, "weekly", n = 2)
@@ -1029,7 +1111,7 @@ class UserServiceImpl @Inject() (
   def getActivityStreak(userId: String, locale: Locale = Locale.ENGLISH): Future[StreakStats] = {
     db.run(userStatTable.getActivityDayCounts(userId)).map { rows =>
       val counts = rows.map { case (day, count) => LocalDate.parse(day) -> count }.toMap
-      UserService.computeStreakStats(counts, LocalDate.now(ZoneId.of("US/Pacific")), locale)
+      UserService.computeStreakStats(counts, LocalDate.now(ZoneId.of("America/Los_Angeles")), locale)
     }
   }
 
@@ -1125,7 +1207,7 @@ class UserServiceImpl @Inject() (
 
         // A per-city fan-out rather than one union: this query is a window function over the interaction log, so it is
         // heavy where the volunteer worked and three index misses where they didn't, and a 52-arm union serializes.
-        // Batched rather than started all at once, because the pool has 25 connections and this page is both uncached
+        // Batched rather than started all at once, because the connection pool is small and this page is both uncached
         // and reload-heavy — an unbounded fan-out would park every connection and stall the whole instance.
         Batching
           .inBatches(scope.cities, UserService.CrossCityHoursBatchSize) { case (cityId, schema) =>

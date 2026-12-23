@@ -1,8 +1,8 @@
 package models.street
 
 import com.google.inject.ImplementedBy
-import models.api.{StreetDataForApi, StreetFiltersForApi}
-import models.audit.{AuditTask, AuditTaskTableDef}
+import models.api.{OsmWayLinkForApi, StreetDataForApi, StreetFiltersForApi}
+import models.audit.AuditTaskTableDef
 import models.region.RegionTableDef
 import models.user.UserStatTableDef
 import models.utils.MyPostgresProfile.api.{given, *}
@@ -51,6 +51,7 @@ case class StreetEdge(
 )
 case class StreetEdgeInfo(val street: StreetEdge, osmId: Long, regionId: Int, val auditCount: Int)
 
+// CHECK in the DB: geom is at least 1 m long unless the street is disabled (#5691).
 class StreetEdgeTableDef(tag: Tag) extends Table[StreetEdge](tag, "street_edge") {
   def streetEdgeId: Rep[Int]        = column[Int]("street_edge_id", O.PrimaryKey)
   def geom                          = column[LineString]("geom")
@@ -64,6 +65,21 @@ class StreetEdgeTableDef(tag: Tag) extends Table[StreetEdge](tag, "street_edge")
   def timestamp: Rep[OffsetDateTime] = column[OffsetDateTime]("timestamp")
 
   def * = (streetEdgeId, geom, x1, y1, x2, y2, wayType, status, timestamp).mapTo[StreetEdge]
+}
+
+object StreetEdgeTable {
+
+  /**
+   * Whether a completed audit is a good one, the only kind that makes a street mapped: by a high-quality user
+   * (`user_stat.high_quality`) and not flagged low-quality, incomplete or stale. Same rule as
+   * `FilteredTables.isGoodAudit`.
+   */
+  def isGoodAudit(
+      highQuality: Rep[Boolean],
+      lowQuality: Rep[Boolean],
+      incomplete: Rep[Boolean],
+      stale: Rep[Boolean]
+  ): Rep[Boolean] = highQuality && !(lowQuality || incomplete || stale)
 }
 
 @ImplementedBy(classOf[StreetEdgeTable])
@@ -96,10 +112,11 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
   val auditTasks        = TableQuery[AuditTaskTableDef]
   val streetsUnfiltered = TableQuery[StreetEdgeTableDef]
   val streetEdgeRegion  = TableQuery[StreetEdgeRegionTableDef]
-  val osmWayStreetEdge  = TableQuery[OsmWayStreetEdgeTableDef]
-  val regions           = TableQuery[RegionTableDef]
-  val userStats         = TableQuery[UserStatTableDef]
-  val configTable       = TableQuery[ConfigTableDef]
+  // The way the APIs name for a street is its primary one (#5741).
+  val osmWayStreetEdge = TableQuery[OsmWayStreetEdgePrimaryTableDef]
+  val regions          = TableQuery[RegionTableDef]
+  val userStats        = TableQuery[UserStatTableDef]
+  val configTable      = TableQuery[ConfigTableDef]
 
   val tutorialStreetId: Query[Rep[Int], Int, Seq] = configTable.map(_.tutorialStreetEdgeID)
 
@@ -125,18 +142,14 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
   val completedAuditTasksWithUsers = countedAuditTasksWithUsers.join(streets).on { case ((task, _), street) =>
     task.streetEdgeId === street.streetEdgeId
   }
-  val completedAuditTasks       = completedAuditTasksWithUsers.map { case ((task, _), _) => task }
-  val highQualityCompletedTasks = completedAuditTasksWithUsers
-    .filter { case ((_, userStat), _) => userStat.highQuality }
-    .map { case ((task, _), _) => task }
+  val completedAuditTasks = completedAuditTasksWithUsers.map { case ((task, _), _) => task }
 
-  /** When upToDateOnly, drops audits performed on since-replaced imagery (audit_task.outdated_imagery, #4384). */
-  private def auditFreshnessFilter(
-      tasks: Query[AuditTaskTableDef, AuditTask, Seq],
-      upToDateOnly: Boolean
-  ): Query[AuditTaskTableDef, AuditTask, Seq] = {
-    if (upToDateOnly) tasks.filterNot(_.outdatedImagery) else tasks
-  }
+  // Good audits, on any street (twin of FilteredTables.goodAudits).
+  val goodAuditTasks = countedAuditTasksWithUsers
+    .filter { case (task, userStat) =>
+      StreetEdgeTable.isGoodAudit(userStat.highQuality, task.lowQuality, task.incomplete, task.stale)
+    }
+    .map { case (task, _) => task }
 
   def getStreet(streetEdgeId: Int): DBIO[Option[StreetEdge]] = {
     streetsWithTutorial.filter(_.streetEdgeId === streetEdgeId).result.headOption
@@ -151,36 +164,6 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
    */
   def totalStreetDistance: DBIO[Double] = {
     streets.map(_.geom.lengthGeodesic).sum.result.map(x => x.getOrElse(0.0d))
-  }
-
-  /**
-   * Get the total street distance in meters for all streets that have been audited.
-   * @param highQualityOnly if true, only count high quality audits.
-   * @param upToDateOnly if true, only count audits on current imagery (exclude outdated_imagery audits, #4384).
-   */
-  def auditedStreetDistance(highQualityOnly: Boolean = false, upToDateOnly: Boolean = false): DBIO[Double] = {
-    val filteredTasks =
-      auditFreshnessFilter(if (highQualityOnly) highQualityCompletedTasks else completedAuditTasks, upToDateOnly)
-
-    // Get the street edges that have been audited.
-    val edges = for {
-      _tasks <- filteredTasks
-      _edges <- streets if _tasks.streetEdgeId === _edges.streetEdgeId
-    } yield _edges
-
-    // Get length of each street segment, sum the lengths, and convert from meters to miles.
-    edges.distinctOn(_.streetEdgeId).map(_.geom.lengthGeodesic).sum.getOrElse(0d).result
-  }
-
-  /**
-   * Counts the number of distinct audited streets.
-   * @param highQualityOnly if true, only count high quality audits.
-   * @param upToDateOnly if true, only count audits on current imagery (exclude outdated_imagery audits, #4384).
-   */
-  def countDistinctAuditedStreets(highQualityOnly: Boolean = false, upToDateOnly: Boolean = false): DBIO[Int] = {
-    val filteredTasks =
-      auditFreshnessFilter(if (highQualityOnly) highQualityCompletedTasks else completedAuditTasks, upToDateOnly)
-    filteredTasks.distinctOn(_.streetEdgeId).length.result
   }
 
   /**
@@ -281,11 +264,15 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
   ): SqlStreamingAction[Vector[StreetDataForApi], StreetDataForApi, Effect.Read] = {
     // Filters on the streets themselves.
     val streetFilters: Seq[SQLActionBuilder] = Seq(
-      filters.bbox.map { bbox => SqlFragments.intersectsBBox("s.geom", bbox) },
-      filters.wayTypes.map { wayTypes => sql"s.way_type = ANY(${SqlFragments.enumList(wayTypes)}::way_type[])" },
-      filters.regionId.map { regionId => sql"r.region_id = $regionId" },
-      filters.regionName.map { regionName => sql"LOWER(reg.name) = LOWER($regionName)" },
-      filters.statuses.map { statuses => sql"s.status = ANY(${SqlFragments.enumList(statuses)}::street_edge_status[])" }
+      filters.bbox.map(apiStreetsInBBox),
+      filters.wayTypes.map { wayTypes =>
+        sql"street_edge.way_type = ANY(${SqlFragments.enumList(wayTypes)}::way_type[])"
+      },
+      filters.regionId.map { regionId => sql"street_edge_region.region_id = $regionId" },
+      filters.regionName.map { regionName => sql"LOWER(region.name) = LOWER($regionName)" },
+      filters.statuses.map { statuses =>
+        sql"street_edge.status = ANY(${SqlFragments.enumList(statuses)}::street_edge_status[])"
+      }
     ).flatten
 
     // Filters on the per-street counts, which only exist once the streets are chosen.
@@ -297,24 +284,18 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
 
     val query: SQLActionBuilder = sql"""
       WITH filtered_streets AS (
-        SELECT s.street_edge_id, s.geom, s.way_type, s.status, o.osm_way_id, osm_way.maxspeed AS max_speed,
-               r.region_id, reg.name as region_name
-        FROM street_edge s
-        JOIN osm_way_street_edge o ON s.street_edge_id = o.street_edge_id
-        LEFT JOIN osm_way ON o.osm_way_id = osm_way.osm_way_id
-        JOIN street_edge_region r ON s.street_edge_id = r.street_edge_id
-        JOIN region reg ON r.region_id = reg.region_id
-        -- The API returns all streets (open, no_imagery, disabled) tagged with their status (#3888); only the tutorial
-        -- street is excluded. Availability filtering is opt-in via the `status` query param.
-        WHERE #${FilteredTables.notTutorialStreet("s.street_edge_id")}
+        SELECT street_edge.street_edge_id, street_edge.geom, street_edge.way_type, street_edge.status,
+               osm_way_street_edge_primary.osm_way_id, osm_way.maxspeed AS max_speed,
+               street_edge_region.region_id, region.name AS region_name,
+               #${OsmWayLinkForApi.jsonListSql("street_edge.street_edge_id")} AS osm_ways
+        FROM #$apiStreetRows
             AND """
       .concat(SqlFragments.allOf(streetFilters))
       .concat(sql"""
       ),
       -- Get audit counts.
       audit_counts AS (
-        SELECT s.street_edge_id, COUNT(audit_task.audit_task_id) as audit_count,
-               COUNT(audit_task.audit_task_id) FILTER (WHERE NOT audit_task.outdated_imagery) as up_to_date_audit_count
+        SELECT s.street_edge_id, COUNT(audit_task.audit_task_id) as audit_count
         FROM filtered_streets s
         LEFT JOIN #${FilteredTables.completedAudits()} ON s.street_edge_id = audit_task.street_edge_id
         GROUP BY s.street_edge_id
@@ -336,19 +317,25 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
         GROUP BY s.street_edge_id
       )
       -- Final selection with all filters applied.
-      SELECT s.street_edge_id, s.osm_way_id, s.region_id, s.region_name, s.way_type, s.max_speed, s.status,
-             COALESCE(l.user_ids, ARRAY[]::text[]) as user_ids,
+      SELECT s.street_edge_id, s.osm_way_id, s.osm_ways, s.region_id, s.region_name, s.way_type, s.max_speed,
+             s.status, COALESCE(l.user_ids, ARRAY[]::text[]) as user_ids,
              COALESCE(l.label_count, 0) as label_count,
              COALESCE(a.audit_count, 0) as audit_count,
-             -- Audited before, but every audit predates newer imagery (needs re-audit, #4384); mirrors the
-             -- three-state semantics of /contribution/streets/all, over this API's audit population.
-             COALESCE(a.audit_count, 0) > 0 AND COALESCE(a.up_to_date_audit_count, 0) = 0 as outdated,
+             -- Needs a re-audit (#4384), by the same rule as the regions API's outdated_distance_m. Limited to the
+             -- streets asked for, so a small area doesn't pay for checking the whole city.
+             s.street_edge_id IN (
+                 SELECT street_edge.street_edge_id FROM #${FilteredTables.streetsNeedingReaudit()}
+                 WHERE street_edge.street_edge_id IN (SELECT street_edge_id FROM filtered_streets)
+             ) as outdated,
              l.first_label_date,
              l.last_label_date,
+             -- The slope statistics (#5431), never the profile arrays; all null for a street not yet sampled.
+             #${StreetGradientStatsSql.columns("street_gradient")},
              s.geom
       FROM filtered_streets s
       LEFT JOIN audit_counts a ON s.street_edge_id = a.street_edge_id
       LEFT JOIN label_stats l ON s.street_edge_id = l.street_edge_id
+      LEFT JOIN street_gradient ON s.street_edge_id = street_gradient.street_edge_id
       WHERE """)
       .concat(SqlFragments.allOf(countFilters))
 
@@ -357,6 +344,7 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
       StreetDataForApi(
         streetEdgeId = r.nextInt(),
         osmWayId = r.nextLong(),
+        osmWays = OsmWayLinkForApi.parseJsonList(r.nextString()),
         regionId = r.nextInt(),
         regionName = r.nextString(),
         wayType = r.nextString(),
@@ -373,6 +361,7 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
         outdated = r.nextBoolean(),
         firstLabelDate = r.nextTimestampOption().map(t => OffsetDateTime.ofInstant(t.toInstant, ZoneOffset.UTC)),
         lastLabelDate = r.nextTimestampOption().map(t => OffsetDateTime.ofInstant(t.toInstant, ZoneOffset.UTC)),
+        gradient = StreetGradientStatsSql.read(r),
         geometry = r.nextGeometry[LineString]()
       )
     }
@@ -380,6 +369,26 @@ class StreetEdgeTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
     // Return a Query that can be used with db.stream.
     query.as[StreetDataForApi]
   }
+
+  /** The streets `/v3/api/streets` serves, as a FROM and WHERE it shares with their count so the two can't drift. */
+  private val apiStreetRows: String =
+    s"""street_edge
+       |INNER JOIN osm_way_street_edge_primary
+       |    ON street_edge.street_edge_id = osm_way_street_edge_primary.street_edge_id
+       |LEFT JOIN osm_way ON osm_way_street_edge_primary.osm_way_id = osm_way.osm_way_id
+       |INNER JOIN street_edge_region ON street_edge.street_edge_id = street_edge_region.street_edge_id
+       |INNER JOIN region ON street_edge_region.region_id = region.region_id
+       |-- The API returns all streets (open, no_imagery, disabled) tagged with their status (#3888); only the tutorial
+       |-- street is excluded. Availability filtering is opt-in via the `status` query param.
+       |WHERE ${FilteredTables.notTutorialStreet("street_edge.street_edge_id")}""".stripMargin
+
+  /** How `/v3/api/streets` limits streets to a box, shared with their count. */
+  private def apiStreetsInBBox(bbox: LatLngBBox): SQLActionBuilder =
+    SqlFragments.intersectsBBox("street_edge.geom", bbox)
+
+  /** @return How many streets `/v3/api/streets` serves in the box. */
+  def countStreetsForApi(bbox: LatLngBBox): DBIO[Int] =
+    sql"SELECT COUNT(*) FROM #$apiStreetRows AND ".concat(apiStreetsInBBox(bbox)).as[Int].head
 
   /**
    * Gets all distinct OSM way types from the street_edge table with their counts.

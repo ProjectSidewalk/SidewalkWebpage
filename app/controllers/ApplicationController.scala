@@ -2,8 +2,9 @@ package controllers
 
 import controllers.base.*
 import controllers.helper.ControllerUtils
-import controllers.helper.ControllerUtils.{parseIntegerSeq, safeLocalPath}
+import controllers.helper.ControllerUtils.{isAdmin, parseIntegerSeq, safeLocalPath}
 import models.auth.{DefaultEnv, WithSignedIn}
+import models.label.{LabelMapView, LabelSource}
 import models.user.{SidewalkUserWithRole, UserUtm}
 import models.utils.IpAddress
 import play.api.Configuration
@@ -26,8 +27,8 @@ class ApplicationController @Inject() (
     userService: UserService,
     streetService: StreetService,
     labelService: LabelService,
-    validationService: ValidationService,
-    partnerService: PartnerService
+    partnerService: PartnerService,
+    rateLimiter: RateLimiter
 )(using ec: ExecutionContext, assets: AssetsFinder)
     extends CustomBaseController(cc) {
   given Configuration = config
@@ -65,10 +66,7 @@ class ApplicationController @Inject() (
                 userService
                   .insertUserUtm(UserUtm.fromParams(u.userId, utm, configService.getCityId, timestamp))
                   .map(_ => Redirect("/"))
-              case None =>
-                val visit = UserUtm.fromParams(ControllerUtils.NoUserId, utm, configService.getCityId, timestamp)
-                val held  = ControllerUtils.utmVisitsFromCookie(request) :+ visit
-                Future.successful(Redirect("/").withCookies(ControllerUtils.utmCookie(held, config)))
+              case None => Future.successful(ControllerUtils.holdUtmVisit(Redirect("/"), config, timestamp))
             }
         } else if (isMobile) {
           Future.successful(Redirect("/mobileLanding"))
@@ -83,10 +81,8 @@ class ApplicationController @Inject() (
             commonData                   <- configService.getCommonPageData(request2Messages.lang)
             openStatus: String           <- configService.getOpenStatus
             mapathonLink: Option[String] <- configService.getMapathonEventLink
-            auditedDist: Double          <- streetService.getAuditedStreetDistance(metric)
+            cityStats                    <- configService.getCityHeadlineStats
             streetDist: Double           <- streetService.getTotalStreetDistance(metric)
-            labelCount: Int              <- labelService.countLabels
-            valCount: Int                <- validationService.countHumanValidations
             partners                     <- partnersFuture
             officialContact              <- officialContactFuture
           } yield {
@@ -98,9 +94,8 @@ class ApplicationController @Inject() (
                 openStatus,
                 mapathonLink,
                 streetDist,
-                auditedDist,
-                labelCount,
-                valCount,
+                cityStats.mappedDistance(metric),
+                cityStats,
                 partners,
                 officialContact
               )
@@ -118,8 +113,7 @@ class ApplicationController @Inject() (
     val officialContactFuture = configService.getOfficialContact
     for {
       commonData      <- configService.getCommonPageData(request2Messages.lang)
-      labelCount: Int <- labelService.countLabels
-      valCount: Int   <- validationService.countHumanValidations
+      cityStats       <- configService.getCityHeadlineStats
       partners        <- partnersFuture
       officialContact <- officialContactFuture
     } yield {
@@ -128,8 +122,7 @@ class ApplicationController @Inject() (
           Messages("seo.title.landing", commonData.currentCity.cityNameShort),
           commonData,
           user,
-          labelCount,
-          valCount,
+          cityStats,
           partners,
           officialContact
         )
@@ -138,30 +131,45 @@ class ApplicationController @Inject() (
   }
 
   /**
-   * Updates user language preference cookie, returns to current page.
+   * Updates user language preference cookie, returns to current page. Takes a form POST (`url`, `language`,
+   * `clickLocation`) so a link-following crawler can't ask for every page once per language (#6163).
    */
-  def changeLanguage(url: String, newLang: String, clickLocation: Option[String]) = cc.securityService.UserAwareAction {
-    implicit request =>
-      // Build logger string.
-      val oldLang: String  = messagesApi.preferred(request).lang.code
-      val clickLoc: String = clickLocation.getOrElse("Unknown")
-      val logText: String = s"Click_module=ChangeLanguage_from=${oldLang}_to=${newLang}_location=${clickLoc}_route=$url"
+  def changeLanguage =
+    cc.securityService.UserAwareAction(parse.formUrlEncoded(ApplicationController.LanguageFormMaxBytes)) {
+      implicit request =>
+        def field(name: String): Option[String] = request.body.get(name).flatMap(_.headOption)
+        val target: String                      = safeLocalPath(field("url").getOrElse("/"))
+        val newLang: String                     = field("language").getOrElse("")
+        val userId: Option[String]              = request.identity.map(_.userId)
 
-      // Log the interaction. Moved the logging here from navbar.scala.html b/c the redirect was happening too fast.
-      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, logText)
+        // Anyone can post this form, so its row is held to the limits a page's own log calls get. Logged here, not by
+        // the page's script: the redirect would beat a log call sent from the browser.
+        val limitKey = UserController.activityLimitKey(userId, request.ipAddress)
+        if (rateLimiter.allow(limitKey, rateLimiter.limit("webpage-activity"))) {
+          val oldLang: String  = messagesApi.preferred(request).lang.code
+          val clickLoc: String = field("clickLocation").getOrElse("Unknown")
+          // The page's path only: its query string can hold a password-reset or unsubscribe token.
+          val route: String = target.takeWhile(_ != '?')
+          val logText = s"Click_module=ChangeLanguage_from=${oldLang}_to=${newLang}_location=${clickLoc}_route=$route"
+          val _ = cc.loggingService.insert(userId, request.ipAddress, logText.take(UserController.ActivityMaxChars))
+        }
 
-      // Lang.get returns None for a malformed tag, which Lang() would throw on; an unsupported one is ignored too.
-      val redirect = Redirect(safeLocalPath(url))
-      Future.successful(Lang.get(newLang).filter(cc.langs.availables.contains).fold(redirect)(redirect.withLang))
-  }
+        // Lang.get returns None for a malformed tag, which Lang() would throw on; an unsupported one is ignored too.
+        val redirect = Redirect(target)
+        Future.successful(Lang.get(newLang).filter(cc.langs.availables.contains).fold(redirect)(redirect.withLang))
+    }
 
   /**
    * Returns the About page.
    */
   def about = cc.securityService.UserAwareAction { implicit request =>
-    configService.getCommonPageData(request2Messages.lang).map { commonData =>
+    val partnersFuture = partnerService.getAllPartners
+    for {
+      commonData <- configService.getCommonPageData(request2Messages.lang)
+      partners   <- partnersFuture
+    } yield {
       cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_About")
-      Ok(views.html.about(commonData, Messages("seo.title.about"), request.identity))
+      Ok(views.html.about(commonData, Messages("seo.title.about"), request.identity, partners))
     }
   }
 
@@ -244,16 +252,40 @@ class ApplicationController @Inject() (
    *
    * Mobile visitors are served the page itself (it is responsive) rather than being redirected to /mobileLanding.
    * The label feed it loads is still the whole city's, unnarrowed by viewport (#5002).
+   *
+   * @param source  A [[LabelSource]] name (#6105): whose labels the map shows, filtered in the browser. Anyone's link
+   *                may carry it, and only admins get the control; a name the enum doesn't have shows every label.
+   * @param view    A [[LabelMapView]] name (#6150): the labels, or each neighborhood's progress. Rendered server-side
+   *                so a shared `?view=progress` link never paints the labels first. A link to one label
+   *                (`?labelId=`) or to routes opens on the labels regardless.
    */
-  def labelMap(regions: Option[String], routes: Option[String], aiValidationOptions: Option[String]) =
+  def labelMap(
+      regions: Option[String],
+      routes: Option[String],
+      aiValidationOptions: Option[String],
+      source: Option[String],
+      view: Option[String]
+  ) =
     cc.securityService.UserAwareAction { implicit request =>
-      val regionIds: Seq[Int]    = parseIntegerSeq(regions)
-      val routeIds: Seq[Int]     = parseIntegerSeq(routes)
-      val aiValOpts: Seq[String] = aiValidationOptions.map(_.split(",").toSeq.distinct).getOrElse(Seq())
+      val regionIds: Seq[Int]      = parseIntegerSeq(regions)
+      val routeIds: Seq[Int]       = parseIntegerSeq(routes)
+      val aiValOpts: Seq[String]   = aiValidationOptions.map(_.split(",").toSeq.distinct).getOrElse(Seq())
+      val labelSource: LabelSource = LabelSource.fromParam(source)
       // Logged off the parsed ids, not the raw Option: interpolating the latter writes "Regions=Some(5,7)" and
-      // carries through junk the parser already rejected.
-      val activityStr: String =
-        if (regionIds.isEmpty) "Visit_LabelMap" else s"Visit_LabelMap_Regions=${regionIds.mkString(",")}"
+      // carries through junk the parser already rejected. The source is logged for everyone, since a non-admin has
+      // no control and the visit is the only record of a public ?source= link being used.
+      val regionsSuffix: String = if (regionIds.isEmpty) "" else s"_Regions=${regionIds.mkString(",")}"
+      val sourceSuffix: String  =
+        if (labelSource == LabelSource.Default) "" else s"_Source=${labelSource.name}"
+      val mapView: LabelMapView = LabelMapView.effective(
+        LabelMapView.fromParam(view),
+        hasLabelId = request.getQueryString("labelId").exists(_.nonEmpty),
+        hasRoutes = routeIds.nonEmpty
+      )
+      // The view the visitor got, not the one the link asked for, so the log never claims a Progress visit that
+      // opened on the labels.
+      val viewSuffix: String  = if (mapView == LabelMapView.Default) "" else s"_View=${mapView.name}"
+      val activityStr: String = s"Visit_LabelMap$regionsSuffix$sourceSuffix$viewSuffix"
 
       for {
         commonData <- configService.getCommonPageData(request2Messages.lang)
@@ -268,7 +300,10 @@ class ApplicationController @Inject() (
             tags,
             regionIds,
             routeIds,
-            aiValOpts
+            aiValOpts,
+            isAdmin(request.identity),
+            labelSource,
+            mapView
           )
         )
       }
@@ -303,13 +338,16 @@ class ApplicationController @Inject() (
   }
 
   /**
-   * Returns a page with instructions for users who want to receive community service hours.
+   * Returns a page with instructions for users who want to receive community service hours. Needs no account (#6145).
    */
-  def serviceHoursInstructions = cc.securityService.SecuredAction { implicit request =>
+  def serviceHoursInstructions = cc.securityService.UserAwareAction { implicit request =>
     val isMobile: Boolean = ControllerUtils.isMobile
     configService.getCommonPageData(request2Messages.lang).map { commonData =>
-      cc.loggingService.insert(request.identity.userId, request.ipAddress, "Visit_ServiceHourInstructions")
-      Ok(views.html.serviceHoursInstructions(commonData, request.identity, isMobile))
+      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_ServiceHourInstructions")
+      ControllerUtils.holdUtmVisit(
+        Ok(views.html.serviceHoursInstructions(commonData, request.identity, isMobile)),
+        config
+      )
     }
   }
 
@@ -362,4 +400,10 @@ class ApplicationController @Inject() (
       Ok(views.html.deploymentSitesDashboard(Messages("seo.title.cities"), commonData, request.identity))
     }
   }
+}
+
+object ApplicationController {
+
+  /** Largest language form `POST /changeLanguage` reads: 32 KB, room for the longest page address (8 KB), escaped. */
+  val LanguageFormMaxBytes: Long = 32L * 1024
 }

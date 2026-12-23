@@ -1,18 +1,25 @@
+@import play.api.Configuration
 @*
 * Inner markup for the label detail view. Hosted two ways:
 *   - Modal popup (LabelMap, Dashboard, Admin): wrapped in `common.labelPopup()` (a <dialog>).
 *   - Inline (Gallery expanded view): wrapped in a <div class="label-detail label-detail--inline"> in gallery.scala.html, with `withPaging = true` to render prev/next arrows around the pano.
 *
-* All ids that used to live inside the popup partial have been converted to BEM classes (`.label-detail__*`). The JS controller scopes its queries to the host root element so that multiple instances on different pages cannot collide with each other or with arbitrary `id="tags"`/`id="severity"` style elsewhere on the host page.
+* The card's own ids have been converted to BEM classes (`.label-detail__*`). The JS controller scopes its queries to the host root element so that multiple instances on different pages cannot collide with each other or with arbitrary `id="tags"`/`id="severity"` style elsewhere on the host page. The exception is the image adjustments panel's, which its labels need, so a page holds one card and no second copy of that panel.
+*
+* @param pageTitle On /label/:id, the label type's name: the title is then the page's h1, filled before any JS runs.
 *@
-@(admin: Boolean = false, withPaging: Boolean = false)(using assets: AssetsFinder)
+@(admin: Boolean = false, withPaging: Boolean = false, pageTitle: Option[String] = None)(
+  using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration
+)
+
+@titleLevel = @{ if (pageTitle.isDefined) 1 else 2 }
 
 <header class="label-detail__header">
   <div class="label-detail__title-wrap">
     @* The title is the type: a button opening the type picker for those who may edit (#3671), a span otherwise. *@
-    <h2 class="label-detail__title">
-      @components.labelTypeTrigger()
-    </h2>
+    @common.heading(titleLevel, "label-detail__title"){
+      @components.labelTypeTrigger(name = pageTitle.getOrElse(""))
+    }
     @* Delete (#3591): LabelDetail shows it to the labeler and admins and confirms first. *@
     <button type="button" class="label-detail__delete" hidden data-i18n-aria-label="labelmap:delete-label"
             data-ps-tooltip-placement="bottom">
@@ -32,18 +39,19 @@
 
 <div class="label-detail__pano-wrap">
   @if(withPaging) {
-    <button type="button" class="label-detail__paging label-detail__paging--prev" data-action="prev-label" aria-label="Previous label" aria-keyshortcuts="ArrowLeft">
+    <button type="button" class="label-detail__paging label-detail__paging--prev" data-action="prev-label" data-i18n-aria-label="labelmap:previous-label" aria-label="Previous label" aria-keyshortcuts="ArrowLeft">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 18 8.5 12 14.5 6"/></svg>
     </button>
-    @* "k of N" for the Gallery's review-list mode (#5444); LabelDetail's hosts that page through a filtered grid
-       have no fixed N, so it stays empty and hidden unless the Gallery fills it. Deliberately not a live region:
-       it changes on every arrow press, which is exactly what the arrows' own labels already announce. *@
+    @* "k of N" for a host that pages through a fixed sequence: Gallery's review-list mode (#5444) and the admin's
+       view of a user's dashboard (#6191). Hosts that page through a filtered grid or a nearby tour have no fixed
+       N, so it stays empty and hidden for them. Deliberately not a live region: it changes on every arrow press,
+       which is exactly what the arrows' own labels already announce. *@
     <span class="label-detail__position" hidden></span>
   }
   <div class="label-detail__pano"></div>
   @* The viewer is built on the first open (#5128), so that one wait is the longest and lands on a blank box. *@
   <div class="label-detail__pano-loading" role="status" hidden>
-    <img class="label-detail__pano-loading-img" src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt="" aria-hidden="true">
+    @common.loadingLogo(decorative = true)
     <span data-i18n="common:loading-imagery">Loading imagery...</span>
   </div>
   @* Deleted-label notice (#3591); it carries the undo so the way back is where the eye lands. *@
@@ -55,7 +63,15 @@
   </div>
   @* Hide-label toggle (#2477): steps the marker aside so the feature under it can be seen, leaving a dashed ring.
      LabelDetail fills in the icon and wording, which reverse with the state  . *@
-  <button type="button" class="label-detail__hide-label" data-ps-tooltip-placement="bottom"></button>
+  <div class="label-detail__pano-controls">
+    <button type="button" class="label-detail__hide-label" data-ps-tooltip-placement="bottom"></button>
+    @* Opens the image adjustments panel at the end of this file (#6248); LabelDetail moves it to the top-right corner
+       where it doesn't fit here. *@
+    <button type="button" class="label-detail__image-adjust" data-ps-tooltip-placement="bottom" data-ps-tooltip="Adjust shadows, brightness and contrast of the imagery" data-i18n-tooltip="common:image-adjustments.tooltip">
+      <span class="label-detail__image-adjust-icon ps-mask-icon" aria-hidden="true"></span>
+      <span class="label-detail__image-adjust-label" data-i18n="common:image-adjustments.button">Image</span>
+    </button>
+  </div>
   @* Hover overlay with Agree/Disagree/Unsure buttons. Toggle buttons: clicking the pressed one clears the vote
      (#4653), so `aria-pressed` is what tells assistive tech that, and LabelDetail keeps it in sync per label.
      These three are also what the card's vote shortcuts press (#5194), so they carry aria-keyshortcuts — as a
@@ -68,12 +84,10 @@
     <button type="button" class="label-detail__pano-overlay-button label-detail__pano-overlay-button--unsure" data-action="validate" data-result="Unsure" aria-pressed="false" aria-keyshortcuts="U" data-i18n="common:unsure">Unsure</button>
   </div>
   @if(withPaging) {
-    <button type="button" class="label-detail__paging label-detail__paging--next" data-action="next-label" aria-label="Next label" aria-keyshortcuts="ArrowRight">
+    <button type="button" class="label-detail__paging label-detail__paging--next" data-action="next-label" data-i18n-aria-label="labelmap:next-label" aria-label="Next label" aria-keyshortcuts="ArrowRight S">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9.5 18 15.5 12 9.5 6"/></svg>
     </button>
   }
-  @* One-time hint that the imagery is pannable; LabelDetail shows it briefly on the first open per session. *@
-  <span class="label-detail__pan-hint" hidden data-i18n="common:drag-to-look-around">Drag to look around</span>
 </div>
 
 <div class="label-detail__meta-row">
@@ -113,7 +127,7 @@
 
 <div class="label-detail__columns">
   <section class="label-detail__col label-detail__col--validations">
-    <h3 class="label-detail__col-title" data-i18n="labelmap:validations">Validations</h3>
+    @common.heading(titleLevel + 1, "label-detail__col-title", i18nKey = "labelmap:validations"){Validations}
     @* Validation count display. Each icon's `src` is swapped by JS between the four variants — outline / filled / outline-ai / filled-ai — depending on whether the user (filled) and/or the AI (ai badge) validated this option; LabelDetail builds those URLs with util.assetPath. *@
     <div class="label-detail__vote-display">
       @* Each vote is icon + count with the action word beneath, mirroring the severity faces' icon-over-word
@@ -147,7 +161,7 @@
        viewer's own label, where the column is titled "Your Rating" (#5047). The status span voices the outcome of
        a rating save; it mirrors the one in the tags column so each confirmation lands beside what it describes. *@
     <div class="label-detail__col-header">
-      <h3 class="label-detail__col-title label-detail__severity-title">Severity</h3>
+      @common.heading(titleLevel + 1, "label-detail__col-title label-detail__severity-title"){Severity}
       <span class="label-detail__edit-status" role="status" aria-live="polite"></span>
     </div>
     @* Read-only unless LabelDetail drops `--static`/`aria-disabled` for the labeler or an admin (#2575). *@
@@ -172,7 +186,7 @@
        failed save. LabelDetail picks the word and its aria-label per label, and marks the button aria-disabled
        (never `disabled`, which would swallow the hover its tooltip needs) when there's no imagery to judge by. *@
     <div class="label-detail__col-header">
-      <h3 class="label-detail__col-title label-detail__tags-title" data-i18n="common:tags">Tags</h3>
+      @common.heading(titleLevel + 1, "label-detail__col-title label-detail__tags-title", i18nKey = "common:tags"){Tags}
       <button type="button" class="label-detail__tags-edit" hidden aria-expanded="false" data-i18n="labelmap:edit-tags">Edit</button>
       <span class="label-detail__edit-status" role="status" aria-live="polite"></span>
     </div>
@@ -184,19 +198,18 @@
   @* Both sources are attributed (#4572): the description comes from whoever placed the label, the comments from
      the people who validated it. *@
   <section class="label-detail__description-section">
-    <h3 class="label-detail__col-title" data-i18n="labelmap:labeler-description">Labeler's Description</h3>
+    @common.heading(titleLevel + 1, "label-detail__col-title", i18nKey = "labelmap:labeler-description"){Labeler's Description}
     <div class="label-detail__description"></div>
   </section>
 
   <section class="label-detail__comments-section">
     @* The count badge signals that comments exist before the reader reaches the list; data-i18n lives on the inner
        span so the i18n pass doesn't overwrite the badge. *@
-    @* tabindex="-1" is not for tabbing — it makes the heading a programmatic focus target, so deleting your comment
-       can land focus on the section it was in rather than dropping it to the document (#5015). *@
-    <h3 class="label-detail__col-title label-detail__comments-title" tabindex="-1">
+    @* Deleting your comment moves focus here, so a keyboard user keeps their place (#5015). *@
+    @common.heading(titleLevel + 1, "label-detail__col-title label-detail__comments-title", jsFocus = true){
       <span data-i18n="common:comments">Validator Comments</span>
       <span class="label-detail__comments-count" hidden></span>
-    </h3>
+    }
     @* The input leads the section it adds to (newest comments render right beneath it). It appears alongside the
        user's vote (#5015); LabelDetail toggles it and sets the per-vote prompt on the label + placeholder, and
        CSS hides the list's "None" while the input is up. Open-ended notes about a place belong to
@@ -312,7 +325,7 @@
       <dd class="label-detail__admin-prev-validations"></dd>
     </dl>
     <div class="label-detail__flag-controls">
-      <h4>Manually set work quality for street</h4>
+      @common.heading(titleLevel + 2, "label-detail__flag-title"){Manually set work quality for street}
       <p>Click on a button to apply or remove that flag from the <b>audit task</b> (street) the label belongs to. Incomplete means they didn't finish or didn't use all label types. Stale means imagery is out of date.</p>
       <div class="label-detail__flag-buttons">
         <button type="button" class="label-detail__flag-button" data-flag="low_quality">Low Quality</button>
@@ -322,3 +335,6 @@
     </div>
   </details>
 }
+
+@* Inside the card rather than beside it, since a modal <dialog> host makes everything outside itself inert (#6248). *@
+@common.panoImageAdjustments()

@@ -1,3 +1,7 @@
+import Bowser from 'bowser';
+import DOMPurify from 'dompurify';
+import i18next from 'i18next';
+
 export const util = {};
 
 // Some constants that are used across the site.
@@ -28,7 +32,7 @@ util.exploreDisplayScale = function () {
  * a direction (focal length and click offsets scale together), so a 720-wide frame is exactly as good as the
  * on-screen size, and every label placed in the boxed tool keeps the 720x480 the whole corpus is in. Measured from
  * the same element `util.mousePosition` reports clicks against, so the click and its frame share one coordinate
- * space; callers cache the result per layout (svl.CANVAS_FRAME) rather than measuring per render.
+ * space; callers cache the result per layout (Explore's CanvasFrame) rather than measuring per render.
  *
  * @returns {{width: number, height: number}} The frame in logical px; 720x480 when the street view is unmeasurable.
  */
@@ -110,18 +114,17 @@ util.labelIconScale = function (radius) {
  * instead: below ~1.23x scale this returns the unchanged base radius, and above it the icon holds still while the
  * rest of the tool keeps growing.
  *
- * Callers should re-read this whenever --ui-scale changes; Explore caches it in svl.LABEL_ICON_RADIUS, which its
+ * Callers should re-read this whenever --ui-scale changes; Explore caches it in its CanvasFrame, which its
  * scale-applying path refreshes.
  *
- * @param {number} [scale] - The tool's UI scale. Read from the page when omitted.
+ * @param {number} scale - The tool's UI scale.
  * @returns {number} Radius in logical px.
  */
 util.labelIconRadius = function (scale) {
-  const uiScale = scale ?? util.uiScale();
   // Cap the drawn diameter, not the radius: the icon is drawn inset from its radius (see labelIconHalfExtent), and
   // it is the drawn size the on-screen limit is about.
   const baseDiameter = 2 * util.labelIconHalfExtent(util.LABEL_ICON_BASE_RADIUS);
-  const diameter = Math.min(baseDiameter, util.LABEL_ICON_MAX_SCREEN_DIAMETER / uiScale);
+  const diameter = Math.min(baseDiameter, util.LABEL_ICON_MAX_SCREEN_DIAMETER / scale);
   return diameter / 2 + 1.5;
 };
 
@@ -137,14 +140,13 @@ util.labelIconRadius = function (scale) {
  * lets a near miss on a lone icon still land. Where it makes two neighbouring targets overlap, Canvas.onLabel
  * resolves the tie in favour of the icon drawn on top.
  *
- * @param {number} [scale] - The tool's UI scale. Read from the page when omitted.
+ * @param {number} scale - The tool's UI scale.
  * @returns {number} Half-width in logical px.
  */
 util.labelHitMargin = function (scale) {
-  const uiScale = scale ?? util.uiScale();
   // Half the drawn icon, so every point of the icon is inside the target.
-  const halfIcon = util.labelIconHalfExtent(util.labelIconRadius(uiScale));
-  return Math.max(halfIcon, util.LABEL_MIN_SCREEN_TARGET / 2 / uiScale);
+  const halfIcon = util.labelIconHalfExtent(util.labelIconRadius(scale));
+  return Math.max(halfIcon, util.LABEL_MIN_SCREEN_TARGET / 2 / scale);
 };
 
 /**
@@ -263,7 +265,6 @@ util.anchorPanelToLabel = function (panel, labelCanvasXY, iconRadius, opts = {})
 util.applyToolScale = function (widthVarNames, heightVarNames, opts = {}) {
   const { maxScale = 1.8, hMargin = 40, bottomReserve = 60 } = opts;
   const toolUI = document.querySelector('.tool-ui');
-  if (!toolUI) return 1;
 
   // Reference layout size at --ui-scale = 1, read from the unscaled base dimensions in the tool's CSS.
   const styles = getComputedStyle(toolUI);
@@ -341,10 +342,9 @@ util.placePopover = function (popover, anchor, gapPx = 6) {
   popover.style.top = `${below + height + 8 > window.innerHeight && above >= 8 ? above : below}px`;
 };
 
-// Browser detection helpers backed by Bowser 2.x. The vendor script loads deferred (this file does not), so the
-// parser must be built lazily: every caller runs at DOMContentLoaded or later, by which point bowser exists.
+// Browser detection helpers backed by Bowser 2.x.
 let _bowserParser;
-const bowserParser = () => (_bowserParser ??= bowser.getParser(window.navigator.userAgent));
+const bowserParser = () => (_bowserParser ??= Bowser.getParser(window.navigator.userAgent));
 util.getBrowserName = () => bowserParser().getBrowserName();
 util.getBrowser = () => util.getBrowserName();
 util.getBrowserVersion = () => bowserParser().getBrowserVersion();
@@ -371,8 +371,11 @@ util.isMobile = () => document.documentElement.dataset.mobileDevice === 'true';
 // {{unitAbbr}} / {{unitName}} / {{unitNameSingular}} interpolation defaults' (both set up in AppManager).
 util.isMetric = () => document.documentElement.dataset.measurementSystem === 'metric';
 
-// The unit name turf.js expects for distance/length options. A turf argument, not display text — turf only accepts its
-// own English identifiers, so this must never be routed through a translation.
+/**
+ * The unit name turf.js expects for distance/length options. A turf argument, not display text: turf only accepts its
+ * own English identifiers, so this must never be routed through a translation.
+ * @returns {'kilometers'|'miles'}
+ */
 util.turfDistanceUnits = () => (util.isMetric() ? 'kilometers' : 'miles');
 
 /**
@@ -424,10 +427,45 @@ util.distanceToString = (meters) =>
  *
  * @param {number} km - The distance in kilometers. Always canonical: the formatter converts.
  * @param {number} [precision=0] - Decimal places to show.
+ * @param {boolean} [withUnit=true] - False for the bare number, where a column header or axis title names the unit.
+ * @returns {string} The distance converted, rounded, and localized.
+ */
+util.longDistanceToString = (km, precision = 0, withUnit = true) =>
+  i18next.services.formatter.format(km || 0,
+    `distance(style: large; precision: ${precision}${withUnit ? '' : '; unit: false'})`, i18next.language, {});
+
+/**
+ * Renders a short distance exactly rather than rounded to the nearest 25, e.g. "1.5 m" or "5 ft".
+ *
+ * @param {number} meters - The distance in meters.
+ * @param {number} [precision=0] - Decimal places to show.
  * @returns {string} The distance converted, rounded, and localized, with its unit.
  */
-util.longDistanceToString = (km, precision = 0) =>
-  i18next.services.formatter.format(km, `distance(style: large; precision: ${precision})`, i18next.language, {});
+util.fineDistanceToString = (meters, precision = 0) => i18next.services.formatter.format(
+  meters || 0, `distance(style: fine; precision: ${precision})`, i18next.language, {});
+
+/**
+ * A distance in meters as a plain number in this reader's long unit (km or mi), for plotting on a chart's axis. The
+ * same conversion the `distance` formatter makes, so a plotted point and its label agree.
+ *
+ * @param {number} meters - The distance in meters.
+ * @returns {number} The distance in km or mi.
+ */
+util.metersToLongDistance = (meters) => {
+  const km = (meters || 0) / 1000;
+  return util.isMetric() ? km : util.math.kmsToMiles(km);
+};
+
+/**
+ * The same as `util.longDistanceToString`, for a distance in meters.
+ *
+ * @param {number} meters - The distance in meters.
+ * @param {number} [precision=0] - Decimal places to show.
+ * @param {boolean} [withUnit=true] - False for the bare number.
+ * @returns {string} The distance converted, rounded, and localized.
+ */
+util.metersToLongDistanceString = (meters, precision = 0, withUnit = true) =>
+  util.longDistanceToString((meters || 0) / 1000, precision, withUnit);
 
 /**
  * The calendar year and month of a month, date or timestamp string, as the reader would name it.
@@ -602,12 +640,13 @@ let anonSessionMint = null;
  * users with one account orphaned. Collapsing concurrent callers onto one request avoids that. The handle is released
  * once the request settles, so a session that expires later can still be re-minted.
  *
- * @returns {Promise<Response>} The mint response; `redirect: 'manual'` keeps it cheap, storing the Set-Cookie on the
- *   redirect without fetching the page it points at.
+ * @returns {Promise<Response>} The mint response. Asked for as a fetch (`X-Requested-With`), so the answer is a short
+ *   JSON body that sets the cookie, with no redirect to follow.
  */
 function mintAnonSession() {
   if (!anonSessionMint) {
-    anonSessionMint = fetch('/anonSignUp?url=%2F', { redirect: 'manual' }).finally(() => {
+    const asFetch = { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } };
+    anonSessionMint = fetch('/anonSignUp', asFetch).finally(() => {
       anonSessionMint = null;
     });
   }
@@ -619,10 +658,9 @@ function mintAnonSession() {
  *
  * Public pages render with no session at all (#4643), so a first-time visitor's very first interaction — a validation
  * vote, a comment, a story, a guest route save — reaches the server with no identity. When that comes back
- * auth-shaped, mint the anonymous session via GET /anonSignUp (idempotent: it just redirects when a session already
+ * auth-shaped, mint the anonymous session via POST /anonSignUp (idempotent: it makes nothing when a session already
  * exists) and retry the original request ONCE with the same options, so the submission survives rather than being
- * dropped on the way through the bounce (#4442). Every later interaction has a session, so the extra round-trip
- * never happens.
+ * dropped on the way through the bounce (#4442). Later interactions have a session and skip the extra round-trip.
  *
  * Auth-shaped means 401/403, an opaque redirect, or a followed redirect — the ways a SecuredAction answers a
  * session-less write. Anything else (400 validation, 409 duplicate, 429 rate limit, 500) surfaces unchanged: a
@@ -648,6 +686,7 @@ export async function lazyIdentityFetch(url, options) {
 }
 
 util.lazyIdentityFetch = lazyIdentityFetch;
+util.mintAnonSession = mintAnonSession;
 
 /**
  * Whether the server rendered this page for a visitor who has an identity — signed in or on an anonymous account.
@@ -666,6 +705,18 @@ export function hasSession() {
 }
 
 util.hasSession = hasSession;
+
+/**
+ * Whether the server rendered this page for an admin. Only for picking a link's destination: the server still checks
+ * the role on every admin page and endpoint.
+ *
+ * @returns {boolean} What the navbar's data-viewer-admin says; false on the few pages rendered without a navbar.
+ */
+export function isAdmin() {
+  return document.getElementById('header')?.dataset.viewerAdmin === 'true';
+}
+
+util.isAdmin = isAdmin;
 
 /**
  * Runs fn once the page has finished loading and the main thread next goes idle.
@@ -764,29 +815,6 @@ export function onFirstInteractionOrIdle(fn, fallbackMs = 5000) {
 util.onFirstInteractionOrIdle = onFirstInteractionOrIdle;
 
 /**
- * Injects scripts that fetch in parallel but execute in insertion order.
- *
- * Dynamically created scripts default to async, so a dependent bundle can run before its dependencies exist. Setting
- * `async = false` restores ordered execution without serializing the downloads — what `defer` does for scripts that
- * were in the markup at parse time. Pair with util.afterLoadIdle to pull a heavy, below-the-fold bundle in after load.
- *
- * @param {string[]} srcs - Script URLs, in the order they must execute.
- * @returns {Promise} Resolves once all of them have run; rejects on the first that fails to load.
- */
-function loadScriptsInOrder(srcs) {
-  return Promise.all(srcs.map((src) => new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = src;
-    script.async = false;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error(`failed to load ${src}`));
-    document.head.appendChild(script);
-  })));
-}
-
-util.loadScriptsInOrder = loadScriptsInOrder;
-
-/**
  * Runs a lazy `import()`, reloading the page once if it fails: a tab opened before a deploy asks for chunk names the
  * new build no longer has.
  *
@@ -858,7 +886,6 @@ const PURIFY_OPTIONS = {
   ADD_TAGS: ['tag-underline'],
   ADD_ATTR: ['target'],
   FORBID_TAGS: ['style', 'form', 'input', 'textarea', 'select', 'button'],
-  RETURN_DOM_FRAGMENT: true,
 };
 
 /**
@@ -868,8 +895,9 @@ const PURIFY_OPTIONS = {
  * @returns {DocumentFragment} Nodes to append; never re-serialize them, since parsing twice can change their meaning.
  */
 util.sanitizeHtml = function (html, options = {}) {
-  const fragment = DOMPurify.sanitize(String(html ?? ''), { ...PURIFY_OPTIONS, ...options });
+  const fragment = DOMPurify.sanitize(String(html ?? ''), { ...PURIFY_OPTIONS, ...options, RETURN_DOM_FRAGMENT: true });
   // A page opened in a new tab must not get a handle back to this one.
-  for (const link of fragment.querySelectorAll('a[target]')) link.relList.add('noopener');
+  const links = /** @type {NodeListOf<HTMLAnchorElement>} */ (fragment.querySelectorAll('a[target]'));
+  for (const link of links) link.relList.add('noopener');
   return fragment;
 };

@@ -50,6 +50,7 @@ POST_HEADER = {'content-type': 'application/json; charset=utf-8'}
 
 # Per-label-type clustering distance thresholds, in kilometers. Two labels closer than the threshold (and not from the
 # same user+pano) are eligible to be clustered together. CurbRamp/NoCurbRamp use a tighter radius than the rest.
+# Changing how labels are grouped needs a bump of DatasetVersions.clustering (app/models/api/), which the API reports.
 THRESHOLDS = {
     'CurbRamp': 0.0075,
     'NoCurbRamp': 0.0075,

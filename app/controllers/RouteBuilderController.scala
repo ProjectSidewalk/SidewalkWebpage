@@ -1,6 +1,7 @@
 package controllers
 
 import controllers.base.*
+import controllers.helper.ControllerUtils.holdUtmVisit
 import formats.json.RouteBuilderFormats.{routeWithStatsWrites, NewRoute, RouteUpdate}
 import models.route.{RouteRejection, SavedRoute}
 import play.api.Configuration
@@ -23,21 +24,19 @@ class RouteBuilderController @Inject() (
   /**
    * Renders the public /routes page: the city's saved routes, newest first (#4688).
    *
-   * A bare SecuredAction (anonymous auto-accounts included) like /leaderboard: routes are already shareable by bare
-   * id/slug, so the listing exposes nothing a share link doesn't.
+   * Needs no account (#6145): routes are shareable by id or slug, so the listing shows nothing a share link doesn't.
    */
-  def routesPage = cc.securityService.SecuredAction { implicit request =>
+  def routesPage = cc.securityService.UserAwareAction { implicit request =>
     for {
       commonData <- configService.getCommonPageData(request2Messages.lang)
       // One past the cap, so a city with exactly ListingMax routes isn't told some are hidden.
       cityRoutes <- routeService.getRoutesForCity(RouteBuilderController.ListingMax + 1)
     } yield {
-      cc.loggingService.insert(request.identity.userId, request.ipAddress, "Visit_Routes")
+      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_Routes")
       val truncated = cityRoutes.size > RouteBuilderController.ListingMax
-      Ok(
-        views.html.apps
-          .routeList(commonData, request.identity, cityRoutes.take(RouteBuilderController.ListingMax), truncated)
-      )
+      val page      = views.html.apps
+        .routeList(commonData, request.identity, cityRoutes.take(RouteBuilderController.ListingMax), truncated)
+      holdUtmVisit(Ok(page), config)
     }
   }
 

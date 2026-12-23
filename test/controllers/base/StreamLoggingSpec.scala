@@ -8,9 +8,12 @@ import org.scalatest.time.{Seconds, Span}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
+import play.api.libs.json.{JsObject, JsValue, Json}
+import play.api.mvc.Result
 import util.{LogCapture, SidewalkSpec}
 
-import scala.concurrent.{Await, ExecutionContext}
+import java.util.concurrent.RejectedExecutionException
+import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.concurrent.duration.DurationInt
 
 /**
@@ -27,7 +30,8 @@ class StreamLoggingSpec extends SidewalkSpec with GuiceOneAppPerSuite with Event
 
   /** The smallest controller that can call the protected helper. */
   private class Probe extends CustomBaseController(app.injector.instanceOf[CustomControllerComponents]) {
-    def wrap(source: Source[String, ?]): Source[String, ?] = logStreamFailures(source, "probe")
+    def wrap(source: Source[String, ?]): Source[String, ?]    = logStreamFailures(source, "probe")
+    def stream(features: Source[JsObject, ?]): Future[Result] = streamGeoJson(features, "probe")
   }
 
   private val rows: Source[String, ?] = Source(1 to 100).map(_.toString)
@@ -58,6 +62,28 @@ class StreamLoggingSpec extends SidewalkSpec with GuiceOneAppPerSuite with Event
         messages must have size 1
         messages.head must include("failed mid-flight")
       }
+    }
+  }
+
+  "streamGeoJson" should {
+    "fail before answering when the query is refused, so the error handler can answer with its busy 503" in {
+      val refused = Source.failed[JsObject](RejectedExecutionException("queue full"))
+      Await.result(Probe().stream(refused).failed, 10.seconds) mustBe a[RejectedExecutionException]
+    }
+
+    "send every feature in one FeatureCollection, joined into a few large chunks" in {
+      val features = Source(1 to 5000).map(i => Json.obj("type" -> "Feature", "id" -> i))
+      val result   = Await.result(Probe().stream(features), 10.seconds)
+      val chunks   = Await.result(result.body.dataStream.runWith(Sink.seq), 10.seconds)
+      (Json.parse(chunks.reduce(_ ++ _).utf8String) \ "features").as[Seq[JsValue]] must have size 5000
+      // Unjoined, this is one chunk per feature and per comma, which gzip compresses far worse.
+      chunks.size must be < 10
+    }
+
+    "send an empty FeatureCollection when there are no rows" in {
+      val result = Await.result(Probe().stream(Source.empty[JsObject]), 10.seconds)
+      val body   = Await.result(result.body.dataStream.runWith(Sink.seq), 10.seconds).reduce(_ ++ _).utf8String
+      (Json.parse(body) \ "features").as[Seq[JsValue]] mustBe empty
     }
   }
 }

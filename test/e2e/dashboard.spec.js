@@ -8,6 +8,6 @@ const {test, expect, loadAndSettle, STORAGE_STATE} = require('./fixtures');
 test.use({storageState: STORAGE_STATE});
 
 test('/dashboard loads without console errors', async ({page, context, consoleErrors}) => {
-  await loadAndSettle(page, context, {path: '/dashboard', mapbox: true}); // The choropleth is a Mapbox map.
+  await loadAndSettle(page, context, {path: '/dashboard', mapbox: true}); // The cross-city map is a Mapbox map.
   expect(consoleErrors).toEqual([]);
 });

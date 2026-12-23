@@ -4,12 +4,14 @@
  * There are two ways off a page and the browser only lets us style one of them:
  *   - A link click is caught in the capture phase, so the navigation can be held while the app's own ConfirmDialog
  *     asks what to do. The click's destination is honoured either way — the guard follows it once a save resolves.
+ *     A form that leaves the page (the navbar's language menu posts one) is held and then sent the same way.
  *   - A refresh, a tab close, or a Back are only reachable through `beforeunload`, where every browser shows its
  *     own generic text and ignores anything we pass. That's the backstop: it can warn, but it can't offer a save.
  *
  * `isDirty` is asked fresh each time, so a caller only has to keep its own baseline up to date after a save.
  */
 
+import i18next from 'i18next';
 import { ConfirmDialog } from './ConfirmDialog.js';
 
 export class UnsavedChangesGuard {
@@ -41,6 +43,8 @@ export class UnsavedChangesGuard {
     });
     // Capture phase: the guard has to cancel the click before a page's own link handlers act on it.
     doc.addEventListener('click', (e) => this.#onClick(e), true);
+    // Bubble phase, unlike the click: a form the page sends itself (a fetch) has cancelled its submit by now.
+    doc.addEventListener('submit', (e) => this.#onSubmit(e));
   }
 
   /**
@@ -77,6 +81,25 @@ export class UnsavedChangesGuard {
     if (!(await this.allowLeave())) return;
     this.#leaving = true;
     this.#win.location.assign(destination);
+  }
+
+  /**
+   * Holds a form that would leave the page until the user has answered about their edits, then sends it.
+   * @param {SubmitEvent} e - The submit, after the page's own handlers have had it.
+   */
+  async #onSubmit(e) {
+    if (this.#leaving || e.defaultPrevented || !this.#isDirty()) return;
+    const form = /** @type {HTMLFormElement} */ (e.target);
+    const { submitter } = e;
+    // A dialog's form only closes the dialog, and a form aimed at another tab leaves this one where it is.
+    const method = submitter?.getAttribute('formmethod') ?? form.getAttribute('method') ?? '';
+    const target = submitter?.getAttribute('formtarget') ?? form.getAttribute('target') ?? '';
+    if (method.toLowerCase() === 'dialog' || (target && target !== '_self')) return;
+    e.preventDefault();
+    if (!(await this.allowLeave())) return;
+    this.#leaving = true; // Also lets the submit below, which this handler sees again, go through.
+    if (submitter) form.requestSubmit(submitter);
+    else form.requestSubmit();
   }
 
   /**

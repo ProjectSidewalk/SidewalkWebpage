@@ -1,6 +1,7 @@
 {
   "cta-select-region": "Para empezar, haz clic en un vecindario o busca una dirección.",
   "cta-pick-start": "Haz clic en cualquier parte del mapa para colocar tu punto de inicio",
+  "map-title": "Mapa para crear tu ruta",
   "guide-select-region": "Haz clic para acercarte a {{region}}",
   "guide-pick-start": "Haz clic para empezar tu ruta",
   "guide-pick-end": "Haz clic para fijar el punto final; sigue haciendo clic para ampliar",
@@ -27,7 +28,6 @@
   "street-count-in-region_one": "{{count}} calle en {{region}}",
   "street-count-in-region_other": "{{count}} calles en {{region}}",
   "see-all-routes_other": "Ver las {{count}} rutas en tu panel",
-  "copied-to-clipboard": "¡Copiado al portapapeles!",
   "street-count-across-regions": "{{streets}} calles en {{regions}} vecindarios",
   "region-and-more": "{{region}} + {{more}} más",
   "route-name-default": "Ruta en {{region}}",

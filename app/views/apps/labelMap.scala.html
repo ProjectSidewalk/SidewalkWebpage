@@ -1,10 +1,17 @@
-@import models.label.Tag
+@import models.label.{LabelMapView, LabelSource, Tag}
 @import models.user.{Role, SidewalkUserWithRole}
 @import play.api.Configuration
 @import service.CommonPageData
-@import models.pano.PanoSource
+@*
+ * @param isAdmin Whether to render the admin-only block (#6105): the "Placed by" select and the low-quality toggle.
+ * @param source  Whose labels the map opens on, from `?source=` (#6105); applied in the browser for everyone.
+ * @param view    The view the page opens on (#6150), already resolved by the controller. A routes link gets neither
+ *                the views nor their street defaults: it has no neighborhoods to show progress for, and its streets
+ *                are the route's.
+ *@
 @(commonData: CommonPageData, title: String, user: Option[SidewalkUserWithRole], tags: Seq[Tag] = Seq.empty, regionIds: Seq[Int],
-  routeIds: Seq[Int], aiValidationOptions: Seq[String]
+  routeIds: Seq[Int], aiValidationOptions: Seq[String], isAdmin: Boolean = false, source: LabelSource = LabelSource.Default,
+  view: LabelMapView = LabelMapView.Default
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 
 @currentCity = @{commonData.allCityInfo.filter(_.cityId == commonData.cityId).head}
@@ -13,50 +20,29 @@
   pageMeta = service.PageMeta(description = Some(Messages("seo.description.label.map", currentCity.cityNameShort)))) {
   @common.navbar(commonData, user)
   <div id="page-loading">
-    <img id="loading-animation" src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt='@Messages("loading")'>
+    <div id="loading-animation">@views.html.common.loadingLogo()</div>
   </div>
-  <div id="labelmap-choropleth-container" class="choropleth-container">
+  <main id="labelmap-choropleth-container" class="choropleth-container">
     <div id="labelmap-choropleth-holder" class="choropleth-holder">
+      @* The lockup in the panel shows this name, but the panel is hidden from assistive technology while collapsed, and
+         the page's only <h1> would go with it. Ahead of the map, so it is read before the map's own controls. *@
+      <h1 class="sr-only">@views.ToolLockup.name("labelmap")</h1>
       <div id="labelmap-choropleth" class="choropleth"></div>
-      @common.filterSidebar(tags = tags, sections = Seq("search", "severity", "label-type", "validations", "streets"), showOutdatedStreetFilter = true, showCounts = true)
+      @common.filterSidebar(headingLevel = 2, tags = tags, sections = Seq("search") ++ (if(routeIds.isEmpty) Seq("view", "progress") else Seq.empty) ++ Seq("severity", "label-type", "validations", "streets") ++ (if(isAdmin) Seq("admin") else Seq.empty), showOutdatedStreetFilter = true, showCounts = true, toolHeader = Some("labelmap"), labelSource = source, mapView = if(routeIds.isEmpty) Some(view) else None)
       @common.mapLoadingOverlay()
     </div>
-  </div>
+  </main>
 
   @* withPaging renders prev/next arrows; LabelPopup keeps them hidden until the nearby-label navigator is set. *@
   @common.labelPopup(admin = false, withPaging = true)
 
-  <link href='@assets.path("css/components/label-detail.css")' rel="stylesheet">
-  <link href='@assets.path("css/components/label-type-picker.css")' rel="stylesheet">
-  <link href='@assets.path("css/components/pano-attribution.css")' rel="stylesheet">
-  <link href='@assets.path("css/components/filter-sidebar.css")' rel="stylesheet">
-  <link href='@assets.path("css/components/map-download-control.css")' rel="stylesheet">
-  <link href='@assets.path("css/components/tag-pills.css")' rel="stylesheet">
-
-  <script src='@assets.path("vendor/panzoom/panzoom-9.4.4.min.js")'></script>
-  @if(commonData.imagerySource == PanoSource.Infra3d) {
-    <script src='@assets.path("vendor/proj4/proj4-2.22.0.js")'></script>
-    <script src='@assets.path("vendor/infra3d/infra3dapi-1.12.1.js")'></script>
-  } else if (commonData.imagerySource == PanoSource.Mapillary) {
-  <script src='@assets.path("vendor/three/three-0.160.1-min.js")'></script>
-  <script src='@assets.path("vendor/mapillary/mapillary-4.1.2.min.js")'></script>
-  <link href='@assets.path("vendor/mapillary/mapillary-4.1.2.css")' rel="stylesheet">
-  } else if (commonData.imagerySource == PanoSource.Panoramax) {
-  <script src='@assets.path("vendor/photo-sphere-viewer/psv-5.15.1-bundle.min.js")'></script>
-  <link href='@assets.path("vendor/photo-sphere-viewer/psv-5.15.1.css")' rel="stylesheet">
-  }
-  <script src='@assets.path("vendor/pannellum/pannellum-2.5.7.js")'></script>
-  <link rel="stylesheet" href='@assets.path("vendor/pannellum/pannellum-2.5.7.css")'>
-
-  <script src='@assets.path("vendor/mapbox-gl/mapbox-gl-3.24.1.js")'></script>
-  <script src='@assets.path("vendor/mapbox-gl/mapbox-gl-language-1.0.1.js")'></script>
-  <script src='@assets.path("vendor/mapbox-gl/mapbox-gl-search-1.6.0.js")'></script>
-  <link href='@assets.path("vendor/mapbox-gl/mapbox-gl-3.24.1.css")' rel="stylesheet">
-  <link href='@assets.path("css/components/choropleth.css")' rel="stylesheet">
+  @ViteAssets.stylesheets("labelMap")
 
   <script type="module" id="page-entry" src='@assets.path("build/js/labelMap.js")'
         data-mapbox-api-key="@commonData.mapboxApiKey"
         data-imagery-source="@commonData.imagerySource.name"
+        @* Whether the neighborhood card may say that Explore opens the newest imagery (#6150). *@
+        data-explore-opens-newest="@models.pano.PanoSource.exploreOpensNewest.contains(commonData.imagerySource)"
         data-imagery-access-token="@commonData.imageryAccessToken"
         @* Anonymous sessions have autogenerated usernames (and cookie-less visitors none at all), so only a real
            account's name reaches the story composer. *@

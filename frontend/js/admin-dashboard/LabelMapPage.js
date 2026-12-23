@@ -1,11 +1,6 @@
 /**
- * Renders the admin Label Map page (#4272): an interactive per-label point map for spatially exploring labels.
- *
- * This is the redesign's home for the legacy admin "Map" tab. It reuses the shared PSMap component (createPSMap) and
- * the common filter-sidebar filter (MapSidebarFilter), loading every label from /adminapi/labels/all as colored points,
- * and wires the label-detail popup so clicking a point opens its full detail. A label-ID search box jumps straight to
- * any label's popup (and exposes /admin/label/:id as a fallback link). All map/filter/popup behavior is identical to
- * the legacy map — only the surrounding page is the new dashboard shell.
+ * Renders the admin Label Map page (#4272): every label from /adminapi/labels/all on the shared map, with its filter
+ * sidebar and label popup, plus a label-ID search box that opens any label directly.
  */
 
 import { LabelPopup } from '../common/label-detail/LabelPopup.js';
@@ -21,7 +16,7 @@ export class LabelMapPage {
   #overlay = null;
 
   /**
-   * @param {{mapboxToken: string, viewerType: Function, accessToken: string, username: string}} opts
+   * @param {{viewerType: Function, accessToken: string, username: string}} opts
    */
   constructor(opts) {
     this.#opts = opts;
@@ -51,9 +46,7 @@ export class LabelMapPage {
     // points, and the popup wired in. mapData (index 4 of the resolved array) is what MapSidebarFilter filters on.
     const params = {
       mapName: 'admin-labelmap-choropleth',
-      mapStyle: 'mapbox://styles/mapbox/light-v11?optimize=true',
-      mapboxApiKey: this.#opts.mapboxToken,
-      mapboxLogoLocation: 'bottom-right',
+      titleKey: 'labelmap:map-title',
       regionsURL: '/regions',
       completionRatesURL: '/regions/completionRates',
       streetsURL: '/contribution/streets/all?filterLowQuality=true',

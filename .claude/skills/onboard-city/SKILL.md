@@ -38,7 +38,8 @@ checkout** (`db/` is the bind mount), so run these from the main checkout, not a
 - **City boundary.** `--place "<City, State, Country>"` geocodes the OSM admin boundary; check the report's
   "Boundary:" line names the right place. A partner file goes in with `--boundary-file`.
 - **Scope.** Whole city, or a phased launch opening some regions first (`onboard-city` asks; the imagery scan
-  covers everything either way).
+  covers everything either way). A partner's study area that cuts across neighborhoods still gets whole regions:
+  open the ones it touches and pass the area as `--study-area` (docs step 7).
 
 ## 2. Build and QA the streets
 
@@ -71,7 +72,7 @@ settled (merges and boundary edits done), so the list you review is the one that
 
 1. **List them** with `repr`, which shows stray, doubled and non-breaking spaces a plain listing hides:
    ```
-   docker exec projectsidewalk-web sh -c "cd /home && python3.13 -c \"import geopandas as gpd; \
+   docker exec projectsidewalk-web sh -c "cd /home && python3 -c \"import geopandas as gpd; \
    gpkg = 'db/onboarding/<city-id>/<city-id>_qa.gpkg'; \
    [print(r.region_id, repr(r.name)) for r in gpd.read_file(gpkg, layer='qgis_region').itertuples()]\""
    ```
@@ -146,9 +147,12 @@ skips finished steps. The script's flags go through `args=` (`make onboard-city 
 - **The dump (step 9).** The dump leaves out the data of every table the clone, fill, scan and gradient do not write
   (`region_completion` too, which the app recomputes), so a local QA pass or a job run as the city (from
   `/clustering`, or an app left pointed at the schema) stays local and out of the dump; the step prints what it
-  left out. The one value it changes is `street_edge_priority`, which a QA walk moves: it resets them to 1 on
-  `y` (the default; `--yes` takes it). `--dump-only` reruns only this step, which is how a city QA'd after its
-  first dump gets a clean one without passing "drop and recreate?"; it refuses a schema that is still unfilled.
+  left out. It then sets the local schema aside, restores that dump as a clean copy, adds any foreign key to
+  `sidewalk_login` the schema lost (`db/scripts/login-schema-dependencies.sql`), the seed rows every city
+  needs (`db/scripts/seed-city-rows.sql`) and the fill's street priorities, dumps the copy, and puts the local
+  schema back untouched. It asks nothing and needs no app stopped: an app running as the city loses its database
+  connections for a few seconds. `--dump-only` reruns only this step, which is how a city QA'd after its first
+  dump gets a clean one without passing "drop and recreate?"; it refuses a schema that is still unfilled.
 
 Watch the fill's closing summary (streets, km, sub-20 m share, per-region km, center/zoom) against the report.
 
@@ -160,11 +164,32 @@ Watch the fill's closing summary (streets, km, sub-20 m share, per-region km, ce
   "not looked at yet". English city/state/country names go in the base `messages` (proper nouns are
   language-neutral); the US state abbreviation goes in `messages.en`. `make lint-locales` must stay green.
 - **`config` row review.** The clone carries the donor's `excluded_tags` (a European city may want a different tag
-  set), `update_offset_hours` (Mikey's load-spreading spreadsheet assigns these), and `make_crops`; the fill prints
-  all three and clears the donor's `mapathon_event_link` and official contact (#5462; a city that wants one sets it on
-  `/admin/partners`). Ask; don't guess.
-- **Optional flags** left unset on purpose: `private-profiles-by-default`, `global-leaderboard-excluded`,
-  `ai-label-submission-enabled` (all false by default).
+  set), `update_offset_hours` (pick it, below), and `make_crops`; the fill prints all three and clears the donor's
+  `mapathon_event_link` and official contact (#5462; a city that wants one sets it on `/admin/partners`). Ask about
+  the tags and crops; don't guess.
+- **Picking `update_offset_hours`.** The nightly jobs run 00:15 to about 06:00 Pacific (`ScheduledJobs.scala`), and
+  the offset shifts that whole window by whole hours, negative allowed. Two rules, in this order:
+  1. *Overnight for the city.* Keep the offsets that put the window inside roughly 23:00–07:00 local time.
+  2. *Quietest for the server.* Get every prod city's current offset: save
+     `SELECT :'city' AS city, update_offset_hours FROM config;` as `current-query.sql` and run
+     `./run-query-in-every-city.sh -p -m -o offsets` on the prod host (both from the
+     [`sidewalk-server-tools`](https://github.com/ProjectSidewalk/sidewalk-server-tools) repo; read-only). Without
+     access to that host, hand the maintainer the query and the command and wait for the CSV; never use the local
+     dev schemas, which are old copies of a few cities. Among the offsets rule 1 kept, take the one the fewest
+     cities sit on, breaking a tie toward smaller cities. Offsets 24 apart are the same slot.
+
+  Set it as the city's own role, which is what picks the schema:
+  `docker exec projectsidewalk-db psql -U sidewalk_<city> -d sidewalk -c "UPDATE config SET update_offset_hours = <n>;"`
+  `make onboard-city` has already written the dump with the donor's offset by then, so rerun it with
+  `args="--dump-only"` and hand over that dump. Tell the maintainer the pick and the cities it shares the slot
+  with. Goiânia (UTC−3, #5959) took −5, shared with two small New Jersey towns.
+- **Optional flags** left unset on purpose: `private-profiles-by-default`, `global-leaderboard-excluded` (both false
+  by default). **One exception:** for a Mapillary city, add `<city-id> = true` to `ai-label-submission-enabled`
+  unless the maintainer says otherwise, so the sidewalk-auto-labeler can submit there (#6102).
+- **A new country** also needs a call on `news-email-opt-out-countries` in `conf/application.conf` (#5864): the
+  sign-up form's project-news box starts checked only in countries listed there, whose email law is opt-out (CAN-SPAM
+  style). Leave a country off unless its law clearly allows newsletters without prior consent; the EU, UK, Switzerland,
+  Canada, New Zealand and Brazil all require it, and a pre-ticked box isn't consent there.
 - **GA.** If step 2 was skipped, `python3 tools/city/create_ga_properties.py <city-id>` fills both id maps later; new
   properties go inside the existing "Project Sidewalk - Prod/Test" accounts, never new accounts.
 - **Docs.** The City IDs row is added for you; `docs/dev-environment.md` is a convenience copy of `cityparams.conf`.
@@ -174,7 +199,7 @@ Watch the fill's closing summary (streets, km, sub-20 m share, per-region km, ce
 Follow the checklist the orchestrator prints: dump to the server (`scp` to `<netid>@makelab1.cs.washington.edu`,
 renamed to `<schema>-empty-dump` at the destination), the IT tooling's `setup-new.pl`, Maps-key referrers (step 2
 asks before adding them to the live production key; if gcloud can't edit it, `python3 tools/city/maps_key_referrers.py
-<city-id>`), DNS, the pano scraper's manifest row (`<city-id>,<prod fqdn>` in `/etc/sidewalk/cities.csv` on the
+<city-id>`), the pano scraper's manifest row (`<city-id>,<prod fqdn>` in `/etc/sidewalk/cities.csv` on the
 scraper host), then the PR (configs + messages + docs). The checklist's step 7 says whether the street grades are in
 the dump; when they are not (no registered elevation model, or `--skip-gradient`), the maintainer either samples
 before the dump (for a hand-downloaded model, a rerun with `args="--dem-dir … --dem-name … --dem-resolution-m …"`)
@@ -182,4 +207,7 @@ or backfills the live city later. Point the maintainer at the QA items only a pe
 open the landing page as the new city (map centered, neighborhood names right), walk one street in Explore on the
 chosen imagery, check the Explore tag lists against `excluded_tags`. That walk leaves an `audit_task`, thousands of
 interaction rows and a moved `audited_distance` in the schema, so **after local QA, dump again**: `make onboard-city
-id=<city-id> args="--dump-only"` lists what the walk left, clears it on `y`, and writes the dump the server should get.
+id=<city-id> args="--dump-only"` lists what the walk left, leaves it out, and writes the dump the server should get.
+
+Two steps come after launch, and the checklist names both: the UptimeRobot monitor once the prod server answers
+(`docs/onboarding-a-city.md`, section 4), and Search Console once the city is public on prod, never before (step 5).

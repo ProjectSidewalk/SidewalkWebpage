@@ -2,7 +2,7 @@ package service
 
 import com.google.inject.ImplementedBy
 import com.typesafe.config.ConfigException
-import models.api.{AggregateStats, DailyLabelStat, DailyStatRecord, DailyValidationStat, LabelTypeStats}
+import models.api.{AggregateStats, DailyStatRecord, LabelTypeStats}
 import models.pano.PanoSource
 import models.utils.MyPostgresProfile.api.given
 import models.utils.*
@@ -16,13 +16,15 @@ import play.twirl.api.Html
 import slick.dbio.DBIO
 
 import java.lang.management.ManagementFactory
+import java.time.format.{DateTimeFormatter, FormatStyle}
 import java.time.{Instant, LocalDate, OffsetDateTime, ZoneId, ZoneOffset}
 import java.time.temporal.ChronoUnit
 import javax.inject.*
 import scala.concurrent.duration.{Duration, FiniteDuration}
 import scala.concurrent.{ExecutionContext, Future}
 import scala.reflect.ClassTag
-import scala.util.Try
+import scala.util.{Random, Try}
+import scala.util.control.NonFatal
 
 /**
  * Which cities the by-name global leaderboard may read, split by what it may read them for (#3719).
@@ -58,6 +60,7 @@ case class CityInfo(
     countryId: String,
     cityNameShort: String,
     cityNameFormatted: String,
+    searchText: String,
     URL: String,
     visibility: String
 ) {
@@ -100,6 +103,8 @@ case class CommonPageData(
     // Who volunteers contact about service hours, and the name they list as their supervisor (#4375).
     volunteerEmail: String,
     volunteerSupervisor: String,
+    // Whether the sign-up form's project-news box starts checked here (#5864): only where email law is opt-out.
+    newsEmailPreChecked: Boolean,
     // Content-fingerprint digests for the assets JS builds URLs for, serialized once at startup by
     // AssetManifestService; stamped on every page for util.assetPath (#4893).
     assetDigestsJson: Html,
@@ -109,6 +114,10 @@ case class CommonPageData(
     supportedLanguages: Seq[String]
 ) {
 
+  def versionDate: LocalDate = CommonPageData.releaseDate(versionTimestamp)
+
+  def versionDateLabel(lang: Lang): String = CommonPageData.releaseDateLabel(versionTimestamp, lang)
+
   /** The deployment city's info; cityId always comes from the same config that builds allCityInfo. */
   def currentCity: CityInfo = allCityInfo.find(_.cityId == cityId).get
 
@@ -116,23 +125,15 @@ case class CommonPageData(
   def isIndexable: Boolean = SeoUtils.isIndexable(environmentType, currentCity.visibility, imagerySource.name)
 }
 
-/**
- * One deployment's headline totals, for the Leaderboard's city-scoped hero band (#4687).
- *
- * A slice of the per-city data [[AggregateStats]] already fans out for, so the two bands on the Leaderboard use
- * identical definitions and every hero number is a strict subset of its cross-city counterpart.
- *
- * `kmExploredNoOverlap` is the distance metric here rather than `kmExplored`: the latter sums every completed
- * `audit_task`, so a street audited by three people counts three times, which on a band that names the city can print
- * more miles than the city has streets. Only cities where both the stats and the contributor query succeeded get a
- * `CityImpact`, so a partial failure can't render a tile reading zero next to tiles reading six figures.
- *
- * @param contributors        Distinct non-excluded users who added a non-tutorial label or validated one in this city.
- * @param totalLabels         Non-tutorial, non-deleted labels from non-excluded users.
- * @param totalValidations    Validations from non-excluded users.
- * @param kmExploredNoOverlap Kilometers of distinct streets with a completed audit task.
- */
-case class CityImpact(contributors: Int, totalLabels: Int, totalValidations: Int, kmExploredNoOverlap: Double)
+object CommonPageData {
+
+  /** A release's day in UTC, so it doesn't follow the server's time zone and matches the admin deploy strip. */
+  def releaseDate(released: OffsetDateTime): LocalDate = released.atZoneSameInstant(ZoneOffset.UTC).toLocalDate
+
+  /** A release's date in the reader's language's date style (e.g. "October 7, 2026"). */
+  def releaseDateLabel(released: OffsetDateTime, lang: Lang): String =
+    releaseDate(released).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(lang.toLocale))
+}
 
 /**
  * One week's contribution volume for a city, for the Across Cities activity trends (#4329).
@@ -464,10 +465,14 @@ case class CrossCityActivityWindows(byCity: Map[String, CityActivityWindow], tot
  *
  * @param cityId                  The city id (e.g. "seattle-wa").
  * @param totalStreets            Open streets in the city, minus the tutorial street.
- * @param auditedStreets          Distinct counted streets with a current-imagery audit by a non-excluded user.
+ * @param auditedStreets          Current streets: mapped, with a good audit on today's imagery.
  * @param coverage                auditedStreets / totalStreets in [0, 1]; 0.0 when the city has no streets.
  * @param totalKm                 Total length of the counted streets, in km.
- * @param auditedKm               Distinct audited length (no double-counting overlapping audits), in km.
+ * @param auditedKm               Length of the current streets, in km.
+ * @param walkedKm                Length of every completed audit on a counted street, repeats and outdated imagery
+ *                                included, in km: effort rather than coverage.
+ * @param mappedKm                Length of the mapped streets, in km: the figure the public pages show.
+ *                                `mappedKm - auditedKm` is the re-audit backlog (#4384).
  * @param totalLabels             Non-tutorial, non-excluded labels (reconciles with the city's single-city total).
  * @param aiLabels                Subset of totalLabels authored by the AI role.
  * @param labelsWithSeverity      Subset of totalLabels that have a severity rating (a data-completeness signal).
@@ -509,6 +514,8 @@ case class CityScorecard(
     coverage: Double,
     totalKm: Double,
     auditedKm: Double,
+    walkedKm: Double,
+    mappedKm: Double,
     totalLabels: Int,
     aiLabels: Int,
     labelsWithSeverity: Int,
@@ -544,10 +551,18 @@ case class CityScorecard(
  * A [[CityScorecard]] paired with the anomaly flags computed for it across the full cross-city set (#4329).
  *
  * @param scorecard The per-city metrics.
- * @param anomalies Zero or more flag keys: "stalled", "low_coverage", "high_disagreement". The page turns these into a
- *                  "needs attention" panel.
+ * @param anomalies Zero or more flag keys: "high_disagreement", "reaudit_backlog". The page turns these into a "needs
+ *                  attention" panel; stalled and low-coverage cities come from [[ConfigService.lifecycle]] instead.
  */
 case class CityScorecardWithFlags(scorecard: CityScorecard, anomalies: Seq[String])
+
+/**
+ * People who contributed across the cities the Across Cities page shows, staging and AI accounts excluded (#5828).
+ *
+ * @param distinct  Each person counted once, wherever they contributed.
+ * @param multiCity Those who contributed in two or more cities.
+ */
+case class CrossCityContributorCounts(distinct: Int, multiCity: Int)
 
 /**
  * One city's lived-experience story counts, for the Across Cities Stories section (#5543).
@@ -667,11 +682,38 @@ object ConfigService {
     else Right(Some(OfficialContact(cleanName, "https" + cleanUrl.drop("https".length))))
   }
 
-  /** Cached aggregate stats older than this trigger a background recompute when served (#4600). */
-  val AggregateStatsFreshFor: FiniteDuration = Duration(5, "minutes")
+  /** Cache key of the cross-city totals. It names the value's shape, which the cache itself can't check. */
+  val AggregateStatsCacheKey: String = "getAggregateStats:v3-totals"
 
-  /** How long cached aggregate stats may be served at all; past this, a request blocks on recomputing them. */
-  val AggregateStatsMaxAge: FiniteDuration = Duration(24, "hours")
+  /**
+   * Cached cross-city totals older than this are refreshed in the background when served (#4600).
+   *
+   * An hour, because all-time totals barely move in one and every city's app repeats the same refresh (#5238).
+   */
+  val AggregateStatsFreshFor: FiniteDuration = Duration(1, "hour")
+
+  /** Each app adds a random extra of up to this to [[AggregateStatsFreshFor]], so they don't all refresh together. */
+  val AggregateStatsFreshForJitter: FiniteDuration = Duration(30, "minutes")
+
+  /** How long cached totals may be served. Long, so the last complete totals outlast failed refreshes (#5977). */
+  val AggregateStatsMaxAge: FiniteDuration = Duration(7, "days")
+
+  /** How long a Leaderboard load waits for the totals when none are cached, before rendering without them (#5977). */
+  val AggregateStatsColdWait: FiniteDuration = Duration(5, "seconds")
+
+  /** How long this city's headline totals are cached. Short, since they are cheap and volunteers watch them move. */
+  val CityHeadlineStatsFreshFor: FiniteDuration = Duration(30, "minutes")
+
+  /**
+   * How many cities a cross-city read queries at once.
+   *
+   * Low because Postgres is often at its connection limit (#5238): a burst of queries can't get connections, and holds
+   * up Explore and Validate while it waits. These reads refresh behind a cached value, so being slower costs nothing.
+   */
+  val CrossCityParallelism: Int = 2
+
+  /** After a cross-city total fails to refresh, how long before another try, to spare a struggling database (#5977). */
+  val CrossCityFailureBackoff: FiniteDuration = Duration(5, "minutes")
 
   /** A city with activity within this many days is "active". */
   val ActiveWithinDays: Long = 30
@@ -679,14 +721,15 @@ object ConfigService {
   /**
    * Age beyond which a cross-city read is refreshed in the background when served (#4931).
    *
-   * One `/admin/across-cities` request triggers five of these reads (plus two more on their own longer clocks:
+   * One `/admin/across-cities` request triggers six of these reads (plus two more on their own longer clocks:
    * labeling speed and the trailing-year baseline), and each fans a query out to every city schema —
-   * ~280 queries against a 25-connection pool at ~56 deployments. What `staleWhileRevalidate` buys over a plain
-   * expiring cache is that **no request ever waits on that fan-out**: past this age the cached copy is still served
-   * immediately and the refresh runs behind it, whereas an expiring entry makes whichever request arrives first pay
-   * for the whole thing while holding pool connections that Explore and Validate share. (Coalescing concurrent
-   * callers is not the difference — Caffeine's `get(key, mappingFunction)` under `getOrElseUpdate` is already atomic
-   * per key. `refreshCachedValue` keeps that property for background refreshes.)
+   * ~280 queries against one app's connection pool at ~56 deployments. What `staleWhileRevalidate` buys over a plain
+   * expiring cache is that **no request ever waits on that fan-out once it is cached**: past this age the cached copy
+   * is still served immediately and the refresh runs behind it, whereas an expiring entry makes whichever request
+   * arrives first pay for the whole thing while holding pool connections that Explore and Validate share. With nothing
+   * cached, a request waits at most [[CrossCityColdWait]] (#5432). (Coalescing concurrent callers is not the
+   * difference — Caffeine's `get(key, mappingFunction)` under `getOrElseUpdate` is already atomic per key.
+   * `refreshCachedValue` keeps that property for background refreshes.)
    */
   val CrossCityFreshFor: FiniteDuration = Duration(10, "minutes")
 
@@ -698,6 +741,15 @@ object ConfigService {
    * bound only decides how old the page may get while refreshes keep failing — not how fresh it normally is.
    */
   val CrossCityMaxAge: FiniteDuration = Duration(2, "hours")
+
+  /**
+   * How long a request that finds a cross-city read uncached waits for its fan-out before the page is told to retry.
+   *
+   * Kept under Apache's 60 s `ProxyTimeout`, past which the page gets a `502` it can't act on (#5432). After a deploy
+   * every one of these per-JVM reads is cold at once, but the page starts them in parallel, so this bounds the whole
+   * response. Lower the proxy's timeout and this has to follow, as `AccessScoreService.FullCityColdWait` does.
+   */
+  val CrossCityColdWait: FiniteDuration = Duration(45, "seconds")
 
   /**
    * How long the cross-city labeling-speed read may be served, and when it refreshes.
@@ -989,6 +1041,37 @@ object ConfigService {
   /** A disagreement rate above the cross-city median times this multiple flags "high_disagreement". */
   val DisagreementMedianMultiple: Double = 1.5
 
+  /** A city whose re-audit backlog is at least this share of its mapped km is flagged "reaudit_backlog". */
+  val ReauditBacklogShare: Double = 0.40
+
+  /** A city with less mapped km than this is never flagged "reaudit_backlog" (a few stale streets aren't a trend). */
+  val MinMappedKmForReauditFlag: Double = 10.0
+
+  /**
+   * The length of a city's mapped streets whose every audit predates newer imagery, in km. Clamped at 0 because the
+   * two sums are computed separately and floating-point error could leave a city with no backlog slightly negative.
+   */
+  def reauditKm(sc: CityScorecard): Double = math.max(0.0, sc.mappedKm - sc.auditedKm)
+
+  /**
+   * Whether a city's re-audit backlog is big enough to flag "reaudit_backlog": at least [[ReauditBacklogShare]] of
+   * its mapped km, and only once it has [[MinMappedKmForReauditFlag]] mapped.
+   */
+  def hasReauditBacklog(sc: CityScorecard): Boolean =
+    sc.mappedKm >= MinMappedKmForReauditFlag && reauditKm(sc) >= sc.mappedKm * ReauditBacklogShare
+
+  /**
+   * Counts contributors across cities from each city's contributor ids. Each city's ids are deduped here rather than
+   * trusted to arrive distinct, since a repeat within one city would read as a second city.
+   *
+   * @param perCity One city's contributor `user_id`s per element.
+   * @return        Each person counted once, and those in two or more cities.
+   */
+  def contributorCounts(perCity: Seq[Seq[String]]): CrossCityContributorCounts = {
+    val cityCount = perCity.flatMap(_.distinct).groupMapReduce(identity)(_ => 1)(_ + _)
+    CrossCityContributorCounts(cityCount.size, cityCount.count { case (_, n) => n >= 2 })
+  }
+
   /**
    * Classifies a city's lifecycle/health into one of four states (#4329), so a quiet-but-finished deployment reads
    * very differently from one that never took off:
@@ -1113,13 +1196,14 @@ trait ConfigService {
    * Computes a per-city summary scorecard for every configured city whose schema exists (#4329).
    *
    * Reuses the same cross-schema fan-out as [[getAggregateStats]] — read the configured city ids, keep the ones whose
-   * schema actually exists, query each in parallel with per-city recovery, cache the merged result — but keeps cities
+   * schema actually exists, query them two at a time with per-city recovery, cache the merged result — but keeps cities
    * separate rather than summing them. Anomaly flags ("stalled", "low_coverage", "high_disagreement") are computed
    * across the whole set (the disagreement flag is relative to the cross-city median), so they are returned together.
    *
-   * @return A Future of one [[CityScorecardWithFlags]] per available city ("staging" excluded).
+   * @return One [[CityScorecardWithFlags]] per available city ("staging" excluded), or None when nothing was cached
+   *         and the fan-out outlasted [[ConfigService.CrossCityColdWait]].
    */
-  def getCityScorecards(): Future[Seq[CityScorecardWithFlags]]
+  def getCityScorecards(): Future[Option[Seq[CityScorecardWithFlags]]]
 
   /**
    * Returns the weekly label/validation/active-user volume summed across all available cities (#4329), for the
@@ -1127,9 +1211,10 @@ trait ConfigService {
    * each (documented on the page).
    *
    * @param weeks Trailing weeks to include, or None for full history (the page's "All time" toggle).
-   * @return      Merged weekly series, ascending by week.
+   * @return      Merged weekly series, ascending by week, or None when nothing was cached and the fan-out outlasted
+   *              [[ConfigService.CrossCityColdWait]].
    */
-  def getCrossCityWeeklyTrend(weeks: Option[Int]): Future[Seq[WeeklyPoint]]
+  def getCrossCityWeeklyTrend(weeks: Option[Int]): Future[Option[Seq[WeeklyPoint]]]
 
   /**
    * Returns the daily label/validation/contributor volume across all available cities for the trailing window
@@ -1138,9 +1223,10 @@ trait ConfigService {
    * each day is rolled up by [[ConfigService.summarizeDay]], which merges a person's cities so they count once per day.
    *
    * @param days Trailing calendar days (Pacific) to include; the last day is today, so its counts are partial.
-   * @return     Exactly `days` days, zero-filled and ascending by day.
+   * @return     Exactly `days` days, zero-filled and ascending by day, or None when nothing was cached and the fan-out
+   *             outlasted [[ConfigService.CrossCityColdWait]].
    */
-  def getCrossCityDailyTrend(days: Int): Future[Seq[DailyActivity]]
+  def getCrossCityDailyTrend(days: Int): Future[Option[Seq[DailyActivity]]]
 
   /**
    * Returns the trailing-year per-day averages the per-day bar charts draw as reference lines (#5653).
@@ -1168,9 +1254,10 @@ trait ConfigService {
    * counts are made of (#4931). Same activity definition and exclusions as [[getCrossCityDailyTrend]]; contributors
    * are distinct per city per window and summed across cities.
    *
-   * @return Per-city windows plus their cross-city total.
+   * @return Per-city windows plus their cross-city total, or None when nothing was cached and the fan-out outlasted
+   *         [[ConfigService.CrossCityColdWait]].
    */
-  def getCrossCityActivitySummary(): Future[CrossCityActivityWindows]
+  def getCrossCityActivitySummary(): Future[Option[CrossCityActivityWindows]]
 
   /**
    * Returns each city's labeling speed as seconds of active auditing per 100 m covered (#4329).
@@ -1180,9 +1267,10 @@ trait ConfigService {
    * load — the "nightly precompute" half of the hybrid delivery. Cities with no interaction data are omitted from the
    * map (the page shows them as unknown).
    *
-   * @return A Future of cityId → seconds per 100 m (lower is faster).
+   * @return cityId → seconds per 100 m (lower is faster), or None when nothing was cached and the fan-out outlasted
+   *         [[ConfigService.CrossCityColdWait]].
    */
-  def getCrossCityLabelingSpeed(): Future[Map[String, Double]]
+  def getCrossCityLabelingSpeed(): Future[Option[Map[String, Double]]]
 
   /**
    * Returns each city's story counts (#5543), so an Owner can see which deployments have stories to moderate.
@@ -1191,9 +1279,24 @@ trait ConfigService {
    * reports its stories. Every available city gets an entry: None when its count failed (e.g. a schema not yet at the
    * evolution that added `story`), which the page shows as unavailable rather than as zero.
    *
-   * @return A Future of cityId → that city's story counts, or None where the count failed.
+   * @return cityId → that city's story counts (None where the count failed), or None as a whole when nothing was
+   *         cached and the fan-out outlasted [[ConfigService.CrossCityColdWait]].
    */
-  def getCrossCityStoryStats(): Future[Map[String, Option[CityStoryStats]]]
+  def getCrossCityStoryStats(): Future[Option[Map[String, Option[CityStoryStats]]]]
+
+  /**
+   * Returns how many people contributed in any of the cities the Across Cities page shows, each counted once, and how
+   * many of them contributed in two or more (#5828).
+   *
+   * Same population as each scorecard's `activeContributors` (staging and AI accounts excluded), deduped by the global
+   * `user_id`, and cached on the page's own [[ConfigService.CrossCityFreshFor]] clock. A refresh where any city's read
+   * fails keeps the last good count, since a union missing a city would silently undercount; None only when no good
+   * count is cached.
+   *
+   * @return A Future of the contributor counts, or None if they couldn't be read for every city or nothing was cached
+   *         and the fan-out outlasted [[ConfigService.CrossCityColdWait]].
+   */
+  def getCrossCityContributorCounts(): Future[Option[CrossCityContributorCounts]]
 
   /**
    * Returns the current city's labeling pace as minutes of active auditing per 100 m covered.
@@ -1286,66 +1389,61 @@ trait ConfigService {
    * city switcher and names no deployment that has not launched — intersected with the schemas that exist here and
    * have applied the evolution the Spotlight tables come from.
    *
-   * @param lang The language the city names are wanted in.
-   * @return     (city, schema) pairs in configured order; empty is a valid answer on a single-city database.
+   * @return (city, schema) pairs in configured order, city names in English; empty on a single-city database.
    */
-  def getAccessScoreSpotlightScope(lang: Lang): Future[Seq[(CityInfo, String)]]
+  def getAccessScoreSpotlightScope: Future[Seq[(CityInfo, String)]]
 
   /**
-   * Retrieves map parameters for a specific city by directly querying that city's database schema.
+   * Every city's map parameters (center, zoom, bounds), read from each city's own schema.
    *
-   * This method attempts to retrieve map parameters (center coordinates, zoom level, and boundary coordinates) for the
-   * specified city by querying its database schema. Gets geographic info about cities other than the current one.
-   *
-   * @param cityId The ID of the city to retrieve map parameters for
-   * @return A Future containing an Option[MapParams]. The Option will be:
-   *         - Some(mapParams) if parameters were successfully retrieved
-   *         - None if parameters could not be retrieved (e.g., schema not found or query failed)
+   * @return Map params by city id, up to an hour old; a city whose schema is absent or whose read failed is left out.
    */
-  def getCityMapParamsBySchema(cityId: String): Future[Option[MapParams]]
+  def getAllCityMapParams(): Future[Map[String, MapParams]]
 
   /**
    * Calculates aggregate statistics across all Project Sidewalk deployments.
    *
-   * Fetches statistics from all configured cities by querying their respective db schemas and aggregating the results.
-   * Results are cached and may lag reality by roughly [[ConfigService.AggregateStatsFreshFor]]; stale data is served
-   * immediately while a background recompute refreshes it (#4600).
+   * Sums every configured city's schema. Cached totals are served at once while a background recompute refreshes them
+   * (#4600), and a recompute replaces them only when every city answered, so they are never a partial sum (#5977).
    *
-   * @return A Future containing aggregated statistics across all cities
+   * @return The statistics across all cities, or None when nothing is cached and the compute outlasted
+   *         [[ConfigService.CrossCityColdWait]]; failed when nothing is cached and the compute failed.
    */
-  def getAggregateStats(): Future[AggregateStats]
+  def getAggregateStats(): Future[Option[AggregateStats]]
 
   /**
-   * The cross-city totals plus this deployment's own slice of them, for the Leaderboard's two bands (#4687).
+   * [[getAggregateStats]] for a page that renders without the totals rather than wait or fail (the Leaderboard).
    *
-   * Both come out of one cache read of the same fan-out, so the city numbers are a slice of exactly the computation
-   * the totals summarize — not of a neighbouring one a background refresh landed in between. Costs no queries beyond
-   * what [[getAggregateStats]] already runs, and carries the same staleness.
-   *
-   * @return The cross-city aggregate, and this city's totals — None if its schema is unavailable or either of its
-   *         queries failed, in which case the caller should hide the band rather than render zeros.
+   * @return The statistics across all cities, or None when no complete totals are available within
+   *         [[ConfigService.AggregateStatsColdWait]].
    */
-  def getAggregateStatsWithCurrentCity(): Future[(AggregateStats, Option[CityImpact])]
+  def getAggregateStatsIfReady(): Future[Option[AggregateStats]]
+
+  /**
+   * This city's headline totals. The landing page and the Leaderboard both read this one cached copy, so the two
+   * always show the same numbers (#6092).
+   *
+   * @return The totals, up to [[ConfigService.CityHeadlineStatsFreshFor]] old.
+   */
+  def getCityHeadlineStats: Future[CityHeadlineStats]
 
   /**
    * Returns daily label and validation counts aggregated across all configured cities.
    *
-   * Queries each city schema in parallel and sums counts by (date, labelType) across cities.
-   * Cities whose schemas do not exist in the current environment are silently skipped (same
-   * guard as getAggregateStats). The full-range result is cached like
-   * getAggregateStats (stale data served immediately, background refresh — #4600), and the
-   * requested date window is sliced from the cached per-day rows.
+   * Sums counts by (date, labelType) across cities, under the same rules and caching as [[getAggregateStats]]. The
+   * full date range is cached, and the requested window is sliced from it.
    *
    * @param startDate        Inclusive start date (Pacific time); no lower bound if None.
    * @param endDate          Inclusive end date; no upper bound if None.
    * @param filterLowQuality If true, restrict to high-quality users.
-   * @return                 Merged, sorted sequence of DailyStatRecord summed across all cities.
+   * @return                 Merged, sorted sequence of DailyStatRecord summed across all cities, or None when nothing
+   *                         is cached and the compute outlasted [[ConfigService.CrossCityColdWait]].
    */
   def getAggregateStatsByDay(
       startDate: Option[LocalDate],
       endDate: Option[LocalDate],
       filterLowQuality: Boolean
-  ): Future[Seq[DailyStatRecord]]
+  ): Future[Option[Seq[DailyStatRecord]]]
 
   def getCityMapParams: Future[MapParams]
   def getTutorialStreetId: Future[Int]
@@ -1358,11 +1456,17 @@ trait ConfigService {
   def getExcludedTags: DBIO[Seq[ExcludedTag]]
   def getAllCityInfo(lang: Lang): Seq[CityInfo]
   def getCityId: String
+
+  /** When this JVM started, which on prod is when this city instance was last deployed or restarted. */
+  def appStartTime: OffsetDateTime
   def getCurrentCountryId: String
   def getCityName(lang: Lang): String
   def getAiTagSuggestionsEnabled: Boolean
   def getAiLabelSubmissionEnabled: Boolean
   def getPrivateProfilesByDefault: Boolean
+
+  /** Whether the sign-up form's project-news box starts checked here (#5864): only where email law is opt-out. */
+  def getNewsEmailPreChecked: Boolean
   def defaultPrivacyFlags: (Boolean, Boolean)
   def getPanoSource: PanoSource
   def sendSciStarterContributions(email: String, contributions: Int, timeSpent: Double): Future[Int]
@@ -1390,6 +1494,13 @@ class ConfigServiceImpl @Inject() (
   private val logger = Logger(this.getClass)
 
   /**
+   * How old this app lets the cross-city totals get before refreshing them. The random extra is picked once at
+   * startup, so the city apps spread their refreshes out (#5238).
+   */
+  private val aggregateStatsFreshFor: FiniteDuration = ConfigService.AggregateStatsFreshFor +
+    Duration(Random.nextLong(ConfigService.AggregateStatsFreshForJitter.toSeconds + 1), "seconds")
+
+  /**
    * Maps a city ID to its corresponding database user/schema. The mapping is loaded from configuration.
    *
    * @param cityId The ID of the city.
@@ -1410,56 +1521,29 @@ class ConfigServiceImpl @Inject() (
     }
   }
 
-  /**
-   * Retrieves map parameters for a specific city by directly querying that city's database schema.
-   *
-   * This method handles the special case of the current city separately, as it can use the standard method that doesn't
-   * require cross-schema access. For other cities, it resolves the schema name and queries that schema. Results are
-   * cached to improve performance.
-   *
-   * @param cityId The ID of the city to retrieve map parameters for
-   * @return A Future containing an Option[MapParams]
-   */
-  def getCityMapParamsBySchema(cityId: String): Future[Option[MapParams]] = {
-    // For the current city, use the standard method which doesn't require cross-schema access.
-    if (cityId == getCityId) {
-      getCityMapParams.map(Some(_))
-    } else {
-      // For other cities, get the schema name and query that schema.
-      val schema = getCitySchema(cityId)
-
-      // Use cache to avoid repeated database queries.
-      cacheApi.getOrElseUpdate[Option[MapParams]](s"getMapParams_$cityId", Duration(1, "days")) {
-        try {
-          // Attempt to run the database query.
-          db.run(configTable.getCityMapParamsBySchema(schema))
-            .map(Some(_)) // Wrap successful result in Some.
-            .recover { case e: Exception =>
-              // Log failures but don't propagate exceptions.
-              logger.warn(s"Failed to retrieve map params for city $cityId from schema $schema: ${e.getMessage}")
-              None // Return None when query fails.
-            }
-        } catch {
+  def getAllCityMapParams(): Future[Map[String, MapParams]] =
+    // Map params almost never change, and the landing page reads them on every visit: an hourly background refresh
+    // keeps those visits off the database, and retries a city whose read failed within the hour (#6021).
+    swrCache.staleWhileRevalidate[Map[String, MapParams]](
+      "getAllCityMapParams",
+      Duration(1, "hours"),
+      Duration(7, "days"),
+      ConfigService.CrossCityFailureBackoff
+    ) {
+      queryEachCity { (cityId, schema) =>
+        db.run(configTable.getCityMapParamsBySchema(schema)).map(params => Some(cityId -> params)).recover {
           case e: Exception =>
-            // Handle exceptions during query preparation (rare).
-            logger.error(s"Exception setting up query for city $cityId: ${e.getMessage}", e)
-            Future.successful(None)
+            logger.warn(s"Failed to retrieve map params for city $cityId from schema $schema: ${e.getMessage}")
+            None
         }
-      }
+      }.map(_.flatten.toMap)
     }
-  }
 
   def getGlobalLeaderboardScope: Future[GlobalLeaderboardScope] = {
     // Cached because the answer only changes when config or the schema list does, and it gates a per-page-load query.
     // The recover is deliberately outside, so a transient failure isn't memoized as "no cities" for the next hour.
     cacheApi.getOrElseUpdate[GlobalLeaderboardScope]("getGlobalLeaderboardScope", Duration(1, "hours")) {
-      val deployments: Seq[(String, String)] = config
-        .get[Seq[String]]("city-params.city-ids")
-        .filter(_ != "staging") // Not a real deployment.
-        .flatMap { cityId =>
-          try { Some(cityId -> getCitySchema(cityId)) }
-          catch { case _: Exception => None } // A city id with no db-schema entry simply can't be queried.
-        }
+      val deployments: Seq[(String, String)] = configuredDeployments
 
       // One metadata query rather than a per-city existence probe: schemas can sit at different evolution levels, and a
       // single missing column would otherwise fail the whole union at query time.
@@ -1495,13 +1579,13 @@ class ConfigServiceImpl @Inject() (
   def getCrossCityHoursScope: Future[SelfViewScope] =
     crossCitySelfViewScope("getCrossCityHoursScope", ConfigService.CrossCityHoursRequiredColumns, "volunteer hours")
 
-  def getAccessScoreSpotlightScope(lang: Lang): Future[Seq[(CityInfo, String)]] = {
+  def getAccessScoreSpotlightScope: Future[Seq[(CityInfo, String)]] = {
     for {
       cityIds <- availableCityIds()
       ready   <- schemasWithColumns(ConfigService.SpotlightRequiredColumns)
     } yield {
       val available: Set[String] = cityIds.toSet
-      getAllCityInfo(lang)
+      getAllCityInfo(Lang("en"))
         .filter(city => city.isPublic && available.contains(city.cityId))
         .flatMap { city =>
           // A city id with no db-schema entry simply can't be queried.
@@ -1536,18 +1620,14 @@ class ConfigServiceImpl @Inject() (
     // Cached for the same reason as the leaderboard scope: it only changes when config or the schema list does, and it
     // gates a per-request query. The recover stays outside so a transient failure isn't memoized as "no cities".
     cacheApi.getOrElseUpdate[SelfViewScope](cacheKey, Duration(1, "hours")) {
-      availableCityIds().flatMap { cityIds =>
-        val deployments: Seq[(String, String)] = cityIds.flatMap { cityId =>
-          try { Some(cityId -> getCitySchema(cityId)) }
-          catch { case _: Exception => None } // A city id with no db-schema entry simply can't be queried.
-        }
+      availableCities().flatMap { deployments =>
         schemasWithColumns(required).map { ready =>
           val (readyDeployments, skipped) = deployments.partition { case (_, schema) =>
             ready.getOrElse(schema, false)
           }
           val skippedSchemas = skipped.map { case (_, schema) => schema }
           // A schema with *some* of the columns is behind on evolutions — real drift, unlike a schema that is simply
-          // absent. availableCityIds already dropped those, so anything here is worth a warning.
+          // absent. availableCities already dropped those, so anything here is worth a warning.
           if (skipped.nonEmpty) {
             logger.warn(
               s"Cross-city $label excluding ${skipped.size} city schema(s) missing columns they read " +
@@ -1625,114 +1705,158 @@ class ConfigServiceImpl @Inject() (
   }
 
   /**
-   * Resolves which configured cities actually exist in this database, for the cross-city fan-out queries.
+   * The schemas this app's database role can read (#5977).
    *
-   * A city whose schema-existence check fails or throws is treated as unavailable rather than failing the whole
-   * fan-out — this is what lets a localhost DB holding a handful of schemas serve pages that fan out over the full
-   * configured city list.
+   * One query for every city, so a failure is one error for the caller, not a city quietly counted as missing.
    *
-   * @param excludeStaging Whether to drop the "staging" pseudo-city (not a real deployment, as in
-   *                       CitiesApiController); every caller except the public aggregate stats does.
-   * @return               City ids from city-params.city-ids whose schema exists, in configured order.
+   * @return The readable schema names.
    */
-  private def availableCityIds(excludeStaging: Boolean = true): Future[Seq[String]] = {
-    val allCityIds        = config.get[Seq[String]]("city-params.city-ids")
-    val configuredCityIds = if (excludeStaging) allCityIds.filter(_ != "staging") else allCityIds
+  protected def readableSchemas(): Future[Set[String]] =
+    db.run(sql"SELECT schema_name FROM information_schema.schemata".as[String]).map(_.toSet)
 
-    val schemaExistenceChecks: Seq[Future[(String, Boolean)]] = configuredCityIds.map { cityId =>
-      try {
-        checkSchemaExists(getCitySchema(cityId)).map(cityId -> _).recover { case _ => cityId -> false }
-      } catch {
-        case _: Exception => Future.successful(cityId -> false)
-      }
+  /**
+   * Every configured city as (cityId, schema), in configured order. Leaves out "staging", which reuses zurich's
+   * schema, and any city id with no db-schema entry.
+   */
+  private def configuredDeployments: Seq[(String, String)] = config
+    .get[Seq[String]]("city-params.city-ids")
+    .filter(_ != "staging")
+    .flatMap { cityId =>
+      try { Some(cityId -> getCitySchema(cityId)) }
+      catch { case _: Exception => None }
     }
-    Future.sequence(schemaExistenceChecks).map(_.collect { case (cityId, true) => cityId })
-  }
 
-  def getCityScorecards(): Future[Seq[CityScorecardWithFlags]] = {
-    swrCache.staleWhileRevalidate[Seq[CityScorecardWithFlags]](
+  /**
+   * The configured cities whose schema this database has, for the cross-city queries.
+   *
+   * An absent schema is skipped, so a local DB holding a few schemas can serve pages that read every city. A failure
+   * to read the schema list fails the call, so it is never mistaken for "no cities" (#5977). Each schema is listed
+   * once, so a sum can't count one twice.
+   *
+   * @return (cityId, schema) for every configured city whose schema is readable, in configured order.
+   */
+  private def availableCities(): Future[Seq[(String, String)]] =
+    readableSchemas().map { readable =>
+      configuredDeployments
+        .filter { case (_, schema) => readable.contains(schema) }
+        .distinctBy { case (_, schema) => schema }
+    }
+
+  /** The ids of [[availableCities]]. */
+  private def availableCityIds(): Future[Seq[String]] = availableCities().map(_.map { case (cityId, _) => cityId })
+
+  /**
+   * Runs `query` for every available city, [[ConfigService.CrossCityParallelism]] cities at a time.
+   *
+   * One city's failure fails the call; a caller that can do without a city recovers inside `query`.
+   *
+   * @param query One city's query, given the city id and its schema.
+   * @return      Each city's result, in configured order.
+   */
+  private def queryEachCity[A](query: (String, String) => Future[A]): Future[Seq[A]] =
+    availableCities().flatMap(Batching.inBatches(_, ConfigService.CrossCityParallelism)(query.tupled))
+
+  /**
+   * Whether a cross-city total needs every city to answer. True on prod, where every schema is kept in step; elsewhere
+   * most schemas lag behind on evolutions, so a city that can't answer is skipped.
+   */
+  protected def totalsNeedEveryCity: Boolean = config.get[String]("environment-type") == "prod"
+
+  /**
+   * [[queryEachCity]] for a total that must cover every city (#5977): a sum missing a city would be cached and shown
+   * as the real total, so a city's failure fails the call and the last complete total stays cached.
+   *
+   * @param label Name of the total, for the log.
+   * @param query One city's query, given the city id and its schema.
+   * @return      Each city's id and result, in configured order.
+   */
+  private def queryEveryCity[A](label: String)(query: (String, String) => Future[A]): Future[Seq[(String, A)]] =
+    queryEachCity { (cityId, schema) =>
+      query(cityId, schema).map(result => Option(cityId -> result)).recoverWith { case NonFatal(e) =>
+        if (totalsNeedEveryCity) Future.failed(RuntimeException(s"Cross-city $label query failed for $cityId", e))
+        else {
+          logger.warn(s"Cross-city $label skipping $cityId: ${e.getMessage}")
+          Future.successful(None)
+        }
+      }
+    }.map(_.flatten)
+
+  def getCityScorecards(): Future[Option[Seq[CityScorecardWithFlags]]] = {
+    swrCache.staleWhileRevalidateWithin[Seq[CityScorecardWithFlags]](
       "getCityScorecards",
       ConfigService.CrossCityFreshFor,
-      ConfigService.CrossCityMaxAge
+      ConfigService.CrossCityMaxAge,
+      ConfigService.CrossCityColdWait
     ) {
-      availableCityIds().flatMap { availableCities =>
-        // Query each available city in parallel; one failing schema yields None rather than sinking the whole page.
-        val scorecardFutures: Seq[Future[Option[CityScorecard]]] = availableCities.map { cityId =>
-          val schema = getCitySchema(cityId)
-          db.run(configTable.getCityScorecardBySchema(schema))
-            .map(sc => Some(sc.copy(cityId = cityId))) // The DAO only knows the schema; restore the real cityId here.
-            .recover { case e: Exception =>
-              logger.warn(s"Failed to compute scorecard for city $cityId (schema $schema): ${e.getMessage}")
-              None
-            }
-        }
-
-        Future.sequence(scorecardFutures).map(opts => flagAnomalies(opts.flatten))
-      }
+      queryEachCity { (cityId, schema) =>
+        // One failing schema yields None rather than sinking the whole page.
+        db.run(configTable.getCityScorecardBySchema(schema))
+          .map(sc => Some(sc.copy(cityId = cityId))) // The DAO only knows the schema; restore the real cityId here.
+          .recover { case e: Exception =>
+            logger.warn(s"Failed to compute scorecard for city $cityId (schema $schema): ${e.getMessage}")
+            None
+          }
+      }.map(opts => flagAnomalies(opts.flatten))
     }
   }
 
-  def getCrossCityWeeklyTrend(weeks: Option[Int]): Future[Seq[WeeklyPoint]] = {
+  def getCrossCityWeeklyTrend(weeks: Option[Int]): Future[Option[Seq[WeeklyPoint]]] = {
     val cacheKey = s"getCrossCityWeeklyTrend_${weeks.map(_.toString).getOrElse("all")}"
-    swrCache.staleWhileRevalidate[Seq[WeeklyPoint]](
+    swrCache.staleWhileRevalidateWithin[Seq[WeeklyPoint]](
       cacheKey,
       ConfigService.CrossCityFreshFor,
-      ConfigService.CrossCityMaxAge
+      ConfigService.CrossCityMaxAge,
+      ConfigService.CrossCityColdWait
     ) {
-      availableCityIds().flatMap { availableCities =>
-        val perCityFutures = availableCities.map { cityId =>
-          db.run(configTable.getCityWeeklyTrendBySchema(getCitySchema(cityId), weeks))
-            .recover { case e: Exception =>
-              logger.warn(s"Failed to fetch weekly trend for city $cityId: ${e.getMessage}")
-              Seq.empty[WeeklyPoint]
-            }
-        }
-        Future.sequence(perCityFutures).map { perCity =>
-          // Sum each city's weekly points into one cross-city series, week by week.
-          perCity.flatten
-            .groupBy(_.weekStart)
-            .toSeq
-            .sortBy { case (week, _) => week }
-            .map { case (week, pts) =>
-              WeeklyPoint(
-                week,
-                pts.map(_.labels).sum,
-                pts.map(_.validations).sum,
-                pts.map(_.activeUsers).sum,
-                pts.map(_.newUsers).sum
-              )
-            }
-        }
+      queryEachCity { (cityId, schema) =>
+        db.run(configTable.getCityWeeklyTrendBySchema(schema, weeks))
+          .recover { case e: Exception =>
+            logger.warn(s"Failed to fetch weekly trend for city $cityId: ${e.getMessage}")
+            Seq.empty[WeeklyPoint]
+          }
+      }.map { perCity =>
+        // Sum each city's weekly points into one cross-city series, week by week.
+        perCity.flatten
+          .groupBy(_.weekStart)
+          .toSeq
+          .sortBy { case (week, _) => week }
+          .map { case (week, pts) =>
+            WeeklyPoint(
+              week,
+              pts.map(_.labels).sum,
+              pts.map(_.validations).sum,
+              pts.map(_.activeUsers).sum,
+              pts.map(_.newUsers).sum
+            )
+          }
       }
     }
   }
 
-  def getCrossCityDailyTrend(days: Int): Future[Seq[DailyActivity]] = {
-    swrCache.staleWhileRevalidate[Seq[DailyActivity]](
+  def getCrossCityDailyTrend(days: Int): Future[Option[Seq[DailyActivity]]] = {
+    swrCache.staleWhileRevalidateWithin[Seq[DailyActivity]](
       s"getCrossCityDailyTrend_$days",
       ConfigService.CrossCityFreshFor,
-      ConfigService.CrossCityMaxAge
+      ConfigService.CrossCityMaxAge,
+      ConfigService.CrossCityColdWait
     ) {
-      availableCityIds().flatMap { availableCities =>
-        val perCityFutures = availableCities.map { cityId =>
-          db.run(configTable.getCityDailyActivityByUserBySchema(getCitySchema(cityId), days))
-            .recover { case e: Exception =>
-              logger.warn(s"Failed to fetch daily trend for city $cityId: ${e.getMessage}")
-              Seq.empty[DailyContributorActivity]
-            }
-            .map(cityId -> _)
-        }
-        Future.sequence(perCityFutures).map { perCity =>
-          val rowsByDay: Map[LocalDate, Seq[(String, DailyContributorActivity)]] = perCity
-            .flatMap { case (cityId, rows) => rows.map(cityId -> _) }
-            .groupBy { case (_, activity) => activity.day }
-          // Zero-fill the exact trailing window so the page always gets `days` bars. Iterating the window (rather
-          // than the query results) also drops any extra day the DAO's index-friendly coarse bound let through.
-          val today = LocalDate.now(ZoneId.of("US/Pacific"))
-          (0 until days).map { i =>
-            val day = today.minusDays((days - 1 - i).toLong)
-            ConfigService.summarizeDay(day, rowsByDay.getOrElse(day, Seq.empty))
+      queryEachCity { (cityId, schema) =>
+        db.run(configTable.getCityDailyActivityByUserBySchema(schema, days))
+          .recover { case e: Exception =>
+            logger.warn(s"Failed to fetch daily trend for city $cityId: ${e.getMessage}")
+            Seq.empty[DailyContributorActivity]
           }
+          .map(cityId -> _)
+      }.map { perCity =>
+        val rowsByDay: Map[LocalDate, Seq[(String, DailyContributorActivity)]] = perCity
+          .flatMap { case (cityId, rows) => rows.map(cityId -> _) }
+          .groupBy { case (_, activity) => activity.day }
+        // Zero-fill the exact trailing window so the page always gets `days` bars. Iterating the window (rather
+        // than the query results) also drops any extra day the DAO's index-friendly coarse bound let through.
+        val today = LocalDate.now(ZoneId.of("America/Los_Angeles"))
+        (0 until days).map { i =>
+          val day = today.minusDays((days - 1 - i).toLong)
+          ConfigService.summarizeDay(day, rowsByDay.getOrElse(day, Seq.empty))
         }
       }
     }
@@ -1746,54 +1870,49 @@ class ConfigServiceImpl @Inject() (
       ConfigService.DailyBaselineMaxAge,
       coldWait
     ) {
-      availableCityIds().flatMap { availableCities =>
-        val perCityFutures = availableCities.map { cityId =>
-          db.run(configTable.getCityDailyBaselineBySchema(getCitySchema(cityId), days))
-            .recoverWith { case e: Exception =>
-              Future.failed(new RuntimeException(s"Daily baseline query failed for city $cityId", e))
-            }
-            .map(rows => rows.map(cityId -> _))
-        }
-        Future.sequence(perCityFutures).map { perCity =>
-          ConfigService.summarizeBaseline(LocalDate.now(ZoneId.of("US/Pacific")), days, perCity.flatten)
-        }
+      queryEachCity { (cityId, schema) =>
+        db.run(configTable.getCityDailyBaselineBySchema(schema, days))
+          .recoverWith { case e: Exception =>
+            Future.failed(new RuntimeException(s"Daily baseline query failed for city $cityId", e))
+          }
+          .map(rows => rows.map(cityId -> _))
+      }.map { perCity =>
+        ConfigService.summarizeBaseline(LocalDate.now(ZoneId.of("America/Los_Angeles")), days, perCity.flatten)
       }
     }
   }
 
-  def getCrossCityActivitySummary(): Future[CrossCityActivityWindows] = {
-    swrCache.staleWhileRevalidate[CrossCityActivityWindows](
+  def getCrossCityActivitySummary(): Future[Option[CrossCityActivityWindows]] = {
+    swrCache.staleWhileRevalidateWithin[CrossCityActivityWindows](
       "getCrossCityActivitySummary",
       ConfigService.CrossCityFreshFor,
-      ConfigService.CrossCityMaxAge
+      ConfigService.CrossCityMaxAge,
+      ConfigService.CrossCityColdWait
     ) {
-      availableCityIds().flatMap { availableCities =>
-        val perCityFutures = availableCities.map { cityId =>
-          db.run(configTable.getCityWindowActivityByUserBySchema(getCitySchema(cityId)))
-            .recover { case e: Exception =>
-              logger.warn(s"Failed to fetch activity windows for city $cityId: ${e.getMessage}")
-              Seq.empty[ContributorWindowActivity]
-            }
-            .map(cityId -> _)
-        }
-        Future.sequence(perCityFutures).map { perCity =>
-          val byCity = perCity.map { case (cityId, rows) =>
-            // The DAO returns every contributor because the city's totals are derived from all of them; only the list
-            // the page renders is capped, and capping after the derivation keeps a long tail out of a headline count.
-            val named = rows.filter(c => c.labels7d + c.validations7d > 0 && c.kind != ContributorKind.Anonymous)
-            cityId -> CityActivityWindow(
-              ActivityWindowSummary.fromContributors(rows),
-              named.take(ConfigService.WindowContributorLimit),
-              named.size
-            )
+      queryEachCity { (cityId, schema) =>
+        db.run(configTable.getCityWindowActivityByUserBySchema(schema))
+          .recover { case e: Exception =>
+            logger.warn(s"Failed to fetch activity windows for city $cityId: ${e.getMessage}")
+            Seq.empty[ContributorWindowActivity]
           }
-          // Merging every city's rows by person before summarizing is what makes the cross-city headcounts distinct
-          // people rather than per-city contributor slots added up.
-          val total = ActivityWindowSummary.fromContributors(
-            ConfigService.mergeByContributor(perCity.flatMap { case (_, rows) => rows })
+          .map(cityId -> _)
+      }.map { perCity =>
+        val byCity = perCity.map { case (cityId, rows) =>
+          // The DAO returns every contributor because the city's totals are derived from all of them; only the list
+          // the page renders is capped, and capping after the derivation keeps a long tail out of a headline count.
+          val named = rows.filter(c => c.labels7d + c.validations7d > 0 && c.kind != ContributorKind.Anonymous)
+          cityId -> CityActivityWindow(
+            ActivityWindowSummary.fromContributors(rows),
+            named.take(ConfigService.WindowContributorLimit),
+            named.size
           )
-          CrossCityActivityWindows(byCity.toMap, total)
         }
+        // Merging every city's rows by person before summarizing is what makes the cross-city headcounts distinct
+        // people rather than per-city contributor slots added up.
+        val total = ActivityWindowSummary.fromContributors(
+          ConfigService.mergeByContributor(perCity.flatMap { case (_, rows) => rows })
+        )
+        CrossCityActivityWindows(byCity.toMap, total)
       }
     }
   }
@@ -1817,40 +1936,51 @@ class ConfigServiceImpl @Inject() (
       }
   }
 
-  def getCrossCityLabelingSpeed(): Future[Map[String, Double]] = {
-    swrCache.staleWhileRevalidate[Map[String, Double]](
+  def getCrossCityLabelingSpeed(): Future[Option[Map[String, Double]]] = {
+    swrCache.staleWhileRevalidateWithin[Map[String, Double]](
       "getCrossCityLabelingSpeed",
       ConfigService.LabelingSpeedFreshFor,
-      ConfigService.LabelingSpeedMaxAge
+      ConfigService.LabelingSpeedMaxAge,
+      ConfigService.CrossCityColdWait
     ) {
-      availableCityIds().flatMap { availableCities =>
-        val perCityFutures: Seq[Future[Option[(String, Double)]]] = availableCities.map { cityId =>
-          labelingSpeedForSchema(getCitySchema(cityId)).map(_.map(cityId -> _))
-        }
-        Future.sequence(perCityFutures).map(_.flatten.toMap)
-      }
+      queryEachCity { (cityId, schema) => labelingSpeedForSchema(schema).map(_.map(cityId -> _)) }
+        .map(_.flatten.toMap)
     }
   }
 
-  def getCrossCityStoryStats(): Future[Map[String, Option[CityStoryStats]]] = {
-    swrCache.staleWhileRevalidate[Map[String, Option[CityStoryStats]]](
+  def getCrossCityStoryStats(): Future[Option[Map[String, Option[CityStoryStats]]]] = {
+    swrCache.staleWhileRevalidateWithin[Map[String, Option[CityStoryStats]]](
       "getCrossCityStoryStats",
       ConfigService.CrossCityFreshFor,
-      ConfigService.CrossCityMaxAge
+      ConfigService.CrossCityMaxAge,
+      ConfigService.CrossCityColdWait
     ) {
-      availableCityIds().flatMap { availableCities =>
-        val perCityFutures: Seq[Future[(String, Option[CityStoryStats])]] = availableCities.map { cityId =>
-          val schema = getCitySchema(cityId)
-          db.run(configTable.getCityStoryStatsBySchema(schema))
-            .map(stats => cityId -> Option(stats))
-            .recover { case e: Exception =>
-              logger.warn(s"Failed to count stories for city $cityId (schema $schema): ${e.getMessage}")
-              cityId -> None
-            }
-        }
-        Future.sequence(perCityFutures).map(_.toMap)
-      }
+      queryEachCity { (cityId, schema) =>
+        db.run(configTable.getCityStoryStatsBySchema(schema))
+          .map(stats => cityId -> Option(stats))
+          .recover { case e: Exception =>
+            logger.warn(s"Failed to count stories for city $cityId (schema $schema): ${e.getMessage}")
+            cityId -> None
+          }
+      }.map(_.toMap)
     }
+  }
+
+  def getCrossCityContributorCounts(): Future[Option[CrossCityContributorCounts]] = {
+    swrCache
+      .staleWhileRevalidateWithin[CrossCityContributorCounts](
+        "getCrossCityContributorCounts", ConfigService.CrossCityFreshFor, ConfigService.CrossCityMaxAge,
+        ConfigService.CrossCityColdWait, ConfigService.CrossCityFailureBackoff
+      ) {
+        // Unlike the per-city reads beside it, a union missing a city would undercount, so this is all or nothing.
+        queryEveryCity("contributor counts") { (_, schema) =>
+          db.run(configTable.getContributorUserIdsBySchema(schema))
+        }.map(perCity => ConfigService.contributorCounts(perCity.map { case (_, ids) => ids }))
+      }
+      .recover { case e: Exception =>
+        logger.warn(s"Cross-city contributor counts unavailable: ${e.getMessage}")
+        None
+      }
   }
 
   def getCityLabelingSpeed(): Future[Option[Double]] = {
@@ -1869,25 +1999,22 @@ class ConfigServiceImpl @Inject() (
   def getCityFunnels(window: String): Future[Map[String, Seq[CityFunnel]]] = {
     // Reads the precomputed funnel_stat per schema, so it is cheap; the short cache just coalesces bursts of requests.
     cacheApi.getOrElseUpdate[Map[String, Seq[CityFunnel]]](s"getCityFunnels_$window", Duration(10, "minutes")) {
-      availableCityIds().flatMap { availableCities =>
+      queryEachCity { (cityId, schema) =>
         // Each city's rows cover all funnel types for this window; None ⇒ no funnel_stat yet, so omit the city.
-        val perCityFutures: Seq[Future[Option[(String, Seq[FunnelStat])]]] = availableCities.map { cityId =>
-          db.run(funnelStatTable.getFunnelStatsBySchema(getCitySchema(cityId), window))
-            .map(rows => if (rows.isEmpty) None else Some(cityId -> rows))
-            .recover { case e: Exception =>
-              logger.warn(s"Failed to read funnel for city $cityId (window $window): ${e.getMessage}")
-              None
-            }
-        }
-        Future.sequence(perCityFutures).map { results =>
-          val citiesWithRows = results.flatten
-          // Group into funnelType -> one CityFunnel per city, in the page's funnel order.
-          ConfigService.FunnelDefs.map { case (funnelType, _) =>
-            funnelType -> citiesWithRows.map { case (cityId, rows) =>
-              ConfigService.assembleCityFunnel(cityId, funnelType, rows.filter(_.funnelType == funnelType))
-            }
-          }.toMap
-        }
+        db.run(funnelStatTable.getFunnelStatsBySchema(schema, window))
+          .map(rows => if (rows.isEmpty) None else Some(cityId -> rows))
+          .recover { case e: Exception =>
+            logger.warn(s"Failed to read funnel for city $cityId (window $window): ${e.getMessage}")
+            None
+          }
+      }.map { results =>
+        val citiesWithRows = results.flatten
+        // Group into funnelType -> one CityFunnel per city, in the page's funnel order.
+        ConfigService.FunnelDefs.map { case (funnelType, _) =>
+          funnelType -> citiesWithRows.map { case (cityId, rows) =>
+            ConfigService.assembleCityFunnel(cityId, funnelType, rows.filter(_.funnelType == funnelType))
+          }
+        }.toMap
       }
     }
   }
@@ -1922,9 +2049,10 @@ class ConfigServiceImpl @Inject() (
   }
 
   /**
-   * Attaches data-quality anomaly flags to each scorecard, using the full set for the relative (median-based) check
-   * (#4329). The activity/coverage story is carried separately by the lifecycle classification
-   * ([[ConfigService.lifecycle]]), not here, so this only surfaces "high_disagreement".
+   * Attaches anomaly flags to each scorecard, using the full set for the relative (median-based) check (#4329): a
+   * "high_disagreement" data-quality flag, and "reaudit_backlog" when much of a city's mapped length has newer imagery
+   * than its audits. The activity/coverage story is carried separately by the lifecycle classification
+   * ([[ConfigService.lifecycle]]), not here.
    *
    * @param scorecards All gathered per-city scorecards.
    * @return           Each scorecard paired with its data-quality flags.
@@ -1943,260 +2071,122 @@ class ConfigServiceImpl @Inject() (
         flags += "high_disagreement"
       }
 
+      if (ConfigService.hasReauditBacklog(sc)) flags += "reaudit_backlog"
+
       CityScorecardWithFlags(sc, flags.toSeq)
     }
   }
 
+  def getAggregateStats(): Future[Option[AggregateStats]] =
+    cachedAggregateStats(ConfigService.CrossCityColdWait)
+
+  def getAggregateStatsIfReady(): Future[Option[AggregateStats]] =
+    cachedAggregateStats(ConfigService.AggregateStatsColdWait).recover { case NonFatal(e) =>
+      logger.debug(s"No cross-city totals for the Leaderboard; leaving its band out: ${e.getMessage}")
+      None
+    }
+
+  def getCityHeadlineStats: Future[CityHeadlineStats] =
+    cacheApi.getOrElseUpdate[CityHeadlineStats]("getCityHeadlineStats", ConfigService.CityHeadlineStatsFreshFor) {
+      db.run(configTable.getCityHeadlineStats)
+    }
+
   /**
-   * One cross-schema fan-out's output: the summed cross-city totals plus each city's own slice, keyed by city id.
+   * The cached cross-city totals behind [[getAggregateStats]] and [[getAggregateStatsIfReady]].
    *
-   * Cached as a unit so the Leaderboard's city hero and its community band come from the same computation, which is
-   * what guarantees every hero number is a strict subset of its cross-city counterpart (#4687).
+   * Only a request that finds nothing cached waits; any other is served the cached totals at once (#4600).
+   *
+   * @param coldWait How long a request that finds nothing cached waits for the compute.
+   * @return         The cross-city totals, or None if `coldWait` ran out first.
    */
-  private case class AggregateStatsBundle(overall: AggregateStats, byCity: Map[String, CityImpact])
-
-  def getAggregateStats(): Future[AggregateStats] = aggregateStatsBundle().map(_.overall)
-
-  def getAggregateStatsWithCurrentCity(): Future[(AggregateStats, Option[CityImpact])] =
-    aggregateStatsBundle().map(bundle => (bundle.overall, bundle.byCity.get(getCityId)))
-
-  /**
-   * The cached cross-schema fan-out that backs [[getAggregateStats]] and [[getAggregateStatsWithCurrentCity]].
-   *
-   * The computation fans out several aggregate queries to every configured city schema, which can take well over 10s
-   * on a loaded database — long enough that a request hitting an expired cache would time out client-side (#4600). So
-   * cached stats are served immediately for up to [[ConfigService.AggregateStatsMaxAge]], with a single background
-   * recompute triggered once they are older than [[ConfigService.AggregateStatsFreshFor]]. Only the first request
-   * after a JVM start (nothing cached yet) waits for the full computation.
-   *
-   * The cache key names the value's shape because [[SwrCache.staleWhileRevalidate]] reads the cached value as
-   * `Timestamped[T]` and `T` erases, so nothing would catch a differently-shaped value stored under the same key by
-   * other code.
-   *
-   * @return A Future containing the cross-city totals plus each city's own slice of them
-   */
-  private def aggregateStatsBundle(): Future[AggregateStatsBundle] =
-    swrCache.staleWhileRevalidate(
-      "getAggregateStats:v2-bundle",
-      ConfigService.AggregateStatsFreshFor,
-      ConfigService.AggregateStatsMaxAge
+  private def cachedAggregateStats(coldWait: FiniteDuration): Future[Option[AggregateStats]] =
+    swrCache.staleWhileRevalidateWithin(
+      ConfigService.AggregateStatsCacheKey, aggregateStatsFreshFor, ConfigService.AggregateStatsMaxAge, coldWait,
+      ConfigService.CrossCityFailureBackoff
     )(computeAggregateStats())
 
   /**
-   * Runs the full cross-schema fan-out that computes aggregate statistics.
+   * Computes the cross-city totals, all or nothing ([[queryEveryCity]]). `numCities` counts the cities summed.
    *
-   * Uses direct database queries with cross-schema access to gather only the essential statistics from all configured
-   * cities. Filters out cities whose schemas don't exist in the current environment (so plays nice with localhost dev
-   * setups). Additionally, calculates deployment counts for cities, countries, and supported languages.
-   *
-   * @return A Future containing freshly computed aggregate statistics across all cities, plus the per-city slices
+   * @return The freshly computed totals.
    */
-  private def computeAggregateStats(): Future[AggregateStatsBundle] = {
-    // The public aggregate counts every schema that exists, staging included.
-    availableCityIds(excludeStaging = false).flatMap { availableCities =>
-      if (availableCities.isEmpty) {
-        logger.warn("No cities with valid schemas found")
-        Future.successful(AggregateStatsBundle(emptyAggregateStats(0, 0, 0), Map.empty))
-      } else {
-        // Calculate deployment statistics.
-        val numCities    = availableCities.length
-        val numCountries = calculateNumCountries(availableCities)
-        val numLanguages = calculateNumLanguages()
+  private[service] def computeAggregateStats(): Future[AggregateStats] = {
+    // Both of a city's queries form one unit, so a city is either fully in the totals or fully out.
+    queryEveryCity("aggregate stats") { (_, schema) =>
+      db.run(configTable.getCityAggregateDataBySchema(schema))
+        .zip(db.run(configTable.getContributorUserIdsBySchema(schema)))
+    }.map { perCity =>
+      val cityIds = perCity.map { case (cityId, _) => cityId }
 
-        // Fetch essential statistics from available cities in parallel, tagged by city so the per-city slices the
-        // hero band needs survive the roll-up instead of being summed away (#4687).
-        val cityStatsFutures: Seq[Future[(String, Option[AggregateStats])]] = availableCities.map { cityId =>
-          getCityAggregateData(cityId).map(cityId -> _)
-        }
+      // Distinct contributors across all cities, deduped by the global `user_id` (#3976): a union of per-city
+      // contributor-id sets rather than a sum of per-city counts, so a user active in multiple cities counts once.
+      val totalUsers: Int = perCity.iterator.flatMap { case (_, (_, ids)) => ids }.toSet.size
 
-        // Contributor ids per live city. `None` marks a failed query, distinct from a city that genuinely has no
-        // contributors: a failure must drop that city from `byCity` entirely rather than publish a zero next to a
-        // six-figure label count, while both cases contribute nothing to the cross-city union.
-        val contributorIdsFut: Future[Seq[(String, Option[Set[String]])]] = Future.sequence(
-          availableCities.map { cityId =>
-            db.run(configTable.getContributorUserIdsBySchema(getCitySchema(cityId)))
-              .map(ids => cityId -> Option(ids.toSet))
-              .recover { case e: Exception =>
-                logger.warn(s"Failed to retrieve contributor ids for city $cityId: ${e.getMessage}")
-                cityId -> None
-              }
-          }
-        )
-
-        // Wait for all futures to complete and aggregate results.
-        Future.sequence(cityStatsFutures).zip(contributorIdsFut).map { case (cityStats, contributorIds) =>
-          // Distinct contributors across all cities, deduped by the global `user_id` (#3976): a union of per-city
-          // contributor-id sets rather than a sum of per-city counts, so a user active in multiple cities counts once.
-          val totalUsers: Int = contributorIds.flatMap { case (_, ids) => ids }.foldLeft(Set.empty[String])(_ ++ _).size
-
-          // A city gets a hero slice only when both of its queries succeeded, so every tile in the band is real.
-          val contributorCounts: Map[String, Int] = contributorIds.collect { case (cityId, Some(ids)) =>
-            cityId -> ids.size
-          }.toMap
-          val byCity: Map[String, CityImpact] = cityStats.collect {
-            case (cityId, Some(stats)) if contributorCounts.contains(cityId) =>
-              cityId -> CityImpact(
-                contributorCounts(cityId),
-                stats.totalLabels,
-                stats.totalValidations,
-                stats.kmExploredNoOverlap
-              )
-          }.toMap
-
-          // Filter out failed requests and aggregate the successful ones.
-          val validCityStats = cityStats.flatMap { case (_, stats) => stats }
-
-          if (validCityStats.isEmpty) {
-            logger.warn("No valid city statistics found for aggregate calculation")
-            // Return empty aggregate stats if no cities provided data.
-            AggregateStatsBundle(emptyAggregateStats(numCities, numCountries, numLanguages), byCity)
-          } else {
-            val overall = aggregateCityData(validCityStats, numCities, numCountries, numLanguages, totalUsers)
-            AggregateStatsBundle(overall, byCity)
-          }
-        }
-      }
+      aggregateCityData(
+        perCity.map { case (_, (stats, _)) => stats },
+        numCities = cityIds.size,
+        numCountries = calculateNumCountries(cityIds),
+        numLanguages = calculateNumLanguages(),
+        totalUsers = totalUsers
+      )
     }
   }
-
-  /** Zeroed totals for the two paths where no city produced data, carrying whatever deployment counts are known. */
-  private def emptyAggregateStats(numCities: Int, numCountries: Int, numLanguages: Int): AggregateStats =
-    AggregateStats(
-      kmExplored = 0.0, kmExploredNoOverlap = 0.0, totalLabels = 0, tutorialLabels = 0, totalValidations = 0,
-      totalUsers = 0, numCities = numCities, numCountries = numCountries, numLanguages = numLanguages,
-      byLabelType = Map.empty
-    )
 
   def getAggregateStatsByDay(
       startDate: Option[LocalDate],
       endDate: Option[LocalDate],
       filterLowQuality: Boolean
-  ): Future[Seq[DailyStatRecord]] = {
+  ): Future[Option[Seq[DailyStatRecord]]] = {
     // Cache the full date range once per filterLowQuality variant — a bounded key space, where caching per requested
     // date range would let arbitrary query params mint unbounded cache entries — and slice the requested window out
     // of it. A per-day row depends only on its own day's data, so slicing cached rows is equivalent to querying with
     // bounds; and because rows are keyed by Pacific date, the slice honors the documented inclusive-Pacific-date
     // window exactly, where the raw-timestamp WHERE it replaced could emit partial edge days outside it.
     swrCache
-      .staleWhileRevalidate(
+      .staleWhileRevalidateWithin(
         s"getAggregateStatsByDay:filterLowQuality=$filterLowQuality",
-        ConfigService.AggregateStatsFreshFor,
-        ConfigService.AggregateStatsMaxAge
+        aggregateStatsFreshFor,
+        ConfigService.AggregateStatsMaxAge,
+        ConfigService.CrossCityColdWait,
+        ConfigService.CrossCityFailureBackoff
       )(computeAggregateStatsByDay(filterLowQuality))
-      .map { allDays =>
+      .map(_.map { allDays =>
         allDays.filter(r => startDate.forall(!r.date.isBefore(_)) && endDate.forall(!r.date.isAfter(_)))
-      }
+      })
   }
 
   /**
-   * Runs the full cross-schema fan-out that computes daily stats over the entire date range.
-   *
-   * Queries each city schema in parallel and sums counts by (date, labelType) across cities. Cities whose schemas do
-   * not exist in the current environment are silently skipped (same guard as computeAggregateStats).
+   * Sums daily counts by (date, labelType) across cities for all dates, all or nothing ([[queryEveryCity]]).
    *
    * @param filterLowQuality If true, restrict to high-quality users.
    * @return                 Merged, sorted sequence of DailyStatRecord summed across all cities.
    */
-  private def computeAggregateStatsByDay(filterLowQuality: Boolean): Future[Seq[DailyStatRecord]] = {
-    val configuredCityIds = config.get[Seq[String]]("city-params.city-ids")
-
-    val schemaChecks = configuredCityIds.map { cityId =>
-      try {
-        val schema = getCitySchema(cityId)
-        checkSchemaExists(schema).map(cityId -> _).recover { case _ => cityId -> false }
-      } catch {
-        case _: Exception => Future.successful(cityId -> false)
-      }
-    }
-
-    Future.sequence(schemaChecks).flatMap { results =>
-      val availableCities = results.collect { case (cityId, true) => cityId }
-
-      if (availableCities.isEmpty) {
-        Future.successful(Seq.empty)
-      } else {
-        val cityDataFutures = availableCities.map { cityId =>
-          val schema       = getCitySchema(cityId)
-          val labelsFuture = db
-            .run(configTable.getCityDailyLabelStatsBySchema(schema, filterLowQuality))
-            .recover { case e: Exception =>
-              logger.warn(s"Failed daily label stats for city $cityId: ${e.getMessage}")
-              Seq.empty[DailyLabelStat]
-            }
-          val valsFuture = db
-            .run(configTable.getCityDailyValidationStatsBySchema(schema, filterLowQuality))
-            .recover { case e: Exception =>
-              logger.warn(s"Failed daily validation stats for city $cityId: ${e.getMessage}")
-              Seq.empty[DailyValidationStat]
-            }
-          for {
-            labels      <- labelsFuture
-            validations <- valsFuture
-          } yield DailyStatRecord.merge(labels, validations)
+  private[service] def computeAggregateStatsByDay(filterLowQuality: Boolean): Future[Seq[DailyStatRecord]] = {
+    queryEveryCity("daily stats") { (_, schema) =>
+      db.run(configTable.getCityDailyLabelStatsBySchema(schema, filterLowQuality))
+        .zip(db.run(configTable.getCityDailyValidationStatsBySchema(schema, filterLowQuality)))
+        .map { case (labels, validations) => DailyStatRecord.merge(labels, validations) }
+    }.map { perCity =>
+      // Sum all numeric fields across cities, grouped by (date, labelType).
+      perCity
+        .flatMap { case (_, records) => records }
+        .groupBy(r => (r.date, r.labelType))
+        .map { case ((date, labelType), records) =>
+          DailyStatRecord(
+            date = date,
+            labelType = labelType,
+            humanLabels = records.map(_.humanLabels).sum,
+            aiLabels = records.map(_.aiLabels).sum,
+            humanValidationsAgree = records.map(_.humanValidationsAgree).sum,
+            humanValidationsDisagree = records.map(_.humanValidationsDisagree).sum,
+            humanValidationsUnsure = records.map(_.humanValidationsUnsure).sum,
+            aiValidationsAgree = records.map(_.aiValidationsAgree).sum,
+            aiValidationsDisagree = records.map(_.aiValidationsDisagree).sum,
+            aiValidationsUnsure = records.map(_.aiValidationsUnsure).sum
+          )
         }
-
-        Future.sequence(cityDataFutures).map { cityResults =>
-          // Sum all numeric fields across cities, grouped by (date, labelType).
-          cityResults.flatten
-            .groupBy(r => (r.date, r.labelType))
-            .map { case ((date, labelType), records) =>
-              DailyStatRecord(
-                date = date,
-                labelType = labelType,
-                humanLabels = records.map(_.humanLabels).sum,
-                aiLabels = records.map(_.aiLabels).sum,
-                humanValidationsAgree = records.map(_.humanValidationsAgree).sum,
-                humanValidationsDisagree = records.map(_.humanValidationsDisagree).sum,
-                humanValidationsUnsure = records.map(_.humanValidationsUnsure).sum,
-                aiValidationsAgree = records.map(_.aiValidationsAgree).sum,
-                aiValidationsDisagree = records.map(_.aiValidationsDisagree).sum,
-                aiValidationsUnsure = records.map(_.aiValidationsUnsure).sum
-              )
-            }
-            .toSeq
-            .sortBy(r => (r.date, r.labelType))
-        }
-      }
-    }
-  }
-
-  /**
-   * Fetches essential aggregate data for a specific city using direct database access.
-   * This method does NOT use caching since it's called from within a cached context.
-   *
-   * @param cityId The ID of the city to retrieve statistics for
-   * @return A Future containing optional aggregate data for the city
-   */
-  private def getCityAggregateData(cityId: String): Future[Option[AggregateStats]] = {
-    // Get the schema name.
-    val schemaResult =
-      try {
-        Some(getCitySchema(cityId))
-      } catch {
-        case e: Exception =>
-          logger.error(s"Failed to get schema for city $cityId: ${e.getMessage}", e)
-          None
-      }
-
-    schemaResult match {
-      case Some(schema) =>
-        try {
-          // Direct database query without additional caching.
-          db.run(configTable.getCityAggregateDataBySchema(schema))
-            .map(Some(_)) // Wrap successful result in Some
-            .recover { case e: Exception =>
-              // Log failures but don't propagate exceptions.
-              logger.warn(s"Failed to retrieve aggregate data for city $cityId from schema $schema: ${e.getMessage}")
-              None // Return None when query fails
-            }
-        } catch {
-          case e: Exception =>
-            // Handle exceptions during query preparation.
-            logger.error(s"Exception setting up aggregate data query for city $cityId: ${e.getMessage}", e)
-            Future.successful(None)
-        }
-      case None =>
-        Future.successful(None)
+        .toSeq
+        .sortBy(r => (r.date, r.labelType))
     }
   }
 
@@ -2268,9 +2258,12 @@ class ConfigServiceImpl @Inject() (
     // Aggregate basic metrics.
     val totalKmExplored          = cityData.map(_.kmExplored).sum
     val totalKmExploredNoOverlap = cityData.map(_.kmExploredNoOverlap).sum
+    val totalKmMapped            = cityData.map(_.kmMapped).sum
     val totalLabelsCount         = cityData.map(_.totalLabels).sum
+    val aiLabelsCount            = cityData.map(_.aiLabels).sum
     val tutorialLabelsCount      = cityData.map(_.tutorialLabels).sum
     val totalValidationsCount    = cityData.map(_.totalValidations).sum
+    val aiValidationsCount       = cityData.map(_.aiValidations).sum
 
     // Aggregate label type statistics.
     val labelTypeStatsMap = mutable.Map[String, LabelTypeStats]()
@@ -2290,29 +2283,12 @@ class ConfigServiceImpl @Inject() (
     }
 
     AggregateStats(
-      kmExplored = totalKmExplored, kmExploredNoOverlap = totalKmExploredNoOverlap, totalLabels = totalLabelsCount,
-      tutorialLabels = tutorialLabelsCount, totalValidations = totalValidationsCount, totalUsers = totalUsers,
+      kmExplored = totalKmExplored, kmExploredNoOverlap = totalKmExploredNoOverlap, kmMapped = totalKmMapped,
+      totalLabels = totalLabelsCount, aiLabels = aiLabelsCount, tutorialLabels = tutorialLabelsCount,
+      totalValidations = totalValidationsCount, aiValidations = aiValidationsCount, totalUsers = totalUsers,
       numCities = numCities, numCountries = numCountries, numLanguages = numLanguages,
       byLabelType = labelTypeStatsMap.toMap
     )
-  }
-
-  /**
-   * Checks if a database schema exists.
-   *
-   * @param schemaName The name of the schema to check
-   * @return A Future containing true if the schema exists, false otherwise
-   */
-  private def checkSchemaExists(schemaName: String): Future[Boolean] = {
-    db.run(
-      sql"""
-        SELECT EXISTS(
-          SELECT 1
-          FROM information_schema.schemata
-          WHERE schema_name = $schemaName
-        )
-      """.as[Boolean].head
-    ).recover { case _ => false }
   }
 
   def getCityMapParams: Future[MapParams] =
@@ -2362,13 +2338,16 @@ class ConfigServiceImpl @Inject() (
 
       val cityName          = messagesApi(s"city.name.$cityId")(using lang)
       val cityNameShort     = config.get[Option[String]](s"city-params.city-short-name.$cityId").getOrElse(cityName)
+      val countryName       = messagesApi(s"country.name.$countryId")(using lang)
+      val showsState        = currentCountryId == "usa" && stateId.isDefined && countryId == "usa"
       val cityNameFormatted =
-        if (currentCountryId == "usa" && stateId.isDefined && countryId == "usa")
+        if (showsState)
           messagesApi("city.state", cityName, messagesApi(s"state.name.${stateId.get}")(using lang))(using lang)
-        else
-          messagesApi("city.state", cityName, messagesApi(s"country.name.$countryId")(using lang))(using lang)
+        else messagesApi("city.state", cityName, countryName)(using lang)
+      // A name showing its state still gets the country, so searching the country finds it.
+      val searchText = (if (showsState) s"$cityNameFormatted $countryName" else cityNameFormatted).toLowerCase
 
-      CityInfo(cityId, stateId, countryId, cityNameShort, cityNameFormatted, cityURL, visibility)
+      CityInfo(cityId, stateId, countryId, cityNameShort, cityNameFormatted, searchText, cityURL, visibility)
     }
   }
 
@@ -2417,6 +2396,9 @@ class ConfigServiceImpl @Inject() (
 
   def getPrivateProfilesByDefault: Boolean = cityFlag("private-profiles-by-default", getCityId)
 
+  def getNewsEmailPreChecked: Boolean =
+    config.get[Seq[String]]("news-email-opt-out-countries").contains(getCurrentCountryId)
+
   /**
    * The initial values for a new user's two privacy flags in this deployment.
    *
@@ -2450,7 +2432,7 @@ class ConfigServiceImpl @Inject() (
 
   // JVM boot time stands in for "when was this instance deployed": prod runs the staged binary as its own process, so
   // process start = deploy/restart. Under dev-mode `sbt ~run` it is the sbt JVM's start, which is close enough locally.
-  private val appStartTime: OffsetDateTime =
+  val appStartTime: OffsetDateTime =
     OffsetDateTime.ofInstant(Instant.ofEpochMilli(ManagementFactory.getRuntimeMXBean.getStartTime), ZoneOffset.UTC)
 
   def getImageryAccessToken: Future[ImageryAccessToken] = Future.fromTry(Try(getPanoSource)).flatMap { source =>
@@ -2483,11 +2465,13 @@ class ConfigServiceImpl @Inject() (
       volunteerEmail: String          = config.get[String]("volunteer-email-address")
       volunteerSupervisor: String     = config.get[String]("volunteer-supervisor-name")
       supportedLanguages: Seq[String] = config.get[Seq[String]]("play.i18n.langs")
+      newsEmailPreChecked: Boolean    = getNewsEmailPreChecked
     } yield {
       CommonPageData(cityId, envType, googleAnalyticsId, prodUrl, imageryAccess.source, imageryAccess.token,
         gMapsApiKey, mapboxApiKey, version.versionId, version.versionStartTime, version.description, appStartTime,
         BuildInfo.gitSha, BuildInfo.gitDescribe, BuildInfo.gitDirty, allCityInfo, volunteerEmail, volunteerSupervisor,
-        assetManifestService.assetDigestsJson, assetManifestService.localeFilesJson, supportedLanguages)
+        newsEmailPreChecked, assetManifestService.assetDigestsJson, assetManifestService.localeFilesJson,
+        supportedLanguages)
     }
   }
 }

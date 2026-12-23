@@ -112,16 +112,23 @@
     "title-route-complete": "¡Bravo! ¡Completaste tu ruta!",
     "subtitle": "Explora {{distance}} de {{regionName}}",
     "badge-alt": "Tu insignia de misiones",
+    "map-title": "Mapa del progreso de tu misión",
     "legend-title": "Progreso de la misión",
     "legend-this-mission": "Esta misión",
     "legend-previous-missions": "Misiones anteriores",
     "legend-community": "Progreso de la comunidad",
+    "title-neighborhood-explored": "¡Todas las calles de {{regionName}} ya están exploradas!",
+    "subtitle-neighborhood-explored": "¡Misión completada! Exploraste la última calle que nadie había recorrido.",
+    "legend-finishing-street": "La última calle, explorada por ti",
+    "finishing-street-callout": "La última calle",
+    "seal-label": "100 % explorado",
     "stat-distance-all": "{{distance}} explorados",
     "stat-distance-you": "Exploraste {{distance}}",
     "stat-labels-all": "{{count}} etiquetas creadas",
     "stat-labels-you": "Agregaste {{count}} etiquetas",
     "button-next-mission": "Siguiente misión de exploración",
     "button-keep-exploring-here": "Sigue explorando aquí",
+    "button-new-neighborhood": "Explora un barrio nuevo",
     "button-try-validation": "Probar validación"
   },
   "top-ui": {
@@ -137,7 +144,6 @@
     "feedback-title": "¿Alguna idea? ¿Encontraste algo confuso? ¿Has visto un error?<br>¡Envíanos tus comentarios!"
   },
   "right-ui": {
-    "opens-new-tab": "(se abre en una pestaña nueva)",
     "accuracy-tooltip": "La precisión se basa en validaciones de otros usuarios. Si su precisión es baja, consulte algunos errores recientes en <a href=\"/dashboard\" target=\"_blank\" id=\"tooltip-dashboard-link\">su panel de usuario</a> para ayudarlo a mejorar.",
     "no-accuracy-tooltip": "Necesitamos más datos para calcular una calificación de precisión para usted. ¡Agregue más etiquetas y regístrese para realizar un seguimiento de su calificación de precisión!",
     "current-mission": {
@@ -158,6 +164,12 @@
     "route-unavailable": {
       "message": "Esa ruta no está disponible. Es posible que se haya eliminado."
     },
+    "street-unavailable": {
+      "message": "Esa calle no está disponible para explorar. Es posible que no tenga imágenes o que se haya eliminado."
+    },
+    "region-finished": {
+      "message": "Ya exploraste todas las calles de ese vecindario, así que te llevamos a {{regionName}}."
+    },
     "reaudit": {
       "title": "Esta calle tiene imágenes más recientes",
       "message-you": "Evaluaste esta calle por última vez en {{lastMapped}}, pero las imágenes se han renovado desde entonces (en {{newImagery}}). Por favor, evalúa esta calle de nuevo para ayudarnos a analizar lo que ha cambiado.",
@@ -174,9 +186,8 @@
       "needs-reassessment-tip-others": "Un usuario evaluó este lugar por última vez en {{assessedDate}}, pero las imágenes de aquí son más recientes ({{captureDate}}). Por favor, evalúalo de nuevo para ayudarnos a analizar lo que ha cambiado."
     },
     "minimap": {
-      "coach-dismiss": "Entendido",
+      "attribution-toggle": "Créditos de los datos del mapa",
       "distance-left": "Quedan {{distance}}",
-      "explore-current-location": "Gire 360 grados para asegurarse de que no se pierda nada.",
       "fit-mission": "Ver toda la misión",
       "fit-street": "Volver al nivel de calle",
       "route-overview": "Vista general de la ruta: toca para ver toda la ruta",
@@ -186,15 +197,11 @@
       "legend-explored": "Explorado",
       "legend-ahead": "Ruta pendiente",
       "legend-you": "Usted + dirección de vista",
-      "legend-visited": "Ubicación visitada",
+      "legend-crumbs": "Círculos: lugares a los que puede ir con un clic",
       "legend-unseen": "Aún sin ver",
-      "legend-next-stops": "Paradas en su ruta",
       "forward-crumb-title": "Avanzar a la parada {{rank}}",
-      "legend-other-links": "Otras direcciones",
-      "legend-faced": "Relleno: adonde le lleva avanzar",
       "legend-earlier-labels": "Mis etiquetas anteriores",
       "link-crumb-title": "Ir a esta panorámica",
-      "legend-next-step": "Azul claro: siguiente paso (barra espaciadora)",
       "route-stop-title": "Parada {{rank}} de su ruta",
       "breadcrumb-title": "Visitado: clic para volver aquí",
       "label-marker-title": "Etiqueta {{labelType}}: clic para revisarla",
@@ -203,7 +210,10 @@
       "route-start-flag": "Inicio de la ruta",
       "route-finish-flag": "Final de la ruta",
       "mission-start-flag": "Donde empezó esta misión",
-      "mission-finish-flag": "Donde termina esta misión"
+      "mission-finish-flag": "Donde termina esta misión",
+      "map-title": "Mapa de la zona a su alrededor",
+      "unavailable": "Este navegador no puede mostrar el mapa. Puede seguir explorando sin él.",
+      "recenter": "Volver a su ubicación"
     },
     "stats": {
       "leaderboard-cta": "Ver la clasificación de la comunidad"
@@ -272,7 +282,7 @@
         "sand-gravel": "barro/arena/gra<tag-underline>v</tag-underline>a",
         "uncovered-manhole": "r<tag-underline>e</tag-underline>gistro sin tapa",
         "ends-abruptly": "termina <tag-underline>a</tag-underline>bruptamente",
-        "street-has-a-sidewalk": "la calle tiene una banqueta (<tag-underline>r</tag-underline>)",
+        "other-side-has-a-sidewalk": "el ot<tag-underline>r</tag-underline>o lado tiene una banqueta",
         "street-has-no-sidewalks": "la calle no <tag-underline>t</tag-underline>iene banquetas",
         "gravel-dirt-road": "camino <tag-underline>d</tag-underline>e tierra",
         "shared-pedestrian-car-space": "plataforma única (<tag-underline>e</tag-underline>)",

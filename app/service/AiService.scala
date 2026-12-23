@@ -8,7 +8,7 @@ import models.utils.MyPostgresProfile.api.given
 import models.utils.*
 import models.validation.{LabelValidation, ValidationOption}
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
-import play.api.libs.json.{JsObject, JsValue}
+import play.api.libs.json.{JsObject, JsValue, Json}
 import play.api.libs.ws.WSClient
 import play.api.libs.ws.WSBodyWritables.*
 import play.api.{Configuration, Logger}
@@ -18,38 +18,25 @@ import java.time.format.DateTimeFormatter
 import java.time.{LocalDate, OffsetDateTime, ZoneOffset}
 import javax.inject.*
 import scala.concurrent.{ExecutionContext, Future}
+import scala.util.Try
 
 /** The AI server rejected our password, so no request in this run can succeed. */
 class AiApiAuthException(message: String) extends Exception(message)
 
-/**
- * What [[AiService.ensureSeedRows]] had to insert: whether the AI's user_stat row was missing, and the label types
- * whose `aiValidation` mission was. Both empty means the schema already carried every row.
- */
-case class AiSeedRows(statRowInserted: Boolean, missionsInserted: Seq[LabelType]) {
+object AiService {
 
-  /** @return True when the schema already carried every row, so the run was a no-op. */
-  def nothingInserted: Boolean = !statRowInserted && missionsInserted.isEmpty
+  /**
+   * Tells the AI server's own "no imagery" 502, after which the label can never be assessed, from the one its Apache
+   * sends while the server is down. The message must match the one in sidewalk-ai-api's main.py.
+   * @param body The 502 response's body.
+   * @return True when the AI server itself said it couldn't fetch the panorama.
+   */
+  def panoFetchFailed(body: String): Boolean =
+    Try((Json.parse(body) \ "error").asOpt[String]).toOption.flatten.contains("Failed to fetch panorama")
 }
 
 @ImplementedBy(classOf[AiServiceImpl])
 trait AiService {
-
-  /**
-   * Inserts whichever of the SidewalkAI account's per-schema rows this schema lacks (#5349).
-   *
-   * 281.sql seeded the AI's user_stat row and its nine `aiValidation` missions once per schema. A schema created by
-   * cloning a donor city, or restored from an onboarding dump, has 281 marked applied and none of those rows, and
-   * nothing at runtime creates them: user_stat rows come from sign-in, missions from a person's own progress. Without
-   * the stat row the AI's labels land but fail the user_stat join most label queries carry; without the missions
-   * the first AI validation throws. Idempotent, so it is safe to run at every boot.
-   *
-   * @return What was inserted.
-   */
-  def ensureSeedRows(): Future[AiSeedRows]
-
-  /** The DBIO behind [[ensureSeedRows]], so a spec can run it inside a rolled-back transaction. */
-  def ensureSeedRowsDbio: DBIO[AiSeedRows]
 
   /**
    * Validates labels using AI by fetching label metadata, calling the AI API, and saving results.
@@ -83,7 +70,6 @@ class AiServiceImpl @Inject() (
     labelAiAssessmentTable: models.label.LabelAiAssessmentTable,
     labelAiFailureTable: models.label.LabelAiFailureTable,
     missionTable: models.mission.MissionTable,
-    userStatTable: models.user.UserStatTable,
     panoDataService: PanoDataService
 )(using val ec: ExecutionContext)
     extends AiService
@@ -122,17 +108,6 @@ class AiServiceImpl @Inject() (
       Future.successful(Seq.empty[Option[LabelAiAssessment]])
     }
   }
-
-  def ensureSeedRows(): Future[AiSeedRows] = db.run(ensureSeedRowsDbio)
-
-  def ensureSeedRowsDbio: DBIO[AiSeedRows] = (for {
-    // The mission inserts are exists-then-insert, which a transaction alone doesn't serialize: two boots of the same
-    // schema at once (a deploy overlapping a restart) would each see "missing" and both insert. The lock is
-    // database-wide, so every city's boot takes it in turn, for the milliseconds this transaction lasts.
-    _                        <- sql"SELECT 1 FROM pg_advisory_xact_lock(5349)".as[Int]
-    statRows: Int            <- userStatTable.insertAiUserStatIfMissing()
-    missions: Seq[LabelType] <- missionTable.insertMissingAiValidationMissions()
-  } yield AiSeedRows(statRows == 1, missions)).transactionally
 
   def validateLabelsWithAiDaily(n: Int): Future[Seq[Option[LabelAiAssessment]]] = {
     if (AI_ENABLED && (AI_VALIDATIONS_ON || AI_TAG_SUGGESTIONS_ON)) {
@@ -237,14 +212,28 @@ class AiServiceImpl @Inject() (
     val url: String                      = s"https://${SIDEWALK_AI_API_HOSTNAME}/process"
     val labelId: Int                     = labelData.labelId
 
-    // Create form data for the multipart request.
-    val formData = Map(
+    // Create form data for the request. The pano's rig pitch and roll (degrees, as stored) let the API centre its
+    // crop on what the labeler clicked rather than on the stored pixel, which carries the rig-tilt error of #4784
+    // (#5788). The API treats them as optional (NaN counts as unknown), but rejects infinite values and any beyond
+    // +/-30 degrees with a 400 (MAX_POSE_DEG in sidewalk-ai-api's main.py; keep the two in step), which would leave
+    // the label unassessed on every nightly run. Such poses are bad data, so they're dropped and the label is assessed
+    // uncorrected, as before.
+    // `coord_frame` says which frame x/y are in: human labels are placed in the gravity-levelled viewer frame
+    // ("level"), which is what the API corrects; a label whose pano_x/pano_y are already image-frame pixels (the AI
+    // labeler's submissions, or labels placed after a #4784 fix at the source) must be sent as "rig" so it is not
+    // corrected twice. AI-labeler submissions never reach this call today (submitAiLabelData doesn't call the AI API,
+    // and getLabelsToValidateWithAi excludes the AI role); choosing the frame per label belongs with #5790.
+    val maxPoseDeg: Double              = 30.0
+    def validPose(deg: Double): Boolean = !deg.isNaN && !deg.isInfinite && math.abs(deg) <= maxPoseDeg
+    val formData                        = Map(
       "label_type"  -> labelData.labelType.name.toLowerCase,
       "panorama_id" -> labelData.panoData.panoId,
       "x"           -> (labelData.labelPoint.panoX.toDouble / labelData.panoData.width.get).toString,
       "y"           -> (labelData.labelPoint.panoY.toDouble / labelData.panoData.height.get).toString,
-      "city"        -> cityId
-    )
+      "city"        -> cityId,
+      "coord_frame" -> "level"
+    ) ++ labelData.panoData.cameraPitch.filter(validPose).map(p => "camera_pitch" -> p.toString) ++
+      labelData.panoData.cameraRoll.filter(validPose).map(r => "camera_roll" -> r.toString)
 
     // No redirects, so the password can't be forwarded to some other host.
     ws.url(url)
@@ -271,7 +260,13 @@ class AiServiceImpl @Inject() (
             val apiVersion     = (json \ "api_version").as[String]
             val valModelId     = (json \ "validator_model_id").as[String]
             val taggerModelId  = (json \ "tagger_model_id").asOpt[String]
-            val aiImageSource  = AiImageSource.withName((json \ "image_source").as[String])
+            val valRevision    = (json \ "validator_revision").asOpt[String]
+            val taggerRevision = (json \ "tagger_revision").asOpt[String]
+            // Every current API release sends these, so a gap means the response format changed under us.
+            if (valRevision.isEmpty || (taggerModelId.isDefined && taggerRevision.isEmpty)) {
+              logger.warn(s"AI API $apiVersion sent no model revision for label $labelId, so it is saved without one.")
+            }
+            val aiImageSource = AiImageSource.withName((json \ "image_source").as[String])
 
             // Read training dates.
             val dateFormatter   = DateTimeFormatter.ofPattern("MM-dd-yyyy")
@@ -285,12 +280,18 @@ class AiServiceImpl @Inject() (
 
             Future.successful(
               Some(
-                LabelAiAssessment(0, labelData.labelId, labelData.labelType, valResult, valAccuracy, valConfidence,
-                  tags, tagsNotPresent, tagsConfidence, apiVersion, valModelId, valTrainingDate, taggerModelId,
-                  taggerTrainingDate, OffsetDateTime.now, None, aiImageSource)
+                LabelAiAssessment(
+                  labelAiAssessmentId = 0, labelId = labelData.labelId, labelType = labelData.labelType,
+                  validationResult = valResult, validationAccuracy = valAccuracy, validationConfidence = valConfidence,
+                  tags = tags, tagsNotPresent = tagsNotPresent, tagsConfidence = tagsConfidence,
+                  apiVersion = apiVersion, validatorModelId = valModelId, validatorTrainingDate = valTrainingDate,
+                  validatorRevision = valRevision, taggerModelId = taggerModelId,
+                  taggerTrainingDate = taggerTrainingDate, taggerRevision = taggerRevision,
+                  timestamp = OffsetDateTime.now, labelValidationId = None, aiImageSource = aiImageSource
+                )
               )
             )
-          } else if (response.status == 502) {
+          } else if (response.status == 502 && AiService.panoFetchFailed(response.body)) {
             // The AI API tried both its scraped cache and a fresh download from Google and got nothing back, so the
             // imagery is likely expired. Check expiration (panoExists records it) then record a failure row so we stop
             // retrying this label. Sequenced with flatMap rather than Await so we don't block a pool thread on the call.

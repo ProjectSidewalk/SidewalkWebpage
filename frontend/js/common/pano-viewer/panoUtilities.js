@@ -26,6 +26,22 @@ util.pano.TUTORIAL_PANO_IDS = new Set(['tutorial', 'afterWalkTutorial']);
 util.pano.MS_PER_JULIAN_YEAR = 365.25 * 24 * 3600 * 1000;
 
 /**
+ * Whether a key aimed at this element is the page's rather than the pano's. The viewers swallow arrow keys (and
+ * WASD/Space) in a window capture listener, which runs before any other handler, so whatever needs those keys has to
+ * be let through here: a text field, where they move the cursor, and the reason pop-up, whose chips move focus with
+ * the arrows (#5475).
+ *
+ * @param {EventTarget|null} target - The keydown's target.
+ * @returns {boolean}
+ */
+util.pano.keyBelongsToPage = function (target) {
+  if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && target.type === 'text')) {
+    return true;
+  }
+  return target instanceof Element && target.closest('.reason-popover') !== null;
+};
+
+/**
  * A JWT's `exp` claim as epoch milliseconds. Per-session tokens (Infra3d's, via Cognito) carry their expiry, so a
  * viewer can plan renewal from the token alone.
  * @param {string} token - The bearer token.
@@ -417,53 +433,6 @@ util.pano.centeredPovToCanvasCoord = (
   // Use the calculated pixel offsets. Return null if not in the viewport.
   const targetX = canvasWidth / 2 + du;
   const targetY = canvasHeight / 2 - dv;
-  if (targetX > -margin && targetX < canvasWidth + margin && targetY > -margin && targetY < canvasHeight + margin) {
-    return { x: targetX, y: targetY };
-  } else {
-    return null;
-  }
-};
-
-/**
- * Helper function that converts the heading to be in the range [-180,180).
- *
- * @param {number} heading - The heading to convert.
- * @returns {number} The heading converted to the range [-180,180).
- */
-util.pano.wrapHeading = (heading) => {
-  // We shift to the range [0,360) because of the way JS behaves for modulos of negative numbers.
-  heading = (heading + 180) % 360;
-
-  // Determine if we have to wrap around.
-  if (heading < 0) heading += 360;
-
-  return heading - 180;
-};
-
-/**
- * A simpler version of centeredPovToCanvasCoord which does not have to do the spherical projection because the raw
- * StreetView tiles are just panned around when the user changes the viewport position.
- *
- * PanoMarker starts here and upgrades to centeredPovToCanvasCoord only once the browser hands it a WebGL context,
- * so this is the projection every marker uses on a WebGL-less browser.
- *
- * @param {{heading: number, pitch: number}} centeredPov - Translating the center point at this POV to newPov
- * @param {{heading: number, pitch: number, zoom: number}} newPov - The POV within the panorama to use wrt true north
- * @param {number} canvasWidth - Width of the canvas
- * @param {number} canvasHeight - Height of the canvas
- * @param {number} margin - The extra pixels around canvas width/height where we don't return null, usually label radius
- * @returns {{x: number, y: number}|null} Canvas coordinates for the point at `newPov`; null if not on the canvas
- */
-util.pano.centeredPovToCanvasCoord2d = (centeredPov, newPov, canvasWidth, canvasHeight, margin) => {
-  // In the 2D environment, the FOV follows the documented curve.
-  const hfov = 180 / Math.pow(2, newPov.zoom);
-  const vfov = hfov * (canvasHeight / canvasWidth);
-  const dh = util.pano.wrapHeading(centeredPov.heading - newPov.heading);
-  const dv = centeredPov.pitch - newPov.pitch;
-
-  // Use the calculated pixel offsets. Return null if not in the viewport.
-  const targetX = canvasWidth / 2 + (dh / hfov * canvasWidth);
-  const targetY = canvasHeight / 2 - (dv / vfov * canvasHeight);
   if (targetX > -margin && targetX < canvasWidth + margin && targetY > -margin && targetY < canvasHeight + margin) {
     return { x: targetX, y: targetY };
   } else {

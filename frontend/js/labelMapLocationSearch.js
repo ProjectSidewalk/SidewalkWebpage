@@ -11,6 +11,9 @@
  * rather than added as a floating control.
  */
 
+import { MapboxSearchBox } from '@mapbox/search-js-web';
+import maplibregl from './common/maplibregl.js';
+import i18next from 'i18next';
 import { util } from './common/utilities.js';
 
 // Fraction of the region's own span to pad the search bbox by on each edge, so places just outside the audited
@@ -22,8 +25,8 @@ const CITY_BBOX_BUFFER_FRACTION = 0.1;
  * Compute a slightly-buffered bounding box of a GeoJSON FeatureCollection (or single Feature).
  *
  * @param {Record<string, any>} geojson - GeoJSON FeatureCollection or Feature with Polygon/MultiPolygon geometry.
- * @returns {number[][]|null} bbox as [[minLng, minLat], [maxLng, maxLat]] (Mapbox LngLatBounds order),
- *                            padded by CITY_BBOX_BUFFER_FRACTION per edge, or null if no coordinates found.
+ * @returns {[[number, number], [number, number]]|null} bbox as [[minLng, minLat], [maxLng, maxLat]] (Mapbox
+ *   LngLatBounds order), padded by CITY_BBOX_BUFFER_FRACTION per edge, or null if no coordinates found.
  */
 function cityBoundingBox(geojson) {
   let minLng = Infinity;
@@ -53,7 +56,8 @@ function cityBoundingBox(geojson) {
 }
 
 // Layer id the region polygons are rendered under. Must match REGION_LAYER_NAME in
-// `frontend/js/ps-map/addRegionsToMap.js`, which owns the layer and attaches `completionRate` to each feature.
+// `frontend/js/ps-map/addRegionsToMap.js`, which owns the layer and attaches the backend's completion figures to
+// each feature.
 const REGION_LAYER_ID = 'region-polygons';
 
 /**
@@ -62,18 +66,21 @@ const REGION_LAYER_ID = 'region-polygons';
  * Queried from the rendered layer rather than re-fetched so the completion figure shown here is by construction the
  * same one the choropleth is displaying underneath the pin.
  *
- * @param {mapboxgl.Map} map - The LabelMap.
+ * @param {maplibregl.Map} map - The LabelMap.
  * @param {number} lat - Latitude of the point.
  * @param {number} lng - Longitude of the point.
- * @returns {{name: string, completionRate: number}|null} Region name and 0-100 completion, or null if the
- *          point isn't inside a rendered region (outside the deployment, or the layer hasn't loaded).
+ * @returns {{name: string, exploredPercent: number, needsExploring: boolean}|null} Region name, the whole percent
+ *          explored and whether streets are left, both as the backend reports them (`/regions/completionRates`), or
+ *          null if the point isn't inside a rendered region (outside the deployment, or the layer hasn't loaded).
  */
 function regionAt(map, lat, lng) {
   if (!map.getLayer(REGION_LAYER_ID)) return null;
   const hits = map.queryRenderedFeatures(map.project([lng, lat]), { layers: [REGION_LAYER_ID] });
   const props = hits?.[0]?.properties;
   if (!props) return null;
-  return { name: props.name, completionRate: props.completionRate };
+  return {
+    name: props.name, exploredPercent: props.explored_percent, needsExploring: props.needs_exploring === true,
+  };
 }
 
 /**
@@ -96,7 +103,7 @@ export function streetAddress(props) {
 /**
  * Build the "explore here" popup body.
  *
- * @param {mapboxgl.Map} map - The LabelMap, for looking up the surrounding region.
+ * @param {maplibregl.Map} map - The LabelMap, for looking up the surrounding region.
  * @param {number} lat - Latitude the Explore session should open at.
  * @param {number} lng - Longitude the Explore session should open at.
  * @param {string} placeName - Name of the searched place, or '' when the result carried none.
@@ -111,9 +118,9 @@ export function buildExploreHereContent(map, lat, lng, placeName, address, explo
   const region = regionAt(map, lat, lng);
   // Only pitch an incomplete region — telling someone a finished area is "100% explored" reads as "nothing to
   // do here", the opposite of the invitation this popup is making.
-  const showProgress = region && Number.isFinite(region.completionRate)
-    && region.completionRate < 100;
-  const percent = showProgress ? Math.round(region.completionRate) : 0;
+  // "Incomplete" and the percent are the backend's (#6150), so this can never pitch a region as "100% explored".
+  const showProgress = Boolean(region?.needsExploring) && Number.isFinite(region.exploredPercent);
+  const percent = showProgress ? Number(region.exploredPercent) : 0;
 
   // Only trusted markup goes through innerHTML. The place, address, and region strings come from outside this codebase
   // (Mapbox search results are built on user-editable OSM data), so they are set via textContent below — interpolating
@@ -148,14 +155,14 @@ export function buildExploreHereContent(map, lat, lng, placeName, address, explo
 /**
  * Initialize the LabelMap address search box.
  *
- * @param {mapboxgl.Map} map - The Mapbox GL map created by createPSMap.
- * @param {string} mapboxApiKey - Mapbox access token (the same token that initialized the map).
+ * @param {maplibregl.Map} map - The map created by createPSMap.
+ * @param {string} mapboxApiKey - Mapbox access token: the search is Mapbox's, though the map is not (#6164).
  * @returns {{clear: () => boolean}|null} Handle whose `clear()` takes the searched place back off the
- *          map (true if there was one), or null if the sidebar container or the Search SDK is unavailable.
+ *          map (true if there was one), or null if the page has no sidebar container for it.
  */
 export function initLabelMapLocationSearch(map, mapboxApiKey) {
   const container = document.getElementById('labelmap-search-box');
-  if (!container || typeof MapboxSearchBox === 'undefined') return null;
+  if (!container) return null;
 
   const searchBox = new MapboxSearchBox();
   searchBox.accessToken = mapboxApiKey;
@@ -165,12 +172,13 @@ export function initLabelMapLocationSearch(map, mapboxApiKey) {
   // Let the component fly the map to the selected result, but draw our own marker: the stock Mapbox pin is generic,
   // and the component keeps no reference to it, so a custom element is also what makes hover/focus interaction
   // possible at all.
-  searchBox.mapboxgl = mapboxgl;
   searchBox.marker = false;
 
   // onAdd(map) binds the map (enabling the auto-flyTo and a map-center proximity bias) and returns the
-  // control's DOM element, which we place inside the sidebar instead of handing to map.addControl().
-  const searchBoxElement = searchBox.onAdd(map);
+  // control's DOM element, which we place inside the sidebar instead of handing to map.addControl(). The component
+  // is written for a Mapbox map, but all it asks of one (flyTo, cameraForBounds, the center and zoom, moveend) a
+  // MapLibre map answers the same way.
+  const searchBoxElement = searchBox.onAdd(/** @type {any} */ (map));
   container.appendChild(searchBoxElement);
   const searchInput = searchBoxElement.querySelector('input[role="combobox"]');
   // Seed the aria-expanded that Search JS itself only writes once its result list has opened (#5087).
@@ -239,7 +247,7 @@ export function initLabelMapLocationSearch(map, mapboxApiKey) {
   //
   // Closing the popup is unscoped, as it has always been: it belongs to the pin and to nothing else on the page, so
   // Escape from anywhere is unambiguous. CLEARING is scoped to the search's own controls, because Escape is the
-  // dismiss key for half the page — the AccessScore cluster sheet, a label card, a Mapbox popup, the suggestion list
+  // dismiss key for half the page — the AccessScore cluster sheet, a label card, a map popup, the suggestion list
   // — and an unscoped clear would silently take the pin away every time one of those was dismissed. An open modal
   // owns Escape outright, popup included, since that Escape is aimed at the dialog.
   //
@@ -264,7 +272,7 @@ export function initLabelMapLocationSearch(map, mapboxApiKey) {
     const feature = e.detail?.features?.[0];
     if (!feature) return;
     const [lng, lat] = feature.geometry.coordinates;
-    const props = feature.properties || {};
+    const props = /** @type {Record<string, any>} */ (feature.properties || {});
     // No fallback for a missing name: `place_formatted` is a locality line ("Teaneck, NJ 07666, United States"), and
     // presenting that as the place's *name* — here and in the Explore greeting the name feeds — reads as broken.
     const placeName = props.name || '';
@@ -291,7 +299,7 @@ export function initLabelMapLocationSearch(map, mapboxApiKey) {
     pinEl.type = 'button';
     pinEl.className = 'ps-search-pin';
     pinEl.setAttribute('aria-label', placeName || address || i18next.t('labelmap:search-pin'));
-    // Drawn as one SVG rather than a badge plus a CSS tail: Mapbox puts its own `.mapboxgl-marker` class (with
+    // Drawn as one SVG rather than a badge plus a CSS tail: MapLibre puts its own `.maplibregl-marker` class (with
     // `position: absolute`) on this very element, so any tail positioned against it is at the mercy of which rule
     // wins. Baking the point into the path makes the geometry independent of the marker's own styling.
     pinEl.innerHTML = `
@@ -303,12 +311,12 @@ export function initLabelMapLocationSearch(map, mapboxApiKey) {
                x="8" y="8" width="22" height="22"/>
       </svg>`;
 
-    searchMarker = new mapboxgl.Marker({ element: pinEl, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(map);
+    searchMarker = new maplibregl.Marker({ element: pinEl, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(map);
     searchPinEl = pinEl;
 
     const showPopup = () => {
       if (exploreHerePopup) return;
-      exploreHerePopup = new mapboxgl.Popup({
+      exploreHerePopup = new maplibregl.Popup({
         offset: 46,
         closeOnClick: false,
         closeButton: false,

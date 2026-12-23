@@ -3,7 +3,8 @@
  * @typedef {object} AccessScoreRankRow
  * @property {number} id - The region's or street's id.
  * @property {string} name - What to show; the caller has already named an unnamed way.
- * @property {number} score - In [0, 1].
+ * @property {?number} score - In [0, 1], or null for a neighborhood not scored yet, which is listed after the
+ *   scored ones (#6152) with no position, an empty bar and a dash.
  * @property {string} label - The row's accessible name, which also carries its tooltip: the caller writes it,
  *   since a neighborhood's says how much of it was explored and a street's says how long it is.
  */
@@ -25,6 +26,8 @@ import { util } from '../common/utilities.js';
  *   2,134 scored streets"), or '' for none.
  * @property {string} empty - What to say instead of an empty list, which differs by unit: a neighborhood can be
  *   ranked once it is explored enough, a street once it is audited at all.
+ * @property {boolean} [hasCard] - Whether hovering a row opens a card naming it in full (neighborhoods, #6152); the
+ *   site tooltip would then be a second box saying less.
  */
 
 /**
@@ -35,9 +38,11 @@ import { util } from '../common/utilities.js';
  * This view answers "where does this one sit among the others", so it is never reduced to the selection: a
  * selected row is marked in place (`aria-current`) and a brush mutes the rows outside its range rather
  * than removing them. Rows keep their identity across updates — a weight change reorders the existing buttons
- * rather than rebuilding them, so focus and hover survive a slider drag.
+ * rather than rebuilding them, so hover survives a slider drag, and a redraw that keeps the order keeps focus.
  *
  * Callbacks: `onSelect(id)` on a click; `onHover(id)` and `onHoverEnd()` as the pointer or focus rests on a row.
+ * Focus counts only where it is `:focus-visible`: focus put back on a row after a mouse click would otherwise call up
+ * the hover again. Escape on a row ends the hover and leaves focus where it is.
  * @augments {AccessScoreChart<AccessScoreRankBarsData>}
  */
 export class AccessScoreRankBars extends AccessScoreChart {
@@ -82,20 +87,22 @@ export class AccessScoreRankBars extends AccessScoreChart {
   /** @param {AccessScoreRankBarsData} data - What to draw, over the rows of the last render. */
   update(data) {
     const list = this.#els.list;
-    // Appending an existing node moves it, so the reorder is the sort itself, with no teardown.
+    // A browser drops focus from a node it moves, even back to where it was, so only rows out of place move: a
+    // redraw that keeps the order (a selection cleared, focus just put back on its row) keeps focus too.
     data.rows.forEach((r, i) => {
       const row = this.#rows.get(r.id);
-      list.appendChild(row.li);
-      row.pos.textContent = AccessScoreChart.number(i + 1);
-      row.bar.style.width = `${r.score * 100}%`;
-      row.bar.style.backgroundColor = ScoreRamp.at(r.score);
-      row.score.textContent = AccessScoreChart.score(r.score);
+      if (list.children[i] !== row.li) list.insertBefore(row.li, list.children[i] ?? null);
+      const scored = r.score !== null;
+      row.pos.textContent = scored ? AccessScoreChart.number(i + 1) : '';
+      row.bar.style.width = scored ? `${r.score * 100}%` : '0%';
+      row.bar.style.backgroundColor = scored ? ScoreRamp.at(r.score) : '';
+      row.score.textContent = scored ? AccessScoreChart.score(r.score) : '—';
+      row.button.classList.toggle('acs-rank__row--unscored', !scored);
       row.button.classList.toggle('acs-rank__row--out', Boolean(data.outIds?.has(r.id)));
-      // A name like "Al 'Ummah Community Center" reaches the accessible name as written, and the tooltip (an HTML
-      // sink) escaped exactly once.
       row.button.setAttribute('aria-label', r.label);
-      // The name column is narrow enough to clip a long name; the tooltip carries the whole line.
-      row.button.setAttribute('data-ps-tooltip', util.escapeHTML(r.label));
+      // The name column is narrow enough to clip a long name; the tooltip carries the whole line, unless a card does.
+      if (data.hasCard) row.button.removeAttribute('data-ps-tooltip');
+      else row.button.setAttribute('data-ps-tooltip', r.label);
     });
     this.#markSelected(data.selectedId);
     this.#els.note.hidden = data.note === '';
@@ -129,6 +136,20 @@ export class AccessScoreRankBars extends AccessScoreChart {
     if (changed && id !== null) this.#rows.get(id)?.li.scrollIntoView?.({ block: 'nearest' });
   }
 
+  /**
+   * Whether an element's focus shows, as the browser judges it: a keyboard move, not a click or a script putting
+   * focus back after a mouse close.
+   * @param {Element} el - The focused element.
+   * @returns {boolean} True where the browser can't say, so keyboard focus is never left without its card.
+   */
+  static #focusVisible(el) {
+    try {
+      return el.matches(':focus-visible');
+    } catch {
+      return true;
+    }
+  }
+
   #bind() {
     const list = this.#els.list;
     const idOf = (e) => {
@@ -146,7 +167,10 @@ export class AccessScoreRankBars extends AccessScoreChart {
     list.addEventListener('pointerleave', () => this.emit('onHoverEnd'));
     list.addEventListener('focusin', (e) => {
       const id = idOf(e);
-      if (id !== null) this.emit('onHover', id);
+      if (id !== null && AccessScoreRankBars.#focusVisible(e.target)) this.emit('onHover', id);
+    });
+    list.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && idOf(e) !== null) this.emit('onHoverEnd');
     });
     list.addEventListener('focusout', (e) => {
       if (!list.contains(e.relatedTarget)) this.emit('onHoverEnd');

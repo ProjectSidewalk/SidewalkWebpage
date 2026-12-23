@@ -2,6 +2,7 @@ package controllers.api
 
 import controllers.api.BaseApiController
 import org.apache.pekko.stream.Materializer
+import org.apache.pekko.util.Timeout
 import org.scalatest.concurrent.Eventually
 import org.scalatest.time.{Seconds, Span}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
@@ -14,6 +15,7 @@ import util.SidewalkSpec
 
 import java.nio.file.Files
 import java.time.Instant
+import scala.concurrent.duration.DurationInt
 import scala.util.Using
 
 /**
@@ -311,14 +313,23 @@ class PublicApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with Eventuall
       val worldBbox = "-180,-85,180,85"
       val resp      = route(app, FakeRequest(GET, s"/v3/api/labelClusters?includeRawLabels=true&bbox=$worldBbox")).get
       status(resp) mustBe OK
-      val json = contentAsJson(resp)
+      // The whole city on purpose, which on a big dev database takes about as long as the default 20 s limit (#6109).
+      val json = contentAsJson(resp)(using Timeout(2.minutes), mat)
       (json \ "type").as[String] mustBe "FeatureCollection"
-      val rawLabels = (json \ "features")
-        .as[Seq[JsObject]]
-        .flatMap(f => (f \ "properties" \ "labels").asOpt[Seq[JsObject]].getOrElse(Seq.empty))
+      val clusters     = (json \ "features").as[Seq[JsObject]].map(f => (f \ "properties").as[JsObject])
+      val rawLabels    = clusters.flatMap(c => (c \ "labels").asOpt[Seq[JsObject]].getOrElse(Seq.empty))
       val knownSources = models.pano.PanoSource.names
       rawLabels.foreach { label =>
         (label \ "pano_source").asOpt[String].foreach { source => knownSources must contain(source) }
+      }
+
+      // Each cluster says how many of its labels the AI placed, and its member labels agree (#5056).
+      clusters.foreach { cluster =>
+        val aiLabelCount = (cluster \ "ai_label_count").as[Int]
+        aiLabelCount + (cluster \ "human_label_count").as[Int] mustBe (cluster \ "cluster_size").as[Int]
+        val sources = (cluster \ "labels").as[Seq[JsObject]].map(label => (label \ "label_source").as[String])
+        sources.toSet.subsetOf(Set("human", "ai")) mustBe true
+        sources.count(_ == "ai") mustBe aiLabelCount
       }
     }
 

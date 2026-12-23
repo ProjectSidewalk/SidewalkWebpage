@@ -3,6 +3,8 @@
  * @typedef {{shapeKey: string} & Record<string, any>} AccessScoreChartData
  */
 
+import i18next from 'i18next';
+
 /**
  * Base for the views in the AccessScore insights dock (#5217): a container, the callbacks a view reports through,
  * and the render/update split that keeps a slider drag cheap.
@@ -15,7 +17,7 @@
  * `style.width`, `style.backgroundColor`, class toggles, and `textContent` on nodes cached at render. The dock is
  * the only caller and batches its calls into one animation frame; nothing here schedules anything.
  *
- * The views are hand-rolled HTML rather than a chart library: the page already carries Mapbox GL and a pano SDK,
+ * The views are hand-rolled HTML rather than a chart library: the page already carries MapLibre GL and a pano SDK,
  * and every datum here is a named, focusable element in its own right, which is also why there is no separate
  * table view — the chart *is* readable without color or a pointer.
  * @template {AccessScoreChartData} [T=AccessScoreChartData]

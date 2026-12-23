@@ -1,0 +1,1085 @@
+{
+  "label_type": "Obstacle",
+  "card": {
+    "title": "Obstacle in Path",
+    "headline": "A physical obstacle impedes the path",
+    "rule": "Label things like poles, fire hydrants, parked cars, and trash cans that block or narrow the path.",
+    "standards": [
+      {
+        "label": "PROWAG R302.2",
+        "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+      },
+      {
+        "label": "PROWAG R402.5",
+        "url": "https://www.access-board.gov/prowag/supplemental.html#r4025-required-clear-width"
+      }
+    ],
+    "drawing_alt": "Drawing: a pole in the middle of a sidewalk, leaving a narrow gap on each side",
+    "photos": [
+      {
+        "alt": "Utility pole standing in the sidewalk, taking most of its width.",
+        "credit": "Image: Google Street View (Walla Walla, 2023-08), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=RUcfblQWPiMxMovOS7_xXA&heading=327.75&pitch=-30.875"
+      },
+      {
+        "alt": "Two wheeled trash bins left on a residential sidewalk.",
+        "credit": "Image: Google Street View (Chicago, 2024-08), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=B2Av2F1RkJSo0JBbXuotmA&heading=90.39508819580078&pitch=-35.0"
+      },
+      {
+        "alt": "SUV parked in a driveway across the whole sidewalk.",
+        "credit": "Image: Google Street View (Teaneck, 2020-11), via Project Sidewalk",
+        "author": null,
+        "license": null,
+        "license_url": null,
+        "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=B4B1BQup0jkb8UAFFp3_6w&heading=133.4120063060443&pitch=-24.253716718374296"
+      }
+    ]
+  },
+  "tags": [
+    {
+      "tag": "trash/recycling can",
+      "card": {
+        "title": "Trash/recycling can",
+        "headline": "Trash or recycling bins blocking the path",
+        "rule": "Label only when a bin blocks the path. Loose bags without a bin are Litter/garbage.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: two wheeled bins standing in the middle of a sidewalk, with a narrow gap each side",
+        "photos": [
+          {
+            "alt": "Trash and recycling bins left on a narrow sidewalk beside parked cars.",
+            "credit": "Image: Google Street View (Waltham, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=3yoThqh5hPIi28awG_fKZw&heading=91.57718750000004&pitch=-17.75"
+          },
+          {
+            "alt": "Two trash carts sitting on a narrow sidewalk.",
+            "credit": "Image: Google Street View (Chicago, 2024-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=R43Dk6sDALHA3HtPcUqJvw&heading=358.84820556640625&pitch=-24.125"
+          },
+          {
+            "alt": "Two large trash carts standing on the sidewalk.",
+            "credit": "Image: Google Street View (Chicago, 2024-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=B2Av2F1RkJSo0JBbXuotmA&heading=90.39508819580078&pitch=-35.0"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "fire hydrant",
+      "card": {
+        "title": "Fire hydrant",
+        "headline": "A fire hydrant that blocks the path",
+        "rule": "Label only fire hydrants that block or significantly narrow the path, as in the photos.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a red fire hydrant in the middle of a sidewalk, with a narrow gap each side",
+        "photos": [
+          {
+            "alt": "A red hydrant standing on a narrow sidewalk.",
+            "credit": "Image: Google Street View (Pittsburgh, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=vBMYlMkuF7Zfa9MbGTuxyw&heading=137.375&pitch=-30.25"
+          },
+          {
+            "alt": "A hydrant on a curving corner sidewalk.",
+            "credit": "Image: Google Street View (Cliffside Park, 2023-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6ebjvk9kweI4jUYh-WgD7w&heading=79.85267639160156&pitch=-11.964285850524902"
+          },
+          {
+            "alt": "A red fire hydrant standing on the sidewalk.",
+            "credit": "Image: Google Street View (Chicago, 2022-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AYOcumfBBs3qYPQe5IrKeg&heading=322.47436425810713&pitch=-13.437088176682"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "pole",
+      "card": {
+        "title": "Pole",
+        "headline": "A pole or post that blocks the path",
+        "rule": "Label only poles that block or significantly narrow the path, as in the photos.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a street-light pole in the middle of a sidewalk, with a narrow gap each side",
+        "photos": [
+          {
+            "alt": "A light pole standing in a brick sidewalk beside a park.",
+            "credit": "Image: Google Street View (Amsterdam, 2021-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IJ_g28U1hgbM4u4HCzhF3A&heading=129.6875&pitch=-32.5"
+          },
+          {
+            "alt": "A utility pole standing in a narrow sidewalk by a stone wall.",
+            "credit": "Image: Google Street View (St. Louis, 2025-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=f_MR9_y27YdrXagxxKcSMg&heading=227.77232360839844&pitch=-21.901784896850586"
+          },
+          {
+            "alt": "A utility pole in a narrow sidewalk against a stone wall.",
+            "credit": "Image: Google Street View (Waltham, 2025-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9iKpc_UZ2BFaoNlxuiCWtw&heading=202.5&pitch=-16.625"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "tree",
+      "card": {
+        "title": "Tree",
+        "headline": "A tree that blocks the path",
+        "rule": "Label only trees that block or significantly narrow the path, as in the photos.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a tree trunk and its pit in the middle of a sidewalk, with a narrow gap each side",
+        "photos": [
+          {
+            "alt": "A tree trunk in a narrow sidewalk along an ivy-covered wall.",
+            "credit": "Image: Google Street View (Seattle, 2018-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=xcKsb5JdpSNd2iVpxU1goA&heading=354.77008056640625&pitch=-35.0"
+          },
+          {
+            "alt": "A thick tree trunk standing in the middle of the sidewalk.",
+            "credit": "Image: Google Street View (Mexico City, 2019-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=yBEslolyiNdc7195DbYEAQ&heading=28.578125&pitch=-19.151784896850586"
+          },
+          {
+            "alt": "A young tree growing in the middle of a sidewalk.",
+            "credit": "Image: Google Street View (Chicago, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=51S9GUHqZ8KLTz3-jt5VqQ&heading=50.0&pitch=-10.0"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "vegetation",
+      "card": {
+        "title": "Vegetation",
+        "headline": "Plants grown out over the path",
+        "rule": "Tag plants that obstruct or narrow the path. Grass in cracks is a Surface Problem.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          },
+          {
+            "label": "PROWAG R402.4",
+            "url": "https://www.access-board.gov/prowag/supplemental.html#r4024-vertical-clearance"
+          }
+        ],
+        "drawing_alt": "Drawing: a hedge grown out over a sidewalk, leaving a narrow gap at the curb",
+        "photos": [
+          {
+            "alt": "An overgrown hedge spilling across the sidewalk.",
+            "credit": "Image: Google Street View (Seattle, 2022-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=AzcBvkhL_HEAv09e4HYHcg&heading=79.08928680419922&pitch=-28.82589340209961"
+          },
+          {
+            "alt": "Spiky yucca plants spreading over a corner sidewalk.",
+            "credit": "Image: Google Street View (San Pedro Garza García, 2019-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=USo9Dvm4lZbFvtAUrRN2yA&heading=81.83036041259766&pitch=-17.785715103149414"
+          },
+          {
+            "alt": "Tall weeds grown over a sidewalk by a road.",
+            "credit": "Image: Google Street View (Chicago, 2024-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=TDWKarABl88LlFZJZMz9qw&heading=159.875&pitch=-16.625"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "parked car",
+      "card": {
+        "title": "Parked car",
+        "headline": "A parked car blocking part or all of the path",
+        "rule": "Only a car parked on the pedestrian path counts, not a moving car or one parked in the street.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a car parked with two wheels up on a sidewalk, seen from behind, with the narrow gap left beside it marked and a wheelchair rider approaching",
+        "photos": [
+          {
+            "alt": "A white car parked on the sidewalk along a row of houses.",
+            "credit": "Image: Google Street View (Mexico City, 2019-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=be6Ow7H0faZeiDLFStscjA&heading=296.265625&pitch=-16.09375"
+          },
+          {
+            "alt": "An old pickup parked across the sidewalk.",
+            "credit": "Image: Google Street View (Walla Walla, 2012-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=TAr58UNoXUeqeC9EBVZVVw&heading=314.7517395019531&pitch=-23.25169563293457"
+          },
+          {
+            "alt": "An SUV parked in a driveway across the whole sidewalk.",
+            "credit": "Image: Google Street View (Teaneck, 2020-11), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=B4B1BQup0jkb8UAFFp3_6w&heading=133.4120063060443&pitch=-24.253716718374296"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "parked bike",
+      "card": {
+        "title": "Parked bike",
+        "headline": "A parked bike or bike rack in the path",
+        "rule": "Label only when a bike or rack leaves too little room. Scooters and motorcycles have their own tag.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a bicycle left standing in the middle of a sidewalk, with a narrow gap each side",
+        "photos": [
+          {
+            "alt": "A red share bike parked across a walkway by stairs.",
+            "credit": "Image: Google Street View (Seattle, 2019-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_pISowpD6X6nfF-PK3SI3Q&heading=324.9464416503906&pitch=-20.540178298950195"
+          },
+          {
+            "alt": "Two bikes left lying across a residential sidewalk.",
+            "credit": "Image: Google Street View (Oradell, 2018-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=K6hc2Otz62oJn7LYULgr3A&heading=95.05999755859375&pitch=-27.684999465942383"
+          },
+          {
+            "alt": "A fallen bike lying across a canal-side sidewalk.",
+            "credit": "Image: Google Street View (Amsterdam, 2021-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GhA1uylyBfJZDbTBaWY9vw&heading=301.625&pitch=-28.366071701049805"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "construction",
+      "card": {
+        "title": "Construction",
+        "headline": "Construction work blocks the path",
+        "rule": "Tag any construction work that impedes the pedestrian path. Avoid tagging street-only construction.",
+        "standards": [
+          {
+            "label": "PROWAG R204.1",
+            "url": "https://www.access-board.gov/prowag/scoping.html#r2041-alternate-pedestrian-access-route"
+          }
+        ],
+        "drawing_alt": "Drawing: a striped barricade and cones closing a dug-up sidewalk",
+        "photos": [
+          {
+            "alt": "Sidewalk Closed signs and a line of cones across the sidewalk.",
+            "credit": "Image: Google Street View (Seattle, 2018-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=BOq5JF5HHSzx-B1mJJJXFQ&heading=125.25&pitch=-18.25"
+          },
+          {
+            "alt": "Workers digging a trench through the sidewalk with cones around it.",
+            "credit": "Image: Google Street View (Seattle, 2019-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=nDhFI3HFOFBC9LoW1CkZrA&heading=260.3928527832031&pitch=-21.988840103149414"
+          },
+          {
+            "alt": "Concrete forms, cones, and a portable toilet on a torn-up sidewalk.",
+            "credit": "Image: Google Street View (Seattle, 2018-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=F13IcDgFjFkaD1BLrQxwkA&heading=217.5&pitch=-24.625"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "sign",
+      "card": {
+        "title": "Sign",
+        "headline": "A sign standing or hanging in the path",
+        "rule": "Label a sign that blocks or significantly narrows the path, or one hanging at head height, which a cane can't detect.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          },
+          {
+            "label": "PROWAG R402.2",
+            "url": "https://www.access-board.gov/prowag/supplemental.html#r4022-protrusion-limits"
+          }
+        ],
+        "drawing_alt": "Drawing: an A-frame sign board standing in the middle of a sidewalk, with a narrow gap each side",
+        "photos": [
+          {
+            "alt": "A stop sign post in a narrow sidewalk along a hedge.",
+            "credit": "Image: Google Street View (San Pedro Garza García, 2017-11), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=LnEtzYx277wo8AOYkV9lnQ&heading=237.29464721679688&pitch=-20.5625"
+          },
+          {
+            "alt": "A sandwich-board sign left on a sidewalk by a parking lot.",
+            "credit": "Image: Google Street View (Seattle, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ZtjI_HzyL8PlzgRJpljIUg&heading=261.96875&pitch=-25.25"
+          },
+          {
+            "alt": "A no-parking sign post on a sidewalk along a fence.",
+            "credit": "Image: Google Street View (Mexico City, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=JJ_qMA64AfbBVupXnUEaPw&heading=235.1607208251953&pitch=-16.696428298950195"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "garage entrance",
+      "card": {
+        "title": "Garage entrance",
+        "headline": "A garage ramp that puts a step or cross-slant in the path",
+        "rule": "The walking path should stay level where it crosses a driveway.",
+        "standards": [
+          {
+            "label": "PROWAG R302.5.1",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30251-not-contained-within-a-crosswalk"
+          },
+          {
+            "label": "PROWAG R302.6.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30262-changes-in-level"
+          }
+        ],
+        "drawing_alt": "Drawing: a driveway ramp to a garage door that starts in the street and rises across a sidewalk, its side standing high above the path",
+        "photos": [
+          {
+            "alt": "A driveway ramp cutting across the sidewalk to a gate.",
+            "credit": "Image: Google Street View (San Pedro Garza García, 2019-04), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=Oq5BbWRo0KNxLE2cdeGi_g&heading=194.2388458251953&pitch=-23.308034896850586"
+          },
+          {
+            "alt": "A garage ramp sloping across a narrow sidewalk.",
+            "credit": "Image: Google Street View (La Piedad, 2024-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hwIrF-qDxY6Sp032D_bFpg&heading=39.5&pitch=-12.875"
+          },
+          {
+            "alt": "A driveway ramp across the sidewalk into a carport.",
+            "credit": "Image: Google Street View (San Pedro Garza García, 2019-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hzPcXU1Uj_HH48oHGVZfrA&heading=192.7544708251953&pitch=-20.5625"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "stairs",
+      "card": {
+        "title": "Stairs",
+        "headline": "Steps in the path, with no ramp",
+        "rule": "Tag any steps along the pedestrian pathway.",
+        "standards": [
+          {
+            "label": "PROWAG R213.1",
+            "url": "https://www.access-board.gov/prowag/scoping.html#r2131-general"
+          }
+        ],
+        "drawing_alt": "Drawing: three steps across a sidewalk, with a wheelchair rider at the top",
+        "photos": [
+          {
+            "alt": "Steps built into a corner sidewalk.",
+            "credit": "Image: Google Street View (San Pedro Garza García, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=MV37uRX_b5Qo7OflBhCDog&heading=76.73213958740234&pitch=-14.482142448425293"
+          },
+          {
+            "alt": "A few steps breaking a residential sidewalk.",
+            "credit": "Image: Google Street View (Mendota, 2022-11), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=LutUVChY4EqXzgfZUKMs8w&heading=27.5&pitch=-21.5"
+          },
+          {
+            "alt": "A flight of stone steps on a walled path.",
+            "credit": "Image: Google Street View (Zurich, 2021-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hc-fiA3GwpwpQvgbvuccbw&heading=171.6199951171875&pitch=-18.9375"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "street vendor",
+      "card": {
+        "title": "Street vendor",
+        "headline": "A vendor's stall or cart taking up the path",
+        "rule": "Label stalls or carts that block the path. Cafe seating is Outdoor dining area.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a vendor cart with an umbrella on a sidewalk, leaving a narrow gap at the curb",
+        "photos": [
+          {
+            "alt": "Vendors under a blue tarp, seated with tables across the sidewalk.",
+            "credit": "Image: Google Street View (Mexico City, 2019-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=S6SmdOPjXMLDU-CdBmmDjQ&heading=245.546875&pitch=-25.26785659790039"
+          },
+          {
+            "alt": "Snack stall with a red umbrella on the corner sidewalk, people crowded around.",
+            "credit": "Image: Google Street View (Mexico City, 2024-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=PZ_RsrD9ibzFJQ6VxKOs9Q&heading=191.1825714111328&pitch=-22.410715103149414"
+          },
+          {
+            "alt": "White vendor tents with racks of goods set up on the sidewalk.",
+            "credit": "Image: Google Street View (Rancagua, 2025-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=fovzfXaqWJMQifXx79PHmw&heading=293.5&pitch=-14.375"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "height difference",
+      "card": {
+        "title": "Height difference",
+        "headline": "A step up or down in the path, with no ramp",
+        "rule": "Even one step can stop a wheelchair. Use Stairs for two or more.",
+        "standards": [
+          {
+            "label": "PROWAG R302.6.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30262-changes-in-level"
+          }
+        ],
+        "drawing_alt": "Drawing: a single step across a sidewalk, with its height marked",
+        "photos": [
+          {
+            "alt": "Raised concrete slab making a step up in the middle of the sidewalk.",
+            "credit": "Image: Google Street View (San Pedro Garza García, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=DYe-48ES5_oaBIMAB8zcEg&heading=191.0625&pitch=-16.0"
+          },
+          {
+            "alt": "Sidewalk ramps steeply up to a raised step in front of a doorway.",
+            "credit": "Image: Google Street View (San Pedro Garza García, 2019-04), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=UcQ2w1AswWoPOfrNPF0L0A&heading=48.875&pitch=-27.45535659790039"
+          },
+          {
+            "alt": "Concrete ledge stepping down along the sidewalk beside a building.",
+            "credit": "Image: Google Street View (Tucson, 2025-01), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=24WwDPqjy2KVOTVPyd25uw&heading=71.16071319580078&pitch=-32.0"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "narrow",
+      "card": {
+        "title": "Narrow",
+        "headline": "Too little room to get past",
+        "rule": "Label it when the gap left is about 3 feet or less.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          },
+          {
+            "label": "PROWAG R302.3",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3023-passing-spaces"
+          }
+        ],
+        "drawing_alt": "Drawing: a sidewalk narrowed by a wall that steps out into it, with the remaining width marked",
+        "photos": [
+          {
+            "alt": "Overgrown bushes spilling across and narrowing the sidewalk.",
+            "credit": "Image: Google Street View (Chicago, 2022-10), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=e-5j02FG0kH16C7RG-Z3Eg&heading=258.18304443359375&pitch=-20.1875"
+          },
+          {
+            "alt": "Rocks and a hedge spilling over, narrowing the sidewalk.",
+            "credit": "Image: Google Street View (Seattle, 2019-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6C8zMJQd88Jlv34EbzzZbA&heading=283.91741943359375&pitch=-24.15848159790039"
+          },
+          {
+            "alt": "Thin sidewalk along a fence with a pole leaving almost no room.",
+            "credit": "Image: Google Street View (Mexico City, 2015-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ddrk0cbZNixfVP3Z3o0GEw&heading=42.13616180419922&pitch=-21.08035659790039"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "litter/garbage",
+      "card": {
+        "title": "Litter/garbage",
+        "headline": "Trash or junk piled in the path",
+        "rule": "Tag garbage that blocks the path. Loose small debris is a Surface Problem.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a heap of rubbish bags and litter on a sidewalk, leaving a narrow gap at the curb",
+        "photos": [
+          {
+            "alt": "Dumped sofa and furniture piled across the sidewalk.",
+            "credit": "Image: Google Street View (Niagara Falls, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=hp8bL5IaNFda1SJhM20dBA&heading=355.4129333496094&pitch=-34.8125"
+          },
+          {
+            "alt": "Dumped couch cushions lying on a residential sidewalk.",
+            "credit": "Image: Google Street View (Columbus, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=dSFXNl8u8mB4rez9sDBklw&heading=14.129464149475098&pitch=-20.917409896850586"
+          },
+          {
+            "alt": "Old tires and buckets left on the sidewalk outside a building.",
+            "credit": "Image: Google Street View (San Pedro Garza García, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gKFPOuNxsZVYmsvCihkbgg&heading=164.10044860839844&pitch=-25.10714340209961"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "parked scooter/motorcycle",
+      "card": {
+        "title": "Parked scooter/motorcycle",
+        "headline": "A scooter or motorcycle parked in the path",
+        "rule": "Tag scooters or motorcycles that block or significantly narrow the path.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a kick scooter left standing in the middle of a sidewalk, with a narrow gap each side",
+        "photos": [
+          {
+            "alt": "Shared e-scooter lying across a corner sidewalk.",
+            "credit": "Image: Google Street View (Seattle, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=gD39RaXr3SmulrmTiPoKlw&heading=338.8883972167969&pitch=-34.375"
+          },
+          {
+            "alt": "Moped parked on the brick sidewalk by a bike rack.",
+            "credit": "Image: Google Street View (Amsterdam, 2021-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=fP5we7M-UbACFe0r8rZJWQ&heading=30.885356903076172&pitch=-35.0"
+          },
+          {
+            "alt": "E-scooter standing on a brick sidewalk at a corner.",
+            "credit": "Image: Google Street View (Gainesville, 2024-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=aAyElwQirUEerRHCQbrDVg&heading=350.6875&pitch=-28.0625"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "outdoor dining area",
+      "card": {
+        "title": "Outdoor dining area",
+        "headline": "Cafe tables and chairs that take up the path",
+        "rule": "Label only outdoor dining areas that block or significantly narrow the path.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: two round cafe tables with chairs along a sidewalk, leaving a narrow gap at the curb",
+        "photos": [
+          {
+            "alt": "Wooden table and benches set across the sidewalk outside a hotel.",
+            "credit": "Image: Google Street View (Zurich, 2021-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=-XDz7ZJnhAtdPLCqpyRtzQ&heading=304.8125&pitch=-11.5625"
+          },
+          {
+            "alt": "Cafe chairs and a table placed on the sidewalk outside a shopfront.",
+            "credit": "Image: Google Street View (Zurich, 2022-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=CAoSLEFGMVFpcE4wQ1dSMGQ2MmdJdU9KTDNMRnAxMV80NzgwT0pwV2hvNks2aFlw&heading=248.5&pitch=-16.625"
+          },
+          {
+            "alt": "Patio tables and chairs taking over a corner sidewalk.",
+            "credit": "Image: Google Street View (St. Louis, 2022-05), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=6NWj09_eVjZnf0eUizTXKA&heading=314.640625&pitch=-13.979910850524902"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "mailbox",
+      "card": {
+        "title": "Mailbox",
+        "headline": "A mailbox that narrows the path",
+        "rule": "Most mailboxes allow plenty of clearance. Label only mailboxes that block or significantly narrow the path.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a household mailbox on a post near the curb and a blue collection box by the wall, each leaving a narrow gap on a sidewalk",
+        "photos": [
+          {
+            "alt": "Postal box narrowing a corner sidewalk against a fence.",
+            "credit": "Image: Google Street View (Pittsburgh, 2024-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WDNTYlGJWE3-jbSz0lgBgQ&heading=150.625&pitch=-31.4375"
+          },
+          {
+            "alt": "Mailboxes on a post standing at the edge of the sidewalk.",
+            "credit": "Image: Google Street View (Walla Walla, 2023-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=egDT-MMQ4XdrrgBqDdfR_w&heading=107.609375&pitch=-16.140625"
+          },
+          {
+            "alt": "Blue postal box on a narrow sidewalk beside a retaining wall.",
+            "credit": "Image: Google Street View (Waltham, 2022-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=ju9mUENDFI45V6cbRM5bYw&heading=266.5771875&pitch=-35.0"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "utility cabinet",
+      "card": {
+        "title": "Utility cabinet",
+        "headline": "A utility cabinet that narrows the path",
+        "rule": "Label utility cabinets that block or significantly narrow the path.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a large grey equipment cabinet in the middle of a sidewalk, with a narrow gap each side",
+        "photos": [
+          {
+            "alt": "Green utility cabinet standing in the sidewalk among poles.",
+            "credit": "Image: Google Street View (Kaohsiung, 2024-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=yMPBleIiRH0THCwDomECjw&heading=259.9375&pitch=-14.9375"
+          },
+          {
+            "alt": "Gray utility cabinets on the sidewalk outside a store.",
+            "credit": "Image: Google Street View (Taichung, 2024-11), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=G5DVBSe_n0Gd-nhAVRZ36Q&heading=59.625&pitch=-24.0625"
+          },
+          {
+            "alt": "Two utility cabinets on the sidewalk in front of a shop.",
+            "credit": "Image: Google Street View (Taichung, 2024-11), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=a38PNLcc_efovbgwzI2b7Q&heading=116.375&pitch=-30.6875"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "cart",
+      "card": {
+        "title": "Cart",
+        "headline": "A shopping cart or hand cart left in the path",
+        "rule": "Label carts left blocking the path. A cart used as a stall is Street vendor.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a wooden hand cart left in the middle of a sidewalk, with a narrow gap each side",
+        "photos": [
+          {
+            "alt": "Shopping cart left in the middle of a residential sidewalk.",
+            "credit": "Photo: Alan Stanton, \"3.43 pm. 71 Winchelsea Road\", CC BY-SA 2.0, via Wikimedia Commons, cropped",
+            "author": "Alan Stanton",
+            "license": "CC BY-SA 2.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:3.43_pm._71_Winchelsea_Road.jpg"
+          },
+          {
+            "alt": "Shopping cart left in the middle of a fenced walkway.",
+            "credit": "Photo: JThomas, \"Another abandoned shopping trolley, Duke's Park - geograph.org.uk - 7430066\", CC BY-SA 2.0, via Wikimedia Commons, cropped",
+            "author": "JThomas",
+            "license": "CC BY-SA 2.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Another_abandoned_shopping_trolley,_Duke%27s_Park_-_geograph.org.uk_-_7430066.jpg"
+          },
+          {
+            "alt": "Wooden hand carts and bicycles parked along a wall, taking up the walkway.",
+            "credit": "Image: Google Street View (Chandigarh, 2022-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=tko7WhHKgY2MAxIDSOngrA&heading=176.0&pitch=-11.3125"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "drainage",
+      "card": {
+        "title": "Drainage",
+        "headline": "A drain cut into the path",
+        "rule": "Label drains that block or significantly narrow the path. Skip flat grates that leave the path usable.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          },
+          {
+            "label": "PROWAG R302.6.3",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30263-horizontal-openings"
+          }
+        ],
+        "drawing_alt": "Drawing: a sunken drain grate with a raised kerb round it in a sidewalk, leaving a narrow gap at the wall",
+        "photos": [
+          {
+            "alt": "Drain grate sunk into a brick sidewalk at the curb.",
+            "credit": "Image: Google Street View (Chandigarh, 2022-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=O3_-tp7W5kYtxapD-nL_VQ&heading=295.125&pitch=-31.68526840209961"
+          },
+          {
+            "alt": "Broken drain channel interrupting a brick sidewalk.",
+            "credit": "Image: Google Street View (Chandigarh, 2022-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=5RgQhy-b8HjBJhTXxZTz5w&heading=260.0535583496094&pitch=-27.589284896850586"
+          },
+          {
+            "alt": "Drain crossing cutting a gap in a paved path.",
+            "credit": "Image: Google Street View (Chandigarh, 2022-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=GDQc3I99qJxJBOF0ssG03g&heading=71.1875&pitch=-4.1875"
+          }
+        ]
+      }
+    },
+    {
+      "tag": "electrical box",
+      "card": {
+        "title": "Electrical box",
+        "headline": "An electrical box that narrows the path",
+        "rule": "Label standing power boxes that leave too little room. Flat covers on the ground are a Surface Problem.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a blue electrical box with a hazard triangle in the middle of a sidewalk, with a narrow gap each side",
+        "photos": []
+      }
+    },
+    {
+      "tag": "bollard",
+      "card": {
+        "title": "Bollard",
+        "headline": "Posts set too close to pass between",
+        "rule": "Most bollards leave room for wheelchairs to pass through. Label only bollards that block or significantly narrow the path.",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          },
+          {
+            "label": "PROWAG R302.2.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r30222-shared-use-paths"
+          }
+        ],
+        "drawing_alt": "Drawing: two bollards across a sidewalk, with the narrow gap between them marked",
+        "photos": []
+      }
+    }
+  ],
+  "tags_without_card": [],
+  "reasons": [
+    {
+      "reason": "not-pedestrian-path",
+      "card": {
+        "title": "This is not on a pedestrian path",
+        "headline": "An object beside the sidewalk, not on it",
+        "rule": "Label only objects that directly block or impede the pedestrian path, not objects in the street or in the strip between the sidewalk and the street.",
+        "standards": [],
+        "drawing_alt": "Drawing: a street-light pole standing in a strip of grass between the curb and a clear sidewalk, and a person with a walker on the sidewalk",
+        "photos": [
+          {
+            "alt": "Pickup parked in the street with the sidewalk clear behind it.",
+            "credit": "Image: Google Street View (Seattle, 2019-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=IdeGa-je-JjtnLVp0d3n8w&heading=200.1875&pitch=-21.4375"
+          },
+          {
+            "alt": "Bin and hydrant in the planting strip, not on the sidewalk.",
+            "credit": "Image: Google Street View (Seattle, 2019-04), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=WdSgLHfpU-w9yr7atyjQ4g&heading=146.6830291748047&pitch=-26.9375"
+          },
+          {
+            "alt": "Hydrant in the dry planting strip beside the sidewalk.",
+            "credit": "Image: Google Street View (Walla Walla, 2022-09), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=9d4d1aX3imwQzNL_BmUEqA&heading=318.125&pitch=-35.0"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "ample-space",
+      "card": {
+        "title": "There is ample space to avoid this object",
+        "headline": "An object with plenty of room to pass",
+        "rule": "Do not label objects that allow plenty of room to pass (around 4 feet of clearance).",
+        "standards": [
+          {
+            "label": "PROWAG R302.2",
+            "url": "https://www.access-board.gov/prowag/technical.html#r3022-continuous-clear-width"
+          }
+        ],
+        "drawing_alt": "Drawing: a street-light pole near the curb of a wide sidewalk, with the wide clear space beside it marked, and a person with a walker passing",
+        "photos": [
+          {
+            "alt": "Hydrant and sign post on a wide sidewalk.",
+            "credit": "Image: Google Street View (Cliffside Park, 2023-03), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=J3WsGs-CYqmbN2f89OYgPw&heading=133.0625&pitch=-1.875"
+          },
+          {
+            "alt": "Mailbox post at the curb of a wide sidewalk.",
+            "credit": "Image: Google Street View (Tucson, 2025-02), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=4BxzIPmsdn-XAZWVIdG5QA&heading=184.52455139160156&pitch=-35.0"
+          },
+          {
+            "alt": "Lamp post at the edge of a wide sidewalk.",
+            "credit": "Image: Google Street View (Chicago, 2021-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=3sR1Qu_BAPd6SJgRPpnGuQ&heading=279.5758972167969&pitch=-18.48214340209961"
+          }
+        ]
+      }
+    },
+    {
+      "reason": "space-to-avoid-unsure",
+      "card": {
+        "title": "There might be enough space to avoid the object",
+        "headline": "A gap that may or may not fit a wheelchair",
+        "rule": "The width of a sidewalk can be hard to judge from a picture. Ideally, there should be 4 feet of clearance.",
+        "standards": [],
+        "drawing_alt": "Drawing: a street-light pole on a sidewalk with a gap of about one metre between it and the wall marked, and a person with a walker approaching",
+        "photos": [
+          {
+            "alt": "Lamp post on the sidewalk, path beside it looks just wide enough.",
+            "credit": "Image: Google Street View (Chicago, 2022-06), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=G0_LK88V_0p8Wz1p5nN7Kw&heading=33.875&pitch=-15.375"
+          },
+          {
+            "alt": "Light pole on a sidewalk beside a fence, gap looks borderline.",
+            "credit": "Image: Google Street View (Chicago, 2019-07), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=_CimXcomhssOvK8DVrwn2w&heading=76.3125&pitch=-29.1875"
+          },
+          {
+            "alt": "Wooden pole planted in a narrow sidewalk.",
+            "credit": "Image: Google Street View (Pittsburgh, 2021-08), via Project Sidewalk",
+            "author": null,
+            "license": null,
+            "license_url": null,
+            "source_url": "https://www.google.com/maps/@?api=1&map_action=pano&pano=0KHBjwnXoMPRChbBf49sLg&heading=243.875&pitch=-29.1875"
+          }
+        ]
+      }
+    }
+  ],
+  "reasons_without_card": [
+    "wrong-type",
+    "better-image",
+    "placement-incorrect"
+  ]
+}

@@ -1,15 +1,26 @@
 package controllers
 
+import models.gallery.{GalleryOrder, GallerySort}
+import models.label.{LabelSource, LabelTable, LabelType}
+import models.user.Role
+import models.utils.MyPostgresProfile.api.given
+import org.scalatest.Assertion
+import org.scalatest.concurrent.Eventually
+import org.scalatest.time.{Millis, Seconds, Span}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.i18n.{Lang, MessagesApi}
 import play.api.libs.json.{JsObject, JsValue, Json}
+import play.api.mvc.Cookie
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import util.{SidewalkSpec, UserAgents}
+import service.{ConfigService, PanoDataService}
+import util.{AnonSession, RoleSession, RolledBackDb, SidewalkSpec, UserAgents}
 
 import java.net.URLEncoder
+import java.time.OffsetDateTime
+import scala.concurrent.Await
 
 /**
  * Locks the `tags` deep-link contract of GET /gallery: the selection a shared link carries has to come back on the
@@ -27,20 +38,37 @@ import java.net.URLEncoder
  *
  * Requires a Postgres+PostGIS database (via DATABASE_URL / DATABASE_USER / DATABASE_PASSWORD env, as in dev/CI).
  */
-class GalleryPageSpec extends SidewalkSpec with GuiceOneAppPerSuite {
+class GalleryPageSpec
+    extends SidewalkSpec
+    with RoleSession
+    with GuiceOneAppPerSuite
+    with AnonSession
+    with RolledBackDb
+    with Eventually {
 
   override def fakeApplication(): Application =
     GuiceApplicationBuilder()
       .disable[modules.ActorModule] // No eager background actors during tests.
+      // RoleSession mints its admin through the real anonymous signup, which the limiter would refuse mid-suite.
+      .configure("rate-limit.anon-signup.enabled" -> false)
       .build()
+
+  private lazy val adminCookies: Seq[Cookie] = sessionAs(Role.Administrator)
+
+  /** Fetches /gallery as the admin and returns its HTML. */
+  private def galleryPageAsAdmin(query: String = ""): String = {
+    val resp = route(app, FakeRequest(GET, s"/gallery$query").withCookies(adminCookies*)).get
+    status(resp) mustBe OK
+    contentAsString(resp)
+  }
 
   // Matches a whole tag-pill element so the active-class check doesn't depend on attribute order within the tag.
   // Twirl HTML-escapes ">" in attribute values, so [^>]* can't end the element early.
   private val tagPillElement = """<button\b[^>]*\bdata-tag="([^"]*)"[^>]*>""".r
 
-  /** Fetches /gallery with the given query and returns its HTML. */
-  private def galleryPage(query: String = ""): String = {
-    val resp = route(app, FakeRequest(GET, s"/gallery$query")).get
+  /** Fetches /gallery with the given query, as whoever the cookies say (signed out by default), and returns its HTML. */
+  private def galleryPage(query: String = "", cookies: Seq[Cookie] = Seq.empty): String = {
+    val resp = route(app, FakeRequest(GET, s"/gallery$query").withCookies(cookies*)).get
     status(resp) mustBe OK
     contentAsString(resp)
   }
@@ -63,17 +91,52 @@ class GalleryPageSpec extends SidewalkSpec with GuiceOneAppPerSuite {
     renderedLabelIds.findFirstMatchIn(body).map(_.group(1)).filter(_.nonEmpty).toSeq.flatMap(_.split(",").map(_.toInt))
 
   /** POSTs a card query and returns its JSON body. */
-  private def labelsFor(request: JsObject): JsValue = {
-    val resp = route(app, FakeRequest(POST, "/label/labels").withJsonBody(request)).get
+  private def labelsFor(request: JsObject, cookies: Seq[Cookie] = Seq.empty): JsValue = {
+    val resp = route(app, FakeRequest(POST, "/label/labels").withJsonBody(request).withCookies(cookies*)).get
     status(resp) mustBe OK
     contentAsJson(resp)
   }
 
   private def labelIdsIn(json: JsValue): Seq[Int] = (json \ "labelsOfType" \\ "label_id").map(_.as[Int]).toSeq
 
+  /**
+   * Asserts that the newest Gallery visit logged for a user since `after` ends with `suffix`. The controller logs
+   * without waiting, and the suite's admin is shared, so the newest row can briefly be an earlier test's visit: the
+   * assertion sits inside the poll, which retries until this test's own row arrives.
+   */
+  private def lastGalleryVisitEndsWith(userId: String, after: OffsetDateTime, suffix: String): Assertion =
+    eventually(timeout(Span(10, Seconds)), interval(Span(200, Millis))) {
+      val rows = run(
+        sql"""SELECT activity FROM webpage_activity
+              WHERE user_id = $userId AND activity LIKE 'Visit_Gallery%' AND timestamp >= $after
+              ORDER BY webpage_activity_id DESC LIMIT 1""".as[String]
+      )
+      rows must not be empty
+      rows.head must endWith(suffix)
+    }
+
+  /**
+   * The ids among `labelIds` that the contributor-quality gate drops: a low-quality labeler's, not validated correct.
+   */
+  private def pastQualityGate(labelIds: Seq[Int]): Seq[Int] =
+    if (labelIds.isEmpty) Seq.empty
+    else
+      run(
+        sql"""SELECT label.label_id
+              FROM label
+              INNER JOIN user_stat ON label.user_id = user_stat.user_id
+              WHERE label.label_id = ANY(${labelIds}) AND NOT user_stat.high_quality
+                  AND label.correct IS DISTINCT FROM TRUE""".as[Int]
+      )
+
   "GET /gallery" should {
     "render with no tags selected by default" in {
       activeTags(galleryPage()) mustBe empty
+    }
+
+    "hand the page the default validation statuses, so the reset and the URL agree with the route" in {
+      val expected = GalleryController.DefaultValidationOptions.map(o => s""""$o"""").mkString("[", ",", "]")
+      galleryPage().replaceAll("\\s", "") must include(s""""defaultValidationOptions":$expected""")
     }
 
     "restore every tag a repeated tags parameter names" in {
@@ -197,6 +260,304 @@ class GalleryPageSpec extends SidewalkSpec with GuiceOneAppPerSuite {
     "serve the page to a mobile visitor instead of redirecting to /mobileLanding" in {
       val resp = route(app, FakeRequest(GET, "/gallery").withHeaders(UserAgents.mobile)).get
       status(resp) mustBe OK
+    }
+
+    // The "Sort by" control (#2705) is admin tooling: everyone else keeps the random grid, whatever the URL says.
+    "render the sort control for an admin only" in {
+      galleryPageAsAdmin() must include("""id="gallery-sort"""")
+      galleryPage() must not include "gallery-sort"
+      galleryPage("?sort=newest") must not include "gallery-sort"
+    }
+
+    "offer every GallerySort as an option, from the enum rather than a list of its own" in {
+      val page = galleryPageAsAdmin()
+      GallerySort.values.foreach(s => page must include(s"""<option value="${s.name}""""))
+    }
+
+    "open in the order the URL asks for, and say so in the footer" in {
+      val page = galleryPageAsAdmin("?sort=most_severe")
+      page must include("""<option value="most_severe" selected""")
+      page must include("""Labels are sorted by &quot;Most severe first&quot; based on selected filters""")
+    }
+
+    "fall back to random for a sort the enum doesn't have" in {
+      val page = galleryPageAsAdmin("?sort=bogus")
+      page must include("""<option value="random" selected""")
+      page must include("Labels are sorted randomly based on selected filters")
+    }
+
+    "render no sort control in list mode" in {
+      galleryPageAsAdmin("?labelIds=8,3") must not include "gallery-sort"
+    }
+  }
+
+  /**
+   * The admin-only block (#6105): Sort-by, the label source select and the low-quality override, in one marked zone.
+   * Only an admin gets the controls, but anyone's link can carry `?source=`, so the page carries it for everyone.
+   */
+  "GET /gallery's admin block" should {
+    // The block from its opening tag to its closing one, so a control elsewhere on the page can't satisfy the test.
+    def adminBlock(page: String): String = {
+      val start = page.indexOf("""class="ps-admin-only"""")
+      assert(start >= 0, "the page has no .ps-admin-only block")
+      page.substring(start, page.indexOf("</section>", start))
+    }
+
+    "hold the sort, the source select with every LabelSource, and the low-quality checkbox for an admin" in {
+      val block = adminBlock(galleryPageAsAdmin())
+      block must include("""id="gallery-sort"""")
+      block must include("""id="gallery-source"""")
+      LabelSource.values.foreach(s => block must include(s"""<option value="${s.name}""""))
+      block must include("""<input type="checkbox" id="gallery-include-low-quality"""")
+    }
+
+    // Guard: passes before and after #6105, kept so the block never leaks to a non-admin.
+    "be absent for a signed-out visitor and for a Registered user" in {
+      galleryPage() must not include "ps-admin-only"
+      galleryPage(cookies = sessionAs(Role.Registered)) must not include "ps-admin-only"
+    }
+
+    "carry ?source= into the page data for anyone, and fall back to all for a value it doesn't know" in {
+      galleryPage("?source=ai") must include(""""source": "ai"""")
+      galleryPage("?source=AI") must include(""""source": "ai"""")
+      galleryPage("?source=garbage") must include(""""source": "all"""")
+      galleryPageAsAdmin("?source=human") must include(""""source": "human"""")
+    }
+
+    // Gallery reads the controls back on load, and its first URL write follows them, so a control that didn't open on
+    // the link's value would scrub the param from the admin's address bar.
+    "open an admin's controls on the source and the override the link carries" in {
+      val block = galleryPageAsAdmin("?source=human&includeLowQuality=true")
+      """<option value="human"[^>]*selected""".r.findFirstIn(block) mustBe defined
+      """<input type="checkbox" id="gallery-include-low-quality"[^>]*checked""".r.findFirstIn(block) mustBe defined
+      """<input type="checkbox" id="gallery-include-low-quality"[^>]*checked""".r
+        .findFirstIn(galleryPageAsAdmin()) mustBe empty
+    }
+
+    "log a non-default source for anyone, and the override only when it was honoured" in {
+      val adminId = userIdOf(adminCookies)
+      val before  = OffsetDateTime.now().minusSeconds(1)
+      galleryPageAsAdmin("?source=ai&includeLowQuality=true")
+      lastGalleryVisitEndsWith(adminId, before, "_Source=ai_LowQuality=true")
+
+      val registered = sessionAs(Role.Registered)
+      val beforeReg  = OffsetDateTime.now().minusSeconds(1)
+      galleryPage("?source=human&includeLowQuality=true", registered)
+      lastGalleryVisitEndsWith(userIdOf(registered), beforeReg, "_Source=human")
+    }
+
+    "honor ?includeLowQuality=true for an admin only" in {
+      galleryPageAsAdmin("?includeLowQuality=true") must include(""""includeLowQuality": true""")
+      galleryPage("?includeLowQuality=true") must include(""""includeLowQuality": false""")
+      galleryPage("?includeLowQuality=true", sessionAs(Role.Registered)) must include(""""includeLowQuality": false""")
+    }
+  }
+
+  "POST /label/labels with a source" should {
+    val allValidations                             = Json.arr("correct", "incorrect", "unsure", "unvalidated")
+    def sourceRequest(source: String, n: Int = 30) =
+      Json.obj("n" -> n, "loaded_labels" -> Json.arr(), "validation_options" -> allValidations, "source" -> source)
+
+    /** The ids among `labelIds` whose labeler does not have the AI role, read straight from the database. */
+    def notAiPlaced(labelIds: Seq[Int]): Seq[Int] =
+      if (labelIds.isEmpty) Seq.empty
+      else
+        run(
+          sql"""SELECT label.label_id
+                FROM label
+                INNER JOIN sidewalk_login.user_role ON label.user_id = user_role.user_id
+                WHERE label.label_id = ANY(${labelIds}) AND user_role.role <> 'AI'""".as[Int]
+        )
+
+    // The seed has no AI-placed labels, so this can only prove the human ones are kept out; GallerySourceFilterSpec
+    // proves the AI's come back. It pins that the body's `source` reaches the query at all.
+    "return only AI-placed labels under source ai" in {
+      assume(labelIdsIn(labelsFor(sourceRequest("all"))).nonEmpty, "connected database serves no gallery labels")
+      notAiPlaced(labelIdsIn(labelsFor(sourceRequest("ai")))) mustBe empty
+    }
+
+    // The sorted branch is its own query (one across every type), so the source has to reach it too: an admin can pick
+    // a sort and a source in the same block.
+    "return only AI-placed labels under source ai in a sorted order too" in {
+      val sorted = (source: String) => sourceRequest(source, 60) + ("sort" -> Json.toJson("newest"))
+      // A person's label among the unfiltered ones, or a query that ignored `source` would pass on a page of AI labels.
+      assume(
+        notAiPlaced(labelIdsIn(labelsFor(sorted("all"), adminCookies))).nonEmpty,
+        "connected database's newest labels are all AI-placed"
+      )
+      notAiPlaced(labelIdsIn(labelsFor(sorted("ai"), adminCookies))) mustBe empty
+    }
+
+    /**
+     * A label the contributor-quality gate drops but the card query otherwise serves, with its type and region. Read
+     * from the query itself with the override on, so it is independent of whether the request reaches the query; and
+     * only one the imagery check passes without asking a provider (a local crop, or a cached "exists" answer), so
+     * imagery can't be why it is missing. CI's seed has such labels: one of its two labelers lands under the
+     * labeling-frequency threshold, and every seeded label has a crop.
+     */
+    lazy val gatedLabel: Option[(Int, LabelType, Int)] = {
+      val labelTable = app.injector.instanceOf[LabelTable]
+      val panoData   = app.injector.instanceOf[PanoDataService]
+      val viewer     = app.injector.instanceOf[ConfigService].getPanoSource
+      val served     = run(
+        labelTable
+          .getGalleryLabelsQuery(
+            viewer,
+            LabelType.values.toSet,
+            Set.empty,
+            allValidations.as[Seq[String]].toSet,
+            Set.empty,
+            Set.empty,
+            Map.empty,
+            Set.empty,
+            "",
+            GalleryOrder.Random,
+            LabelSource.All,
+            includeLowQuality = true
+          )
+          .map(l => (l.labelId, l.labelType, l.panoId))
+          .result
+      )
+      val gated     = pastQualityGate(served.map(_._1)).toSet
+      val candidate = served.filter { case (id, _, _) => gated(id) }
+      val knownGood = Await
+        .result(panoData.getReusableImageryStatus(candidate.map(_._3).toSet), dbTimeout)
+        .collect { case (panoId, true) => panoId }
+        .toSet
+      candidate
+        .find { case (id, typeName, panoId) =>
+          knownGood(panoId) || panoData.cropExists(id, LabelType.withName(typeName))
+        }
+        .map { case (id, labelType, _) =>
+          val regionId = run(
+            sql"""SELECT street_edge_region.region_id
+                  FROM label
+                  INNER JOIN street_edge_region ON label.street_edge_id = street_edge_region.street_edge_id
+                  WHERE label.label_id = $id
+                  LIMIT 1""".as[Int].head
+          )
+          (id, LabelType.withName(labelType), regionId)
+        }
+    }
+
+    /**
+     * Pages through the cards of the gated label's type and region with the override asked for, each page excluding
+     * what came before, until a page brings nothing new. Narrowed that far, a few pages cover the whole set, so
+     * whether a label comes back doesn't depend on a random draw.
+     */
+    def drawGatedBucket(cookies: Seq[Cookie], sort: Option[String] = None): Seq[Int] = {
+      val (_, labelType, regionId) = gatedLabel.get
+      var loaded                   = Seq.empty[Int]
+      var pages                    = 0
+      var more                     = true
+      while (more && pages < 40) {
+        val request = sourceRequest("all", 60) ++ Json.obj(
+          "include_low_quality" -> true,
+          "loaded_labels"       -> loaded,
+          "label_types"         -> Seq(labelType.name),
+          "region_ids"          -> Seq(regionId)
+        ) ++ sort.fold(Json.obj())(s => Json.obj("sort" -> s))
+        val page = labelIdsIn(labelsFor(request, cookies)).filterNot(loaded.contains)
+        loaded = loaded ++ page
+        more = page.nonEmpty
+        pages += 1
+      }
+      loaded
+    }
+
+    // The override has to reach the query on both of its paths: the random one, a query per type, and the sorted one,
+    // a single ordered query, which an admin gets by picking a sort in the same block.
+    "waive the contributor-quality gate in the body for an admin, on the random path" in {
+      assume(gatedLabel.isDefined, "connected database has no servable label the contributor-quality gate drops")
+      drawGatedBucket(adminCookies) must contain(gatedLabel.get._1)
+    }
+
+    "waive the contributor-quality gate in the body for an admin, on the sorted path" in {
+      assume(gatedLabel.isDefined, "connected database has no servable label the contributor-quality gate drops")
+      drawGatedBucket(adminCookies, sort = Some("newest")) must contain(gatedLabel.get._1)
+    }
+
+    "keep the contributor-quality gate for everyone but an admin, whatever the body asks" in {
+      assume(gatedLabel.isDefined, "connected database has no servable label the contributor-quality gate drops")
+      pastQualityGate(drawGatedBucket(Seq.empty)) mustBe empty
+      pastQualityGate(drawGatedBucket(sessionAs(Role.Registered))) mustBe empty
+    }
+
+    // Guard: an unknown source is the default, as an unknown sort is, never a 400.
+    "answer 200 for a source it doesn't know" in {
+      labelsFor(sourceRequest("garbage")) // labelsFor asserts the 200.
+    }
+  }
+
+  "POST /label/labels with a sort" should {
+    // Every validation option, or the request means "none of them" and every test here passes on an empty grid.
+    val allValidations = Json.arr("correct", "incorrect", "unsure", "unvalidated")
+    def sortedRequest(sort: String, n: Int, loaded: Seq[Int] = Seq.empty): JsObject =
+      Json.obj("n" -> n, "loaded_labels" -> loaded, "sort" -> sort, "validation_options" -> allValidations)
+    // As the admin: a strict order is admin tooling, and anyone else asking for one gets the random Gallery.
+    def sortedLabels(sort: String, n: Int = 30, cookies: Seq[Cookie] = adminCookies): Seq[JsValue] =
+      (labelsFor(sortedRequest(sort, n), cookies) \ "labelsOfType" \\ "label").toSeq
+
+    /** Whether the public Gallery's disagree-ratio gate would drop this label. */
+    def pastTheGate(l: JsValue): Boolean = {
+      val agree    = (l \ "agree_count").as[Int]
+      val disagree = (l \ "disagree_count").as[Int]
+      disagree >= 3 && disagree >= agree * 2
+    }
+
+    "return the most severe labels first, unrated last" in {
+      val severities = sortedLabels("most_severe").map(l => (l \ "severity").asOpt[Int])
+      assume(severities.nonEmpty, "connected database serves no sorted labels")
+      val rated = severities.takeWhile(_.isDefined).flatten
+      rated.zip(rated.drop(1)).foreach { case (higher, lower) => higher must be >= lower }
+      severities.dropWhile(_.isDefined).forall(_.isEmpty) mustBe true
+    }
+
+    // Parsed, not compared as strings: the ISO writer drops trailing zeros, so "…:18Z" would sort after "…:18.735Z".
+    "return the newest labels first" in {
+      val timestamps = sortedLabels("newest").map(l => OffsetDateTime.parse((l \ "label_timestamp").as[String]))
+      assume(timestamps.nonEmpty, "connected database serves no sorted labels")
+      timestamps.zip(timestamps.drop(1)).foreach { case (newer, older) => newer.isBefore(older) mustBe false }
+    }
+
+    // Paging is the client excluding what it holds and asking for the next ranked labels, so a second request has to
+    // pick up where the first left off: nothing repeated, and nothing that outranks what the first page showed. This
+    // is where keeping the batch's own order through the imagery check matters — a crop-backed label taken ahead of
+    // a higher-ranked one without a crop would surface on the second page, out of order.
+    "continue the order across a second request that excludes the first's labels" in {
+      val first = sortedLabels("most_severe", n = 12)
+      assume(first.size == 12, "connected database serves fewer than 12 sorted labels")
+      val firstIds = first.map(l => (l \ "label_id").as[Int])
+      val second   =
+        (labelsFor(sortedRequest("most_severe", 12, firstIds), adminCookies) \ "labelsOfType" \\ "label").toSeq
+
+      second.map(l => (l \ "label_id").as[Int]) must contain noElementsOf firstIds
+      // The lowest severity on page one bounds page two; None (unrated) sorts last, so a None on page one means page
+      // two is all None.
+      val severity    = (l: JsValue) => (l \ "severity").asOpt[Int]
+      val pageOneLast = severity(first.last)
+      second.map(severity).foreach { s =>
+        if (pageOneLast.isEmpty) s mustBe empty
+        else if (s.isDefined) s.get must be <= pageOneLast.get
+      }
+    }
+
+    // The gate keeps crowd-rejected labels out of the public Gallery; "most disputed" exists to find them, so a
+    // sorted order waives it (pinned in LabelServiceSpec) and is for admins only. What is pinned here is the second
+    // half: whatever `sort` anyone else sends, nothing past the gate comes back. The admin's own result is the
+    // precondition, since it is what shows the connected database has gated labels to leak.
+    "keep everyone but an admin from the disagree-ratio gate, whatever sort they send" in {
+      val asAdmin = sortedLabels("most_disputed", n = 60)
+      assume(asAdmin.exists(pastTheGate), "connected database serves no label the disagree-ratio gate drops")
+
+      sortedLabels("most_disputed", n = 60, cookies = Seq.empty).exists(pastTheGate) mustBe false
+      sortedLabels("most_disputed", n = 60, cookies = sessionAs(Role.Registered)).exists(pastTheGate) mustBe false
+    }
+
+    "still serve the landing grid's recent pool" in {
+      val resp =
+        labelsFor(Json.obj("n" -> 6, "loaded_labels" -> Json.arr(), "sort" -> "recent", "static_imagery_only" -> true))
+      (resp \ "labelsOfType").as[Seq[JsValue]].size must be <= 6
     }
   }
 

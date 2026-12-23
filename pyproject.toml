@@ -5,7 +5,7 @@
 # Only collect the Python utility tests; keep pytest away from the Scala/JS test trees.
 testpaths = ["test/python"]
 # Put the script folders on sys.path so tests can `import label_clustering` / `import onboard_city` without packaging.
-pythonpath = ["scripts", "tools/city", "tools/validation_queue"]
+pythonpath = ["scripts", "tools/city", "tools/snapshot", "tools/validation_queue"]
 python_files = ["test_*.py"]
 # Coverage is on for every invocation, so no run can quietly skip the gate. Branch coverage means both sides of a
 # decision must be exercised, not just every line. Bare `--cov` defers scoping to [tool.coverage.run] below.
@@ -18,11 +18,7 @@ branch = true
 # tools/README.md) and the
 # route lint, which its own CI step exercises.
 source = ["scripts", "tools"]
-# Each half of the interpreter-split suite omits the script(s) it cannot import (`make test-python` sets these; the
-# 3.8 half needs all three slots). Unset, nothing is omitted and a hand-run fails loudly rather than measuring less
-# than it appears to.
-omit = ["${COVERAGE_OMIT-}", "${COVERAGE_OMIT2-}", "${COVERAGE_OMIT3-}", "tools/lint/check_route_reachability.py",
-        "tools/one-off/*", "tools/experiments/*"]
+omit = ["tools/lint/check_route_reachability.py", "tools/one-off/*", "tools/experiments/*"]
 
 [tool.coverage.report]
 show_missing = true

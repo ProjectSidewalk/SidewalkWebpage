@@ -30,8 +30,8 @@ If you use or reference Project Sidewalk in your research, please cite:
 
 ## Tech stack
 
-- **Backend:** Scala 3.9 + Play Framework 3.0 (Java 17), Postgres + PostGIS via Slick.
-- **Frontend:** vanilla JavaScript ES modules, bundled per page with Rolldown.
+- **Backend:** Scala 3.9 + Play Framework 3.0 (Java 21), Postgres + PostGIS via Slick.
+- **Frontend:** vanilla JavaScript ES modules, bundled per page with Vite.
 - **Dev environment:** Docker.
 
 For a full architecture overview, see [`docs/architecture.md`](docs/architecture.md).
@@ -64,7 +64,7 @@ guide: **[`docs/dev-environment.md`](docs/dev-environment.md)**.
 | [`CLAUDE.md`](CLAUDE.md) | Short index of cross-cutting conventions, used as AI-assistant context. |
 | [`docs/testing-and-ci.md`](docs/testing-and-ci.md) | Testing strategy and CI rollout plan. |
 | [`docs/google-cloud.md`](docs/google-cloud.md) | Google Maps Platform: which calls bill, how to read usage, and the CI rule. |
-| [`docs/upgrading-libraries.md`](docs/upgrading-libraries.md) | Dependency-version inventory and how to update each. |
+| [`docs/upgrading-libraries.md`](docs/upgrading-libraries.md) | How to upgrade each dependency, and what to watch when you do. |
 | [`docs/logged-events.md`](docs/logged-events.md) | How user-interaction logging works + the event reference. |
 | [`docs/data-notes.md`](docs/data-notes.md) | Release-specific caveats for analyzing Project Sidewalk data. |
 | [`docs/image-credits.md`](docs/image-credits.md) | Sources for the images we didn't take ourselves. |
@@ -130,7 +130,7 @@ and fills a database schema in an afternoon. The server side is still yours to r
 
 Project Sidewalk began in 2012 with a Google Faculty Research Award and NSF Award
 [#1302338](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1302338), led by Prof. Jon E. Froehlich and then–PhD
-student Kotaro Hara. The first deployment launched in Washington, DC, around 2017 (CHI 2019 Best Paper, above). The
+student Kotaro Hara. The first deployment launched in Washington, DC, in 2016 (CHI 2019 Best Paper, above). The
 work is currently supported by NSF Awards [#2125087](https://www.nsf.gov/awardsearch/showAward?AWD_ID=2125087)
 (UI Chicago) and [#2236277](https://www.nsf.gov/awardsearch/showAward?AWD_ID=2236277) (Utah State University). See
 the [wiki](https://github.com/ProjectSidewalk/SidewalkWebpage/wiki) for the fuller history, deployments, and

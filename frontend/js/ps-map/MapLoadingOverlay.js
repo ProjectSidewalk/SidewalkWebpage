@@ -1,5 +1,7 @@
+import i18next from 'i18next';
+
 /**
- * Load-state overlay for the label maps: an indeterminate spinner with a live elapsed-time counter while the
+ * Load-state overlay for the label maps: the animated loading icon with a live elapsed-time counter while the
  * label feed streams in, and a retryable error card when it fails.
  *
  * The map itself is ready in about a second, but the feed can be tens of megabytes (Seattle is ~87 MB), during
@@ -42,7 +44,7 @@ export class MapLoadingOverlay {
     this.#statusEl = document.getElementById('labelmap-loading-status');
     this.#retryButton = document.getElementById('labelmap-retry');
     this.#retryButton.addEventListener('click', () => {
-      // A retry is a fresh attempt: clear the failure latch and put the spinner back up for immediate feedback.
+      // A retry is a fresh attempt: clear the failure latch and put the loading icon back up for immediate feedback.
       this.#failed = false;
       this.show();
       if (onRetry) onRetry();
@@ -50,17 +52,17 @@ export class MapLoadingOverlay {
     });
   }
 
-  /** @returns {boolean} Whether the overlay (spinner or error card) is currently covering the map. */
+  /** @returns {boolean} Whether the overlay (loading icon or error card) is currently covering the map. */
   isVisible() {
     return this.#root ? !this.#root.hidden : false;
   }
 
   /**
-   * Shows the spinner card and starts the elapsed-time counter.
+   * Shows the loading icon card and starts the elapsed-time counter.
    *
    * No-ops once the load has failed. The two callers race: this one fires from the map's `load` event, while
    * `showError` fires from the data promise, and a feed that fails fast loses that race — without the guard a
-   * late `show()` would replace the error card with a spinner that never stops.
+   * late `show()` would replace the error card with a loading icon that never stops.
    */
   show() {
     if (!this.#root || this.#failed) return;
@@ -87,7 +89,7 @@ export class MapLoadingOverlay {
   }
 
   /**
-   * Sets, or with an empty string clears, the status line under the spinner's clock. Independent of `show()`, which
+   * Sets, or with an empty string clears, the status line under the elapsed time. Independent of `show()`, which
    * the map's `load` event fires: a feed can report its wait before or after the map is ready, and neither order
    * may lose the message.
    *
@@ -100,7 +102,7 @@ export class MapLoadingOverlay {
   }
 
   /**
-   * Swaps the spinner for the error card, keeping the overlay up so the failure is visible rather than leaving
+   * Swaps the loading icon for the error card, keeping the overlay up so the failure is visible rather than leaving
    * a silently empty map. Focus moves to retry so keyboard users land on the only available action.
    */
   showError() {

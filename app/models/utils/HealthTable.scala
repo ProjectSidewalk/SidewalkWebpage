@@ -8,7 +8,7 @@ import slick.jdbc.GetResult
 import javax.inject.*
 
 /**
- * Read-only DAO of Postgres catalog queries backing the Owner-only Health dashboard (#4561).
+ * Read-only Postgres catalog queries for the Owner-only Health dashboard (#4561) and `/health`'s PostGIS check.
  *
  * Every method here reads a system view (`pg_locks`, `pg_stat_activity`, `pg_stat_user_tables`,
  * `pg_stat_database`) or a per-schema `play_evolutions` table; nothing writes. The queries are hand-written raw SQL
@@ -47,6 +47,8 @@ class HealthTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
   private given getConnCount: GetResult[ConnCount] =
     r => ConnCount(r.nextStringOption(), r.nextStringOption(), r.nextInt())
 
+  private given grConnectionSlots: GetResult[ConnectionSlots] = r => ConnectionSlots(r.nextInt(), r.nextInt())
+
   private given grPanoBackupStats: GetResult[PanoBackupStats] = { r =>
     PanoBackupStats(r.nextLong(), r.nextLong(), r.nextLong(), r.nextLong(), r.nextLong())
   }
@@ -61,6 +63,9 @@ class HealthTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
    */
   private def bounded[T](action: DBIO[T]): DBIO[T] =
     (sqlu"SET LOCAL statement_timeout = 5000" >> action).transactionally
+
+  /** Fails when the running server is older than the installed PostGIS (#6005). */
+  def postgisLibVersion: DBIO[String] = sql"SELECT postgis_lib_version()".as[String].head
 
   /**
    * The connecting role's environment: database name, role name, and whether it can read every session's statement
@@ -252,6 +257,20 @@ class HealthTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
       GROUP BY usename, state
       ORDER BY cnt DESC
     """.as[ConnCount]
+  }
+
+  /**
+   * Connections in use on the whole server against the limit every city's app shares (#5238). A role without
+   * `pg_read_all_stats` can't see another role's session type, so there any session with a database and a user counts.
+   */
+  def getConnectionSlots: DBIO[ConnectionSlots] = bounded {
+    sql"""
+      SELECT (SELECT count(*) FROM pg_stat_activity
+              WHERE backend_type = 'client backend'
+                 OR (backend_type IS NULL AND datid IS NOT NULL AND usesysid IS NOT NULL))::int,
+             current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int
+               - current_setting('reserved_connections')::int
+    """.as[ConnectionSlots].head
   }
 
   /**

@@ -1,7 +1,7 @@
-// Stylelint config (Stylelint 17).
-// Run with `make stylelint` (defaults to all non-vendored CSS under public/), and a blocking CI gate. Generated
-// bundles and vendored libraries are excluded in `.stylelintignore` — the one place ignores live, so there's no
-// second list to fall out of sync with the tree (#5218).
+// Stylelint config (Stylelint 18).
+// Run with `make stylelint` (defaults to every stylesheet under frontend/css/), and a blocking CI gate. Nothing under
+// public/ is ours to lint: the built bundles (public/build/) sit outside the glob, so there is no ignore list to fall
+// out of sync with the tree (#5218).
 //
 // Formatting/whitespace rules live in @stylistic/stylelint-plugin, not Stylelint core: core removed all of its
 // stylistic rules in v16 (the same move ESLint made) and the plugin is their non-deprecated home — mirroring our
@@ -43,8 +43,8 @@ export default {
     'color-hex-length': 'long',
     'no-descending-specificity': null,
 
-    // No Autoprefixer in the build (Grunt concatenates only), so vendor prefixes are written by hand and are
-    // legitimate. config-standard bans them assuming a build-time autoprefixer we don't run.
+    // No Autoprefixer in the build (Vite's Lightning CSS only minifies here), so vendor prefixes are written by hand
+    // and are legitimate. config-standard bans them assuming a build-time autoprefixer we don't run.
     'property-no-vendor-prefix': null,
     'value-no-vendor-prefix': null,
     'selector-no-vendor-prefix': null,
@@ -62,8 +62,7 @@ export default {
     '@stylistic/indentation': 2,
     '@stylistic/string-quotes': 'double',
     '@stylistic/max-empty-lines': 2,
-    // One declaration per line. config-standard's declaration-block-single-line-max-declarations flags packed
-    // one-liners but can't fix them; this @stylistic rule carries the fixer, so `make stylelint-fix` splits them.
+    // Keeps a block to one declaration per line, which no core Stylelint rule does.
     '@stylistic/declaration-block-semicolon-newline-after': 'always',
     // Braces on their own lines for multi-line blocks (newline after `{`, before `}`), so a split block reads as
     // one-declaration-per-line rather than leaving the outer declarations hugging the braces. `-multi-line` leaves

@@ -1,25 +1,41 @@
-@import models.label.Tag
+@import models.label.{LabelMapView, LabelSource, Tag}
+@import play.api.libs.json.{JsBoolean, JsNull, JsObject, Json}
 @*
- * The shared filter sidebar (#4585): the same controls on the map pages and in the Gallery, driven by the
+ * The shared filter sidebar (#4585): the same controls on the map pages and in Gallery, driven by the
  * FilterSidebar controller in `frontend/js/common/filter-sidebar/`.
  *
+ * @param headingLevel        The section headings' level in the host page's outline, e.g. 2 for `<h2>`.
  * @param tags                All tags for the city, rendered as per-label-type drawers.
- * @param sections            Which sections to render, in order: "search", "severity", "label-type",
- *                            "validations", "admin", "streets". Anything else is ignored.
- * @param streetsShownByDefault Whether the street rows start checked.
+ * @param sections            Which sections to render, in order: "search", "view", "progress", "severity",
+ *                            "label-type", "validations", "streets", "admin". Anything else is ignored. "view" (the
+ *                            Labels | Progress switch) and "progress" (the Progress view's own panel) need `mapView`.
+ * @param streetsShownByDefault Whether the street rows start checked. Ignored with `mapView`, whose views each name
+ *                            their own.
  * @param showOutdatedStreetFilter Whether the streets section carries the needs-re-audit row (#4384). Only the maps
  *                            fed by /contribution/streets/all carry the `outdated` property, so elsewhere the control
  *                            would toggle a distinction the data doesn't make. Where it is absent, filterStreetLayer()
  *                            folds outdated streets into the audited checkbox.
  * @param showCounts          Whether rows carry a live count slot for the host to fill in.
  * @param withMapChrome       Whether to wrap the sections in the map's panel: collapse button and resize handle.
- *                            Hosts with their own container (the Gallery) pass false and get the sections alone.
+ *                            Hosts with their own container (Gallery) pass false and get the sections alone.
  * @param checkedLabelTypes   Which label type rows start checked; empty means all of them.
  * @param checkedValidations  Which validation rows start checked.
  * @param checkedSeverities   Which severity toggles start pressed, as "0"(N/A) through "3".
- * @param activeTags          Tags that start applied, e.g. from the Gallery's URL.
+ * @param activeTags          Tags that start applied, e.g. from Gallery's URL.
+ * @param toolHeader          The tool whose `common.toolHeader` opens the map panel; None on a dashboard's embedded
+ *                            map. Never the page's `<h1>`, since the panel can be collapsed: the host page states
+ *                            that itself. Ignored without map chrome, where the host places its own header.
+ * @param labelSource         Whose labels the map opens on (#6105). With map chrome, the sidebar carries it, the
+ *                            default, and each value's `aiPlaced` as one JSON attribute, so the browser filters on it
+ *                            without declaring the enum itself; the "admin" section's select starts on it.
+ * @param showNotAdminValidated Whether the "admin" section carries "Not validated by an admin" (#4243): the admin
+ *                            map tab's feed says whether an admin validated a label, the public one's doesn't.
+ * @param mapView             The view the Label Map opens on (#6150), or None on every other host. The panel carries
+ *                            it, and each view's street defaults, as attributes, so the browser hides the other
+ *                            view's sections before first paint and declares no view itself.
  *@
-@(tags: Seq[Tag] = Seq.empty,
+@(headingLevel: Int,
+  tags: Seq[Tag] = Seq.empty,
   sections: Seq[String] = Seq("severity", "label-type", "validations", "streets"),
   streetsShownByDefault: Boolean = false,
   showOutdatedStreetFilter: Boolean = false,
@@ -28,10 +44,45 @@
   checkedLabelTypes: Seq[String] = Seq.empty,
   checkedValidations: Seq[String] = Seq("correct", "unsure", "unvalidated"),
   checkedSeverities: Seq[String] = Seq("0", "1", "2", "3"),
-  activeTags: Seq[String] = Seq.empty
+  activeTags: Seq[String] = Seq.empty,
+  toolHeader: Option[String] = None,
+  labelSource: LabelSource = LabelSource.Default,
+  showNotAdminValidated: Boolean = false,
+  mapView: Option[LabelMapView] = None
 )(using messages: Messages, assets: AssetsFinder)
 
 @tagsByLabelType = @{tags.groupBy(_.labelType.name)}
+
+@* The label source (#6105) as the browser reads it: what the map opens on, the default, and which labels each value
+   keeps (null for all, true for the AI's, false for people's). *@
+@labelSourceJson = @{
+  Json.stringify(Json.obj(
+    "value" -> labelSource.name,
+    "default" -> LabelSource.Default.name,
+    "aiPlaced" -> JsObject(LabelSource.values.toSeq.map(s => s.name -> s.aiPlaced.map(JsBoolean(_)).getOrElse(JsNull)))
+  ))
+}
+
+@* Each Label Map view's street defaults (#6150) as the browser reads them: which rows start checked, and the zoom
+   from which those untouched defaults are drawn. *@
+@mapViewsJson = @{
+  Json.stringify(JsObject(LabelMapView.values.toSeq.map { v =>
+    v.name -> Json.obj("defaultStreets" -> v.defaultStreets.map(_ + "-street"), "streetsFromZoom" -> v.streetsFromZoom)
+  }))
+}
+
+@* The English each switch falls back to before its `data-i18n` key is applied. *@
+@viewText(view: LabelMapView) = @{
+  view match {
+    case LabelMapView.Labels   => "Labels"
+    case LabelMapView.Progress => "Progress"
+  }
+}
+
+@* Whether a street row starts checked: the open view's own defaults on the Label Map, the host's flag elsewhere. *@
+@streetStartsChecked(streetClass: String) = @{
+  mapView.map(_.defaultStreets.contains(streetClass)).getOrElse(streetsShownByDefault)
+}
 
 @* Right-aligned slot at the end of a filter row: an optional live label count, and an "Only" button that swaps in
    on hover/focus to exclusive-select that row within its section. *@
@@ -44,11 +95,24 @@
   </span>
 }
 
-@* A section's heading, plus the action that flips the whole section on or off. *@
-@sectionHeading(i18nKey: String, text: String, section: String, headingId: String = "") = {
+@* The disclosure inside a section's heading (#6150): the heading is the button that folds the section, with the
+   chevron the AccessScore folds use. The words carry the i18n hook, not the heading, so a translation pass rewrites
+   them without replacing the button; the hint says how much of a folded section is selected, since a filter that
+   is out of sight still applies. *@
+@sectionToggle(i18nKey: String, text: String, section: String) = {
+  <button type="button" class="ps-disclosure filter-sidebar__section-toggle" aria-expanded="true" aria-controls="filter-sidebar-@(section)-body" data-section="@section">
+    <img class="ps-disclosure__chevron" src='@assets.path("images/icons/chevron-down-feather.svg")' alt="" data-down-src='@assets.path("images/icons/chevron-right-feather.svg")' data-up-src='@assets.path("images/icons/chevron-down-feather.svg")'>
+    <span class="filter-sidebar__heading-text" data-i18n="@i18nKey">@text</span>
+    <span class="ps-disclosure__hint filter-sidebar__section-summary"></span>
+  </button>
+}
+
+@* A section's heading row: the heading that folds the section, plus the action that flips the whole section on or
+   off. `section` is the name its controls carry in `data-filter-type` ("severity" for the toggles). *@
+@sectionHeading(i18nKey: String, text: String, section: String, headingId: String = "", actionI18nKey: String = "labelmap:deselect-all", actionText: String = "Deselect all") = {
   <div class="filter-sidebar__heading-row">
-    <h3 class="filter-sidebar__heading" @if(headingId.nonEmpty){id="@headingId"} data-i18n="@i18nKey">@text</h3>
-    <button type="button" class="filter-sidebar__deselect-all" data-section="@section" data-i18n="labelmap:deselect-all">Deselect all</button>
+    @common.heading(headingLevel, "filter-sidebar__heading ps-disclosure__heading", headingId)(sectionToggle(i18nKey, text, section))
+    <button type="button" class="filter-sidebar__deselect-all" data-section="@section" data-i18n="@actionI18nKey">@actionText</button>
   </div>
 }
 
@@ -130,7 +194,7 @@
    end up on whichever of them actually triggered it. *@
 @streetItem(id: String, streetClass: String, i18nKey: String, text: String, subI18nKey: String = "", subText: String = "", tooltipI18nKey: String = "") = {
   <li class="filter-sidebar__item">
-    <input type="checkbox" id="@id" class="filter-sidebar__checkbox" data-filter-type="streets" @if(streetsShownByDefault){checked} @if(tooltipI18nKey.nonEmpty){data-i18n-tooltip="@tooltipI18nKey"} disabled>
+    <input type="checkbox" id="@id" class="filter-sidebar__checkbox" data-filter-type="streets" @if(streetStartsChecked(streetClass)){checked} @if(tooltipI18nKey.nonEmpty){data-i18n-tooltip="@tooltipI18nKey"} disabled>
     <label class="filter-sidebar__item-label" for="@id" @if(tooltipI18nKey.nonEmpty){data-i18n-tooltip="@tooltipI18nKey"}>
       <span class="filter-sidebar__icon filter-sidebar__icon--badged">
         <svg class="filter-sidebar__street-icon filter-sidebar__street-icon--@streetClass" width="17" height="14" viewBox="0 0 20 20" aria-hidden="true">
@@ -157,21 +221,67 @@
           <div id="labelmap-search-box"></div>
         </section>
       }
+      case "view" => {
+        @* Labels | Progress (#6150): two radios drawn as one segmented control, rendered from the backend enum.
+           `data-default` marks the value a URL leaves out. *@
+        @for(view <- mapView) {
+          <section class="filter-sidebar__section filter-sidebar__view">
+            <div class="ps-segmented" role="radiogroup" aria-label="Map view" data-i18n-aria-label="labelmap:view-label">
+              @for(v <-LabelMapView.values) {
+                <label class="ps-segmented__option" for="labelmap-view-@v.name">
+                  <input type="radio" name="labelmap-view" id="labelmap-view-@v.name" value="@v.name" data-default="@(v == LabelMapView.Default)" @if(v==view){checked}>
+                  <span class="ps-segmented__text" data-i18n="labelmap:view-@v.name">@viewText(v)</span>
+                </label>
+              }
+            </div>
+            @* Says which view a switch landed on, and what the Progress list just did. Here, not in the Progress
+               panel: a live region inside a hidden section is never read. *@
+            <p class="sr-only" id="labelmap-view-status" role="status"></p>
+          </section>
+        }
+      }
+      case "progress" => {
+        @* The Progress view's own panel (#6150): the neighborhoods that most need help as a list of buttons, which
+           is also the keyboard's way to what a click on the map does. RegionProgressPanel fills the list, and shows
+           the "Find a neighborhood" field only in a city with enough neighborhoods to lose one in. The field's
+           label is its placeholder for the eye and a real label for everything else. *@
+        @if(mapView.nonEmpty) {
+          <section class="filter-sidebar__section ps-region-progress" data-map-view-only="progress">
+            <div class="filter-sidebar__heading-row">
+              @common.heading(headingLevel, "filter-sidebar__heading", "labelmap-progress-heading"){<span data-i18n="labelmap:progress-heading">Needs help most</span>}
+            </div>
+            <p class="ps-region-progress__note" data-i18n="labelmap:progress-pick">Pick a neighborhood to start exploring.</p>
+            <div class="ps-region-progress__find" hidden>
+              <label class="sr-only" for="labelmap-progress-find" data-i18n="labelmap:progress-find-label">Find a neighborhood</label>
+              <input type="text" class="ps-input ps-region-progress__find-input" id="labelmap-progress-find"
+                     inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false"
+                     placeholder="Find a neighborhood" data-i18n-placeholder="labelmap:progress-find-label">
+              <button type="button" class="ps-region-progress__find-clear" aria-label="Clear the search"
+                      data-i18n-aria-label="labelmap:progress-find-clear" hidden><span aria-hidden="true">&times;</span></button>
+            </div>
+            <p class="ps-region-progress__empty" data-i18n="labelmap:progress-find-none" hidden>No neighborhood matches</p>
+            <ol class="ps-region-progress__list" aria-labelledby="labelmap-progress-heading"></ol>
+            <button type="button" class="ps-region-progress__more" aria-expanded="false" hidden></button>
+          </section>
+        }
+      }
       case "severity" => {
-        <section class="filter-sidebar__section" data-filter-section="severity">
+        <section class="filter-sidebar__section" data-filter-section="severity" data-map-view-only="labels">
           @sectionHeading("common:severity", Messages("severity"), "severity", "filter-sidebar-severity-heading")
-          <div class="filter-sidebar__severity-toggles" role="group" aria-label="@Messages("severity")" data-i18n-aria-label="common:severity">
-            @severityToggle("0", "sev-0-negative", "labelmap:not-applicable-abbr", "not.applicable.abbr")
-            @severityToggle("1", "sev-1-negative", "common:low", "low")
-            @severityToggle("2", "sev-2-negative", "common:medium", "medium")
-            @severityToggle("3", "sev-3-negative", "common:high", "high")
+          <div class="filter-sidebar__section-body" id="filter-sidebar-severity-body">
+            <div class="filter-sidebar__severity-toggles" role="group" aria-label="@Messages("severity")" data-i18n-aria-label="common:severity">
+              @severityToggle("0", "sev-0-negative", "labelmap:not-applicable-abbr", "not.applicable.abbr")
+              @severityToggle("1", "sev-1-negative", "common:low", "low")
+              @severityToggle("2", "sev-2-negative", "common:medium", "medium")
+              @severityToggle("3", "sev-3-negative", "common:high", "high")
+            </div>
           </div>
         </section>
       }
       case "label-type" => {
-        <section class="filter-sidebar__section" data-filter-section="label-type">
+        <section class="filter-sidebar__section" data-filter-section="label-type" data-map-view-only="labels">
           @sectionHeading("labelmap:label-type", Messages("label.type"), "label-type")
-          <ul class="filter-sidebar__list">
+          <ul class="filter-sidebar__list filter-sidebar__section-body" id="filter-sidebar-label-type-body">
             @labelTypeItem("CurbRamp", "common:curb-ramp", "curb.ramp")
             @labelTypeItem("NoCurbRamp", "common:no-curb-ramp", "missing.ramp")
             @labelTypeItem("Obstacle", "common:obstacle", "obstacle")
@@ -185,9 +295,9 @@
         </section>
       }
       case "validations" => {
-        <section class="filter-sidebar__section" data-filter-section="validations">
+        <section class="filter-sidebar__section" data-filter-section="validations" data-map-view-only="labels">
           @sectionHeading("labelmap:validations", Messages("validations"), "label-validations")
-          <ul class="filter-sidebar__list">
+          <ul class="filter-sidebar__list filter-sidebar__section-body" id="filter-sidebar-label-validations-body">
             @validationItem("correct", "validation/agree-filled.svg", "filter-sidebar__validation-icon", "common:correct", "Validated correct")
             @validationItem("incorrect", "validation/disagree-filled.svg", "filter-sidebar__validation-icon", "common:incorrect", "Validated incorrect")
             @validationItem("unsure", "validation/unsure-filled.svg", "filter-sidebar__validation-icon", "common:unsure", Messages("unsure.caps"))
@@ -196,30 +306,31 @@
         </section>
       }
       case "admin" => {
-        @* Admin-only filter (#4243). Only rendered inside the admin dashboard's Map tab. *@
-        <section class="filter-sidebar__section" data-filter-section="admin">
-          <div class="filter-sidebar__heading-row">
-            <h3 class="filter-sidebar__heading" data-i18n="labelmap:admin-only">Admin only</h3>
+        @* Admin-only controls (#4243, #6105), in the marked block every admin-only control goes in. The host
+           renders this section for admins only. Disabled like their neighbours until the labels load;
+           MapSidebarFilter enables them. English-only, as admin UI is, apart from the older checkbox's label. *@
+        @common.adminOnly(headingLevel, "filter-sidebar__section") {
+          @common.labelSourceSelect("labelmap-source", labelSource, disabled = true)
+          <div class="ps-admin-only__check">
+            <input type="checkbox" id="include-low-quality" data-filter-type="admin-quality" disabled>
+            <label for="include-low-quality">Include low-quality users</label>
           </div>
-          <ul class="filter-sidebar__list">
-            <li class="filter-sidebar__item">
+          @if(showNotAdminValidated) {
+            <div class="ps-admin-only__check">
               <input type="checkbox" id="not-admin-validated" data-filter-type="admin-validation" disabled>
               <label for="not-admin-validated" data-i18n="labelmap:not-admin-validated">Not validated by an admin</label>
-            </li>
-          </ul>
-        </section>
+            </div>
+          }
+        }
       }
       case "streets" => {
         <section class="filter-sidebar__section" data-filter-section="streets">
-          <div class="filter-sidebar__heading-row">
-            <h3 class="filter-sidebar__heading" data-i18n="labelmap:streets">Streets</h3>
-            @if(streetsShownByDefault) {
-              <button type="button" class="filter-sidebar__deselect-all" data-section="streets" data-i18n="labelmap:deselect-all">Deselect all</button>
-            } else {
-              <button type="button" class="filter-sidebar__deselect-all" data-section="streets" data-i18n="labelmap:select-all">Select all</button>
-            }
-          </div>
-          <ul class="filter-sidebar__list">
+          @if(mapView.isEmpty && streetsShownByDefault) {
+            @sectionHeading("labelmap:streets", "Streets", "streets")
+          } else {
+            @sectionHeading("labelmap:streets", "Streets", "streets", actionI18nKey = "labelmap:select-all", actionText = "Select all")
+          }
+          <ul class="filter-sidebar__list filter-sidebar__section-body" id="filter-sidebar-streets-body">
             @streetItem("audited-street", "audited", "labelmap:audited-street", "Audited Street")
             @if(showOutdatedStreetFilter) {
               @streetItem("outdated-street", "outdated", "labelmap:outdated-street-name", "Street Needs Re-Audit",
@@ -227,6 +338,11 @@
             }
             @streetItem("unaudited-street", "unaudited", "labelmap:unaudited-street", "Unaudited Street")
           </ul>
+          @if(mapView.nonEmpty) {
+            @* Shown while the view's default streets wait for the map to be zoomed in (#6150), so a checked row
+               that draws nothing is explained. The stylesheet folds it away with the rows it follows. *@
+            <p class="filter-sidebar__streets-note" id="filter-sidebar-streets-note" data-i18n="labelmap:streets-zoom-note" hidden>Zoom in to see streets</p>
+          }
         </section>
       }
       case _ => {}
@@ -235,10 +351,11 @@
 }
 
 @if(withMapChrome) {
-  <div id="filter-sidebar" class="filter-sidebar ps-invisible" role="complementary" aria-label="Legend" data-i18n-aria-label="labelmap:legend">
+  <div id="filter-sidebar" class="filter-sidebar ps-invisible" role="complementary" aria-label="Legend" data-i18n-aria-label="labelmap:legend" data-label-source="@labelSourceJson" @for(view <- mapView){data-map-view="@view.name" data-map-views="@mapViewsJson"}>
     <button type="button" id="filter-sidebar-close" class="filter-sidebar__close" aria-label="Close" data-i18n-aria-label="common:close">
       <img src="@assets.path("images/icons/chevrons-left-feather.svg")" alt="">
     </button>
+    @for(tool <- toolHeader) {@common.toolHeader(tool, asHeading = false)}
     @filterSections
   </div>
 

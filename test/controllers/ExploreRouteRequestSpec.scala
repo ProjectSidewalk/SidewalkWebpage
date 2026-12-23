@@ -3,6 +3,8 @@ package controllers
 import controllers.helper.SubmissionSpecHelpers
 import models.utils.MyPostgresProfile.api.*
 import org.apache.pekko.stream.Materializer
+import org.scalatest.concurrent.Eventually
+import org.scalatest.time.{Millis, Seconds, Span}
 import org.scalatest.{Assertion, BeforeAndAfterAll}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
@@ -35,6 +37,7 @@ class ExploreRouteRequestSpec
     extends SidewalkSpec
     with BeforeAndAfterAll
     with SubmissionSpecHelpers
+    with Eventually
     with GuiceOneAppPerSuite {
 
   override def fakeApplication(): Application =
@@ -63,22 +66,35 @@ class ExploreRouteRequestSpec
   /** Reads one of the session's fields, as the client does; None when the server left it out. */
   private def pageParam(session: JsValue, name: String): Option[JsValue] = (session \ name).toOption
 
-  /** Saves a one-street route on a street the connected schema actually has, and returns its id. */
-  private def saveRoute(session: Seq[Cookie]): Int = {
+  /** A street that isn't open but sits in an open region; cancels the case where the schema has none. */
+  private def unopenedStreetId(): Int = run(
+    sql"""SELECT street_edge.street_edge_id
+          FROM street_edge
+          INNER JOIN street_edge_region ON street_edge.street_edge_id = street_edge_region.street_edge_id
+          INNER JOIN region ON street_edge_region.region_id = region.region_id
+          WHERE street_edge.status <> 'open' AND NOT region.deleted
+          LIMIT 1""".as[Int].headOption
+  ).getOrElse(cancel("No unopened street in an open region; nothing to exercise."))
+
+  /** A street the connected schema actually has and serves for routing; cancels the case where there is none. */
+  private def routableStreetId(session: Seq[Cookie]): Int = {
     val streets = route(
       app,
       FakeRequest(GET, "/contribution/streets/all?filterLowQuality=true").withCookies(session*)
     ).get
     status(streets) mustBe OK
-    val feature = (contentAsJson(streets) \ "features")
+    (contentAsJson(streets) \ "features")
       .as[Seq[JsValue]]
       .headOption
+      .map(feature => (feature \ "properties" \ "street_edge_id").as[Int])
       .getOrElse(cancel("No routable street in the connected schema; a route can't be built."))
+  }
+
+  /** Saves a one-street route on a real street through the RouteBuilder endpoint, as a user does; returns its id. */
+  private def saveRoute(session: Seq[Cookie]): Int = {
     val body = Json.obj(
       "name"    -> s"Explore Route Param Spec ${java.util.UUID.randomUUID()}",
-      "streets" -> Json.arr(
-        Json.obj("street_id" -> (feature \ "properties" \ "street_edge_id").as[Int], "reverse" -> false)
-      )
+      "streets" -> Json.arr(Json.obj("street_id" -> routableStreetId(session), "reverse" -> false))
     )
     val saved = route(
       app,
@@ -265,4 +281,204 @@ class ExploreRouteRequestSpec
       pageParam(exploreSession(session, ""), "route_unavailable") mustBe Some(JsBoolean(false))
     }
   }
+
+  /**
+   * The smallest region holding a street Explore can serve, and one such street in it. Smallest because finishing it
+   * gives the user one task per street, and cleanup deletes each slowly (unindexed foreign keys on audit_task).
+   */
+  private def smallestServableRegion(): (Int, Int) = {
+    val regionId: Int = run(
+      sql"""SELECT street_edge_region.region_id
+            FROM street_edge_region
+            INNER JOIN region ON street_edge_region.region_id = region.region_id
+            WHERE NOT region.deleted
+              AND street_edge_region.region_id IN (
+                SELECT street_edge_region.region_id
+                FROM street_edge_region
+                INNER JOIN street_edge_priority
+                  ON street_edge_region.street_edge_id = street_edge_priority.street_edge_id
+                INNER JOIN osm_way_street_edge_primary
+                  ON street_edge_region.street_edge_id = osm_way_street_edge_primary.street_edge_id
+              )
+            GROUP BY street_edge_region.region_id
+            ORDER BY COUNT(*)
+            LIMIT 1""".as[Int].headOption
+    ).getOrElse(cancel("No region holds a street Explore can serve."))
+    val streetEdgeId: Int = run(
+      sql"""SELECT street_edge_region.street_edge_id
+            FROM street_edge_region
+            INNER JOIN street_edge ON street_edge_region.street_edge_id = street_edge.street_edge_id
+            INNER JOIN street_edge_priority ON street_edge_region.street_edge_id = street_edge_priority.street_edge_id
+            INNER JOIN osm_way_street_edge_primary
+              ON street_edge_region.street_edge_id = osm_way_street_edge_primary.street_edge_id
+            WHERE street_edge_region.region_id = $regionId
+              AND street_edge.status = 'open'
+              AND street_edge.street_edge_id NOT IN (SELECT tutorial_street_edge_id FROM config)
+            LIMIT 1""".as[Int].headOption
+    ).getOrElse(cancel("The smallest region has no open, non-tutorial street to visit."))
+    (regionId, streetEdgeId)
+  }
+
+  private def finishRegion(userId: String, regionId: Int): Unit = {
+    val _ = run(sqlu"""INSERT INTO audit_task (user_id, street_edge_id, completed, current_lat, current_lng)
+                       SELECT $userId, street_edge_id, TRUE, 0, 0
+                       FROM street_edge_region
+                       WHERE region_id = $regionId""")
+  }
+
+  /**
+   * A user who has finished the smallest region, with a mission still open in it: the leftover a closed tab or the
+   * old 99.9% stall leaves behind, which a visit must not resume.
+   */
+  private def userWithOpenMissionInFinishedRegion(): (Seq[Cookie], Int, Int) = {
+    val session = freshAnonSession()
+    completeOnboarding(session)
+    val (regionId, streetEdgeId) = smallestServableRegion()
+    val opened                   = exploreSession(session, s"?regionId=$regionId")
+    pageParam(opened, "region_id").map(_.as[Int]) mustBe Some(regionId)
+    val userId =
+      run(
+        sql"SELECT user_id FROM mission WHERE mission_id = ${(opened \ "mission" \ "mission_id").as[Int]}"
+          .as[String]
+          .head
+      )
+    finishRegion(userId, regionId)
+    (session, regionId, streetEdgeId)
+  }
+
+  "GET /explore/session for a user who has finished every region" should {
+    "give the end state instead of an error, wherever the visit asked to go (#5693)" in {
+      val session = freshAnonSession()
+      completeOnboarding(session)
+      val opened = exploreSession(session, "")
+      val userId = run(
+        sql"SELECT user_id FROM mission WHERE mission_id = ${(opened \ "mission" \ "mission_id").as[Int]}"
+          .as[String]
+          .head
+      )
+      val _ = run(sqlu"""INSERT INTO audit_task (user_id, street_edge_id, completed, current_lat, current_lng)
+                         SELECT DISTINCT $userId, street_edge_id, TRUE, 0, 0 FROM street_edge_region""")
+
+      pageParam(exploreSession(session, ""), "all_regions_finished") mustBe Some(JsBoolean(true))
+      pageParam(exploreSession(session, "?newRegion=true"), "all_regions_finished") mustBe Some(JsBoolean(true))
+      val regionId = (opened \ "region_id").as[Int]
+      pageParam(exploreSession(session, s"?regionId=$regionId"), "all_regions_finished") mustBe Some(JsBoolean(true))
+    }
+  }
+
+  "GET /explore/session?regionId=<finished>" should {
+    "move the user to a region with streets left and say why, even with a mission still open there (#5692)" in {
+      val (session, finishedRegion, _) = userWithOpenMissionInFinishedRegion()
+      val otherRegions                 = run(
+        sql"""SELECT COUNT(DISTINCT street_edge_region.region_id)
+              FROM street_edge_region
+              INNER JOIN region ON street_edge_region.region_id = region.region_id
+              INNER JOIN street_edge_priority ON street_edge_region.street_edge_id = street_edge_priority.street_edge_id
+              WHERE NOT region.deleted AND street_edge_region.region_id <> $finishedRegion""".as[Int].head
+      )
+      val visit = exploreSession(session, s"?regionId=$finishedRegion")
+
+      if (otherRegions == 0) {
+        // A one-region city (CI's seed): finishing it leaves nothing anywhere, so the visit gets the end state (#5693).
+        pageParam(visit, "all_regions_finished") mustBe Some(JsBoolean(true))
+        pageParam(exploreSession(session, ""), "all_regions_finished") mustBe Some(JsBoolean(true))
+      } else {
+        pageParam(visit, "region_finished") mustBe Some(JsBoolean(true))
+        pageParam(visit, "region_id").map(_.as[Int]) must not be Some(finishedRegion)
+        (visit \ "task").toOption must not be None
+      }
+    }
+
+    "say nothing when the region asked for still has streets left" in {
+      val session = freshAnonSession()
+      completeOnboarding(session)
+      val openRegion = exploreSession(session, "")("region_id").as[Int]
+
+      val visit = exploreSession(session, s"?regionId=$openRegion")
+
+      pageParam(visit, "region_finished") mustBe Some(JsBoolean(false))
+      pageParam(visit, "region_id").map(_.as[Int]) mustBe Some(openRegion)
+    }
+
+    "pick another region rather than failing when the id names no region" in {
+      val session = freshAnonSession()
+      completeOnboarding(session)
+
+      val visit = exploreSession(session, s"?regionId=${Int.MaxValue}")
+
+      pageParam(visit, "region_finished") mustBe Some(JsBoolean(false))
+    }
+  }
+
+  "GET /explore/session?streetEdgeId=<street in a finished region>" should {
+    "start a mission exactly as long as that street, not resume the one left open there (#5692)" in {
+      val (session, regionId, streetEdgeId) = userWithOpenMissionInFinishedRegion()
+
+      val visit = exploreSession(session, s"?streetEdgeId=$streetEdgeId")
+
+      pageParam(visit, "region_id").map(_.as[Int]) mustBe Some(regionId)
+      pageParam(visit, "region_finished") mustBe Some(JsBoolean(false))
+      pageParam(visit, "street_unavailable") mustBe Some(JsBoolean(false))
+      (visit \ "task" \ "properties" \ "street_edge_id").asOpt[Int] mustBe Some(streetEdgeId)
+      val missionId = (visit \ "mission" \ "mission_id").as[Int]
+      val lengthGap = run(
+        sql"""SELECT ABS(mission.distance_meters - ST_Length(street_edge.geom::geography))
+              FROM mission, street_edge
+              WHERE mission.mission_id = $missionId AND street_edge.street_edge_id = $streetEdgeId""".as[Double].head
+      )
+      lengthGap must be < 0.01
+    }
+  }
+
+  "GET /explore/session?streetEdgeId=<street Explore can't hand out>" should {
+    "drop a street that isn't open, say so, and log the id, rather than failing (#5824)" in {
+      val session = freshAnonSession()
+      completeOnboarding(session)
+      val streetEdgeId = unopenedStreetId()
+
+      val visit = exploreSession(session, s"?streetEdgeId=$streetEdgeId")
+
+      pageParam(visit, "street_unavailable") mustBe Some(JsBoolean(true))
+      (visit \ "task" \ "properties" \ "street_edge_id").asOpt[Int] must not be Some(streetEdgeId)
+      val missionId = (visit \ "mission" \ "mission_id").as[Int]
+      // The visit's activity-log write is async, so poll for it.
+      eventually(timeout(Span(10, Seconds)), interval(Span(200, Millis))) {
+        run(
+          sql"""SELECT COUNT(*) FROM webpage_activity
+                WHERE user_id = (SELECT user_id FROM mission WHERE mission_id = $missionId)
+                  AND activity = ${s"Visit_Audit_UnresolvableStreetEdgeId=$streetEdgeId"}""".as[Int].head
+        ) mustBe 1
+      }
+    }
+
+    "leave the walk the user is already in running, as a bare /explore would" in {
+      val (session, routeId, userRouteId) = sessionWalkingARoute()
+
+      val visit = exploreSession(session, s"?streetEdgeId=${unopenedStreetId()}")
+
+      pageParam(visit, "street_unavailable") mustBe Some(JsBoolean(true))
+      walkPaused(userRouteId) mustBe false
+      pageParam(visit, "route_id").map(_.as[Int]) mustBe Some(routeId)
+    }
+
+    "drop an id that names no street and say so" in {
+      val session = freshAnonSession()
+      completeOnboarding(session)
+
+      pageParam(exploreSession(session, s"?streetEdgeId=${Int.MaxValue}"), "street_unavailable") mustBe
+        Some(JsBoolean(true))
+    }
+
+    "still start the tutorial for a user who hasn't done it, flagging the street for after it" in {
+      val session   = freshAnonSession()
+      val bootstrap = exploreBootstrap(session)
+      createdUserIds += bootstrap.userId
+
+      val visit = exploreSession(session, s"?streetEdgeId=${unopenedStreetId()}")
+
+      (visit \ "mission" \ "mission_type").asOpt[String] mustBe Some("auditOnboarding")
+      pageParam(visit, "street_unavailable") mustBe Some(JsBoolean(true))
+    }
+  }
+
 }

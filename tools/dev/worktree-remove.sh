@@ -46,7 +46,7 @@ WT_DIR="$MAIN_REPO/.claude/worktrees/$WT"
 
 # True when git still has a registration for $WT_DIR, whether or not the directory is still there.
 worktree_is_registered() {
-  git -C "$MAIN_REPO" worktree list --porcelain | grep -qxF "worktree $WT_DIR"
+  grep -qxF "worktree $WT_DIR" < <(git -C "$MAIN_REPO" worktree list --porcelain)
 }
 
 # A live Claude Code worktree session locks its worktree, and git refuses to remove a locked one even with --force —
@@ -60,12 +60,13 @@ worktree_is_locked() {
 }
 
 # Short branch name, empty when HEAD is detached. Comes from the registration rather than the worktree so it's still
-# answerable once the directory is gone.
+# answerable once the directory is gone. awk reads the whole list on purpose: quitting at the match can cut git off
+# mid-write, and the script then stops with no message.
 registered_branch() {
   git -C "$MAIN_REPO" worktree list --porcelain | awk -v target="worktree $WT_DIR" '
     $0 == target { in_block = 1; next }
     /^$/ { in_block = 0 }
-    in_block && $1 == "branch" { sub(/^branch refs\/heads\//, ""); print; exit }'
+    in_block && $1 == "branch" { sub(/^branch refs\/heads\//, ""); print }'
 }
 
 # Best-effort: no docker or no container means nothing can be running, so neither is an error.
@@ -74,7 +75,7 @@ stop_qa_session() {
     echo "==> docker not found; skipping QA-session stop"
     return
   fi
-  if ! docker ps --format '{{.Names}}' | grep -qxF "$CONTAINER"; then
+  if ! grep -qxF "$CONTAINER" < <(docker ps --format '{{.Names}}'); then
     echo "==> $CONTAINER not running; skipping QA-session stop"
     return
   fi
@@ -107,7 +108,7 @@ clean_up_branch() {
   local branch="$1"
   if [ -z "$branch" ]; then
     echo "==> HEAD was detached; no branch to clean up"
-  elif printf '%s\n' develop master main | grep -qxF "$branch"; then
+  elif [[ "$branch" == develop || "$branch" == main || "$branch" == staging ]]; then
     echo "==> kept branch $branch (long-lived branch)"
   elif branch_is_merged "$branch"; then
     # -D, not -d: merged-ness is settled above against develop, while -d judges it against this checkout's HEAD.

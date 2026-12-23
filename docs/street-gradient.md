@@ -62,11 +62,11 @@ overrides the check for a city that really has none. The
 tutorial street is never exported: it is the shared DC geometry, and no model the city is sampled from says
 anything true about it.
 
-A city whose country has no registered source (every country but the USA today) is sampled from rasters someone
-downloaded by hand:
+A city whose country has no registered source (Taiwan and Brazil today, see "Sources by country") is sampled from
+rasters someone downloaded by hand:
 
 ```bash
-make street-gradient id=cdmx args="--dem-dir db/onboarding/cdmx/dem --dem-name inegi-mdt-5m --dem-resolution-m 5"
+make street-gradient id=taipei args="--dem-dir db/onboarding/taipei/dem --dem-name moi-dtm-20m --dem-resolution-m 20"
 ```
 
 Any set of GeoTIFFs works, in any mix of coordinate systems, as long as elevations are in meters and the model is
@@ -117,7 +117,7 @@ deck: in the study windows the 1 to 4% of streets tagged as structures showed a 
 - **`suspect`**: the sampled profile holds a 10 m pitch over 20% that is also more than three times the street's
   end-to-end grade, on a street with no structure tag. Its statistics come from a straight line between its endpoint
   elevations instead of its samples. This catches what tags miss, such as a lid over
-  a freeway or a street whose `osm_way_street_edge` row names a different way of the same road, and it leaves a
+  a freeway or a street linked to a way OSM has since split away from the tagged part, and it leaves a
   uniformly steep hill alone, since there the pitch and the end-to-end grade agree. A pitch over 40% is suspect
   whatever the end-to-end grade, since no street anywhere is that steep (Canton Avenue and Baldwin Street are 35 to
   37%). And when the end-to-end grade is itself over 40%, the endpoints are what is wrong (a 10 m stub with one end on
@@ -171,8 +171,8 @@ What follows from it:
   ~54 GB at 1 m). `dem_source` is per row, so moving one city to 1 m later is incremental.
 - **The `confidence` cut points are this sweep's**: 10 m and finer is `high`, to 20 m `medium`, coarser `low`.
 - **A global 30 m model supports `net_grade` only.** End-to-end grade on streets of 80 m and longer, with the model
-  smoothed first, came within 1.0 to 1.4 pp in hilly cities (r 0.72 to 0.86). The table allows such a row: the
-  windowed statistics may be NULL while `net_grade` is set.
+  smoothed first, came within 1.0 to 1.4 pp in hilly cities (r 0.72 to 0.86). So a `low` source's row carries
+  `net_grade` and the two end elevations and nothing else: the windowed statistics and the profile are NULL.
 
 The production sampler reproduces the study. Run on all of Teaneck and compared on the 1,031 streets of the study
 window, against the lidar reference: `mean_grade` MAE 0.18 pp, `max_grade` 0.29 pp on streets of 30 m and longer, the
@@ -185,25 +185,37 @@ so a real photogrammetric 20 m model will do somewhat worse.
 
 ## Sources by country
 
-`SOURCE_BY_COUNTRY` in the script maps a `cityparams.conf` `country-id` to its registered source. Only the USA is
-registered so far. The rest of this table is the plan from #5223, so whoever adds the next adapter starts from a
-tested endpoint instead of a search.
+`SOURCE_BY_COUNTRY` in the script maps a `cityparams.conf` `country-id` to its registered source. Each adapter was
+verified against the publisher's live endpoint on 2026-10-07; the "Access" column is what the locator does.
 
-| Country | Model | Grid | Access |
+| Country | Model (`dem_source`) | Grid | Access |
 |---|---|---|---|
-| USA | USGS 3DEP 1/3 arc-second seamless | 10 m | **Registered.** Public COGs on `prd-tnm.s3.amazonaws.com`, one per degree tile. |
-| Switzerland | swissALTI3D, or Canton Zürich DTM | 0.5 m, 0.25 m | STAC at `data.geo.admin.ch`; canton tiles at `maps.zh.ch/download/hoehen/`. |
-| Netherlands | AHN DTM | 0.5 m | PDOK WCS `service.pdok.nl/rws/ahn/wcs/v1_0`, coverage `dtm_05m`. 66% no-data in central Amsterdam. |
-| France | IGN LiDAR HD MNT | 0.5 m | Géoplateforme WMS-Raster `data.geopf.fr/wms-r` with `FORMAT=image/geotiff`. |
-| New Zealand | LINZ regional lidar DEMs | 1 m | `s3://nz-elevation`. LERC-compressed, so check the GDAL build reads it. |
-| Canada | NRCan HRDEM | 1 m | COGs on `canelevation-dem.s3.ca-central-1.amazonaws.com`, STAC at `datacube.services.geo.ca`. |
-| Brazil (São Paulo) | GeoSampa lidar 2020 | point cloud | Ground-classified LAZ per tile, to be rasterized first. CC BY-SA 4.0. |
-| Mexico | INEGI MDT | 5 m | Portal download only, no API: use `--dem-dir`. |
-| Taiwan | MOI DTM | 20 m | Open data, but the host refuses non-Taiwan addresses: download there, then `--dem-dir`. |
-| Chile, India, Ecuador | none open below 30 m | 30 m | GEDTM30 (CC BY 4.0), `net_grade` only, `confidence = low`. |
+| USA | USGS 3DEP 1/3 arc-second seamless (`usgs-3dep-10m`) | 10 m | Public COGs on `prd-tnm.s3.amazonaws.com`, one per degree tile, named from the coordinate. |
+| Switzerland | swissALTI3D (`swissalti3d-2m`) | 2 m | STAC search on `data.geo.admin.ch` per area; a 1 km tile is re-issued under a new year when its region is reflown, so the newest year per tile wins. The 0.5 m issue exists but adds only what the sampler's 5 m smoothing removes. |
+| New Zealand | LINZ New Zealand LiDAR 1m DEM (`linz-nz-1m`) | 1 m | The national mosaic ("the most current LiDAR surveys") on the `nz-elevation` open bucket, one COG per Topo50 sheet, named from the NZTM coordinate. LERC-compressed; GDAL 3.12 reads it. |
+| Canada | NRCan HRDEM Mosaic (`nrcan-hrdem-mosaic-2m`) | 2 m | STAC search on `datacube.services.geo.ca` names the 500 km Lambert tile; COGs on `canelevation-dem`. Burnaby is wholly inside lidar coverage; a 30 m MRDEM DTM exists for the rest of Canada. |
+| Mexico | INEGI MDE de Alta Resolución tipo Terreno (`inegi-mdt-5m`) | 5 m | The chart key is computed from the coordinate (checked against INEGI's list of all 26,334 charts); one POST per chart names its editions, and the newest zipped ESRI GRID is fetched into `db/onboarding/_dem_cache/`, under the chart and edition. Two products share the series: the 2011/2012 lidar editions (La Piedad) and the 2018+ editions derived from satellite and airborne sensors (CDMX, San Pedro Garza García; within centimetres of the lidar where both exist). The lidar editions ship no projection file, so the script writes one for the chart's UTM zone. All three cities' charts exist. |
+| France | IGN MNT LiDAR HD (`ign-lidarhd-mnt-05m`) | 0.5 m | Served only as WMS GetMap GeoTIFFs (`data.geopf.fr/wms-r`), so each 0.01° cell is fetched once into the cache, at the native 0.5 m: asked for 1 m, the server averages the -9999 no-data value into every river bank. About 15 MB and 20 s per cell. Bayonne was flown in 2023. The RGE ALTI layer (`ELEVATIONGRIDCOVERAGE.HIGHRES`) is effectively 4 m and no longer updated. |
+| Netherlands | AHN4 DTM (`ahn4-dtm-05m`) | 0.5 m | PDOK's per-sheet COGs, CC0; the sheet index is one GeoJSON read once. Water and building footprints are no-data, so a third of central Amsterdam's streets lose an end sample and stay `no_data`; the 5 m product gains little (it is a mean of the 0.5 m cells, no-data where most are). |
+| Chile, India, Ecuador | GEDTM30 v1.1 (`gedtm30`) | 30 m | One global COG on `s3.opengeohub.org`; `confidence = low`. v1.2 is newer but its 30 m file carries a stale 0.1 scale tag on float metres (reported upstream 2026-10). No open national bare-earth model exists for these three (Chile has none; India's CartoDEM needs a login; Ecuador's SIGTIERRAS portal refused every request). |
+| Taiwan | MOI 20 m DTM | 20 m | **Not registered.** Open data, but every file lives on `www.tgos.tw`, which answers 403 to a US address; the data.gov.tw CSV index that names the files is reachable. Download from Taiwan, then `--dem-dir`. The 1 m national lidar DTM is fee-based. |
+| Brazil (São Paulo) | GeoSampa MDT 2020 | 0.5 m | **Not registered.** GeoSampa's WCS is disabled and its download host sits behind a bot filter that wants a browser; the tile index (WFS `quadricula_folha_mdt_mds_2020`) is readable. One browser download with the network panel open would give the URL shape to script. Licence unconfirmed (metadata says "license", names none). |
 
 The test for a new country is the one used here: an open bare-earth model at 10 m or finer is `high`, to 20 m
-`medium`, and otherwise the city gets `net_grade` from a global model.
+`medium`, and otherwise the city gets `net_grade` from a global model. A new adapter is a `Source` in the script,
+its `DemSource` credit in the app (the test suite holds the two rosters together), and a row here.
+
+**What a fill costs.** Zürich (8,481 streets) took 3 minutes against swissALTI3D; Mexico City's centre samples at
+about 350 streets a second once its charts are cached; Bayonne's 44 cells against the IGN WMS took 12 minutes
+and left 0.7 GB in `db/onboarding/_dem_cache/`, which a rerun or a neighbouring city reuses. The cache is gitignored
+with the rest of `db/onboarding/`, except an IGN cell that came back all no-data, which is fetched again next run in
+case its area has been published since. A request that fails (a dropped connection, a 5xx or 429, a WMS exception
+served with status 200) is tried five times with a doubling pause, 30 s in all; any other 4xx is not retried. A
+failure that remains ends that city's run with a non-zero exit, and so does a remote raster GDAL cannot open unless
+the publisher answers 404 for it (an all-ocean tile, an unflown sheet). The rows already written stay, and `--resume`
+picks up from them once the publisher is back. An outage therefore shows up as a failed city in the backfill, never as
+a city full of `no_data` rows that nothing flags. A file the publisher does not have is a fact, not an outage: a 404
+or a GRID-less archive for an INEGI chart gives its streets `no_data` and a warning, so it cannot stop every resume.
 
 ## Where it shows up
 
@@ -221,23 +233,32 @@ keys, `#acs-slope-*`) keep the older word: renaming them would change nothing a 
   `grade_confidence`, `grade_quality`, `dem_source`), null on a street that has not been sampled. They are declared
   once, in `StreetGradientApiFields`. The statistics are read without `profile_cm`, so a city-wide request never
   pulls the arrays. The full-city cache holds them, so an import shows up within its ten-minute freshness window.
+- **`/v3/api/streets`** carries the same ten fields from the same list (#5431), for a client that wants grades but no
+  scores. They come last (after `start_point` and `end_point` in the CSV) so position-based readers keep their
+  columns. The streets query LEFT JOINs `street_gradient` for them, reading the statistics' columns only, through
+  `StreetGradientStatsSql`: the plain-SQL twin of the Slick `stats` projection, held to it by
+  `StreetGradientTableSpec`. One query keeps the stream on one pooled connection, and there is no cache to wait out.
+  The two street shapefiles share their abbreviated DBF columns (`gradeShapefileSpec` in `ShapefilesCreatorHelper`).
 - **`/v3/api/streetGrade?streetEdgeId=`** serves one street's statistics and its profile, in meters at a
   stated spacing. A sampled street with no profile (a structure, a gap, a coarse-model row) answers 200 with
   `profile: null`; only a street with no row is a 404. `stale: true` marks a street whose geometry has changed since
   it was sampled (the export script's own `geom_md5` test, asked for one street): its numbers describe the old line
   until the next top-up. The city-wide payload does not carry the flag, since the hash is computed per row.
 - **`/v3/api/accessScoreConfig`** publishes, under `grade`, the two limits (`StreetGradientStats`), the grades a
-  slope map is classed at (`MapClassBreaks`: 1:48, 1:20, 1:12, 1:8), and the credit for each elevation model the
-  city's rows came from. An empty `sources` is how a client knows the city has not been sampled.
+  slope map is classed at (`MapClassBreaks`: 1:48, 1:20, 1:12, 1:8), the two numbers behind the neighborhood coloring
+  ([below](#neighborhoods-by-steep-share)), and the credit for each elevation model the city's rows came from.
+  An empty `sources` is how a client knows the city has not been sampled.
 - **The Street Grade API docs page** (`/v3/api-docs/streetGrade`) previews both endpoints on one map: a sample
   region's streets colored by `max_grade` in the tool's slope classes, and, on hover, the street's profile in the
   tool's own chart (click pins the popup so the chart can be used). The ramp and the chart live in `js/common/`
   and `css/components/elevation-profile.css` so the docs load the same code as the tool, not a copy of it.
-- **The AccessScore tool** (`/accessScore`) gets an Options checkbox, "Color streets by grade", hidden in an
-  unsampled city. It recolors the street lines through `AccessScoreGradeRamp` (classed, from the
+- **The AccessScore tool** (`/accessScore`) gets an Options checkbox, "Color by grade", hidden in an
+  unsampled city. One choice covers both units; in Neighborhoods it colors by [steep
+  share](#neighborhoods-by-steep-share), and the rest of this item is about Streets. It recolors the
+  street lines through `AccessScoreGradeRamp` (classed, from the
   `--color-grade-ramp-*` tokens; every street with a grade is drawn at full strength, audited or not), swaps the map
   legend for the class list, and rides in the URL as `grade=1`. While it is on, "Show unaudited streets" is
-  disabled, since grade is drawn for every street. The popup of a sampled street shows a Grade block: one line of
+  disabled, since grade is drawn for every street. A sampled street's panel shows a Grade block: one line of
   steepest and mean grade, climb and drop, then the elevation profile (`AccessScoreElevationProfile`, fetched per
   street), and a sentence saying why when the numbers are missing (`structure`, `no_data`) or approximate
   (`suspect`, a coarse model). The profile colors each ~10 m stretch by the slope map's classes and brackets the
@@ -252,6 +273,36 @@ keys, `#acs-slope-*`) keep the older word: renaming them would change nothing a 
 using, so the map cannot paint a street gentle while the score penalizes it for a pitch the other statistic hid; the
 legend names the statistic in its title. Each of the legend's classes is a button that brushes the map on it
 (Ctrl-click to add more), through the same brush the dock's histogram sets, so only one of the two is ever in force.
+
+### Neighborhoods by steep share
+
+In the AccessScore tool's Neighborhoods unit the same option colors each neighborhood by **the share of its street
+length steeper than 5%** (#6151): `Σ meters_over_5pct / Σ length_meters` over the streets that have the figure. The
+browser works it out once at load (`AccessScoreModel.explainRegionGrade`), from fields every street already carries.
+
+- **Why this statistic.** On production data of 2026-12-14, coloring Teaneck's 23 neighborhoods by their steepest
+  street put 14 of them in one class of the street map. The length-weighted median of `max_grade` put 18 in one, and the
+  weighted mean of `mean_grade` 19, since flat streets cancel steep ones. The share spread them from 2% to 32%. The
+  steepest street is in the neighborhood panel (#6152), as a fact and a button that opens that street.
+- **Classes: 5, 15, 30 and 50% of street length** (`StreetGradientStats.RegionSteepShareClassBreaks`), fixed for every
+  city, so a flat city reads as flat. They wear the street classes' own colors (`--color-grade-ramp-*`), so one
+  color order means steeper in both units. The number is a share of length and not a grade, and the legend's title,
+  "Street length steeper than 5%", is what tells the two keys apart.
+- **At least half of a neighborhood's street length must be measured** (`RegionMinGradeCoverage`). Under that it is
+  hatched, never drawn as flat, and its card says how much was measured. On production data of 2026-12-14 the floor
+  hatched nothing in Teaneck, Seattle, Pittsburgh or Chicago and 12 of Amsterdam's 101, one of which would have been the
+  city's steepest on a single street, 6% of its length.
+- **Auditing and the weights don't move it.** Unaudited streets count, and a neighborhood too little explored to have a
+  score is colored all the same.
+- **`suspect` streets count**, where the score leaves them out by default, so the two can disagree about a street. A
+  street left out of the share would be drawn as unmeasured, and its straight line is closer to the truth than that.
+  They are about 1% of graded length in Teaneck and Seattle and 4.5% in Pittsburgh.
+- **A coarse-model city has no such map.** Its streets have no `meters_over_5pct`, so the option is hidden in
+  Neighborhoods and the map stays on the score (`regionGradeAvailable`). Counting a street's whole length when its
+  `net_grade` is over 5% was tried on three hilly cities with fine models: it read a median 16% low and put 29% of
+  neighborhoods in another class.
+- **The legend is a plain key** that marks the hovered or selected neighborhood's class. The dock's histogram, its
+  brush and the rank list stay on the score.
 
 ## Slope in the score
 
@@ -277,7 +328,7 @@ label type), so it joins a segment's pre-sigmoid sum as its own **modifier term*
 - The thresholds are settings, not constants, because people's limits differ (AccessMap offers 8%/10% and 10%/12%
   profiles for manual and power wheelchairs).
 - **Barrier** (off by default): a street whose `max_grade` exceeds the barrier threshold has a **segment** score of
-  0 outright. Its headline still averages that 0 with the crossings at its ends, which is why the tool's popup says
+  0 outright. Its headline still averages that 0 with the crossings at its ends, which is why the street panel says
   "the segment scores 0" under a headline that may not be. The default grade is 1:8 (12.5%), not the ramp limit:
   `max_grade` is a street's steepest 30 m, and 8.33% there is an ordinary block in a hilly city. 12.5% is also where
   the slope map's steepest class begins, so the barrier zeroes the streets the map already paints as its worst.
@@ -291,7 +342,7 @@ label type), so it joins a segment's pre-sigmoid sum as its own **modifier term*
   tool refuses them, in the section and from a link, since both of its threshold labels would then be false.
 - **An unaudited street stays unscored.** Slope modifies a score that labels produced; it never creates one, so the
   headline keeps meaning "assessed by people". Such a street still shows its slope on the grade layer and in its
-  popup.
+  panel.
 
 Raising the weight changes every served score, so `AccessScoreService`'s full-city cache key carries a version
 (`accessScore:full-city:v4`) that is bumped whenever the engine's numbers move and not only when its shape does: a
@@ -300,8 +351,17 @@ cached value from the release before is well-formed and wrong, and nothing else 
 `/v3/api/accessScoreConfig` publishes the settings under `grade_scoring` (`defaults`, the statistic ids, and the ranges a
 weight and a threshold may take), and `/v3/api/accessScoreStreets` publishes each street's `grade_term`. The tool's
 **Street grade** sidebar section (`AccessScoreSlopePanel.js`) edits them, hidden in an unsampled city; the settings
-ride in the URL as `gs=`, the street popup's "What drives this score" table gains a Grade row once grade is
+ride in the URL as `gs=`, the street panel's "What drives this score" table gains a Grade row once grade is
 weighed in, and its Grade block says when a barrier has zeroed the segment.
+
+In a city sampled from a coarse model (GEDTM30: Chile, Ecuador, India) every grade is approximate, so by default the
+section's weight slider moves nothing, and the grade layer paints end-to-end lines in colors that look as sure as
+Seattle's. Each entry under `grade.sources` therefore carries the `confidence` of its streets, and `grade.approximate`
+(`StreetGradientConfigForApi`) says whether the city is approximate as a whole: at least half of its sampled streets
+come from `low`-confidence sources. There, a note at the top of the Street grade section says the grades are
+approximate and count only once approximate grades are included, and the grade layer's legend carries the same line.
+Both are text in the flow, not hover tooltips, so they reach touch and screen-reader users; the street panel's
+sentence ("From a coarse elevation model…") stays as well.
 
 ## Attribution
 
@@ -309,10 +369,12 @@ Most of these models are attribution-only (public domain, CC0, CC BY, or a natio
 that a transformation be disclosed. `dem_source` on every row is what makes that answerable per street.
 
 `DemSource` (app/models/street) holds the credit line, licence, publisher page and the publisher's own suggested
-citation (verbatim, or none; never one we compose) for each model, and is the one place they are written. It is
-shown in five places: the credits table (`apiDocs/elevationCredits.scala.html`) on the `accessScoreStreets` and
+citation (verbatim, or none; never one we compose) for each model, and is the one place they are written. It is shown in
+five places: the credits table (`apiDocs/elevationCredits.scala.html`) on the `accessScoreStreets`, `streets` and
 `streetGrade` api-docs pages, `grade.sources` on `accessScoreConfig`, the `attribution` object of a `streetGrade`
-response, and the attribution line of both the AccessScore tool's map and the Street Grade docs preview (it rides on
-the street source, so a basemap swap cannot drop it), plus under the tool popup's Grade block. **A new adapter in the script needs a
-`DemSource` entry**: `test_street_gradient.py` fails until every `REMOTE_SOURCES` name has one. A city sampled with
-`--dem-dir --dem-name` from a model nobody has registered is credited by that bare name, so register it too.
+response, and the attribution line of both the AccessScore tool's map and the Street Grade docs preview (it rides on the
+map source, so a basemap swap cannot drop it; in the tool on the neighborhood source as well as the street one, since
+MapLibre credits only a source some visible layer uses and the Neighborhoods unit hides the streets), plus under the
+street panel's Grade block. **A new adapter in the script needs a `DemSource` entry**: `test_street_gradient.py` fails
+until every `REMOTE_SOURCES` name has one. A city sampled with `--dem-dir --dem-name` from a model nobody has registered
+is credited by that bare name, so register it too.

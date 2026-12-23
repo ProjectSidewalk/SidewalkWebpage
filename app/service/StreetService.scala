@@ -8,17 +8,18 @@ import models.street.{
   StreetEdgeTable,
   StreetGradientTable,
   StreetImageryTable,
-  StreetPriorityForAdmin
+  StreetPriorityForAdmin,
+  StreetPriorityRecalc
 }
-import models.utils.MyPostgresProfile
+import models.utils.{MyPostgresProfile, SqlFragments}
 import models.utils.MyPostgresProfile.api.*
-import play.api.cache.AsyncCacheApi
+import org.apache.pekko.stream.scaladsl.Source
+import play.api.Logger
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import play.api.libs.json.{JsObject, Json}
 
 import java.time.{LocalDate, OffsetDateTime}
 import javax.inject.*
-import scala.concurrent.duration.DurationInt
 import scala.concurrent.{ExecutionContext, Future}
 
 /**
@@ -57,8 +58,7 @@ trait StreetService {
   def getStreetCountDBIO: DBIO[Int]
   def getTotalStreetDistanceDBIO: DBIO[Double]
   def getTotalStreetDistance(metric: Boolean): Future[Double]
-  def getAuditedStreetDistance(metric: Boolean): Future[Double]
-  def recalculateStreetPriority: Future[Seq[Int]]
+  def recalculateStreetPriority: Future[StreetPriorityRecalc]
 
   /** Counts the served streets with no gradient row or a row from an older geometry (#5223); see `stalenessCounts`. */
   def countStreetGradientStaleness: Future[StreetGradientStaleness]
@@ -66,8 +66,9 @@ trait StreetService {
   def selectStreetsWithAuditStatus(
       filterLowQuality: Boolean,
       regionIds: Seq[Int],
-      routeIds: Seq[Int]
-  ): Future[Seq[StreetEdgeWithAuditStatus]]
+      routeIds: Seq[Int],
+      batchSize: Int
+  ): Source[StreetEdgeWithAuditStatus, ?]
   def getReauditSummary(streetEdgeId: Int): Future[Option[StreetReauditSummary]]
   def getReauditSummaryDBIO(streetEdgeId: Int): DBIO[Option[StreetReauditSummary]]
 }
@@ -75,7 +76,6 @@ trait StreetService {
 @Singleton
 class StreetServiceImpl @Inject() (
     protected val dbConfigProvider: DatabaseConfigProvider,
-    cacheApi: AsyncCacheApi,
     configService: ConfigService,
     streetEdgeTable: StreetEdgeTable,
     streetEdgePriorityTable: StreetEdgePriorityTable,
@@ -86,6 +86,8 @@ class StreetServiceImpl @Inject() (
 )(using ec: ExecutionContext)
     extends StreetService
     with HasDatabaseConfigProvider[MyPostgresProfile] {
+
+  private val logger = Logger(this.getClass)
 
   def getStreetCountDBIO: DBIO[Int] = configService.cachedDBIO[Int]("streetCount")(streetEdgeTable.streetCount)
 
@@ -107,22 +109,15 @@ class StreetServiceImpl @Inject() (
     }
   }
 
-  def getAuditedStreetDistance(metric: Boolean): Future[Double] = {
-    val auditedDist: Future[Double] =
-      cacheApi.getOrElseUpdate[Double]("auditedStreetDistanceUsingPriority", 30.minutes) {
-        db.run(streetEdgePriorityTable.auditedStreetDistanceUsingPriority)
+  def recalculateStreetPriority: Future[StreetPriorityRecalc] =
+    db.run(SqlFragments.withoutTimeLimit(streetEdgePriorityTable.recalculateStreetPriority)).map { recalc =>
+      if (recalc.streetsWithoutRow > 0) {
+        logger.warn(
+          s"${recalc.streetsWithoutRow} open streets have no street_edge_priority row, so Explore never serves them."
+        )
       }
-
-    auditedDist.map { dist =>
-      if (metric) {
-        dist * 0.001f // Meters to kilometers.
-      } else {
-        dist * 0.000621371f // Meters to miles.
-      }
+      recalc
     }
-  }
-
-  def recalculateStreetPriority: Future[Seq[Int]] = db.run(streetEdgePriorityTable.recalculateStreetPriority)
 
   /**
    * Every routable street's priority with the audit counts behind it, for the admin imagery panel (#4908).
@@ -137,9 +132,19 @@ class StreetServiceImpl @Inject() (
   def selectStreetsWithAuditStatus(
       filterLowQuality: Boolean,
       regionIds: Seq[Int],
-      routeIds: Seq[Int]
-  ): Future[Seq[StreetEdgeWithAuditStatus]] =
-    auditTaskTable.selectStreetsWithAuditStatus(filterLowQuality, regionIds, routeIds)
+      routeIds: Seq[Int],
+      batchSize: Int
+  ): Source[StreetEdgeWithAuditStatus, ?] =
+    // `.transactionally` makes Postgres honor fetchSize; `LabelService.getLabelsForLabelMap` has the cost (#3932).
+    Source.fromPublisher(
+      db.stream(
+        auditTaskTable
+          .selectStreetsWithAuditStatus(filterLowQuality, regionIds, routeIds)
+          .result
+          .transactionally
+          .withStatementParameters(fetchSize = batchSize)
+      )
+    )
 
   /**
    * What a street needing a re-audit was last mapped as, for the map's hover card (#5258).

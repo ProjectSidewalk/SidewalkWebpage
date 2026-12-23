@@ -8,10 +8,12 @@ import javax.imageio.stream.{
   FileImageInputStream,
   FileImageOutputStream,
   ImageOutputStream,
+  MemoryCacheImageInputStream,
   MemoryCacheImageOutputStream
 }
 import javax.imageio.{IIOImage, ImageIO, ImageReader, ImageWriteParam}
 import scala.jdk.CollectionConverters.*
+import scala.util.control.NonFatal
 import scala.util.{Try, Using}
 
 /**
@@ -19,22 +21,40 @@ import scala.util.{Try, Using}
  */
 object ImageUtils {
 
+  /** Why [[decodeAccepted]] would not decode an upload. */
+  enum DecodeRefusal {
+    case NotAccepted                      // No reader claims the bytes, or the format isn't an accepted one.
+    case BadSize(width: Int, height: Int) // The size its header declares was turned down.
+    case Undecodable(reason: String)      // The reader couldn't make sense of it (truncated, say).
+  }
+
   /**
-   * The size an encoded image declares, read from its header without decoding a pixel. What `POST /saveImage` checks
-   * an upload against before `ImageIO.read` allocates a raster for it.
+   * Decodes an uploaded image held in memory, checking its format and its declared size before decoding a pixel.
    *
-   * @param bytes The encoded image.
-   * @return      (width, height), or None when no ImageIO reader claims the bytes.
+   * @param accepted    Lowercase ImageIO format names to allow (e.g. Set("jpeg", "png")).
+   * @param acceptsSize Whether a declared (width, height) may be decoded.
    */
-  def encodedDimensions(bytes: Array[Byte]): Option[(Int, Int)] =
-    Option(ImageIO.createImageInputStream(ByteArrayInputStream(bytes))).flatMap { stream =>
-      Using.resource(stream) { s =>
-        ImageIO.getImageReaders(s).asScala.nextOption().map { reader =>
+  def decodeAccepted(
+      bytes: Array[Byte],
+      accepted: Set[String],
+      acceptsSize: (Int, Int) => Boolean
+  ): Either[DecodeRefusal, BufferedImage] =
+    Using.resource(MemoryCacheImageInputStream(ByteArrayInputStream(bytes))) { stream =>
+      ImageIO.getImageReaders(stream).asScala.nextOption() match {
+        case None         => Left(DecodeRefusal.NotAccepted)
+        case Some(reader) =>
           try {
-            reader.setInput(s, false, true)
-            (reader.getWidth(0), reader.getHeight(0))
+            if (!accepted.contains(reader.getFormatName.toLowerCase)) Left(DecodeRefusal.NotAccepted)
+            else {
+              reader.setInput(stream, false, true)
+              val (width, height) = (reader.getWidth(0), reader.getHeight(0))
+              if (!acceptsSize(width, height)) Left(DecodeRefusal.BadSize(width, height))
+              else Right(reader.read(0))
+            }
+          } catch {
+            // Readers throw unchecked exceptions on some corrupt files; that is still the sender's doing.
+            case NonFatal(e) => Left(DecodeRefusal.Undecodable(e.getClass.getSimpleName))
           } finally reader.dispose()
-        }
       }
     }
 

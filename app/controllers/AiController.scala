@@ -1,12 +1,12 @@
 package controllers
 
 import controllers.base.{CustomBaseController, CustomControllerComponents}
-import controllers.helper.ControllerUtils.internalKeyValid
 import formats.json.ExploreFormats.AiLabelsSubmission
 import play.api.libs.json.*
 import play.api.libs.ws.*
 import play.api.mvc.*
 import play.api.{Configuration, Logger}
+import service.AiLabelsConflict
 
 import java.util.Base64
 import javax.inject.*
@@ -29,39 +29,53 @@ class AiController @Inject() (
 
   // Retrieve API key from configuration.
   private val geminiApiKey: Option[String] = config.getOptional[String]("gemini-api-key")
+  private def internalApiKey: String       = config.getOptional[String]("internal-api-key").getOrElse("")
+
+  /** Largest `POST /ai/submitLabelsOnPano` body the server reads: 2 MB. One request carries one pano's labels. */
+  private val AiSubmissionMaxBytes: Long = 2L << 20
+
   private val geminiApiUrl: Option[String] = geminiApiKey.map { key =>
     s"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=$key"
   }
 
   /**
-   * Parse and process the submitted AI-generated label.
+   * Parse and process the labels the auto-labeler found on one pano.
+   *
+   * Answers 409 when the pano already holds live AI labels of the submission's type and `overwrite` isn't set, naming
+   * the pano and the count so the caller learns it would have duplicated them. Nothing is written in that case.
+   * @return 200 on success, 400 on an invalid payload or a city without AI submission, 401 without the internal key,
+   *         409 on a refused duplicate, 500 on a failed write (nothing from it is kept).
    */
-  def submitAiLabel = Action.async(parse.json) { implicit request =>
-    // Server-to-server write: authenticate the trusted caller (the auto-labeler) with the internal API key before
-    // persisting anything. Without this, anyone could POST labels into the dataset (the city check below is not auth).
-    if (!internalKeyValid(request, config.getOptional[String]("internal-api-key").getOrElse(""))) {
-      Future.successful(
-        Unauthorized(Json.obj("status" -> "Error", "message" -> "Invalid or missing internal API key."))
-      )
-    } else {
-      val submission = request.body.validate[AiLabelsSubmission]
-      submission.fold(
-        errors => { Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors)))) },
-        submission => {
-          if (configService.getAiLabelSubmissionEnabled) {
-            exploreService
-              .submitAiLabelData(submission)
-              .map(_ => Ok("success!"))
-              .recover { case e =>
+  def submitAiLabel = Action.async(internalKeyJson(internalApiKey, AiSubmissionMaxBytes)) { implicit request =>
+    // The body parser has already checked the internal API key; the city check below is not auth.
+    val submission = request.body.validate[AiLabelsSubmission]
+    submission.fold(
+      errors => { Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors)))) },
+      submission => {
+        if (configService.getAiLabelSubmissionEnabled) {
+          exploreService
+            .submitAiLabelData(submission)
+            .map(_ => Ok("success!"))
+            .recover {
+              case conflict @ AiLabelsConflict(panoId, labelType, existingCount) =>
+                Conflict(
+                  Json.obj(
+                    "status"               -> "Error",
+                    "message"              -> s"${conflict.getMessage}; resend with overwrite=true to replace them.",
+                    "pano_id"              -> panoId,
+                    "label_type"           -> labelType.name,
+                    "existing_label_count" -> existingCount
+                  )
+                )
+              case e =>
                 logger.error("AI label submission failed; nothing from it was saved.", e)
                 InternalServerError(Json.obj("status" -> "Error", "message" -> "Failed to save AI label data."))
-              }
-          } else {
-            Future.successful(BadRequest("AI label submission is not enabled for this city."))
-          }
+            }
+        } else {
+          Future.successful(BadRequest("AI label submission is not enabled for this city."))
         }
-      )
-    }
+      }
+    )
   }
 
   private def generatePrompt(wayType: String, cityName: String): String = {
@@ -100,7 +114,8 @@ class AiController @Inject() (
       imageObjects   <- fetchAndEncodeImages(gsvImageUrls)                     // Fetch and encode images
       geminiResponse <- sendToGeminiApi(prompt, imageObjects)                  // Send to Gemini API
     } yield {
-      val activity = s"Analyzing street $streetEdgeId with URLs: ${gsvImageUrls.mkString(", ")}"
+      // Not the URLs: they carry the server key, and this table ships in the dumps developers get.
+      val activity = s"Analyzing street $streetEdgeId with ${imageObjects.size} of ${gsvImageUrls.size} images"
       cc.loggingService.insert(request.identity.userId, request.ipAddress, activity)
       geminiResponse
     }
@@ -132,12 +147,13 @@ class AiController @Inject() (
                 )
               )
             } else {
+              logger.warn(s"GSV image for street analysis refused: HTTP ${gsvResponse.status}")
               None
             }
           }
           .recover { case ex: Exception =>
-            // Log error but don't fail the entire request.
-            logger.warn(s"Failed to fetch pano image from $url: ${ex.getMessage}")
+            // Log error but don't fail the entire request. Not the URL, which carries the server key.
+            logger.warn(s"Failed to fetch pano image: ${ex.getMessage}")
             None
           }
       }

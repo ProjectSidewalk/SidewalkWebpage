@@ -2,7 +2,6 @@ package service
 
 import models.audit.{AuditTaskInteractionTable, AuditTaskTable}
 import models.label.LabelTable
-import models.user.UserStatTable
 import models.utils.MyPostgresProfile.api.given
 import models.validation.LabelValidationTable
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
@@ -27,7 +26,6 @@ class TimeIntervalSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
   private lazy val auditTaskTable: AuditTaskTable                       = app.injector.instanceOf[AuditTaskTable]
   private lazy val auditTaskInteractionTable: AuditTaskInteractionTable =
     app.injector.instanceOf[AuditTaskInteractionTable]
-  private lazy val userStatTable: UserStatTable = app.injector.instanceOf[UserStatTable]
 
   private val narrowestFirst = Seq(TimeInterval.Today, TimeInterval.Week, TimeInterval.AllTime)
 
@@ -47,8 +45,7 @@ class TimeIntervalSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
 
     "never count more in a narrower window" in {
       val labels = narrowestFirst.map(i => run(labelTable.countLabelsByType(i)).map(_.count).sum)
-      val votes  =
-        narrowestFirst.map(i => run(labelValidationTable.countValidationsByResultAndLabelType(i)).map(_.count).sum)
+      val votes  = narrowestFirst.map(i => run(labelValidationTable.countVotesCast(i)))
       val audits = narrowestFirst.map(i => run(auditTaskTable.countCompletedAudits(i)))
       val hours  = narrowestFirst.map(i => run(auditTaskInteractionTable.calculateTimeValidating(i)).time.getOrElse(0d))
       Seq(labels, votes, audits).foreach(counts => counts mustBe counts.sorted)
@@ -58,7 +55,6 @@ class TimeIntervalSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
         run(auditTaskInteractionTable.calculateTimeExploring(interval)).timeInterval mustBe interval
         run(auditTaskInteractionTable.calculateMedianExploringTime(interval)).timeInterval mustBe interval
       }
-      run(userStatTable.countAllUsersContributed()).count must be >= 0
     }
   }
 }

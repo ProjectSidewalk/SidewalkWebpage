@@ -3,16 +3,17 @@
  * https://maps.googleapis.com/maps/api/js so that no test ever reaches Google (issue #5129).
  *
  * Why it exists: Google bills the "Dynamic Street View" SKU per `new google.maps.StreetViewPanorama(...)`, tiles or
- * no tiles, and "Dynamic Maps" per `new google.maps.Map(...)`. Explore's tutorial pano and the label-detail popup
- * that /labelMap, /gallery, /dashboard and /stories build at page load each fire one, so a run of the smoke suite
- * against the real API was ~20 billable events — and the suite's job is to catch *our* runtime errors, not Google's.
- * With this file routed in, the CI project needs no key at all and the suite is deterministic offline.
+ * no tiles. Explore's tutorial pano and the label-detail popup that /labelMap, /gallery, /dashboard and /stories
+ * build at page load each fire one, so a run of the smoke suite against the real API was ~20 billable events — and
+ * the suite's job is to catch *our* runtime errors, not Google's. With this file routed in, the CI project needs no
+ * key at all and the suite is deterministic offline.
  *
  * What it implements: only the surface `frontend/js` touches, so a member found here is known to be load-bearing and
  * a new Google call in the app fails here first rather than "working" against a fake the real API doesn't match.
- * The inventory is `grep -rn 'google\.maps\.' frontend/js app/views` plus the methods called on what
- * those return (`gsvPano.*`, `getMap().*`, the marker properties); re-run it before adding anything. Events arrive
- * on the next macrotask, as the real API's do. Nothing renders; each widget mounts an empty, labelled `<div>`.
+ * The inventory is `grep -rn 'google\.maps\.' frontend/js app/views` plus the members destructured
+ * from `importLibrary()` and the methods called on what those return (`gsvPano.*`); re-run it before adding
+ * anything. Events arrive on the next macrotask, as the real API's do. Nothing renders; the panorama mounts an
+ * empty, labelled `<div>`.
  *
  * Pano contract — the same as Google's: a `location` search always finds a pano; a `pano` lookup succeeds only for
  * an id this stub has seen (minted by a search, or vouched for by the panorama's registered provider), and any other
@@ -22,6 +23,11 @@
  * before the page loads (fixtures.js exports `serveAnyPano(context)`), and every id resolves the way Google keeps
  * serving panoramas our metadata check has retired — which a page that trusts the flag (Validate, #5561) must
  * ignore, and a page that asks the provider first renders through the primary viewer.
+ *
+ * A scripted street, the one place a search can miss, for a spec that needs imagery of a known shape. In the same
+ * options, `panos` (`{pano, lat, lng, links: [{pano, heading}]}`) exist from the start, and a location search answers
+ * the nearest one within the radius it asked for; in `emptyAreas` (`{lat, lng, radius}`, meters) a search that reaches
+ * none of them is `ZERO_RESULTS`. fixtures.js exports `scriptStreetImagery(context, options)`.
  *
  * Contract with the app's inline loader (app/views/common/main.scala.html): that snippet appends this script with
  * `?callback=google.maps.__ib__`, then re-invokes `google.maps.importLibrary(name)` expecting the loaded script to
@@ -34,15 +40,13 @@
   'use strict';
   const google = (window.google = window.google || {});
   const maps = (google.maps = google.maps || {});
-  const options = { serveAnyPano: false, ...(window.googleMapsStubOptions || {}) };
-  // The fake `Map` class below shadows the built-in for the rest of this scope; keep the real one reachable.
-  const NativeMap = globalThis.Map;
+  const options = { serveAnyPano: false, panos: [], emptyAreas: [], ...(window.googleMapsStubOptions || {}) };
 
   // ── Events ──────────────────────────────────────────────────────────────────────────────────────────────────────
   // Listeners are stored per target object in a WeakMap so plain objects (and DOM nodes) can be targets too.
   const listeners = new WeakMap();
   const listenersFor = (target) => {
-    if (!listeners.has(target)) listeners.set(target, new NativeMap());
+    if (!listeners.has(target)) listeners.set(target, new Map());
     return listeners.get(target);
   };
   /** A listener handle in the shape google.maps.event.removeListener() accepts. */
@@ -85,7 +89,7 @@
 
   /** Base class with the get/set/addListener trio every Maps object exposes. */
   class MVCObject {
-    #values = new NativeMap();
+    #values = new Map();
     get(key) {
       return this.#values.get(key);
     }
@@ -120,39 +124,6 @@
       return { lat: this.#lat, lng: this.#lng };
     }
   }
-  /** Built by extend() (Minimap) and read back by corner (ObservedArea, RouteOverview). */
-  class LatLngBounds {
-    #sw = null;
-    #ne = null;
-    constructor(sw, ne) {
-      if (sw) this.extend(sw);
-      if (ne) this.extend(ne);
-    }
-    isEmpty() {
-      return this.#sw === null;
-    }
-    extend(point) {
-      const { lat, lng } = toLatLngLiteral(point);
-      if (this.isEmpty()) {
-        this.#sw = { lat, lng };
-        this.#ne = { lat, lng };
-        return this;
-      }
-      this.#sw = { lat: Math.min(this.#sw.lat, lat), lng: Math.min(this.#sw.lng, lng) };
-      this.#ne = { lat: Math.max(this.#ne.lat, lat), lng: Math.max(this.#ne.lng, lng) };
-      return this;
-    }
-    getSouthWest() {
-      return this.isEmpty() ? null : new LatLng(this.#sw);
-    }
-    getNorthEast() {
-      return this.isEmpty() ? null : new LatLng(this.#ne);
-    }
-    getCenter() {
-      if (this.isEmpty()) return null;
-      return new LatLng((this.#sw.lat + this.#ne.lat) / 2, (this.#sw.lng + this.#ne.lng) / 2);
-    }
-  }
   /** Pixel dimensions, as in GsvViewer's tutorial pano data. */
   class Size {
     constructor(width, height) {
@@ -160,32 +131,8 @@
       this.height = height;
     }
   }
-  /** A world-coordinate point. */
-  class Point {
-    constructor(x, y) {
-      this.x = x;
-      this.y = y;
-    }
-  }
 
-  // Web Mercator on the 256px world the Maps API uses at zoom 0, so pixel math against getZoom() comes out right.
-  const WORLD_PX = 256;
-  const PROJECTION = {
-    fromLatLngToPoint(latLng) {
-      const { lat, lng } = toLatLngLiteral(latLng);
-      const siny = Math.min(Math.max(Math.sin((lat * Math.PI) / 180), -0.9999), 0.9999);
-      return new Point(
-        WORLD_PX * (0.5 + lng / 360), WORLD_PX * (0.5 - Math.log((1 + siny) / (1 - siny)) / (4 * Math.PI)),
-      );
-    },
-    fromPointToLatLng(point) {
-      const lng = (point.x / WORLD_PX - 0.5) * 360;
-      const n = Math.PI - (2 * Math.PI * point.y) / WORLD_PX;
-      return new LatLng((180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))), lng);
-    },
-  };
-
-  // ── Map ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+  // ── Street View ─────────────────────────────────────────────────────────────────────────────────────────────────
   /** Mounts a labelled placeholder so tests (and humans looking at a trace) can see where a widget went. */
   const mount = (el, kind) => {
     if (!el) return el;
@@ -193,141 +140,6 @@
     el.innerHTML = '<div style="width:100%;height:100%;background:#e5e3df" aria-hidden="true"></div>';
     return el;
   };
-  // The real API's zoom range; fitBounds and setZoom clamp to it and to the map's own minZoom/maxZoom.
-  const ZOOM_MIN = 0;
-  const ZOOM_MAX = 22;
-  const DEFAULT_CONTAINER_PX = 300;
-  /** Explore's minimap. Bounds derive from center + zoom + container, never cached, so they track getZoom(). */
-  class Map extends MVCObject {
-    #div;
-    #center;
-    #zoom;
-    #options;
-    #settling = false;
-    constructor(el, options = {}) {
-      super();
-      this.#div = mount(el, 'map');
-      this.#options = { ...options };
-      this.#center = options.center ? new LatLng(options.center) : new LatLng(0, 0);
-      this.#zoom = this.#clampZoom(options.zoom ?? 8);
-      this.#settle();
-    }
-    /**
-     * Every change settles into `bounds_changed` then `idle`, which the app awaits. A synchronous burst (Minimap's
-     * `setZoom` + `setCenter` reset) settles once, as the real map does: each `idle` redraws Explore's overlays.
-     */
-    #settle() {
-      if (this.#settling) return;
-      this.#settling = true;
-      setTimeout(() => {
-        this.#settling = false;
-        event.trigger(this, 'bounds_changed');
-        event.trigger(this, 'idle');
-      }, 0);
-    }
-    #clampZoom(z) {
-      const lo = Math.max(ZOOM_MIN, this.#options.minZoom ?? ZOOM_MIN);
-      const hi = Math.min(ZOOM_MAX, this.#options.maxZoom ?? ZOOM_MAX);
-      return Math.min(hi, Math.max(lo, z));
-    }
-    #containerSize() {
-      return {
-        width: this.#div?.clientWidth || DEFAULT_CONTAINER_PX,
-        height: this.#div?.clientHeight || DEFAULT_CONTAINER_PX,
-      };
-    }
-    getCenter() {
-      return this.#center;
-    }
-    setCenter(c) {
-      this.#center = new LatLng(c);
-      emitAsync(this, 'center_changed');
-      this.#settle();
-    }
-    getZoom() {
-      return this.#zoom;
-    }
-    setZoom(z) {
-      this.#zoom = this.#clampZoom(z);
-      emitAsync(this, 'zoom_changed');
-      this.#settle();
-    }
-    /** The container's pixels at the current zoom, centred on the centre. */
-    getBounds() {
-      const scale = 2 ** this.#zoom;
-      const { width, height } = this.#containerSize();
-      const c = PROJECTION.fromLatLngToPoint(this.#center);
-      const halfW = width / scale / 2;
-      const halfH = height / scale / 2;
-      return new LatLngBounds(
-        PROJECTION.fromPointToLatLng(new Point(c.x - halfW, c.y + halfH)),
-        PROJECTION.fromPointToLatLng(new Point(c.x + halfW, c.y - halfH)),
-      );
-    }
-    /**
-     * Recentres and picks the largest integer zoom at which the bounds fit inside the padded container, clamped to
-     * the zoom range — as the real map does, so the overlays' pixel math against getZoom() stays consistent.
-     * @param {LatLngBounds} bounds The area to show.
-     * @param {number|{top?: number, right?: number, bottom?: number, left?: number}} [padding=0] Pixels to keep clear.
-     */
-    fitBounds(bounds, padding = 0) {
-      if (bounds.isEmpty()) return;
-      const pad = typeof padding === 'number'
-        ? { top: padding, right: padding, bottom: padding, left: padding }
-        : { top: 0, right: 0, bottom: 0, left: 0, ...padding };
-      const { width, height } = this.#containerSize();
-      const sw = PROJECTION.fromLatLngToPoint(bounds.getSouthWest());
-      const ne = PROJECTION.fromLatLngToPoint(bounds.getNorthEast());
-      const worldW = Math.max(ne.x - sw.x, Number.EPSILON);
-      const worldH = Math.max(sw.y - ne.y, Number.EPSILON);
-      const fit = Math.min(
-        (width - pad.left - pad.right) / worldW, (height - pad.top - pad.bottom) / worldH,
-      );
-      this.#zoom = this.#clampZoom(Math.floor(Math.log2(Math.max(fit, 1))));
-      this.#center = bounds.getCenter();
-      emitAsync(this, 'zoom_changed', 'center_changed');
-      this.#settle();
-    }
-    setOptions(o) {
-      Object.assign(this.#options, o || {});
-      // A narrowed range applies to the current zoom too, as on the real map.
-      this.#zoom = this.#clampZoom(o?.zoom ?? this.#zoom);
-      if (o?.center) this.#center = new LatLng(o.center);
-      this.#settle();
-    }
-    getProjection() {
-      return PROJECTION;
-    }
-  }
-  const MapTypeId = { ROADMAP: 'roadmap', SATELLITE: 'satellite', HYBRID: 'hybrid', TERRAIN: 'terrain' };
-  const RenderingType = { RASTER: 'RASTER', VECTOR: 'VECTOR', UNINITIALIZED: 'UNINITIALIZED' };
-
-  /** A route segment on the minimap (Task.js); only constructed and attached, never read back. */
-  class Polyline extends MVCObject {
-    #options;
-    constructor(options = {}) {
-      super();
-      this.#options = { ...options };
-    }
-    setMap(map) {
-      this.#options.map = map;
-    }
-  }
-
-  /**
-   * The `marker` library's element: a plain object with writable properties (Peg moves it by assigning `position`,
-   * `remove()` by assigning `map = null`) that also emits `gmp-click` through the shared event system.
-   */
-  class AdvancedMarkerElement extends MVCObject {
-    constructor(options = {}) {
-      super();
-      Object.assign(this, { position: null, map: null, content: null, zIndex: null }, options);
-      this.element = document.createElement('div');
-      this.element.className = 'gmp-advanced-marker-stub';
-    }
-  }
-
-  // ── Street View ─────────────────────────────────────────────────────────────────────────────────────────────────
   const StreetViewStatus = { OK: 'OK', ZERO_RESULTS: 'ZERO_RESULTS', UNKNOWN_ERROR: 'UNKNOWN_ERROR' };
   const StreetViewSource = { DEFAULT: 'default', OUTDOOR: 'outdoor', GOOGLE: 'google' };
 
@@ -335,7 +147,7 @@
    * Everything a location search has minted, keyed by an id derived from the point so the same search finds the
    * same pano and a later lookup by that id succeeds. Under `serveAnyPano` an unseen id is minted at null island.
    */
-  const panoRegistry = new NativeMap();
+  const panoRegistry = new Map();
   const mintPanoData = (latLng, id = `stub-pano-${latLng.lat().toFixed(5)}-${latLng.lng().toFixed(5)}`) => {
     if (!panoRegistry.has(id)) {
       panoRegistry.set(id, {
@@ -363,6 +175,26 @@
     Object.assign(new Error(`${what}: ZERO_RESULTS`), { code: StreetViewStatus.ZERO_RESULTS })
   );
 
+  for (const { pano, lat, lng, links = [] } of options.panos) {
+    mintPanoData(new LatLng(lat, lng), pano).links = links.map((link) => ({ description: 'stub street', ...link }));
+  }
+  /** Meters between two `{lat, lng}` literals, flat-earth: close enough at a street's scale. */
+  const metersBetween = (a, b) => (
+    Math.hypot((a.lng - b.lng) * 111320 * Math.cos((a.lat * Math.PI) / 180), (a.lat - b.lat) * 111320)
+  );
+  /**
+   * What a location search finds: the nearest scripted pano in range, nothing in an empty area, else a pano on the
+   * spot. The default radius is the real API's.
+   */
+  const searchLocation = (location, radius = 50) => {
+    const at = toLatLngLiteral(location);
+    const [nearest] = options.panos.filter((pano) => metersBetween(at, pano) <= radius)
+      .sort((a, b) => metersBetween(at, a) - metersBetween(at, b));
+    if (nearest) return panoRegistry.get(nearest.pano);
+    if (options.emptyAreas.some((area) => metersBetween(at, area) <= area.radius)) return null;
+    return mintPanoData(new LatLng(at));
+  };
+
   /** Mirrors the promise form of the real API: resolves `{data}`, rejects with `{code}` on a miss. */
   class StreetViewService {
     getPanorama(request, callback) {
@@ -372,7 +204,10 @@
             const data = lookupPano(request.pano);
             return data ? resolve({ data }) : reject(zeroResults(`pano ${request.pano}`));
           }
-          if (request.location) return resolve({ data: mintPanoData(new LatLng(request.location)) });
+          if (request.location) {
+            const data = searchLocation(request.location, request.radius);
+            return data ? resolve({ data }) : reject(zeroResults('location search'));
+          }
           reject(zeroResults('empty request'));
         }, 0);
       });
@@ -393,6 +228,7 @@
     #provider = null;
     constructor(el, options = {}) {
       super();
+      maps.__stub.panoramasBuilt += 1;
       mount(el, 'streetview');
       this.#pov = { heading: 0, pitch: 0, zoom: 1, ...(options.pov || {}) };
       if (options.pano) setTimeout(() => this.setPano(options.pano), 0);
@@ -404,6 +240,7 @@
     registerPanoProvider(provider) {
       this.#provider = provider;
     }
+    setVisible() {}
     #lookup(panoId) {
       const custom = this.#provider ? this.#provider(panoId) : null;
       return custom || lookupPano(panoId);
@@ -440,20 +277,19 @@
   }
 
   // ── Namespace + loader hand-off ─────────────────────────────────────────────────────────────────────────────────
-  const core = { event, LatLng, LatLngBounds, Size, Point, MVCObject };
-  const mapsLib = { Map, MapTypeId, RenderingType, Polyline };
+  const core = { event, LatLng, Size, MVCObject };
   const streetView = { StreetViewPanorama, StreetViewService, StreetViewStatus, StreetViewSource };
-  const marker = { AdvancedMarkerElement };
-  const libraries = { core, maps: mapsLib, streetView, marker };
+  const libraries = { core, streetView };
 
-  Object.assign(maps, core, mapsLib, streetView, { marker, version: 'stub' });
+  Object.assign(maps, core, streetView, { version: 'stub' });
   maps.importLibrary = (name) => (
     libraries[name]
       ? Promise.resolve(libraries[name])
       : Promise.reject(new Error(`google-maps-stub: no library "${name}"`))
   );
-  // Test-side introspection: the options this install read, and what the fake service has minted so far.
-  maps.__stub = { options, panos: panoRegistry };
+  // Test-side introspection: the options this install read, what the fake service has minted so far, and how many
+  // panoramas the page has constructed, each of which Google would bill.
+  maps.__stub = { options, panos: panoRegistry, panoramasBuilt: 0 };
 
   // The loader passed its resolver as `callback=google.maps.__ib__`; calling it releases every pending importLibrary.
   const scriptUrl = document.currentScript?.src || 'https://maps.googleapis.com/maps/api/js';

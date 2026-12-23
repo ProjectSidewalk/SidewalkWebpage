@@ -8,7 +8,7 @@ architecture. This page explains the conventions a linter can't, and the *why* b
 [`eslint.config.js`](../eslint.config.js), [`stylelint.config.mjs`](../stylelint.config.mjs), and
 [`.htmlhintrc`](../.htmlhintrc); Scala formatting lives in [`.scalafmt.conf`](../.scalafmt.conf). When this guide and a
 config disagree, the config wins — fix the config and this doc together. **The linters are all blocking CI gates** —
-ESLint (JS + translation JSON), Stylelint (CSS), HTMLHint (HTML), cross-locale key parity, the `public/css/` layout
+ESLint (JS + translation JSON), Stylelint (CSS), HTMLHint (HTML), cross-locale key parity, the `frontend/css/` layout
 check, the `frontend/js/` asset-path check, the JSDoc type check (`make lint-js-types`), and `make scalafmt` for
 Scala (source and build files). The trees are kept fully lint-clean ([#2487](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/2487)),
 so run the relevant linter — or `make lint` for all of them — and get to zero before you push: `make lint-fix`
@@ -20,7 +20,8 @@ These apply across every language in the repo.
 
 - **Line length: 120 characters max**, with sensible exceptions where a break would hurt readability (e.g. long
   URLs, string literals). For multi-line comments, treat 120 as a target, not a hard cap.
-- **Indent with spaces, never tabs.** Scala, JS, and CSS all use 2-space indent.
+- **Indent with spaces, never tabs.** Scala, JS, CSS, HTML, shell and SQL use 2-space indent; Python uses 4, per
+  PEP 8. Old evolutions are 4-space and stay that way, since Play hashes each applied one.
 - **End every file with a single newline.** A missing final newline shows up as a red marker on the GitHub diff.
 - **Comments explain _why_, not _what_** — well-named identifiers cover the *what*. Start a comment with a capital
   letter and end it with a period (full rules and the doc-header templates in [Comments](#comments) below):
@@ -45,12 +46,44 @@ These apply across every language in the repo.
   `.button--<variant>` and `.button--<size>` modifier; text inputs and textareas are `.ps-input`, `<select>`s are
   `.ps-select` (both take `--large` for a settings-style form); data tables are `.ps-table` (`--compact` for dense
   admin data, `.num` on a numeric cell, `.ps-table-wrapper` for the horizontal scroller); a centered page column is
-  `.ps-container`; hide with `.ps-hidden` / `.ps-invisible`, and `.sr-only` keeps text for screen readers only. A
+  `.ps-container`; hide with the `hidden` attribute or `.ps-hidden` / `.ps-invisible` (`main.css` makes `[hidden]`
+  win over any component's `display`, so no per-component `[hidden]` rule is needed), and `.sr-only` keeps text for
+  screen readers only. A
   page-scoped class on top for layout (width, margin, a sticky header, a row-highlight state) is fine; re-declaring
   the font, border, padding, or hover/focus treatment is not — extend the primitive in `main.css` instead.
 - **Hint text goes in `data-ps-tooltip`, not `title`** (`data-i18n-tooltip="ns:key"` when translated; see
   `psTooltip.js`). Keep `title` only as a plain-text fallback: the full text of an ellipsized value, the exact date
   behind a relative one, a plain permalink anchor, or a form field's pattern message.
+- **A word that needs defining is a `.ps-term`** (`views/common/term`: dotted underline, its definition in a
+  pinnable psTooltip card). A click, tap, Enter or Space pins the card, so it reaches touch and keyboard readers,
+  and the word stays its own accessible name, which matters in a table header: an "i" button there would make the
+  column's name the header plus its whole definition.
+- **An "i" button has a short name and its explanation in a pinnable psTooltip card**, never the explanation as its
+  `aria-label`: a screen reader would read a paragraph before it said "button". Use `views/common/term`'s markup
+  drawn as `.info-button` (`ps-map/measureInfo.js`, `AccessScorePanelShell.infoHtml`): a `role="button"` span with
+  `tabindex="0"`, `aria-haspopup="dialog"`, `aria-expanded="false"`, a short name, `data-ps-tooltip` and
+  `data-ps-tooltip-pinnable`. psTooltip makes the card its description while it shows, and pinning is how touch and
+  browse-mode screen-reader users reach it. Anything else that closes on Escape lets a showing card have that press
+  (`common/tooltipShowing.js`, whose comment says where the check has to run).
+- **Controls only admins see go in one `.ps-admin-only` block** (`views/common/adminOnly`: a dashed asphalt border on
+  a faint neutral ground, and an "Admin" pill with a shield icon and a pinnable tooltip saying other users get the
+  default). Mark the zone, not each control: one block per sidebar, holding every admin-only control there, so an
+  admin can tell at a glance what other users don't get. It goes last in its sidebar, the same place on every page.
+  Render it through the partial rather than by hand;
+  `views/common/labelSourceSelect` is the "Placed by" select that Gallery and the Label Map put in it (#6105). A
+  checkbox row inside it (`.ps-admin-only__check`) shares the filter sidebar's drawn 16px box, which
+  `components/filter-sidebar.css` styles for both in one rule, so the block is meant to sit beside a filter sidebar.
+- **A section that folds behind its heading is a `.ps-disclosure`** (`components/ps-disclosure.css`, run by
+  `setFold` in `common/disclosure.js`): the heading holds a real `<button>` with `aria-expanded`, `aria-controls` and
+  a chevron, and a `.ps-disclosure__hint` beside the words says what the fold hides ("Custom" weights, "8 of 9"
+  filters). The AccessScore panels and the filter sidebar's sections (#6150) are the two users. A fold is a reading
+  preference, not page state: the filter sidebar keeps it in `localStorage`, never in the URL.
+- **A switch between a few views of one thing is a `.ps-segmented`** (`components/ps-segmented.css`): a
+  `role="radiogroup"` of `<label class="ps-segmented__option">`, each wrapping its radio and its words, so arrow keys
+  move between the options and Tab leaves the group. AccessScore's Streets | Regions and the Label Map's
+  Labels | Progress (#6150) are the two users. It never wraps: segments are equal while the words fit and take their
+  words' width once they don't, and a host whose column can get narrower than that shrinks the type with a container
+  query (the Label Map does, at its sidebar's 280px minimum).
 - **Base element styles live at the top of `main.css`** (`box-sizing`, the body type, heading and paragraph
   rhythm, links, form controls inheriting their font). There is no CSS framework underneath: an unstyled element
   looks the way that block says, so add to it rather than re-declaring a default in a page stylesheet.
@@ -58,14 +91,15 @@ These apply across every language in the repo.
   is the one size on the page that doesn't say what it renders at.
 - **Raleway (`--font-accent`) is display-only — and never for numbers.** Default to the primary font (Mulish); the
   accent font appears only in the tokens that already carry it (`--text-h1-bold`, `--text-h2-bold`,
-  `--text-small-accent`). Raleway defaults to old-style (text) figures — digits vary in height and 3/4/5/7/9 descend
-  below the baseline — so any text containing digits (counts, timers, stats, dates) must use a primary-font token.
+  `--text-small-accent`, `--text-tool-name`). Raleway defaults to old-style (text) figures — digits vary in height and
+  3/4/5/7/9 descend below the baseline — so any text containing digits (counts, timers, stats, dates) must use a
+  primary-font token.
 - **Write descriptive commit messages** that say what actually changed and why. `Fixes #880`, `Addresses PR
   feedback`, and `Update ModalMissionComplete.js` are all too vague to be useful in `git log` later.
 
 ## JavaScript
 
-The frontend is vanilla ES modules, bundled per page by Rolldown (no transpiler, no framework). Never edit the
+The frontend is vanilla ES modules, bundled per page by Vite (no transpiler, no framework). Never edit the
 generated `public/build/` output. Most rules below are enforced by
 [`eslint.config.js`](../eslint.config.js).
 
@@ -109,8 +143,9 @@ generated `public/build/` output. Most rules below are enforced by
     clearly safe (a number, a translation, an asset path, or a value from the same file it can trace). Escape where
     the value goes into the HTML, not where it's computed. If a value really is our own markup, add
     `// eslint-disable-next-line ps/escape-in-markup -- <why>` (inside a template: `${x /* eslint-disable-line … */}`).
-  - Text inside a `data-ps-tooltip="…"` attribute in markup needs escaping twice: use `AdminShell.tooltipAttr(…)`.
-    With `setAttribute('data-ps-tooltip', …)`, escaping once is enough.
+  - `data-ps-tooltip` is plain text: escape once inside markup (as for any attribute), not at all through
+    `setAttribute`. A card with markup goes in `data-ps-tooltip-html`, where outside text is escaped into the card
+    and, in markup, the whole card escaped again for the attribute (see `psTooltip.js`).
   - Escaping doesn't make a link safe: check that an API-supplied `href` starts with http(s).
   - Markup you didn't write (an outside API's HTML) goes through `util.sanitizeHtml`, appended as nodes. To turn markup into plain text, use `util.htmlToText`, never a tag-stripping regex.
 - **Semicolons required** (`semi`); always parenthesize arrow-function params (`arrow-parens`).
@@ -145,7 +180,9 @@ generated `public/build/` output. Most rules below are enforced by
   uniformly to fit the viewport (`util.applyToolScale` sets `--ui-scale` on `.tool-ui` and the document root). Author
   every fixed dimension for that UI as `calc(<base>px * var(--ui-scale, 1))` (paddings, gaps, sizes, borders, radii,
   and any raw `font-size`); prefer the `--text-*` type tokens, which already include it. A bare `px` there won't scale.
-  Fixed page chrome (e.g. the navbar) stays unscaled on purpose.
+  Fixed page chrome (e.g. the navbar) stays unscaled on purpose. The size tokens resolve at `:root`, so in chrome that
+  renders on a tool page (the navbar, the test-server banner) they scale with the tool too: keep the `font:` token
+  and override `font-size`/`line-height` in px after it, and write spacing and radii in px (#6093).
 
 ## Frontend file & directory organization
 
@@ -153,27 +190,38 @@ The `public/` static-asset tree follows an industry-standard layout, settled in 
 consistent with it.
 
 - **First-party assets split by type.** `frontend/js/` is **JavaScript only** — no `css/`, `img/`, or `audio/` dirs
-  nested inside an app dir. Styles live in `public/css/`; media lives in `public/images/`, `public/audio/`, and
+  nested inside an app dir. Styles live in `frontend/css/`; media lives in `public/images/`, `public/audio/`, and
   `public/videos/`. App-private styles go to `css/pages/`, app-private images to `images/<app>/`.
-- **`public/css/` is organized by what each file is** (#5030), and its root has exactly four entries. `main.css` and
+- **A stylesheet is imported by the JS that needs it, never linked by hand** (#5651). A component's module imports
+  the component's sheet (`Toast.js` → `components/toast.css`), a page's entry in `frontend/js/pages/` imports the
+  page's own sheet (last, so it overrides the components'), and a sheet that only Twirl markup uses (`kpi.css`,
+  `tables.css`, `pano-overlay-buttons.css`) is imported by the entry of each page showing that markup. Vite writes
+  `public/build/css/`, one file per chunk, and the view emits the `<link>`s with `@ViteAssets.stylesheets("<entry>")`
+  beside the entry's `<script>`. The helper reads Vite's manifest and links the chunks a page imports before the
+  page's own sheet, and a sheet shared with other chunks before a chunk's own, so page rules win; a page inside the
+  admin or user dashboard or the API docs names the shell as `alreadyLinked = "admin/shell"` (or `dashboard/shell`,
+  `api-docs/layout`) so nothing is linked twice. The containers a page renders around a lazily loaded component get
+  their sheet from the page's entry (`map-frame.css` for a map), since the component's sheet only arrives with its
+  code. A rule that overrides a vendor stylesheet's (`.maplibregl-popup-content`) out-ranks it in specificity, since
+  which `<link>` comes last varies by page. Never `@import`; a `url()` names the file by its root-absolute
+  path under `public/`, as in `url("/images/…")`.
+- **`frontend/css/` is organized by what each file is** (#5030), and its root has exactly four entries. `main.css` and
   `fonts.css` (tokens and `.ps-*` primitives, no layout knowledge). `css/components/` holds anything more than one page
-  links, one component per file with a `ps-` or component-named class prefix (`page-shell.css` — the sidebar + content +
-  TOC template the API docs, both dashboards, and the labeling guide build on, `kpi.css`, `tables.css`,
+  uses, one component per file with a `ps-` or component-named class prefix (`page-shell.css` — the sidebar + content +
+  TOC template the API docs, both dashboards, and the labeling guide build on, `kpi.css`, `tables.css`, `pager.css`,
   `label-detail.css`, `toast.css`, …). `css/pages/` holds everything page-specific: a single file for a single page
   (`about.css`, `auth.css`, `admin-dashboard.css`, `user-dashboard.css`, …) and a subdir for a page family with several
-  files (`pages/explore/`, `pages/validate/`, `pages/gallery/`, `pages/api-docs/`). Two rules keep the split honest,
-  both enforced by `make lint-css-layout` (`tools/lint/check-css-layout.mjs`, a blocking CI step): every entry under
-  `pages/` is registered in the lint's `PAGES` map with the views that may link it — its own page, or for the
-  three bundled tools its own CSS bundle (the two legacy exceptions, `homepage.css` and `auth.css`, are registered to the
-  site-wide layout) — and an unregistered file fails the lint, so when a second page needs a rule, it moves to
-  `css/components/`; and a page's class prefix (`ud-`, `ac-`/`ov-`/`dq-`/…, `svl-`, `svv-`, `gallery-`) is defined only
-  in that page's stylesheet(s). Layouts link the shell plus only the component files their pages use; never `@import`
-  (Play fingerprints per file, and an import adds a serial round trip).
-- **Third-party code groups by library** under `public/vendor/<lib>/`, each folder self-contained (its JS + CSS +
-  fonts + images together, upstream internal layout preserved so relative `url()` refs keep working). **Nothing under
-  `vendor/` is ever edited or linted.** Vendored filenames carry their version (`pannellum-2.5.7.js`), which names
-  in the URL what a reader would otherwise have to diff for, and keeps two versions installable side by side during
-  an upgrade (see [`docs/upgrading-libraries.md`](upgrading-libraries.md)).
+  files (`pages/explore/`, `pages/validate/`, `pages/gallery/`, `pages/api-docs/`). Four rules keep the split honest,
+  all enforced by `make lint-css-layout` (`tools/lint/check-css-layout.mjs`, a blocking CI step): every entry under
+  `pages/` is registered in the lint's `PAGES` map with the modules that may import it — its entry and its own JS
+  folder (the two legacy exceptions, `homepage.css` and `auth.css`, are registered to the shell entry) — and an
+  unregistered file fails the lint, so when a second page needs a rule, it moves to `css/components/`; every
+  stylesheet is imported by something; a page's class prefix (`ud-`, `ac-`/`ov-`/`dq-`/…, `svl-`, `svv-`, `gallery-`)
+  is defined only in that page's stylesheet(s); and a view that loads an entry's JS asks for that entry's styles.
+- **Third-party code comes from npm** and is `import`ed by the module that uses it, stylesheet included
+  (`import 'mapbox-gl/dist/mapbox-gl.css'`); `package.json` pins each version exactly, and
+  [`docs/upgrading-libraries.md`](upgrading-libraries.md) says how to bump one and what to watch. **Nothing
+  under `node_modules/` is ever edited or linted.**
 - **Never hardcode an `/assets/...` URL in JavaScript** (#4893). Name the asset by its logical path under `public/`
   and resolve it with **`util.assetPath('images/icons/openhand.cur')`** (defined in `frontend/js/common/utilities.js`,
   loaded on every page). Staged builds content-fingerprint assets and serve the fingerprinted copy `immutable` for a
@@ -184,7 +232,9 @@ consistent with it.
 
 **Naming conventions:**
 
-- **Directories → kebab-case**, always (`user-dashboard/`, `ps-map/`, `label-detail/`).
+- **Directories → kebab-case** (`user-dashboard/`, `ps-map/`, `label-detail/`), with one exception: a directory
+  named after a label type keeps the `LabelType` spelling, as in `public/images/label-cards/CurbRamp/`, because the
+  backend builds those paths from the enum (the same reason as the `id`/`class` exception below).
 - **CSS files → kebab-case**, always (`labeling-guide.css`, `user-dashboard.css`, `filter-sidebar.css`).
 - **JS files → Airbnb "filename matches what it defines":** **PascalCase** for a file that defines a
   class/constructor (`AppManager.js`, `LabelPopup.js`, `GsvViewer.js`), **camelCase** for a function/utility/entry
@@ -208,8 +258,8 @@ consistent with it.
   rule or a vendor library can hit. The one global state class is `.is-disabled` (below).
 - **Switched-off controls** get their "not allowed" cursor from one rule in `main.css`. A button or input takes the
   `disabled` attribute; a control that would strand a keyboard user by losing focus when it switches itself off (the
-  pano zoom buttons) takes `aria-disabled="true"` and checks it in its click handler; anything else takes
-  `.is-disabled`.
+  pano zoom buttons, the label card's paging arrows and vote buttons, AccessScore's sheet arrows) takes
+  `aria-disabled="true"` and checks it in its click handler and shortcuts; anything else takes `.is-disabled`.
 
 **Icons.** SVG icons live as **their own files** in `public/images/icons/` — **never inlined** in Twirl templates
 (inlined SVGs are hard to find, reuse, and review — see #4058). Default to icons from the **feather** and **material**
@@ -229,10 +279,33 @@ How to show one depends on where its color comes from:
   so a stroke-drawn icon needs a stroke color in the file or nothing shows. Put the mask on a child `<span>`, never on
   a button or link itself, since it would hide their focus ring too.
 
-**Deferred namespace mismatch:** the reorg renamed the app *directories* (`SVLabel → explore`, `SVValidate →
-validate`, `Progress → user-dashboard`), but the apps' internal JS namespace **globals** `svl` (Explore) and `sg`
-(Gallery) are identifiers, not filenames, and were intentionally left as-is — renaming them is a large independent
-refactor touching nearly every source line of those apps. Don't "fix" the mismatch as a drive-by.
+**Tool logos.** AccessScore, Gallery, Label Map and Reports each have a mark, drawn as one family from the Project
+Sidewalk logo's four colors and its wheel (#5958). They live in `public/images/logos/tools/`
+(`access-score.svg`, `gallery.svg`, `label-map.svg`, `reports.svg`), each on a 64-unit grid.
+
+- **Show one through `@common.toolHeader("<tool>")`**, which pairs the mark with the tool's name as the header of
+  that tool's left sidebar. Don't assemble the pair by hand: the component is what keeps the size, face
+  (`--text-tool-name`, Raleway ExtraBold) and spacing the same on all four pages.
+- **A report leads with its place** (the `place` parameter): the city or neighborhood large beside the mark, in the
+  primary font since a region name can hold digits and Raleway doesn't render them, and the kind of report ("City
+  Report", "Neighborhood Report", the `name` parameter) as a small caption under it, with any badge after it (`after`).
+  The subject outranks the page type, so the head reads as one block.
+- **The name is also the page's `<h1>`**, except on a report, where the place is: on `/reports` the header's place,
+  and on a neighborhood report the page's own heading, which the header's place echoes (hidden on a phone, where the
+  heading sits just below). In Gallery and on `/reports` the header is the `<h1>`, kept outside the part of the sidebar that folds on a
+  phone so the page's heading never disappears (Gallery's review-list mode shows no sidebar, so neither). A map panel can be collapsed, which hides it from
+  assistive technology, so Label Map and AccessScore pass `asHeading = false` and state the name in a visually hidden
+  `<h1>` ahead of the map (`views.ToolLockup.name`).
+- **Sidebar section headings take their level from the page.** `common.filterSidebar` and
+  `common.accessScoreWeights` take a `headingLevel`, since the pages that share them sit at different depths.
+- **"AccessScore" is a wordmark** and is written that way in every language. "Gallery", "Label Map" and "Reports"
+  are ordinary words and are translated (`gallery`, `navbar.labelmap`, `report.tool.name`). `LabelMap` as one word
+  is the code and API identifier only, never text a user reads.
+- **Drawn for light surfaces.** Their white outlines keep them readable on asphalt, but Gallery's frames and the
+  other asphalt parts merge into it, and no dark variant has been drawn. Draw one before a mark goes on a dark
+  surface. The navbar's Tools menu keeps its line icons, like every other entry in it.
+- **Never recolor, redraw or crop a mark**, and don't use one below 16px, where the detail inside it closes up. A
+  mark stands for its tool; a control that merely *does* something map- or photo-like takes an icon instead.
 
 ## Scala
 
@@ -371,8 +444,10 @@ Rules:
   params from a view, log notes) is `Record<string, any>`.
 - When you know more than TypeScript can see, cast in place: `/** @type {HTMLInputElement} */ (el)`. Selector lookups
   (`querySelector`, `closest`) already return `HTMLElement`; `event.target` and `getElementById` often need a cast.
-- Every file in `frontend/js/` is type-checked. Globals that no file in `frontend/js/` declares (vendor libraries,
-  values a view sets on `window`) go in [`tools/lint/js-types/globals.d.ts`](../tools/lint/js-types/globals.d.ts).
+- Every file in `frontend/js/` is type-checked. Globals that no file in `frontend/js/` declares (the Google Maps API,
+  values a view sets on `window`) go in [`tools/lint/js-types/globals.d.ts`](../tools/lint/js-types/globals.d.ts),
+  which also gives mapbox-gl's, maplibre-gl's and GeoJSON's types the bare names JSDoc uses (`mapboxgl.Map`,
+  `GeoJSON.Feature<GeoJSON.Point>`). Every other library's types come with its package.
 - Use `{Type} [paramName]` (square brackets) for optional parameters, and `{Type} [paramName=default]` when a
   default exists and is non-obvious.
 - Trivial one-line helpers may omit the header.

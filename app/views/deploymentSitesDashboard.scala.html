@@ -8,10 +8,11 @@
   @common.navbar(commonData, user)
 
   <!-- Deployment Sites Dashboard CSS -->
-  <link href='@assets.path("css/components/deployment-map.css")' rel="stylesheet">
-  <link href='@assets.path("css/components/access-score-spotlight.css")' rel="stylesheet">
+  @ViteAssets.stylesheets("deploymentSites")
 
-  <div class="deployment-sites-container">
+  <main class="deployment-sites-container">
+    @* Hidden because the map and stats fill the first screen, leaving no room for a title. *@
+    <h1 class="sr-only">@Messages("cities.dashboard.heading")</h1>
     <!-- Hero fills the first viewport (map + stats) so both are visible without scrolling; see .hero-section. -->
     <div class="hero-section">
       <div class="map-section">
@@ -54,12 +55,14 @@
             <span class="deployment-sites-stats-header">@Messages("labels.caps")</span>
             <img src='@assets.path("images/icons/noun_pin_location_2342268_cropped.png")' alt="@Messages("label.icon.alt")">
             <span class="deployment-sites-stats-stat" id="stat-labels">-</span>
+            @common.statAiShare(liveKey = Some("labels"))
           </div>
 
           <div class="stat-group">
             <span class="deployment-sites-stats-header">@Messages("validations")</span>
             <img src='@assets.path("images/icons/noun_validation_1876484_cropped.png")' alt="@Messages("dashboard.validation.icon.alt")">
             <span class="deployment-sites-stats-stat" id="stat-validations">-</span>
+            @common.statAiShare(liveKey = Some("validations"))
           </div>
         </div>
       </div>
@@ -84,14 +87,9 @@
         <a href="https://accessiblecommunities.org/use-project-sidewalk" class="cta-button" target="_blank" rel="noopener noreferrer">@Messages("cities.dashboard.cta.button")</a>
       </div>
     </div>
-  </div>
+  </main>
 
   @common.cityPopupTemplate()
 
-    <!-- Include necessary JavaScript libraries -->
-  <script src='@assets.path("vendor/mapbox-gl/mapbox-gl-3.24.1.js")'></script>
-  <script src='@assets.path("vendor/mapbox-gl/mapbox-gl-language-1.0.1.js")'></script>
-  <link href='@assets.path("vendor/mapbox-gl/mapbox-gl-3.24.1.css")' rel="stylesheet">
-  <script type="module" id="page-entry" src='@assets.path("build/js/deploymentSites.js")'
-          data-mapbox-api-key="@commonData.mapboxApiKey"></script>
+  <script type="module" id="page-entry" src='@assets.path("build/js/deploymentSites.js")'></script>
 }

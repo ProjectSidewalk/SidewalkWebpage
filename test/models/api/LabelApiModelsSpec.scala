@@ -2,10 +2,11 @@ package models.api
 
 import models.label.StreetSide
 import models.pano.PanoSource
+import models.utils.AiTagConfidence
 import org.scalatest.OptionValues
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
-import play.api.libs.json.JsObject
+import play.api.libs.json.{JsNull, JsObject}
 
 import java.time.{OffsetDateTime, ZoneOffset}
 
@@ -25,7 +26,11 @@ class LabelApiModelsSpec extends AnyFunSuite with Matchers with OptionValues {
       heading: Option[Double] = Some(94.3114318847656),
       pitch: Option[Double] = Some(-24.6774997711182),
       streetSide: Option[StreetSide] = Some(StreetSide.Left),
-      centerlineOffsetM: Option[Double] = Some(4.25)
+      centerlineOffsetM: Option[Double] = Some(4.25),
+      comments: Seq[LabelCommentForApi] = Seq.empty,
+      aiPlaced: Boolean = false,
+      aiLabel: Option[AiLabelForApi] = None,
+      aiAssessment: Option[AiAssessmentForApi] = None
   ): LabelDataForApi = LabelDataForApi(
     labelId = 8,
     userId = "user-uuid",
@@ -50,6 +55,10 @@ class LabelApiModelsSpec extends AnyFunSuite with Matchers with OptionValues {
     disagreeCount = 0,
     unsureCount = 0,
     validations = Seq.empty,
+    comments = comments,
+    aiPlaced = aiPlaced,
+    aiLabel = aiLabel,
+    aiAssessment = aiAssessment,
     auditTaskId = Some(6),
     missionId = Some(3),
     imageCaptureDate = Some("2012-08"),
@@ -144,5 +153,147 @@ class LabelApiModelsSpec extends AnyFunSuite with Matchers with OptionValues {
     val unpositioned = sampleLabel(PanoSource.Gsv, streetSide = None, centerlineOffsetM = None)
     (unpositioned.toJson \ "properties" \ "centerline_offset_m").toOption.map(_.toString) shouldBe Some("null")
     unpositioned.toCsvRow.split(",", -1)(offsetIndex) shouldBe ""
+  }
+
+  /**
+   * Splits one CSV row on commas outside quotes, unescaping doubled quotes (RFC 4180), so a test reads a cell the way a
+   * CSV reader would rather than trusting the writer's own helpers.
+   *
+   * @param row One CSV line.
+   * @return Its cells, unquoted.
+   */
+  private def parseCsvRow(row: String): Seq[String] = {
+    val cells    = scala.collection.mutable.ArrayBuffer.empty[String]
+    val cell     = StringBuilder()
+    var inQuotes = false
+    var i        = 0
+    while (i < row.length) {
+      val c = row.charAt(i)
+      if (inQuotes && c == '"' && i + 1 < row.length && row.charAt(i + 1) == '"') { cell += '"'; i += 1 }
+      else if (c == '"') inQuotes = !inQuotes
+      else if (c == ',' && !inQuotes) { cells += cell.toString; cell.clear() }
+      else cell += c
+      i += 1
+    }
+    (cells :+ cell.toString).toSeq
+  }
+
+  test("comments reach GeoJSON as an array and CSV as one JSON-string column, empty as []") {
+    val text    = "not a curb ramp, \"driveway\"\nsee the next pano"
+    val comment = LabelCommentForApi(
+      "u-1",
+      text,
+      Some("driveway"),
+      None,
+      OffsetDateTime.of(2026, 10, 27, 17, 0, 0, 0, ZoneOffset.UTC)
+    )
+    val label = sampleLabel(PanoSource.Gsv, comments = Seq(comment))
+
+    val fromJson = (label.toJson \ "properties" \ "comments").as[Seq[JsObject]]
+    fromJson.map(c => (c \ "user_id").as[String]) shouldBe Seq("u-1")
+
+    val header      = LabelDataForApi.csvHeader.trim.split(",")
+    val columnIndex = header.indexOf("comments")
+    header(columnIndex - 1) shouldBe "validations"
+    // The newline is JSON-escaped, so the row stays on one line.
+    label.toCsvRow should not include "\n"
+    val cell = parseCsvRow(label.toCsvRow)(columnIndex)
+    (play.api.libs.json.Json.parse(cell) \ 0 \ "comment").as[String] shouldBe text
+
+    (sampleLabel(PanoSource.Gsv).toJson \ "properties" \ "comments").as[Seq[JsObject]] shouldBe empty
+    parseCsvRow(sampleLabel(PanoSource.Gsv).toCsvRow)(columnIndex) shouldBe "[]"
+  }
+
+  private val trainedOn = OffsetDateTime.of(2025, 8, 21, 0, 0, 0, 0, ZoneOffset.UTC)
+
+  private val sampleAiLabel = AiLabelForApi("rampnet-model@606a11956743", trainedOn, 0.93, "1.0.0")
+
+  private val sampleAiAssessment = AiAssessmentForApi(
+    validationResult = "Agree",
+    validationConfidence = 0.88,
+    validationAccuracy = 0.95,
+    validatorModelId = "sidewalk-validator-ai-curbramp",
+    validatorTrainingDate = trainedOn,
+    validatorRevision = None,
+    taggerModelId = Some("validated-dino-cls-b-curbramp-tags-best"),
+    taggerTrainingDate = Some(trainedOn),
+    taggerRevision = None,
+    tagsConfidence = Some(Seq(AiTagConfidence("narrow", 0.12), AiTagConfidence("steep", 0.7))),
+    apiVersion = "1.0.0",
+    assessedAt = OffsetDateTime.of(2026, 9, 25, 17, 42, 15, 0, ZoneOffset.UTC)
+  )
+
+  test("label_source says who placed the label, whether or not a model is on record for it (#5056, #6092)") {
+    val byPerson = (sampleLabel(PanoSource.Gsv).toJson \ "properties").as[JsObject]
+    val byAi     = sampleLabel(PanoSource.Gsv, aiPlaced = true, aiLabel = Some(sampleAiLabel)).toJson \ "properties"
+    (byPerson \ "label_source").as[String] shouldBe "human"
+    (byAi \ "label_source").as[String] shouldBe "ai"
+    val noModel = sampleLabel(PanoSource.Gsv, aiPlaced = true).toJson \ "properties"
+    (noModel \ "label_source").as[String] shouldBe "ai"
+    (noModel \ "ai_label").get shouldBe JsNull
+    // Being assessed by the AI validator doesn't make a person's label the AI's.
+    val assessed = sampleLabel(PanoSource.Gsv, aiAssessment = Some(sampleAiAssessment))
+    (assessed.toJson \ "properties" \ "label_source").as[String] shouldBe "human"
+  }
+
+  test("ai_label and ai_assessment are objects in GeoJSON, filled when the label has them (#5056)") {
+    val label = sampleLabel(PanoSource.Gsv, aiLabel = Some(sampleAiLabel), aiAssessment = Some(sampleAiAssessment))
+    val props = (label.toJson \ "properties").as[JsObject]
+
+    (props \ "ai_label" \ "model_id").as[String] shouldBe "rampnet-model@606a11956743"
+    (props \ "ai_label" \ "model_training_date").as[String] shouldBe "2025-08-21T00:00:00Z"
+    (props \ "ai_label" \ "confidence").as[Double] shouldBe 0.93
+    (props \ "ai_label" \ "api_version").as[String] shouldBe "1.0.0"
+
+    val assessment = (props \ "ai_assessment").as[JsObject]
+    assessment.keys shouldBe Set(
+      "validation_result", "validation_confidence", "validation_accuracy", "validator_model_id",
+      "validator_training_date", "validator_revision", "tagger_model_id", "tagger_training_date", "tagger_revision",
+      "tags_confidence", "api_version", "assessed_at"
+    )
+    (assessment \ "validation_result").as[String] shouldBe "Agree"
+    (assessment \ "validation_accuracy").as[Double] shouldBe 0.95
+    (assessment \ "validator_revision").get shouldBe JsNull
+    (assessment \ "tags_confidence" \ 1 \ "tag").as[String] shouldBe "steep"
+    (assessment \ "tags_confidence" \ 1 \ "confidence").as[Double] shouldBe 0.7
+    (assessment \ "assessed_at").as[String] shouldBe "2026-09-25T17:42:15Z"
+  }
+
+  test("ai_label and ai_assessment are each null on a label that has none, not an object of nulls (#5056)") {
+    val props = (sampleLabel(PanoSource.Gsv).toJson \ "properties").as[JsObject]
+    (props \ "ai_label").get shouldBe JsNull
+    (props \ "ai_assessment").get shouldBe JsNull
+
+    val assessedOnly = sampleLabel(PanoSource.Gsv, aiAssessment = Some(sampleAiAssessment))
+    (assessedOnly.toJson \ "properties" \ "ai_label").get shouldBe JsNull
+    (assessedOnly.toJson \ "properties" \ "ai_assessment" \ "validation_result").as[String] shouldBe "Agree"
+  }
+
+  test("each AI field is its own CSV column, named by its JSON path and empty when unset (#5056)") {
+    val header = LabelDataForApi.csvHeader.trim.split(",").toSeq
+    header should contain allOf ("label_source", "ai_label.model_id", "ai_label.confidence",
+      "ai_assessment.validation_result", "ai_assessment.validation_confidence", "ai_assessment.tags_confidence")
+
+    val label = sampleLabel(
+      PanoSource.Gsv,
+      aiPlaced = true,
+      aiLabel = Some(sampleAiLabel),
+      aiAssessment = Some(sampleAiAssessment)
+    )
+    val cells = parseCsvRow(label.toCsvRow)
+    cells.size shouldBe header.size
+    cells(header.indexOf("label_source")) shouldBe "ai"
+    cells(header.indexOf("ai_label.confidence")) shouldBe "0.93"
+    cells(header.indexOf("ai_assessment.validation_result")) shouldBe "Agree"
+    cells(header.indexOf("ai_assessment.validator_revision")) shouldBe ""
+    cells(header.indexOf("ai_assessment.tags_confidence")) shouldBe
+      """[{"tag":"narrow","confidence":0.12},{"tag":"steep","confidence":0.7}]"""
+
+    val plain = parseCsvRow(sampleLabel(PanoSource.Gsv).toCsvRow)
+    plain.size shouldBe header.size
+    plain(header.indexOf("label_source")) shouldBe "human"
+    header.filter(name => name.startsWith("ai_label.") || name.startsWith("ai_assessment.")).foreach { name =>
+      withClue(s"$name: ")(plain(header.indexOf(name)) shouldBe "")
+    }
   }
 }

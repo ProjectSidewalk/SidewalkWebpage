@@ -23,7 +23,7 @@ export class ViewportLabelLoader {
   /** @type {number} Degrees (~1 km) of slack on the data extent; see the constructor for why. */
   static #DATA_BOUNDS_MARGIN_DEG = 0.01;
 
-  /** @type {mapboxgl.Map} */
+  /** @type {maplibregl.Map} */
   #map;
   /** @type {string|URL} */
   #labelsURL;
@@ -38,8 +38,6 @@ export class ViewportLabelLoader {
   /** @type {?{minLng: number, minLat: number, maxLng: number, maxLat: number}} Padded bbox of the last
    *     successful fetch; null until one lands (and cleared when the floor empties the layers). */
   #lastFetchedBbox = null;
-  /** @type {number} Monotonic token; a resolving fetch only applies while it is still the newest. */
-  #fetchSeq = 0;
   /** @type {boolean} */
   #inFlight = false;
   /** @type {boolean} A move landed while a fetch was in flight; run one follow-up when it settles. */
@@ -57,15 +55,19 @@ export class ViewportLabelLoader {
   #belowFloor = false;
   /** @type {string} */
   #state = 'idle';
-  /** @type {?{featureCollection: GeoJSON.FeatureCollection, meta: {isInitial: boolean}}} Latest emission, replayed. */
+  /** @type {?{featureCollection: GeoJSON.FeatureCollection<GeoJSON.Point>, meta: {isInitial: boolean}}} Replayed. */
   #lastEmission = null;
   /** @type {{data: Function[], error: Function[], state: Function[]}} */
   #listeners = { data: [], error: [], state: [] };
   /** @type {() => void} Stable reference so destroy() can unbind it. */
   #onMoveEnd = () => this.#scheduleEvaluate();
+  /** Whether `start()` has run, so a resume before it does not fetch ahead of the page asking for labels. */
+  #started = false;
+  /** Whether fetching is on hold because the page is showing the map without its labels (#6150). */
+  #paused = false;
 
   /**
-   * @param {mapboxgl.Map} map - The map whose viewport scopes the feed.
+   * @param {maplibregl.Map} map - The map whose viewport scopes the feed.
    * @param {string|URL} labelsURL - The feed endpoint, already carrying any page-level params (regions, routes,
    *     aiValidationOptions); the loader adds/replaces only `bbox`.
    * @param {object} [options]
@@ -75,9 +77,9 @@ export class ViewportLabelLoader {
    * @param {number} [options.padFactor=0.5] - Fraction of the viewport span added on each side of the fetched
    *     bbox, so nearby pans need no request. 0.5 fetches roughly four viewports' worth.
    * @param {number} [options.debounceMs=350] - Quiet time after a moveend before the viewport is evaluated.
-   * @param {mapboxgl.LngLatBounds} [options.dataBounds] - The extent the labels live in (the city's streets and
-   *     regions); a fetch covering it has fetched everything, so no later move refetches. maxBounds
-   *     can't stand in for it — several cities draw one degrees larger than the city itself (#5170).
+   * @param {?import('../common/geoBounds.js').Bounds} [options.dataBounds] - The extent the labels live in (the
+   *     city's streets and regions); a fetch covering it has fetched everything, so no later move refetches.
+   *     maxBounds can't stand in for it — several cities draw one degrees larger than the city itself (#5170).
    */
   constructor(map, labelsURL,
     { minFetchZoom = 13, floorApplies, padFactor = 0.5, debounceMs = 350, dataBounds } = {}) {
@@ -93,10 +95,10 @@ export class ViewportLabelLoader {
       // would never fire.
       const margin = ViewportLabelLoader.#DATA_BOUNDS_MARGIN_DEG;
       this.#dataBounds = this.#clampedBox({
-        minLng: dataBounds.getWest() - margin,
-        minLat: dataBounds.getSouth() - margin,
-        maxLng: dataBounds.getEast() + margin,
-        maxLat: dataBounds.getNorth() + margin,
+        minLng: dataBounds[0][0] - margin,
+        minLat: dataBounds[0][1] - margin,
+        maxLng: dataBounds[1][0] + margin,
+        maxLat: dataBounds[1][1] + margin,
       });
     }
   }
@@ -107,7 +109,20 @@ export class ViewportLabelLoader {
     // the drawer's padding ease, the spotlight's easeTo, the geocoder's flyTo) change the visible bbox and must
     // refetch just like user pans — the opposite policy from MapSidebarUrlSync's URL writes.
     this.#map.on('moveend', this.#onMoveEnd);
+    this.#started = true;
     this.#evaluate();
+  }
+
+  /**
+   * Holds or resumes fetching, for a page that can show the map without its labels (the Label Map's Progress view,
+   * #6150): panning there must not download labels nobody sees. A fetch already in flight still lands. Resuming
+   * evaluates the viewport as it is by then.
+   * @param {boolean} paused - Whether to hold fetching.
+   */
+  setPaused(paused) {
+    if (paused === this.#paused) return;
+    this.#paused = paused;
+    if (!paused && this.#started) this.#evaluate();
   }
 
   /** Forgets the last fetched bbox and fetches the current viewport now. The retry hook for a failed fetch. */
@@ -129,8 +144,7 @@ export class ViewportLabelLoader {
    * Registers a callback for label data. Called with the fetched GeoJSON FeatureCollection and
    * `{isInitial}` (true only for the first emission, floor-cleared empty collections included). If data has
    * already been emitted, the callback is invoked immediately with the latest emission.
-   * @param {(featureCollection: GeoJSON.FeatureCollection, meta: {isInitial: boolean}) => void} callback - The
-   *     subscriber.
+   * @param {(featureCollection: GeoJSON.FeatureCollection<GeoJSON.Point>, meta: {isInitial: boolean}) => void} callback
    */
   onData(callback) {
     this.#listeners.data.push(callback);
@@ -164,6 +178,7 @@ export class ViewportLabelLoader {
 
   /** Decides, in order: zoom floor, containment skip, busy queue, fetch. */
   #evaluate() {
+    if (this.#paused) return;
     if (this.#floorApplies() && this.#map.getZoom() < this.#minFetchZoom) {
       if (!this.#belowFloor) {
         this.#belowFloor = true;
@@ -193,26 +208,24 @@ export class ViewportLabelLoader {
   }
 
   /**
-   * Fetches one bbox's worth of labels and fans the result out. Serialized by the caller's busy guard; the
-   * sequence token additionally keeps a response that was superseded (floor abort, destroy) from applying.
+   * Fetches one bbox's worth of labels and fans the result out. Serialized by the caller's busy guard; a request
+   * the floor or destroy() supersedes is aborted, and so rejects instead of applying.
    * @param {{minLng: number, minLat: number, maxLng: number, maxLat: number}} bbox - The padded bbox to fetch.
    */
   async #fetch(bbox) {
     this.#inFlight = true;
-    const token = ++this.#fetchSeq;
-    this.#abortController = typeof AbortController === 'undefined' ? null : new AbortController();
+    this.#abortController = new AbortController();
     this.#setState('loading');
     try {
       const url = new URL(this.#labelsURL, window.location.origin);
       url.searchParams.set('bbox', [bbox.minLng, bbox.minLat, bbox.maxLng, bbox.maxLat].join(','));
-      const data = await fetchLabelFeed(url, { signal: this.#abortController?.signal });
-      if (token !== this.#fetchSeq) return;
+      const data = await fetchLabelFeed(url, { signal: this.#abortController.signal });
       this.#lastFetchedBbox = bbox;
       this.#coversAllData = this.#dataBounds !== null && this.#contains(bbox, this.#dataBounds);
       this.#emitData(data);
       this.#setState('idle');
     } catch (e) {
-      if (e.name === 'AbortError' || token !== this.#fetchSeq) return;
+      if (e.name === 'AbortError') return;
       // The failed bbox is deliberately not stored: the next moveend (or refetch()) tries again.
       for (const callback of this.#listeners.error) callback(e);
       this.#setState('error');
@@ -229,10 +242,10 @@ export class ViewportLabelLoader {
    * Returns the viewport expanded by `pad` of its span per side, clamped and rounded by #clampedBox.
    *
    * The fetched bbox and the box containment compares against both come from here. A raw viewport won't do
-   * for the latter: zoomed out past maxBounds (mapbox pins the center only once the bounds are smaller than
+   * for the latter: zoomed out past maxBounds (MapLibre pins the center only once the bounds are smaller than
    * the view) it can never be contained in a bbox clamped to them (#5170).
    *
-   * @param {mapboxgl.LngLatBounds} viewport - The current unpadded viewport.
+   * @param {maplibregl.LngLatBounds} viewport - The current unpadded viewport.
    * @param {number} pad - Fraction of the viewport's span added on each side before clamping.
    * @returns {{minLng: number, minLat: number, maxLng: number, maxLat: number}} The clamped, rounded box.
    */
@@ -286,7 +299,7 @@ export class ViewportLabelLoader {
 
   /**
    * Emits a data event and records it for replay to late subscribers.
-   * @param {GeoJSON.FeatureCollection} featureCollection - The GeoJSON FeatureCollection to fan out.
+   * @param {GeoJSON.FeatureCollection<GeoJSON.Point>} featureCollection - The GeoJSON FeatureCollection to fan out.
    */
   #emitData(featureCollection) {
     const meta = { isInitial: this.#lastEmission === null };
@@ -295,11 +308,11 @@ export class ViewportLabelLoader {
   }
 
   /**
-   * Emits a state change, deduplicated so subscribers only hear transitions.
+   * Emits a state change. Every caller is already a transition: a fetch starts only once the last has settled, and
+   * the floor is entered only from above it.
    * @param {string} state - One of 'idle' | 'loading' | 'belowFloor' | 'error'.
    */
   #setState(state) {
-    if (state === this.#state) return;
     this.#state = state;
     for (const callback of this.#listeners.state) callback(state);
   }

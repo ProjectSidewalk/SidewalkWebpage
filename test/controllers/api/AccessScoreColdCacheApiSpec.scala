@@ -2,42 +2,24 @@ package controllers.api
 
 import models.api.ApiError
 import models.utils.IpAddress
-import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.stream.Materializer
 import org.scalatest.Assertion
+import org.scalatest.concurrent.Eventually
+import org.scalatest.time.{Millis, Seconds, Span}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
-import play.api.cache.AsyncCacheApi
 import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
+import play.api.mvc.RequestHeader
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import service.{LoggingService, SwrCache}
-import util.SidewalkSpec
+import util.{ColdSwrCache, SidewalkSpec}
 
 import java.time.OffsetDateTime
 import java.util.concurrent.ConcurrentLinkedQueue
-import javax.inject.{Inject, Singleton}
-import scala.concurrent.duration.FiniteDuration
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.Future
 import scala.jdk.CollectionConverters.*
-
-/**
- * A [[SwrCache]] whose cold path never resolves in time, so every full-city AccessScore read is a miss the compute
- * did not beat. The compute itself is never started, and the hit path is left alone so the rest of the app's caches
- * behave normally.
- */
-@Singleton
-class ColdSwrCache @Inject() (cacheApi: AsyncCacheApi, actorSystem: ActorSystem)(using context: ExecutionContext)
-    extends SwrCache(cacheApi, actorSystem) {
-
-  override def staleWhileRevalidateWithin[T](
-      key: String,
-      freshFor: FiniteDuration,
-      maxAge: FiniteDuration,
-      coldWait: FiniteDuration
-  )(compute: => Future[T]): Future[Option[T]] = Future.successful(None)
-}
 
 /**
  * The HTTP contract of a full-city AccessScore request whose cache is cold and whose computation has outlasted the
@@ -49,7 +31,7 @@ class ColdSwrCache @Inject() (cacheApi: AsyncCacheApi, actorSystem: ActorSystem)
  * hold regardless of how fast the connected database is. The activity log is captured in memory rather than read
  * back from the table, since the routes are `UserAwareAction` and an anonymous request has no user row to key on.
  */
-class AccessScoreColdCacheApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
+class AccessScoreColdCacheApiSpec extends SidewalkSpec with Eventually with GuiceOneAppPerSuite {
 
   /** Every activity string the app tried to log, in order. */
   private val logged = ConcurrentLinkedQueue[String]()
@@ -67,11 +49,15 @@ class AccessScoreColdCacheApiSpec extends SidewalkSpec with GuiceOneAppPerSuite 
           def insert(userId: Option[String], ipAddress: IpAddress, activity: String): Future[Int] = record(activity)
           def insert(userId: Option[String], ipAddress: IpAddress, activity: String, timestamp: OffsetDateTime)
               : Future[Int] = record(activity)
+          def insertApiRequest(userId: Option[String], ipAddress: IpAddress, request: RequestHeader): Future[Int] =
+            record(request.toString)
         })
       )
       .build()
 
   given mat: Materializer = app.materializer
+
+  given PatienceConfig = PatienceConfig(timeout = Span(10, Seconds), interval = Span(100, Millis))
 
   private val fullCityPaths = Seq(
     "/v3/api/accessScoreStreets",
@@ -84,7 +70,7 @@ class AccessScoreColdCacheApiSpec extends SidewalkSpec with GuiceOneAppPerSuite 
     val resp = route(app, FakeRequest(GET, uri)).get
     withClue(s"$uri: ") {
       status(resp) mustBe SERVICE_UNAVAILABLE
-      header(RETRY_AFTER, resp) mustBe Some(AccessScoreApiController.StillComputingRetryAfterSeconds.toString)
+      header(RETRY_AFTER, resp) mustBe Some(ApiError.StillComputingRetryAfterSeconds.toString)
       contentType(resp) mustBe Some(ApiError.ContentType)
       val json = contentAsJson(resp)
       (json \ "code").as[String] mustBe "STILL_COMPUTING"
@@ -105,12 +91,18 @@ class AccessScoreColdCacheApiSpec extends SidewalkSpec with GuiceOneAppPerSuite 
     }
 
     "log the request like any other, so a reported 503 can be found in webpage_activity" in {
-      val before = logged.size()
-      fullCityPaths.foreach(mustBeStillComputing)
-      val added = logged.asScala.toSeq.drop(before)
-      fullCityPaths.foreach { path =>
-        withClue(s"no activity row for $path: ") { added.exists(_.contains(path)) mustBe true }
+      // Tagged because the log write isn't waited on, so a late row from another test could land during this one.
+      val uris = fullCityPaths.map(path => s"$path?spec=logged")
+      uris.foreach(mustBeStillComputing)
+      eventually {
+        uris.foreach { uri =>
+          withClue(s"no activity row for $uri: ") { logged.asScala.toSeq must contain(s"GET $uri") }
+        }
       }
+    }
+
+    "be matched by the cross-city totals, which share the cold wait (#5977)" in {
+      Seq("/v3/api/aggregateStats", "/v3/api/aggregateStatsByDay").foreach(mustBeStillComputing)
     }
 
     "leave a filtered request on the live path, which never waits on the cache" in {

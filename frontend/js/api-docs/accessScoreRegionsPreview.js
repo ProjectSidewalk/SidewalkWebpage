@@ -92,6 +92,7 @@ export const AccessScoreRegionsPreview = {
     const bounds = features.length ? featureCollectionBounds({ type: 'FeatureCollection', features }) : null;
     const map = await ApiDocsMap.create({
       container: mapElement,
+      title: 'Map of region AccessScores',
       mapboxApiKey: config.mapboxApiKey,
       ...(bounds ? { bounds } : { center: [0, 0], zoom: 1 }),
     });
@@ -169,7 +170,7 @@ export const AccessScoreRegionsPreview = {
       const coverage = `${Math.round((p.coverage || 0) * 100)}%`;
 
       ApiDocsMap.popup(map, e.lngLat, `
-        <h4>${util.escapeHTML(p.name) || `Region ${util.escapeHTML(p.region_id)}`}</h4>
+        <h3>${util.escapeHTML(p.name) || `Region ${util.escapeHTML(p.region_id)}`}</h3>
         <p><span class="as-score">${score}</span> AccessScore</p>
         <p><strong>Coverage:</strong> ${coverage}
           (${util.escapeHTML(p.audited_street_count)} of ${util.escapeHTML(p.total_street_count)} streets audited)</p>

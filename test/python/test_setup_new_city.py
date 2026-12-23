@@ -10,6 +10,7 @@ a structural change to those files that would break the orchestrator fails here 
 import hashlib
 import re
 import shutil
+import sqlite3
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -57,6 +58,14 @@ def test_default_launch_date_is_the_friday_of_next_week():
     assert snc.default_launch_date(date(2026, 9, 5)) == '2026-09-11'    # a Saturday -> next Friday
     assert snc.default_launch_date(date(2026, 9, 7)) == '2026-09-18'    # a Monday -> the Friday after this week's
     assert snc.default_launch_date(date(2026, 9, 11)) == '2026-09-18'   # a Friday -> next Friday
+
+
+def test_is_iso_date_takes_only_a_real_zero_padded_date():
+    assert snc.is_iso_date('2026-09-05')
+    assert not snc.is_iso_date('2026-9-5')       # not zero-padded
+    assert not snc.is_iso_date('2026-02-30')     # right shape, no such day
+    assert not snc.is_iso_date('09/05/2026')
+    assert not snc.is_iso_date('')
 
 
 def test_highest_evolution_reads_the_numbered_files(tmp_path):
@@ -207,6 +216,9 @@ def test_handoff_checklist_names_the_dump_both_urls_and_what_the_nightly_jobs_ow
     assert 'make import-dump db=sidewalk_laurens_ia' in text
     # The pano scraper's manifest row (#5390).
     assert 'cities.csv' in text and 'scrape_queue.py --only laurens-ia' in text
+    # Search Console waits for the public release, since a noindex crawl keeps pages out for months (#6115).
+    assert 'python3 tools/city/create_search_console_property.py laurens-ia\n' in text and 'https://p/api' in text
+    assert 'uptime_monitors.py laurens-ia' in text
     # The grades are the one onboarding table the dump can carry or not (#5223); each outcome leaves a different job.
     assert 'Street grades ride in the dump' in text and 'Street gradient staleness' in text
     no_source = snc.handoff_checklist('cdmx', 'sidewalk_cdmx', 'https://p', 'https://t', 'no_source')
@@ -458,15 +470,15 @@ def _catalog(tables=_SCHEMA_TABLES, sequences=_SCHEMA_SEQUENCES):
     return ''.join(f'table|{t}\n' for t in tables) + ''.join(f'sequence|{s}|{t}\n' for s, t in sequences.items())
 
 
-def _dump_env(monkeypatch, counts, tables=_SCHEMA_TABLES, moved='0'):
+def _dump_env(monkeypatch, counts, tables=_SCHEMA_TABLES, **overrides):
     """
     Fakes the dump step's docker calls: ``counts`` is the row-count query's raw psql output (or a list of them,
-    handed out in order), ``tables`` what the catalog lists, ``moved`` how many priorities a QA walk changed.
+    handed out in order), ``tables`` what the catalog lists, ``overrides`` any other answers, matched first.
     """
-    return _fake_run(monkeypatch, {'pg_restore --list': (0, ';\n; Archive header\n1; 0 0 TABLE x\n2; 0 0 TABLE y\n'),
+    return _fake_run(monkeypatch, {**overrides,
+                                   'pg_restore --list': (0, ';\n; Archive header\n1; 0 0 TABLE x\n2; 0 0 TABLE y\n'),
                                    'stat -c %s': (0, '2500000\n'),
                                    'relkind': (0, _catalog(tables)),
-                                   'priority <> 1': (0, f'{moved}\n'),
                                    'count(*)': counts})
 
 
@@ -476,7 +488,7 @@ def test_dump_schema_counts_the_objects(monkeypatch, capsys):
     assert any('pg_dump' in cmd and '/opt/sidewalk_testville_wa-dump' in cmd for cmd in _joined(calls))
     out = capsys.readouterr().out
     assert 'db/sidewalk_testville_wa-dump (2.5 MB, 2 objects)' in out
-    assert 'Left out of the dump' not in out and 'QA walk' not in out
+    assert 'Left out of the dump' not in out
 
 
 def test_dump_exclusions_name_every_table_the_catalog_has_except_what_onboarding_fills(monkeypatch):
@@ -525,7 +537,7 @@ def test_onboarding_tables_are_exactly_what_the_scripts_write():
     writes = re.compile(r'(?i)(?:insert\s+into|\\copy|\bcopy)\s+(?:"?\$\{?\w+\}?"?\.)?"?(\w+)"?\s*'
                         r'(?:\(|from|values|select)')
     for name in ('fill-new-schema.sh', 'import-street-imagery.sh', 'helpers.sh', 'hide-streets-without-imagery.sh',
-                 'reveal-or-hide-regions.sh', 'import-street-gradient.sh'):
+                 'reveal-or-hide-regions.sh', 'import-street-gradient.sh', 'disable-streets-outside-area.sh'):
         text = (scripts / name).read_text()
         # A staging table the script creates for its own session is gone before the dump can see it.
         written |= set(writes.findall(text)) - set(re.findall(r'(?i)create temp(?:orary)? table (\w+)', text))
@@ -537,19 +549,33 @@ def test_onboarding_tables_are_exactly_what_the_scripts_write():
                                                                            'region_completion']
 
 
+# Every evolution that seeds literal rows into a table the dump leaves out, with where a launched city's rows come
+# from instead. Keyed by evolution, not by table: one can seed rows a city needs into a table another only migrated.
+SEEDS_LEFT_OUT_OF_THE_DUMP = {
+    (2, 'role'): 'role and user_role now live in sidewalk_login, outside a city\'s catalog.',
+    (2, 'user_role'): 'role and user_role now live in sidewalk_login, outside a city\'s catalog.',
+    (6, 'role'): 'role now lives in sidewalk_login, outside a city\'s catalog.',
+    (8, 'role'): 'role and user_role now live in sidewalk_login, outside a city\'s catalog.',
+    (8, 'user_role'): 'role and user_role now live in sidewalk_login, outside a city\'s catalog.',
+    (15, 'role'): 'role now lives in sidewalk_login, outside a city\'s catalog.',
+    (73, 'gsv_data'): 'A one-off migration of imagery rows, which a clone does not carry.',
+    (281, 'mission'): 'SidewalkAI seeds; seed-city-rows.sql writes them on the clone and on the dumped copy (#6036).',
+    (281, 'user_stat'): 'SidewalkAI seeds; seed-city-rows.sql writes them on the clone and on the dumped copy (#6036).',
+    (281, 'user_current_region'): 'A SidewalkAI seed that 337.sql deletes on purpose.',
+    (360, 'pano_data'): 'Tutorial panos; seed-city-rows.sql writes them on the clone and on the dumped copy (#6036).',
+}
+
+
 def test_evolutions_seed_no_table_the_dump_would_leave_out():
     """
     A donor behind the checkout gets the missing evolutions at the boot, and an evolution that seeds a table with
     literal rows — the way label_type and mission_type were seeded before they became enums — would put rows the
     launched city needs into a table whose data the dump leaves out. Nothing distinguishes that from a QA walk, so
-    the guard is here: every table an evolution seeds with literal rows (INSERT ... VALUES, or INSERT ... SELECT of
-    constants — 281.sql's `SELECT '<id>', 0.0, ... WHERE NOT EXISTS` shape, which the VALUES-only first version of
-    this test never saw, and which is how #5349 got past it — not dropped afterwards) is either kept in the dump or
-    in this pinned set, each of which is safe today: role and user_role now live in sidewalk_login, outside a city's
-    catalog; the gsv_data and pano_data rows were one-off migrations of data a clone does not carry; the mission,
-    user_stat and user_current_region rows are 281.sql's SidewalkAI seeds, which the app re-creates at boot wherever
-    they are missing (AiSeedRowsRepair; 337.sql deletes the user_current_region one on purpose). A new seeding
-    evolution fails here and has to choose (#5297).
+    the guard is here: every evolution that seeds a table with literal rows (INSERT ... VALUES, or INSERT ... SELECT
+    of constants — 281.sql's `SELECT '<id>', 0.0, ... WHERE NOT EXISTS` shape, which the VALUES-only first version of
+    this test never saw, and which is how #5349 got past it — into a table not dropped afterwards) either seeds a table
+    kept in the dump or is listed in SEEDS_LEFT_OUT_OF_THE_DUMP with where a launched city gets those rows instead. A
+    new seeding evolution fails here and has to choose (#5297).
     """
     statement = re.compile(r'(?is)\b(INSERT\s+INTO|DROP\s+TABLE)\s+(?:IF\s+EXISTS\s+)?"?(?:([a-z_]+)\.)?"?'
                            r'([a-z_]+)"?\s*(?:\([^)]*\))?\s*([^;]*)')
@@ -562,11 +588,21 @@ def test_evolutions_seed_no_table_the_dump_would_leave_out():
             if schema and schema != 'public':
                 continue
             if kind.upper().startswith('INSERT') and seeds_literal_rows(body):
-                seeded[table] = True
+                seeded[(int(path.stem), table)] = True
             elif kind.upper().startswith('DROP'):
-                seeded[table] = False
-    live = {table for table, alive in seeded.items() if alive} - snc.KEPT_IN_DUMP
-    assert live == {'role', 'user_role', 'mission', 'gsv_data', 'pano_data', 'user_stat', 'user_current_region'}
+                seeded.update({key: False for key in seeded if key[1] == table})
+    live = {key for key, alive in seeded.items() if alive and key[1] not in snc.KEPT_IN_DUMP}
+    assert live == set(SEEDS_LEFT_OUT_OF_THE_DUMP)
+
+
+def test_the_seed_file_writes_every_seeded_table_the_dump_leaves_out():
+    """
+    The other half of the guard above: each table whose entry there says seed-city-rows.sql puts its rows back is one
+    the file really inserts into, and the file writes nowhere else (#6036).
+    """
+    seed_file = (Path(snc.REPO_ROOT) / 'db' / 'scripts' / 'seed-city-rows.sql').read_text()
+    promised = {table for (_, table), reason in SEEDS_LEFT_OUT_OF_THE_DUMP.items() if 'seed-city-rows.sql' in reason}
+    assert set(re.findall(r'(?m)^INSERT INTO (\w+)', seed_file)) == promised == {'pano_data', 'user_stat', 'mission'}
 
 
 def seeds_literal_rows(body):
@@ -583,10 +619,11 @@ def seeds_literal_rows(body):
     return not re.search(r'(?i)\bFROM\b', re.split(r'(?i)\bWHERE\b', body, maxsplit=1)[0])
 
 
-def test_dump_schema_leaves_qa_data_out_instead_of_clearing_it(monkeypatch, capsys):
+def test_dump_schema_leaves_qa_data_out_and_the_local_schema_alone(monkeypatch, capsys):
     """
-    A city QA'd locally carries session data the dump would hand to the launched site. The dump leaves it out
-    rather than clearing it, so the local schema keeps the QA and nothing here truncates anything (#5297).
+    A city QA'd locally carries session data the dump would hand to the launched site. The first pass leaves it out,
+    and everything after that happens to a clean copy, so the local schema keeps the QA: nothing here truncates,
+    deletes from or updates it (#5297, #6036).
     """
     calls = _dump_env(monkeypatch, (0, 'label|5\naudit_task|7\nmission|0\ncluster|5\nwebpage_activity|155\n'))
     assert snc.dump_schema('sidewalk_bayonne') == 2
@@ -598,42 +635,86 @@ def test_dump_schema_leaves_qa_data_out_instead_of_clearing_it(monkeypatch, caps
     assert '--exclude-table-data=sidewalk_bayonne."region_completion"' in dump
     assert not any('street_edge' in arg and 'seq' not in arg for arg in dump if arg.startswith('--exclude'))
     assert dump.index('-f') == len(dump) - 2
-    assert not any('TRUNCATE' in cmd for cmd in _joined(calls))
+    joined = _joined(calls)
+    assert not any('TRUNCATE' in cmd or 'DELETE' in cmd for cmd in joined)
+    aside = next(i for i, cmd in enumerate(joined) if 'RENAME TO sidewalk_bayonne_set_aside' in cmd)
+    assert all('UPDATE' not in cmd for cmd in joined[:aside])
 
 
-def test_dump_schema_resets_moved_priorities_on_request(monkeypatch, capsys):
+def test_dump_schema_seeds_a_clean_copy_and_dumps_that(monkeypatch):
     """
-    The one in-place value a QA walk changes in a table the dump keeps. The reset restores derived data the app
-    recomputes nightly, so its default is yes and --yes may take it; a refusal stops the dump (#5297).
+    pg_dump keeps or drops a whole table, and the rows every city needs share tables with QA data. So the first dump
+    is restored under the city's name while the local schema waits aside, the copy gets the seed rows and the fill's
+    street priorities, and the copy is what ships. The city's role cannot log in meanwhile, or an app running as
+    the city would write rows into the copy (#6036).
     """
-    calls = _dump_env(monkeypatch, (0, 'label|0\n'), moved='3')
-    monkeypatch.setattr('builtins.input', lambda text: '')
+    calls = _dump_env(monkeypatch, (0, 'label|0\n'), **{"_set_aside'": [(0, ''), (0, '1\n')]})
     assert snc.dump_schema('sidewalk_bayonne') == 2
     joined = _joined(calls)
-    reset = next(i for i, cmd in enumerate(joined) if 'UPDATE street_edge_priority SET priority = 1' in cmd)
-    assert '-U sidewalk_bayonne' in joined[reset] and "SET lock_timeout = '30s'" in joined[reset]
-    assert next(i for i, cmd in enumerate(joined) if 'pg_dump' in cmd) > reset
-    out = capsys.readouterr().out
-    assert 'moved the priority of 3 street(s)' in out and 'Reset.' in out
-    # Refused: no dump.
-    calls = _dump_env(monkeypatch, (0, 'label|0\n'), moved='3')
-    monkeypatch.setattr('builtins.input', lambda text: 'n')
-    with pytest.raises(SystemExit, match='Stopped before writing the dump.*--dump-only'):
+
+    def step(needle):
+        return next(i for i, cmd in enumerate(joined) if needle in cmd)
+
+    first, aside = step('-f /opt/sidewalk_bayonne-dump.first-pass'), step('RENAME TO sidewalk_bayonne_set_aside')
+    restore, seed = step('pg_restore -U sidewalk -Fc -d sidewalk'), step('seed-city-rows.sql')
+    final = next(i for i, cmd in enumerate(joined) if cmd.endswith('-f /opt/sidewalk_bayonne-dump'))
+    back = step('RENAME TO sidewalk_bayonne;')
+    assert first < aside < restore < seed < final < back
+    assert '--exclude-table-data' in joined[first] and '--exclude-table-data' not in joined[final]
+    # The lock is committed by itself first, or an app could reconnect between the drop and the rename.
+    lock = calls[aside].index('ALTER ROLE sidewalk_bayonne NOLOGIN')
+    assert 'pg_terminate_backend' in calls[aside][lock + 2] and calls[aside][lock + 1] == '-c'
+    assert joined[restore].endswith('/opt/sidewalk_bayonne-dump.first-pass')
+    assert '-v schema=sidewalk_bayonne' in joined[seed]
+    assert joined[seed].index('COMMENT ON SCHEMA sidewalk_bayonne_set_aside') < joined[seed].index('seed-city-rows')
+    # The keys to the login schema go back on first, so the seed rows that name a user are checked by them (#6229).
+    assert joined[seed].index('login-schema-dependencies.sql') < joined[seed].index('seed-city-rows')
+    assert 'UPDATE sidewalk_bayonne.street_edge_priority SET priority = 1' in joined[seed]
+    assert 'DROP SCHEMA IF EXISTS sidewalk_bayonne CASCADE' in joined[back]
+    assert 'COMMENT ON SCHEMA sidewalk_bayonne_set_aside IS NULL' in joined[back]
+    # The put-back also runs before the clone, when the city has no role yet.
+    assert "IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'sidewalk_bayonne') THEN ALTER ROLE" in joined[-3]
+    assert not any('obj_description' in cmd for cmd in joined)
+    assert any(cmd.endswith('rm -f /opt/sidewalk_bayonne-dump.first-pass') for cmd in joined)
+
+
+def test_dump_schema_puts_the_local_schema_back_whatever_happens(monkeypatch):
+    """
+    The local schema is the developer's city, QA data and all, and for a few seconds it does not have its own name.
+    A step that fails then still drops the copy and renames it back, and a run that was killed outright is repaired
+    by the next one before it reads anything, since the schema under the city's name would be the copy (#6036).
+    """
+    # The restore fails with the local schema set aside.
+    calls = _dump_env(monkeypatch, (0, 'label|0\n'),
+                      **{"_set_aside'": [(0, ''), (0, '1\n')], 'pg_restore -U': (1, '', 'pg_restore: error: boom\n')})
+    with pytest.raises(SystemExit, match='(?s)restoring the first-pass dump.*boom.*put back'):
+        snc.dump_schema('sidewalk_bayonne')
+    joined = _joined(calls)
+    assert any('RENAME TO sidewalk_bayonne;' in cmd for cmd in joined)
+    assert 'ALTER ROLE sidewalk_bayonne LOGIN' in joined[-1]
+    assert not any('seed-city-rows.sql' in cmd for cmd in joined)
+    # A killed run left it aside, with its copy's id noted: put back first, then the catalog is read.
+    calls = _dump_env(monkeypatch, (0, 'label|0\n'),
+                      **{'obj_description': (0, '0\n'), "_set_aside'": [(0, '1\n'), (0, '')]})
+    snc.dump_schema('sidewalk_bayonne')
+    joined = _joined(calls)
+    assert next(i for i, cmd in enumerate(joined) if 'RENAME TO sidewalk_bayonne;' in cmd) < \
+        next(i for i, cmd in enumerate(joined) if 'relkind' in cmd)
+    # The rename back is refused: the message says where the data is.
+    _dump_env(monkeypatch, (0, 'label|0\n'), **{'obj_description': (0, '0\n'), "_set_aside'": (0, '1\n'),
+                                                'RENAME TO sidewalk_bayonne;': (1, '', 'ERROR:  no\n')})
+    with pytest.raises(SystemExit, match='(?s)putting the local sidewalk_bayonne back.*sidewalk_bayonne_set_aside'):
+        snc.dump_schema('sidewalk_bayonne')
+    # Something else has the city's name (a dump imported since), and may be someone's only data: it stays.
+    calls = _dump_env(monkeypatch, (0, 'label|0\n'), **{'obj_description': (0, '1\n'), "_set_aside'": (0, '1\n')})
+    with pytest.raises(SystemExit, match='(?s)not the copy that step made.*DROP SCHEMA sidewalk_bayonne CASCADE'):
+        snc.dump_schema('sidewalk_bayonne')
+    assert not any('DROP SCHEMA' in cmd or 'pg_dump' in cmd for cmd in _joined(calls))
+    # The database cannot be asked: say what to check by hand rather than guess.
+    calls = _dump_env(monkeypatch, (0, 'label|0\n'), **{"_set_aside'": (1, '')})
+    with pytest.raises(SystemExit, match='(?s)could not ask.*RENAME TO sidewalk_bayonne.*LOGIN'):
         snc.dump_schema('sidewalk_bayonne')
     assert not any('pg_dump' in cmd for cmd in _joined(calls))
-    # Unattended without --yes: a choice nobody made, so it stops and says what would answer it.
-    monkeypatch.setattr('builtins.input', _no_stdin)
-    _dump_env(monkeypatch, (0, 'label|0\n'), moved='3')
-    with pytest.raises(SystemExit, match='pass --yes'):
-        snc.dump_schema('sidewalk_bayonne')
-    # A refused UPDATE (a lock an app still holds) is quoted with a way out, not a CalledProcessError traceback.
-    monkeypatch.setattr('builtins.input', lambda text: 'y')
-    _fake_run(monkeypatch, {'relkind': (0, 'table|label\n'), 'priority <> 1': (0, '3\n'), 'count(*)': (0, 'label|0\n'),
-                            'lock_timeout': (1, '', 'ERROR:  canceling statement due to lock timeout\n')})
-    with pytest.raises(SystemExit) as refused:
-        snc.dump_schema('sidewalk_bayonne')
-    assert 'street priorities failed (exit 1)' in str(refused.value)
-    assert 'lock timeout' in str(refused.value) and '--dump-only' in str(refused.value)
 
 
 def test_dump_schema_does_not_read_an_unreadable_schema_as_clean(monkeypatch, capsys):
@@ -643,11 +724,6 @@ def test_dump_schema_does_not_read_an_unreadable_schema_as_clean(monkeypatch, ca
     """
     calls = _fake_run(monkeypatch, {'relkind': (1, '')})
     with pytest.raises(SystemExit, match="could not read sidewalk_ancient's catalog.*--dump-only"):
-        snc.dump_schema('sidewalk_ancient')
-    assert not any('pg_dump' in cmd for cmd in _joined(calls))
-    calls = _fake_run(monkeypatch, {'relkind': (0, 'table|label\n'), 'priority <> 1': (1, ''),
-                                    'count(*)': (0, 'label|0\n')})
-    with pytest.raises(SystemExit, match='could not read sidewalk_ancient.street_edge_priority'):
         snc.dump_schema('sidewalk_ancient')
     assert not any('pg_dump' in cmd for cmd in _joined(calls))
 
@@ -677,12 +753,12 @@ def test_run_imagery_scan_exports_scans_hides_and_imports(monkeypatch, tmp_path,
     calls = _fake_run(monkeypatch, {'COPY (SELECT': (0, 'street_edge_id,region_id\n1,1\n2,1\n')})
     city_dir = tmp_path / 'db' / 'onboarding' / 'x'
     city_dir.mkdir(parents=True)
-    (city_dir / 'streets_with_no_imagery.csv').write_text('street_edge_id\n2\n')
+    (city_dir / 'street_imagery_summary.csv').write_text('street_edge_id,region_id,has_imagery\n1,1,True\n2,1,False\n')
     snc.run_imagery_scan('sidewalk_x', 'x', 'panoramax')
     joined = _joined(calls)
     assert (city_dir / 'street_edge_endpoints.csv').read_text().startswith('street_edge_id,region_id')
     assert any('check_streets_for_imagery.py --city-id x --panoramax' in cmd for cmd in joined)
-    assert any('hide-streets-without-imagery.sh sidewalk_x onboarding/x/streets_with_no_imagery.csv' in cmd
+    assert any('hide-streets-without-imagery.sh sidewalk_x onboarding/x/street_imagery_summary.csv' in cmd
                for cmd in joined)
     assert any('import-street-imagery.sh sidewalk_x onboarding/x/street_imagery_summary.csv' in cmd
                for cmd in joined)
@@ -711,7 +787,7 @@ def test_run_street_gradient_exports_samples_and_imports(monkeypatch, tmp_path, 
     # The build's flags stand in for the osm_way cache, which a city has no rows in until its first nightly refresh.
     assert any('export-street-gradient-input.sh sidewalk_x x --structures onboarding/x/street_structures.csv' in cmd
                for cmd in joined)
-    assert any('projectsidewalk-web python3.13 tools/city/street_gradient.py --city-id x' in cmd for cmd in joined)
+    assert any('projectsidewalk-web python3 tools/city/street_gradient.py --city-id x' in cmd for cmd in joined)
     assert any('import-street-gradient.sh sidewalk_x onboarding/x/street_gradient.csv' in cmd for cmd in joined)
     captured = capsys.readouterr()
     assert 'Sampling the elevation model' in captured.out and 'usgs-3dep-10m' in captured.err
@@ -1110,6 +1186,43 @@ def _city_artifacts(repo_copy, city_id='testville-wa', preflight=True):
     return city_dir
 
 
+def _staging_gpkg(path):
+    """A bare GeoPackage with the two staging layers, enough for the fingerprint."""
+    db = sqlite3.connect(path)
+    db.execute('CREATE TABLE qgis_road (fid INTEGER PRIMARY KEY, geom BLOB, road_id INTEGER, region_id INTEGER)')
+    db.execute('CREATE TABLE qgis_region (fid INTEGER PRIMARY KEY, geom BLOB, region_id INTEGER, name TEXT)')
+    db.executemany('INSERT INTO qgis_road VALUES (?, ?, ?, ?)', [(1, b'\x01', 1, 1), (2, b'\x02', 2, 1)])
+    db.execute('INSERT INTO qgis_region VALUES (1, ?, 1, ?)', (b'\x03', 'West'))
+    db.commit()
+    db.close()
+    return path
+
+
+def _edit_street(path):
+    db = sqlite3.connect(path)
+    db.execute("UPDATE qgis_road SET geom = x'0102' WHERE road_id = 2")
+    db.commit()
+    db.close()
+
+
+def test_staging_fingerprint_follows_the_rows_not_the_file(tmp_path):
+    gpkg = _staging_gpkg(tmp_path / 'a.gpkg')
+    before = snc.staging_fingerprint(gpkg)
+    assert before == snc.staging_fingerprint(_staging_gpkg(tmp_path / 'b.gpkg'))
+    _edit_street(gpkg)
+    assert snc.staging_fingerprint(gpkg) != before
+
+
+def test_sql_fingerprint_reads_only_the_header(tmp_path):
+    sql = tmp_path / 'qgis_tables.sql'
+    sql.write_text('-- Generated\n-- Staging fingerprint: abc123\nBEGIN;\n-- Staging fingerprint: later\n')
+    assert snc.sql_fingerprint(sql) == 'abc123'
+    sql.write_text('-- Generated\nBEGIN;\nCOMMIT;\n')
+    assert snc.sql_fingerprint(sql) is None
+    sql.write_text('-- Generated\n')
+    assert snc.sql_fingerprint(sql) is None
+
+
 def _answers(monkeypatch, *answers):
     """Scripts input(): each prompt takes the next answer ('' accepts the default)."""
     queue = list(answers)
@@ -1162,7 +1275,8 @@ def _stub_steps(monkeypatch, repo_copy):
 
 # The docker answers for a first, clean run: containers up and mounting this checkout, no schema yet, the dev city
 # is the donor, a fresh clone holds only the tutorial street, and neither a scan nor the grades have been imported.
-_FRESH_DB = {'true': (0, ''), 'pg_namespace': (0, ''), 'printenv DATABASE_USER': (0, 'sidewalk_richmond\n'),
+_FRESH_DB = {"_set_aside'": (0, ''), 'true': (0, ''), 'pg_namespace': (0, ''),
+             'printenv DATABASE_USER': (0, 'sidewalk_richmond\n'),
              'md5sum /opt/onboarding': (0, f'{_QGIS_MD5}  qgis_tables.sql\n'),
              'md5sum /opt/scripts': (0, f'{_FILL_MD5}  fill-new-schema.sh\n'),
              'street_edge': (0, '1\n'), 'street_imagery': (0, '0\n'), 'street_gradient': (0, '0\n')}
@@ -1177,7 +1291,7 @@ def test_main_dry_run_registers_nothing_and_stops_before_docker(repo_copy, monke
     snc.main(['testville-wa', '--dry-run'])
     out = capsys.readouterr().out
     assert 'No imagery preflight yet' in out
-    assert 'would add 17 entries' in out and '[dry-run] stopping' in out
+    assert 'would add 18 entries' in out and '[dry-run] stopping' in out
     assert snc.CITYPARAMS.read_text() == before
     assert not any('docker' in cmd for cmd in calls)
 
@@ -1192,7 +1306,14 @@ def test_main_stops_when_the_data_is_refused(repo_copy, monkeypatch):
 def test_main_needs_the_build_artifacts_and_running_containers(repo_copy, monkeypatch):
     with pytest.raises(SystemExit, match='make build-city-data'):
         snc.main(['testville-wa'])
-    _city_artifacts(repo_copy)
+    city_dir = _city_artifacts(repo_copy)
+    gpkg = _staging_gpkg(city_dir / 'testville-wa_qa.gpkg')
+    sql_file = city_dir / 'qgis_tables.sql'
+    sql_file.write_text(f'-- Staging fingerprint: {snc.staging_fingerprint(gpkg)}\n{_QGIS_SQL}')
+    _edit_street(gpkg)
+    with pytest.raises(SystemExit, match='testville-wa_qa.gpkg has changed since qgis_tables.sql'):
+        snc.main(['testville-wa'])
+    sql_file.write_text(f'-- Staging fingerprint: {snc.staging_fingerprint(gpkg)}\n{_QGIS_SQL}')
     _stub_steps(monkeypatch, repo_copy)
     _fake_run(monkeypatch, {'true': (1, '')})
     _answers(monkeypatch, 'y', '', '', '', '', '', '', '')
@@ -1204,9 +1325,10 @@ def test_main_first_run_walks_every_step(repo_copy, monkeypatch, capsys):
     _city_artifacts(repo_copy)
     record = _stub_steps(monkeypatch, repo_copy)
     calls = _fake_run(monkeypatch, dict(_FRESH_DB))
-    # Prompts: continue; display name, country, state (defaults); a bad then a good viewer type; status, launch date,
-    # URL (defaults); tutorial region; a bad then a good regions spec.
-    _answers(monkeypatch, 'y', '', '', '', 'hologram', 'mapillary', '', '', '', '2', 'include:2 x', 'include:1 2')
+    # Prompts: continue; display name, country, state (defaults); a bad then a good viewer type; status (default); a
+    # bad launch date, then the default; URL (default); tutorial region; a bad then a good regions spec.
+    _answers(monkeypatch, 'y', '', '', '', 'hologram', 'mapillary', '', '2026-9-5', '', '', '2', 'include:2 x',
+             'include:1 2')
     snc.main(['testville-wa'])
     out = capsys.readouterr().out
     text = snc.CITYPARAMS.read_text()
@@ -1222,6 +1344,51 @@ def test_main_first_run_walks_every_step(repo_copy, monkeypatch, capsys):
     assert record['scan'] == 'mapillary' and record['dump'] == 'sidewalk_testville_wa'
     assert record['gradient'] == 'sidewalk_testville_wa' and 'Street grades ride in the dump' in out
     assert 'Server handoff for testville-wa' in out and 'mapathon_event_link` was cleared' in out
+
+
+def test_db_relative_names_a_path_as_the_db_container_mounts_it(repo_copy, tmp_path):
+    assert snc.db_relative(repo_copy / 'db' / 'onboarding' / 'x' / 'area.geojson') == 'onboarding/x/area.geojson'
+    assert snc.db_relative(tmp_path.parent / 'elsewhere.geojson') is None
+
+
+def test_main_disables_streets_outside_the_study_area_once_the_scan_is_in(repo_copy, monkeypatch):
+    _city_artifacts(repo_copy)
+    _stub_steps(monkeypatch, repo_copy)
+    area = repo_copy / 'db' / 'onboarding' / 'testville-wa' / 'study_area.geojson'
+    area.write_text('{}')
+    # The scan check reads 0 before step 7 runs the (stubbed) scan, and its rows after.
+    calls = _fake_run(monkeypatch, dict(_FRESH_DB, street_imagery=[(0, '0\n'), (0, '167\n')]))
+    _answers(monkeypatch, 'y', '', '', '', 'gsv', '', '', '', '2', 'include:1 2')
+    snc.main(['testville-wa', '--study-area', str(area)])
+    assert any(cmd[-3:] == ['/opt/scripts/disable-streets-outside-area.sh', 'sidewalk_testville_wa',
+                            'onboarding/testville-wa/study_area.geojson'] for cmd in calls)
+
+
+def test_main_holds_the_study_area_until_the_scan_is_in(repo_copy, monkeypatch, capsys):
+    _city_artifacts(repo_copy)
+    _stub_steps(monkeypatch, repo_copy)
+    area = repo_copy / 'db' / 'onboarding' / 'testville-wa' / 'study_area.geojson'
+    area.write_text('{}')
+    calls = _fake_run(monkeypatch, dict(_FRESH_DB))
+    _answers(monkeypatch, 'y', '', '', '', 'gsv', '', '', '', '2', 'include:1 2')
+    snc.main(['testville-wa', '--skip-scan', '--study-area', str(area)])
+    out = capsys.readouterr().out
+    assert 'it waits for the scan' in out
+    assert 'NOT YET: the study area (onboarding/testville-wa/study_area.geojson) waits' in out
+    assert not any('disable-streets-outside-area.sh' in cmd for cmd in calls)
+
+
+def test_main_wants_a_study_area_the_db_container_can_read(repo_copy, tmp_path, capsys):
+    outside = tmp_path.parent / 'study_area.geojson'
+    outside.write_text('{}')
+    for argv in (['--study-area', str(outside)], ['--study-area', str(repo_copy / 'db' / 'missing.geojson')]):
+        with pytest.raises(SystemExit):
+            snc.main(['testville-wa', *argv])
+        assert 'must name a file under' in capsys.readouterr().err
+    (repo_copy / 'db' / 'area.geojson').write_text('{}')
+    with pytest.raises(SystemExit):
+        snc.main(['testville-wa', '--dump-only', '--study-area', str(repo_copy / 'db' / 'area.geojson')])
+    assert 'which --dump-only skips' in capsys.readouterr().err
 
 
 def test_main_rerun_skips_what_already_happened(repo_copy, monkeypatch, capsys):
@@ -1548,7 +1715,7 @@ def test_main_takes_the_fill_answers_from_flags_and_checks_them_against_each_oth
 
 def _dump_only_db(**overrides):
     """The docker answers for a --dump-only run of a filled, mounted city; the most specific needles first."""
-    answers = {'priority <> 1': (0, '0\n'), 'pg_namespace': (0, '1\n'),
+    answers = {"_set_aside'": (0, ''), 'pg_namespace': (0, '1\n'),
                'md5sum /opt/scripts': (0, f'{_FILL_MD5}  fill-new-schema.sh\n'), 'street_edge': (0, '170\n'),
                'relkind': (0, 'table|label\n'), 'street_gradient': (0, '0\n'), 'count(*)': (0, 'label|0\n'),
                'pg_restore --list': (0, '1; 0 0 TABLE x\n'), 'stat -c %s': (0, '1000000\n')}
@@ -1654,6 +1821,6 @@ def test_main_yes_needs_country_and_pano_type_flags_for_a_non_us_city(repo_copy,
     snc.main(['atlantis-city', '--dry-run', '--yes', '--country', 'france', '--pano-type', 'panoramax'])
     out = capsys.readouterr().out
     assert 'atlantis-city = "panoramax"' not in out   # dry-run writes nothing
-    assert 'would add 17 entries' in out and 'Country id' not in out and 'Pano viewer type' not in out
+    assert 'would add 18 entries' in out and 'Country id' not in out and 'Pano viewer type' not in out
     with pytest.raises(SystemExit, match='2'):
         snc.main(['atlantis-city', '--pano-type', 'hologram'])

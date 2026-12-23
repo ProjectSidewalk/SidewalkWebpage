@@ -5,7 +5,6 @@
 @import models.route.RouteWithStats
 @import models.userdashboard.Trophy
 @import controllers.helper.ControllerUtils.distanceUnitWords
-@import models.pano.PanoSource
 @import play.api.Configuration
 @(commonData: CommonPageData, viewer: SidewalkUserWithRole, user: SidewalkUserWithRole, adminView: Boolean,
     profileData: UserProfileData, isMetric: Boolean, tags: Seq[Tag], standing: Option[UserStanding],
@@ -149,11 +148,13 @@
       </div>
     </div>
 
-    @* Contribution map is part of the hero (no h2, so it doesn't get its own on-this-page entry). *@
+    @* Contribution map is part of the hero (no section heading of its own, so no on-this-page entry). *@
     <p class="ud-map-caption">@if(adminView){@Messages("dashboard.profile.map.caption", user.username)}else{@Messages("dashboard.map.caption", cityName)}</p>
     <div id="user-dashboard-choropleth-holder" class="choropleth-holder">
       <div id="user-dashboard-choropleth" class="choropleth"></div>
-      @common.filterSidebar(tags = tags, streetsShownByDefault = true, showOutdatedStreetFilter = true)
+      @* An admin reviewing a mapper wants their rejected labels too, so "incorrect" starts checked there (#6191). *@
+      @common.filterSidebar(headingLevel = 2, tags = tags, streetsShownByDefault = true, showOutdatedStreetFilter = true, showCounts = true,
+        checkedValidations = if(adminView) Seq("correct", "incorrect", "unsure", "unvalidated") else Seq("correct", "unsure", "unvalidated"))
     </div>
   </div>
 
@@ -395,7 +396,9 @@
         }
         @userDashboard._teamActions(profileData.userTeam, user.userId, createIsPrimary = true, readOnly = adminView)
         @profileData.userTeam.map { _ =>
-          <a class="ud-see-all" href="@routes.UserDashboardController.leaderboard#teams">@Messages("dashboard.team.see.board")</a>
+          @* An admin viewing someone else's dashboard would land on their own team's table, so they get the all-teams one. *@
+          <a class="ud-see-all" href="@routes.UserDashboardController.leaderboard#@{if (adminView) "teams" else "team"}">
+            @Messages("dashboard.team.see.board")</a>
         }
       </div>
     </div>
@@ -458,41 +461,16 @@
     </div>
   }
 
-
-  @* Interactive label popup (shared common/label-detail stack) so a mistake card expands into the pano + detail,
-   reusing what LabelMap/Gallery use. Loaded directly (not a Grunt bundle) like the redesign's other src. *@
-  @common.labelPopup(admin = adminView)
+  @* The label popup, so a mistake card opens into the full label. On an admin's view it also gets prev/next arrows
+     that step through this user's labels in the order they were added, for reviewing their work (#6191). *@
+  @common.labelPopup(admin = adminView, withPaging = adminView)
   @* Second composer instance (#4656), for editing a story straight from the list above; the popup's own instance
      belongs to the card it's inside, and its save would refresh that card rather than this list. *@
   @common.storyComposer("ud-story-composer")
-  <link href='@assets.path("css/components/label-detail.css")' rel="stylesheet">
-  <link href='@assets.path("css/components/label-type-picker.css")' rel="stylesheet">
-  <link href='@assets.path("css/components/pano-attribution.css")' rel="stylesheet">
-  @if(commonData.imagerySource == PanoSource.Infra3d) {
-    <script src='@assets.path("vendor/proj4/proj4-2.22.0.js")'></script>
-    <script src='@assets.path("vendor/infra3d/infra3dapi-1.12.1.js")'></script>
-  } else if (commonData.imagerySource == PanoSource.Mapillary) {
-    <script src='@assets.path("vendor/three/three-0.160.1-min.js")'></script>
-    <script src='@assets.path("vendor/mapillary/mapillary-4.1.2.min.js")'></script>
-    <link href='@assets.path("vendor/mapillary/mapillary-4.1.2.css")' rel="stylesheet">
-  } else if (commonData.imagerySource == PanoSource.Panoramax) {
-    <script src='@assets.path("vendor/photo-sphere-viewer/psv-5.15.1-bundle.min.js")'></script>
-    <link href='@assets.path("vendor/photo-sphere-viewer/psv-5.15.1.css")' rel="stylesheet">
-  }
-  <script src='@assets.path("vendor/pannellum/pannellum-2.5.7.js")'></script>
-  <link rel="stylesheet" href='@assets.path("vendor/pannellum/pannellum-2.5.7.css")'>
-  <script src='@assets.path("vendor/panzoom/panzoom-9.4.4.min.js")'></script>
+  @ViteAssets.stylesheets("dashboard/dashboard", alreadyLinked = "dashboard/shell")
 
   @* Badge rendering from real counts (BadgeAchievements is the source of truth for thresholds + level names). *@
   @userDashboard._createTeamDialog()
-  @* The contribution map's libraries and styles (the map itself is built by the page entry). *@
-  <link href="@assets.path("vendor/mapbox-gl/mapbox-gl-3.24.1.css")" rel="stylesheet">
-  <link href="@assets.path("css/components/choropleth.css")" rel="stylesheet">
-  <link href="@assets.path("css/components/filter-sidebar.css")" rel="stylesheet">
-  <link href="@assets.path("css/components/tag-pills.css")" rel="stylesheet">
-  <script src="@assets.path("vendor/mapbox-gl/mapbox-gl-3.24.1.js")"></script>
-  <script src="@assets.path("vendor/mapbox-gl/mapbox-gl-language-1.0.1.js")"></script>
-  <script src="@assets.path("vendor/turf/turf-7.4.0.min.js")"></script>
   <script type="module" id="page-entry" src='@assets.path("build/js/dashboard/dashboard.js")'
           data-imagery-source="@commonData.imagerySource.name"
           data-imagery-access-token="@commonData.imageryAccessToken"

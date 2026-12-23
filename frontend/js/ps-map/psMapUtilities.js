@@ -6,7 +6,7 @@ import '../common/utilitiesSidewalk.js';
 /**
  * Logs clicks on a link inside a map popup. The link is built fresh every time its popup opens, so the listener
  * sits on the map's container (which is always there) and checks each click for the link.
- * @param {mapboxgl.Map} map - The map whose popups hold the link.
+ * @param {maplibregl.Map} map - The map whose popups hold the link.
  * @param {string} selector - CSS selector matching the popup link.
  * @param {(link: Element) => string} activityFor - Builds the webpage_activity string for the clicked link.
  */
@@ -29,7 +29,7 @@ export function logPopupLinkClicks(map, selector, activityFor) {
  * @param {string|URL} url - The label feed endpoint.
  * @param {object} [options]
  * @param {AbortSignal} [options.signal] - Optional abort signal, so a superseded viewport fetch can be cancelled.
- * @returns {Promise<GeoJSON.FeatureCollection>} The parsed GeoJSON FeatureCollection.
+ * @returns {Promise<GeoJSON.FeatureCollection<GeoJSON.Point>>} The parsed GeoJSON FeatureCollection.
  */
 export async function fetchLabelFeed(url, { signal } = {}) {
   const response = await fetch(url, { signal });
@@ -46,7 +46,7 @@ export async function fetchLabelFeed(url, { signal } = {}) {
  * Toggles the visibility of a label type layer on the map.
  * @param {string} labelType - The label type key (e.g., 'CurbRamp').
  * @param {boolean} visible - Whether the layer should be visible.
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  * @param {MapLayerTracker} mapData - The layer tracker from CreateMapLayerTracker.
  */
 export function toggleLabelLayer(labelType, visible, map, mapData) {
@@ -57,18 +57,12 @@ export function toggleLabelLayer(labelType, visible, map, mapData) {
 }
 
 /**
- * Builds and applies Mapbox filter expressions to all label layers based on the current filter state in mapData.
- * @param {HTMLInputElement|string|null} checkbox - The validation checkbox that was clicked, or null (or a string,
- *      which is ignored) if the update was triggered by something else (e.g., a severity toggle).
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * Builds and applies MapLibre filter expressions to all label layers based on the current filter state in mapData.
+ * @param {maplibregl.Map} map - The map.
  * @param {MapLayerTracker} mapData - The layer tracker containing current filter state.
  * @param {boolean} highQualityFilter - Whether to apply the high-quality user filter.
  */
-export function filterLabelLayers(checkbox, map, mapData, highQualityFilter) {
-  if (checkbox && typeof checkbox === 'object') {
-    mapData[checkbox.id] = checkbox.checked;
-  }
-
+export function filterLabelLayers(map, mapData, highQualityFilter) {
   // Build severity sub-filter: show labels whose severity matches any enabled toggle.
   /** @type {Array<any>} */
   const sevFilter = ['any'];
@@ -111,6 +105,11 @@ export function filterLabelLayers(checkbox, map, mapData, highQualityFilter) {
   if (mapData.notAdminValidated) {
     baseFilter.push(['==', ['get', 'has_admin_validation'], false]);
   }
+  // Who placed the label (#6105), from the feed's ai_generated, which is the labeler's role. Before the spotlight
+  // below, so a deep-linked label stays visible whoever placed it.
+  if (mapData.sourceAiPlaced !== null && mapData.sourceAiPlaced !== undefined) {
+    baseFilter.push(['==', ['get', 'ai_generated'], mapData.sourceAiPlaced]);
+  }
 
   // The label the popup is currently spotlighting bypasses every filter: a deep-linked or arrow-paged label must
   // stay visible even when the active filters (e.g. the default incorrect/low-quality exclusions) would hide it.
@@ -133,7 +132,7 @@ export function filterLabelLayers(checkbox, map, mapData, highQualityFilter) {
 }
 
 /**
- * The Mapbox expression matching each of a street's three audit states (#4384): audited (has an audit on current
+ * The MapLibre expression matching each of a street's three audit states (#4384): audited (has an audit on current
  * imagery), outdated (audited before, but newer imagery exists), or unaudited (neither property set). Held in one
  * place because both the layer's filter and its width read them, and a street matching two would be a contradiction.
  */
@@ -150,7 +149,7 @@ const STREET_STATE_FILTERS = {
  * looks like the same street a mapper would get by hovering it on the map.
  *
  * @param {?string} [emphasizedState=null] - An audit state to thicken (a `STREET_STATE_FILTERS` key), or null for none.
- * @returns {Array} A Mapbox zoom-interpolated line-width expression.
+ * @returns {any} A MapLibre zoom-interpolated line-width expression.
  */
 export function streetLineWidth(emphasizedState = null) {
   const emphasized = emphasizedState ? STREET_STATE_FILTERS[emphasizedState] : null;
@@ -165,10 +164,10 @@ export function streetLineWidth(emphasizedState = null) {
  * Thickens every street in one audit state, for as long as its sidebar row is hovered or focused (#5258).
  *
  * A repaint rather than per-feature state: the three states cover the whole city, and setting feature-state on
- * thousands of features per pointer entry would cost far more than swapping one paint expression. Mapbox transitions
+ * thousands of features per pointer entry would cost far more than swapping one paint expression. MapLibre transitions
  * the width for free, so the change reads as a swell rather than a jump.
  *
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  * @param {?string} streetState - The audit state to thicken, or null to return every street to its normal width.
  */
 export function emphasizeStreetState(map, streetState) {
@@ -177,16 +176,40 @@ export function emphasizeStreetState(map, streetState) {
 }
 
 /**
+ * Whether any of the given layers draws something at, or within a few pixels of, a point on the map. For a layer
+ * beneath them that must stand down wherever they are (#6150): the slack makes a near miss of a small dot count as
+ * the dot, which is what the reader was aiming at.
+ *
+ * Usage: `layersAtPoint(map, [...Object.values(mapData.layerNames), 'streets'], event.point)`.
+ *
+ * @param {maplibregl.Map} map - The map.
+ * @param {string[]} layerIds - The layers to ask; ids the map does not have (yet) are skipped.
+ * @param {{x: number, y: number}} point - A point on the canvas, as a MapLibre mouse event's `point`.
+ * @param {number} [slackPx=4] - How far around the point still counts.
+ * @returns {boolean} Whether a visible feature of one of the layers is there.
+ */
+export function layersAtPoint(map, layerIds, point, slackPx = 4) {
+  const layers = layerIds.filter((id) => id && map.getLayer(id));
+  if (layers.length === 0) return false;
+  const box = /** @type {[[number, number], [number, number]]} */ (
+    [[point.x - slackPx, point.y - slackPx], [point.x + slackPx, point.y + slackPx]]);
+  return map.queryRenderedFeatures(box, { layers }).length > 0;
+}
+
+/**
  * Filters the street layer based on the audited/outdated/unaudited street checkboxes.
  *
  * On pages without the outdated checkbox, outdated streets follow the audited checkbox.
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
+ * @param {string[]} [heldBack=[]] - Checkbox ids whose streets stay off the map though their row is checked: the
+ *     Label Map's default streets while the map is zoomed too far out for them (#6150).
  */
-export function filterStreetLayer(map) {
+export function filterStreetLayer(map, heldBack = []) {
   const checkbox = (id) => /** @type {?HTMLInputElement} */ (document.getElementById(id));
-  const includeAudited = checkbox('audited-street').checked;
-  const includeOutdated = checkbox('outdated-street')?.checked ?? includeAudited;
-  const includeUnaudited = checkbox('unaudited-street').checked;
+  const shown = (id) => (heldBack.includes(id) ? false : checkbox(id)?.checked);
+  const includeAudited = shown('audited-street');
+  const includeOutdated = checkbox('outdated-street') ? shown('outdated-street') : includeAudited;
+  const includeUnaudited = shown('unaudited-street');
 
   const included = [];
   if (includeAudited) included.push(STREET_STATE_FILTERS.audited);
@@ -210,16 +233,18 @@ export function filterStreetLayer(map) {
  * @property {boolean} unvalidated
  * @property {boolean} lowQualityUsers
  * @property {boolean} notAdminValidated
+ * @property {?string} source - The label source shown (#6105), a `LabelSource` name; null on a map without one.
+ * @property {?boolean} sourceAiPlaced - Which labels that source keeps: true the AI's, false people's, null all.
  * @property {?number} spotlightLabelId
  * @property {Record<number, boolean>} severities
  * @property {Record<string, Set<string>>} selectedTags
- * @property {Record<string, GeoJSON.Feature[]>} sortedLabels
+ * @property {Record<string, GeoJSON.Feature<GeoJSON.Point>[]>} sortedLabels
  * @property {Record<string, string>} layerNames
  * @property {(labelId: number, labelType: string) => void} [updateLabelType] - Set by addLabelsToMap; moves a
  *   label to another type's layer after its type is edited (#3671).
  * @property {(labelId: number, deleted: boolean) => void} [setLabelDeleted] - Set by addLabelsToMap; drops or
  *   restores a label deleted from the card (#3591).
- * @property {Map<number, GeoJSON.Feature>} [deletedFeatures] - What setLabelDeleted took off the map, for a restore.
+ * @property {Map<number, GeoJSON.Feature<GeoJSON.Point>>} [deletedFeatures] - Held for setLabelDeleted's restore.
  * @property {{audited: number, outdated: number, unaudited: number}} [streetCounts] - Set once the streets load.
  * @property {ViewportLabelLoader} [labelLoader] - Set on maps that load labels by viewport.
  */
@@ -240,6 +265,10 @@ export function CreateMapLayerTracker() {
   // Admin-only filter (#4243): when true, restrict to labels not yet validated by an Administrator/Owner. Defaults
   // to off so the shared filter logic is a no-op on the public LabelMap, where the control isn't rendered.
   mapData.notAdminValidated = false;
+  // Who placed the labels shown (#6105). No filter until MapSidebarFilter reads the sidebar's source, so a map whose
+  // sidebar carries none shows every label.
+  mapData.source = null;
+  mapData.sourceAiPlaced = null;
   // Label ID the label popup is spotlighting (or null). That one label bypasses all filters in filterLabelLayers so
   // the dot a user explicitly asked to see (deep link, arrow paging) can't be hidden by the current filter state.
   mapData.spotlightLabelId = null;
@@ -263,7 +292,7 @@ export function CreateMapLayerTracker() {
 
 /**
  * Searches for a region id in the query string. If found, frames the map on that region.
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  */
 export function setRegionFocus(map) {
   const regionId = util.getURLParameter('regionId');

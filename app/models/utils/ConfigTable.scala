@@ -38,7 +38,16 @@ case class MapParams(
     lng1: Double,
     lat2: Double,
     lng2: Double
-)
+) {
+
+  /** The box a `/v3/api` request with no place filter is limited to: the city's map bounds. */
+  def bounds: LatLngBBox = LatLngBBox(
+    minLat = math.min(lat1, lat2),
+    minLng = math.min(lng1, lng2),
+    maxLat = math.max(lat1, lat2),
+    maxLng = math.max(lng1, lng2)
+  )
+}
 
 case class Config(
     openStatus: String,
@@ -49,6 +58,32 @@ case class Config(
     makeCrops: Boolean,
     excludedTags: Seq[ExcludedTag]
 )
+
+/**
+ * One city's headline totals, as the landing page, the Leaderboard and the stats APIs all report them (#6092).
+ *
+ * @param kmMapped         Kilometers of mapped streets ([[FilteredTables.mappedStreets]]).
+ * @param totalLabels      Labels that count ([[FilteredTables.labels]]), AI's included.
+ * @param aiLabels         The labels in `totalLabels` placed by an AI account.
+ * @param totalValidations Votes by users who count, AI's and voided ones included.
+ * @param aiValidations    The votes in `totalValidations` cast by an AI account.
+ */
+case class CityHeadlineStats(
+    kmMapped: Double,
+    totalLabels: Int,
+    aiLabels: Int,
+    totalValidations: Int,
+    aiValidations: Int
+) {
+
+  /** People's share: the number shown big, with AI's in its caption. */
+  def peopleLabels: Int      = totalLabels - aiLabels
+  def peopleValidations: Int = totalValidations - aiValidations
+
+  /** @return The mapped distance in the reader's unit: kilometers, or miles when not `metric`. */
+  def mappedDistance(metric: Boolean): Double =
+    if (metric) kmMapped else kmMapped * 1000 * CommonUtils.METERS_TO_MILES
+}
 
 /** How much a city's typical contributor labels and validates, and how fast they validate; zeros when nobody has. */
 case class CityContributorOutput(
@@ -235,99 +270,90 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
       else s"""label.label_type_id IN (SELECT DISTINCT label_type_id FROM "$schema".tag)"""
   }
 
+  /** @return One city's headline totals: the one source for the landing page, the Leaderboard and the stats APIs. */
+  def getCityHeadlineStatsBySchema(schema: String): DBIO[CityHeadlineStats] = {
+    given getResult: GetResult[CityHeadlineStats] =
+      r => CityHeadlineStats(r.nextDouble(), r.nextInt(), r.nextInt(), r.nextInt(), r.nextInt())
+
+    // Voided votes (#4842) still count as work done. Only people's votes were voided, so AI's count has none to add.
+    sql"""
+      SELECT COALESCE(km_mapped.km, 0),
+             label_counts.total,
+             label_counts.ai,
+             vote_counts.total + voided_vote_counts.total,
+             vote_counts.ai
+      FROM (
+          SELECT SUM(ST_Length(street_edge.geom::geography)) / 1000 AS km
+          FROM #${FilteredTables.mappedStreets(Some(schema))}
+      ) AS km_mapped, (
+          #${FilteredTables.countWithAi(FilteredTables.labels(Some(schema)), "label.user_id")}
+      ) AS label_counts, (
+          #${FilteredTables.countWithAi(FilteredTables.votesCast(Some(schema)), "label_validation.user_id")}
+      ) AS vote_counts, (
+          SELECT COUNT(*)::int AS total
+          FROM #${FilteredTables.voidedVotesCast(Some(schema))}
+      ) AS voided_vote_counts;
+    """.as[CityHeadlineStats].head
+  }
+
+  /** @return This city's headline totals: [[getCityHeadlineStatsBySchema]] on the schema this connection reads. */
+  def getCityHeadlineStats: DBIO[CityHeadlineStats] =
+    sql"SELECT current_schema()".as[String].head.flatMap(getCityHeadlineStatsBySchema)
+
   /**
    * Retrieves essential aggregate data for a specific city schema.
    *
    * @param schema The database schema name for the target city
    * @return DBIO action that yields AggregateStats
    */
-  def getCityAggregateDataBySchema(schema: String): DBIO[AggregateStats] = schemaHasLabelTypeEnum(schema)
-    .flatMap { hasLabelTypeEnum =>
-      val labelTypeSql = LabelTypeSql(schema, hasLabelTypeEnum)
-      sql"""
-      SELECT km_audited.km_audited AS km_explored,
-            km_audited_no_overlap.km_audited_no_overlap AS km_explored_no_overlap,
-            label_counts.label_count AS total_labels,
-            tutorial_label_counts.tutorial_label_count AS tutorial_labels,
-            total_val_count.validation_count AS total_validations
+  def getCityAggregateDataBySchema(schema: String): DBIO[AggregateStats] = for {
+    hasLabelTypeEnum                                  <- schemaHasLabelTypeEnum(schema)
+    headline                                          <- getCityHeadlineStatsBySchema(schema)
+    (kmExplored, kmExploredNoOverlap, tutorialLabels) <- sql"""
+      SELECT COALESCE(km_explored.km, 0), COALESCE(km_explored_no_overlap.km, 0), tutorial_label_counts.label_count
       FROM (
-          SELECT SUM(ST_Length(geom::geography)) / 1000 AS km_audited
-          FROM "#$schema".street_edge
+          -- Effort: every completed audit's length, so a street audited three times counts three times.
+          SELECT SUM(ST_Length(street_edge.geom::geography)) / 1000 AS km
+          FROM #${FilteredTables.streets(Some(schema))}
           INNER JOIN #${FilteredTables.completedAudits(Some(schema))}
               ON street_edge.street_edge_id = audit_task.street_edge_id
-      ) AS km_audited, (
-          SELECT SUM(ST_Length(geom::geography)) / 1000 AS km_audited_no_overlap
+      ) AS km_explored, (
+          -- Each street with a completed audit, once. Unlike km_mapped, any counted user's audit is enough, to match
+          -- the label data the APIs serve by default.
+          SELECT SUM(ST_Length(distinct_streets.geom::geography)) / 1000 AS km
           FROM (
-              SELECT DISTINCT street_edge.street_edge_id, geom
-              FROM "#$schema".street_edge
+              SELECT DISTINCT street_edge.street_edge_id, street_edge.geom
+              FROM #${FilteredTables.streets(Some(schema))}
               INNER JOIN #${FilteredTables.completedAudits(Some(schema))}
                   ON street_edge.street_edge_id = audit_task.street_edge_id
-          ) distinct_streets
-      ) AS km_audited_no_overlap, (
-          SELECT COUNT(*) AS label_count
-          FROM #${FilteredTables.labels(Some(schema))}
-      ) AS label_counts, (
+          ) AS distinct_streets
+      ) AS km_explored_no_overlap, (
           -- Practice/tutorial labels, reported separately from total_labels so the per-type breakdown reconciles with
           -- the total (#3981). Counted by the label.tutorial flag from non-excluded users.
-          SELECT COUNT(*) AS tutorial_label_count
+          SELECT COUNT(*) AS label_count
           FROM "#$schema".label
           WHERE label.deleted = FALSE
               AND label.tutorial = TRUE
               AND #${FilteredTables.userCounts(Some(schema), "label.user_id", Contributors.NotExcluded)}
-      ) AS tutorial_label_counts, (
-          -- Work-credit count (#4842): votes voided by the off-target-markers repair are archived in
-          -- voided_label_validation, not deleted, so the "how many validations happened" total keeps counting them.
-          SELECT (
-              SELECT COUNT(*) FROM #${FilteredTables.votesCast(Some(schema))}
-          ) + (
-              SELECT COUNT(*)
-              FROM #${FilteredTables.voidedVotesCast(Some(schema))}
-          ) AS validation_count
-      ) AS total_val_count;
-    """
-        .as[(Double, Double, Int, Int, Int)]
-        .head
-        .map { case (kmExplored, kmExploredNoOverlap, totalLabels, tutorialLabels, totalValidations) =>
-
-          // Now get the label type statistics for this schema.
-          labelTypeStatsBySchema(schema, labelTypeSql).map { labelTypeStats =>
-            AggregateStats(
-              kmExplored = kmExplored, kmExploredNoOverlap = kmExploredNoOverlap, totalLabels = totalLabels,
-              tutorialLabels = tutorialLabels, totalValidations = totalValidations, totalUsers = 0, // Deduped across schemas in ConfigService (getContributorUserIdsBySchema); not a per-city sum
-              numCities = 0,    // Individual cities don't have deployment counts
-              numCountries = 0, // These are calculated at the service level
-              numLanguages = 0, // when aggregating across all cities
-              byLabelType = labelTypeStats
-            )
-          }
-        }
-        .flatten
-    }
+      ) AS tutorial_label_counts;
+    """.as[(Double, Double, Int)].head
+    labelTypeStats <- labelTypeStatsBySchema(schema, LabelTypeSql(schema, hasLabelTypeEnum))
+  } yield AggregateStats(
+    kmExplored = kmExplored, kmExploredNoOverlap = kmExploredNoOverlap, kmMapped = headline.kmMapped,
+    totalLabels = headline.totalLabels, aiLabels = headline.aiLabels, tutorialLabels = tutorialLabels,
+    totalValidations = headline.totalValidations, aiValidations = headline.aiValidations, byLabelType = labelTypeStats,
+    // ConfigService fills these in across cities: people are counted once, not summed per city.
+    totalUsers = 0, numCities = 0, numCountries = 0, numLanguages = 0
+  )
 
   /**
-   * Retrieves the distinct contributor user ids for a single city schema (#3976).
-   *
-   * A "contributor" is a non-excluded user who added at least one non-tutorial label OR validated at least one label
-   * (including votes since voided by the #4842 repair — the participation happened). The arms read the same
-   * [[FilteredTables]] fragments as `getCityAggregateDataBySchema`'s `label_counts` and `total_val_count` subqueries,
-   * so the contributing set is consistent with `total_labels` / `total_validations`. The `UNION` dedupes
-   * within this city; cross-city dedup (by the global `user_id`) is done by the caller, which unions these id sets
-   * across schemas. Returns ids (not a count) precisely so that caller-side cross-schema dedup is possible.
+   * One city's contributor ids ([[FilteredTables.contributorIds]]), not a count, so callers can dedupe across cities.
    *
    * @param schema The database schema to query.
    * @return DBIO action yielding the distinct contributor `user_id`s (a `text` column) for this schema.
    */
   def getContributorUserIdsBySchema(schema: String): DBIO[Seq[String]] =
-    sql"""
-      SELECT label.user_id
-      FROM #${FilteredTables.labels(Some(schema))}
-      UNION
-      SELECT label_validation.user_id
-      FROM #${FilteredTables.votesCast(Some(schema))}
-      UNION
-      SELECT voided_label_validation.user_id
-      FROM #${FilteredTables.voidedVotesCast(Some(schema))};
-    """.as[String]
+    sql"""SELECT contributor.user_id FROM #${FilteredTables.contributorIds(Some(schema))}""".as[String]
 
   /**
    * Label type statistics for a specific schema from its existing vote counts, with a row for every type.
@@ -377,6 +403,8 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
       auditedStreets: Int,
       totalKm: Double,
       auditedKm: Double,
+      walkedKm: Double,
+      mappedKm: Double,
       totalLabels: Int,
       aiLabels: Int,
       labelsWithSeverity: Int,
@@ -405,6 +433,8 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
       auditedStreets = r.nextInt(),
       totalKm = r.nextDouble(),
       auditedKm = r.nextDouble(),
+      walkedKm = r.nextDouble(),
+      mappedKm = r.nextDouble(),
       totalLabels = r.nextInt(),
       aiLabels = r.nextInt(),
       labelsWithSeverity = r.nextInt(),
@@ -451,27 +481,14 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
    *               `coverage` is 0.0 when the city has no streets loaded.
    */
   def getCityScorecardBySchema(schema: String): DBIO[CityScorecard] = {
-    // Coverage counts only audits on current imagery (#4384), but this query runs against OTHER cities' schemas,
-    // which may not have applied the evolution adding audit_task.outdated_imagery yet (e.g. mid-deploy). Gate the
-    // filter on the column existing so unmigrated schemas fall back to counting every completed audit instead of
-    // erroring out their whole scorecard. Once every deployed schema has the column this gate (and the branch in
-    // scorecardCoreQuery) can go away -- tracked in #4705.
-    val upToDateFilterQuery = columnExists(schema, "audit_task", "outdated_imagery")
-
     // Fold in the per-label-type breakdown, the weekly trend, and the (cheap) per-user output/speed stats, then
     // assemble the full scorecard. The expensive labeling-speed query is NOT here — it is computed on a separate
     // long-cached path (getCrossCityLabelingSpeed).
     for {
-      hasOutdatedImageryCol  <- upToDateFilterQuery
       hasLabelTypeEnum       <- schemaHasLabelTypeEnum(schema)
       hasValidationLabelType <- schemaHasValidationLabelType(schema)
       labelTypeSql = LabelTypeSql(schema, hasLabelTypeEnum)
-      core <- scorecardCoreQuery(
-        schema,
-        if (hasOutdatedImageryCol) "AND audit_task.outdated_imagery = FALSE" else "",
-        labelTypeSql,
-        hasValidationLabelType
-      )
+      core        <- scorecardCoreQuery(schema, labelTypeSql, hasValidationLabelType)
       byLabelType <- labelTypeStatsBySchema(schema, labelTypeSql)
       weeklyTrend <- getCityWeeklyTrendBySchema(schema, Some(ScorecardTrendWeeks))
       output      <- getCityContributorOutputBySchema(schema)
@@ -483,15 +500,12 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
    * activity windows, and the last activity time.
    *
    * @param schema                 The city schema to query.
-   * @param upToDateFilter         SQL added to the audited-street joins to keep only current imagery, when the schema
-   *                               has that column (see the caller).
    * @param labelTypeSql           How this schema spells label types (enum or text).
    * @param hasValidationLabelType Whether the schema records a vote's label type, which the verdict counts need.
    * @return                       The one core row.
    */
   private def scorecardCoreQuery(
       schema: String,
-      upToDateFilter: String,
       labelTypeSql: LabelTypeSql,
       hasValidationLabelType: Boolean
   ): DBIO[ScorecardCore] = {
@@ -500,6 +514,8 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
            audited_streets.cnt        AS audited_streets,
            COALESCE(street_km.km, 0)  AS total_km,
            COALESCE(audited_km.km, 0) AS audited_km,
+           COALESCE(walked_km.km, 0)  AS walked_km,
+           COALESCE(mapped_km.km, 0)  AS mapped_km,
            label_counts.label_count    AS total_labels,
            label_counts.ai_count       AS ai_labels,
            label_counts.with_severity     AS labels_with_severity,
@@ -522,25 +538,25 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
     FROM (
         SELECT COUNT(*) AS cnt FROM #${FilteredTables.streets(Some(schema))}
     ) AS total_streets, (
-        -- Filter audited streets to open-only so the numerator can't exceed total_streets (non-open streets can
-        -- still have audit_task rows, which would push coverage above 100% and make "streets left" negative). #4329
-        SELECT COUNT(DISTINCT street_edge.street_edge_id) AS cnt
-        FROM #${FilteredTables.streets(Some(schema))}
-        INNER JOIN #${FilteredTables.completedAudits(Some(schema))}
-            ON street_edge.street_edge_id = audit_task.street_edge_id #$upToDateFilter
+        SELECT COUNT(*) AS cnt FROM #${FilteredTables.currentStreets(Some(schema))}
     ) AS audited_streets, (
         SELECT SUM(ST_Length(geom::geography)) / 1000 AS km
         FROM #${FilteredTables.streets(Some(schema))}
     ) AS street_km, (
-        -- Distinct audited length (no double-counting overlapping audits), open-only (see audited_streets).
         SELECT SUM(ST_Length(geom::geography)) / 1000 AS km
-        FROM (
-            SELECT DISTINCT street_edge.street_edge_id, geom
-            FROM #${FilteredTables.streets(Some(schema))}
-            INNER JOIN #${FilteredTables.completedAudits(Some(schema))}
-                ON street_edge.street_edge_id = audit_task.street_edge_id #$upToDateFilter
-        ) AS distinct_audited
+        FROM #${FilteredTables.currentStreets(Some(schema))}
     ) AS audited_km, (
+        -- Effort: every completed audit's length, repeats and outdated imagery included. The public API's km_explored
+        -- counts the same thing.
+        SELECT SUM(ST_Length(geom::geography)) / 1000 AS km
+        FROM #${FilteredTables.streets(Some(schema))}
+        INNER JOIN #${FilteredTables.completedAudits(Some(schema))}
+            ON street_edge.street_edge_id = audit_task.street_edge_id
+    ) AS walked_km, (
+        -- The site's one "mapped" figure (#6092). mapped_km - audited_km is exactly the re-audit backlog.
+        SELECT SUM(ST_Length(geom::geography)) / 1000 AS km
+        FROM #${FilteredTables.mappedStreets(Some(schema))}
+    ) AS mapped_km, (
         SELECT COUNT(DISTINCT label.label_id) AS label_count,
                COUNT(DISTINCT label.label_id) FILTER (WHERE user_role.role = 'AI') AS ai_count,
                COUNT(DISTINCT label.label_id) FILTER (WHERE label.severity IS NOT NULL) AS with_severity,
@@ -589,23 +605,8 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
         FROM #${FilteredTables.completedAudits(Some(schema))}
         WHERE #${FilteredTables.notTutorialStreet("audit_task.street_edge_id", Some(schema))}
     ) AS audit_windows, (
-        -- Distinct PEOPLE who labeled or validated: union of non-excluded, non-AI label authors and validators.
-        SELECT COUNT(DISTINCT contributor_id) AS cnt FROM (
-            SELECT label.user_id AS contributor_id
-            FROM #${FilteredTables.labels(Some(schema))}
-            LEFT  JOIN sidewalk_login.user_role ON label.user_id     = user_role.user_id
-            WHERE user_role.role IS DISTINCT FROM 'AI'
-            UNION
-            SELECT label_validation.user_id AS contributor_id
-            FROM #${FilteredTables.votesCast(Some(schema))}
-            LEFT  JOIN sidewalk_login.user_role ON label_validation.user_id = user_role.user_id
-            WHERE user_role.role IS DISTINCT FROM 'AI'
-            -- Voided votes (#4842) still mark their caster as a contributor. No AI-role filter here, unlike the
-            -- arms above: the archive is human-only by construction.
-            UNION
-            SELECT voided_label_validation.user_id AS contributor_id
-            FROM #${FilteredTables.voidedVotesCast(Some(schema))}
-        ) AS contributor_union
+        SELECT COUNT(*) AS cnt
+        FROM #${FilteredTables.contributorIds(Some(schema))}
     ) AS active_contributors, (
         -- Distinct EXCLUDED (low-quality) users who placed a label — the data-quality "how much got filtered" signal.
         -- Everyone's labels, since this counts the excluded users.
@@ -648,6 +649,8 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
       coverage = if (core.totalStreets > 0) core.auditedStreets.toDouble / core.totalStreets else 0.0,
       totalKm = core.totalKm,
       auditedKm = core.auditedKm,
+      walkedKm = core.walkedKm,
+      mappedKm = core.mappedKm,
       totalLabels = core.totalLabels,
       aiLabels = core.aiLabels,
       labelsWithSeverity = core.labelsWithSeverity,
@@ -705,7 +708,7 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
     val newUsersCtes =
       if (weeks.isEmpty) """,
       first_weeks AS (
-          SELECT DATE_TRUNC('week', MIN(activity_ts AT TIME ZONE 'US/Pacific'))::date AS week_start
+          SELECT DATE_TRUNC('week', MIN(activity_ts AT TIME ZONE 'America/Los_Angeles'))::date AS week_start
           FROM activity
           GROUP BY activity_user_id
       ),
@@ -730,7 +733,7 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
           #$valBound
       ),
       weekly AS (
-          SELECT DATE_TRUNC('week', activity_ts AT TIME ZONE 'US/Pacific')::date AS week_start,
+          SELECT DATE_TRUNC('week', activity_ts AT TIME ZONE 'America/Los_Angeles')::date AS week_start,
                  COUNT(*) FILTER (WHERE kind = 'label')      AS labels,
                  COUNT(*) FILTER (WHERE kind = 'validation') AS validations,
                  COUNT(DISTINCT activity_user_id)            AS active_users
@@ -826,7 +829,7 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
           WHERE label_validation.end_timestamp >= NOW() - ((${days} + 2) * INTERVAL '1 day')
       ),
       per_day_user AS (
-          SELECT DATE_TRUNC('day', activity_ts AT TIME ZONE 'US/Pacific')::date AS day, activity_user_id,
+          SELECT DATE_TRUNC('day', activity_ts AT TIME ZONE 'America/Los_Angeles')::date AS day, activity_user_id,
                  COUNT(*) FILTER (WHERE kind = 'label')      AS labels,
                  COUNT(*) FILTER (WHERE kind = 'validation') AS validations
           FROM activity
@@ -877,7 +880,7 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
           WHERE label_validation.end_timestamp >= NOW() - ((${days} + 2) * INTERVAL '1 day')
       ),
       per_day_user AS (
-          SELECT DATE_TRUNC('day', activity_ts AT TIME ZONE 'US/Pacific')::date AS day, activity_user_id,
+          SELECT DATE_TRUNC('day', activity_ts AT TIME ZONE 'America/Los_Angeles')::date AS day, activity_user_id,
                  COUNT(*) FILTER (WHERE kind = 'label')      AS labels,
                  COUNT(*) FILTER (WHERE kind = 'validation') AS validations
           FROM activity
@@ -1151,14 +1154,14 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
     schemaHasLabelTypeEnum(schema).flatMap { hasLabelTypeEnum =>
       val labelTypeSql = LabelTypeSql(schema, hasLabelTypeEnum)
       sql"""
-      SELECT CAST((label.time_created AT TIME ZONE 'US/Pacific')::date AS TEXT) AS date,
+      SELECT CAST((label.time_created AT TIME ZONE 'America/Los_Angeles')::date AS TEXT) AS date,
              #${labelTypeSql.name},
              COUNT(CASE WHEN user_role.role IS DISTINCT FROM 'AI' THEN label.label_id END) AS human_labels,
              COUNT(CASE WHEN user_role.role = 'AI'               THEN label.label_id END) AS ai_labels
       FROM #${FilteredTables.labels(Some(schema), contributors)}
       #${labelTypeSql.join}
       LEFT  JOIN sidewalk_login.user_role ON label.user_id     = user_role.user_id
-      GROUP BY (label.time_created AT TIME ZONE 'US/Pacific')::date, #${labelTypeSql.name}
+      GROUP BY (label.time_created AT TIME ZONE 'America/Los_Angeles')::date, #${labelTypeSql.name}
       ORDER BY date ASC, #${labelTypeSql.name}
       """.as[DailyLabelStat]
     }
@@ -1189,7 +1192,7 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
         // Group by the type the vote judged; older schemas only have the label's current type.
         val typeName = if (hasValidationLabelType) "label_validation.label_type::text" else labelTypeSql.name
         sql"""
-      SELECT CAST((label_validation.end_timestamp AT TIME ZONE 'US/Pacific')::date AS TEXT) AS date,
+      SELECT CAST((label_validation.end_timestamp AT TIME ZONE 'America/Los_Angeles')::date AS TEXT) AS date,
              #$typeName,
              COUNT(CASE WHEN user_role.role IS DISTINCT FROM 'AI' AND label_validation.validation_result::text = 'Agree'
                         THEN 1 END) AS human_agree,
@@ -1208,7 +1211,7 @@ class ConfigTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvi
       #${labelTypeSql.join}
       LEFT  JOIN sidewalk_login.user_role ON label_validation.user_id = user_role.user_id
       WHERE label.deleted = FALSE
-      GROUP BY (label_validation.end_timestamp AT TIME ZONE 'US/Pacific')::date, #$typeName
+      GROUP BY (label_validation.end_timestamp AT TIME ZONE 'America/Los_Angeles')::date, #$typeName
       ORDER BY date ASC, #$typeName
       """.as[DailyValidationStat]
     }

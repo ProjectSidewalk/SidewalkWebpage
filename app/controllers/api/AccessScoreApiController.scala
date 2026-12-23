@@ -76,8 +76,6 @@ class AccessScoreApiController @Inject() (
     resolveAccessScoreArea(bbox, regionId, regionName).flatMap {
       case Left(error)                           => Future.successful(badRequest(error))
       case Right((resolvedBbox, regionFilterId)) =>
-        // Logged before the still-computing branch too: a `503` a user reports has to be findable in webpage_activity.
-        cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
         streetScores(bbox, regionId, regionName, resolvedBbox).flatMap {
           case None             => Future.successful(scoresStillComputing)
           case Some(allStreets) =>
@@ -129,7 +127,6 @@ class AccessScoreApiController @Inject() (
     resolveAccessScoreArea(bbox, regionId, regionName).flatMap {
       case Left(error)                           => Future.successful(badRequest(error))
       case Right((resolvedBbox, regionFilterId)) =>
-        cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
         accessScores(bbox, regionId, regionName, resolvedBbox).flatMap {
           case None         => Future.successful(scoresStillComputing)
           case Some(scores) =>
@@ -193,7 +190,6 @@ class AccessScoreApiController @Inject() (
     resolveAccessScoreArea(bbox, regionId, regionName).flatMap {
       case Left(error)                           => Future.successful(badRequest(error))
       case Right((resolvedBbox, regionFilterId)) =>
-        cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
         val regionScores: Future[Option[Seq[RegionAccessScoreForApi]]] =
           if (isFullCity(bbox, regionId, regionName)) accessScoreService.getFullCityRegionScores(DEFAULT_BATCH_SIZE)
           else accessScoreService.computeRegionScoresV3(resolvedBbox, DEFAULT_BATCH_SIZE).map(Some(_))
@@ -232,7 +228,6 @@ class AccessScoreApiController @Inject() (
    * re-declaring any of the engine's constants.
    */
   def getAccessScoreConfig = silhouette.UserAwareAction.async { implicit request =>
-    cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
     // The engine's constants plus the runtime facts a reader needs: how fresh the clusters are, and which elevation
     // models the city's grades came from (a per-city fact, so the credit cannot be a constant either).
     val updatedAtFuture = accessScoreService.clustersUpdatedAt
@@ -241,8 +236,8 @@ class AccessScoreApiController @Inject() (
       updatedAt <- updatedAtFuture
       sources   <- sourcesFuture
     } yield {
-      val gradient = StreetGradientConfigForApi(sources.map { case (name, n) =>
-        DemSourceForApi(DemSource.forName(name), Some(n))
+      val gradient = StreetGradientConfigForApi(sources.map { c =>
+        DemSourceForApi(DemSource.forName(c.demSource), Some(c.streetCount), Some(c.confidence))
       })
       Ok(
         AccessScoreConfigForApi.current.toJson +
@@ -286,14 +281,18 @@ class AccessScoreApiController @Inject() (
         )
       } else {
         val listSize: Int = n.getOrElse(AccessScoreSpotlight.DefaultListSize)
-        cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
-        val spotlight =
-          if (scope.contains(AccessScoreApiController.CitiesScope)) {
-            accessScoreSpotlightService.getCrossCitySpotlight(resolvedUnit, listSize, request2Messages.lang)
-          } else {
-            accessScoreSpotlightService.getSpotlight(resolvedUnit, listSize)
+        if (scope.contains(AccessScoreApiController.CitiesScope)) {
+          accessScoreSpotlightService.getCrossCitySpotlight(resolvedUnit, listSize, request2Messages.lang).map {
+            case Some(result) => Ok(result.toJson)
+            case None         =>
+              ApiError.stillComputingResult(
+                "The cross-city Spotlight is still being computed. Retry after the number of seconds in the " +
+                  "Retry-After header."
+              )
           }
-        spotlight.map(result => Ok(result.toJson))
+        } else {
+          accessScoreSpotlightService.getSpotlight(resolvedUnit, listSize).map(result => Ok(result.toJson))
+        }
       }
     }
 
@@ -334,14 +333,9 @@ class AccessScoreApiController @Inject() (
    * names no cause: the cache is cold after a deploy, but also after the value aged out or a compute failed.
    */
   private def scoresStillComputing: Result =
-    ApiError
-      .toResult(
-        ApiError.stillComputing(
-          "This city's AccessScores are still being computed. Retry after the number of seconds in the Retry-After " +
-            "header."
-        )
-      )
-      .withHeaders(RETRY_AFTER -> AccessScoreApiController.StillComputingRetryAfterSeconds.toString)
+    ApiError.stillComputingResult(
+      "This city's AccessScores are still being computed. Retry after the number of seconds in the Retry-After header."
+    )
 
   /**
    * Resolves the v3 geo-filters to a single bounding box to score within, plus the region id to post-filter results by.
@@ -393,10 +387,4 @@ object AccessScoreApiController {
 
   /** The `scope` value that turns the Spotlight into a cross-city ranking. */
   val CitiesScope: String = "cities"
-
-  /**
-   * What a `503` for a still-computing full-city score tells the client to wait (#5418). Half of the request's own
-   * cold wait, so a client that retries on the header's schedule typically arrives once the computation has landed.
-   */
-  val StillComputingRetryAfterSeconds: Int = 30
 }

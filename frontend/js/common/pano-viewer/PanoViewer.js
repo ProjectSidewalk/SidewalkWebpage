@@ -26,6 +26,13 @@ export class PanoViewer {
   static PAINTS_DURING_LOAD = false;
 
   /**
+   * How far from a requested location a pano may be and still count as "here", in meters. Every location search asks
+   * the provider for this radius and holds its reply to it, since providers treat it as a hint (#5114). Explore's
+   * street sweeps and tools/city/check_streets_for_imagery.py mirror it; Task reads it.
+   */
+  static SEARCH_RADIUS_M = 25;
+
+  /**
    * The pano on screen, or the previous one while the next is loading. Undefined until the first pano loads.
    * @type {PanoData|undefined}
    */
@@ -157,9 +164,9 @@ export class PanoViewer {
    * `display: none` — e.g. the label-detail popup pano while hidden), which keeps the conversion stable until a
    * real measurement exists.
    *
-   * Measures the mount container, which every call site can treat as the render canvas because they all pass
-   * `disableDefaultUi: true`. A viewer showing in-container chrome (Infra3D's topbar/toolbar/cockpit) renders
-   * into a shorter canvas than this, and would need to measure `canvasElem.querySelector('.' + canvasClass)`.
+   * Measures the mount container, which stands in for the render canvas because no viewer draws its own toolbars
+   * inside it. One that did (Infra3D's topbar/toolbar/cockpit) would render into a shorter canvas than this, and
+   * would need to measure `canvasElem.querySelector('.' + canvasClass)`.
    *
    * @returns {number} The viewport aspect ratio, or util.EXPLORE_CANVAS_ASPECT_RATIO if it can't be measured.
    * @protected
@@ -265,6 +272,16 @@ export class PanoViewer {
   }
 
   /**
+   * The current pano's raw GPS fix, for a provider whose getPosition() is a refined one (Mapillary's SfM position).
+   * Explore's walk falls back to it when the refined position has drifted off the street (Task.walkPosition, #6055).
+   * Every other provider has one position, so the default is getPosition().
+   * @returns {?{lat: number, lng: number}} Null until the first pano has loaded.
+   */
+  getRawPosition() {
+    return this.getPosition();
+  }
+
+  /**
    * Sets the panorama to the location closest to the specified lat/lng.
    * @param {{lat: number, lng: number}} _latLng - The desired location to move to.
    * @param {Set<PanoData>} [_excludedPanos=new Set()] - Set of PanoData objects that are not valid images to move to.
@@ -292,10 +309,10 @@ export class PanoViewer {
    * Pre-downloads the pano that setLocation() would pick near the given location, so a subsequent move there
    * doesn't wait on the network. No-op by default; override in subclasses that support preloading.
    * @param {{lat: number, lng: number}} _latLng - The location the next move is expected to target.
-   * @param {Set<PanoData>} [_excludedPanos] - Panos the next move is expected to exclude.
+   * @param {Set<PanoData>} _excludedPanos - Panos the next move is expected to exclude.
    * @returns {Promise<void>}
    */
-  async preloadPanoNear(_latLng, _excludedPanos = new Set()) {}
+  async preloadPanoNear(_latLng, _excludedPanos) {}
 
   /**
    * Starts downloading a pano the page expects to show soon, without moving to it, so the later setPano() finds it
@@ -305,6 +322,15 @@ export class PanoViewer {
    * @returns {void}
    */
   prefetchPano(_panoId) {}
+
+  /**
+   * Whether findPanoNear() can answer "nothing here" where setLocation() would still land on a pano. If so, callers
+   * must not act on an empty answer (ending a street, passing a point over).
+   * @returns {boolean}
+   */
+  findPanoNearCanMiss() {
+    return false;
+  }
 
   /**
    * Whether this provider can search for a pano by location, and so answer findPanoNear() with more than null.
@@ -328,7 +354,8 @@ export class PanoViewer {
    *
    * @param {{lat: number, lng: number}} _latLng - The location to look near; the radius is setLocation()'s.
    * @param {Set<PanoData>} [_excludedPanos] - Panos that don't count (already visited, stuck), as in setLocation().
-   * @returns {Promise<?{panoId: string, lat: number, lng: number}>} The pano's id and camera position, or null when
+   * @returns {Promise<?{panoId: string, lat: number, lng: number, rawLat?: number, rawLng?: number}>} The pano's id and
+   *     camera position, plus its raw GPS fix where that is a separate one (see getRawPosition()), or null when
    *     the search completed and found nothing usable, the cases setLocation() rejects with NoImageryError. Rejects
    *     only when the provider couldn't be asked (network, SDK, timeout), so a caller can tell "empty" from
    *     "unknown" (#4918). The default resolves null: a provider with no location search (Pannellum) simply has no
@@ -413,7 +440,8 @@ export class PanoViewer {
    * answered that it has no such pano, a rejection when it couldn't answer. The default resolves null; a provider
    * whose links already carry positions (Panoramax) needs no override.
    * @param {string} _panoId - The provider's id for the pano.
-   * @returns {Promise<?{lat: number, lng: number}>}
+   * @returns {Promise<?{lat: number, lng: number, rawLat?: number, rawLng?: number}>} With the raw GPS fix where that
+   *     is a separate one, as findPanoNear() gives it.
    */
   lookupPanoPosition(_panoId) {
     return Promise.resolve(null);
@@ -427,14 +455,14 @@ export class PanoViewer {
    * @returns {Promise<Array<{panoId: string, heading: number, lat: number, lng: number}>>}
    */
   async getLinkedPanoPositions() {
-    const links = this.getLinkedPanos() || [];
+    const links = this.getLinkedPanos();
     const positioned = await Promise.all(links.map(async (link) => {
       if (Number.isFinite(link.lat) && Number.isFinite(link.lng)) return link;
       try {
         const position = await PanoViewer._withTimeout(
           this.lookupPanoPosition(link.panoId), PanoViewer.FIND_PANO_TIMEOUT_MS, `position of pano ${link.panoId}`,
         );
-        return position ? { ...link, lat: position.lat, lng: position.lng } : null;
+        return position ? { ...link, ...position } : null;
       } catch (err) {
         console.warn(`Could not position linked pano ${link.panoId}:`, err);
         return null;

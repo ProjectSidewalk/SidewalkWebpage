@@ -4,7 +4,7 @@
  * "Download" map control: a labeled pill that opens a panel for downloading the labels currently shown on the map
  * via the public /v3/api/rawLabels endpoint, in the user's choice of format.
  *
- * Implements the Mapbox IControl interface (onAdd/onRemove) so it stacks with the built-in controls in a map corner.
+ * Implements the MapLibre IControl interface (onAdd/onRemove) so it stacks with the built-in controls in a map corner.
  * The host page supplies accessors for the live filter state and visible-label count; the control turns that state
  * into rawLabels query parameters at click time, so the file always reflects the current sidebar selections.
  *
@@ -13,7 +13,9 @@
  * still wired up as a convenience for the run of buttons inside.
  */
 
+import i18next from 'i18next';
 import { localizeSubtree } from '../common/i18nDom.js';
+import '../../css/components/map-download-control.css';
 
 export class MapDownloadControl {
   /** @type {HTMLElement} */
@@ -32,6 +34,8 @@ export class MapDownloadControl {
   #getBbox;
   /** @type {?number} */
   #regionId;
+  /** @type {?(() => ?string)} */
+  #getLabelSource;
   /** @type {boolean} */
   #showsPartialFilterCaveat;
   /** @type {boolean} */
@@ -83,15 +87,18 @@ export class MapDownloadControl {
    *      scope downloads to the visible map area (GIS "export what you see", #5002). When provided, regionId is
    *      not sent — the endpoint gives bbox precedence anyway, so it could never narrow the file further.
    * @param {?number} [options.regionId] - Single deep-linked region id to scope downloads to, or null.
-   * @param {boolean} [options.showsPartialFilterCaveat=false] - Whether to warn that some page-level filters
-   *      (multi-region, routes, AI validation) are not reflected in downloads.
+   * @param {?(() => ?string)} [options.getLabelSource] - Returns whose labels to narrow downloads to, 'ai' or
+   *      'human' (the endpoint's labelSource, #5056), or null for everyone's.
+   * @param {boolean} [options.showsPartialFilterCaveat=false] - Whether to warn that some filters (multi-region,
+   *      routes, AI validation) are not reflected in downloads.
    */
-  constructor({ getFilterState, getVisibleLabelCount, getBbox = null, regionId = null,
+  constructor({ getFilterState, getVisibleLabelCount, getBbox = null, regionId = null, getLabelSource = null,
     showsPartialFilterCaveat = false }) {
     this.#getFilterState = getFilterState;
     this.#getVisibleLabelCount = getVisibleLabelCount;
     this.#getBbox = getBbox;
     this.#regionId = regionId;
+    this.#getLabelSource = getLabelSource;
     this.#showsPartialFilterCaveat = showsPartialFilterCaveat;
     this.#idPrefix = `map-download-${MapDownloadControl.#instanceCount++}`;
   }
@@ -109,14 +116,17 @@ export class MapDownloadControl {
    * @param {?number} [options.regionId] - Single region id to scope the download to, or null.
    * @param {?string} [options.bbox] - Viewport bbox "minLng,minLat,maxLng,maxLat" to scope the download to, or
    *      null. Takes regionId's place when set — see the getBbox constructor option.
+   * @param {?string} [options.labelSource] - 'ai' or 'human' to keep only those labels, or null for everyone's.
    * @returns {string} The relative URL, e.g. "/v3/api/rawLabels?filetype=csv&highQualityUserOnly=true".
    */
-  static buildDownloadUrl(state, { format, regionId = null, bbox = null }) {
+  static buildDownloadUrl(state, { format, regionId = null, bbox = null, labelSource = null }) {
     const params = new URLSearchParams();
     params.set('filetype', format);
     // The public LabelMap only renders high-quality users' labels (labelMap.scala.html passes
-    // highQualityFilter: true), so downloads must match.
-    params.set('highQualityUserOnly', 'true');
+    // highQualityFilter: true), so downloads must match, unless an admin has turned on low-quality users (#6105).
+    const lowQualityUsers = (state.sections['admin-quality'] ?? []).includes('include-low-quality');
+    if (!lowQualityUsers) params.set('highQualityUserOnly', 'true');
+    if (labelSource) params.set('labelSource', labelSource);
 
     const checkedTypes = state.sections['label-type'] ?? [];
     if (checkedTypes.length > 0 && checkedTypes.length < state.allLabelTypes.length) {
@@ -150,7 +160,7 @@ export class MapDownloadControl {
   }
 
   /**
-   * Builds the control's DOM and wires its event handlers. Called by Mapbox when the control is added to a map;
+   * Builds the control's DOM and wires its event handlers. Called by MapLibre when the control is added to a map;
    * the map argument the interface passes is not needed.
    * @returns {HTMLElement} The control's root element.
    */
@@ -159,12 +169,11 @@ export class MapDownloadControl {
     const titleId = `${this.#idPrefix}-title`;
     const countId = `${this.#idPrefix}-count`;
     const caveatId = `${this.#idPrefix}-caveat`;
-    // The caveat only describes the panel when it's actually shown, or screen readers announce a warning that isn't
-    // on screen.
+    // The caveat describes the panel only when shown, or screen readers announce a warning that isn't on screen.
     const describedBy = this.#showsPartialFilterCaveat ? `${countId} ${caveatId}` : countId;
 
     this.#container = document.createElement('div');
-    this.#container.className = 'mapboxgl-ctrl map-download-control';
+    this.#container.className = 'maplibregl-ctrl map-download-control';
     const formatItems = MapDownloadControl.#FORMATS.map(({ format, name, hintKey, hintFallback }) => `
         <button type="button" class="map-download-control__item" data-format="${format}">
           <span class="map-download-control__format">${name}</span>
@@ -196,7 +205,7 @@ export class MapDownloadControl {
         <a class="map-download-control__docs-link" href="/v3/api-docs/rawLabels" target="_blank" rel="noopener">
           <span data-i18n="labelmap:download.api-docs-link">Raw Labels API documentation</span>
           <span class="sr-only"
-                data-i18n="labelmap:download.opens-new-tab"> (opens in a new tab)</span>
+                data-i18n="common:opens-new-tab">(opens in a new tab)</span>
         </a>
       </div>
       <p class="sr-only" role="status"></p>`;
@@ -218,7 +227,18 @@ export class MapDownloadControl {
     return this.#container;
   }
 
-  /** Tears down the control. Called by Mapbox when the control is removed from the map. */
+  /**
+   * Takes the control off screen without removing it, or brings it back: for a view of the map with no labels to
+   * download (the Label Map's Progress view, #6150). An open panel closes with it.
+   * @param {boolean} hidden - Whether the control should be hidden.
+   */
+  setHidden(hidden) {
+    if (!this.#container) return;
+    if (hidden) this.#closePanel(false);
+    this.#container.hidden = hidden;
+  }
+
+  /** Tears down the control. Called by MapLibre when the control is removed from the map. */
   onRemove() {
     clearTimeout(this.#outsideClickTimer);
     clearTimeout(this.#busyTimer);
@@ -242,12 +262,10 @@ export class MapDownloadControl {
     this.#open = true;
     this.#button.setAttribute('aria-expanded', 'true');
 
-    // Defer listener registration so the click that opened the panel doesn't immediately close it. The guard covers
-    // a close that lands before the timer fires, which would otherwise leave a listener attached to a closed panel.
+    // Defer listener registration so the click that opened the panel doesn't immediately close it. Closing cancels
+    // the timer, so a close that lands first never leaves a listener attached to a closed panel.
     clearTimeout(this.#outsideClickTimer);
-    this.#outsideClickTimer = setTimeout(() => {
-      if (this.#open) document.addEventListener('click', this.#boundOutsideClick, true);
-    }, 0);
+    this.#outsideClickTimer = setTimeout(() => document.addEventListener('click', this.#boundOutsideClick, true), 0);
 
     const items = this.#focusableItems();
     (focusLast ? items.at(-1) : items[0])?.focus();
@@ -278,6 +296,7 @@ export class MapDownloadControl {
       format,
       regionId: this.#regionId,
       bbox: this.#getBbox?.() ?? null,
+      labelSource: this.#getLabelSource?.() ?? null,
     });
     this.#logActivity(`Click_module=MapDownload_Download_format=${format}`);
     this.#setPill('busy');
@@ -332,11 +351,10 @@ export class MapDownloadControl {
    * @param {number} count - The current visible-label count.
    */
   #renderCount(count) {
-    const hasI18n = typeof i18next !== 'undefined';
     const pill = document.createElement('span');
     pill.className = 'map-download-control__count-pill';
-    pill.textContent = hasI18n ? i18next.t('labelmap:download.count', { count }) : `${count} labels`;
-    const suffix = hasI18n ? i18next.t('labelmap:download.count-match', { count }) : 'match your filters';
+    pill.textContent = i18next.t('labelmap:download.count', { count });
+    const suffix = i18next.t('labelmap:download.count-match', { count });
     this.#panel.querySelector('.map-download-control__count').replaceChildren(pill, suffix);
   }
 

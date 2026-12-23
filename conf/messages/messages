@@ -65,6 +65,12 @@ city.name.houston-tx = Houston
 city.name.newport-ky = Newport
 city.name.bayonne-fr = Bayonne
 city.name.laurens-ia = Laurens
+city.name.juneau-ak = Juneau
+city.name.beringen-be = Beringen
+city.name.goiania-br = Goiânia
+city.name.evansdale-ia = Evansdale
+city.name.niteroi-br = Niterói
+city.name.rio-linda-ca = Rio Linda
 
 state.name.dc = DC
 state.name.oregon = Oregon
@@ -87,6 +93,7 @@ state.name.massachusetts = Massachusetts
 state.name.texas = Texas
 state.name.kentucky = Kentucky
 state.name.iowa = Iowa
+state.name.alaska = Alaska
 
 country.name.usa = USA
 country.name.mexico = Mexico
@@ -101,6 +108,7 @@ country.name.chile = Chile
 country.name.brazil = Brazil
 
 country.name.france = France
+country.name.belgium = Belgium
 
 lang.name.en-US = US English
 lang.name.en-NZ = NZ English

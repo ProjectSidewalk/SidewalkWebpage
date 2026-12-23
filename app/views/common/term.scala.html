@@ -1,0 +1,14 @@
+@*
+ * A word whose meaning is psTooltip's card: a hover or focus shows it, and a click, tap, Enter or Space pins it open
+ * (psTooltip's pinnable mode), so touch and keyboard readers reach it too. Its name stays the word itself, so inside a
+ * table header the column is still named by the word, not by the word and its whole definition.
+ *
+ * Usage: `@common.term(Messages("report.inventory.locations"), Messages("report.inventory.define.locations"))`.
+ * Front-end code building the same markup: cityReportPanel.js's `fact`.
+ *
+ * @param label      The word, already translated.
+ * @param definition What it means, already translated, as plain text.
+ *@
+@(label: String, definition: String)
+
+<span class="ps-term" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-label="@label" data-ps-tooltip="@definition" data-ps-tooltip-pinnable>@label</span>

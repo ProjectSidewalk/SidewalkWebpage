@@ -19,13 +19,13 @@ export class ImageryPipelinePanel {
   #pending = null;
 
   /**
-   * @param {{pipelineUrl: string, days: number, onLoaded?: (report: object) => void}} opts - Endpoint, initial window,
+   * @param {{pipelineUrl: string, days: number, onLoaded: (report: object) => void}} opts - Endpoint, initial window,
    *   and a callback handed the report so the page can fill its own KPIs from the same fetch.
    */
   constructor(opts) {
     this.#pipelineUrl = opts.pipelineUrl;
     this.#days = opts.days;
-    this.#onLoaded = opts.onLoaded || (() => {});
+    this.#onLoaded = opts.onLoaded;
   }
 
   /** Wires the window selector and loads the first report. */
@@ -134,7 +134,8 @@ export class ImageryPipelinePanel {
     const poll = jobs.find((job) => job.job_name === report.poll_job);
     const sync = jobs.find((job) => job.job_name === report.sync_job);
     const reason = poll?.last_details?.not_polled_reason;
-    const recentPolled = (report.run_days || []).reduce((sum, day) => sum + (day.streets_polled || 0), 0);
+    const runDays = report.run_days || [];
+    const recentPolled = runDays.reduce((sum, day) => sum + (day.streets_polled || 0), 0);
 
     let tone = 'good';
     let message;
@@ -151,18 +152,26 @@ export class ImageryPipelinePanel {
     } else if (poll.last_status === 'failed') {
       tone = 'warn';
       message = `The most recent poll failed: ${poll.last_error || 'see the server log'}`;
-    } else if (sync && (sync.overdue || sync.last_status === 'failed')) {
+    } else if (poll.last_status === 'interrupted') {
+      // The app was restarted or died mid-run, so there is no error to show; the server log around that time has why.
+      tone = 'warn';
+      message = 'The most recent poll was cut off when the app stopped (a restart or crash) before it finished.';
+    } else if (sync && (sync.overdue || ['failed', 'interrupted'].includes(sync.last_status))) {
       // The poll can be healthy while the sync that turns its dates into flags is not, and the symptom is the same
-      // from the outside: nothing new gets flagged.
+      // from the outside: nothing new gets flagged. An interrupted sync has no error of its own and may well have
+      // succeeded on schedule the night before, so it gets its own reason rather than the overdue one.
+      const interrupted = sync.last_status === 'interrupted' && !sync.overdue;
       tone = 'warn';
       message = 'The poll is running, but the flag sync that turns capture dates into re-audits is not: '
-        + `${sync.last_error || 'it has not succeeded on schedule'}.`;
+        + `${interrupted
+          ? 'its most recent run was cut off when the app stopped (a restart or crash)'
+          : sync.last_error || 'it has not succeeded on schedule'}.`;
     } else if (recentPolled === 0) {
       tone = 'warn';
       message = `The poll has run but refreshed no streets in the last ${report.days} days; every street it `
         + 'selected was inconclusive.';
     } else {
-      const flagged = (report.run_days || []).reduce((sum, day) => sum + (day.audits_flagged || 0), 0);
+      const flagged = runDays.reduce((sum, day) => sum + (day.audits_flagged || 0), 0);
       message = `Polled ${recentPolled.toLocaleString()} streets in the last ${report.days} days and flagged `
         + `${flagged.toLocaleString()} audit${flagged === 1 ? '' : 's'} for a re-audit.`;
     }

@@ -18,7 +18,7 @@
 
     <div id="user-stats-preview">Loading user stats data...</div>
 
-    <script src='@assets.path("vendor/chart-js/chart-4.5.1.min.js")'></script>
+    @ViteAssets.stylesheets("api-docs/userStats", alreadyLinked = "api-docs/layout")
     <script type="module"
             id="page-entry"
             data-city-name="@cityName"
@@ -138,6 +138,7 @@
     <pre><code class="language-json">[
   {
     "user_id": "bfab6670-0955-440c-abe8-01c2d20696ba",
+    "is_ai": false,
     "labels": 27,
     "meters_explored": 154.8437957763672,
     "labels_per_meter": 0.17436927556991577,
@@ -154,6 +155,10 @@
     "agree_validations_given": 14,
     "disagree_validations_given": 6,
     "unsure_validations_given": 0,
+    "validations_graded": 16,
+    "validations_matched": 13,
+    "validation_agreement": 0.8125,
+    "validator_reliability": 0.8056,
     "stats_by_label_type": {
       "CurbRamp": {
         "labels": 16,
@@ -187,6 +192,7 @@
         </thead>
         <tbody>
           <tr><td><code>user_id</code></td><td><code>string</code></td><td>Anonymized unique identifier for the user.</td></tr>
+          <tr><td><code>is_ai</code></td><td><code>boolean</code></td><td><code>true</code> for the account that Project Sidewalk's AI models label and validate under.</td></tr>
           <tr><td><code>labels</code></td><td><code>integer</code></td><td>Total number of labels placed by the user.</td></tr>
           <tr><td><code>meters_explored</code></td><td><code>number</code></td><td>Total distance explored by the user in meters.</td></tr>
           <tr><td><code>labels_per_meter</code></td><td><code>number | null</code></td><td>Average number of labels placed per meter explored, or null if no distance explored.</td></tr>
@@ -203,6 +209,10 @@
           <tr><td><code>agree_validations_given</code></td><td><code>integer</code></td><td>Number of validations where the user agreed with the label.</td></tr>
           <tr><td><code>disagree_validations_given</code></td><td><code>integer</code></td><td>Number of validations where the user disagreed with the label.</td></tr>
           <tr><td><code>unsure_validations_given</code></td><td><code>integer</code></td><td>Number of validations where the user was unsure about the label.</td></tr>
+          <tr><td><code>validations_graded</code></td><td><code>integer</code></td><td>Number of the user's agree/disagree validations that had an answer to check against. See <a href="#validator-reliability">Validator reliability</a>.</td></tr>
+          <tr><td><code>validations_matched</code></td><td><code>integer</code></td><td>Number of the user's graded validations that matched the answer.</td></tr>
+          <tr><td><code>validation_agreement</code></td><td><code>number | null</code></td><td><code>validations_matched</code> divided by <code>validations_graded</code>, ranging from 0.0 to 1.0, or null if none were graded.</td></tr>
+          <tr><td><code>validator_reliability</code></td><td><code>number | null</code></td><td>How much weight to give the user's validations, ranging from 0.0 to 1.0, or null if none were graded. Updated nightly.</td></tr>
           <tr><td><code>stats_by_label_type</code></td><td><code>object</code></td><td>Breakdown of statistics by label type.</td></tr>
         </tbody>
       </table>
@@ -230,11 +240,21 @@
       </table>
     </div>
 
+    <h5 id="validator-reliability">Validator reliability <a href="#validator-reliability" class="permalink">#</a></h5>
+    <p>An agree or disagree validation is <em>graded</em> when there is an answer to check it against. The answer is the first of these that exists, always leaving out the user's own validation:</p>
+    <ol>
+      <li>Disagree, if administrators have marked the label as a training example of a common mistake.</li>
+      <li>What the administrators who validated the label said.</li>
+      <li>What most of the other validations of the label said.</li>
+    </ol>
+    <p>A tie gives no answer, and unsure validations and validations of tutorial labels are never graded. Validations by excluded users are not used as answers.</p>
+    <p><code>validator_reliability</code> is <code>(validations_matched + @models.user.ValidatorReliability.PriorVotes × c) / (validations_graded + @models.user.ValidatorReliability.PriorVotes)</code>, where <code>c</code> is the share of graded validations in the city, the AI validator's left out, that matched. Every user is counted as if they had also given @models.user.ValidatorReliability.PriorVotes validations at the city's rate, so a user with few graded validations sits near the city's average, and the score approaches their own <code>validation_agreement</code> as they validate more.</p>
+
     <h4 id="response-csv">CSV Format <a href="#response-csv" class="permalink">#</a></h4>
     <p>If <code>filetype=csv</code> is specified, the response body will be CSV data. The first row contains the header fields, with the <code>stats_by_label_type</code> object flattened into individual columns for each label type and statistic.</p>
-    <pre tabindex="0"><code class="language-csv">user_id,labels,meters_explored,labels_per_meter,high_quality,high_quality_manual,label_accuracy,validated_labels,...
-bfab6670-0955-440c-abe8-01c2d20696ba,27,154.8437957763672,0.17436927556991577,true,,0.9545454382896423,22,...
-814f4169-98a1-4afa-80da-3b46be1da405,687,9898.09765625,0.06940727680921555,true,,0.8013029098510742,614,...
+    <pre tabindex="0"><code class="language-csv">user_id,is_ai,labels,meters_explored,labels_per_meter,high_quality,high_quality_manual,label_accuracy,validated_labels,...
+bfab6670-0955-440c-abe8-01c2d20696ba,false,27,154.8437957763672,0.17436927556991577,true,,0.9545454382896423,22,...
+814f4169-98a1-4afa-80da-3b46be1da405,false,687,9898.09765625,0.06940727680921555,true,,0.8013029098510742,614,...
 ...</code></pre>
 
     <h5 id="csv-fields">CSV Column Descriptions <a href="#csv-fields" class="permalink">#</a></h5>

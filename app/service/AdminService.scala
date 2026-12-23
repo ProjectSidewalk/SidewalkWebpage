@@ -14,9 +14,8 @@ import models.label.{
 }
 import models.mission.MissionTable
 import models.region.Region
-import models.street.StreetEdgeTable
+import models.street.StreetEdgePriorityTable
 import models.user.*
-import models.utils.CommonUtils.METERS_TO_MILES
 import models.utils.{
   ApiDailySourceCount,
   ApiEndpointSourceCount,
@@ -27,9 +26,10 @@ import models.utils.{
   MyPostgresProfile,
   NamedEnum,
   NamedEnumCompanion,
+  SqlFragments,
   WebpageActivityTable
 }
-import models.validation.{LabelValidationTable, ValidationCount, ValidationOption, ValidationTaskCommentTable}
+import models.validation.{LabelValidationTable, ValidationOption, ValidationTaskCommentTable}
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import slick.dbio.DBIO
 
@@ -72,7 +72,8 @@ object TimeInterval extends NamedEnumCompanion[TimeInterval] {
    * @return The start, or None for all time.
    */
   def start(interval: TimeInterval): Option[OffsetDateTime] = interval match {
-    case Today   => Some(ZonedDateTime.now(ZoneId.of("US/Pacific")).truncatedTo(ChronoUnit.DAYS).toOffsetDateTime)
+    case Today =>
+      Some(ZonedDateTime.now(ZoneId.of("America/Los_Angeles")).truncatedTo(ChronoUnit.DAYS).toOffsetDateTime)
     case Week    => Some(OffsetDateTime.now().minusDays(7))
     case AllTime => None
   }
@@ -84,7 +85,8 @@ object TimeInterval extends NamedEnumCompanion[TimeInterval] {
    * @return A condition keeping rows in the interval; `TRUE` for all time.
    */
   def sqlFilter(interval: TimeInterval, column: String): String = interval match {
-    case Today   => s"$column >= date_trunc('day', NOW() AT TIME ZONE 'US/Pacific') AT TIME ZONE 'US/Pacific'"
+    case Today =>
+      s"$column >= date_trunc('day', NOW() AT TIME ZONE 'America/Los_Angeles') AT TIME ZONE 'America/Los_Angeles'"
     case Week    => s"$column >= NOW() - INTERVAL '7 days'"
     case AllTime => "TRUE"
   }
@@ -110,24 +112,28 @@ case class ApiAnalyticsBySourceData(
  * @param labels            Labels placed that day (includes tutorial labels, matching the legacy by-date count).
  * @param validations       Human validations completed that day.
  * @param audits            Explore tasks (streets) completed that day.
+ * @param exploredDistanceM Meters explored that day by non-excluded users; a street audited twice counts twice.
  * @param missions          Completed, non-skipped, non-onboarding missions that ended that day.
  * @param signinsRegistered Registered sign-in events that day.
  * @param signinsAnon       Anonymous auto sign-ups that day.
  * @param activeRegistered  Distinct registered users with any logged activity that day.
  * @param activeAnon        Distinct anonymous users with any logged activity that day.
  * @param newUsers          Newly registered accounts (SignUp events) that day.
+ * @param newContributors   People whose first non-tutorial label or first validation fell on that day.
  */
 case class ActivityDayRecord(
     date: LocalDate,
     labels: Int,
     validations: Int,
     audits: Int,
+    exploredDistanceM: Double,
     missions: Int,
     signinsRegistered: Int,
     signinsAnon: Int,
     activeRegistered: Int,
     activeAnon: Int,
-    newUsers: Int
+    newUsers: Int,
+    newContributors: Int
 )
 
 /**
@@ -263,15 +269,17 @@ case class HumanVsAiStats(
  * cards that route into the detailed pages without re-fetching each page's full payload. Every KPI carries the
  * denominator the card needs (e.g. audited *and* total distance, AI *and* human counts) so percentages can show their N.
  *
- * @param totalDistanceMi    Total street distance (miles), matching the legacy admin coverage metric.
- * @param auditedDistanceMi  Distance ever quality-audited (miles), regardless of imagery age; the card's coverage %
+ * @param totalDistanceM     Total street distance (meters).
+ * @param auditedStreets     Mapped streets: those with a good audit, the same figure the public pages show (#6092).
+ * @param auditedDistanceM   Distance of the mapped streets (meters), regardless of imagery age; the card's coverage %
  *                           is this over the total, and it never dips when newer imagery lands (#4384).
- * @param reauditStreets     Streets audited before whose audits all predate newer imagery (need re-audit, #4384).
+ * @param reauditStreets     Mapped streets whose good audits all predate newer imagery (need re-audit, #4384).
  *                           A subset of the audited count, surfaced as an annotation rather than subtracted from it.
- * @param reauditDistanceMi  Distance of those needs-re-audit streets (miles).
- * @param totalLabels        All labels placed (includes tutorial labels, matching the by-type admin count).
+ * @param reauditDistanceM   Distance of those needs-re-audit streets (meters).
+ * @param totalLabels        Labels that count (no tutorial ones), matching the by-type admin count.
+ * @param totalValidations   Validations as the public pages count them (#6092), AI's included.
  * @param labelsPastWeek     Labels placed in the last 7 days — the Activity pulse.
- * @param contributors       Distinct users who have contributed any labels or validations.
+ * @param contributors       People with a non-tutorial label or a vote.
  * @param aiLabels           Labels placed by the AI labeler (human + ai sum to the labeler total).
  * @param aiValidations      Validations performed by the AI validator.
  * @param aiAssessments      Labels assessed by the AI tagger (0 where `label_ai_assessment` is absent/empty).
@@ -282,9 +290,9 @@ case class OverviewSummary(
     totalStreets: Int,
     auditedStreets: Int,
     reauditStreets: Int,
-    totalDistanceMi: Double,
-    auditedDistanceMi: Double,
-    reauditDistanceMi: Double,
+    totalDistanceM: Double,
+    auditedDistanceM: Double,
+    reauditDistanceM: Double,
     totalLabels: Int,
     totalValidations: Int,
     labelsPastWeek: Int,
@@ -309,9 +317,9 @@ private case class OverviewCore(
     totalStreets: Int,
     auditedStreets: Int,
     reauditStreets: Int,
-    totalDistanceMi: Double,
-    auditedDistanceMi: Double,
-    reauditDistanceMi: Double,
+    totalDistanceM: Double,
+    auditedDistanceM: Double,
+    reauditDistanceM: Double,
     totalLabels: Int,
     totalValidations: Int,
     labelsPastWeek: Int,
@@ -331,6 +339,7 @@ trait AdminService {
   def getActivityByDay: Future[Seq[ActivityDayRecord]]
   def getTagCounts: Future[Seq[TagCount]]
   def getTagSeverityCounts: Future[Seq[TagSeverityCount]]
+  def getValidatorReliabilityScores: Future[Seq[(Int, Int, Double)]]
   def getAuditedStreetsWithTimestamps: Future[Seq[AuditedStreetWithTimestamp]]
   def getAdminUserProfileData(userId: String): Future[AdminUserProfileData]
   def getContributionTimeStats: Future[Seq[ContributionTimeStat]]
@@ -371,7 +380,7 @@ class AdminServiceImpl @Inject() (
     auditTaskCommentTable: AuditTaskCommentTable,
     validationTaskCommentTable: ValidationTaskCommentTable,
     streetService: StreetService,
-    streetEdgeTable: StreetEdgeTable,
+    streetEdgePriorityTable: StreetEdgePriorityTable,
     labelTable: LabelTable,
     labelValidationTable: LabelValidationTable,
     labelAiAssessmentTable: LabelAiAssessmentTable,
@@ -404,19 +413,23 @@ class AdminServiceImpl @Inject() (
     val labelsFut      = db.run(labelTable.getLabelCountsByDate)
     val validationsFut = db.run(labelValidationTable.getValidationsByDate)
     val auditsFut      = db.run(auditTaskTable.getAuditCountsByDate)
+    val distanceFut    = db.run(auditTaskTable.getExploredDistanceByDate)
     val missionsFut    = db.run(missionTable.getMissionCountsByDate)
     val signinsFut     = db.run(webpageActivityTable.getSignInCountsByDate)
     val activeFut      = db.run(webpageActivityTable.getActiveUserCountsByDate)
     val newUsersFut    = db.run(webpageActivityTable.getNewUserCountsByDate)
+    val newContribFut  = db.run(userStatTable.getNewContributorCountsByDate)
 
     for {
       labels      <- labelsFut
       validations <- validationsFut
       audits      <- auditsFut
+      distances   <- distanceFut
       missions    <- missionsFut
       signins     <- signinsFut
       active      <- activeFut
       newUsers    <- newUsersFut
+      newContribs <- newContribFut
     } yield {
       def toDayMap(rows: Seq[(OffsetDateTime, Int)]): Map[LocalDate, Int] =
         rows.map { case (day, count) => day.toLocalDate -> count }.toMap
@@ -427,16 +440,18 @@ class AdminServiceImpl @Inject() (
       val labelMap      = toDayMap(labels)
       val validationMap = toDayMap(validations)
       val auditMap      = toDayMap(audits)
+      val distanceMap   = distances.map { case (day, meters) => day.toLocalDate -> meters }.toMap
       val missionMap    = toDayMap(missions)
       val newUserMap    = toDayMap(newUsers)
+      val newContribMap = toDayMap(newContribs)
       val signinRegMap  = splitMap(signins, anon = false)
       val signinAnonMap = splitMap(signins, anon = true)
       val activeRegMap  = splitMap(active, anon = false)
       val activeAnonMap = splitMap(active, anon = true)
 
       val allDates: Seq[LocalDate] = (labelMap.keySet ++ validationMap.keySet ++ auditMap.keySet ++ missionMap.keySet ++
-        newUserMap.keySet ++ signinRegMap.keySet ++ signinAnonMap.keySet ++ activeRegMap.keySet ++
-        activeAnonMap.keySet).toSeq.sorted
+        newUserMap.keySet ++ newContribMap.keySet ++ signinRegMap.keySet ++ signinAnonMap.keySet ++
+        activeRegMap.keySet ++ activeAnonMap.keySet).toSeq.sorted
 
       allDates.map { d =>
         ActivityDayRecord(
@@ -444,12 +459,14 @@ class AdminServiceImpl @Inject() (
           labels = labelMap.getOrElse(d, 0),
           validations = validationMap.getOrElse(d, 0),
           audits = auditMap.getOrElse(d, 0),
+          exploredDistanceM = distanceMap.getOrElse(d, 0d),
           missions = missionMap.getOrElse(d, 0),
           signinsRegistered = signinRegMap.getOrElse(d, 0),
           signinsAnon = signinAnonMap.getOrElse(d, 0),
           activeRegistered = activeRegMap.getOrElse(d, 0),
           activeAnon = activeAnonMap.getOrElse(d, 0),
-          newUsers = newUserMap.getOrElse(d, 0)
+          newUsers = newUserMap.getOrElse(d, 0),
+          newContributors = newContribMap.getOrElse(d, 0)
         )
       }
     }
@@ -474,6 +491,8 @@ class AdminServiceImpl @Inject() (
         .toSeq
     }
   }
+  def getValidatorReliabilityScores: Future[Seq[(Int, Int, Double)]] =
+    db.run(userStatTable.validatorReliabilityScores)
   def getAuditedStreetsWithTimestamps: Future[Seq[AuditedStreetWithTimestamp]] =
     db.run(auditTaskTable.getAuditedStreetsWithTimestamps)
 
@@ -762,44 +781,39 @@ class AdminServiceImpl @Inject() (
     val recentFut = getRecentActivity(1)
     val coreFut   = db.run(for {
       totalStreets <- streetService.getStreetCountDBIO
-      // Primary coverage is ever-audited (#4384): it stays monotonic when newer imagery lands. The up-to-date totals
-      // are fetched too so the page can annotate how much of it needs re-auditing (ever − up-to-date).
-      auditedStreets  <- streetEdgeTable.countDistinctAuditedStreets()
-      upToDateStreets <- streetEdgeTable.countDistinctAuditedStreets(upToDateOnly = true)
+      // Primary coverage is mapped streets (#4384): it stays monotonic when newer imagery lands. The current totals
+      // are fetched too so the page can annotate how much of it needs re-auditing (mapped − current).
+      auditedStreets  <- streetEdgePriorityTable.countMappedStreets
+      upToDateStreets <- streetEdgePriorityTable.countCurrentStreets
       totalDist       <- streetService.getTotalStreetDistanceDBIO
-      auditedDist     <- streetEdgeTable.auditedStreetDistance()
-      upToDateDist    <- streetEdgeTable.auditedStreetDistance(upToDateOnly = true)
+      auditedDist     <- streetEdgePriorityTable.mappedStreetDistance
+      upToDateDist    <- streetEdgePriorityTable.currentStreetDistance
       labelsAll       <- labelTable.countLabelsByType()
       labelsWeek      <- labelTable.countLabelsByType(TimeInterval.Week)
-      valsAll         <- labelValidationTable.countValidationsByResultAndLabelType()
-      valsWeek        <- labelValidationTable.countValidationsByResultAndLabelType(TimeInterval.Week)
+      valsAll         <- labelValidationTable.countVotesCast()
+      valsWeek        <- labelValidationTable.countVotesCast(TimeInterval.Week)
       contributors    <- userStatTable.countAllUsersContributed()
       auditsWeek      <- auditTaskTable.countCompletedAudits(TimeInterval.Week)
-      apiExternal     <- webpageActivityTable.getApiEndpointCounts(excludeApiDocs = true, OverviewApiWindowDays)
-      apiClients      <- webpageActivityTable.getApiUniqueIpCount(excludeApiDocs = true, OverviewApiWindowDays)
+      apiExternal     <- webpageActivityTable.getApiEndpointCounts(externalOnly = true, OverviewApiWindowDays)
+      apiClients      <- webpageActivityTable.getApiUniqueIpCount(externalOnly = true, OverviewApiWindowDays)
       awaitingVal     <- labelTable.countLabelsAwaitingValidation
       lowQualityUsrs  <- userStatTable.countLowQualityUsers
     } yield {
-      // The by-type counts carry an "All" subtotal row; the validation counts carry a grand-total row keyed by the
-      // "All"/None/"Both" subgroup. Pull those rather than re-summing so the totals match the detailed pages exactly.
-      def labelTotal(counts: Seq[LabelCount]): Int    = counts.find(_.labelType == "All").map(_.count).getOrElse(0)
-      def valTotal(counts: Seq[ValidationCount]): Int = counts
-        .find(c => c.labelType == "All" && c.validationResult.isEmpty && c.validatorType == "Both")
-        .map(_.count)
-        .getOrElse(0)
+      // The by-type counts' own "All" row, not a re-sum, so the total matches the detailed pages exactly.
+      def labelTotal(counts: Seq[LabelCount]): Int = counts.find(_.labelType == "All").map(_.count).getOrElse(0)
       OverviewCore(
         totalStreets,
         auditedStreets,
         auditedStreets - upToDateStreets,
-        totalDist * METERS_TO_MILES,
-        auditedDist * METERS_TO_MILES,
-        (auditedDist - upToDateDist) * METERS_TO_MILES,
+        totalDist,
+        auditedDist,
+        auditedDist - upToDateDist,
         labelTotal(labelsAll),
-        valTotal(valsAll),
+        valsAll,
         labelTotal(labelsWeek),
-        valTotal(valsWeek),
+        valsWeek,
         auditsWeek,
-        contributors.count,
+        contributors,
         apiExternal.map(_.count).sum,
         apiClients,
         awaitingVal,
@@ -816,8 +830,8 @@ class AdminServiceImpl @Inject() (
       def validator(group: String): Int = hva.validators.find(_.group == group).map(_.total).getOrElse(0)
       OverviewSummary(
         totalStreets = core.totalStreets, auditedStreets = core.auditedStreets, reauditStreets = core.reauditStreets,
-        totalDistanceMi = core.totalDistanceMi, auditedDistanceMi = core.auditedDistanceMi,
-        reauditDistanceMi = core.reauditDistanceMi, totalLabels = core.totalLabels,
+        totalDistanceM = core.totalDistanceM, auditedDistanceM = core.auditedDistanceM,
+        reauditDistanceM = core.reauditDistanceM, totalLabels = core.totalLabels,
         totalValidations = core.totalValidations, labelsPastWeek = core.labelsPastWeek,
         validationsPastWeek = core.validationsPastWeek, auditsPastWeek = core.auditsPastWeek,
         contributors = core.contributors, humanLabels = labeler("human"), aiLabels = labeler("ai"),
@@ -896,7 +910,8 @@ class AdminServiceImpl @Inject() (
   }
 
   /**
-   * Calls functions to update all columns in user_stat table. Only updates users who have audited since cutoff time.
+   * Calls functions to update all columns in user_stat table. Only updates users who have audited since cutoff time,
+   * except validator reliability, which is refreshed for everyone.
    * @param cutoffTime Only update users who have done any auditing since this cutoff time
    * @return The number of users whose stats were updated
    */
@@ -906,12 +921,14 @@ class AdminServiceImpl @Inject() (
         _ad         <- userStatTable.updateAuditedDistance(cutoffTime)
         _lpm        <- userStatTable.updateLabelsPerMeter(cutoffTime)
         _a          <- userStatTable.updateAccuracy(Seq())
+        _vr         <- userStatTable.updateValidatorReliability()
         rowsUpdated <- userStatTable.updateHighQuality(cutoffTime)
       } yield rowsUpdated
     )
   }
 
-  def recalculateValidationCounts(): Future[Int] = db.run(labelTable.recalculateValidationCounts(None))
+  def recalculateValidationCounts(): Future[Int] =
+    db.run(SqlFragments.withoutTimeLimit(labelTable.recalculateValidationCounts(None)))
 
   // The three funnel windows the page offers, as (stored key, trailing days); None days = all-time. Kept here next to
   // the recompute so the precomputed set and the read path (ConfigService.getCityFunnels) agree on the window keys.
@@ -933,8 +950,9 @@ class AdminServiceImpl @Inject() (
     // Compute all windows, then atomically replace the table. replaceAll is itself transactional, so the reads plus the
     // wholesale swap are all the consistency this precompute needs. Then drop the cached funnel reads so the fresh rows
     // show on the next page load rather than after the 10-minute TTL.
-    db.run(DBIO.sequence(perWindow).flatMap(rows => funnelStatTable.replaceAll(rows.flatten)))
-      .flatMap(rowsWritten => configService.invalidateFunnelCaches().map(_ => rowsWritten))
+    db.run(
+      SqlFragments.withoutTimeLimit(DBIO.sequence(perWindow)).flatMap(rows => funnelStatTable.replaceAll(rows.flatten))
+    ).flatMap(rowsWritten => configService.invalidateFunnelCaches().map(_ => rowsWritten))
   }
 
   def getApiAnalyticsBySource(days: Int): Future[ApiAnalyticsBySourceData] = {
@@ -943,7 +961,7 @@ class AdminServiceImpl @Inject() (
       dailyCounts    <- webpageActivityTable.getApiDailyCountsBySource(days)
       formatCounts   <- webpageActivityTable.getApiFormatCountsBySource(days)
       ipCounts       <- webpageActivityTable.getApiUniqueIpCountsBySource(days)
-      totalUniqueIps <- webpageActivityTable.getApiUniqueIpCount(excludeApiDocs = false, days)
+      totalUniqueIps <- webpageActivityTable.getApiUniqueIpCount(externalOnly = false, days)
       lastApiCall    <- webpageActivityTable.getLastApiCallDate
     } yield ApiAnalyticsBySourceData(endpointCounts, dailyCounts, formatCounts, ipCounts, totalUniqueIps, lastApiCall))
   }

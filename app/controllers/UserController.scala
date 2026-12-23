@@ -2,15 +2,22 @@ package controllers
 
 import controllers.base.*
 import controllers.helper.ControllerUtils
-import controllers.helper.ControllerUtils.{clearUtmCookie, fieldErrorJson, formErrorsJson, parseURL, safeLocalPath}
+import controllers.helper.ControllerUtils.{
+  clearUtmCookie,
+  fieldErrorJson,
+  formErrorsJson,
+  parseURL,
+  publicBaseUrl,
+  safeLocalPath
+}
 import forms.*
 import models.auth.{DefaultEnv, RememberMeSettings}
-import models.user.{Role, SidewalkUserWithRole, UserUtm}
+import models.user.{NewsEmailOptOutSource, Role, SidewalkUserWithRole, UserUtm}
 import models.utils.{IpAddress, ProfanityGuard}
 import play.api.i18n.Messages
-import play.api.libs.json.{JsError, Json}
+import play.api.libs.json.Json
 import play.api.libs.mailer.{Email, MailerClient}
-import play.api.mvc.{AnyContent, Request, RequestHeader}
+import play.api.mvc.{AnyContent, DiscardingCookie, Request, RequestHeader, Result}
 import play.api.{Configuration, Logger}
 import play.silhouette.api.*
 import org.postgresql.util.{PSQLException, PSQLState}
@@ -22,8 +29,9 @@ import play.silhouette.impl.providers.CredentialsProvider
 import java.time.OffsetDateTime
 import java.util.UUID
 import javax.inject.*
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.{blocking, ExecutionContext, Future}
 import scala.util.Random
+import scala.util.control.NonFatal
 
 @Singleton
 class UserController @Inject() (
@@ -39,6 +47,8 @@ class UserController @Inject() (
     rateLimiter: service.RateLimiter
 )(using ec: ExecutionContext, assets: AssetsFinder)
     extends CustomBaseController(cc) {
+  import UserController.*
+
   given Configuration = config
   private val logger  = Logger(this.getClass)
 
@@ -151,12 +161,22 @@ class UserController @Inject() (
   }
 
   /**
-   * Handles the sign-out action.
+   * Signs the user out and redirects to `url`.
+   *
+   * Anyone else goes home instead: `url` is often a tool page, which makes a new account for a visitor without one.
+   * A link from another site never signs anyone out, so other sites can't sign users out (#5706).
    */
-  def signOut(url: String) = cc.securityService.SecuredAction { implicit request =>
-    cc.loggingService.insert(request.identity.userId, request.ipAddress, "SignOut")
-    silhouette.env.eventBus.publish(LogoutEvent(request.identity, request))
-    silhouette.env.authenticatorService.discard(request.authenticator, Redirect(safeLocalPath(url)))
+  def signOut(url: String) = silhouette.UserAwareAction.async { implicit request =>
+    val fromOtherSite = request.headers.get("Sec-Fetch-Site").contains("cross-site")
+    (request.identity, request.authenticator) match {
+      case _ if fromOtherSite                => Future.successful(Redirect("/"))
+      case (Some(user), Some(authenticator)) =>
+        cc.loggingService.insert(user.userId, request.ipAddress, "SignOut")
+        silhouette.env.eventBus.publish(LogoutEvent(user, request))
+        silhouette.env.authenticatorService.discard(authenticator, Redirect(safeLocalPath(url)))
+      case (None, Some(authenticator)) => silhouette.env.authenticatorService.discard(authenticator, Redirect("/"))
+      case _                           => Future.successful(Redirect("/"))
+    }
   }
 
   /** Renders the forgot-password page, for signed-in users too since Settings links here (#2285). */
@@ -184,17 +204,33 @@ class UserController @Inject() (
     }
   }
 
-  // Saves a page's activity string to webpage_activity. Works without a session too, logging no user (#4643).
-  def logWebpageActivity() = cc.securityService.UserAwareAction(parse.json) { implicit request =>
-    request.body
-      .validate[String]
-      .fold(
-        errors => { Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors)))) },
-        submission => {
-          cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, submission)
-          Future.successful(Ok(Json.obj()))
+  /**
+   * Saves a page's activity string to `webpage_activity`. Works without a session too, logging no user (#4643).
+   *
+   * Anyone can call this, so the string's length and the rows one caller can add are both limited.
+   */
+  def logWebpageActivity() = cc.securityService.UserAwareAction(parse.json(maxLength = ActivityMaxBytes)) {
+    implicit request =>
+      val limitKey = activityLimitKey(request.identity.map(_.userId), request.ipAddress)
+      val limit    = rateLimiter.limit("webpage-activity")
+      val result   =
+        if (!rateLimiter.allow(limitKey, limit)) {
+          val retryAfter = rateLimiter.retryAfterSeconds(limitKey).getOrElse(limit.window.toSeconds)
+          TooManyRequests(Json.obj("status" -> "Error", "message" -> "Too many activity log requests."))
+            .withHeaders(RETRY_AFTER -> retryAfter.toString)
+        } else {
+          request.body.asOpt[String] match {
+            case None => BadRequest(Json.obj("status" -> "Error", "message" -> "Expecting a JSON string."))
+            case Some(text) if text.length > ActivityMaxChars =>
+              BadRequest(
+                Json.obj("status" -> "Error", "message" -> s"An activity is at most $ActivityMaxChars characters.")
+              )
+            case Some(text) =>
+              cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, text)
+              Ok(Json.obj())
+          }
         }
-      )
+      Future.successful(result)
   }
 
   /**
@@ -373,8 +409,9 @@ class UserController @Inject() (
    * Registers a new user.
    */
   def signUpPost() = silhouette.UserAwareAction.async { implicit request =>
-    val ipAddress: IpAddress      = request.ipAddress
-    val oldUserId: Option[String] = request.identity.map(_.userId)
+    val ipAddress: IpAddress       = request.ipAddress
+    val oldUserId: Option[String]  = request.identity.map(_.userId)
+    val anonUserId: Option[String] = request.identity.filter(_.role == Role.Anonymous).map(_.userId)
 
     // Grab the URL we want to redirect to that was passed as a hidden field in the form.
     val returnUrl: String = request.body.asFormUrlEncoded
@@ -383,9 +420,20 @@ class UserController @Inject() (
       .getOrElse("/") // Default redirect path if no returnUrl.
     val (returnUrlPath, returnUrlQuery) = parseURL(returnUrl)
 
+    /** Sends a caller who already has a registered account on to the page they were on, writing nothing. */
+    def alreadySignedIn(): Future[play.api.mvc.Result] = {
+      cc.loggingService.insert(oldUserId, ipAddress, "SignUp_Rejected_AlreadySignedIn")
+      val target = safeLocalPath(returnUrl)
+      Future.successful(if (wantsJson) Ok(Json.obj("redirect" -> target)) else Redirect(target))
+    }
+    val isSignedIn: Boolean = request.identity.exists(_.role != Role.Anonymous)
+
     // Per-IP throttle on account creation, checked pre-bind so rejected POSTs count too — each one still costs a form
     // bind and, past it, a bcrypt hash.
-    rateLimited("signup", Seq(s"signup:ip:$ipAddress"), "/signUp").map(Future.successful).getOrElse {
+    val refusal = rateLimited("signup", Seq(s"signup:ip:$ipAddress"), "/signUp")
+      .map(Future.successful)
+      .orElse(Option.when(isSignedIn)(alreadySignedIn()))
+    refusal.getOrElse {
       SignUpForm.form
         .bindFromRequest()
         .fold(
@@ -442,22 +490,40 @@ class UserController @Inject() (
               } else {
                 // If username and email are unique, create the new user.
                 val loginInfo         = LoginInfo(CredentialsProvider.ID, email)
-                val newUserId: String = oldUserId.getOrElse(UUID.randomUUID().toString)
+                val newUserId: String = anonUserId.getOrElse(UUID.randomUUID().toString)
                 val newUser           =
                   SidewalkUserWithRole(newUserId, data.username, email, Role.Registered, communityService = false,
                     false, measurementSystem = None)
-                val pwInfo = passwordHasher.hash(data.password)
+                val pwInfo              = passwordHasher.hash(data.password)
+                val newsEmailPreChecked = configService.getNewsEmailPreChecked
 
                 (for {
-                  user          <- authenticationService.createUser(newUser, CredentialsProvider.ID, pwInfo, oldUserId)
+                  user          <- authenticationService.createUser(newUser, CredentialsProvider.ID, pwInfo, anonUserId)
                   authenticator <- silhouette.env.authenticatorService.create(loginInfo)
                   value         <- silhouette.env.authenticatorService.init(authenticator)
                   result        <- silhouette.env.authenticatorService.embed(value, result)
                   _             <- saveUtms(user.userId)
+                  // A box left at its default writes nothing. Ticking a box that started unchecked is consent; an
+                  // unchecked box is an opt-out, recorded as turned off or left off.
+                  _ <- (data.newsEmail, newsEmailPreChecked) match {
+                    case (true, true)  => Future.successful(0)
+                    case (true, false) => userService.consentToNewsEmail(user.userId)
+                    case (false, true) =>
+                      userService.optOutOfNewsEmail(user.userId, NewsEmailOptOutSource.SignUpOptedOut)
+                    case (false, false) =>
+                      userService.optOutOfNewsEmail(user.userId, NewsEmailOptOutSource.SignUpNotOptedIn)
+                  }
                 } yield {
                   // Log the sign-up/in.
                   cc.loggingService.insert(user.userId, ipAddress, "SignUp")
                   cc.loggingService.insert(user.userId, ipAddress, "SignIn")
+                  if (data.newsEmail != newsEmailPreChecked) {
+                    val _ = cc.loggingService.insert(
+                      user.userId,
+                      ipAddress,
+                      s"Click_module=NewsEmail_subscribed=${data.newsEmail}_source=SignUp"
+                    )
+                  }
 
                   silhouette.env.eventBus.publish(SignUpEvent(user, request))
                   silhouette.env.eventBus.publish(LoginEvent(user, request))
@@ -474,6 +540,8 @@ class UserController @Inject() (
                         Conflict
                       )
                     else rejection("Duplicate_Email_Error", "email", Messages("user.exists"), Conflict)
+                  // Lost a race, e.g. a double submit whose other half registered the account first.
+                  case _: service.AccountNotAnonymousException => alreadySignedIn()
                 }
               }
             }).flatMap(identity) // Flatten the Future[Future[T]] to Future[T].
@@ -513,33 +581,78 @@ class UserController @Inject() (
   }
 
   /**
-   * If there is no user signed in, an anon user with randomly generated username/password is created.
+   * Where a visitor with no account stops on the way to a page that needs one (#6145). Opening the Continue page makes
+   * nothing: its script asks [[createAnonAccount]] once a person has acted. A browser whose cookie says a person
+   * already has gets the account here and never sees the page.
+   *
+   * @param url The page the visitor asked for.
    */
   def signUpAnon(url: String) = silhouette.UserAwareAction.async { implicit request =>
-    val qString = request.queryString.-("url") // Query string to pass along; remove the url parameter.
+    val qString = request.queryString.-("url")
     val target  = safeLocalPath(url)
     request.identity match {
-      case Some(user) =>
-        Future.successful(Redirect(target, qString))
+      case Some(_) => Future.successful(Redirect(target, qString))
+      // Over the limit, they get the page, whose own request is the one that reports it.
+      case None if ControllerUtils.personActedEarlier(request) && anonSignUpRetryAfter.isEmpty =>
+        signUpAnonUser(target, qString, actedEarlier = true)
       case None =>
-        // Each anon sign-up costs a bcrypt hash and inserts across several tables, unauthenticated, so it needs its
-        // own IP bound. Checked directly rather than via rateLimited(): that helper's no-JS branch redirects, and any
-        // redirect from here can loop — every SecuredAction bounces cookie-less clients back to /anonSignUp
-        // (CustomSecuredErrorHandler), so the throttle response must stay a plain 429.
-        val anonKey   = s"anon-signup:ip:${request.ipAddress}"
-        val anonLimit = rateLimiter.limit("anon-signup")
-        if (!rateLimiter.allow(anonKey, anonLimit)) {
-          val retryAfter = rateLimiter.retryAfterSeconds(anonKey).getOrElse(anonLimit.window.toSeconds)
-          Future.successful(
-            TooManyRequests(Messages("authenticate.error.too.many"))
-              .withHeaders("Retry-After" -> retryAfter.toString)
-          )
-        } else signUpAnonUser(target, qString)
+        configService
+          .getCommonPageData(request2Messages.lang)
+          .map(commonData => noStore(Ok(views.html.authentication.anonSignUp(commonData))))
     }
   }
 
-  /** Creates an anon user with a randomly generated username/password, signs them in, and redirects to `target`. */
-  private def signUpAnonUser(target: String, qString: Map[String, Seq[String]])(using
+  /**
+   * Makes an anonymous account for a visitor who has none, and signs them in.
+   *
+   * @param url The page to go to next. A form post is redirected there; a fetch is told it as JSON.
+   */
+  def createAnonAccount(url: String) = silhouette.UserAwareAction.async { implicit request =>
+    val qString = request.queryString.-("url")
+    val target  = safeLocalPath(url)
+    request.identity match {
+      case Some(_) => Future.successful(nextPage(target, qString))
+      case None    =>
+        anonSignUpRetryAfter match {
+          // A plain 429, not rateLimited()'s redirect: the Continue page shows this answer as its error.
+          case Some(retryAfter) =>
+            Future.successful(
+              TooManyRequests(Messages("authenticate.error.too.many"))
+                .withHeaders("Retry-After" -> retryAfter.toString)
+            )
+          case None => signUpAnonUser(target, qString)
+        }
+    }
+  }
+
+  /**
+   * Counts one anonymous sign-up against the caller's address. Each costs a bcrypt hash and inserts across several
+   * tables, unauthenticated, so it needs its own IP bound.
+   *
+   * @return How many seconds to wait, if this address has asked too often; None if it may go ahead.
+   */
+  private def anonSignUpRetryAfter(using request: RequestHeader): Option[Long] = {
+    val anonKey   = s"anon-signup:ip:${request.ipAddress}"
+    val anonLimit = rateLimiter.limit("anon-signup")
+    if (rateLimiter.allow(anonKey, anonLimit)) None
+    else Some(rateLimiter.retryAfterSeconds(anonKey).getOrElse(anonLimit.window.toSeconds))
+  }
+
+  /**
+   * @return Where a visitor who asked for an account goes next: as JSON for a fetch, which can't read where a
+   *         redirect points without following it, else as the redirect itself.
+   */
+  private def nextPage(target: String, qString: Map[String, Seq[String]])(using request: RequestHeader): Result = {
+    val redirect = Redirect(target, qString)
+    if (wantsJson) Ok(Json.obj("next" -> redirect.header.headers(LOCATION))) else redirect
+  }
+
+  /**
+   * Creates an anon user with a random username and password, signs them in, and sends them on to `target`.
+   *
+   * @param actedEarlier Whether the account is given on the browser's word that a person acted on an earlier page.
+   */
+  private def signUpAnonUser(target: String, qString: Map[String, Seq[String]], actedEarlier: Boolean = false)(using
       request: play.silhouette.api.actions.UserAwareRequest[DefaultEnv, play.api.mvc.AnyContent]
   ): Future[play.api.mvc.Result] = {
     val randomPassword: String = Random.alphanumeric take 16 mkString ""
@@ -552,9 +665,9 @@ class UserController @Inject() (
       user          <- authenticationService.createUser(newAnonUser, loginInfo.providerID, pwInfo, oldUserId = None)
       authenticator <- silhouette.env.authenticatorService.create(loginInfo)
       value         <- silhouette.env.authenticatorService.init(authenticator)
-      // Strip UTM params from redirect to avoid double-capture in index().
+      // Strip UTM params from the next page's URL to avoid double-capture in index().
       qStringNoUtm = qString.filterNot { case (k, _) => k.startsWith("utm_") }
-      result <- silhouette.env.authenticatorService.embed(value, Redirect(target, qStringNoUtm))
+      result <- silhouette.env.authenticatorService.embed(value, nextPage(target, qStringNoUtm))
 
       _ <- saveUtms(user.userId, ControllerUtils.utmParams(qString))
     } yield {
@@ -563,11 +676,19 @@ class UserController @Inject() (
         if (qString.isEmpty) s"""AnonAutoSignUp_url="$target""""
         else s"""AnonAutoSignUp_url="$target?${qString.map { case (k, v) => k + "=" + v.mkString }.mkString("&")}""""
       cc.loggingService.insert(user.userId, request.ipAddress, activityStr)
+      // Tells who never saw the Continue page, who passed it unnoticed, and who had to find its button (#6145).
+      val sawNoPage = Option.when(actedEarlier)("AnonSignUp_ActedEarlier")
+      val waited    = request.headers.get("X-Waited-Ms").flatMap(_.toIntOption).filter(_ >= 0)
+      (sawNoPage ++ waited.map(ms => s"AnonSignUp_WaitedMs=$ms")).foreach { activity =>
+        cc.loggingService.insert(user.userId, request.ipAddress, activity)
+      }
 
       silhouette.env.eventBus.publish(SignUpEvent(user, request))
       silhouette.env.eventBus.publish(LoginEvent(user, request))
 
-      clearUtmCookie(result, config)
+      // The "person acted" cookie is spent on this one account, so a browser that drops the account's cookie comes back
+      // to the Continue page and its message, not to another account.
+      clearUtmCookie(result, config).discardingCookies(DiscardingCookie(ControllerUtils.PersonActedCookieName))
     }
   }
 
@@ -591,10 +712,10 @@ class UserController @Inject() (
   }
 
   /**
-   * Sends an email with password reset instructions.
+   * Sends password reset instructions to the submitted email when it belongs to an account.
    *
-   * It sends an email to the given address if it exists in the database. Otherwise we do not show the user
-   * a notice for not existing email addresses to prevent the leak of existing email addresses.
+   * The confirmation is the same whether or not the address is registered; only a failed send is reported to the
+   * user (#4531).
    */
   def submitForgottenPassword = silhouette.UserAwareAction.async { implicit request =>
     val ipAddress: IpAddress   = request.ipAddress
@@ -621,19 +742,31 @@ class UserController @Inject() (
     }
   }
 
-  /** Emails password reset instructions to `email` if it belongs to an account, responding identically either way. */
+  /**
+   * Emails password reset instructions to `email` if it belongs to an account.
+   *
+   * An unknown address and a delivered email get the same confirmation, so the response never says whether an
+   * address is registered. A send that fails is the one exception: the user is told it did not go out rather than
+   * left waiting for mail that will never arrive (#4531). That does differ from the unknown-address response while
+   * the mailer is down, a signal the per-IP and per-email `forgot` throttles keep expensive to probe.
+   *
+   * @param email The address the user typed into the form.
+   * @param userId The signed-in user making the request, if any.
+   * @param ipAddress The requester's IP address, for the webpage_activity log.
+   * @return A redirect back to the form carrying an `info` flash when the reset link was sent or the address is
+   *         unknown, or an `error` flash when the send failed.
+   */
   private def submitForgottenPasswordForEmail(email: String, userId: Option[String], ipAddress: IpAddress)(using
       request: play.silhouette.api.actions.UserAwareRequest[DefaultEnv, play.api.mvc.AnyContent]
   ): Future[play.api.mvc.Result] = {
-    val result = Redirect(routes.UserController.forgotPassword)
+    val sentResult = Redirect(routes.UserController.forgotPassword)
       .flashing("info" -> Messages("reset.pw.email.reset.pw.sent"))
     cc.loggingService.insert(userId, ipAddress, s"""PasswordResetAttempt_Email="$email"""")
 
     authenticationService.findByEmail(email).flatMap {
       case Some(user) =>
-        // User exists, create a new token and send an email with the reset link.
         authenticationService.createToken(user.userId).flatMap { authTokenID =>
-          val url = routes.UserController.resetPasswordPage(authTokenID).absoluteURL()
+          val url = publicBaseUrl(config) + routes.UserController.resetPasswordPage(authTokenID).url
 
           val resetEmail = Email(
             Messages("reset.pw.email.reset.title"),
@@ -642,29 +775,31 @@ class UserController @Inject() (
             bodyHtml = Some(views.html.authentication.resetPasswordEmail(user, url).body)
           )
 
-          try {
-            mailerClient.send(resetEmail)
-            cc.loggingService.insert(userId, ipAddress, s"""PasswordResetSuccess_Email="$email"""")
-            Future.successful(result)
-          } catch {
-            case e: Exception =>
+          // The SMTP client blocks for up to play.mailer.connectiontimeout + play.mailer.timeout; `blocking` lets the
+          // pool compensate rather than starve other requests on it. An unsent token is harmless: nobody knows it,
+          // it expires on its own, and a retry creates a fresh one.
+          Future(blocking(mailerClient.send(resetEmail)))
+            .map { _ =>
+              cc.loggingService.insert(userId, ipAddress, s"""PasswordResetSuccess_Email="$email"""")
+              sentResult
+            }
+            .recover { case NonFatal(e) =>
               cc.loggingService.insert(
                 userId,
                 ipAddress,
                 s"""PasswordResetFail_Email="$email"_Reason=${e.getClass.getCanonicalName}"""
               )
-              logger.error("Failed to send password reset email", e)
-              // Show the same confirmation regardless: a mailer outage must not 500 the user, nor reveal
-              // (via a differing response) that this email is registered. Delivery health is ops' concern.
-              Future.successful(result)
-          }
+              logger.error(s"Failed to send password reset email to $email", e)
+              Redirect(routes.UserController.forgotPassword)
+                .flashing("error" -> Messages("reset.pw.email.send.failed"))
+            }
         }
 
-      // This is the case where the email was not found in the database.
+      // Nothing is sent for an unknown address, so nothing can fail: same confirmation as a delivery.
       case None =>
         cc.loggingService
           .insert(userId, ipAddress, s"""PasswordResetFail_Email="$email"_Reason=EmailNotFound""")
-        Future.successful(result)
+        Future.successful(sentResult)
     }
   }
 
@@ -725,4 +860,17 @@ class UserController @Inject() (
         )
     }
   }
+}
+
+object UserController {
+
+  /** Longest activity string `POST /userapi/logWebpageActivity` stores. The app's own are under 300 characters. */
+  val ActivityMaxChars: Int = 1000
+
+  /** Largest body that route reads: 8 KB, room for [[ActivityMaxChars]] escaped characters. */
+  val ActivityMaxBytes: Long = 8L * 1024
+
+  /** @return The `rate-limit.webpage-activity` key for a caller: their account, or their address with no session. */
+  def activityLimitKey(userId: Option[String], ipAddress: IpAddress): String =
+    s"webpage-activity:${userId.fold(s"ip:$ipAddress")(id => s"user:$id")}"
 }
