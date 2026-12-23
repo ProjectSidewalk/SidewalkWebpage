@@ -362,6 +362,21 @@ describe('the reason pop-up on a Gallery card (#5475)', () => {
       expect(lostFocus).not.toHaveBeenCalled();
     });
 
+    test('do not come back when the card has another vote by the time the change fails', async () => {
+      const { card, props } = makeMenu();
+      await typeReason(card, 'a tree');
+      let answer;
+      post.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+      click(button(card, 'unsure'));
+      click(button(card, 'agree'));
+      await flush();
+      answer(await refused());
+      await flush();
+
+      expect(props.user_validation).toBe('Agree');
+      expect(popoverShown()).toBe(false);
+    });
+
     test('go once a change to Agree lands, and a failed change with none typed asks nothing', async () => {
       const { card } = makeMenu();
       await typeReason(card, 'a tree');
