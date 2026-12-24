@@ -27,7 +27,8 @@ object AiService {
 
   /**
    * Tells the AI server's own "no imagery" 502, after which the label can never be assessed, from the one its Apache
-   * sends while the server is down. The message must match the one in sidewalk-ai-api's main.py.
+   * sends while the server is down. The message must match the one in sidewalk-ai-api's main.py. Its 503 means it has
+   * no usable copy of the panorama right now, so that label is tried again like after any other failure.
    * @param body The 502 response's body.
    * @return True when the AI server itself said it couldn't fetch the panorama.
    */
@@ -231,7 +232,11 @@ class AiServiceImpl @Inject() (
       "x"           -> (labelData.labelPoint.panoX.toDouble / labelData.panoData.width.get).toString,
       "y"           -> (labelData.labelPoint.panoY.toDouble / labelData.panoData.height.get).toString,
       "city"        -> cityId,
-      "coord_frame" -> "level"
+      "coord_frame" -> "level",
+      // The API refuses imagery whose size doesn't fit the pano's: some files in the pano store are cut off or padded
+      // with black, and a label's x/y points at the wrong spot in those (sidewalk-ai-api#32).
+      "pano_width"  -> labelData.panoData.width.get.toString,
+      "pano_height" -> labelData.panoData.height.get.toString
     ) ++ labelData.panoData.cameraPitch.filter(validPose).map(p => "camera_pitch" -> p.toString) ++
       labelData.panoData.cameraRoll.filter(validPose).map(r => "camera_roll" -> r.toString)
 
