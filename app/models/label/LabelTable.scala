@@ -3440,13 +3440,18 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
   /**
    * Get a list of labels for AI to validate, prioritizing unvalidated labels on older images.
    * @param n The number of labels to retrieve
+   * @param labelTypes The label types to pick from, which depend on the city's AI settings (#5832)
    * @param labelId Only consider this label, for re-assessing one label right after its type changed (#3671)
    * @return A sequence of LabelDataForAi objects to feed to the SidewalkAI API for validation
    */
-  def getLabelsToValidateWithAi(n: Int, labelId: Option[Int] = None): DBIO[Seq[LabelDataForAi]] = {
+  def getLabelsToValidateWithAi(
+      n: Int,
+      labelTypes: Set[LabelType],
+      labelId: Option[Int] = None
+  ): DBIO[Seq[LabelDataForAi]] = {
     val possibleLabels = labels
       .filterOpt(labelId)(_.labelId === _)
-      .filter(_.labelType inSet LabelType.aiLabelTypes)
+      .filter(_.labelType inSet labelTypes)
       .join(userRoles)
       .on(_.userId === _.userId)
       .filter { case (l, ur) => ur.role =!= Role.Ai } // No labels created by AI

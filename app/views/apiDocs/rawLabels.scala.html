@@ -501,7 +501,7 @@
           <tr>
             <td><code>properties.ai_assessment</code></td>
             <td><code>object | null</code></td>
-            <td>The AI validator's own answer about the label; <code>null</code> if it has not assessed the label as its current type. This is not the AI's vote, which is in <code>properties.validations</code>: when <code>validation_accuracy</code> is below @aiAccuracyBar the vote is recorded as <code>Unsure</code>, while <code>validation_result</code> keeps the model's answer.</td>
+            <td>The AI validator's own answer about the label; <code>null</code> if it has not assessed the label as its current type. This is not the AI's vote, which is in <code>properties.validations</code>: the AI votes <code>Unsure</code> when <code>validation_accuracy</code> is below @aiAccuracyBar and, currently, whenever its answer is <code>Disagree</code>, and some answers may be saved here without a vote. <code>validation_result</code> always keeps the model's answer.</td>
           </tr>
           <tr>
             <td><code>properties.ai_assessment.validation_result</code></td>

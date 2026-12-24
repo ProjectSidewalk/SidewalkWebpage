@@ -77,21 +77,27 @@ class AiServiceImpl @Inject() (
   private val logger                         = Logger(this.getClass)
   private val cityId: String                 = config.get[String]("city-id")
   private val AI_ENABLED: Boolean            = config.get[Boolean]("ai-enabled")
-  private val AI_VALIDATIONS_ON: Boolean     = config.get[Boolean](s"city-params.ai-validation-enabled.$cityId")
   private val AI_TAG_SUGGESTIONS_ON: Boolean = config.get[Boolean](s"city-params.ai-tag-suggestions-enabled.$cityId")
-  private val AI_VALIDATION_MIN_ACCURACY: Double = config.get[Double](s"city-params.ai-validation-min-accuracy.$cityId")
+  // Read here, and not on first use, so that a mistake in the settings stops the server from starting.
+  private val votePolicy: AiVotePolicy = AiVotePolicy.fromConfig(config.underlying, cityId)
+
+  /** The label types this server sends to the AI, for validation or for tag suggestions; none where the AI is off. */
+  private val typesToSend: Set[LabelType] =
+    if (AI_ENABLED) votePolicy.typesToSend(AI_TAG_SUGGESTIONS_ON) else Set.empty
+
   // The password the AI server checks on every request (#4003). Warn at startup if it's missing rather than at 3am.
   private val AI_API_KEY: String = config.getOptional[String]("sidewalk-ai-api-key").map(_.trim).getOrElse("")
-  if (AI_ENABLED && (AI_VALIDATIONS_ON || AI_TAG_SUGGESTIONS_ON) && AI_API_KEY.isEmpty)
+  if (typesToSend.nonEmpty && AI_API_KEY.isEmpty)
     logger.error("SIDEWALK_AI_API_KEY is not set: every request to the AI server will be rejected with 401.")
 
   def validateLabelsWithAi(labelIds: Seq[Int]): Future[Seq[Option[LabelAiAssessment]]] = {
-    if (AI_ENABLED && (AI_VALIDATIONS_ON || AI_TAG_SUGGESTIONS_ON)) {
+    if (typesToSend.nonEmpty) {
       Future.sequence {
         labelIds.map { labelId =>
           // Fetch label metadata from the database.
           db.run(labelTable.getLabelDataForAi(labelId))
             .flatMap {
+              case Some(labelData) if !typesToSend.contains(labelData.labelType) => Future.successful(None)
               // Call the AI API to process the panorama data and validate labels.
               case Some(labelData) => callAiApiAndSubmitData(labelData)
               case None            =>
@@ -104,15 +110,15 @@ class AiServiceImpl @Inject() (
         }
       }
     } else {
-      logger.info("AI validations or tag suggestions are disabled for this city.")
+      logger.info("AI validations and tag suggestions are disabled for this city.")
       Future.successful(Seq.empty[Option[LabelAiAssessment]])
     }
   }
 
   def validateLabelsWithAiDaily(n: Int): Future[Seq[Option[LabelAiAssessment]]] = {
-    if (AI_ENABLED && (AI_VALIDATIONS_ON || AI_TAG_SUGGESTIONS_ON)) {
+    if (typesToSend.nonEmpty) {
       // Run Sidewalk AI API calls sequentially.
-      db.run(labelTable.getLabelsToValidateWithAi(n)).flatMap { labelDataSeq =>
+      db.run(labelTable.getLabelsToValidateWithAi(n, typesToSend)).flatMap { labelDataSeq =>
         labelDataSeq.foldLeft(Future.successful(List.empty[Option[LabelAiAssessment]])) { (accFuture, labelData) =>
           for {
             acc    <- accFuture
@@ -121,14 +127,14 @@ class AiServiceImpl @Inject() (
         }
       }
     } else {
-      logger.info("AI validations or tag suggestions are disabled for this city.")
+      logger.info("AI validations and tag suggestions are disabled for this city.")
       Future.successful(Seq.empty)
     }
   }
 
   def reassessAfterTypeChange(labelId: Int): Future[Unit] = {
-    if (AI_ENABLED && (AI_VALIDATIONS_ON || AI_TAG_SUGGESTIONS_ON)) {
-      db.run(labelTable.getLabelsToValidateWithAi(1, Some(labelId)))
+    if (typesToSend.nonEmpty) {
+      db.run(labelTable.getLabelsToValidateWithAi(1, typesToSend, Some(labelId)))
         .flatMap(labelData => Future.traverse(labelData)(callAiApiAndSubmitData))
         .map(_ => ())
         .recover { case e => logger.error(s"AI re-assessment after a type change failed for label $labelId:", e) }
@@ -151,44 +157,8 @@ class AiServiceImpl @Inject() (
       case Some((aiResults, labelData)) =>
         logger.debug(aiResults.toString)
 
-        // If AI validations are enabled, submit a validation.
-        val validationId: DBIO[Option[Int]] =
-          if (AI_VALIDATIONS_ON) {
-            val labelPoint = labelData.labelPoint
-
-            // If confidence is below the threshold, submit an Unsure validation instead.
-            val aiValResult: ValidationOption =
-              if (aiResults.validationAccuracy >= AI_VALIDATION_MIN_ACCURACY) aiResults.validationResult
-              else ValidationOption.Unsure
-
-            // Get the AI's mission_id and the label's current info, then create and submit the validation.
-            for {
-              aiMissionId: Int <- getAiValidateMissionId(labelData.labelType)
-              label: Label     <- labelTable.find(labelId).map(_.get) // If we got this far, we know label exists.
-              validation: LabelValidation = LabelValidation(
-                0, labelId, labelData.labelType, aiValResult, SidewalkUserTable.aiUserId, aiMissionId,
-                Some(labelPoint.canvasX), Some(labelPoint.canvasY), labelPoint.heading, labelPoint.pitch,
-                labelPoint.zoom, labelPoint.canvasWidth, labelPoint.canvasHeight, startTime, aiResults.timestamp,
-                UiSource.SidewalkAI, ViewerType.Default
-              )
-              // The AI only votes, so it never edits the label.
-              valId: Option[Int] <- validationService
-                .submitValidationsDbio(
-                  Seq(
-                    ValidationSubmission(validation, newLabelType = None, label.severity, label.tags, comment = None,
-                      undone = false, redone = false, canEdit = false)
-                  )
-                )
-                .map(_.headOption)
-            } yield valId
-          } else DBIO.successful(None)
-
-        // Add AI information to the label_ai_assessment table, including validation_id if one was added.
-        val saveDataAction: Future[Option[LabelAiAssessment]] = db.run((for {
-          validationIdOpt: Option[Int] <- validationId
-          aiResultsWithValId = aiResults.copy(labelValidationId = validationIdOpt)
-          _ <- labelAiAssessmentTable.save(aiResultsWithValId)
-        } yield Some(aiResultsWithValId)).transactionally)
+        val saveDataAction: Future[Option[LabelAiAssessment]] =
+          db.run(saveAiResults(labelData, aiResults, startTime).transactionally).map(Some(_))
 
         // Set up some error logging.
         saveDataAction.onComplete(x => {
@@ -199,6 +169,55 @@ class AiServiceImpl @Inject() (
 
         saveDataAction
     }
+  }
+
+  /**
+   * Saves the AI's assessment of a label, along with its vote where the city's policy has it cast one.
+   * @param labelData The label the AI assessed.
+   * @param aiResults The AI's assessment, not yet saved.
+   * @param startTime When the label was sent to the AI, saved as the start of the vote.
+   * @return The assessment, carrying the label_validation_id of the vote if one was cast.
+   */
+  private[service] def saveAiResults(
+      labelData: LabelDataForAi,
+      aiResults: LabelAiAssessment,
+      startTime: OffsetDateTime
+  ): DBIO[LabelAiAssessment] = {
+    val labelId: Int                   = labelData.labelId
+    val labelPoint                     = labelData.labelPoint
+    val vote: Option[ValidationOption] =
+      votePolicy.voteFor(labelData.labelType, aiResults.validationResult, aiResults.validationAccuracy)
+
+    val validationId: DBIO[Option[Int]] = vote match {
+      case None              => DBIO.successful(None)
+      case Some(aiValResult) =>
+        // Get the AI's mission_id and the label's current info, then create and submit the validation.
+        for {
+          aiMissionId: Int <- getAiValidateMissionId(labelData.labelType)
+          label: Label     <- labelTable.find(labelId).map(_.get) // If we got this far, we know label exists.
+          validation: LabelValidation = LabelValidation(
+            0, labelId, labelData.labelType, aiValResult, SidewalkUserTable.aiUserId, aiMissionId,
+            Some(labelPoint.canvasX), Some(labelPoint.canvasY), labelPoint.heading, labelPoint.pitch, labelPoint.zoom,
+            labelPoint.canvasWidth, labelPoint.canvasHeight, startTime, aiResults.timestamp, UiSource.SidewalkAI,
+            ViewerType.Default
+          )
+          // The AI only votes, so it never edits the label.
+          valId: Option[Int] <- validationService
+            .submitValidationsDbio(
+              Seq(
+                ValidationSubmission(validation, newLabelType = None, label.severity, label.tags, comment = None,
+                  undone = false, redone = false, canEdit = false)
+              )
+            )
+            .map(_.headOption)
+        } yield valId
+    }
+
+    for {
+      validationIdOpt: Option[Int] <- validationId
+      aiResultsWithValId = aiResults.copy(labelValidationId = validationIdOpt)
+      _ <- labelAiAssessmentTable.save(aiResultsWithValId)
+    } yield aiResultsWithValId
   }
 
   /**

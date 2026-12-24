@@ -33,8 +33,8 @@ Crosswalk labels, and suggests tags for them.
    crop on the click (#4784/#5788); AI-labeler labels are `rig` and skip that step (#5790).
 3. The response (result, estimated accuracy, per-tag scores, API version, and each model's id, training date and
    HuggingFace revision) is saved in `label_ai_assessment` with the type it judged, so retyping a label makes it stale
-   (#3671). Where the city has AI validations on and accuracy ≥ `ai-validation-min-accuracy` (0.92 everywhere today), a
-   real `label_validation` is saved as the `SidewalkAI` user; below that, Unsure. If the API says it can't fetch the
+   (#3671). `AiVotePolicy` then decides whether it also becomes a `label_validation` by the `SidewalkAI` user, from the
+   mode the city gives that label type and verdict (see **Vote modes** below). If the API says it can't fetch the
    panorama, a `label_ai_failure` row excludes the label for good; any other error (e.g. the 502s while the AI server
    restarts) is retried the next night.
 4. Shown in the *Humans vs AI* admin dashboard (`/admin/humans-vs-ai`) and by the AI icon
@@ -50,9 +50,32 @@ Crosswalk labels, and suggests tags for them.
   thresholds for the most recall at precision ≥ 0.92 (Wilson lower bound ≥ 0.90), the same bar as
   `ai-validation-min-accuracy`, so keep the two equal.
 
-**Config:** per city in `cityparams.conf`, `ai-tag-suggestions-enabled`, `ai-validation-enabled` and
-`ai-validation-min-accuracy`; in `application.conf`, `ai-enabled`, `sidewalk-ai-api-hostname` and `sidewalk-ai-api-key`,
-which must match the AI server's key, so change both at the same time.
+**Vote modes** (#5832): `ai-validation-modes` in `cityparams.conf` gives each city, label type and verdict (`agree`,
+`disagree`) one of four modes.
+
+| Mode | Assessment saved | Vote cast |
+|---|---|---|
+| `vote` | yes | the verdict when accuracy ≥ `ai-validation-min-accuracy` (0.92 everywhere today); below it, Unsure, or no vote where `below-bar = nothing` |
+| `unsure` | yes | Unsure, whatever the accuracy |
+| `shadow` | yes | none |
+| `off` | as `shadow`, unless the type has both verdicts off | none |
+
+By default the AI votes Unsure whenever it isn't confident, for every type and city: Agree is `vote` with
+`below-bar = unsure`, and Disagree is `unsure`. A lone Disagree hides a label (#5793), so `unsure` keeps the AI from
+casting one even if the AI server starts reporting higher accuracies for its Disagrees; a spec fails if any city sets
+`disagree = vote`. A city's block lists only what differs.
+
+A type with both verdicts off isn't sent to the AI, except where `ai-tag-suggestions-enabled` is on, because one call
+returns the verdict and the tags. For the same reason, with only one verdict off the type is still sent, and that
+verdict acts like `shadow` whatever the other's mode. `ai-validation-enabled = false` overrides all of this: no votes,
+and nothing scored except for tags. So a city that should only collect scores has it `true` with both verdicts in
+`shadow`. A new mode affects labels assessed from then on; labels already assessed aren't sent again, so their votes,
+or lack of one, stay as they are.
+
+**Config:** per city in `cityparams.conf`, `ai-tag-suggestions-enabled`, `ai-validation-enabled`,
+`ai-validation-modes` and `ai-validation-min-accuracy`; in `application.conf`, `ai-enabled`,
+`sidewalk-ai-api-hostname` and `sidewalk-ai-api-key`, which must match the AI server's key, so change both at the same
+time.
 
 **Deploying the AI server:** follow [How production is
 deployed](https://github.com/ProjectSidewalk/sidewalk-ai-api#how-production-is-deployed) in its README; merging a PR
@@ -130,8 +153,8 @@ the label's `label_ai_info` row, which `submitAiLabelData` writes with the label
 The totals split the same way (#6092): `/v3/api/aggregateStats` has `ai_labels` and `ai_validations` beside its
 totals, and `/v3/api/overallStats` has `labels.count_from_ai` and `validations.ai`, all by the same rule.
 
-`ai_assessment.validation_result` is the model's own answer, not its vote: below `ai-validation-min-accuracy` the
-vote is saved as Unsure.
+`ai_assessment.validation_result` is the model's own answer, not its vote: the city's vote modes may turn it into an
+Unsure or cast no vote at all.
 
 The two AI joins add about a third to a whole-city `rawLabels` read, so a reader inside the site that ignores the AI
 fields (the neighborhood reports) sets `RawLabelFiltersForApi.aiProvenance = false`.
