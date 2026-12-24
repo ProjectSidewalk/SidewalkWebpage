@@ -32,6 +32,42 @@ class PanoDataServiceSpec extends AnyFunSuite with Matchers {
 
   private val eps = 1e-9
 
+  /** A Graph API error body; the shapes are ones Mapillary sent (sidewalk-panorama-tools, September 2026). */
+  private def graphError(kind: String, code: Int, subcode: Option[Int] = None): String =
+    Json
+      .obj(
+        "error" -> (Json.obj("type" -> kind, "code" -> code) ++
+          subcode.fold(Json.obj())(s => Json.obj("error_subcode" -> s)))
+      )
+      .toString
+
+  test("Mapillary existence: a 200 naming the image means it exists, and a 404 means it is gone") {
+    PanoDataService.readMapillaryExistence(200, """{"id": "123"}""") shouldBe Some(true)
+    PanoDataService.readMapillaryExistence(404, "{}") shouldBe Some(false)
+    PanoDataService.readMapillaryExistence(404, "<html>Not Found</html>") shouldBe Some(false)
+    PanoDataService.readMapillaryExistence(404, graphError("MLYApiException", 100, Some(33))) shouldBe Some(false)
+  }
+
+  test("Mapillary existence: code 100/33 also means missing permissions, so it doesn't say the image is gone") {
+    PanoDataService.readMapillaryExistence(400, graphError("MLYApiException", 100, Some(33))) shouldBe None
+  }
+
+  test("Mapillary existence: a token error never says the image is gone, whatever its status") {
+    for (status <- Seq(400, 401, 403, 404, 500)) withClue(s"$status: ") {
+      PanoDataService.readMapillaryExistence(status, graphError("OAuthException", 190)) shouldBe None
+    }
+  }
+
+  test("Mapillary existence: a bad request, a rate limit, a 5xx or a 200 without the image doesn't say") {
+    PanoDataService.readMapillaryExistence(400, graphError("MLYApiException", 100)) shouldBe None
+    PanoDataService.readMapillaryExistence(400, "") shouldBe None
+    PanoDataService.readMapillaryExistence(429, "{}") shouldBe None
+    PanoDataService.readMapillaryExistence(500, "{}") shouldBe None
+    PanoDataService.readMapillaryExistence(503, "<html>Service Unavailable</html>") shouldBe None
+    PanoDataService.readMapillaryExistence(200, "{}") shouldBe None
+    PanoDataService.readMapillaryExistence(200, "not JSON") shouldBe None
+  }
+
   test("cotangent branch: distance is the camera height over tan(depression)") {
     // At 45 degrees the cotangent is 1, so the answer is the fitted camera height itself.
     PanoDataService.estimateDistanceFromPanoM(45.0) shouldBe (2.341219672825709 +- eps)
