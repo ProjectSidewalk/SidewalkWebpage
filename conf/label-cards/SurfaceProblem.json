@@ -166,7 +166,7 @@
       "card": {
         "title": "Grass",
         "headline": "Grass or weeds growing up through the sidewalk",
-        "rule": "Grass can slow wheels, make the ride bumpy, and break up the surface.",
+        "rule": "Label it only if it would be an access problem for any pedestrian. A little grass in the joints doesn't count.",
         "standards": [],
         "drawing_alt": "Drawing: a sidewalk with grass growing through its joints and cracks",
         "photos": [
@@ -537,8 +537,8 @@
       "tag": "utility panel",
       "card": {
         "title": "Utility panel",
-        "headline": "A raised, sunken, or slippery metal cover",
-        "rule": "Utility panels can introduce uneven surfaces and tripping hazards.",
+        "headline": "A raised, sunken, or broken utility cover",
+        "rule": "An uneven cover can trip people or catch a wheel. A cover flush with the sidewalk doesn't count.",
         "standards": [
           {
             "label": "PROWAG R302.6",
@@ -549,7 +549,7 @@
             "url": "https://www.access-board.gov/prowag/technical.html#r30262-changes-in-level"
           }
         ],
-        "drawing_alt": "Drawing: a metal utility cover set flush in the sidewalk",
+        "drawing_alt": "Drawing: a metal utility cover in the sidewalk with one lid raised above the surface, and a wheelchair user approaching",
         "photos": [
           {
             "alt": "A utility vault lid sunk below the sidewalk, leaving a step at its edges.",

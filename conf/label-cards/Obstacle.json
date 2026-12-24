@@ -212,7 +212,7 @@
       "card": {
         "title": "Vegetation",
         "headline": "Plants grown out over the path",
-        "rule": "Tag plants that obstruct or narrow the path. Grass in cracks is a Surface Problem.",
+        "rule": "Tag plants that obstruct or narrow the path. Grass that makes the surface hard to use is a Surface Problem.",
         "standards": [
           {
             "label": "PROWAG R302.2",
