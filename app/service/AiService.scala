@@ -33,10 +33,10 @@ enum AiOutcome {
   /** The AI can never assess the label, which is recorded so it isn't sent again. */
   case Excluded(reason: String)
 
-  /** The AI server's own code answered, but not with an assessment, or the assessment couldn't be saved. */
+  /** The AI server answered, but not with an assessment, or the outcome couldn't be saved. */
   case Failed(reason: String)
 
-  /** Nothing that reads as the AI server's answer: no connection, a timeout, or an error page. */
+  /** Nothing from the AI server itself: no connection, a timeout, or its proxy saying it can't reach it. */
   case Unreachable(reason: String)
 
   /** The assessment, if there is one. */
@@ -68,7 +68,7 @@ case class AiNightlyRun(
 ) {
   def attempted: Int = answered + excluded + failed + unreachable
 
-  /** Whether to give up for tonight: with the server down, every further label could take a full request timeout. */
+  /** Whether to give up for tonight: with the server hung, every further label could take a full request timeout. */
   def shouldStop: Boolean = unreachableInARow >= AiService.MaxUnreachableInARow
 
   /**
@@ -126,7 +126,7 @@ object AiService {
    * while the former need the places, so neither can hold up the other.
    * @param fresh   Labels the AI hasn't failed on, the first to send first.
    * @param retries Labels it has, the first to send first.
-   * @param n       The number of places.
+   * @param n       The number of places, at least 2, or a waiting retry would always take the only one.
    * @return The labels to send from each.
    */
   def nightlyBatch[T](fresh: Seq[T], retries: Seq[T], n: Int): (Seq[T], Seq[T]) = {
@@ -144,15 +144,21 @@ object AiService {
   def panoFetchFailed(body: String): Boolean =
     Try((Json.parse(body) \ "error").asOpt[String]).toOption.flatten.contains("Failed to fetch panorama")
 
+  /** What a proxy answers when the server behind it is down, refuses or is too slow. */
+  private val ProxyErrorStatuses: Set[Int] = Set(502, 503, 504)
+
   /**
-   * Sorts an answer without an assessment by whether the AI server's own code sent it, which answers in JSON. An error
-   * page usually comes from the Apache in front, though a crash in that code gives one too.
+   * Sorts an answer without an assessment by whether the AI server sent it or the Apache in front, which answers for it
+   * while it is down. The AI server sends its own 502s and 503s as JSON, and a crash in its code as a 500 page.
+   * @param status The response's status.
    * @param body   The response's body.
    * @param reason What to record.
    */
-  def failedAnswer(body: String, reason: String): AiOutcome =
-    if (Try(Json.parse(body)).isSuccess) AiOutcome.Failed(s"$reason: ${body.trim.take(500)}")
-    else AiOutcome.Unreachable(reason)
+  def failedAnswer(status: Int, body: String, reason: String): AiOutcome =
+    if (Try(Json.parse(body)).toOption.exists(_.asOpt[JsObject].isDefined)) {
+      AiOutcome.Failed(s"$reason: ${body.trim.take(500)}")
+    } else if (ProxyErrorStatuses.contains(status)) AiOutcome.Unreachable(reason)
+    else AiOutcome.Failed(reason)
 }
 
 @ImplementedBy(classOf[AiServiceImpl])
@@ -249,6 +255,7 @@ class AiServiceImpl @Inject() (
   /**
    * Sends labels to the AI server one at a time, recording each failure, until none are left or the server is down.
    * @param labelsToSend The labels, each with whether it had not failed on an earlier night.
+   * @return A Future containing the run's counts.
    */
   private def validateInTurn(labelsToSend: Seq[(LabelDataForAi, Boolean)]): Future[AiNightlyRun] =
     labelsToSend.foldLeft(Future.successful(AiNightlyRun())) { case (runSoFar, (labelData, fresh)) =>
@@ -267,9 +274,11 @@ class AiServiceImpl @Inject() (
       }
     }
 
-  /** Puts a label behind the ones not tried yet. */
+  /** Puts a label behind the ones not tried yet. If that can't be saved, the label only keeps its place. */
   private def markRetryable(labelId: Int, reason: String): Future[Unit] =
-    db.run(labelAiFailureTable.saveRetryable(labelId, reason)).map(_ => ())
+    db.run(labelAiFailureTable.saveRetryable(labelId, reason)).map(_ => ()).recover { case NonFatal(e) =>
+      logger.warn(s"Failed to record that the AI failed on label $labelId: ${e.getMessage}")
+    }
 
   def reassessAfterTypeChange(labelId: Int): Future[Unit] = {
     if (AI_ENABLED && (AI_VALIDATIONS_ON || AI_TAG_SUGGESTIONS_ON)) {
@@ -438,7 +447,12 @@ class AiServiceImpl @Inject() (
             val reason = response.body.trim.take(500)
             panoDataService.panoExists(labelData.panoData.panoId, labelData.panoData.source).flatMap { _ =>
               logger.warn(s"AI API for label $labelId returned 502: $reason. Recording permanent failure.")
-              db.run(labelAiFailureTable.savePermanent(labelId, reason)).map(_ => AiOutcome.Excluded(reason))
+              db.run(labelAiFailureTable.savePermanent(labelId, reason))
+                .map(_ => AiOutcome.Excluded(reason))
+                .recover { case NonFatal(e) =>
+                  logger.warn(s"Failed to record the permanent failure of label $labelId: ${e.getMessage}")
+                  AiOutcome.Failed(s"Failed to save a permanent failure: ${e.getMessage}")
+                }
             }
           } else if (response.status == 401 || response.status == 403) {
             // Wrong password means every label would fail the same way, so stop the whole run here.
@@ -446,13 +460,14 @@ class AiServiceImpl @Inject() (
             Future.failed(AiApiAuthException(msg))
           } else {
             logger.warn(s"AI API for label $labelId returned error status: ${response.status} - ${response.statusText}")
-            val outcome = AiService.failedAnswer(response.body, s"AI API returned ${response.status}")
+            val outcome = AiService.failedAnswer(response.status, response.body, s"AI API returned ${response.status}")
             panoDataService.panoExists(labelData.panoData.panoId, labelData.panoData.source).map(_ => outcome)
           }
         } catch {
           case e: Exception =>
             logger.warn(s"Failed to parse AI API response for label $labelId: ${e.getMessage}")
-            Future.successful(AiService.failedAnswer(response.body, s"Unreadable AI API response: ${e.getMessage}"))
+            val reason = s"Unreadable AI API response: ${e.getMessage}"
+            Future.successful(AiService.failedAnswer(response.status, response.body, reason))
         }
       }
       .recover {

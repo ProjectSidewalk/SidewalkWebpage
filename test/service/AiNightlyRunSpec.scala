@@ -1,7 +1,11 @@
 package service
 
+import models.label.{AiImageSource, LabelAiAssessment, LabelType}
+import models.validation.ValidationOption
 import org.scalatest.OptionValues
 import util.SidewalkSpec
+
+import java.time.OffsetDateTime
 
 /** How a nightly AI run shares out its places, when it gives up, and when it counts as failed. No database. */
 class AiNightlyRunSpec extends SidewalkSpec with OptionValues {
@@ -9,6 +13,16 @@ class AiNightlyRunSpec extends SidewalkSpec with OptionValues {
   private val failed      = AiOutcome.Failed("AI API returned 503")
   private val unreachable = AiOutcome.Unreachable("connection refused")
   private val excluded    = AiOutcome.Excluded("Failed to fetch panorama")
+
+  private val answered = AiOutcome.Answered(
+    LabelAiAssessment(
+      labelAiAssessmentId = 0, labelId = 1, labelType = LabelType.CurbRamp, validationResult = ValidationOption.Agree,
+      validationAccuracy = 0.95, validationConfidence = 0.9, tags = None, tagsNotPresent = None, tagsConfidence = None,
+      apiVersion = "spec", validatorModelId = "spec", validatorTrainingDate = OffsetDateTime.now,
+      validatorRevision = None, taggerModelId = None, taggerTrainingDate = None, taggerRevision = None,
+      timestamp = OffsetDateTime.now, labelValidationId = None, aiImageSource = AiImageSource.Cache
+    )
+  )
 
   /** A run in which each outcome happened to a label that had not failed before. */
   private def runOf(outcomes: AiOutcome*): AiNightlyRun =
@@ -46,7 +60,7 @@ class AiNightlyRunSpec extends SidewalkSpec with OptionValues {
     }
 
     "start counting again after any answer from the AI server" in {
-      Seq(failed, excluded).foreach { answer =>
+      Seq(failed, excluded, answered).foreach { answer =>
         runOf((Seq.fill(19)(unreachable) :+ answer) ++ Seq.fill(19)(unreachable)*).shouldStop mustBe false
       }
       runOf(Seq.fill(800)(failed)*).shouldStop mustBe false

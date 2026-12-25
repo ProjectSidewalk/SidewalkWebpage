@@ -38,8 +38,13 @@ Crosswalk labels, and suggests tags for them.
    panorama, a `label_ai_failure` row excludes the label for good. On any other failure the nightly job saves that row
    with `retryable` set, which only puts the label behind the ones not tried yet: retries get a tenth of the batch, plus
    any places left over, longest-ago failure first, and an assessment deletes the row. The job stops after 20 labels in
-   a row get no answer from the AI server's own code, and its run is recorded as failed when it assessed nothing, unless
-   all that went wrong was labels that had failed before failing again.
+   a row for which the AI server seems down: no connection, a timeout, or a 502, 503 or 504 page from the Apache in front.
+   Any other answer starts the count again, on purpose: 19 proxy errors, one 500 and 19 more don't stop it, since a
+   server that answers at all is worth asking. The limit is that 20 labels in a row that each hang or kill the server
+   end a night that could have gone on, so K of them at the front cost K/20 nights.
+   The run is recorded as failed when it assessed nothing, unless all that went wrong was labels that had failed before
+   failing again. That misreads two cases: a server that answers errors for everything reads as succeeded from the second
+   night in a city with no new labels, and a healthy one reads as failed on a night whose only untried label fails.
 4. Shown in the *Humans vs AI* admin dashboard (`/admin/humans-vs-ai`) and by the AI icon
    (`frontend/js/common/aiLabelIndicator.js`) in Gallery, Validate and LabelMap. On Validate's marker, the icon's "AI
    can make mistakes" tooltip sits on the label card that the same hover opens (`LabelCardView`, #5359).

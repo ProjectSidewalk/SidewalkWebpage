@@ -3,8 +3,9 @@ package service
 import com.typesafe.config.ConfigFactory
 import models.label.*
 import models.mission.MissionTable
+import models.user.SidewalkUserTable
 import models.utils.MyPostgresProfile.api.*
-import org.scalatest.BeforeAndAfterEach
+import org.scalatest.{Args, BeforeAndAfterEach, Status, SucceededStatus}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.db.slick.DatabaseConfigProvider
 import play.api.inject.guice.GuiceApplicationBuilder
@@ -26,15 +27,19 @@ import scala.util.{Failure, Success, Try}
  * Several nights of the AI job in a row against a stand-in AI server: labels that fail must neither hold up the others
  * nor be forgotten, and a night on which nothing worked must fail.
  *
- * The job commits, so the spec does too, and deletes what it added after each case. Its labels are copies of a real one,
- * numbered from 0 in the order the job should take them. The real ones waiting are shut out of the job meanwhile.
- *
- * Requires a Postgres+PostGIS database with at least one label waiting for the AI.
+ * The job commits each label on its own and reads its own commits the next night, so a rolled-back transaction can't hold
+ * a case. Its labels are copies of a real one, numbered from 0 in the order the job should take them, and the real ones
+ * are shut out of the job meanwhile. A run killed halfway would leave them so, which is why the spec has no tests unless
+ * CI is set, as it is on GitHub. Set it by hand only against a database you can throw away, seeded like CI's.
  */
 class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBackDb with BeforeAndAfterEach {
 
   override def fakeApplication(): Application =
     GuiceApplicationBuilder().disable[modules.ActorModule].build()
+
+  /** Without the env var there are no tests, so this skips booting an app for nothing. */
+  override def run(testName: Option[String], args: Args): Status =
+    if (sys.env.get("CI").contains("true")) super.run(testName, args) else SucceededStatus
 
   private lazy val labelTable   = app.injector.instanceOf[LabelTable]
   private lazy val failureTable = app.injector.instanceOf[LabelAiFailureTable]
@@ -77,6 +82,8 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
                  WHERE label_ai_assessment.label_id = label.label_id AND label.pano_id LIKE $ours""",
           sqlu"""DELETE FROM label_point USING label
                  WHERE label_point.label_id = label.label_id AND label.pano_id LIKE $ours""",
+          sqlu"""DELETE FROM label_validation USING label
+                 WHERE label_validation.label_id = label.label_id AND label.pano_id LIKE $ours""",
           sqlu"DELETE FROM label WHERE pano_id LIKE $ours",
           sqlu"DELETE FROM pano_data WHERE pano_id LIKE $ours"
         )
@@ -134,12 +141,39 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
               INNER JOIN label ON label_ai_assessment.label_id = label.label_id
               WHERE label.pano_id LIKE ${s"$PanoPrefix%"}""".as[String]).map(_.stripPrefix(PanoPrefix).toInt).toSet
 
-  /** The AI service of a city that asks for tags only, so that no votes are cast, sending its requests to `url`. */
-  private def aiService(url: String): AiServiceImpl = {
+  /** The voter and verdict of each vote linked to an assessment of ours, and its label's Agree count. */
+  private def votes: Seq[(String, String, Int)] =
+    run(sql"""SELECT label_validation.user_id, label_validation.validation_result::text, label.agree_count
+              FROM label_ai_assessment
+              INNER JOIN label ON label_ai_assessment.label_id = label.label_id
+              INNER JOIN label_validation
+                  ON label_ai_assessment.label_validation_id = label_validation.label_validation_id
+              WHERE label.pano_id LIKE ${s"$PanoPrefix%"}""".as[(String, String, Int)])
+
+  /** The failure on record for a label, down to its time. */
+  private def failureOf(number: Int): Option[LabelAiFailure] =
+    run(failureTable.labelAiFailures.filter(_.labelId === labelId(number)).result.headOption)
+
+  /** A failure table that can't record anything. */
+  private lazy val brokenFailureTable: LabelAiFailureTable =
+    new LabelAiFailureTable(app.injector.instanceOf[DatabaseConfigProvider]) {
+      override def saveRetryable(labelId: Int, reason: String): DBIO[Int] = DBIO.failed(RuntimeException("spec"))
+      override def savePermanent(labelId: Int, reason: String): DBIO[Int] = DBIO.failed(RuntimeException("spec"))
+    }
+
+  /**
+   * The AI service of a city that asks for tags, sending its requests to `url`.
+   * @param castVotes Whether the city also has the AI vote.
+   */
+  private def aiService(
+      url: String,
+      castVotes: Boolean = false,
+      failures: LabelAiFailureTable = failureTable
+  ): AiServiceImpl = {
     val cityId  = app.injector.instanceOf[ConfigService].getCityId
     val changes = ConfigFactory.parseString(s"""
       ai-enabled = true
-      city-params.ai-validation-enabled.$cityId = false
+      city-params.ai-validation-enabled.$cityId = $castVotes
       city-params.ai-tag-suggestions-enabled.$cityId = true
     """)
     val ws = app.injector.instanceOf[WSClient]
@@ -151,7 +185,7 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
       labelTable,
       app.injector.instanceOf[ValidationService],
       app.injector.instanceOf[LabelAiAssessmentTable],
-      failureTable,
+      failures,
       app.injector.instanceOf[MissionTable],
       StubService.answering[PanoDataService](Map("panoExists" -> Future.successful(None)))
     )
@@ -172,7 +206,10 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
   }
 
   /** Runs `body` with an AI service whose server is the stand-in. */
-  private def withAiServer[T](body: AiServiceImpl => T): T =
+  private def withAiServer[T](body: AiServiceImpl => T): T = withAiServerAt(url => body(aiService(url)))
+
+  /** Runs `body` with the address of the stand-in AI server. */
+  private def withAiServerAt[T](body: String => T): T =
     Server.withRouterFromComponents() { components =>
       { case POST(p"/process") =>
         components.defaultActionBuilder(components.playBodyParsers.formUrlEncoded) { request =>
@@ -181,7 +218,7 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
           answer(number)
         }
       }
-    } { port => body(aiService(s"http://localhost:${port.value}/process")) }
+    } { port => body(s"http://localhost:${port.value}/process") }
 
   /** An AI service whose server refuses connections. */
   private def withoutAiServer: AiServiceImpl = {
@@ -241,16 +278,40 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
       failures(retryable = true) mustBe (0 until 40).toSet
     }
 
-    "not be stopped for good by 20 labels that crash the AI server's code" in withAiServer { service =>
+    "get past 20 labels that crash the AI server's code, the same night" in withAiServer { service =>
       addLabels(0 to 20)
       answer = number => if (number < 20) crashed else good
-      val (firstSent, firstRun) = night(service, 30)
-      firstSent mustBe (0 until 20)
-      firstRun.isLeft mustBe true
-      val (secondSent, secondRun) = night(service, 30)
-      secondSent.head mustBe 20
-      secondRun.map(_.answered) mustBe Right(1)
-      assessed mustBe Set(20)
+      val (sent, result) = night(service, 30)
+      sent mustBe (0 to 20)
+      result.map(counts => (counts.answered, counts.failed, counts.unreachable)) mustBe Right((1, 20, 0))
+    }
+
+    "still fail a night on which the AI server's code crashed on every label" in withAiServer { service =>
+      addLabels(0 until 25)
+      answer = _ => crashed
+      val (sent, result) = night(service, 25)
+      sent mustBe (0 until 25)
+      result.left.map(_.contains("0 of 25 labels assessed (25 failed, 0 got no answer")) mustBe Left(true)
+    }
+
+    "lose only one night to 20 labels in a row that each look like a dead server" in withAiServer { service =>
+      addLabels(0 to 20)
+      answer = number => if (number < 20) proxyError else good
+      night(service, 30)._2.isLeft mustBe true
+      val (sent, result) = night(service, 30)
+      sent.head mustBe 20
+      result.map(_.answered) mustBe Right(1)
+    }
+
+    "not give up when anything else comes between labels without an answer" in withAiServer { service =>
+      Seq(crashed, busy, good, noImagery).foreach { between =>
+        cleanUp()
+        addLabels(0 until 40)
+        answer = number => if (number == 19) between else if (number == 39) good else proxyError
+        val (sent, result) = night(service, 40)
+        sent mustBe (0 until 40)
+        result.map(_.unreachable) mustBe Right(38)
+      }
     }
 
     "not fail when only labels known to fail are left" in withAiServer { service =>
@@ -286,13 +347,47 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
       addLabels(0 to 1)
       answer = number => if (number == 0) noImagery else busy
       night(service, 10)
-      failures(retryable = false) mustBe Set(0)
+      val recorded = failureOf(0)
+      recorded.map(_.retryable) mustBe Some(false)
       run(failureTable.saveRetryable(labelId(0), "spec"))
-      failures(retryable = false) mustBe Set(0)
+      failureOf(0) mustBe recorded
       night(service, 10)._1 mustBe Seq(1)
       answer = _ => noImagery
       night(service, 10)._2.map(_.excluded) mustBe Right(1)
       failures(retryable = false) mustBe Set(0, 1)
+      night(service, 10)._1 mustBe empty
+    }
+
+    "carry on when a failure can't be recorded" in withAiServerAt { url =>
+      addLabels(0 to 2)
+      answer = number => if (number == 0) busy else if (number == 1) noImagery else good
+      val (sent, result) = night(aiService(url, failures = brokenFailureTable), 10)
+      sent mustBe (0 to 2)
+      result.map(counts => (counts.answered, counts.excluded, counts.failed, counts.unreachable)) mustBe
+        Right((1, 0, 2, 0))
+      failures(retryable = true) ++ failures(retryable = false) mustBe empty
+    }
+
+    "cast one vote when a label that failed is assessed, and none when that can't be saved" in withAiServerAt { url =>
+      val service = aiService(url, castVotes = true)
+      addLabels(0 to 0)
+      answer = _ => busy
+      night(service, 10)
+      failures(retryable = true) mustBe Set(0)
+
+      answer = _ => unsavable
+      night(service, 10)._2.map(_.failed) mustBe Right(1)
+      failures(retryable = true) mustBe Set(0)
+      run(sql"SELECT COUNT(*) FROM label_validation WHERE label_id = ${labelId(0)}".as[Int].head) mustBe 0
+
+      answer = _ => good
+      night(service, 10)._2.map(_.answered) mustBe Right(1)
+      votes mustBe Seq((SidewalkUserTable.aiUserId, "Agree", 1))
+      // The vote also counted towards the labeler's own validated labels, which are a real mapper's.
+      run(sqlu"""UPDATE user_stat SET own_labels_validated = own_labels_validated - 1
+                 FROM label
+                 WHERE user_stat.user_id = label.user_id AND label.label_id = ${labelId(0)}""")
+      failures(retryable = true) mustBe empty
       night(service, 10)._1 mustBe empty
     }
 
