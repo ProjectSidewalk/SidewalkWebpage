@@ -4,6 +4,7 @@ import models.street.StreetPriorityRecalc
 import play.api.libs.json.{JsNull, Json}
 import service.CropService.CropRunResult
 import service.{
+  AiNightlyRun,
   ClusteringResults,
   CropSizingRule,
   IntersectionRebuildResult,
@@ -49,6 +50,17 @@ class JobRunDetailsSpec extends SidewalkSpec {
     "record clustering under the keys its readers use" in {
       ClusteringResults(labelCount = 14, clusterCount = 15).runDetails mustBe
         Json.obj("labels_clustered" -> 14, "clusters_created" -> 15)
+    }
+
+    "record the AI validations' every count" in {
+      AiNightlyRun(answered = 50, excluded = 51, failed = 52, unreachable = 53, freshFailed = 5).runDetails mustBe
+        Json.obj(
+          "labels_attempted"     -> 206,
+          "validations_returned" -> 50,
+          "labels_excluded"      -> 51,
+          "labels_failed"        -> 52,
+          "labels_unreachable"   -> 53
+        )
     }
 
     "record the intersection rebuild's every count" in {

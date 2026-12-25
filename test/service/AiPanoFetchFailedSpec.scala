@@ -20,4 +20,21 @@ class AiPanoFetchFailedSpec extends AnyFunSuite with Matchers {
     AiService.panoFetchFailed("""{"error": "Inference error: boom"}""") shouldBe false
     AiService.panoFetchFailed("""["Failed to fetch panorama"]""") shouldBe false
   }
+
+  test("a proxy's error page means the AI server is down, whatever its body") {
+    for {
+      status <- Seq(502, 503, 504)
+      body   <- Seq("<html><head><title>Proxy Error</title></head></html>", "", "502 Bad Gateway", "null", "502")
+    } AiService.failedAnswer(status, body, "spec") shouldBe AiOutcome.Unreachable("spec")
+  }
+
+  test("any answer the AI server itself sends doesn't, with JSON kept as the reason") {
+    for {
+      status <- Seq(400, 413, 500, 502, 503)
+      body = """{"error": "Panorama temporarily unavailable"}"""
+    } AiService.failedAnswer(status, body, "spec") shouldBe AiOutcome.Failed(s"spec: $body")
+    for (status <- Seq(200, 302, 404, 500))
+      AiService.failedAnswer(status, "<!doctype html><title>Internal Server Error</title>", "spec") shouldBe
+        AiOutcome.Failed("spec")
+  }
 }

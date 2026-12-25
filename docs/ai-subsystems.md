@@ -35,8 +35,18 @@ Crosswalk labels, and suggests tags for them.
    HuggingFace revision) is saved in `label_ai_assessment` with the type it judged, so retyping a label makes it stale
    (#3671). Where the city has AI validations on and accuracy ≥ `ai-validation-min-accuracy` (0.92 everywhere today), a
    real `label_validation` is saved as the `SidewalkAI` user; below that, Unsure. If the API says it can't fetch the
-   panorama, a `label_ai_failure` row excludes the label for good; any other error (e.g. the 502s while the AI server
-   restarts) is retried the next night.
+   panorama, a `label_ai_failure` row excludes the label for good. On any other failure the nightly job saves that row
+   with `retryable` set, which only puts the label behind the ones not tried yet: retries get a tenth of the batch, plus
+   any places left over, longest-ago failure first, and an assessment deletes the row. The job stops after 20 labels in
+   a row for which the AI server seems down: no connection, a timeout, or a 502, 503 or 504 page from the Apache in
+   front. Any other answer starts the count again, on purpose: 19 proxy errors, one 500 and 19 more don't stop it, since
+   a server that answers at all is worth asking. The limit is that 20 labels in a row that each hang or kill the server
+   end a night that could have gone on, so K of them at the front cost K/20 nights. The run is recorded as failed when
+   it assessed nothing, unless all that went wrong was labels that had failed before failing again, or fewer than 20
+   shut out for good. Labels shut out on such a failed night stay so: if an outage caused it, their `label_ai_failure`
+   rows have to be deleted by hand. The status misreads two cases: a server that answers errors for everything reads as
+   succeeded from the second night in a city with no new labels, and a healthy one reads as failed on a night whose only
+   untried label fails.
 4. Shown in the *Humans vs AI* admin dashboard (`/admin/humans-vs-ai`) and by the AI icon
    (`frontend/js/common/aiLabelIndicator.js`) in Gallery, Validate and LabelMap. On Validate's marker, the icon's "AI
    can make mistakes" tooltip sits on the label card that the same hover opens (`LabelCardView`, #5359).
@@ -59,9 +69,9 @@ deployed](https://github.com/ProjectSidewalk/sidewalk-ai-api#how-production-is-d
 there deploys nothing on its own.
 
 **DB:** `label_ai_assessment`, `label_ai_failure`, AI user `51b0b927-3c8a-45b2-93de-bd878d1e5cf4` (role `AI`), mission
-type `aiValidation` (evolutions 281/282, 321/322; model revisions since 420). The AI user's per-schema rows (its
-`user_stat` row and one `aiValidation` mission per label type) came from 281 on older cities, and come from
-`db/scripts/seed-city-rows.sql` on a city onboarded since (#5349, #6036).
+type `aiValidation` (evolutions 281/282, 321/322; model revisions since 420; `retryable` since 443). The AI user's
+per-schema rows (its `user_stat` row and one `aiValidation` mission per label type) came from 281 on older cities, and
+come from `db/scripts/seed-city-rows.sql` on a city onboarded since (#5349, #6036).
 
 ### Subsystem B — AI-generated labels (RampNet + auto-labeler)
 

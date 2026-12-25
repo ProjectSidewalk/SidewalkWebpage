@@ -3438,12 +3438,18 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
   }
 
   /**
-   * Get a list of labels for AI to validate, prioritizing unvalidated labels on older images.
+   * Get a list of labels for AI to validate: first those it hasn't failed on, prioritizing unvalidated labels on older
+   * images, then those it has, the longest-ago failure first.
    * @param n The number of labels to retrieve
    * @param labelId Only consider this label, for re-assessing one label right after its type changed (#3671)
+   * @param failedBefore Only consider labels the AI has failed on (true) or hasn't (false)
    * @return A sequence of LabelDataForAi objects to feed to the SidewalkAI API for validation
    */
-  def getLabelsToValidateWithAi(n: Int, labelId: Option[Int] = None): DBIO[Seq[LabelDataForAi]] = {
+  def getLabelsToValidateWithAi(
+      n: Int,
+      labelId: Option[Int] = None,
+      failedBefore: Option[Boolean] = None
+  ): DBIO[Seq[LabelDataForAi]] = {
     val possibleLabels = labels
       .filterOpt(labelId)(_.labelId === _)
       .filter(_.labelType inSet LabelType.aiLabelTypes)
@@ -3457,28 +3463,31 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       .filter { case ((l, ur), ai) => ai.isEmpty }
       .joinLeft(labelAiFailures)
       .on { case (((l, _), _), laf) => l.labelId === laf.labelId }
-      .filter { case (((l, ur), laa), laf) => laf.map(_.labelId).isEmpty } // No labels with a permanent failure
-      .map { case (((l, _), _), _) => l }
+      .filter { case (_, laf) => laf.map(_.retryable).getOrElse(true) } // No labels with a permanent failure
+      .filterOpt(failedBefore) { case ((_, laf), failed) => laf.map(_.labelId).isDefined === failed }
+      .map { case (((l, _), _), laf) => (l, laf.map(_.timestamp)) }
 
     possibleLabels
       .join(labelPoints)
-      .on(_.labelId === _.labelId)
+      .on { case ((label, _), point) => label.labelId === point.labelId }
       .join(panoData)
-      .on { case ((label, point), pd) => label.panoId === pd.panoId }
-      .filter { case ((label, point), pd) =>
+      .on { case (((label, _), point), pd) => label.panoId === pd.panoId }
+      .filter { case (((label, _), point), pd) =>
         pd.width.isDefined && pd.height.isDefined && pd.source === PanoSource.Gsv
       }
-      .sortBy { case ((label, point), pd) =>
+      .sortBy { case (((label, lastFailure), point), pd) =>
         (
+          lastFailure.asc.nullsFirst,                  // Not failed on first, then longest-ago failure first
           label.correct.isDefined.asc,                 // Unsure/unvalidated first
           pd.captureDate.asc.nullsLast,                // Older images first
           ValidationQueuePolicy.totalVotes(label).asc, // Fewer validations first
           label.timeCreated.desc                       // More recently added labels first
         )
       }
+      .map { case (((label, _), point), pd) => (label, point, pd) }
       .take(n)
       .result
-      .map(_.map { case ((label, point), pd) => LabelDataForAi(label.labelId, label.labelType, point, pd) })
+      .map(_.map { case (label, point, pd) => LabelDataForAi(label.labelId, label.labelType, point, pd) })
   }
 
   /**
