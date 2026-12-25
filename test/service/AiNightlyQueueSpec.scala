@@ -5,7 +5,7 @@ import models.label.*
 import models.mission.MissionTable
 import models.user.SidewalkUserTable
 import models.utils.MyPostgresProfile.api.*
-import org.scalatest.{Args, BeforeAndAfterEach, Status, SucceededStatus}
+import org.scalatest.{Args, BeforeAndAfterEach, Status}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.db.slick.DatabaseConfigProvider
 import play.api.inject.guice.GuiceApplicationBuilder
@@ -27,19 +27,27 @@ import scala.util.{Failure, Success, Try}
  * Several nights of the AI job in a row against a stand-in AI server: labels that fail must neither hold up the others
  * nor be forgotten, and a night on which nothing worked must fail.
  *
- * The job commits each label on its own and reads its own commits the next night, so a rolled-back transaction can't hold
- * a case. Its labels are copies of a real one, numbered from 0 in the order the job should take them, and the real ones
- * are shut out of the job meanwhile. A run killed halfway would leave them so, which is why the spec has no tests unless
- * CI is set, as it is on GitHub. Set it by hand only against a database you can throw away, seeded like CI's.
+ * The job commits each label on its own and reads its own commits the next night, so a rolled-back transaction can't
+ * hold a case. Its labels are copies of a real one, numbered from 0 in the order the job should take them, and the real
+ * ones are shut out of the job meanwhile. A run killed halfway would leave them so, which is why every case is canceled
+ * unless CI=true, as on GitHub. Set it by hand only against a database you can throw away, seeded like CI's.
  */
 class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBackDb with BeforeAndAfterEach {
 
   override def fakeApplication(): Application =
     GuiceApplicationBuilder().disable[modules.ActorModule].build()
 
-  /** Without the env var there are no tests, so this skips booting an app for nothing. */
+  /** Outside CI, a stand-in with the same case names cancels them, since running this suite would boot an app. */
   override def run(testName: Option[String], args: Args): Status =
-    if (sys.env.get("CI").contains("true")) super.run(testName, args) else SucceededStatus
+    if (sys.env.get("CI").contains("true")) super.run(testName, args)
+    else {
+      val real = this
+      new SidewalkSpec {
+        override def suiteName: String = real.suiteName
+        override def suiteId: String   = real.suiteId
+        real.testNames.foreach(_ in cancel("Only runs with CI=true, since it commits to the connected database."))
+      }.run(testName, args)
+    }
 
   private lazy val labelTable   = app.injector.instanceOf[LabelTable]
   private lazy val failureTable = app.injector.instanceOf[LabelAiFailureTable]
@@ -371,24 +379,30 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
     "cast one vote when a label that failed is assessed, and none when that can't be saved" in withAiServerAt { url =>
       val service = aiService(url, castVotes = true)
       addLabels(0 to 0)
-      answer = _ => busy
-      night(service, 10)
-      failures(retryable = true) mustBe Set(0)
+      // The vote also counts towards the labeler's own validated labels, which are a real mapper's.
+      val (labelerId, validatedBefore) =
+        run(sql"""SELECT user_stat.user_id, own_labels_validated FROM user_stat
+                  INNER JOIN label ON user_stat.user_id = label.user_id
+                  WHERE label.label_id = ${labelId(0)}""".as[(String, Int)].head)
+      try {
+        answer = _ => busy
+        night(service, 10)
+        failures(retryable = true) mustBe Set(0)
 
-      answer = _ => unsavable
-      night(service, 10)._2.map(_.failed) mustBe Right(1)
-      failures(retryable = true) mustBe Set(0)
-      run(sql"SELECT COUNT(*) FROM label_validation WHERE label_id = ${labelId(0)}".as[Int].head) mustBe 0
+        answer = _ => unsavable
+        night(service, 10)._2.map(_.failed) mustBe Right(1)
+        failures(retryable = true) mustBe Set(0)
+        run(sql"SELECT COUNT(*) FROM label_validation WHERE label_id = ${labelId(0)}".as[Int].head) mustBe 0
 
-      answer = _ => good
-      night(service, 10)._2.map(_.answered) mustBe Right(1)
-      votes mustBe Seq((SidewalkUserTable.aiUserId, "Agree", 1))
-      // The vote also counted towards the labeler's own validated labels, which are a real mapper's.
-      run(sqlu"""UPDATE user_stat SET own_labels_validated = own_labels_validated - 1
-                 FROM label
-                 WHERE user_stat.user_id = label.user_id AND label.label_id = ${labelId(0)}""")
-      failures(retryable = true) mustBe empty
-      night(service, 10)._1 mustBe empty
+        answer = _ => good
+        night(service, 10)._2.map(_.answered) mustBe Right(1)
+        votes mustBe Seq((SidewalkUserTable.aiUserId, "Agree", 1))
+        failures(retryable = true) mustBe empty
+        night(service, 10)._1 mustBe empty
+      } finally {
+        val _ = run(sqlu"""UPDATE user_stat SET own_labels_validated = $validatedBefore
+                           WHERE user_id = $labelerId""")
+      }
     }
 
     "still look again at a label that failed when its type changes" in withAiServer { service =>
