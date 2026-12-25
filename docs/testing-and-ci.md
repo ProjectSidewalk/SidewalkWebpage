@@ -81,6 +81,8 @@ helpers. Formatting and coverage come from the **sbt-scalafmt** and **sbt-scover
   expects, which no seed makes true — `ci-seed.sql` records no `background_job_run` rows, and CI's actors are disabled,
   so those cases always run there. Seeding job runs would silently cancel them, so if the seed ever grows some, rewrite
   the cases rather than leaving them to report as passes.
+  `service/AiNightlyQueueSpec` can't roll back either, since the job it runs commits, and it shuts real labels out of the
+  job meanwhile, so it has no tests unless `CI=true`.
 - `util/ApiVisibleLabels.scala` — the `FROM` and `WHERE` of a query over the labels `/v3/api/rawLabels` serves, so a
   spec that picks a real label never picks one the API hides.
 - `util/AnonSession.scala` — `freshAnonSession()`, a distinct persistent user per call, minted through the real
