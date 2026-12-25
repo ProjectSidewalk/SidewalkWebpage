@@ -40,7 +40,17 @@ class AiNightlyRunSpec extends SidewalkSpec with OptionValues {
       AiNightlyRun().add(unreachable, fresh = false).failure mustBe defined
     }
 
-    "not fail a night with nothing to do, only shut-out labels, or some assessed" in {
+    "fail a night on which 20 labels were shut out for good and none assessed, and say so" in {
+      runOf(Seq.fill(19)(excluded)*).failure mustBe None
+      val message = runOf(Seq.fill(20)(excluded)*).failure.value
+      message must include("0 of 20 labels assessed")
+      message must include("20 labels were shut out for good")
+      message must not include "First error"
+      runOf(Seq.fill(800)(excluded) :+ answered*).failure mustBe None
+      runOf(Seq.fill(19)(excluded) :+ failed*).failure.value must not include "shut out for good"
+    }
+
+    "not fail a night with nothing to do, only a few shut-out labels, or some assessed" in {
       AiNightlyRun().failure mustBe None
       runOf(excluded, excluded).failure mustBe None
       AiNightlyRun(answered = 5, failed = 795, freshFailed = 795).failure mustBe None

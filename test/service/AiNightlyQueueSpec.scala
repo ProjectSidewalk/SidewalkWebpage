@@ -366,6 +366,14 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
       night(service, 10)._1 mustBe empty
     }
 
+    "fail a night that only shut labels out, and still not send them again" in withAiServer { service =>
+      addLabels(0 until 20)
+      answer = _ => noImagery
+      night(service, 30)._2.left.map(_.contains("20 labels were shut out for good")) mustBe Left(true)
+      failures(retryable = false) mustBe (0 until 20).toSet
+      night(service, 30) mustBe ((Seq.empty, Right(AiNightlyRun())))
+    }
+
     "carry on when a failure can't be recorded" in withAiServerAt { url =>
       addLabels(0 to 2)
       answer = number => if (number == 0) busy else if (number == 1) noImagery else good

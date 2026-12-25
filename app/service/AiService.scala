@@ -95,13 +95,16 @@ case class AiNightlyRun(
 
   /**
    * Why the run counts as failed, or None if it doesn't. It does when nothing was assessed and that can't be put down
-   * to labels already known to fail.
+   * to labels already known to fail or to a few without imagery.
    */
-  def failure: Option[String] =
-    Option.when(answered == 0 && (unreachable > 0 || freshFailed > 0)) {
-      s"0 of $attempted labels assessed ($failed failed, $unreachable got no answer, $excluded excluded). " +
-        s"First error: ${firstError.getOrElse("none")}"
+  def failure: Option[String] = {
+    val manyExcluded = excluded >= AiService.ManyExcluded
+    Option.when(answered == 0 && (unreachable > 0 || freshFailed > 0 || manyExcluded)) {
+      s"0 of $attempted labels assessed ($failed failed, $unreachable got no answer, $excluded excluded)." +
+        (if (manyExcluded) s" $excluded labels were shut out for good and won't be sent again." else "") +
+        firstError.fold("")(error => s" First error: $error")
     }
+  }
 
   /** The counts as they are stored against a `background_job_run` row. */
   def runDetails: JsObject = Json.obj(
@@ -120,6 +123,9 @@ object AiService {
 
   /** How many labels in a row may get no answer before a nightly run gives up. */
   val MaxUnreachableInARow: Int = 20
+
+  /** From how many labels shut out in a run that assessed none it looks like an outage, not panoramas that are gone. */
+  val ManyExcluded: Int = 20
 
   /**
    * Splits a night's places between labels the AI hasn't failed on and ones it has. The latter are kept to a tenth
