@@ -20,4 +20,11 @@ class AiPanoFetchFailedSpec extends AnyFunSuite with Matchers {
     AiService.panoFetchFailed("""{"error": "Inference error: boom"}""") shouldBe false
     AiService.panoFetchFailed("""["Failed to fetch panorama"]""") shouldBe false
   }
+
+  test("an answer in JSON comes from the AI server, an error page doesn't count as one") {
+    AiService.failedAnswer("""{"error": "Inference error: boom"}""", "500") shouldBe a[AiOutcome.Failed]
+    Seq("<html><head><title>502 Proxy Error</title></head></html>", "").foreach { body =>
+      AiService.failedAnswer(body, "502") shouldBe a[AiOutcome.Unreachable]
+    }
+  }
 }

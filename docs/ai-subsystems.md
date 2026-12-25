@@ -35,8 +35,11 @@ Crosswalk labels, and suggests tags for them.
    HuggingFace revision) is saved in `label_ai_assessment` with the type it judged, so retyping a label makes it stale
    (#3671). Where the city has AI validations on and accuracy ≥ `ai-validation-min-accuracy` (0.92 everywhere today), a
    real `label_validation` is saved as the `SidewalkAI` user; below that, Unsure. If the API says it can't fetch the
-   panorama, a `label_ai_failure` row excludes the label for good; any other error (e.g. the 502s while the AI server
-   restarts) is retried the next night.
+   panorama, a `label_ai_failure` row excludes the label for good. On any other failure the nightly job saves that row
+   with `retryable` set, which only puts the label behind the ones not tried yet: retries get a tenth of the batch, plus
+   any places left over, longest-ago failure first, and an assessment deletes the row. The job stops after 20 labels in
+   a row get no answer from the AI server's own code, and its run is recorded as failed when it assessed nothing, unless
+   all that went wrong was labels that had failed before failing again.
 4. Shown in the *Humans vs AI* admin dashboard (`/admin/humans-vs-ai`) and by the AI icon
    (`frontend/js/common/aiLabelIndicator.js`) in Gallery, Validate and LabelMap. On Validate's marker, the icon's "AI
    can make mistakes" tooltip sits on the label card that the same hover opens (`LabelCardView`, #5359).
@@ -59,9 +62,9 @@ deployed](https://github.com/ProjectSidewalk/sidewalk-ai-api#how-production-is-d
 there deploys nothing on its own.
 
 **DB:** `label_ai_assessment`, `label_ai_failure`, AI user `51b0b927-3c8a-45b2-93de-bd878d1e5cf4` (role `AI`), mission
-type `aiValidation` (evolutions 281/282, 321/322; model revisions since 420). The AI user's per-schema rows (its
-`user_stat` row and one `aiValidation` mission per label type) came from 281 on older cities, and come from
-`db/scripts/seed-city-rows.sql` on a city onboarded since (#5349, #6036).
+type `aiValidation` (evolutions 281/282, 321/322; model revisions since 420; `retryable` since 443). The AI user's
+per-schema rows (its `user_stat` row and one `aiValidation` mission per label type) came from 281 on older cities, and
+come from `db/scripts/seed-city-rows.sql` on a city onboarded since (#5349, #6036).
 
 ### Subsystem B — AI-generated labels (RampNet + auto-labeler)
 

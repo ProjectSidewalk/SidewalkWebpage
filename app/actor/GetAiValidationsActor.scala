@@ -4,7 +4,6 @@ import actor.ActorUtils.{dateFormatter, getTimeToNextUpdate}
 import org.apache.pekko.actor.{Actor, ActorRef, Cancellable}
 import play.api.{Configuration, Logger}
 import models.utils.JobRunTrigger
-import play.api.libs.json.Json
 import service.{AiService, ConfigService, JobRunService}
 
 import java.time.Instant
@@ -58,15 +57,13 @@ class GetAiValidationsActor @Inject() (aiService: AiService, jobRunService: JobR
   def receive: Receive = { case GetAiValidationsActor.Tick =>
     val currentTimeStart: String = dateFormatter.format(Instant.now())
     logger.info(s"Auto-scheduled AI validating started at: $currentTimeStart")
-    // Try to validate up to 100 labels that haven't yet been validated by AI.
+    // Production cities share one AI server, so each night's batch is capped.
     val n: Int = if (config.get[String]("environment-type") == "prod") 800 else 10
     jobRunService
-      .record(GetAiValidationsActor.Name, JobRunTrigger.Scheduled)(aiService.validateLabelsWithAiDaily(n)) { results =>
-        Json.obj("labels_attempted" -> results.length, "validations_returned" -> results.flatten.length)
-      }
+      .record(GetAiValidationsActor.Name, JobRunTrigger.Scheduled)(aiService.validateLabelsWithAiDaily(n))(_.runDetails)
       .onComplete {
-        case Success(results) =>
-          logger.info(s"Attempted ${results.length} AI validations, ${results.flatten.length} successful.")
+        case Success(run) =>
+          logger.info(s"Attempted ${run.attempted} AI validations, ${run.answered} successful.")
           val currentEndTime: String = dateFormatter.format(Instant.now())
           logger.info(s"AI validations completed at: $currentEndTime")
         case Failure(e) => logger.error(s"Critical error when performing AI validations: ${e.getMessage}")
