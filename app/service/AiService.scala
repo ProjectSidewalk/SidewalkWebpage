@@ -234,8 +234,11 @@ class AiServiceImpl @Inject() (
   def validateLabelsWithAiDaily(n: Int): Future[AiNightlyRun] = {
     if (AI_ENABLED && (AI_VALIDATIONS_ON || AI_TAG_SUGGESTIONS_ON)) {
       for {
-        labelsToSend <- db.run(labelTable.getLabelsToValidateWithAi(n))
-        run          <- validateInTurn(labelsToSend.map((_, true)))
+        fresh   <- db.run(labelTable.getLabelsToValidateWithAi(n, failedBefore = Some(false)))
+        retries <- db.run(labelTable.getLabelsToValidateWithAi(n, failedBefore = Some(true)))
+        (freshToSend, retriesToSend) = AiService.nightlyBatch(fresh, retries, n)
+        run <- validateInTurn(freshToSend.map((_, true)) ++ retriesToSend.map((_, false)))
+        _   <- run.failure.fold(Future.unit)(message => Future.failed(AiNightlyRunException(message)))
       } yield run
     } else {
       logger.info("AI validations or tag suggestions are disabled for this city.")
@@ -249,8 +252,24 @@ class AiServiceImpl @Inject() (
    */
   private def validateInTurn(labelsToSend: Seq[(LabelDataForAi, Boolean)]): Future[AiNightlyRun] =
     labelsToSend.foldLeft(Future.successful(AiNightlyRun())) { case (runSoFar, (labelData, fresh)) =>
-      runSoFar.flatMap { run => callAiApiAndSubmitData(labelData).map(outcome => run.add(outcome, fresh)) }
+      runSoFar.flatMap { run =>
+        if (run.shouldStop) Future.successful(run)
+        else {
+          for {
+            outcome <- callAiApiAndSubmitData(labelData)
+            _       <- outcome match {
+              case AiOutcome.Failed(reason)      => markRetryable(labelData.labelId, reason)
+              case AiOutcome.Unreachable(reason) => markRetryable(labelData.labelId, reason)
+              case _                             => Future.unit
+            }
+          } yield run.add(outcome, fresh)
+        }
+      }
     }
+
+  /** Puts a label behind the ones not tried yet. */
+  private def markRetryable(labelId: Int, reason: String): Future[Unit] =
+    db.run(labelAiFailureTable.saveRetryable(labelId, reason)).map(_ => ())
 
   def reassessAfterTypeChange(labelId: Int): Future[Unit] = {
     if (AI_ENABLED && (AI_VALIDATIONS_ON || AI_TAG_SUGGESTIONS_ON)) {
