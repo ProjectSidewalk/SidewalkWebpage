@@ -403,7 +403,8 @@ body.no-navbar-offset {
 /* A tool that has taken over the whole window (Explore's immersive mode, #5085) hides the site chrome: the navbar, the
    test-server banner, and the offset that makes room for them. Toggled at runtime, unlike .no-navbar-offset. */
 html.chromeless #header,
-html.chromeless .test-server-banner {
+html.chromeless .test-server-banner,
+html.chromeless .site-banner-stack {
   display: none;
 }
 
@@ -1549,6 +1550,87 @@ kbd {
  * Test server warning banner: a soft amber notice shown only on non-prod servers. Colors, type, and spacing come from
  * the Design System Tokens (banana/neutral/link palettes) rather than the old hardcoded yellow + red "WARNING!" text.
  */
+.site-banner-stack {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: var(--navbar-z-index);
+  background-color: var(--color-neutral-100);
+  border-bottom: 1px solid var(--color-neutral-400);
+}
+
+.site-banner-content {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 10px 20px;
+  background-color: var(--color-neutral-100);
+}
+
+.site-banner + .site-banner {
+  border-top: 1px solid var(--color-neutral-400);
+}
+
+.site-banner-text {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+  font: var(--text-small-regular);
+  color: var(--color-neutral-900);
+  overflow-wrap: anywhere;
+}
+
+.site-banner-link {
+  margin-left: 6px;
+  font-weight: 600;
+  color: var(--color-link-200);
+  text-decoration: underline;
+}
+
+.site-banner-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-neutral-700);
+  cursor: pointer;
+}
+
+.site-banner-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.site-banner-close:hover {
+  background-color: var(--color-neutral-200);
+  color: var(--color-neutral-900);
+}
+
+.site-banner-stack :focus-visible {
+  outline: 2px solid var(--color-link-200);
+  outline-offset: 2px;
+}
+
+@media only screen and (width <= 600px) {
+  .site-banner-content {
+    align-items: flex-start;
+    padding: 12px 14px;
+  }
+
+  .site-banner-close {
+    width: 32px;
+    height: 32px;
+  }
+}
+
 .test-server-banner {
   /*
    * Fixed bar pinned to the very top, above the navbar. It reserves its own space via --test-banner-height
@@ -1556,7 +1638,7 @@ kbd {
    * the navbar keeps it clear of the navbar's height animation on the landing page.
    */
   position: fixed;
-  top: 0;
+  top: var(--site-banner-height, 0);
   left: 0;
   right: 0;
   z-index: var(--navbar-z-index);

@@ -111,6 +111,46 @@
     <script type="module" src='@assets.path("build/js/main.js")'></script>
   </head>
   <body class="@bodyClass">
+      @defining(request.path == "/" || request.path == "/home") { isLanding =>
+        @defining(commonData.banners.filter(b => b.enabled && b.message.trim.nonEmpty && (!b.landingOnly || isLanding))) { siteBanners =>
+          @if(siteBanners.nonEmpty) {
+            <aside class="site-banner-stack" aria-label="Site notice">
+              @for(banner <- siteBanners) {
+                <div class="site-banner" data-storage-key="hideSiteBanner:@banner.bannerId:@banner.updatedAt.toInstant.toEpochMilli">
+                  <div class="site-banner-content">
+                    <p class="site-banner-text">
+                      @banner.message
+                      @banner.linkUrl.map { link =>
+                        <a class="site-banner-link" href="@link" target="_blank" rel="noopener">Learn more</a>
+                      }
+                    </p>
+                    <button class="site-banner-close" type="button" aria-label="Dismiss site notice">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              }
+            </aside>
+            <script>
+              for (const banner of document.querySelectorAll('.site-banner')) {
+                try {
+                  if (JSON.parse(localStorage.getItem(banner.dataset.storageKey)) === true) {
+                    banner.classList.add('ps-hidden');
+                  }
+                } catch (e) {}
+              }
+              const visibleSiteBanner = document.querySelector('.site-banner:not(.ps-hidden)');
+              if (visibleSiteBanner) {
+                document.documentElement.style.setProperty('--site-banner-height', `${document.querySelector('.site-banner-stack').offsetHeight}px`);
+              }
+            </script>
+          }
+        }
+      }
       <!-- Banner is only visible if user is on local/test server-->
     @if(commonData.environmentType != "prod") {
       <aside class="test-server-banner" aria-label="@Messages("test.server.warning.label")"
@@ -138,7 +178,8 @@
           // No localStorage (private mode): the banner shows, and the module's close button still hides it.
         }
         if (!banner.classList.contains('ps-hidden') && getComputedStyle(banner).position === 'fixed') {
-          document.documentElement.style.setProperty('--test-banner-height', `${banner.offsetHeight}px`);
+          const siteHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--site-banner-height') || '0');
+          document.documentElement.style.setProperty('--test-banner-height', `${banner.offsetHeight + siteHeight}px`);
         }
       </script>
     }

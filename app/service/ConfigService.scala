@@ -3,6 +3,7 @@ package service
 import com.google.inject.ImplementedBy
 import com.typesafe.config.ConfigException
 import models.api.{AggregateStats, DailyStatRecord, LabelTypeStats}
+import models.banner.BannerMessage
 import models.pano.PanoSource
 import models.utils.MyPostgresProfile.api.given
 import models.utils.*
@@ -111,7 +112,9 @@ case class CommonPageData(
     // Every translation file under public/locales/, so i18next only asks for ones that exist (#5570).
     localeFilesJson: Html,
     // Every language the site offers (play.i18n.langs), so i18next only asks for translation files that exist.
-    supportedLanguages: Seq[String]
+    supportedLanguages: Seq[String],
+    // Enabled global and city banners, selected for this request by Twirl according to the landing-only setting.
+    banners: Seq[BannerMessage]
 ) {
 
   def versionDate: LocalDate = CommonPageData.releaseDate(versionTimestamp)
@@ -1487,7 +1490,8 @@ class ConfigServiceImpl @Inject() (
     versionTable: VersionTable,
     panoDataService: PanoDataService,
     swrCache: SwrCache,
-    assetManifestService: AssetManifestService
+    assetManifestService: AssetManifestService,
+    bannerService: BannerService
 )(using val ec: ExecutionContext)
     extends ConfigService
     with HasDatabaseConfigProvider[MyPostgresProfile] {
@@ -2466,12 +2470,13 @@ class ConfigServiceImpl @Inject() (
       volunteerSupervisor: String     = config.get[String]("volunteer-supervisor-name")
       supportedLanguages: Seq[String] = config.get[Seq[String]]("play.i18n.langs")
       newsEmailPreChecked: Boolean    = getNewsEmailPreChecked
+      banners: Seq[BannerMessage]     <- bannerService.getForCity(cityId)
     } yield {
       CommonPageData(cityId, envType, googleAnalyticsId, prodUrl, imageryAccess.source, imageryAccess.token,
         gMapsApiKey, mapboxApiKey, version.versionId, version.versionStartTime, version.description, appStartTime,
         BuildInfo.gitSha, BuildInfo.gitDescribe, BuildInfo.gitDirty, allCityInfo, volunteerEmail, volunteerSupervisor,
         newsEmailPreChecked, assetManifestService.assetDigestsJson, assetManifestService.localeFilesJson,
-        supportedLanguages)
+        supportedLanguages, banners)
     }
   }
 }

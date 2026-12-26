@@ -162,6 +162,9 @@ DELETE  /adminapi/goldExamples/:labelId                 controllers.GoldExampleC
 # The "contact <city> directly" notice in the landing page's partners section (#5462), edited on the same admin page.
 GET     /adminapi/officialContact                       controllers.PartnerController.getOfficialContact
 PUT     /adminapi/officialContact                       controllers.PartnerController.updateOfficialContact
+GET     /adminapi/banner                                controllers.BannerController.getBanner
+PUT     /adminapi/banner/city                           controllers.BannerController.updateCityBanner
+PUT     /adminapi/banner/global                         controllers.BannerController.updateGlobalBanner
 POST    /adminapi/refreshOsmWayData                     controllers.AdminController.refreshOsmWayData()
 POST    /adminapi/recalculateStreetPriority             controllers.AdminController.recalculateStreetPriority
 POST    /adminapi/recalculateValidationCounts           controllers.AdminController.recalculateValidationCounts
