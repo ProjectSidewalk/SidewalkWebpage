@@ -22,4 +22,7 @@ new ManagementPage({
   refreshBasemapUrl: '/adminapi/refreshBasemap',
   recountGradientStalenessUrl: '/adminapi/recountStreetGradientStaleness',
   newsSuppressionsUrl: '/adminapi/newsEmailSuppressions',
+  bannerUrl: '/adminapi/banner',
+  cityBannerUrl: '/adminapi/banner/city',
+  globalBannerUrl: '/adminapi/banner/global',
 }, JSON.parse(data.assignableRoles)).init();

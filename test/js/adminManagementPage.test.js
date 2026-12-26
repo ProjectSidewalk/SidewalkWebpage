@@ -30,6 +30,9 @@ const URLS = {
   refreshBasemapUrl: '/adminapi/refreshBasemap',
   recountGradientStalenessUrl: '/adminapi/recountStreetGradientStaleness',
   newsSuppressionsUrl: '/adminapi/newsEmailSuppressions',
+  bannerUrl: '/adminapi/banner',
+  cityBannerUrl: '/adminapi/banner/city',
+  globalBannerUrl: '/adminapi/banner/global',
 };
 
 const ROLES = ['Registered', 'Researcher', 'Administrator'];

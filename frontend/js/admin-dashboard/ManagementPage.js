@@ -35,7 +35,8 @@ export class ManagementPage {
    *          recalcFunnelsUrl: string, refreshOsmWaysUrl: string, checkImageryUrl: string,
    *          recalcValidationCountsUrl: string, generateCropsUrl: string, rebuildSidewalkPresenceUrl: string,
    *          refreshPlacesUrl: string, refreshBasemapUrl: string, recountGradientStalenessUrl: string,
-   *          newsSuppressionsUrl: string}} urls
+   *          newsSuppressionsUrl: string, bannerUrl: string, cityBannerUrl: string,
+   *          globalBannerUrl: string}} urls
    * @param {string[]} assignableRoles - Role names from the backend's `Role.ADMIN_ASSIGNABLE_ROLES`.
    */
   constructor(urls, assignableRoles) {
@@ -47,6 +48,7 @@ export class ManagementPage {
     // Wired first: these buttons need none of the data below, so they still work when it fails to load.
     this.#wireMaintenance();
     this.#wireNewsletter();
+    this.#wireBanner();
     try {
       const data = await util.fetchJson(this.#urls.userStatsUrl);
       this.#users = (data && data.user_stats) || [];
@@ -363,6 +365,81 @@ export class ManagementPage {
     } catch (err) {
       this.#flash(`Could not update team: ${err.message}`, true);
     }
+  }
+
+  // --- Banner -----------------------------------------------------------------------------------------------------
+
+  #wireBanner() {
+    const form = /** @type {HTMLFormElement|null} */ (document.getElementById('mgmt-banner-form'));
+    if (!form) return;
+    const globalCheckbox = /** @type {HTMLInputElement} */ (document.getElementById('mgmt-banner-global'));
+    const result = /** @type {HTMLElement} */ (document.getElementById('mgmt-banner-result'));
+    const save = /** @type {HTMLButtonElement} */ (document.getElementById('mgmt-banner-save'));
+    globalCheckbox.disabled = true;
+    save.disabled = true;
+
+    util.fetchJson(this.#urls.bannerUrl).then((data) => {
+      const isOwner = data.is_owner === true;
+      document.getElementById('mgmt-banner-global-row').toggleAttribute('hidden', !isOwner);
+      globalCheckbox.disabled = !isOwner;
+      save.disabled = false;
+      const global = data.global || null;
+      const city = data.city || null;
+      const selected = isOwner ? (global || city) : city;
+      if (!selected) {
+        globalCheckbox.checked = isOwner;
+        return;
+      }
+      const loadSelected = (banner) => {
+        const selectedBanner = banner || { message: '', link_url: '', enabled: false, landing_only: true };
+        /** @type {HTMLTextAreaElement} */ (document.getElementById('mgmt-banner-message-input')).value
+          = selectedBanner.message || '';
+        /** @type {HTMLInputElement} */ (document.getElementById('mgmt-banner-link-input')).value
+          = selectedBanner.link_url || '';
+        /** @type {HTMLInputElement} */ (document.getElementById('mgmt-banner-enabled')).checked
+          = selectedBanner.enabled === true;
+        const landingOnly = selectedBanner.landing_only !== false;
+        /** @type {HTMLInputElement} */ (form.querySelector('input[name="banner-pages"][value="landing"]')).checked
+          = landingOnly;
+        /** @type {HTMLInputElement} */ (form.querySelector('input[name="banner-pages"][value="all"]')).checked
+          = !landingOnly;
+      };
+      globalCheckbox.checked = isOwner && global !== null;
+      loadSelected(selected);
+      globalCheckbox.addEventListener('change', () => loadSelected(globalCheckbox.checked ? global : city));
+    }).catch((err) => {
+      result.textContent = `Could not load banner settings: ${err.message}`;
+      result.className = 'mgmt-result dq-sub mgmt-error';
+      save.disabled = false;
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const message = /** @type {HTMLTextAreaElement} */ (document.getElementById('mgmt-banner-message-input')).value;
+      const linkUrl = /** @type {HTMLInputElement} */ (document.getElementById('mgmt-banner-link-input')).value;
+      const enabled = /** @type {HTMLInputElement} */ (document.getElementById('mgmt-banner-enabled')).checked;
+      const landingOnly
+        = /** @type {HTMLInputElement} */ (
+          form.querySelector('input[name="banner-pages"]:checked')
+        ).value === 'landing';
+      const url = globalCheckbox.checked ? this.#urls.globalBannerUrl : this.#urls.cityBannerUrl;
+      save.disabled = true;
+      try {
+        await AdminShell.mutate(url, 'PUT', {
+          message,
+          enabled,
+          landing_only: landingOnly,
+          link_url: linkUrl,
+        });
+        result.textContent = 'Banner settings saved.';
+        result.className = 'mgmt-result dq-sub';
+      } catch (err) {
+        result.textContent = `Could not save banner: ${err.message}`;
+        result.className = 'mgmt-result dq-sub mgmt-error';
+      } finally {
+        save.disabled = false;
+      }
+    });
   }
 
   // --- Maintenance ------------------------------------------------------------------------------------------------

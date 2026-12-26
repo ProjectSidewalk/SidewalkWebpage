@@ -15,6 +15,34 @@
     <div class="coverage-status" id="mgmt-status" role="status" aria-live="polite">Loading…</div>
   </div>
 
+  <div class="page-section" id="banner-section">
+    <h2 class="page-heading" id="banner-message">Banner message <a href="#banner-message" class="permalink">#</a></h2>
+    <p>Display a short notice above the site without deploying. Closing it dismisses that version for the visitor.</p>
+    <form id="mgmt-banner-form">
+      <label for="mgmt-banner-message-input">Message</label>
+      <textarea class="ps-input" id="mgmt-banner-message-input" name="message" maxlength="2000" rows="3"
+                placeholder="Message to display"></textarea>
+      <label for="mgmt-banner-link-input">Optional link</label>
+      <input class="ps-input" id="mgmt-banner-link-input" name="link_url" type="url"
+             placeholder="https://example.org/status">
+      <input type="checkbox" id="mgmt-banner-enabled" name="enabled">
+      <label class="mgmt-banner-check" for="mgmt-banner-enabled">Turn banner on</label>
+      <input type="checkbox" id="mgmt-banner-global" name="global">
+      <label class="mgmt-banner-check" id="mgmt-banner-global-row" for="mgmt-banner-global">
+        Show on every deployment
+      </label>
+      <fieldset class="mgmt-banner-pages">
+        <legend>Which pages</legend>
+        <input type="radio" id="mgmt-banner-pages-landing" name="banner-pages" value="landing" checked>
+        <label for="mgmt-banner-pages-landing">Landing page only</label>
+        <input type="radio" id="mgmt-banner-pages-all" name="banner-pages" value="all">
+        <label for="mgmt-banner-pages-all">All pages</label>
+      </fieldset>
+      <button type="submit" class="coverage-sort-btn mgmt-run" id="mgmt-banner-save">Save banner</button>
+      <p class="mgmt-result dq-sub" id="mgmt-banner-result" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+
   <div class="page-section" id="users-section">
     <h2 class="page-heading" id="users">Users <a href="#users" class="permalink">#</a></h2>
     <p>Click a name for that user's admin profile (manual quality, infra3D access, marking work by date).</p>

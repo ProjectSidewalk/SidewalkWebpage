@@ -74,8 +74,12 @@ export class TestServerBanner {
     const isFixed = window.getComputedStyle(this.#banner).position === 'fixed';
     const hidden = this.#banner.classList.contains('ps-hidden');
     const height = isFixed && !hidden ? this.#banner.offsetHeight : 0;
-    document.documentElement.style.setProperty(TestServerBanner.HEIGHT_VAR, `${height}px`);
-    return height;
+    const siteHeight = parseFloat(
+      document.documentElement.style.getPropertyValue('--site-banner-height') || '0',
+    );
+    const combined = height + (Number.isFinite(siteHeight) ? siteHeight : 0);
+    document.documentElement.style.setProperty(TestServerBanner.HEIGHT_VAR, `${combined}px`);
+    return combined;
   }
 }
 

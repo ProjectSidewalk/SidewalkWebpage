@@ -11,6 +11,7 @@ import '../common/psTooltip.js';
 import '../common/AppManager.js';
 import '../common/AuthModal.js';
 import '../common/Navbar.js';
+import '../common/SiteBanner.js';
 import '../common/TestServerBanner.js';
 // On every page, so a person's first input is remembered wherever it happens (#6145).
 import '../common/personInput.js';
