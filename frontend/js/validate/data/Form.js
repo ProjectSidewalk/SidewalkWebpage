@@ -290,6 +290,14 @@ export class Form {
           keepalive,
         });
         if (!response.ok) {
+          // The one failure a reload cures: the page was left open while the browser changed accounts, so its
+          // mission is another account's and nothing it sends will ever be taken.
+          const refusal = response.status === 403 ? await response.json().catch(() => null) : null;
+          if (refusal?.refresh_page) {
+            onFirstAttempt();
+            window.location.reload();
+            return;
+          }
           throw Object.assign(new Error(`Validation submit failed with HTTP ${response.status}`), {
             status: response.status,
           });

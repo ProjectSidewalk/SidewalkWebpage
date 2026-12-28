@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.base.*
-import controllers.helper.ControllerUtils.{isAdmin, isMobile, regionsParam}
+import controllers.helper.ControllerUtils.{isAdmin, isMobile, regionsParam, NotOwnIds}
 import controllers.helper.ValidateHelper.ValidateParams
 import formats.json.CommentSubmissionFormats.LabelMapValidationCommentSubmission
 import formats.json.LabelFormats
@@ -536,6 +536,13 @@ class ValidateController @Inject() (
       )
   }
 
+  /** @return Every mission id a Validate save names. They come from the browser, so each must be the caller's. */
+  private def missionIdsIn(data: ValidationTaskSubmission): Set[Int] = {
+    val fromVotes: Seq[Int] = data.validations.flatMap(v => v.missionId +: v.comment.map(_.missionId).toSeq)
+    val fromLogs: Seq[Int]  = data.interactions.flatMap(_.missionId) ++ data.environment.missionId
+    (data.missionProgress.map(_.missionId) ++ fromVotes ++ fromLogs).toSet
+  }
+
   /** Largest `POST /validationTask` body the server reads: 1 MB. A normal one is under 100 KB. */
   private val ValidationTaskMaxBytes: Long = 1L << 20
 
@@ -549,12 +556,22 @@ class ValidateController @Inject() (
     submission.fold(
       errors => { Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors)))) },
       submission => {
-        val safeParams = paramsAllowedFor(submission.validateParams, request.identity)
-        processValidationTaskSubmissions(
-          submission.copy(validateParams = safeParams),
-          request.ipAddress,
-          request.identity
-        )
+        val safeParams         = paramsAllowedFor(submission.validateParams, request.identity)
+        val userId: String     = request.identity.userId
+        val missions: Set[Int] = missionIdsIn(submission)
+        missionService.allBelongToUser(missions, userId).flatMap {
+          case true =>
+            processValidationTaskSubmissions(
+              submission.copy(validateParams = safeParams),
+              request.ipAddress,
+              request.identity
+            )
+          case false =>
+            // Not an error: a page left open across a sign-in or sign-out sends this, and reloads on the refusal.
+            logger
+              .info(s"User $userId sent a Validate save naming mission ${missions.mkString(" or ")}, not their own.")
+            Future.successful(NotOwnIds)
+        }
       }
     )
   }

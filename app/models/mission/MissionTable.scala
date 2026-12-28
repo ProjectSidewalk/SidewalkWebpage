@@ -162,8 +162,13 @@ class MissionTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
     missions.filter(m => m.missionId === missionId).result.headOption
   }
 
-  def belongsToUser(missionId: Int, userId: String): DBIO[Boolean] =
-    missions.filter(m => m.missionId === missionId && m.userId === userId).exists.result
+  /** @return Whether every one of these missions exists and belongs to the user; true when there are none. */
+  def allBelongToUser(missionIds: Set[Int], userId: String): DBIO[Boolean] =
+    missions
+      .filter(m => m.missionId.inSet(missionIds) && m.userId === userId)
+      .length
+      .result
+      .map(_ == missionIds.size)
 
   /**
    * Get the AI validation mission ID for the given label type.

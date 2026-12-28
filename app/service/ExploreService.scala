@@ -1068,7 +1068,7 @@ class ExploreServiceImpl @Inject() (
     val missionId: Int    = data.missionProgress.missionId
     val taskIds: Set[Int] = Set(data.auditTask.auditTaskId, data.missionProgress.auditTaskId).flatten
     for {
-      ownMission: Boolean <- missionTable.belongsToUser(missionId, userId)
+      ownMission: Boolean <- missionTable.allBelongToUser(Set(missionId), userId)
       ownTasks: Boolean   <- auditTaskTable.allBelongToUser(taskIds, userId)
       ownRoute: Boolean   <- data.userRouteId match {
         case Some(userRouteId) => userRouteTable.belongsToUser(userRouteId, userId)

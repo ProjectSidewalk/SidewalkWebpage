@@ -6,7 +6,7 @@ import play.api.Configuration
 import play.api.data.Form
 import play.api.i18n.Messages
 import play.api.libs.json.{JsObject, JsString, Json}
-import play.api.mvc.Results.{Redirect, Unauthorized}
+import play.api.mvc.Results.{Forbidden, Redirect, Unauthorized}
 import play.api.mvc.{Cookie, DiscardingCookie, RequestHeader, Result}
 import play.silhouette.api.actions.{SecuredRequestHeader, UserAwareRequestHeader}
 
@@ -30,6 +30,17 @@ object ControllerUtils {
    * can't drift apart.
    */
   val NoUserId: String = ""
+
+  /**
+   * The answer to an Explore or Validate save that names a mission, task or route walk that isn't the caller's.
+   *
+   * `refresh_page` has the page reload. An honest page gets here by being left open while the browser signed in or
+   * out, and a reload starts it again under the account it has now.
+   */
+  val NotOwnIds: Result =
+    Forbidden(
+      Json.obj("status" -> "Error", "message" -> "This save names ids that aren't yours.", "refresh_page" -> true)
+    )
 
   /**
    * The client IP as resolved by Play's forwarded-header processing (`play.http.forwarded.*` in application.conf):

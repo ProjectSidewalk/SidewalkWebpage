@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.base.*
-import controllers.helper.ControllerUtils.{anonSignupRedirect, holdUtmVisit, isAdmin, isMobile, isOverloaded}
+import controllers.helper.ControllerUtils.{anonSignupRedirect, holdUtmVisit, isAdmin, isMobile, isOverloaded, NotOwnIds}
 import formats.json.CommentSubmissionFormats.*
 import formats.json.ExploreFormats.{given, *}
 import formats.json.MissionFormats.given
@@ -381,7 +381,7 @@ class ExploreController @Inject() (
         // Not an error: a page left open across a sign-in or sign-out sends this, and reloads on the refusal.
         case Failure(e: NotOwnSubmissionException) =>
           logger.info(e.getMessage)
-          Success(Forbidden(Json.obj("status" -> "Error", "message" -> "This save names ids that aren't yours.")))
+          Success(NotOwnIds)
         case Failure(e) =>
           // submitExploreData is transactional, so a failure inside it (including a label's integral pano write, #4587)
           // means none of the submission was saved. Scoped to that future alone: once the success branch below runs,

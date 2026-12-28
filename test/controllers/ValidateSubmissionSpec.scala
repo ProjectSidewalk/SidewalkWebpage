@@ -407,27 +407,27 @@ class ValidateSubmissionSpec
    * The happy path already undoes its validations through the endpoint; this is the safety net for a run that dies
    * partway through, where the shared dev DB would otherwise keep a real label's inflated counts forever. Derived
    * aggregates the deletion can't restore (the labeler's `user_stat.accuracy`) are recomputed by the nightly job.
+   * Each step runs for every user before the next one starts, since a failed case can leave one user's vote pointing
+   * at another's mission.
    */
   private def deleteSubmittedData(): Unit = {
-    createdUserIds.foreach { uId =>
-      val _ = run(
-        DBIO.seq(
-          sqlu"""DELETE FROM label_history
+    def steps(uId: String): Seq[DBIO[Int]] =
+      Seq(
+        sqlu"""DELETE FROM label_history
                  WHERE label_edit_id IN (SELECT label_edit_id FROM label_edit WHERE user_id = $uId)""",
-          sqlu"DELETE FROM label_edit WHERE user_id = $uId",
-          sqlu"""DELETE FROM label_ai_assessment
+        sqlu"DELETE FROM label_edit WHERE user_id = $uId",
+        sqlu"""DELETE FROM label_ai_assessment
                  WHERE label_validation_id IN (SELECT label_validation_id FROM label_validation WHERE user_id = $uId)""",
-          sqlu"DELETE FROM validation_task_comment_history WHERE user_id = $uId",
-          sqlu"DELETE FROM validation_task_comment WHERE mission_id IN (SELECT mission_id FROM mission WHERE user_id = $uId)",
-          sqlu"""DELETE FROM validation_task_environment
+        sqlu"DELETE FROM validation_task_comment_history WHERE user_id = $uId",
+        sqlu"DELETE FROM validation_task_comment WHERE mission_id IN (SELECT mission_id FROM mission WHERE user_id = $uId)",
+        sqlu"""DELETE FROM validation_task_environment
                  WHERE mission_id IN (SELECT mission_id FROM mission WHERE user_id = $uId)""",
-          sqlu"""DELETE FROM validation_task_interaction
+        sqlu"""DELETE FROM validation_task_interaction
                  WHERE mission_id IN (SELECT mission_id FROM mission WHERE user_id = $uId)""",
-          sqlu"DELETE FROM label_validation WHERE user_id = $uId",
-          sqlu"DELETE FROM mission WHERE user_id = $uId"
-        )
+        sqlu"DELETE FROM label_validation WHERE user_id = $uId",
+        sqlu"DELETE FROM mission WHERE user_id = $uId"
       )
-    }
+    val _ = run(DBIO.sequence(createdUserIds.toSeq.map(steps).transpose.flatten))
     labelTypeBackup.foreach { case (labelId, labelType) =>
       val _ = run(sqlu"UPDATE label SET label_type = $labelType::label_type WHERE label_id = $labelId")
     }
@@ -783,6 +783,52 @@ class ValidateSubmissionSpec
       (contentAsJson(retried) \ "has_mission_available").as[Boolean] mustBe
         (contentAsJson(first) \ "has_mission_available").as[Boolean]
       validationCount(labelId, b.userId) mustBe 1
+    }
+
+    "403 a save that names a mission that isn't the caller's, wherever the body carries it, and write nothing" in {
+      val theirs                     = fetchValidateBootstrap(freshAnonSession())
+      val session                    = freshAnonSession()
+      val mine                       = fetchValidateBootstrap(session)
+      val label                      = mine.labels.head
+      val labelId                    = (label \ "label_id").as[Int]
+      val before                     = backupLabel(labelId)
+      def missionRows(): Seq[String] =
+        run(sql"""SELECT ROW(mission_id, completed, labels_progress, mission_end)::text FROM mission
+                  WHERE mission_id IN (${theirs.missionId}, ${mine.missionId}) ORDER BY mission_id""".as[String])
+      val missionsBefore = missionRows()
+
+      // Finishing the mission and casting a vote are the writes that would land on, or point at, the other user's.
+      val theirId                          = Json.obj("mission_id" -> theirs.missionId)
+      def vote(missionId: Int)             = validationJson(label, missionId, "Agree", comment = Some("Spec comment."))
+      def save(votes: Seq[JsObject])       = taskSubmission(mine, votes, Some(missionProgressJson(mine, 1)))
+      val ownSave                          = save(Seq(vote(mine.missionId)))
+      val notMine: Seq[(String, JsObject)] = Seq(
+        "as the mission to finish" -> ownSave.deepMerge(
+          Json.obj("mission_progress" -> (theirId + ("completed" -> JsTrue)))
+        ),
+        "on a vote"           -> save(Seq(vote(mine.missionId) ++ theirId)),
+        "on a vote's comment" -> save(Seq(vote(mine.missionId).deepMerge(Json.obj("comment" -> theirId)))),
+        "on a logged action"  -> (ownSave + ("interactions" -> Json.arr(
+          theirId ++ Json.obj("action" -> "ValidationButtonClick_Agree", "timestamp" -> OffsetDateTime.now)
+        ))),
+        "in the browser details" -> ownSave.deepMerge(Json.obj("environment" -> theirId)),
+        "that doesn't exist"     -> ownSave.deepMerge(
+          Json.obj("mission_progress" -> Json.obj("mission_id" -> Int.MaxValue))
+        )
+      )
+      notMine.foreach { case (where, payload) =>
+        withClue(s"Another user's mission $where: ") {
+          val resp = postValidationTask(session, payload)
+          status(resp) mustBe FORBIDDEN
+          // What has the page reload, which starts it again under the account the browser has now.
+          (contentAsJson(resp) \ "refresh_page").as[Boolean] mustBe true
+        }
+      }
+
+      validationCount(labelId, mine.userId) mustBe 0
+      commentsOn(labelId, mine.userId) mustBe empty
+      labelState(labelId) mustBe before
+      missionRows() mustBe missionsBefore
     }
   }
 
