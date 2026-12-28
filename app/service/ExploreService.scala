@@ -88,6 +88,11 @@ case class UpdatedStreets(lastPriorityUpdateTime: OffsetDateTime, updatedStreetP
  */
 case class RouteWalkSetup(walk: Option[UserRoute], resumed: Boolean, routeUnavailable: Boolean = false)
 
+/** An Explore save named a mission, task or route walk that isn't the signed-in user's; nothing was written. */
+class NotOwnSubmissionException(userId: String, foreign: Seq[String])
+    extends Exception(s"User $userId sent an Explore save naming ${foreign.mkString(", ")}, not their own.")
+    with NoStackTrace
+
 /** The user has explored every street in every region, so there is nowhere left to start a session (#5693). */
 class AllRegionsFinishedException(userId: String)
     extends Exception(s"User $userId has no region left to explore.")
@@ -167,6 +172,7 @@ trait ExploreService {
    * Takes data submitted from the Explore page and updates the database accordingly.
    * @param data All data submitted from front-end.
    * @param userId The user_id of the user who submitted the data.
+   * @return Fails with [[NotOwnSubmissionException]], having written nothing, if an id the data names isn't the user's.
    */
   def submitExploreData(data: AuditTaskSubmission, userId: String): Future[ExploreTaskPostReturnValue]
   def secondsSpentAuditing(userId: String, timeRangeStartLabelId: Int, timeRangeEnd: OffsetDateTime): Future[Double]
@@ -1054,6 +1060,29 @@ class ExploreServiceImpl @Inject() (
     db.run(retireExistingAction.andThen(savePanoAction(pano, currTime)).andThen(labelSubmitActions).transactionally)
   }
 
+  /**
+   * The mission, task and route walk ids of a save come from the browser, so each must be the signed-in user's.
+   * @return Fails with [[NotOwnSubmissionException]] if one isn't.
+   */
+  private def requireOwnIds(data: AuditTaskSubmission, userId: String): DBIO[Unit] = {
+    val missionId: Int    = data.missionProgress.missionId
+    val taskIds: Set[Int] = Set(data.auditTask.auditTaskId, data.missionProgress.auditTaskId).flatten
+    for {
+      ownMission: Boolean <- missionTable.belongsToUser(missionId, userId)
+      ownTasks: Boolean   <- auditTaskTable.allBelongToUser(taskIds, userId)
+      ownRoute: Boolean   <- data.userRouteId match {
+        case Some(userRouteId) => userRouteTable.belongsToUser(userRouteId, userId)
+        case None              => DBIO.successful(true)
+      }
+      foreign: Seq[String] = Seq(
+        Option.unless(ownMission)(s"mission $missionId"),
+        Option.unless(ownTasks)(s"task ${taskIds.mkString(" or ")}"),
+        Option.unless(ownRoute)(s"route walk ${data.userRouteId.mkString}")
+      ).flatten
+      _ <- if (foreign.isEmpty) DBIO.successful(()) else DBIO.failed(NotOwnSubmissionException(userId, foreign))
+    } yield ()
+  }
+
   def submitExploreData(data: AuditTaskSubmission, userId: String): Future[ExploreTaskPostReturnValue] = {
     var refreshPage: Boolean = false // If we notice something out of whack, tell the front-end to refresh the page.
     val streetEdgeId: Int    = data.auditTask.streetEdgeId
@@ -1159,7 +1188,7 @@ class ExploreServiceImpl @Inject() (
         }
       }
 
-    db.run(saveLabeledPanosAction.andThen(submitAction).transactionally)
+    db.run(requireOwnIds(data, userId).andThen(saveLabeledPanosAction).andThen(submitAction).transactionally)
   }
 
   def secondsSpentAuditing(userId: String, timeRangeStartLabelId: Int, timeRangeEnd: OffsetDateTime): Future[Double] =

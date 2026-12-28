@@ -18,7 +18,7 @@ import play.api.libs.json.*
 import play.api.mvc.Result
 import play.api.{Configuration, Logger}
 import play.silhouette.api.Silhouette
-import service.ExploreTaskPostReturnValue
+import service.{ExploreTaskPostReturnValue, NotOwnSubmissionException}
 
 import java.time.OffsetDateTime
 import javax.inject.{Inject, Singleton}
@@ -378,7 +378,11 @@ class ExploreController @Inject() (
       .transform {
         // Turned away before it began, as the city is overloaded: the error handler's 503 has the page send it again.
         case Failure(e) if isOverloaded(e) => Failure(e)
-        case Failure(e)                    =>
+        // Not an error: a page left open across a sign-in or sign-out sends this, and reloads on the refusal.
+        case Failure(e: NotOwnSubmissionException) =>
+          logger.info(e.getMessage)
+          Success(Forbidden(Json.obj("status" -> "Error", "message" -> "This save names ids that aren't yours.")))
+        case Failure(e) =>
           // submitExploreData is transactional, so a failure inside it (including a label's integral pano write, #4587)
           // means none of the submission was saved. Scoped to that future alone: once the success branch below runs,
           // the transaction has committed, and a failure there must not claim otherwise.

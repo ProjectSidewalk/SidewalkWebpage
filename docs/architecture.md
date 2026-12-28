@@ -574,6 +574,12 @@ any request other than a GET, HEAD or OPTIONS that the browser marks as started 
 else `Origin`). A request with neither header passes (scripts, the auto-labeler, curl), as does any route marked
 `+ nocsrf`. So a route that changes state is never a GET, and a page never posts to another city's host.
 
+**An Explore save writes only the caller's rows.** The mission, task and route walk ids in a `POST /task` body come
+from the browser, so `ExploreService.submitExploreData` checks each against the signed-in user before it writes
+anything, and answers 403 if one isn't theirs. Honest pages hit this too: one left open while the browser signs in or
+out keeps sending the earlier account's ids, and the 403 makes it reload under the account it has now. For the same
+reason the resume paths (`isStillResumable`, `resumableRouteTask`) hand a user only their own tasks.
+
 **Absolute links come from config.** A link that leaves the site (the password-reset email, the unsubscribe links in
 the news-email recipients CSV) is built from `ControllerUtils.publicBaseUrl`: the city's
 `city-params.landing-page-url.<environment-type>.<city-id>`, or `public-base-url` in local dev. Use it rather than

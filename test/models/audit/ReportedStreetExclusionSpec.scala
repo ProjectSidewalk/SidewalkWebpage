@@ -234,6 +234,21 @@ class ReportedStreetExclusionSpec extends SidewalkSpec with GuiceOneAppPerSuite 
       reported mustBe false
       stale mustBe false
     }
+
+    "pass over a task that belongs to another account, which every save would be refused for" in {
+      val (toOwner, toOther) = runRolledBack(for {
+        ownerId  <- insertUser()
+        otherId  <- insertUser()
+        regionId <- insertRegion()
+        streetId <- insertStreet(Some(regionId), withPriority = true)
+        taskId   <- abandonedAudit(streetId, ownerId)
+        toOwner  <- auditTaskTable.isStillResumable(taskId, ownerId)
+        toOther  <- auditTaskTable.isStillResumable(taskId, otherId)
+      } yield (toOwner, toOther))
+
+      toOwner mustBe true
+      toOther mustBe false
+    }
   }
 
   private def storeCoverage(auditTaskId: Int, stored: JsValue): DBIO[Int] =

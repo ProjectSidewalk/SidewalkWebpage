@@ -238,6 +238,35 @@ class ExploreSubmissionSpec
                 AND street_edge.status = 'open'
                 AND street_edge.street_edge_id <> (SELECT tutorial_street_edge_id FROM config)""".as[Int]).head
 
+  /**
+   * Gives a user a route walk of their own. Ids are MAX + 1, since the dev dump leaves the sequences behind its ids.
+   * @return The new user_route_id.
+   */
+  private def insertRouteWalk(owner: ExploreBootstrap): Int = {
+    val slug    = s"explore-submission-spec-${java.util.UUID.randomUUID}"
+    val routeId = run(
+      sql"""INSERT INTO route (route_id, user_id, region_id, name, slug, public, deleted, distance_meters, street_count)
+            SELECT COALESCE(MAX(route_id), 0) + 1, ${owner.userId}, ${owner.regionId}, 'Spec route', $slug, false,
+                   false, 0, 0
+            FROM route
+            RETURNING route_id""".as[Int]
+    ).head
+    run(
+      sql"""INSERT INTO user_route (user_route_id, route_id, user_id, completed, discarded)
+            SELECT COALESCE(MAX(user_route_id), 0) + 1, $routeId, ${owner.userId}, false, false
+            FROM user_route
+            RETURNING user_route_id""".as[Int]
+    ).head
+  }
+
+  /** The mission and task columns a save writes, read back to show that a refused save left them alone. */
+  private def savedProgress(missionId: Int, auditTaskId: Int): (Seq[String], Seq[String]) = (
+    run(sql"""SELECT ROW(completed, skipped, distance_progress, current_audit_task_id, mission_end)::text
+              FROM mission WHERE mission_id = $missionId""".as[String]),
+    run(sql"""SELECT ROW(completed, current_lat, current_lng, current_mission_id, task_end)::text
+              FROM audit_task WHERE audit_task_id = $auditTaskId""".as[String])
+  )
+
   /** The `label` columns the assertions read. Field order must track the SELECT in [[labelRows]]. */
   private case class LabelRow(
       labelId: Int,
@@ -288,11 +317,13 @@ class ExploreSubmissionSpec
    * Removes everything the suite's submissions wrote under its throwaway anon users (the bare user rows stay).
    *
    * Order follows the foreign keys, and the mission's `current_audit_task_id` is cleared first: a mission points back
-   * at the task the user is on, so deleting audit_task before breaking that reference violates the constraint.
+   * at the task the user is on, so deleting audit_task before breaking that reference violates the constraint. Each
+   * step runs for every user before the next one starts, since a failed case can leave one user's rows pointing at
+   * another's.
    */
-  private def deleteSubmittedData(): Unit = createdUserIds.foreach { uId =>
-    val _ = run(
-      DBIO.seq(
+  private def deleteSubmittedData(): Unit = {
+    def steps(uId: String): Seq[DBIO[Int]] =
+      Seq(
         sqlu"UPDATE mission SET current_audit_task_id = NULL WHERE user_id = $uId",
         sqlu"DELETE FROM street_edge_issue WHERE user_id = $uId",
         sqlu"DELETE FROM label_history WHERE label_id IN (SELECT label_id FROM label WHERE user_id = $uId)",
@@ -307,12 +338,15 @@ class ExploreSubmissionSpec
         sqlu"""DELETE FROM audit_task_interaction_small
                WHERE audit_task_id IN (SELECT audit_task_id FROM audit_task WHERE user_id = $uId)""",
         sqlu"""DELETE FROM audit_task_user_route
-               WHERE audit_task_id IN (SELECT audit_task_id FROM audit_task WHERE user_id = $uId)""",
+               WHERE audit_task_id IN (SELECT audit_task_id FROM audit_task WHERE user_id = $uId)
+                  OR user_route_id IN (SELECT user_route_id FROM user_route WHERE user_id = $uId)""",
         sqlu"DELETE FROM audit_task WHERE user_id = $uId",
         sqlu"DELETE FROM mission WHERE user_id = $uId",
+        sqlu"DELETE FROM user_route WHERE user_id = $uId",
+        sqlu"DELETE FROM route WHERE user_id = $uId",
         sqlu"DELETE FROM sidewalk_login.user_account_state WHERE user_id = $uId"
       )
-    )
+    val _ = run(DBIO.sequence(createdUserIds.toSeq.map(steps).transpose.flatten))
   }
 
   /**
@@ -504,6 +538,72 @@ class ExploreSubmissionSpec
       run(
         sql"SELECT completed FROM audit_task WHERE audit_task_id = $auditTaskId".as[Boolean]
       ).head mustBe true
+    }
+
+    "403 a save that names a mission, task or route walk that isn't the caller's, and write nothing" in {
+      val theirSession = freshAnonSession()
+      val theirs       = fetchExploreBootstrap(theirSession)
+      val theirSave    = postTask(theirSession, submission(theirs))
+      status(theirSave) mustBe OK
+      val theirTaskId = (contentAsJson(theirSave) \ "audit_task_id").as[Int]
+      val theirWalkId = insertRouteWalk(theirs)
+      val before      = savedProgress(theirs.missionId, theirTaskId)
+
+      val session = freshAnonSession()
+      val mine    = fetchExploreBootstrap(session)
+      val tempId  = 777010
+      // Finishing the mission and placing a label are the writes that would land on the other user's rows.
+      val ownSave = submission(
+        mine,
+        Seq(labelJson(tempId, mine, mine.missionType == "auditOnboarding")),
+        missionCompleted = true,
+        missionSkipped = true
+      )
+      val notMine = Seq(
+        "their mission"                -> Json.obj("mission" -> Json.obj("mission_id" -> theirs.missionId)),
+        "their task"                   -> Json.obj("audit_task" -> Json.obj("audit_task_id" -> theirTaskId)),
+        "their task, as the mission's" -> Json.obj("mission" -> Json.obj("audit_task_id" -> theirTaskId)),
+        "their route walk"             -> Json.obj("user_route_id" -> theirWalkId),
+        "a mission that doesn't exist" -> Json.obj("mission" -> Json.obj("mission_id" -> Int.MaxValue)),
+        "a task that doesn't exist"    -> Json.obj("audit_task" -> Json.obj("audit_task_id" -> Int.MaxValue))
+      )
+      notMine.foreach { case (what, ids) =>
+        withClue(s"A save naming $what: ") { status(postTask(session, ownSave.deepMerge(ids))) mustBe FORBIDDEN }
+      }
+
+      labelRows(mine.userId, tempId) mustBe empty
+      run(sql"SELECT count(*) FROM audit_task WHERE user_id = ${mine.userId}".as[Int]).head mustBe 0
+      run(sql"SELECT completed FROM mission WHERE mission_id = ${mine.missionId}".as[Boolean]).head mustBe false
+      run(sql"SELECT count(*) FROM audit_task_user_route WHERE user_route_id = $theirWalkId".as[Int]).head mustBe 0
+      savedProgress(theirs.missionId, theirTaskId) mustBe before
+
+      status(postTask(session, ownSave)) mustBe OK
+      labelRows(mine.userId, tempId) must have size 1
+    }
+  }
+
+  "GET /explore/session, when the mission's current task belongs to another account" should {
+    "start the user on a task of their own, which their saves are accepted for" in {
+      // Past the tutorial, since only a real audit mission resumes its current task on page load.
+      def auditSession(): (Seq[Cookie], ExploreBootstrap) = {
+        val session = freshAnonSession()
+        val first   = fetchExploreBootstrap(session)
+        if (first.missionType != "auditOnboarding") cancel(s"Fresh user unexpectedly on '${first.missionType}'.")
+        status(postTask(session, submission(first, missionCompleted = true, missionSkipped = true))) mustBe OK
+        (session, fetchExploreBootstrap(session))
+      }
+      val (theirSession, theirs) = auditSession()
+      val theirSave              = postTask(theirSession, submission(theirs))
+      status(theirSave) mustBe OK
+      val theirTaskId = (contentAsJson(theirSave) \ "audit_task_id").as[Int]
+
+      // Older rows look like this: a mission whose current task is another account's.
+      val (session, mine) = auditSession()
+      run(sqlu"UPDATE mission SET current_audit_task_id = $theirTaskId WHERE mission_id = ${mine.missionId}")
+
+      val resumed = fetchExploreBootstrap(session)
+      resumed.auditTaskId must not be Some(theirTaskId)
+      status(postTask(session, submission(resumed))) mustBe OK
     }
   }
 
