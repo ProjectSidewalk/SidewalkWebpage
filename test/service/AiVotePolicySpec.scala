@@ -146,6 +146,7 @@ class AiVotePolicySpec extends SidewalkSpec {
     "be refused by name, even in another city's block" in {
       errorFrom(s"$Defaults, on-city { agree = voet }") must include("'voet' is not one of off, shadow, unsure, vote")
       errorFrom(s"$Defaults, on-city { agree = true }") must include("'true' is not one of off, shadow, unsure, vote")
+      errorFrom(s"$Defaults, on-city { agree = null }") must include("'null' is not one of off, shadow, unsure, vote")
       errorFrom(s"$Defaults, on-city { below-bar = none }") must include("'none' is not one of unsure, nothing")
       errorFrom(s"$Defaults, on-city { agre = vote }") must include("on-city.agre")
       errorFrom(s"$Defaults, on-city { unsure = vote }") must include("on-city.unsure")

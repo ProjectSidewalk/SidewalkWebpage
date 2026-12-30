@@ -177,7 +177,7 @@ object AiVotePolicy {
   private def readSettings(entries: Map[String, ConfigValue], path: String): Settings =
     entries.foldLeft(NoSettings) { case (settings, (key, value)) =>
       def named[E <: NamedEnum](options: NamedEnumCompanion[E]): Option[E] = {
-        val name = value.unwrapped.toString
+        val name = s"${value.unwrapped}" // Not toString: `key = null` unwraps to null.
         options
           .withNameOption(name)
           .orElse(bad(value, s"$path.$key", s"'$name' is not one of ${options.names.mkString(", ")}"))
