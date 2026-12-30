@@ -24,19 +24,24 @@ Crosswalk labels, and suggests tags for them.
 
 **Flow:**
 1. `GetAiValidationsActor` runs nightly at the time `app/actor/ScheduledJobs.scala` gives each city, and picks up to 800
-   labels via `LabelTable.getLabelsToValidateWithAi` (GSV-only, not yet assessed as their current type, prioritized). A
-   retyped label is assessed again right away (`AiService.reassessAfterTypeChange`, #3671).
+   labels via `LabelTable.getLabelsToValidateWithAi` (GSV and Mapillary, per `PanoSource.aiLabelTypesBySource`; not yet
+   assessed as their current type; prioritized). New GSV labels are also sent as they are placed; Mapillary ones wait
+   for the nightly run, because the API reads their panos only from the scraped store. A retyped label is assessed again
+   right away (`AiService.reassessAfterTypeChange`, #3671).
 2. `AiService.callAiApi` POSTs `{label_type, panorama_id, x, y, city, coord_frame}` to
    `https://sidewalk-ai-api.cs.washington.edu/process` with the API key as a Bearer header, plus the pano's
    `camera_pitch` and `camera_roll` (degrees) when known and within ±30°, since the API gives a 400 beyond that. Human
    labels are sent as `level` (clicked in the gravity-levelled viewer), so the API uses pitch and roll to centre its
-   crop on the click (#4784/#5788); AI-labeler labels are `rig` and skip that step (#5790).
+   crop on the click (#4784/#5788); AI-labeler labels are `rig` and skip that step (#5790). Mapillary labels are `rig`
+   too, with no pose, since their clicks are already image pixels (#5852).
 3. The response (result, estimated accuracy, per-tag scores, API version, and each model's id, training date and
    HuggingFace revision) is saved in `label_ai_assessment` with the type it judged, so retyping a label makes it stale
    (#3671). Where the city has AI validations on and accuracy ≥ `ai-validation-min-accuracy` (0.92 everywhere today), a
    real `label_validation` is saved as the `SidewalkAI` user; below that, Unsure. If the API says it can't fetch the
    panorama, a `label_ai_failure` row excludes the label for good; any other error (e.g. the 502s while the AI server
-   restarts) is retried the next night.
+   restarts) is retried the next night. For Mapillary, that row is written only if Mapillary clearly says the image is
+   gone; otherwise the label is retried nightly, since its pano may just not be scraped yet
+   (`fetchFailureIsPermanent`). Its usual answer for a deleted image isn't clear (`readMapillaryExistence`).
 4. Shown in the *Humans vs AI* admin dashboard (`/admin/humans-vs-ai`) and by the AI icon
    (`frontend/js/common/aiLabelIndicator.js`) in Gallery, Validate and LabelMap. On Validate's marker, the icon's "AI
    can make mistakes" tooltip sits on the label card that the same hover opens (`LabelCardView`, #5359).
