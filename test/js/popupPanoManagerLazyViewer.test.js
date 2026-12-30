@@ -106,7 +106,7 @@ describe('PopupPanoManager builds its viewer lazily', () => {
 
     await expect(manager.setPano('pano-1', POV, null)).resolves.toBe(true);
     expect(viewerType.create).toHaveBeenCalledTimes(1);
-    expect(viewerType.create.mock.calls[0][0]).toBe(svHolder.querySelector('#pano'));
+    expect(viewerType.create.mock.calls[0][0]).toBe(svHolder.querySelector('#pano > #pano-imagery'));
     expect(manager.activeViewerName).toBe('Default');
     const viewer = manager.panoViewer;
     expect(viewer.panos).toEqual(['pano-1']);

@@ -67,12 +67,11 @@ body {
 }
 
 #loading-animation .ps-loading-logo {
-  width: min(55vw, 40vh, 220px);
-  height: min(55vw, 40vh, 220px);
+  --loader-size: min(55vw, 40vh, 220px);
 }
 
 .loading-text {
-  font-size: min(10vw, 40px);
+  font-size: min(7vw, 32px);
 }
 
 .loading-sub-text {

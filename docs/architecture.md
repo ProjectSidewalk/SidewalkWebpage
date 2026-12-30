@@ -422,7 +422,7 @@ its siblings cache per JVM, so it also seeds that cache (`SwrCache.put`, #5418):
 computation takes longer than the reverse proxy allows a request, so a cold cache — after a deploy, or a city nobody
 opened in two days — would otherwise cost the first visitor a `502`. When the cache is cold anyway, the full-city
 endpoints wait at most 45 s and then answer `503` with `Retry-After: 30` while the computation finishes in the
-background; the AccessScore tool retries on that header and says so under its spinner. `/adminapi/cityScorecards`
+background; the AccessScore tool retries on that header and says so under its loading icon. `/adminapi/cityScorecards`
 does the same for Across Cities (`ConfigService.CrossCityColdWait`, #5432); both pages retry via `FetchWithRetry.js`.
 
 The **basemap refresh** (#5716, #6164) keeps the server's own copies of the maps' OpenStreetMap tiles, so the minimap,
@@ -1079,6 +1079,14 @@ loaded by the corresponding Twirl view:
   Each mouse/pen press on the pano holder captures the pointer, so a drag ends wherever it is let go
   (`test/e2e/label-card-drag.spec.js`): Infra3D only hears a release on its own canvas, and a disabled button over
   the imagery would swallow `mouseup` (#5295, #5294).
+  The card mounts the same image adjustments panel as Explore and Validate, on the same saved settings (#6248). Its
+  filter goes on three elements, `PopupPanoManager.adjustableImagery()`: a mount inside each viewer's canvas, and the
+  saved crop. The label markers are children of the canvases, so a filter there would recolor them; and since the
+  mounts exist before any viewer does, adjusting never builds one. The panel sits inside the card's markup, because a
+  modal `<dialog>` makes everything outside it inert, and opens just below the Image pill, as on Validate, following
+  the pill when the card or the page scrolls. While it is open it has the keyboard to itself, so an
+  arrow key never pages the card. The Image pill sits beside Hide Label; `LabelDetail` measures the row and moves it to
+  the top-right corner, then down to its icon, only where the wording or the "k of N" counter leaves no room.
   Infra3d's access token is minted server-side (`PanoDataService.getInfra3dToken`: an hour-long Cognito token, cached
   until it nears expiry), stamped into the page once, and renewed in place by `Infra3dViewer` through
   `GET /imageryAccessToken` five minutes before it expires, since the SDK has no refresh flow of its own. Failures
@@ -1371,25 +1379,26 @@ than the container's UTC), so a city far from that zone, in Europe or Taiwan say
 invalid value falls back to the default with a logged warning. The Lunar New Year
 dates and the party-hat years are listed through 2031 and need extending before then.
 
-- **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the full-page loading icon
-  (`common/loadingLogo.scala.html`, the one partial every full-page loader uses). The pano-loading spinners, auth
-  pages, error page, favicon, share images and JSON-LD stay plain. Cities whose `city-params.logo-img` is not the
-  standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
+- **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the loading icon
+  (`common/loadingLogo.scala.html`, the one partial that every full-page loader, pano-loading notice and map loading
+  card uses, so no page picks a season itself). The auth pages, error page, favicon, share images and JSON-LD stay
+  plain. Cities whose `city-params.logo-img` is not the standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
 - **The art.** `public/images/seasonal/` is generated, not drawn by hand: `Seasonal/src/build_web_assets.py` in the
   SidewalkDesign repo writes it from the locked designs there. Navbar files are the horizontal logo padded by 37 units
   on top for the hats, and 20 on the left and 12 below for the Christmas Eve sleigh runner (#6200). `main.css` undoes
   every pad with a negative margin, so the image's margin box is the plain logo's and the wordmark doesn't move; the
   38px bar leaves 4.5px above the logo, so navbar-size hats are scaled to paint no higher than that. The generator
   never deletes a file it stops writing: remove one by hand (`SeasonalThemeSpec` fails until you do), and
-  `seasonal-logo.spec.js` fails if any navbar file paints outside its own viewBox. The full-page loading
+  `seasonal-logo.spec.js` fails if any navbar file paints outside its own viewBox. The loading
   icon is an SVG with CSS keyframes (#6195), translated from the After Effects comp's Lottie export by
   `Seasonal/src/gen_loader.py`: a 1 s loop of the wheel turning, the arm pushing and the sidewalk filling in. There is
   a plain one (`images/loader.svg`) and one per season (`images/seasonal/loader-<id>.svg`) built from the same art as
   that season's navbar logo, colours, hat, sleigh, sprout, Pride fan and lantern included. Each holds still under
   `prefers-reduced-motion` (an SVG shown as an `<img>` still honours the OS setting). Its box leaves room above the
-  rider for a hat, so `main.css` draws it at 115.6% of the loader slot and shifts it up and left. The Lunar New Year
+  rider for a hat, so `main.css` draws it at 115.6% of the loader slot and shifts it up and left; text above the icon
+  is spaced by that overhang (`--loader-overhang`). Validate's pano-loading notice is near black, so the icon sits on a
+  white chip there. The Lunar New Year
   navbar file is the one navbar logo that moves: its lantern sways from the pole, with the same reduced-motion rule.
-  The pano-loading spinners still use the plain animated WebP.
 - **QA and off switch.** `?season=<id>` (`christmas`, `christmas-eve`, `idpd`, `new-year`, `lunar-new-year`,
   `earth-day`, `disability-pride`, `halloween`, or `none`) overrides the date on any page but the landing page, which
   redirects its query string away. `seasonal-logos.enabled = false` in config turns the feature off.

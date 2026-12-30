@@ -623,11 +623,12 @@ labeler's work was too large to save, so act on it.
 `502` can originate at the proxy itself, so a failing page may leave **no** trace in the application log. Apache's
 `ProxyTimeout` is **60 s**: a request the app takes longer than that to answer is a `502` at the client no matter
 what the JVM does next, which is why the full-city AccessScore endpoints give up waiting at 45 s and answer `503` +
-`Retry-After` instead (`AccessScoreService.FullCityColdWait`, #5418), as does `/adminapi/cityScorecards`
-(`ConfigService.CrossCityColdWait`, #5432); lower the proxy's timeout and both constants have to follow. That
-`Retry-After` reaches the browser only if the vhost does not rewrite proxied error responses (`ProxyErrorOverride`),
-which is worth checking whenever the Apache config changes; without it both pages fall back to their own backoff and
-still converge, just more slowly. Two checks:
+`Retry-After` instead (`AccessScoreService.FullCityColdWait`, #5418), as do `/adminapi/cityScorecards` (#5432) and
+the Google Analytics traffic endpoints `/adminapi/cityTraffic` and `/adminapi/traffic`, which can wait 60 s on
+Google for one report (#6204; all three use `ConfigService.CrossCityColdWait`); lower the proxy's timeout and both
+constants have to follow. That `Retry-After` reaches the browser only if the vhost does not rewrite proxied error
+responses (`ProxyErrorOverride`), which is worth checking whenever the Apache config changes; without it the pages
+fall back to their own backoff and still converge, just more slowly. Two checks:
 
 - **Reproduce against the backend directly, bypassing the proxy** — but carry a session cookie and follow redirects
   (`curl -c jar -X POST …/anonSignUp`, then `-b jar`): a request with no account gets a fast `303` to the Continue

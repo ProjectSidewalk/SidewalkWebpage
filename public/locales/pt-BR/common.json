@@ -229,7 +229,7 @@
     "brightness": "Brilho",
     "contrast": "Contraste",
     "reset": "Restaurar padrões",
-    "persist-note": "Estas configurações persistem em Explorar e Validar até você redefini-las."
+    "persist-note": "Estas configurações são mantidas de uma página para outra até você redefini-las."
   },
   "mission-start-tutorial": {
     "example-type-label-correct": "EXEMPLO CORRETO",

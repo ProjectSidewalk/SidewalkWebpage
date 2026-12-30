@@ -17,6 +17,8 @@ import { ConfirmDialog } from '../ConfirmDialog.js';
 import { KeyboardShortcuts } from '../KeyboardShortcuts.js';
 import { LabelTypeDropdown } from '../LabelTypePicker.js';
 import { LabelVisibilityToggle } from '../LabelVisibilityToggle.js';
+import { PanoImageAdjustments } from '../PanoImageAdjustments.js';
+import { PanoImageAdjustmentsPopover } from '../PanoImageAdjustmentsPopover.js';
 import { Toast } from '../Toast.js';
 import { PopupPanoManager } from './PopupPanoManager.js';
 import { StorySection } from './StorySection.js';
@@ -112,6 +114,7 @@ export class LabelDetail {
 
   // Updated in each showLabel() call so PanoInfoPopover's accessor closures see the current label.
   #currentLabelMeta = null;
+  #requestedLabelId; // The label last asked for: ahead of #currentLabelMeta while its metadata is being fetched.
 
   /** @type {Array<'low_quality'|'incomplete'|'stale'>} */
   #FLAG_NAMES = ['low_quality', 'incomplete', 'stale'];
@@ -191,6 +194,15 @@ export class LabelDetail {
   #storySection;
   #highlightStoryId;
   #metaRowObserver;
+  #panoControlsObserver;
+
+  /** @type {?PanoImageAdjustmentsPopover} The image adjustments panel (#6248); null on markup without the pill. */
+  #imageAdjustmentsPopover = null;
+  /**
+   * @type {?Record<string, number>} Settings the page opened with, carried in from an earlier visit; null at the
+   * defaults, and once logged.
+   */
+  #restoredImageAdjustments = null;
 
   /**
    * @param {HTMLElement} root - The host element containing the labelDetail markup (see labelDetail.scala.html).
@@ -296,6 +308,7 @@ export class LabelDetail {
 
     this.#initInfoPopover();
     this.#initHideLabelToggle();
+    this.#initImageAdjustments();
     this.#initShareWidget();
     this.#initStorySection();
 
@@ -331,6 +344,92 @@ export class LabelDetail {
         if (viaClick) this.#logAction(visible ? 'ShowLabel' : 'HideLabel');
       },
     });
+  }
+
+  /**
+   * Wires the Image pill to the shadows/brightness/contrast panel Explore and Validate have (#6248), on the settings
+   * they share. Needs no pano viewer: the elements the filter goes on exist before one is built.
+   */
+  #initImageAdjustments() {
+    const { imageAdjustButton: pill, imageAdjustPanel: panel, hideLabelButton, position, panoWrap } = this.#els;
+    if (!pill || !panel || !this.panoManager.adjustableImagery) return;
+
+    const model = new PanoImageAdjustments(this.panoManager.adjustableImagery());
+    if (!model.isDefault()) this.#restoredImageAdjustments = model.values();
+
+    // Paging on closes the panel only after the card has moved to the next label, so its events keep the label it was
+    // opened on. That is the one asked for, since the pill is there while a label's metadata is still on its way.
+    let labelId;
+    const log = (action) => this.#logAction(action, false, labelId);
+    this.#imageAdjustmentsPopover = new PanoImageAdjustmentsPopover(model, pill, panel, {
+      placement: 'below',
+      followScroll: true,
+      onOpen: () => {
+        labelId = this.#requestedLabelId;
+        log('ImageAdjustmentsOpen');
+      },
+      onClose: (via) => log(`ImageAdjustmentsClose_via=${via}`),
+      onChange: (values) => log(`ImageAdjustmentsChange_${LabelDetail.#imageAdjustmentsNote(values)}`),
+      onReset: () => log('ImageAdjustmentsReset'),
+    });
+
+    // Hide Label's wording, the counter and the fonts all change what fits, not only the card's width.
+    if (typeof ResizeObserver !== 'undefined') {
+      this.#panoControlsObserver = new ResizeObserver(() => this.#fitPanoControls());
+      for (const el of [panoWrap, hideLabelButton, pill, position]) {
+        if (el) this.#panoControlsObserver.observe(el);
+      }
+    }
+  }
+
+  /**
+   * @param {Record<string, number>} values - The image adjustments, as PanoImageAdjustments.values() gives them.
+   * @returns {string} The values as they go in an event name, e.g. `shadows=40_brightness=100_contrast=100`.
+   */
+  static #imageAdjustmentsNote(values) {
+    return PanoImageAdjustments.KEYS.map((key) => `${key}=${values[key]}`).join('_');
+  }
+
+  /**
+   * Logs, once per page load, that the first label was seen under settings carried in from an earlier visit; the
+   * panel's own events only cover edits made here. Waits for that label's metadata, since a fetch supplies its id.
+   */
+  #logRestoredImageAdjustments() {
+    if (!this.#restoredImageAdjustments) return;
+    const note = LabelDetail.#imageAdjustmentsNote(this.#restoredImageAdjustments);
+    this.#restoredImageAdjustments = null;
+    window.logWebpageActivity(
+      `LabelDetail_ImageAdjustmentsRestored_${note}_labelId=${this.#currentLabelMeta.label_id}`,
+    );
+  }
+
+  /**
+   * Keeps the Image pill clear of the "k of N" counter and the imagery's edge (#6248): beside Hide Label when it fits
+   * there, else in the top-right corner, and down to its icon when even that is too tight. Measured rather than set at
+   * a breakpoint, since the fit turns on wording: Hide against Show, the language, the counter's digits.
+   *
+   * Idempotent, like #fitMetaRow: it always measures from the roomiest state, in one go. The pill dropping or regaining
+   * its word does change a width the driving ResizeObserver watches, so that runs this once more, to the same result.
+   */
+  #fitPanoControls() {
+    const { imageAdjustButton: pill, hideLabelButton, position, panoWrap } = this.#els;
+    pill.classList.remove('label-detail__image-adjust--right', 'label-detail__image-adjust--compact');
+    const width = panoWrap.clientWidth;
+    // Both are 0 when hidden, and the pill can't be placed against imagery that isn't laid out.
+    if (!width || !pill.offsetWidth) return;
+
+    const gap = 6; // .label-detail__pano-controls' gap and inset.
+    const inset = 10;
+    // offsetWidth, not the counter's position: it is centered with a transform, which offsetLeft leaves out.
+    const counterWidth = position?.offsetWidth ?? 0;
+    const hideLabelEnd = inset + hideLabelButton.offsetWidth;
+    const pillWidth = pill.offsetWidth;
+    const leftLimit = counterWidth ? (width - counterWidth) / 2 - gap : width - inset;
+    if (hideLabelEnd + gap + pillWidth <= leftLimit) return;
+
+    pill.classList.add('label-detail__image-adjust--right');
+    const taken = Math.max(hideLabelEnd, counterWidth ? (width + counterWidth) / 2 : 0);
+    if (taken + gap + pillWidth > width - inset) pill.classList.add('label-detail__image-adjust--compact');
   }
 
   /**
@@ -407,6 +506,7 @@ export class LabelDetail {
    * @param {boolean} [viaKeyboard=false] - The action came from the keyboard rather than a pointer. The two input
    *     paths are logged under different event names (`KeyboardShortcut_…` vs `Click_…`) so they stay countable
    *     apart, which is the convention every other tool's tracker follows.
+   * @param {number} [labelId] - The label to log it under, where that may not be the one now shown.
    */
   #logAction(action, viaKeyboard = false, labelId = this.#currentLabelMeta?.label_id) {
     window.logWebpageActivity(
@@ -452,6 +552,9 @@ export class LabelDetail {
     els.commentsCount = this.#q('.label-detail__comments-count');
     els.descComments = this.#q('.label-detail__desc-comments');
     els.hideLabelButton = this.#q('.label-detail__hide-label');
+    els.imageAdjustButton = this.#q('.label-detail__image-adjust');
+    els.imageAdjustPanel = this.#q('.pano-image-adjustments');
+    els.position = this.#q('.label-detail__position');
     els.labelMapLink = this.#q('.label-detail__labelmap-link');
     els.exploreHereLink = this.#q('.label-detail__explore-link');
     els.deleteButton = this.#q('.label-detail__delete');
@@ -749,6 +852,8 @@ export class LabelDetail {
     // key being held, which shouldn't page through labels at the OS repeat rate.
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return false;
     if (!this.#isShowing) return false;
+    // The open image adjustments panel has the keyboard to itself, its buttons and blank areas included (#6248).
+    if (this.#imageAdjustmentsPopover?.isOpen()) return false;
 
     const target = e.target instanceof Element ? e.target : null;
     // A typed "a" has to stay an "a", and the arrows have to move the caret: the comment box is inside the card.
@@ -794,9 +899,13 @@ export class LabelDetail {
     return this.#root.tagName === 'DIALOG' ? this.#root.open : true;
   }
 
-  /** Saves a tag pick still open, as Done would; for a host closing the card, which is a way out like paging. */
+  /**
+   * Saves a tag pick still open, as Done would, and closes the image adjustments panel; for a host closing the card,
+   * which is a way out like paging.
+   */
   saveOpenEdits() {
     if (this.#tagEditor.isOpen) this.#finishTagEditing();
+    this.#imageAdjustmentsPopover?.close('host');
   }
 
   // ───────────────────────────────────────────────────────────────────
@@ -823,10 +932,11 @@ export class LabelDetail {
     // Read and cleared before any await, so the suppression covers this one call and never a later, real open.
     const redraw = this.#redrawing;
     this.#redrawing = false;
+    const labelId = typeof idOrMeta === 'object' && idOrMeta !== null
+      ? /** @type {Record<string, any>} */ (idOrMeta).label_id
+      : idOrMeta;
+    this.#requestedLabelId = labelId;
     if (!redraw) {
-      const labelId = typeof idOrMeta === 'object' && idOrMeta !== null
-        ? /** @type {Record<string, any>} */ (idOrMeta).label_id
-        : idOrMeta;
       window.logWebpageActivity(`LabelDetail_Show_labelId=${labelId}_source=${source}`);
     }
 
@@ -844,14 +954,20 @@ export class LabelDetail {
     // The viewer's build (its first time) and this label's fetch are independent; run them side by side so a first
     // open pays for the longer of the two rather than their sum.
     this.panoManager.warmUp();
-    const labelId = idOrMeta;
     const url = this.#admin ? `/adminapi/label/id/${labelId}` : `/label/id/${labelId}`;
-    const response = await fetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json' } });
-    if (!response.ok) {
-      alert('Server error. Most likely a label with this ID did not exist.');
-      throw new Error(`HTTP error ${response.status}`);
+    let meta;
+    try {
+      const response = await fetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json' } });
+      if (!response.ok) {
+        alert('Server error. Most likely a label with this ID did not exist.');
+        throw new Error(`HTTP error ${response.status}`);
+      }
+      meta = await response.json();
+    } catch (err) {
+      // The card still shows the last label, unless another has been asked for since.
+      if (this.#requestedLabelId === labelId) this.#requestedLabelId = this.#currentLabelMeta?.label_id;
+      throw err;
     }
-    const meta = await response.json();
     this.#handleData(meta);
     return meta;
   };
@@ -891,6 +1007,7 @@ export class LabelDetail {
     // redraw is there because the label changed under it.
     if (this.#tagEditor.isOpen && this.#currentLabelMeta?.label_id !== meta.label_id) this.#finishTagEditing();
     this.#currentLabelMeta = meta;
+    this.#logRestoredImageAdjustments();
 
     // Read-only mode for the user's own labels — no validating/commenting. Imagery availability is unknown until
     // setPano() resolves below, so assume it's present for now and re-apply the lock once we know. Submitting is
@@ -1862,6 +1979,12 @@ export class LabelDetail {
     this.#renderVoteTooltips();
     // The toggle goes with the marker it acts on; a load still in flight keeps it, since a marker is coming.
     els.hideLabelButton.hidden = this.#noImagery;
+    if (els.imageAdjustButton) {
+      // A deleted label's notice and its Restore button take the pill's place across the top of the imagery.
+      const noPill = this.#noImagery || this.#deleted;
+      if (noPill) this.#imageAdjustmentsPopover?.close('host'); // First, since closing hands focus back to the pill.
+      els.imageAdjustButton.hidden = noPill;
+    }
     // Your own label is never going to be validatable by you, so the overlay goes away rather than sitting there
     // greyed across the imagery (#5047). Every other lock keeps the buttons: those are states that pass, and a
     // disabled control that explains itself is the thing that tells you to come back.

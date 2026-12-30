@@ -117,4 +117,22 @@ describe('the Website traffic section', () => {
     expect(document.getElementById('traffic-body').hidden).toBe(true);
     expect(status()).toBe('Traffic data unavailable.');
   });
+
+  test('waits out a server that is still waiting on Google, says so, then shows the numbers (#6204)', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = MARKUP;
+    const ready = { available: true, fetched_at: '2026-11-16T20:00:00Z', traffic: TRAFFIC, top_sources: [] };
+    const fetch = routeFetch({ '/adminapi/traffic': () => (fetch.mock.calls.length === 1 ? { status: 503 } : ready) });
+    const done = new TrafficSection({ trafficUrl: '/adminapi/traffic', bodyId: 'traffic-body',
+      statusId: 'traffic-status' }).init();
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(status()).toBe('Still waiting on Google Analytics; trying again in 5 s…');
+    await vi.advanceTimersByTimeAsync(5_000);
+    await done;
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(kpis().length).toBe(5);
+    expect(status()).toMatch(/^Data as of /);
+  });
 });

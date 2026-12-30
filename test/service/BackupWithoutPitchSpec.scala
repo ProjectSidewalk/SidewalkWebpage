@@ -125,7 +125,7 @@ class BackupWithoutPitchSpec extends SidewalkSpec with GuiceOneAppPerSuite with 
         app.injector.instanceOf[PanoImageryChangeTable],
         app.injector.instanceOf[StreetEdgeTable],
         app.injector.instanceOf[ImageSigningService]
-      )(using app.injector.instanceOf[ExecutionContext], mat)
+      )(using app.injector.instanceOf[ExecutionContext])
       body(service)
     }
   }

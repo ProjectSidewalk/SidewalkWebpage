@@ -229,7 +229,7 @@
     "brightness": "Brillo",
     "contrast": "Contraste",
     "reset": "Restablecer valores",
-    "persist-note": "Estos ajustes se mantienen en Explorar y Validar hasta que los restablezcas."
+    "persist-note": "Estos ajustes se mantienen de una página a otra hasta que los restablezcas."
   },
   "mission-start-tutorial": {
     "example-type-label-correct": "EJEMPLO CORRECTO",
