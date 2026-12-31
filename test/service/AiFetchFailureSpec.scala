@@ -75,12 +75,12 @@ class AiFetchFailureSpec extends SidewalkSpec with BeforeAndAfterAll {
    * Sends a label to an AI server that can't fetch its pano.
    * @param source The pano's imagery source.
    * @param imageExists What the existence check answers.
-   * @return The label ids that a label_ai_failure row was saved for.
+   * @return What became of the label, and the label ids that a permanent label_ai_failure row was saved for.
    */
-  private def failureRows(source: PanoSource, imageExists: Option[Boolean]): Seq[Int] = {
+  private def fetchFailure(source: PanoSource, imageExists: Option[Boolean]): (AiOutcome, Seq[Int]) = {
     val saved    = ListBuffer.empty[Int]
     val failures = new LabelAiFailureTable(dbProvider) {
-      override def save(labelId: Int, reason: String): DBIO[Int] = { saved += labelId; DBIO.successful(1) }
+      override def savePermanent(labelId: Int, reason: String): DBIO[Int] = { saved += labelId; DBIO.successful(1) }
     }
     val service = new AiServiceImpl(
       dbProvider,
@@ -94,23 +94,30 @@ class AiFetchFailureSpec extends SidewalkSpec with BeforeAndAfterAll {
       MissionTable(dbProvider),
       StubService.answering[PanoDataService](Map("panoExists" -> Future.successful(imageExists)))
     )
-    Await.result(service.callAiApi(labelOn(source)), 60.seconds) mustBe None
-    saved.toSeq
+    val outcome = Await.result(service.callAiApi(labelOn(source)), 60.seconds)
+    (outcome, saved.toSeq)
   }
 
   "a pano the AI server can't fetch" should {
-    "leave a Mapillary label for the next run while its image exists, or when that can't be told" in {
-      failureRows(PanoSource.Mapillary, Some(true)) mustBe empty
-      failureRows(PanoSource.Mapillary, None) mustBe empty
+    "count as a failure that may pass on Mapillary while the image exists, or when that can't be told" in {
+      for (imageExists <- Seq(Some(true), None)) withClue(s"$imageExists: ") {
+        val (outcome, shutOut) = fetchFailure(PanoSource.Mapillary, imageExists)
+        outcome mustBe a[AiOutcome.Failed]
+        shutOut mustBe empty
+      }
     }
 
     "shut out a Mapillary label whose image is gone" in {
-      failureRows(PanoSource.Mapillary, Some(false)) mustBe Seq(labelId)
+      val (outcome, shutOut) = fetchFailure(PanoSource.Mapillary, Some(false))
+      outcome mustBe a[AiOutcome.Excluded]
+      shutOut mustBe Seq(labelId)
     }
 
     "shut out a GSV label whatever the existence check says" in {
       for (imageExists <- Seq(Some(true), Some(false), None)) withClue(s"$imageExists: ") {
-        failureRows(PanoSource.Gsv, imageExists) mustBe Seq(labelId)
+        val (outcome, shutOut) = fetchFailure(PanoSource.Gsv, imageExists)
+        outcome mustBe a[AiOutcome.Excluded]
+        shutOut mustBe Seq(labelId)
       }
     }
   }

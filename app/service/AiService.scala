@@ -20,11 +20,127 @@ import java.time.{LocalDate, OffsetDateTime, ZoneOffset}
 import javax.inject.*
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Try
+import scala.util.control.NonFatal
 
 /** The AI server rejected our password, so no request in this run can succeed. */
 class AiApiAuthException(message: String) extends Exception(message)
 
+/** What became of one label sent to the AI server. */
+enum AiOutcome {
+
+  /** The AI assessed the label. */
+  case Answered(assessment: LabelAiAssessment)
+
+  /** The AI can never assess the label, which is recorded so it isn't sent again. */
+  case Excluded(reason: String)
+
+  /** The AI server answered, but not with an assessment, or the outcome couldn't be saved. */
+  case Failed(reason: String)
+
+  /** Nothing from the AI server itself: no connection, a timeout, or its proxy saying it can't reach it. */
+  case Unreachable(reason: String)
+
+  /** The assessment, if there is one. */
+  def assessmentOpt: Option[LabelAiAssessment] = this match {
+    case Answered(assessment) => Some(assessment)
+    case _                    => None
+  }
+}
+
+/**
+ * What a nightly AI run did.
+ *
+ * @param answered          Labels assessed and saved.
+ * @param excluded          Labels newly shut out for good.
+ * @param failed            Labels the AI server answered without an assessment.
+ * @param unreachable       Labels that got no answer from the AI server.
+ * @param freshFailed       How many of `failed` had not failed on an earlier night.
+ * @param unreachableInARow How many of the latest labels in a row got no answer.
+ * @param firstError        Why the first failed or unreachable label went wrong.
+ */
+case class AiNightlyRun(
+    answered: Int = 0,
+    excluded: Int = 0,
+    failed: Int = 0,
+    unreachable: Int = 0,
+    freshFailed: Int = 0,
+    unreachableInARow: Int = 0,
+    firstError: Option[String] = None
+) {
+  def attempted: Int = answered + excluded + failed + unreachable
+
+  /** Whether to give up for tonight: with the server hung, every further label could take a full request timeout. */
+  def shouldStop: Boolean = unreachableInARow >= AiService.MaxUnreachableInARow
+
+  /**
+   * Adds one label's outcome.
+   * @param fresh Whether the label had not failed on an earlier night.
+   */
+  def add(outcome: AiOutcome, fresh: Boolean): AiNightlyRun = outcome match {
+    case AiOutcome.Answered(_)    => copy(answered = answered + 1, unreachableInARow = 0)
+    case AiOutcome.Excluded(_)    => copy(excluded = excluded + 1, unreachableInARow = 0)
+    case AiOutcome.Failed(reason) =>
+      copy(
+        failed = failed + 1,
+        freshFailed = freshFailed + (if (fresh) 1 else 0),
+        unreachableInARow = 0,
+        firstError = firstError.orElse(Some(reason))
+      )
+    case AiOutcome.Unreachable(reason) =>
+      copy(
+        unreachable = unreachable + 1,
+        unreachableInARow = unreachableInARow + 1,
+        firstError = firstError.orElse(Some(reason))
+      )
+  }
+
+  /**
+   * Why the run counts as failed, or None if it doesn't. It does when nothing was assessed and that can't be put down
+   * to labels already known to fail getting an error answer again, or to a few without imagery.
+   */
+  def failure: Option[String] = {
+    val manyExcluded = excluded >= AiService.ManyExcluded
+    Option.when(answered == 0 && (unreachable > 0 || freshFailed > 0 || manyExcluded)) {
+      s"0 of $attempted labels assessed ($failed failed, $unreachable got no answer, $excluded excluded)." +
+        (if (manyExcluded) s" $excluded labels were shut out for good and won't be sent again." else "") +
+        firstError.fold("")(error => s" First error: $error")
+    }
+  }
+
+  /** The counts as they are stored against a `background_job_run` row. */
+  def runDetails: JsObject = Json.obj(
+    "labels_attempted"     -> attempted,
+    "validations_returned" -> answered,
+    "labels_excluded"      -> excluded,
+    "labels_failed"        -> failed,
+    "labels_unreachable"   -> unreachable
+  )
+}
+
+/** A nightly run in which the AI assessed nothing, though it should have. */
+class AiNightlyRunException(message: String) extends Exception(message)
+
 object AiService {
+
+  /** How many labels in a row may get no answer before a nightly run gives up. */
+  val MaxUnreachableInARow: Int = 20
+
+  /** From how many labels shut out in a run that assessed none it looks like an outage, not panoramas that are gone. */
+  val ManyExcluded: Int = 20
+
+  /**
+   * Splits a night's places between labels the AI hasn't failed on and ones it has. The latter are kept to a tenth
+   * while the former need the places, so neither can hold up the other.
+   * @param fresh   Labels the AI hasn't failed on, the first to send first.
+   * @param retries Labels it has, the first to send first.
+   * @param n       The number of places, at least 2, or a waiting retry would always take the only one.
+   * @return The labels to send from each.
+   */
+  def nightlyBatch[T](fresh: Seq[T], retries: Seq[T], n: Int): (Seq[T], Seq[T]) = {
+    val keptForRetries = math.min(math.max(1, n / 10), retries.size)
+    val freshToSend    = fresh.take(n - keptForRetries)
+    (freshToSend, retries.take(n - freshToSend.size))
+  }
 
   /**
    * Tells the AI server's own "no imagery" 502 from the one its Apache sends while the server is down. Whether the
@@ -36,6 +152,22 @@ object AiService {
   def panoFetchFailed(body: String): Boolean =
     Try((Json.parse(body) \ "error").asOpt[String]).toOption.flatten.contains("Failed to fetch panorama")
 
+  /** What a proxy answers when the server behind it is down, refuses or is too slow. */
+  private val ProxyErrorStatuses: Set[Int] = Set(502, 503, 504)
+
+  /**
+   * Sorts an answer without an assessment by whether the AI server sent it or the Apache in front, which answers for it
+   * while it is down. The AI server sends its own 502s and 503s as JSON, and a crash in its code as a 500 page.
+   * @param status The response's status.
+   * @param body   The response's body.
+   * @param reason What to record.
+   */
+  def failedAnswer(status: Int, body: String, reason: String): AiOutcome =
+    if (Try(Json.parse(body)).toOption.exists(_.asOpt[JsObject].isDefined)) {
+      AiOutcome.Failed(s"$reason: ${body.trim.take(500)}")
+    } else if (ProxyErrorStatuses.contains(status)) AiOutcome.Unreachable(reason)
+    else AiOutcome.Failed(reason)
+
   /**
    * Whether a label whose panorama the AI server couldn't fetch is shut out of AI validation for good.
    *
@@ -43,15 +175,14 @@ object AiService {
    * expired. For any other source it only looked in the store, which misses every pano not scraped yet and all of them
    * during an outage, so only the provider saying the image is gone is final.
    *
-   * A label that isn't shut out is tried again every night, with no limit. Nothing stored counts the tries, and an age
-   * limit would shut an old label out on its first failed try, so one night with the store down could lose every old
+   * There is no limit on how often a label that isn't shut out is tried again. Nothing stored counts the tries, and an
+   * age limit would shut an old label out on its first failed try, so one night with the store down could lose every old
    * label tried. Labels on an image Mapillary deleted before it was scraped are retried too, since its answer for such
-   * an image is ambiguous ([[PanoDataService.readMapillaryExistence]]). Per stuck label per night, the cost is one AI
-   * API call, which on a store miss also asks Google for the pano (about two requests), and one provider call.
+   * an image is ambiguous ([[PanoDataService.readMapillaryExistence]]). Per try, the cost is one AI API call,
+   * which on a store miss also asks Google for the pano (about two requests), and one provider call.
    *
-   * Each try also uses one of the night's slots: 800 in production, 10 elsewhere (GetAiValidationsActor). The queue's
-   * order is fixed, so if a city had more stuck labels than slots, the labels behind them would wait; on a test server,
-   * ten are enough. validateLabelsWithAiDaily logs the count that would show this.
+   * However many labels are stuck, they can't hold up the others: once tried, a label only gets the places kept for
+   * retries and any left over ([[nightlyBatch]]). validateLabelsWithAiDaily logs how many got no result.
    *
    * {{{
    * fetchFailureIsPermanent(PanoSource.Gsv, None)               // true
@@ -60,7 +191,7 @@ object AiService {
    * }}}
    * @param source The pano's imagery source.
    * @param imageExists What PanoDataService.panoExists answered; None when it couldn't tell.
-   * @return True when a label_ai_failure row should be written.
+   * @return True when the label should be shut out for good, false when it may be tried again.
    */
   def fetchFailureIsPermanent(source: PanoSource, imageExists: Option[Boolean]): Boolean =
     PanoSource.aiApiDownloadableSources.contains(source) || imageExists.contains(false)
@@ -117,10 +248,12 @@ trait AiService {
 
   /**
    * Validates n highest priority labels using AI by fetching label metadata, calling the AI API, and saving results.
+   * A label that fails goes behind the ones not tried yet, so it can't hold them up.
    * @param n The number of labels to validate
-   * @return A Future containing a sequence of LabelAiAssessment objects with validation results and tags
+   * @return A Future containing the run's counts, failed with an AiNightlyRunException when the run counts as
+   *         failed ([[AiNightlyRun.failure]]).
    */
-  def validateLabelsWithAiDaily(n: Int): Future[Seq[Option[LabelAiAssessment]]]
+  def validateLabelsWithAiDaily(n: Int): Future[AiNightlyRun]
 
   /**
    * Has the AI look at a label again right after its type changed (#3671), since its old assessment was about the
@@ -169,7 +302,7 @@ class AiServiceImpl @Inject() (
             .flatMap {
               case Some(labelData) if !typesToSend.contains(labelData.labelType) => Future.successful(None)
               // Call the AI API to process the panorama data and validate labels.
-              case Some(labelData) => callAiApiAndSubmitData(labelData)
+              case Some(labelData) => callAiApiAndSubmitData(labelData).map(_.assessmentOpt)
               case None            =>
                 // Unexpected but recoverable: the label's pano_data row lacks dimensions — a label commits atomically
                 // with its pano row (#4587), but the dimension columns are nullable and not every payload carries
@@ -185,45 +318,71 @@ class AiServiceImpl @Inject() (
     }
   }
 
-  def validateLabelsWithAiDaily(n: Int): Future[Seq[Option[LabelAiAssessment]]] = {
+  def validateLabelsWithAiDaily(n: Int): Future[AiNightlyRun] = {
     if (typesToSend.nonEmpty) {
-      // Run Sidewalk AI API calls sequentially.
-      db.run(labelTable.getLabelsToValidateWithAi(n, typesToSend)).flatMap { labelDataSeq =>
-        val run = labelDataSeq.foldLeft(Future.successful(List.empty[Option[LabelAiAssessment]])) {
-          (accFuture, labelData) =>
-            for {
-              acc    <- accFuture
-              result <- callAiApiAndSubmitData(labelData)
-            } yield acc :+ result
-        }
-        run.foreach(logUnassessedStoreOnly(labelDataSeq, _))
-        run
-      }
+      for {
+        fresh   <- db.run(labelTable.getLabelsToValidateWithAi(n, typesToSend, failedBefore = Some(false)))
+        retries <- db.run(labelTable.getLabelsToValidateWithAi(n, typesToSend, failedBefore = Some(true)))
+        (freshToSend, retriesToSend) = AiService.nightlyBatch(fresh, retries, n)
+        run <- validateInTurn(freshToSend.map((_, true)) ++ retriesToSend.map((_, false)))
+        _   <- run.failure.fold(Future.unit)(message => Future.failed(AiNightlyRunException(message)))
+      } yield run
     } else {
       logger.info("AI validations and tag suggestions are disabled for this city.")
-      Future.successful(Seq.empty)
+      Future.successful(AiNightlyRun())
     }
   }
 
   /**
-   * Logs how many of a nightly run's labels on imagery the AI API can't download got no result. Most are tried again
-   * every night (see [[AiService.fetchFailureIsPermanent]]), so a count that stays high means panos are missing from
-   * the scraped store.
-   * @param labelDataSeq The labels the run tried.
-   * @param results The run's results, in the same order.
+   * Sends labels to the AI server one at a time, recording each failure, until none are left or the server is down.
+   * @param labelsToSend The labels, each with whether it had not failed on an earlier night.
+   * @return A Future containing the run's counts.
    */
-  private def logUnassessedStoreOnly(
-      labelDataSeq: Seq[LabelDataForAi],
-      results: Seq[Option[LabelAiAssessment]]
-  ): Unit = {
-    val storeOnly = labelDataSeq.zip(results).filterNot { case (labelData, _) =>
+  private def validateInTurn(labelsToSend: Seq[(LabelDataForAi, Boolean)]): Future[AiNightlyRun] = {
+    val nothingSent = (AiNightlyRun(), Vector.empty[(LabelDataForAi, AiOutcome)])
+    labelsToSend
+      .foldLeft(Future.successful(nothingSent)) { case (soFar, (labelData, fresh)) =>
+        soFar.flatMap { case (run, sent) =>
+          if (run.shouldStop) Future.successful((run, sent))
+          else {
+            for {
+              outcome <- callAiApiAndSubmitData(labelData)
+              _       <- outcome match {
+                case AiOutcome.Failed(reason)      => markRetryable(labelData.labelId, reason)
+                case AiOutcome.Unreachable(reason) => markRetryable(labelData.labelId, reason)
+                case _                             => Future.unit
+              }
+            } yield (run.add(outcome, fresh), sent :+ (labelData, outcome))
+          }
+        }
+      }
+      .map { case (run, sent) =>
+        logUnassessedStoreOnly(sent)
+        run
+      }
+  }
+
+  /** Puts a label behind the ones not tried yet. If that can't be saved, the label only keeps its place. */
+  private def markRetryable(labelId: Int, reason: String): Future[Unit] =
+    db.run(labelAiFailureTable.saveRetryable(labelId, reason)).map(_ => ()).recover { case NonFatal(e) =>
+      logger.warn(s"Failed to record that the AI failed on label $labelId: ${e.getMessage}")
+    }
+
+  /**
+   * Logs how many of a nightly run's labels on imagery the AI API can't download got no result. Most are tried again
+   * on later nights (see [[AiService.fetchFailureIsPermanent]]), so a count that stays high means panos are missing
+   * from the scraped store.
+   * @param sent The labels the run sent, each with what became of it.
+   */
+  private def logUnassessedStoreOnly(sent: Seq[(LabelDataForAi, AiOutcome)]): Unit = {
+    val storeOnly = sent.filterNot { case (labelData, _) =>
       PanoSource.aiApiDownloadableSources.contains(labelData.panoData.source)
     }
-    val unassessed: Int = storeOnly.count { case (_, result) => result.isEmpty }
+    val unassessed: Int = storeOnly.count { case (_, outcome) => outcome.assessmentOpt.isEmpty }
     if (unassessed > 0)
       logger.warn(
         s"$unassessed of ${storeOnly.length} labels whose panos the AI API reads only from the scraped store got no " +
-          "result tonight. Those without a label_ai_failure row will be tried again tomorrow."
+          "result tonight. Those not shut out for good will be tried again on a later night."
       )
   }
 
@@ -239,35 +398,31 @@ class AiServiceImpl @Inject() (
   /**
    * Calls the AI API to validate the label, then saves results and submits validation if applicable.
    * @param labelData The label data containing panorama and label information
-   * @return A Future containing an optional LabelAiAssessment object, None if API call failed
+   * @return A Future containing what became of the label. Only a rejected password fails it.
    */
-  private def callAiApiAndSubmitData(labelData: LabelDataForAi): Future[Option[LabelAiAssessment]] = {
+  private def callAiApiAndSubmitData(labelData: LabelDataForAi): Future[AiOutcome] = {
     val startTime    = OffsetDateTime.now
     val labelId: Int = labelData.labelId
 
     // Call the AI API to process the panorama data and validate the label.
-    callAiApi(labelData).map(_.map(aiResults => (aiResults, labelData))).flatMap {
-      case None => Future.successful(None) // No AI results; callAiApi already logs all errors.
+    callAiApi(labelData).flatMap {
       // Save AI results to the database and submit validation if applicable.
-      case Some((aiResults, labelData)) =>
+      case AiOutcome.Answered(aiResults) =>
         logger.debug(aiResults.toString)
 
-        val saveDataAction: Future[Option[LabelAiAssessment]] =
-          db.run(saveAiResults(labelData, aiResults, startTime).transactionally).map(Some(_))
-
-        // Set up some error logging.
-        saveDataAction.onComplete(x => {
-          if (x.isFailure) {
-            logger.warn(s"Failed to save AI results for label ${labelId}: ${x.failed.get.getMessage}")
+        db.run(saveAiResults(labelData, aiResults, startTime).transactionally)
+          .map(AiOutcome.Answered(_))
+          .recover { case NonFatal(e) =>
+            logger.warn(s"Failed to save AI results for label $labelId: ${e.getMessage}")
+            AiOutcome.Failed(s"Failed to save AI results: ${e.getMessage}")
           }
-        })
-
-        saveDataAction
+      case notAnswered => Future.successful(notAnswered) // No AI results; callAiApi already logs all errors.
     }
   }
 
   /**
-   * Saves the AI's assessment of a label, along with its vote where the city's policy has it cast one.
+   * Saves the AI's assessment of a label, along with its vote where the city's policy has it cast one, and forgets any
+   * retryable failure: the label is assessed whether or not the policy lets the AI vote.
    * @param labelData The label the AI assessed.
    * @param aiResults The AI's assessment, not yet saved.
    * @param startTime When the label was sent to the AI, saved as the start of the vote.
@@ -312,16 +467,16 @@ class AiServiceImpl @Inject() (
       validationIdOpt: Option[Int] <- validationId
       aiResultsWithValId = aiResults.copy(labelValidationId = validationIdOpt)
       _ <- labelAiAssessmentTable.save(aiResultsWithValId)
+      _ <- labelAiFailureTable.deleteRetryable(labelId)
     } yield aiResultsWithValId
   }
 
   /**
    * Calls the AI API to process panorama data and validate labels.
    * @param labelData The label data containing panorama and label information
-   * @throws Exception if the API call fails or the response cannot be parsed.
-   * @return A Future containing an optional LabelAiAssessment object.
+   * @return A Future containing what the API made of the label. Only a rejected password fails it.
    */
-  private[service] def callAiApi(labelData: LabelDataForAi): Future[Option[LabelAiAssessment]] = {
+  private[service] def callAiApi(labelData: LabelDataForAi): Future[AiOutcome] = {
     val SIDEWALK_AI_API_HOSTNAME: String = config.get[String]("sidewalk-ai-api-hostname")
     val url: String                      = s"https://${SIDEWALK_AI_API_HOSTNAME}/process"
     val labelId: Int                     = labelData.labelId
@@ -380,7 +535,7 @@ class AiServiceImpl @Inject() (
               .map(dateStr => LocalDate.parse(dateStr, dateFormatter).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime)
 
             Future.successful(
-              Some(
+              AiOutcome.Answered(
                 LabelAiAssessment(
                   labelAiAssessmentId = 0, labelId = labelData.labelId, labelType = labelData.labelType,
                   validationResult = valResult, validationAccuracy = valAccuracy, validationConfidence = valConfidence,
@@ -400,13 +555,18 @@ class AiServiceImpl @Inject() (
             panoDataService.panoExists(labelData.panoData.panoId, source).flatMap { imageExists =>
               if (AiService.fetchFailureIsPermanent(source, imageExists)) {
                 logger.warn(s"AI API for label $labelId returned 502: $reason. Recording permanent failure.")
-                db.run(labelAiFailureTable.save(labelId, reason)).map(_ => None)
+                db.run(labelAiFailureTable.savePermanent(labelId, reason))
+                  .map(_ => AiOutcome.Excluded(reason))
+                  .recover { case NonFatal(e) =>
+                    logger.warn(s"Failed to record the permanent failure of label $labelId: ${e.getMessage}")
+                    AiOutcome.Failed(s"Failed to save a permanent failure: ${e.getMessage}")
+                  }
               } else {
                 logger.warn(
                   s"AI API for label $labelId returned 502: $reason. The scraped store has no usable copy of the " +
-                    s"${source.name} pano, so the label is left for the next nightly run."
+                    s"${source.name} pano, so the label can be tried again."
                 )
-                Future.successful(None)
+                Future.successful(AiOutcome.Failed(s"No usable copy of the ${source.name} pano in the store: $reason"))
               }
             }
           } else if (response.status == 401 || response.status == 403) {
@@ -415,18 +575,20 @@ class AiServiceImpl @Inject() (
             Future.failed(AiApiAuthException(msg))
           } else {
             logger.warn(s"AI API for label $labelId returned error status: ${response.status} - ${response.statusText}")
-            panoDataService.panoExists(labelData.panoData.panoId, labelData.panoData.source).map(_ => None)
+            val outcome = AiService.failedAnswer(response.status, response.body, s"AI API returned ${response.status}")
+            panoDataService.panoExists(labelData.panoData.panoId, labelData.panoData.source).map(_ => outcome)
           }
         } catch {
           case e: Exception =>
             logger.warn(s"Failed to parse AI API response for label $labelId: ${e.getMessage}")
-            Future.successful(None)
+            val reason = s"Unreadable AI API response: ${e.getMessage}"
+            Future.successful(AiService.failedAnswer(response.status, response.body, reason))
         }
       }
       .recover {
         case e: Exception if !e.isInstanceOf[AiApiAuthException] =>
           logger.warn(s"AI API request failed for label $labelId: ${e.getMessage}")
-          None
+          AiOutcome.Unreachable(s"AI API request failed: ${e.getMessage}")
       }
   }
 

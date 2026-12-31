@@ -388,9 +388,14 @@ jobs:
         run: bash test/e2e/fixtures/install-media.sh
 
       # Suites run one at a time — see `Test / parallelExecution := false` in build.sbt for why. A CANCELED line here
-      # means the seed stopped covering something.
+      # means the seed stopped covering something. The grep fails the job if AiNightlyQueueSpec, which only runs in CI,
+      # was canceled, renamed or dropped.
       - name: Run the backend suite
-        run: sbt coverage test
+        run: |
+          set -euo pipefail
+          sbt coverage test | tee backend.log
+          grep 'should give up on a dead server after 20 labels' backend.log | grep -qv CANCELED \
+            || { echo "::error::AiNightlyQueueSpec didn't run its cases"; exit 1; }
 
       # The rollback gate (#5839, docs/evolutions.md). After the suite because it churns the seeded data, but runs even
       # when the suite fails. Needs `coverage`, or sbt recompiles and empties the ratchet's data. The second city is a

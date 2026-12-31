@@ -3,6 +3,7 @@ package service
 import com.typesafe.config.ConfigFactory
 import models.label.*
 import models.mission.MissionTable
+import models.pano.PanoSource
 import models.utils.MyPostgresProfile.api.*
 import models.validation.ValidationOption
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
@@ -25,8 +26,9 @@ class AiVoteModesDbSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolle
   override def fakeApplication(): Application =
     GuiceApplicationBuilder().disable[modules.ActorModule].build()
 
-  private lazy val labelTable = app.injector.instanceOf[LabelTable]
-  private lazy val cityId     = app.injector.instanceOf[ConfigService].getCityId
+  private lazy val labelTable   = app.injector.instanceOf[LabelTable]
+  private lazy val failureTable = app.injector.instanceOf[LabelAiFailureTable]
+  private lazy val cityId       = app.injector.instanceOf[ConfigService].getCityId
 
   /** A label the nightly sweep would pick. */
   private lazy val target: LabelDataForAi =
@@ -53,7 +55,7 @@ class AiVoteModesDbSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolle
       labelTable,
       app.injector.instanceOf[ValidationService],
       app.injector.instanceOf[LabelAiAssessmentTable],
-      app.injector.instanceOf[LabelAiFailureTable],
+      failureTable,
       app.injector.instanceOf[MissionTable],
       app.injector.instanceOf[PanoDataService]
     )
@@ -112,7 +114,52 @@ class AiVoteModesDbSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolle
     }
   }
 
+  "an assessment" should {
+    "clear the label's retryable failure whether or not the city's modes have the AI vote" in {
+      for (modes <- Seq("agree = vote", "agree = unsure", "agree = shadow", "agree = off")) withClue(s"$modes: ") {
+        runRolledBack(for {
+          _      <- failureTable.saveRetryable(target.labelId, "spec")
+          before <- failureTable.labelAiFailures.filter(_.labelId === target.labelId).length.result
+          _      <- aiService(modes)
+            .saveAiResults(target, assessment(ValidationOption.Agree, 0.95), OffsetDateTime.now)
+          after <- failureTable.labelAiFailures.filter(_.labelId === target.labelId).length.result
+        } yield (before, after)) mustBe ((1, 0))
+      }
+    }
+  }
+
   "getLabelsToValidateWithAi" should {
+
+    /** Whether each half of the nightly queue, labels never failed on and labels failed before, holds the target. */
+    def halvesWithTarget(labelTypes: Set[LabelType] = LabelType.aiLabelTypes): DBIO[(Boolean, Boolean)] = for {
+      fresh   <- labelTable.getLabelsToValidateWithAi(1, labelTypes, Some(target.labelId), Some(false))
+      retries <- labelTable.getLabelsToValidateWithAi(1, labelTypes, Some(target.labelId), Some(true))
+    } yield (fresh.nonEmpty, retries.nonEmpty)
+
+    "hold a label in one half of the queue, on GSV and Mapillary alike, until it is shut out for good" in {
+      for (source <- PanoSource.values if source != PanoSource.Tutorial) withClue(s"$source: ") {
+        val sent = PanoSource.aiValidates(source, target.labelType)
+        runRolledBack(for {
+          _         <- sqlu"DELETE FROM label_ai_failure WHERE label_id = ${target.labelId}"
+          _         <- sqlu"UPDATE pano_data SET source = $source WHERE pano_id = ${target.panoData.panoId}"
+          untried   <- halvesWithTarget()
+          _         <- failureTable.saveRetryable(target.labelId, "spec")
+          failed    <- halvesWithTarget()
+          _         <- failureTable.savePermanent(target.labelId, "spec")
+          permanent <- halvesWithTarget()
+        } yield (untried, failed, permanent)) mustBe (((sent, false), (false, sent), (false, false)))
+      }
+    }
+
+    "leave a type the city doesn't send out of both halves" in {
+      val others = LabelType.aiLabelTypes - target.labelType
+      runRolledBack(for {
+        untried <- halvesWithTarget(others)
+        _       <- failureTable.saveRetryable(target.labelId, "spec")
+        failed  <- halvesWithTarget(others)
+      } yield (untried, failed)) mustBe (((false, false), (false, false)))
+    }
+
     "pick only the label types it is given" in {
       val others = LabelType.aiLabelTypes - target.labelType
       run(labelTable.getLabelsToValidateWithAi(1000, others)).map(_.labelType).toSet must not contain target.labelType
