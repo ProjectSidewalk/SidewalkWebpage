@@ -3,7 +3,7 @@ package controllers
 import controllers.base.*
 import models.auth.{DefaultEnv, WithAdmin}
 import models.label.AccessImpact
-import models.label.{CropMarker, LabelMetadata, LabelType}
+import models.label.{CropMarker, LabelMetadata, LabelType, LabelViewCount}
 import models.pano.PanoSource
 import models.story.StoryForView
 import models.user.SidewalkUserWithRole
@@ -20,6 +20,7 @@ import service.{
   CropService,
   GoldExampleService,
   LabelService,
+  LabelViewService,
   PanoDataService,
   ShareImageCache,
   StoryService
@@ -34,7 +35,6 @@ import javax.imageio.ImageIO
 import javax.inject.*
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Try
-import scala.util.control.NonFatal
 
 /**
  * Public social-share surface for a single label (issue #456).
@@ -63,7 +63,8 @@ class ShareController @Inject() (
     authenticationService: AuthenticationService,
     shareImageCache: ShareImageCache,
     storyService: StoryService,
-    goldExampleService: GoldExampleService
+    goldExampleService: GoldExampleService,
+    labelViewService: LabelViewService
 )(using ec: ExecutionContext, assets: AssetsFinder)
     extends CustomBaseController(cc) {
   given Configuration = config
@@ -155,18 +156,20 @@ class ShareController @Inject() (
                 .map(_.find(s => s.storyId == sid && !s.hidden))
             )
             .getOrElse(Future.successful(None))
-          viewCount <- orNone(labelId, "views")(cc.loggingService.getLabelViews(labelId))
-          pageLoads <-
-            if (isAdmin) orNone(labelId, "page loads")(cc.loggingService.getSharePageLoads(labelId))
-            else Future.successful(None)
+          viewCounts  <- labelViewService.getCounts(labelId)
           goldExample <- if (isAdmin) goldExampleService.find(labelId) else Future.successful(None)
         } yield {
           val visitSuffix: String = linkedStory.map(s => s"_storyId=${s.storyId}").getOrElse("")
           val visitEvent: String  =
             if (isAdmin) s"Visit_LabelView_Label=${labelId}_Admin=true" else s"Visit_SharedLabel=$labelId$visitSuffix"
           cc.loggingService.insert(viewer.map(_.userId), request.ipAddress, visitEvent)
-          val shareMeta: Html = buildShareMeta(commonData, meta, linkedStory)
-          val title: String   =
+          if (!isAdmin) { val _ = labelViewService.recordPageLoad(labelId) }
+          val publicViews: Option[Int] =
+            viewCounts.map(_.viewCount).filter(views => !isAdmin && views >= MIN_PUBLIC_VIEWS)
+          // TODO(#6260): for comparing the two designs before the PR. Keep one and drop `?views=strip`.
+          val inStrip: Boolean = request.getQueryString("views").contains("strip")
+          val shareMeta: Html  = buildShareMeta(commonData, meta, linkedStory)
+          val title: String    =
             if (isAdmin) s"Sidewalk - Label $labelId"
             else Messages("seo.title.label", Messages(meta.labelType.nameKey), commonData.currentCity.cityNameShort)
           Ok(
@@ -180,41 +183,33 @@ class ShareController @Inject() (
               shareMeta,
               isAdmin,
               goldExample.map(_.reason.name),
-              viewCaption = viewCount.filter(_ => !isAdmin).flatMap(viewCaption(_, meta.timestamp.toLocalDate)),
-              adminViews = adminViews(viewCount, pageLoads)
+              viewCaption = publicViews.filterNot(_ => inStrip).map(viewCaption(_, meta.timestamp.toLocalDate)),
+              stripViews = publicViews.filter(_ => inStrip),
+              adminViews = Option.when(isAdmin)(adminViews(viewCounts))
             )
           )
         }
     }
   }
 
-  /** The count, or None if it can't be read: a share page is worth showing without its view count (#6260). */
-  private def orNone(labelId: Int, what: String)(count: Future[Int]): Future[Option[Int]] =
-    count.map(Option(_)).recover { case NonFatal(e) =>
-      logger.warn(s"Could not count the $what of label $labelId", e)
-      None
-    }
-
   /**
    * The line under the label's card that says how often it was viewed (#6260).
    *
    * @param views   How many times the label's card was opened.
    * @param labeled The day the label was made. Views of a newer label are counted from then.
-   * @return The line in the page's language, or None when there are too few views to show.
+   * @return The line in the page's language.
    */
-  private def viewCaption(views: Int, labeled: LocalDate)(using messages: Messages): Option[String] =
-    Option.when(views >= MIN_PUBLIC_VIEWS) {
-      val since     = Seq(VIEWS_LOGGED_SINCE, YearMonth.from(labeled)).max
-      val sinceText =
-        since.atDay(1).format(DateTimeFormatter.ofLocalizedPattern("yMMM").withLocale(messages.lang.toLocale))
-      Messages("sharedlabel.views", views, sinceText)
-    }
+  private def viewCaption(views: Int, labeled: LocalDate)(using messages: Messages): String = {
+    val since     = Seq(VIEWS_LOGGED_SINCE, YearMonth.from(labeled)).max
+    val sinceText =
+      since.atDay(1).format(DateTimeFormatter.ofLocalizedPattern("yMMM").withLocale(messages.lang.toLocale))
+    Messages("sharedlabel.views", views, sinceText)
+  }
 
   /** The admin card's views row, e.g. "7 views · 73 page loads" (#6260). English, like the rest of that section. */
-  private def adminViews(views: Option[Int], pageLoads: Option[Int]): String = {
-    def count(n: Option[Int], noun: String): String =
-      n.fold(s"$noun count unavailable")(n => f"$n%,d $noun${if (n == 1) "" else "s"}")
-    s"${count(views, "view")} · ${count(pageLoads, "page load")}"
+  private def adminViews(counts: Option[LabelViewCount]): String = {
+    def count(n: Int, noun: String): String = f"$n%,d $noun${if (n == 1) "" else "s"}"
+    counts.fold("Unavailable")(c => s"${count(c.viewCount, "view")} · ${count(c.pageLoadCount, "page load")}")
   }
 
   /**

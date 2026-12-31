@@ -2286,7 +2286,7 @@ export class LabelDetail {
 
   /**
    * Keeps the meta strip on a single line (#4572, Mikey review), giving up room in order: the clock time, then the
-   * "Details" word (the ⓘ and its aria-label remain), then wrapping.
+   * "Details" word (the ⓘ and its aria-label remain), then the share page's view count (#6260), then wrapping.
    *
    * Out of room means the address clips or the fixed cells overflow the row outright. With no address only the
    * row's own overflow reports it — unhandled, it scrolls the whole card sideways (#5021).
@@ -2297,7 +2297,7 @@ export class LabelDetail {
   #fitMetaRow() {
     const els = this.#els;
     els.metaRow.classList.remove('label-detail__meta-row--no-time', 'label-detail__meta-row--compact-details',
-      'label-detail__meta-row--wrap');
+      'label-detail__meta-row--no-views', 'label-detail__meta-row--wrap');
     // +1 absorbs sub-pixel rounding so a flush-fitting row doesn't flap the classes on and off.
     const rowOverflows = () => els.metaRow.scrollWidth > els.metaRow.clientWidth + 1;
     const addressClipped = () => !els.addressCell.hidden && els.address.scrollWidth > els.address.clientWidth + 1;
@@ -2305,6 +2305,7 @@ export class LabelDetail {
 
     if (cramped()) els.metaRow.classList.add('label-detail__meta-row--no-time');
     if (cramped()) els.metaRow.classList.add('label-detail__meta-row--compact-details');
+    if (cramped()) els.metaRow.classList.add('label-detail__meta-row--no-views');
     if (rowOverflows()) els.metaRow.classList.add('label-detail__meta-row--wrap');
   }
 

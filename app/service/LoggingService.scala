@@ -16,8 +16,6 @@ trait LoggingService {
   def insert(userId: Option[String], ipAddress: IpAddress, activity: String): Future[Int]
   def insert(userId: Option[String], ipAddress: IpAddress, activity: String, timestamp: OffsetDateTime): Future[Int]
   def insertApiRequest(userId: Option[String], ipAddress: IpAddress, request: RequestHeader): Future[Int]
-  def getLabelViews(labelId: Int): Future[Int]
-  def getSharePageLoads(labelId: Int): Future[Int]
 }
 
 @Singleton
@@ -51,12 +49,6 @@ class LoggingServiceImpl @Inject() (
       )
     )
   }
-
-  /** How many times a label's card has been opened, on any page, counting an IP address once a day (#6260). */
-  def getLabelViews(labelId: Int): Future[Int] = db.run(webpageActivityTable.countLabelViews(labelId))
-
-  /** How many times a label's share page was requested, crawlers included. Slow: for admin pages only (#6260). */
-  def getSharePageLoads(labelId: Int): Future[Int] = db.run(webpageActivityTable.countSharePageLoads(labelId))
 
   /**
    * Inserts a new webpage activity record into the database, dealing with all optional inputs.

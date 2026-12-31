@@ -28,11 +28,13 @@
  * @param isAdmin     Render the label detail card in admin mode (only ever true behind the admin-gated route).
  * @param goldReason  On the admin's page, the reason this label is a training example (#1445), if it is one.
  * @param viewCaption On the public page, how often the label was viewed (#6260). None when that is too few to show.
+ * @param stripViews  The same count shown in the card's metadata strip instead of under the card.
  * @param adminViews  On the admin's page, the views row of the card's admin section.
  *@
 @(commonData: CommonPageData, title: String, user: Option[SidewalkUserWithRole], meta: LabelMetadata,
     labelLatLng: Option[LatLng], cityName: String, shareMeta: Html, isAdmin: Boolean = false,
-    goldReason: Option[String] = None, viewCaption: Option[String] = None, adminViews: String = ""
+    goldReason: Option[String] = None, viewCaption: Option[String] = None,
+    stripViews: Option[Int] = None, adminViews: Option[String] = None
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 
 @* Config for SharedLabel.js, serialized once so the bundle carries no Twirl interpolation. *@
@@ -67,7 +69,7 @@
            popup). *@
         <div class="spotlight__detail label-detail label-detail--inline">
           @common.labelDetail(admin = isAdmin, pageTitle = Some(Messages(meta.labelType.nameKey)),
-            adminViews = Option.when(isAdmin)(adminViews))
+            adminViews = adminViews, stripViews = stripViews)
         </div>
         @viewCaption.map { caption => <p class="spotlight__views">@caption</p> }
         @common.panoInfoPopover()

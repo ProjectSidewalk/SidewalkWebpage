@@ -51,8 +51,6 @@ class AccessScoreColdCacheApiSpec extends SidewalkSpec with Eventually with Guic
               : Future[Int] = record(activity)
           def insertApiRequest(userId: Option[String], ipAddress: IpAddress, request: RequestHeader): Future[Int] =
             record(request.toString)
-          def getLabelViews(labelId: Int): Future[Int]     = Future.successful(0)
-          def getSharePageLoads(labelId: Int): Future[Int] = Future.successful(0)
         })
       )
       .build()

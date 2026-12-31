@@ -1,32 +1,33 @@
 package controllers
 
-import models.label.LabelMetadata
+import models.label.{LabelMetadata, LabelViewCount}
 import models.user.Role
-import models.utils.WebpageActivityTable
+import models.utils.IpAddress
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
-import play.api.db.slick.DatabaseConfigProvider
 import play.api.i18n.{Lang, MessagesApi}
 import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import service.{LabelService, LoggingService, LoggingServiceImpl}
+import service.{LabelService, LabelViewService}
 import util.{AnonSession, RoleSession, SidewalkSpec}
 
-import javax.inject.{Inject, Singleton}
+import java.util.concurrent.atomic.AtomicInteger
+import javax.inject.Singleton
 import scala.concurrent.duration.*
 import scala.concurrent.{Await, Future}
 
-/** The real logging service, with the two counts set by the test. */
+/** Counts set by the test, and a tally of the page loads recorded. */
 @Singleton
-class StubbedCountsLoggingService @Inject() (configProvider: DatabaseConfigProvider, table: WebpageActivityTable)
-    extends LoggingServiceImpl(configProvider, table) {
-  @volatile var views: Future[Int]     = Future.successful(0)
-  @volatile var pageLoads: Future[Int] = Future.successful(0)
+class StubbedLabelViewService extends LabelViewService {
+  @volatile var counts: Option[LabelViewCount] = None
+  val pageLoads                                = new AtomicInteger(0)
 
-  override def getLabelViews(labelId: Int): Future[Int]     = views
-  override def getSharePageLoads(labelId: Int): Future[Int] = pageLoads
+  def getCounts(labelId: Int): Future[Option[LabelViewCount]]                = Future.successful(counts)
+  def recordIfCardOpen(activity: String, ipAddress: IpAddress): Future[Unit] = Future.unit
+  def recordPageLoad(labelId: Int): Future[Unit]                             =
+    Future.successful { val _ = pageLoads.incrementAndGet() }
 }
 
 /**
@@ -41,11 +42,14 @@ class LabelViewCountSpec extends SidewalkSpec with RoleSession with GuiceOneAppP
     GuiceApplicationBuilder()
       .disable[modules.ActorModule]
       .configure("rate-limit.anon-signup.enabled" -> false)
-      .overrides(bind[LoggingService].to[StubbedCountsLoggingService])
+      .overrides(bind[LabelViewService].to[StubbedLabelViewService])
       .build()
 
-  private lazy val logging: StubbedCountsLoggingService =
-    app.injector.instanceOf[LoggingService].asInstanceOf[StubbedCountsLoggingService]
+  private lazy val stub: StubbedLabelViewService =
+    app.injector.instanceOf[LabelViewService].asInstanceOf[StubbedLabelViewService]
+
+  private def setCounts(views: Int, pageLoads: Int = 0): Unit =
+    stub.counts = Some(LabelViewCount(labelId, views, pageLoads))
 
   private lazy val labelId: Int =
     Await
@@ -56,8 +60,8 @@ class LabelViewCountSpec extends SidewalkSpec with RoleSession with GuiceOneAppP
 
   private lazy val adminCookies = sessionAs(Role.Administrator)
 
-  private def publicPage(): String = {
-    val resp = route(app, FakeRequest(GET, s"/label/$labelId")).get
+  private def publicPage(query: String = ""): String = {
+    val resp = route(app, FakeRequest(GET, s"/label/$labelId$query")).get
     status(resp) mustBe OK
     contentAsString(resp)
   }
@@ -70,18 +74,17 @@ class LabelViewCountSpec extends SidewalkSpec with RoleSession with GuiceOneAppP
 
   "GET /label/:labelId" should {
     "leave the view count out below 5" in {
-      logging.views = Future.successful(4)
+      setCounts(4)
       publicPage() must not include "spotlight__views"
     }
 
     "show it from 5, dated from the first month views were logged or the label's own" in {
-      logging.views = Future.successful(5)
+      setCounts(5)
       publicPage() must include regex """<p class="spotlight__views">Viewed 5 times since \w{3} \d{4}\.</p>"""
     }
 
     "never show page loads" in {
-      logging.views = Future.successful(1234)
-      logging.pageLoads = Future.successful(98765)
+      setCounts(1234, 98765)
       val body = publicPage()
       body must include("Viewed 1,234 times since")
       body must not include "98,765"
@@ -89,24 +92,47 @@ class LabelViewCountSpec extends SidewalkSpec with RoleSession with GuiceOneAppP
     }
 
     "render without the count when it can't be read" in {
-      logging.views = Future.failed(new RuntimeException("count failed"))
+      stub.counts = None
       publicPage() must not include "spotlight__views"
+    }
+  }
+
+  "GET /label/:labelId?views=strip" should {
+    "show the count in the card's metadata strip instead of under the card" in {
+      setCounts(1234)
+      val body = publicPage("?views=strip")
+      body must include regex """(?s)label-detail__meta-cell--views">\s*<span>Views:</span>\s*<span [^>]*>1,234</span>"""
+      body must not include "spotlight__views"
+    }
+
+    "leave it out below 5" in {
+      setCounts(4)
+      publicPage("?views=strip") must not include "label-detail__meta-cell--views"
+    }
+  }
+
+  "a page load" should {
+    "be counted for the public page only" in {
+      setCounts(0)
+      val before = stub.pageLoads.get
+      publicPage()
+      stub.pageLoads.get mustBe before + 1
+      adminPage()
+      stub.pageLoads.get mustBe before + 1
     }
   }
 
   "GET /admin/label/:labelId" should {
     "show both counts however small, and not the public line" in {
-      logging.views = Future.successful(1)
-      logging.pageLoads = Future.successful(1073)
+      setCounts(1, 1073)
       val body = adminPage()
       body must include("""<dd class="label-detail__admin-views">1 view · 1,073 page loads</dd>""")
       body must not include "spotlight__views"
     }
 
     "say so when a count can't be read" in {
-      logging.views = Future.successful(7)
-      logging.pageLoads = Future.failed(new RuntimeException("count failed"))
-      adminPage() must include("7 views · page load count unavailable")
+      stub.counts = None
+      adminPage() must include("""<dd class="label-detail__admin-views">Unavailable</dd>""")
     }
   }
 
