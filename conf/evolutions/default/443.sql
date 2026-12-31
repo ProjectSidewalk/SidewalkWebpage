@@ -18,11 +18,13 @@ CREATE TABLE label_view (
 ALTER TABLE label_view OWNER TO sidewalk;
 
 -- Start from what the activity log already holds: card opens since October 2026, and every share page load.
+-- The LIKEs are only for speed: the log has over a million rows in a big city, and the regex is slow to rule one out.
 INSERT INTO label_view (label_id, ip_address, view_date)
 SELECT DISTINCT label.label_id, webpage_activity.ip_address, webpage_activity.timestamp::date
 FROM webpage_activity
 INNER JOIN label
-  ON label.label_id = substring(webpage_activity.activity FROM '^LabelDetail_Show_labelId=([0-9]{1,9})_source=')::int;
+  ON label.label_id = substring(webpage_activity.activity FROM '^LabelDetail_Show_labelId=([0-9]{1,9})_source=')::int
+WHERE webpage_activity.activity LIKE 'LabelDetail\_Show\_labelId=%';
 
 INSERT INTO label_view_count (label_id, view_count)
 SELECT label_id, COUNT(*)
@@ -34,6 +36,7 @@ SELECT label.label_id, COUNT(*)
 FROM webpage_activity
 INNER JOIN label
   ON label.label_id = substring(webpage_activity.activity FROM '^Visit_SharedLabel=([0-9]{1,9})(?:_storyId=.*)?$')::int
+WHERE webpage_activity.activity LIKE 'Visit\_SharedLabel=%'
 GROUP BY label.label_id
 ON CONFLICT (label_id) DO UPDATE SET page_load_count = EXCLUDED.page_load_count;
 

@@ -49,15 +49,17 @@ class LabelViewServiceImpl @Inject() (
 
   /** @return Each label's counts, zeros for one never viewed. Empty if they couldn't be read. */
   def getCounts(labelIds: Set[Int]): Future[Map[Int, LabelViewCount]] =
-    db.run(labelViewTable.getCounts(labelIds))
-      .map { counts =>
-        val viewed: Map[Int, LabelViewCount] = counts.map(c => c.labelId -> c).toMap
-        labelIds.map(id => id -> viewed.getOrElse(id, LabelViewCount(id, 0, 0))).toMap
-      }
-      .recover { case NonFatal(e) =>
-        logger.warn("Could not read label view counts", e)
-        Map.empty
-      }
+    if (labelIds.isEmpty) Future.successful(Map.empty)
+    else
+      db.run(labelViewTable.getCounts(labelIds))
+        .map { counts =>
+          val viewed: Map[Int, LabelViewCount] = counts.map(c => c.labelId -> c).toMap
+          labelIds.map(id => id -> viewed.getOrElse(id, LabelViewCount(id, 0, 0))).toMap
+        }
+        .recover { case NonFatal(e) =>
+          logger.warn("Could not read label view counts", e)
+          Map.empty
+        }
 
   /**
    * Counts a view if the activity is a label's card opening. Read off the logged event rather than sent by the card as

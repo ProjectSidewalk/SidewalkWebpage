@@ -81,9 +81,12 @@ class LabelController @Inject() (
     val userId: String = request.identity.map(_.userId).getOrElse(NoUserId)
     labelService.getSingleLabelMetadata(labelId, userId).flatMap {
       case Some(metadata) =>
+        // Started before the for, so the two run side by side.
+        val markerFuture = cropService.cropMarker(labelId)
+        val viewsFuture  = labelViewService.getCounts(Set(labelId))
         for {
-          marker <- cropService.cropMarker(labelId)
-          views  <- labelViewService.getCounts(Set(labelId))
+          marker <- markerFuture
+          views  <- viewsFuture
         } yield {
           Ok(
             LabelFormats.labelMetadataWithValidationToJson(metadata, request.identity.map(_.username)) ++

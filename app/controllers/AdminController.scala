@@ -129,10 +129,14 @@ class AdminController @Inject() (
     val userId: String = request.identity.userId
     labelService.getSingleLabelMetadata(labelId, userId).flatMap {
       case Some(metadata) =>
+        // Started before the for, so the three run side by side.
+        val adminDataFuture = labelService.getExtraAdminValidateData(Seq(labelId))
+        val markerFuture    = cropService.cropMarker(labelId)
+        val viewsFuture     = labelViewService.getCounts(Set(labelId))
         for {
-          adminData <- labelService.getExtraAdminValidateData(Seq(labelId))
-          marker    <- cropService.cropMarker(labelId)
-          views     <- labelViewService.getCounts(Set(labelId))
+          adminData <- adminDataFuture
+          marker    <- markerFuture
+          views     <- viewsFuture
         } yield {
           Ok(
             labelMetadataWithValidationToJsonAdmin(metadata, adminData.head) ++

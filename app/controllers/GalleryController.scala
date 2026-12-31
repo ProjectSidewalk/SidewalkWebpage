@@ -236,9 +236,13 @@ class GalleryController @Inject() (
           .getGalleryLabels(n, labelTypes, loadedLabels, valOptions, regionIds, severities, tagsByLabelType,
             aiValOptions, userId, order, staticImageryOnly, labelIdList, source, includeLowQuality)
           .flatMap { labels =>
+            // Started before the for, so the two run side by side.
+            val labelIds: Seq[Int] = labels.map(_.labelId)
+            val markersFuture      = cropService.cropMarkers(labelIds)
+            val viewsFuture        = labelViewService.getCounts(labelIds.toSet)
             for {
-              markers <- cropService.cropMarkers(labels.map(_.labelId))
-              views   <- labelViewService.getCounts(labels.map(_.labelId).toSet)
+              markers <- markersFuture
+              views   <- viewsFuture
             } yield {
               val jsonList = labels.map { l =>
                 Json.obj(

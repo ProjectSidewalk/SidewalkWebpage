@@ -7,7 +7,7 @@ import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
-import play.api.libs.json.{JsNull, JsValue, Json}
+import play.api.libs.json.{JsNull, JsObject, JsValue, Json}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import service.{LabelService, LabelViewService}
@@ -68,6 +68,17 @@ class LabelViewCountSpec extends SidewalkSpec with RoleSession with GuiceOneAppP
     contentAsJson(resp)
   }
 
+  /** The labels Gallery serves for a request, each with the view count it was sent. */
+  private def galleryViews(filters: JsObject): Map[Int, Option[Int]] = {
+    val body = Json.obj("n" -> 20, "loaded_labels" -> Json.arr()) ++ filters
+    val resp = route(app, FakeRequest(POST, "/label/labels").withJsonBody(body)).get
+    status(resp) mustBe OK
+    (contentAsJson(resp) \ "labelsOfType")
+      .as[Seq[JsValue]]
+      .map(card => (card \ "label" \ "label_id").as[Int] -> (card \ "label" \ "view_count").asOpt[Int])
+      .toMap
+  }
+
   "GET /label/id/:labelId" should {
     "send the view count from 5 up" in {
       setCounts(4)
@@ -78,9 +89,10 @@ class LabelViewCountSpec extends SidewalkSpec with RoleSession with GuiceOneAppP
 
     "never send page loads" in {
       setCounts(1234, 98765)
-      val json = labelJson()
-      (json \ "admin_views").isDefined mustBe false
-      json.toString must not include "98765"
+      val body = labelJson().toString
+      body must include("\"view_count\":1234")
+      body must not include "admin_views"
+      body must not include "page_load"
     }
 
     "send the label without a count when it can't be read" in {
@@ -105,20 +117,11 @@ class LabelViewCountSpec extends SidewalkSpec with RoleSession with GuiceOneAppP
 
   "POST /label/labels" should {
     "send each Gallery card its own label's view count" in {
-      setCounts(12)
-      val resp = route(
-        app,
-        FakeRequest(POST, "/label/labels").withJsonBody(
-          Json.obj("n" -> 20, "loaded_labels" -> Json.arr(), "sort" -> "recent", "label_ids" -> Json.arr(labelId))
-        )
-      ).get
-      status(resp) mustBe OK
-      val labels = (contentAsJson(resp) \ "labelsOfType").as[Seq[JsValue]].map(_ \ "label")
-      if (labels.isEmpty) cancel("Gallery serves no labels from the connected test DB.")
-      for (label <- labels) {
-        val expected = Option.when((label \ "label_id").as[Int] == labelId)(12)
-        (label \ "view_count").asOpt[Int] mustBe expected
-      }
+      val validationOptions = Json.arr("correct", "incorrect", "unsure", "unvalidated")
+      val ids               = galleryViews(Json.obj("validation_options" -> validationOptions)).keys.take(2).toSeq
+      if (ids.size < 2) cancel("Gallery serves fewer than two labels from the connected test DB.")
+      stub.counts = Some(LabelViewCount(ids.head, viewCount = 12, pageLoadCount = 0))
+      galleryViews(Json.obj("label_ids" -> ids)) mustBe Map(ids.head -> Some(12), ids(1) -> None)
     }
   }
 
