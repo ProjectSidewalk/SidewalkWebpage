@@ -96,7 +96,7 @@ case class AiNightlyRun(
 
   /**
    * Why the run counts as failed, or None if it doesn't. It does when nothing was assessed and that can't be put down
-   * to labels already known to fail or to a few without imagery.
+   * to labels already known to fail getting an error answer again, or to a few without imagery.
    */
   def failure: Option[String] = {
     val manyExcluded = excluded >= AiService.ManyExcluded
@@ -250,8 +250,8 @@ trait AiService {
    * Validates n highest priority labels using AI by fetching label metadata, calling the AI API, and saving results.
    * A label that fails goes behind the ones not tried yet, so it can't hold them up.
    * @param n The number of labels to validate
-   * @return A Future containing the run's counts, failed with an AiNightlyRunException when nothing was assessed and
-   *         that isn't down to labels already known to fail.
+   * @return A Future containing the run's counts, failed with an AiNightlyRunException when the run counts as
+   *         failed ([[AiNightlyRun.failure]]).
    */
   def validateLabelsWithAiDaily(n: Int): Future[AiNightlyRun]
 

@@ -49,11 +49,11 @@ Crosswalk labels, and suggests tags for them.
    worth asking. The limit is that 20 labels in a row that each hang or kill the server end a night that could have gone
    on, so K of them at the front cost K/20 nights.
 5. The run is recorded as failed when it assessed nothing, unless all that went wrong was labels that had failed before
-   failing again, or fewer than 20 shut out for good. Labels shut out on such a failed night stay so: if an outage
-   caused it, their `label_ai_failure` rows have to be deleted by hand. The status misreads two cases. A server that
-   answers errors for everything reads as succeeded from the second night in a city with no new labels. A healthy one
-   reads as failed on a night that assesses nothing and has an untried label that fails; on Mapillary that takes only a
-   new label whose pano isn't scraped yet, on a night with nothing else to assess.
+   getting an error answer again, or fewer than 20 shut out for good. Labels shut out on such a failed night stay so: if
+   an outage caused it, their `label_ai_failure` rows have to be deleted by hand. The status misreads two cases. A
+   server that answers errors for everything reads as succeeded from the second night in a city with no new labels. A
+   healthy one reads as failed on a night that assesses nothing and has an untried label that fails; on Mapillary that
+   takes only a new label whose pano isn't scraped yet, on a night with nothing else to assess.
 6. Shown in the *Humans vs AI* admin dashboard (`/admin/humans-vs-ai`) and by the AI icon
    (`frontend/js/common/aiLabelIndicator.js`) in Gallery, Validate and LabelMap. On Validate's marker, the icon's "AI
    can make mistakes" tooltip sits on the label card that the same hover opens (`LabelCardView`, #5359).
