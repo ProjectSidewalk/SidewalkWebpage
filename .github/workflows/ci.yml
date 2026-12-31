@@ -397,6 +397,8 @@ jobs:
       # copy of the first because the template can't replay to HEAD. The copy gets its own database role first, as
       # onboarding gives every city, because the copied grants name it. The final grep catches a renamed spec or a
       # lost env var, which would otherwise run zero tests and pass.
+      # import-dump.sh lets readonly_user read later tables only when the city's role creates them. CI connects as
+      # sidewalk instead, so without the same rule for it, a table an evolution re-creates comes back without the grant.
       - name: Round-trip the evolutions newer than the last release
         if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
         run: |
@@ -409,7 +411,9 @@ jobs:
           fi
           docker compose exec -T db bash -c "set -eo pipefail
             psql -q -v ON_ERROR_STOP=1 -U postgres -d sidewalk \
-              -c 'CREATE USER sidewalk_rollback_twin; GRANT sidewalk TO sidewalk_rollback_twin;'
+              -c 'CREATE USER sidewalk_rollback_twin; GRANT sidewalk TO sidewalk_rollback_twin;' \
+              -c 'ALTER DEFAULT PRIVILEGES FOR ROLE sidewalk IN SCHEMA sidewalk_teaneck
+                  GRANT SELECT ON TABLES TO readonly_user;'
             pg_dump -U sidewalk -n sidewalk_teaneck sidewalk | sed 's/\bsidewalk_teaneck\b/sidewalk_rollback_twin/g' \
               | psql -q -o /dev/null -v ON_ERROR_STOP=1 -U sidewalk -d sidewalk"
           LAST_RELEASE_EVOLUTION=$released sbt coverage "testOnly models.utils.EvolutionsRoundTripSpec" \
