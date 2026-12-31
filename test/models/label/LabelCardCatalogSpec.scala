@@ -200,7 +200,7 @@ class LabelCardCatalogSpec extends SidewalkSpec {
     "keep apostrophes and quotes exactly as edited" in {
       val curbRampType = cards.find(c => c.labelType == LabelType.CurbRamp && c.kind == LabelCardKind.ForLabelType).get
       curbRampType.content.rule mustBe
-        "Each crosswalk needs its own ramp. Don't label driveways or ramps up to buildings."
+        "Each sidewalk should have a ramp to the street. Don't label driveways or ramps up to buildings."
 
       val occlusion = cards.find(c => c.labelType == LabelType.Occlusion).get
       occlusion.content.title mustBe "Can't See the Sidewalk"
