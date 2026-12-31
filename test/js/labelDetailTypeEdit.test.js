@@ -68,6 +68,8 @@ function buildCard() {
       <div class="label-detail__meta-row">
         <div class="label-detail__meta-cell"><span><span class="label-detail__labeled-word"></span>:</span><span class="label-detail__timestamp label-detail__meta-value"></span></div>
         <div class="label-detail__meta-cell"><span class="label-detail__image-capture-date label-detail__meta-value"></span></div>
+        <span class="label-detail__meta-divider label-detail__meta-divider--views" hidden></span>
+        <div class="label-detail__meta-cell label-detail__meta-cell--views" hidden><span class="label-detail__views"></span></div>
         <span class="label-detail__meta-divider label-detail__meta-divider--address" hidden></span>
         <div class="label-detail__meta-cell label-detail__meta-cell--address" hidden><a class="label-detail__address label-detail__meta-value"></a></div>
         <button type="button" class="label-detail__meta-cell label-detail__meta-cell--details"><span class="label-detail__info-button-host"></span></button>

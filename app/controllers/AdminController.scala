@@ -45,6 +45,7 @@ class AdminController @Inject() (
     streetService: StreetService,
     panoDataService: PanoDataService,
     cropService: CropService,
+    labelViewService: LabelViewService,
     osmWayService: service.OsmWayService,
     userService: service.UserService,
     jobRunService: JobRunService,
@@ -128,20 +129,31 @@ class AdminController @Inject() (
     val userId: String = request.identity.userId
     labelService.getSingleLabelMetadata(labelId, userId).flatMap {
       case Some(metadata) =>
-        labelService.getExtraAdminValidateData(Seq(labelId)).zip(cropService.cropMarker(labelId)).map {
-          case (adminData, marker) =>
-            Ok(
-              labelMetadataWithValidationToJsonAdmin(metadata, adminData.head) ++
-                Json.obj(
-                  "crop_url"         -> panoDataService.cropUrl(metadata.labelId, metadata.labelType),
-                  "crop_marker"      -> marker,
-                  "backup_image_url" -> panoDataService.backupImageUrl(metadata.panoId),
-                  "can_edit"         -> true,
-                  "deleted"          -> metadata.deleted,
-                  "can_restore"      -> LabelDeletion
-                    .canRestore(metadata.deleted, metadata.deletedBy, Some(request.identity))
-                )
-            )
+        // Started before the for, so the three run side by side.
+        val adminDataFuture = labelService.getExtraAdminValidateData(Seq(labelId))
+        val markerFuture    = cropService.cropMarker(labelId)
+        val viewsFuture     = labelViewService.getCounts(Set(labelId))
+        for {
+          adminData <- adminDataFuture
+          marker    <- markerFuture
+          views     <- viewsFuture
+        } yield {
+          Ok(
+            labelMetadataWithValidationToJsonAdmin(metadata, adminData.head) ++
+              Json.obj(
+                "view_count"  -> LabelViewService.publicViews(views.get(labelId)),
+                "admin_views" -> views
+                  .get(labelId)
+                  .map(v => Json.obj("views" -> v.viewCount, "page_loads" -> v.pageLoadCount)),
+                "crop_url"         -> panoDataService.cropUrl(metadata.labelId, metadata.labelType),
+                "crop_marker"      -> marker,
+                "backup_image_url" -> panoDataService.backupImageUrl(metadata.panoId),
+                "can_edit"         -> true,
+                "deleted"          -> metadata.deleted,
+                "can_restore"      -> LabelDeletion
+                  .canRestore(metadata.deleted, metadata.deletedBy, Some(request.identity))
+              )
+          )
         }
       case None => Future.successful(NotFound(s"No label found with ID: $labelId"))
     }

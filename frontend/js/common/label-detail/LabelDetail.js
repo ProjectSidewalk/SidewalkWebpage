@@ -144,6 +144,9 @@ export class LabelDetail {
    */
   static #EDIT_STATUS_HOLD_MS = 1000;
   static #EDIT_STATUS_HOLD_ERROR_MS = 5000;
+  /** The least of an address worth showing before the meta strip wraps instead. */
+  static #MIN_ADDRESS_WIDTH_PX = 60;
+
   /** How long a vote refresh may take; edits queued behind it wait this long at most. */
   static #REFRESH_TIMEOUT_MS = 10000;
   // A type change's status carries the Undo, which needs time to be read and hit.
@@ -528,6 +531,9 @@ export class LabelDetail {
     els.metaRow = this.#q('.label-detail__meta-row');
     els.timestamp = this.#q('.label-detail__timestamp');
     els.imageDate = this.#q('.label-detail__image-capture-date');
+    els.viewsCell = this.#q('.label-detail__meta-cell--views');
+    els.viewsDivider = this.#q('.label-detail__meta-divider--views');
+    els.views = this.#q('.label-detail__views');
     els.addressCell = this.#q('.label-detail__meta-cell--address');
     els.addressDivider = this.#q('.label-detail__meta-divider--address');
     els.address = this.#q('.label-detail__address');
@@ -604,6 +610,7 @@ export class LabelDetail {
     if (this.#admin) {
       els.adminUsername = this.#q('.label-detail__admin-username');
       els.adminTask = this.#q('.label-detail__admin-task');
+      els.adminViews = this.#q('.label-detail__admin-views');
       els.adminPrevVals = this.#q('.label-detail__admin-prev-validations');
       els.flagButtons = {
         low_quality: this.#q('.label-detail__flag-button[data-flag="low_quality"]'),
@@ -1171,6 +1178,13 @@ export class LabelDetail {
     els.timestamp.appendChild(timePart);
     els.imageDate.textContent = util.monthYear(meta.image_capture_date, { short: true }) ?? '';
 
+    // The server sends no count for a label with too few views to show (#6260). Before the address, which re-fits
+    // the strip.
+    const views = meta.view_count ?? null;
+    els.viewsCell.hidden = views === null;
+    els.viewsDivider.hidden = views === null;
+    els.views.textContent = views?.toLocaleString(i18next.language) ?? '';
+
     // Address (#4489): seed from the stored pano address; the setPano() callback above upgrades to the live
     // imagery's value once it loads, which covers panos whose address hasn't been captured server-side yet.
     this.#showAddress(meta.pano_data?.address ?? meta.backup_image?.address ?? null);
@@ -1194,6 +1208,11 @@ export class LabelDetail {
     if (this.#admin) {
       this.#taskId = meta.audit_task_id;
       els.adminTask.textContent = meta.audit_task_id;
+      // English only, like the rest of the section.
+      const count = (n, noun) => `${n.toLocaleString('en')} ${noun}${n === 1 ? '' : 's'}`;
+      els.adminViews.textContent = meta.admin_views
+        ? `${count(meta.admin_views.views, 'view')} · ${count(meta.admin_views.page_loads, 'page load')}`
+        : 'Unavailable';
 
       const userLink = document.createElement('a');
       userLink.href = `/admin/user/${encodeURI(meta.username)}`;
@@ -2286,7 +2305,8 @@ export class LabelDetail {
 
   /**
    * Keeps the meta strip on a single line (#4572, Mikey review), giving up room in order: the clock time, then the
-   * "Details" word (the ⓘ and its aria-label remain), then wrapping.
+   * "Details" word (the ⓘ and its aria-label remain), then wrapping, which brings the word
+   * back. With a view count (#6260) a phone always wraps.
    *
    * Out of room means the address clips or the fixed cells overflow the row outright. With no address only the
    * row's own overflow reports it — unhandled, it scrolls the whole card sideways (#5021).
@@ -2305,7 +2325,13 @@ export class LabelDetail {
 
     if (cramped()) els.metaRow.classList.add('label-detail__meta-row--no-time');
     if (cramped()) els.metaRow.classList.add('label-detail__meta-row--compact-details');
-    if (rowOverflows()) els.metaRow.classList.add('label-detail__meta-row--wrap');
+    // An address cut to a few letters says nothing, so it gets a line of its own.
+    const addressTooShort = () => addressClipped() && els.address.clientWidth < LabelDetail.#MIN_ADDRESS_WIDTH_PX;
+    if (rowOverflows() || addressTooShort()) {
+      els.metaRow.classList.add('label-detail__meta-row--wrap');
+      // There is room again, and a lone ⓘ on the last line would look stranded.
+      els.metaRow.classList.remove('label-detail__meta-row--compact-details');
+    }
   }
 
   /**
