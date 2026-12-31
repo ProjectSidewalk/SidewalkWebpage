@@ -3,7 +3,7 @@ package controllers
 import controllers.base.*
 import models.auth.{DefaultEnv, WithAdmin}
 import models.label.AccessImpact
-import models.label.{CropMarker, LabelMetadata, LabelType, LabelViewCount}
+import models.label.{CropMarker, LabelMetadata, LabelType}
 import models.pano.PanoSource
 import models.story.StoryForView
 import models.user.SidewalkUserWithRole
@@ -29,8 +29,6 @@ import service.{
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, File}
-import java.time.{LocalDate, YearMonth}
-import java.time.format.DateTimeFormatter
 import javax.imageio.ImageIO
 import javax.inject.*
 import scala.concurrent.{ExecutionContext, Future}
@@ -69,12 +67,6 @@ class ShareController @Inject() (
     extends CustomBaseController(cc) {
   given Configuration = config
   private val logger  = Logger(this.getClass)
-
-  // Fewest views the public page shows (#6260): a smaller number makes a label look ignored.
-  private val MIN_PUBLIC_VIEWS = 5
-
-  // When opens of the label card began being logged (#5139), so the earliest a view count can reach back to.
-  private val VIEWS_LOGGED_SINCE = YearMonth.of(2026, 10)
 
   // The preview image is the same 3:2 shape as a stored crop (2x for retina), which suits summary_large_image cards.
   private val SHARE_IMAGE_WIDTH  = 1440
@@ -156,7 +148,6 @@ class ShareController @Inject() (
                 .map(_.find(s => s.storyId == sid && !s.hidden))
             )
             .getOrElse(Future.successful(None))
-          viewCounts  <- labelViewService.getCounts(labelId)
           goldExample <- if (isAdmin) goldExampleService.find(labelId) else Future.successful(None)
         } yield {
           val visitSuffix: String = linkedStory.map(s => s"_storyId=${s.storyId}").getOrElse("")
@@ -164,52 +155,16 @@ class ShareController @Inject() (
             if (isAdmin) s"Visit_LabelView_Label=${labelId}_Admin=true" else s"Visit_SharedLabel=$labelId$visitSuffix"
           cc.loggingService.insert(viewer.map(_.userId), request.ipAddress, visitEvent)
           if (!isAdmin) { val _ = labelViewService.recordPageLoad(labelId) }
-          val publicViews: Option[Int] =
-            viewCounts.map(_.viewCount).filter(views => !isAdmin && views >= MIN_PUBLIC_VIEWS)
-          // TODO(#6260): for comparing the two designs before the PR. Keep one and drop `?views=strip`.
-          val inStrip: Boolean = request.getQueryString("views").contains("strip")
-          val shareMeta: Html  = buildShareMeta(commonData, meta, linkedStory)
-          val title: String    =
+          val shareMeta: Html = buildShareMeta(commonData, meta, linkedStory)
+          val title: String   =
             if (isAdmin) s"Sidewalk - Label $labelId"
             else Messages("seo.title.label", Messages(meta.labelType.nameKey), commonData.currentCity.cityNameShort)
           Ok(
-            views.html.apps.sharedLabel(
-              commonData,
-              title,
-              viewer,
-              meta,
-              labelLatLng,
-              cityNameOf(commonData),
-              shareMeta,
-              isAdmin,
-              goldExample.map(_.reason.name),
-              viewCaption = publicViews.filterNot(_ => inStrip).map(viewCaption(_, meta.timestamp.toLocalDate)),
-              stripViews = publicViews.filter(_ => inStrip),
-              adminViews = Option.when(isAdmin)(adminViews(viewCounts))
-            )
+            views.html.apps.sharedLabel(commonData, title, viewer, meta, labelLatLng, cityNameOf(commonData), shareMeta,
+              isAdmin, goldExample.map(_.reason.name))
           )
         }
     }
-  }
-
-  /**
-   * The line under the label's card that says how often it was viewed (#6260).
-   *
-   * @param views   How many times the label's card was opened.
-   * @param labeled The day the label was made. Views of a newer label are counted from then.
-   * @return The line in the page's language.
-   */
-  private def viewCaption(views: Int, labeled: LocalDate)(using messages: Messages): String = {
-    val since     = Seq(VIEWS_LOGGED_SINCE, YearMonth.from(labeled)).max
-    val sinceText =
-      since.atDay(1).format(DateTimeFormatter.ofLocalizedPattern("yMMM").withLocale(messages.lang.toLocale))
-    Messages("sharedlabel.views", views, sinceText)
-  }
-
-  /** The admin card's views row, e.g. "7 views · 73 page loads" (#6260). English, like the rest of that section. */
-  private def adminViews(counts: Option[LabelViewCount]): String = {
-    def count(n: Int, noun: String): String = f"$n%,d $noun${if (n == 1) "" else "s"}"
-    counts.fold("Unavailable")(c => s"${count(c.viewCount, "view")} · ${count(c.pageLoadCount, "page load")}")
   }
 
   /**

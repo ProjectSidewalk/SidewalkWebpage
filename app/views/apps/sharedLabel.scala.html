@@ -27,14 +27,10 @@
  * @param shareMeta   Pre-built Open Graph / Twitter Card <meta> block, injected into <head>.
  * @param isAdmin     Render the label detail card in admin mode (only ever true behind the admin-gated route).
  * @param goldReason  On the admin's page, the reason this label is a training example (#1445), if it is one.
- * @param viewCaption On the public page, how often the label was viewed (#6260). None when that is too few to show.
- * @param stripViews  The same count shown in the card's metadata strip instead of under the card.
- * @param adminViews  On the admin's page, the views row of the card's admin section.
  *@
 @(commonData: CommonPageData, title: String, user: Option[SidewalkUserWithRole], meta: LabelMetadata,
     labelLatLng: Option[LatLng], cityName: String, shareMeta: Html, isAdmin: Boolean = false,
-    goldReason: Option[String] = None, viewCaption: Option[String] = None,
-    stripViews: Option[Int] = None, adminViews: Option[String] = None
+    goldReason: Option[String] = None
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 
 @* Config for SharedLabel.js, serialized once so the bundle carries no Twirl interpolation. *@
@@ -68,10 +64,8 @@
            SharedLabel.js. The close button is hidden via CSS (it's the page's main content, not a dismissable
            popup). *@
         <div class="spotlight__detail label-detail label-detail--inline">
-          @common.labelDetail(admin = isAdmin, pageTitle = Some(Messages(meta.labelType.nameKey)),
-            adminViews = adminViews, stripViews = stripViews)
+          @common.labelDetail(admin = isAdmin, pageTitle = Some(Messages(meta.labelType.nameKey)))
         </div>
-        @viewCaption.map { caption => <p class="spotlight__views">@caption</p> }
         @common.panoInfoPopover()
         @if(isAdmin) {
           @* Admin-only, so English only, like the admin dashboard. Driven by GoldExamplePin.js. *@

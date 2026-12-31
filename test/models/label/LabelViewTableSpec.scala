@@ -38,18 +38,19 @@ class LabelViewTableSpec extends SidewalkSpec with RolledBackDb with GuiceOneApp
 
   "LabelViewTable" should {
     "count an IP address once a day per label" in {
-      val (counts, other) = runRolledBack(for {
+      val counts = runRolledBack(for {
         _      <- clear
         _      <- table.labelViews += LabelView(labelId, visitor, LocalDate.of(2026, 10, 1)) // An earlier day's view.
         _      <- table.recordView(labelId, visitor)
         _      <- table.recordView(labelId, visitor)
         _      <- table.recordView(labelId, IpAddress("2001:db8::1"))
         _      <- table.recordView(otherId, visitor)
-        counts <- table.getCounts(labelId)
-        other  <- table.getCounts(otherId)
-      } yield (counts, other))
-      counts mustBe Some(LabelViewCount(labelId, viewCount = 2, pageLoadCount = 0))
-      other mustBe Some(LabelViewCount(otherId, viewCount = 1, pageLoadCount = 0))
+        counts <- table.getCounts(Set(labelId, otherId))
+      } yield counts)
+      counts must contain theSameElementsAs Seq(
+        LabelViewCount(labelId, viewCount = 2, pageLoadCount = 0),
+        LabelViewCount(otherId, viewCount = 1, pageLoadCount = 0)
+      )
     }
 
     "count every page load, apart from the views" in {
@@ -58,18 +59,18 @@ class LabelViewTableSpec extends SidewalkSpec with RolledBackDb with GuiceOneApp
         _      <- table.recordPageLoad(labelId)
         _      <- table.recordView(labelId, visitor)
         _      <- table.recordPageLoad(labelId)
-        counts <- table.getCounts(labelId)
+        counts <- table.getCounts(Set(labelId))
       } yield counts)
-      counts mustBe Some(LabelViewCount(labelId, viewCount = 1, pageLoadCount = 2))
+      counts mustBe Seq(LabelViewCount(labelId, viewCount = 1, pageLoadCount = 2))
     }
 
     "ignore a view of a label that doesn't exist" in {
       val (added, counts) = runRolledBack(for {
         added  <- table.recordView(999999999, visitor)
-        counts <- table.getCounts(999999999)
+        counts <- table.getCounts(Set(999999999))
       } yield (added, counts))
       added mustBe 0
-      counts mustBe None
+      counts mustBe empty
     }
   }
 

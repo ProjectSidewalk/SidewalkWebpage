@@ -7,11 +7,8 @@
 * The card's own ids have been converted to BEM classes (`.label-detail__*`). The JS controller scopes its queries to the host root element so that multiple instances on different pages cannot collide with each other or with arbitrary `id="tags"`/`id="severity"` style elsewhere on the host page. The exception is the image adjustments panel's, which its labels need, so a page holds one card and no second copy of that panel.
 *
 * @param pageTitle On /label/:id, the label type's name: the title is then the page's h1, filled before any JS runs.
-* @param adminViews On /admin/label/:id, how often the label was viewed (#6260). Other hosts' cards leave the row out.
-* @param stripViews On /label/:id, the label's view count, for the metadata strip (#6260).
 *@
-@(admin: Boolean = false, withPaging: Boolean = false, pageTitle: Option[String] = None,
-    adminViews: Option[String] = None, stripViews: Option[Int] = None)(
+@(admin: Boolean = false, withPaging: Boolean = false, pageTitle: Option[String] = None)(
   using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration
 )
 
@@ -108,13 +105,12 @@
     <span><span data-i18n="labelmap:image-date">Image</span>:</span>
     <span class="label-detail__image-capture-date label-detail__meta-value"></span>
   </div>
-  @stripViews.map { views =>
-    <span class="label-detail__meta-divider label-detail__meta-divider--views" aria-hidden="true"></span>
-    <div class="label-detail__meta-cell label-detail__meta-cell--views">
-      <span>@Messages("sharedlabel.views.short"):</span>
-      <span class="label-detail__meta-value">@Messages("sharedlabel.views.count", views)</span>
-    </div>
-  }
+  @* How often the label's card was opened (#6260). Hidden for a label with too few views to show. *@
+  <span class="label-detail__meta-divider label-detail__meta-divider--views" aria-hidden="true" hidden></span>
+  <div class="label-detail__meta-cell label-detail__meta-cell--views" hidden>
+    <span><span data-i18n="labelmap:views">Views</span>:</span>
+    <span class="label-detail__views label-detail__meta-value"></span>
+  </div>
   @* Street-level address from the pano's metadata (#4489). Hidden until an address is known for the current label —
      it arrives either with the label payload (stored address) or once the live pano finishes loading. When live
      imagery loads, LabelDetail links the value to the imagery provider's own viewer (href set in JS). LabelDetail
@@ -333,10 +329,8 @@
       <dd class="label-detail__admin-task"></dd>
       <dt>Previous Validations</dt>
       <dd class="label-detail__admin-prev-validations"></dd>
-      @adminViews.map { views =>
-        <dt>Views</dt>
-        <dd class="label-detail__admin-views">@views</dd>
-      }
+      <dt>Views</dt>
+      <dd class="label-detail__admin-views"></dd>
     </dl>
     <div class="label-detail__flag-controls">
       @common.heading(titleLevel + 2, "label-detail__flag-title"){Manually set work quality for street}

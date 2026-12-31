@@ -53,9 +53,9 @@ class LabelViewTable @Inject() (protected val dbConfigProvider: DatabaseConfigPr
   val labelViews      = TableQuery[LabelViewTableDef]
   val labelViewCounts = TableQuery[LabelViewCountTableDef]
 
-  /** A label nobody has viewed has no row, which reads as zeros. */
-  def getCounts(labelId: Int): DBIO[Option[LabelViewCount]] =
-    labelViewCounts.filter(_.labelId === labelId).result.headOption
+  /** Reads the labels' counts. A label nobody has viewed has no row. */
+  def getCounts(labelIds: Set[Int]): DBIO[Seq[LabelViewCount]] =
+    labelViewCounts.filter(_.labelId inSet labelIds).result
 
   /**
    * Counts a view of a label, unless this IP address already has one today. One statement, so two opens at the same

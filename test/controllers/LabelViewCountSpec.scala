@@ -5,9 +5,9 @@ import models.user.Role
 import models.utils.IpAddress
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
-import play.api.i18n.{Lang, MessagesApi}
 import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
+import play.api.libs.json.{JsNull, JsValue, Json}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import service.{LabelService, LabelViewService}
@@ -24,15 +24,16 @@ class StubbedLabelViewService extends LabelViewService {
   @volatile var counts: Option[LabelViewCount] = None
   val pageLoads                                = new AtomicInteger(0)
 
-  def getCounts(labelId: Int): Future[Option[LabelViewCount]]                = Future.successful(counts)
+  def getCounts(labelIds: Set[Int]): Future[Map[Int, LabelViewCount]] =
+    Future.successful(counts.filter(c => labelIds(c.labelId)).map(c => c.labelId -> c).toMap)
   def recordIfCardOpen(activity: String, ipAddress: IpAddress): Future[Unit] = Future.unit
   def recordPageLoad(labelId: Int): Future[Unit]                             =
     Future.successful { val _ = pageLoads.incrementAndGet() }
 }
 
 /**
- * Tests for the view count on a label's share page (#6260): the public line and its floor, the admin's row, and that a
- * count that can't be read never costs the page.
+ * Tests for the view count the label card is sent (#6260): the public count and its floor, the admin's two counts, that
+ * a count that can't be read never costs the label, and which page loads are counted.
  *
  * Requires a Postgres+PostGIS database (DATABASE_URL / DATABASE_USER / DATABASE_PASSWORD, as in dev/CI).
  */
@@ -60,92 +61,74 @@ class LabelViewCountSpec extends SidewalkSpec with RoleSession with GuiceOneAppP
 
   private lazy val adminCookies = sessionAs(Role.Administrator)
 
-  private def publicPage(query: String = ""): String = {
-    val resp = route(app, FakeRequest(GET, s"/label/$labelId$query")).get
+  private def labelJson(admin: Boolean = false): JsValue = {
+    val request = FakeRequest(GET, s"${if (admin) "/adminapi" else ""}/label/id/$labelId")
+    val resp    = route(app, if (admin) request.withCookies(adminCookies*) else request).get
     status(resp) mustBe OK
-    contentAsString(resp)
+    contentAsJson(resp)
   }
 
-  private def adminPage(): String = {
-    val resp = route(app, FakeRequest(GET, s"/admin/label/$labelId").withCookies(adminCookies*)).get
-    status(resp) mustBe OK
-    contentAsString(resp)
-  }
-
-  "GET /label/:labelId" should {
-    "leave the view count out below 5" in {
+  "GET /label/id/:labelId" should {
+    "send the view count from 5 up" in {
       setCounts(4)
-      publicPage() must not include "spotlight__views"
-    }
-
-    "show it from 5, dated from the first month views were logged or the label's own" in {
+      (labelJson() \ "view_count").asOpt[Int] mustBe None
       setCounts(5)
-      publicPage() must include regex """<p class="spotlight__views">Viewed 5 times since \w{3} \d{4}\.</p>"""
+      (labelJson() \ "view_count").asOpt[Int] mustBe Some(5)
     }
 
-    "never show page loads" in {
+    "never send page loads" in {
       setCounts(1234, 98765)
-      val body = publicPage()
-      body must include("Viewed 1,234 times since")
-      body must not include "98,765"
-      body must not include "label-detail__admin-views"
+      val json = labelJson()
+      (json \ "admin_views").isDefined mustBe false
+      json.toString must not include "98765"
     }
 
-    "render without the count when it can't be read" in {
+    "send the label without a count when it can't be read" in {
       stub.counts = None
-      publicPage() must not include "spotlight__views"
+      (labelJson() \ "view_count").asOpt[Int] mustBe None
     }
   }
 
-  "GET /label/:labelId?views=strip" should {
-    "show the count in the card's metadata strip instead of under the card" in {
-      setCounts(1234)
-      val body = publicPage("?views=strip")
-      body must include regex """(?s)label-detail__meta-cell--views">\s*<span>Views:</span>\s*<span [^>]*>1,234</span>"""
-      body must not include "spotlight__views"
+  "GET /adminapi/label/id/:labelId" should {
+    "send both counts however small, holding the public one to its floor" in {
+      setCounts(1, 1073)
+      val json = labelJson(admin = true)
+      (json \ "admin_views").get mustBe Json.obj("views" -> 1, "page_loads" -> 1073)
+      (json \ "view_count").asOpt[Int] mustBe None
     }
 
-    "leave it out below 5" in {
-      setCounts(4)
-      publicPage("?views=strip") must not include "label-detail__meta-cell--views"
+    "send no counts when they can't be read" in {
+      stub.counts = None
+      (labelJson(admin = true) \ "admin_views").get mustBe JsNull
+    }
+  }
+
+  "POST /label/labels" should {
+    "send each Gallery card its own label's view count" in {
+      setCounts(12)
+      val resp = route(
+        app,
+        FakeRequest(POST, "/label/labels").withJsonBody(
+          Json.obj("n" -> 20, "loaded_labels" -> Json.arr(), "sort" -> "recent", "label_ids" -> Json.arr(labelId))
+        )
+      ).get
+      status(resp) mustBe OK
+      val labels = (contentAsJson(resp) \ "labelsOfType").as[Seq[JsValue]].map(_ \ "label")
+      if (labels.isEmpty) cancel("Gallery serves no labels from the connected test DB.")
+      for (label <- labels) {
+        val expected = Option.when((label \ "label_id").as[Int] == labelId)(12)
+        (label \ "view_count").asOpt[Int] mustBe expected
+      }
     }
   }
 
   "a page load" should {
-    "be counted for the public page only" in {
-      setCounts(0)
+    "be counted for the public share page only" in {
       val before = stub.pageLoads.get
-      publicPage()
+      status(route(app, FakeRequest(GET, s"/label/$labelId")).get) mustBe OK
       stub.pageLoads.get mustBe before + 1
-      adminPage()
+      status(route(app, FakeRequest(GET, s"/admin/label/$labelId").withCookies(adminCookies*)).get) mustBe OK
       stub.pageLoads.get mustBe before + 1
-    }
-  }
-
-  "GET /admin/label/:labelId" should {
-    "show both counts however small, and not the public line" in {
-      setCounts(1, 1073)
-      val body = adminPage()
-      body must include("""<dd class="label-detail__admin-views">1 view · 1,073 page loads</dd>""")
-      body must not include "spotlight__views"
-    }
-
-    "say so when a count can't be read" in {
-      stub.counts = None
-      adminPage() must include("""<dd class="label-detail__admin-views">Unavailable</dd>""")
-    }
-  }
-
-  "the public line" should {
-    "be translated in every language" in {
-      val messagesApi = app.injector.instanceOf[MessagesApi]
-      for (code <- Seq("en", "en-US", "en-NZ", "es", "nl", "de", "pt-BR", "zh-TW", "fr")) {
-        val line = messagesApi("sharedlabel.views", 7, "DATE")(using Lang(code))
-        withClue(s"$code: ") {
-          line must include("7")
-          line must include("DATE")
-        }
-      }
     }
   }
 }

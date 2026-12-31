@@ -12,12 +12,19 @@ import scala.util.control.NonFatal
 
 @ImplementedBy(classOf[LabelViewServiceImpl])
 trait LabelViewService {
-  def getCounts(labelId: Int): Future[Option[LabelViewCount]]
+  def getCounts(labelIds: Set[Int]): Future[Map[Int, LabelViewCount]]
   def recordIfCardOpen(activity: String, ipAddress: IpAddress): Future[Unit]
   def recordPageLoad(labelId: Int): Future[Unit]
 }
 
 object LabelViewService {
+
+  // Fewest views a label card shows: a smaller number makes a label look ignored.
+  val MIN_PUBLIC_VIEWS: Int = 5
+
+  /** The views a label card may show, or None if there are too few to show or they couldn't be read. */
+  def publicViews(counts: Option[LabelViewCount]): Option[Int] =
+    counts.map(_.viewCount).filter(_ >= MIN_PUBLIC_VIEWS)
 
   // The event LabelDetail.js logs each time its card shows a label. Nine digits always fit an Int.
   private val CardOpen = """^LabelDetail_Show_labelId=(\d{1,9})_source=.*""".r
@@ -40,13 +47,16 @@ class LabelViewServiceImpl @Inject() (
 
   private val logger = Logger(this.getClass)
 
-  /** @return The label's counts, zeros if it has never been viewed, or None if they couldn't be read. */
-  def getCounts(labelId: Int): Future[Option[LabelViewCount]] =
-    db.run(labelViewTable.getCounts(labelId))
-      .map(counts => Option(counts.getOrElse(LabelViewCount(labelId, 0, 0))))
+  /** @return Each label's counts, zeros for one never viewed. Empty if they couldn't be read. */
+  def getCounts(labelIds: Set[Int]): Future[Map[Int, LabelViewCount]] =
+    db.run(labelViewTable.getCounts(labelIds))
+      .map { counts =>
+        val viewed: Map[Int, LabelViewCount] = counts.map(c => c.labelId -> c).toMap
+        labelIds.map(id => id -> viewed.getOrElse(id, LabelViewCount(id, 0, 0))).toMap
+      }
       .recover { case NonFatal(e) =>
-        logger.warn(s"Could not read the view counts of label $labelId", e)
-        None
+        logger.warn("Could not read label view counts", e)
+        Map.empty
       }
 
   /**
