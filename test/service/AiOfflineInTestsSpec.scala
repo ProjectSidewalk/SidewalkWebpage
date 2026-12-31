@@ -48,7 +48,7 @@ class AiOfflineInTestsSpec extends SidewalkSpec with AiServiceFixtures {
   "the config a spec starts from" should {
     "have the AI off, at an address that can't be reached" in {
       for ((loader, config) <- Seq("Play" -> defaultConfig, "Typesafe" -> Configuration(ConfigFactory.load())))
-        withClue(s"$loader: ") {
+        withClue(s"$loader config (if build.sbt already sets these, reload the sbt server): ") {
           config.get[Boolean]("ai-enabled") mustBe false
           config.get[String](HostnameKey) mustBe UnreachableAddress
         }
