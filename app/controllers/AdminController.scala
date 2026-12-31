@@ -13,9 +13,11 @@ import models.user.Role
 import models.utils.{ApiSource, JobRunTrigger}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.dispatch.Dispatcher
+import org.apache.pekko.stream.Materializer
 import play.api.cache.AsyncCacheApi
 import play.api.i18n.Messages
 import play.api.libs.json.*
+import play.api.mvc.Result
 import play.api.{Configuration, Logger}
 import play.silhouette.api.Silhouette
 import play.silhouette.impl.exceptions.IdentityNotFoundException
@@ -43,6 +45,7 @@ class AdminController @Inject() (
     streetService: StreetService,
     panoDataService: PanoDataService,
     cropService: CropService,
+    labelViewService: LabelViewService,
     osmWayService: service.OsmWayService,
     userService: service.UserService,
     jobRunService: JobRunService,
@@ -51,7 +54,7 @@ class AdminController @Inject() (
     placesService: PlacesService,
     basemapService: BasemapService,
     actorSystem: ActorSystem
-)(using ec: ExecutionContext)
+)(using ec: ExecutionContext, mat: Materializer)
     extends CustomBaseController(cc) {
 
   given Configuration = config
@@ -65,7 +68,7 @@ class AdminController @Inject() (
    */
   def getAllLabels = cc.securityService.SecuredAction(WithAdmin()) { _ =>
     val labels = labelService.getLabelsForLabelMap(Seq(), Seq(), Seq(), bbox = None, DEFAULT_BATCH_SIZE)
-    Future.successful(streamGeoJson(labels.map(labelForLabelMapToGeoJson(_, admin = true)), "adminapi/labels/all"))
+    streamGeoJson(labels.map(labelForLabelMapToGeoJson(_, admin = true)), "adminapi/labels/all")
   }
 
   /**
@@ -126,20 +129,31 @@ class AdminController @Inject() (
     val userId: String = request.identity.userId
     labelService.getSingleLabelMetadata(labelId, userId).flatMap {
       case Some(metadata) =>
-        labelService.getExtraAdminValidateData(Seq(labelId)).zip(cropService.cropMarker(labelId)).map {
-          case (adminData, marker) =>
-            Ok(
-              labelMetadataWithValidationToJsonAdmin(metadata, adminData.head) ++
-                Json.obj(
-                  "crop_url"         -> panoDataService.cropUrl(metadata.labelId, metadata.labelType),
-                  "crop_marker"      -> marker,
-                  "backup_image_url" -> panoDataService.backupImageUrl(metadata.panoId),
-                  "can_edit"         -> true,
-                  "deleted"          -> metadata.deleted,
-                  "can_restore"      -> LabelDeletion
-                    .canRestore(metadata.deleted, metadata.deletedBy, Some(request.identity))
-                )
-            )
+        // Started before the for, so the three run side by side.
+        val adminDataFuture = labelService.getExtraAdminValidateData(Seq(labelId))
+        val markerFuture    = cropService.cropMarker(labelId)
+        val viewsFuture     = labelViewService.getCounts(Set(labelId))
+        for {
+          adminData <- adminDataFuture
+          marker    <- markerFuture
+          views     <- viewsFuture
+        } yield {
+          Ok(
+            labelMetadataWithValidationToJsonAdmin(metadata, adminData.head) ++
+              Json.obj(
+                "view_count"  -> LabelViewService.publicViews(views.get(labelId)),
+                "admin_views" -> views
+                  .get(labelId)
+                  .map(v => Json.obj("views" -> v.viewCount, "page_loads" -> v.pageLoadCount)),
+                "crop_url"         -> panoDataService.cropUrl(metadata.labelId, metadata.labelType),
+                "crop_marker"      -> marker,
+                "backup_image_url" -> panoDataService.backupImageUrl(metadata.panoId),
+                "can_edit"         -> true,
+                "deleted"          -> metadata.deleted,
+                "can_restore"      -> LabelDeletion
+                  .canRestore(metadata.deleted, metadata.deletedBy, Some(request.identity))
+              )
+          )
         }
       case None => Future.successful(NotFound(s"No label found with ID: $labelId"))
     }
@@ -1139,12 +1153,13 @@ class AdminController @Inject() (
    * page's Traffic section. Owner-only (cross-deployment data). Output is snake_case per the v3 convention.
    *
    * GA being unreachable, unconfigured, or mid-outage must never break the dashboard, so every such case degrades to
-   * `available: false` (HTTP 200) and the page renders the section as unavailable.
+   * `available: false` (HTTP 200) and the page renders the section as unavailable. A fetch that is only slow gets
+   * [[getCityScorecards]]' `503` + `Retry-After` instead, and keeps filling the cache for the retry.
    */
   def getCityTraffic = cc.securityService.SecuredAction(WithOwner()) { implicit request =>
     cc.loggingService.insert(request.identity.userId, request.ipAddress, request.toString)
     trafficService
-      .getCityTraffic()
+      .getCityTraffic(Some(ConfigService.CrossCityColdWait))
       .map {
         case Some(snapshot) =>
           Ok(
@@ -1155,7 +1170,8 @@ class AdminController @Inject() (
               "failed_city_ids" -> snapshot.failedCityIds
             )
           )
-        case None => Ok(Json.obj("available" -> false))
+        case None if trafficService.cityTrafficConfigured => trafficStillLoading
+        case None                                         => Ok(Json.obj("available" -> false))
       }
       .recover { case NonFatal(e) =>
         logger.warn(s"GA traffic unavailable: ${e.getMessage}")
@@ -1165,12 +1181,12 @@ class AdminController @Inject() (
 
   /**
    * Returns this deployment's own GA traffic and top sources (#5996). Admin-gated (a city's Administrators see their
-   * own city), unlike the Owner-gated [[getCityTraffic]]; degrades to `available: false` the same way.
+   * own city), unlike the Owner-gated [[getCityTraffic]]; degrades, and answers a slow fetch, the same way.
    */
   def getCurrentCityTraffic = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>
     cc.loggingService.insert(request.identity.userId, request.ipAddress, request.toString)
     trafficService
-      .getCurrentCityTraffic()
+      .getCurrentCityTraffic(Some(ConfigService.CrossCityColdWait))
       .map {
         case Some(current) =>
           Ok(
@@ -1181,13 +1197,18 @@ class AdminController @Inject() (
               "top_sources" -> current.topSources
             )
           )
-        case None => Ok(Json.obj("available" -> false))
+        case None if trafficService.currentCityTrafficConfigured => trafficStillLoading
+        case None                                                => Ok(Json.obj("available" -> false))
       }
       .recover { case NonFatal(e) =>
         logger.warn(s"GA traffic unavailable: ${e.getMessage}")
         Ok(Json.obj("available" -> false))
       }
   }
+
+  private def trafficStillLoading: Result = ApiError.stillComputingResult(
+    "Traffic is still being fetched from Google Analytics. Retry after the number of seconds in the Retry-After header."
+  )
 
   /**
    * Returns THIS deployment's own precomputed engagement funnels for one time window (#4379), for the per-city
@@ -1395,7 +1416,7 @@ class AdminController @Inject() (
     }
   }
 
-  /** Cuts a new minimap basemap now (#5716), e.g. after a region change; the run row reports the result. */
+  /** Cuts the city's basemap archives now (#5716), e.g. after a region change; the run row reports the result. */
   def refreshBasemap = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>
     cc.loggingService.insert(request.identity.userId, request.ipAddress, request.toString)
     if (basemapService.isRunning) {

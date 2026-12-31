@@ -33,6 +33,11 @@ const GRADIENT = {
   }],
 };
 const CONFIG = { ...FIXTURE.config, grade: GRADIENT };
+/** The neighborhood classes (#6151). The floor is not the engine's own, so a literal copied from it shows up here. */
+const SHARE_BREAKS = [0.05, 0.15, 0.3, 0.5];
+const REGION_CONFIG = {
+  ...CONFIG, grade: { ...GRADIENT, region_steep_share_class_breaks: SHARE_BREAKS, region_min_grade_coverage: 0.3 },
+};
 const EMPTY = { type: 'FeatureCollection', features: [] };
 
 /** A street feature with whatever slope fields a case names. */
@@ -148,6 +153,79 @@ describe('street slope in the AccessScore tool', () => {
       expect(model.setState({ showGrade: true }).showGrade).toBe(true);
       expect(Array.from(model.streetScores)).toEqual(before);
       model.setState({ showGrade: false });
+    });
+  });
+
+  describe('AccessScoreModel, neighborhoods by steep share (#6151)', () => {
+    const row = (id) => ({ region_id: id, name: `Region ${id}`, rate: 1, total_distance_m: 1, completed_distance_m: 1 });
+    const inRegion = (id, region, meters, slope, auditCount = 1) =>
+      street(id, { region_id: region, length_meters: meters, ...slope }, auditCount);
+    const modelOf = (features, regionIds, config = REGION_CONFIG) =>
+      new AccessScoreModel(config, { type: 'FeatureCollection', features }, EMPTY, regionIds.map(row));
+
+    test('sums steep meters over graded meters, whatever was audited, and leaves ungraded streets to coverage', () => {
+      // The steepest street comes before a gentler graded one, so "the last graded" is not the steepest by accident.
+      const model = modelOf([
+        inRegion(2, 1, 300, { ...MEASURED, meters_over_5pct: 30, meters_over_8pct: 0, max_grade: 0.12 }, 0),
+        inRegion(1, 1, 100, MEASURED),
+        inRegion(3, 1, 50, STRUCTURE),
+        // Steep end to end, but a coarse row says nothing of how much of the street is over the limit.
+        inRegion(4, 1, 150, { ...NET_ONLY, net_grade: -0.2 }),
+        inRegion(5, 1, 200, {}),
+        inRegion(6, 2, 999, MEASURED),
+      ], [1, 2, 3]);
+      const r = model.explainRegionGrade(1);
+      expect(r.lengthM).toBe(800);
+      expect(r.gradedLengthM).toBe(400);
+      expect(r.coverage).toBe(0.5);
+      expect(r.over5Share).toBeCloseTo(70 / 400, 12);
+      expect(r.over8Share).toBeCloseTo(10 / 400, 12);
+      expect(r.steepestGrade).toBe(0.12);
+      // The street that stretch is on, the panel's button target (#6152): never the steeper-than-0.091 neighbor's.
+      expect(r.steepestStreetId).toBe(2);
+      expect(model.explainRegionGrade(2).steepestStreetId).toBe(6);
+      expect(r.sufficient).toBe(true);
+      // A neighborhood with no streets has no share, rather than a flat one; an unknown id has no entry.
+      expect(model.explainRegionGrade(3)).toEqual({
+        lengthM: 0, gradedLengthM: 0, coverage: 0, over5Share: null, over8Share: null, steepestGrade: null,
+        steepestStreetId: null, sufficient: false,
+      });
+      expect(model.explainRegionGrade(99)).toBeNull();
+      // One measured neighborhood is enough to offer the coloring, whatever its neighbors lack.
+      expect(model.regionGradeAvailable).toBe(true);
+      // Nothing a slider or a scoring setting does moves it.
+      model.setState({ slope: { weight: 0, statistic: 'mean_grade' } });
+      expect(model.explainRegionGrade(1)).toEqual(r);
+    });
+
+    test('coverage exactly at the configured floor is enough, and just under is not', () => {
+      const model = modelOf([
+        inRegion(1, 1, 300, MEASURED), inRegion(2, 1, 700, {}),
+        inRegion(3, 2, 299, MEASURED), inRegion(4, 2, 701, {}),
+      ], [1, 2]);
+      expect(model.explainRegionGrade(1)).toMatchObject({ coverage: 0.3, sufficient: true });
+      expect(model.explainRegionGrade(2).sufficient).toBe(false);
+    });
+
+    test('is available only with both config fields and a neighborhood measured well enough', () => {
+      const measured = [inRegion(1, 1, 100, MEASURED)];
+      expect(modelOf(measured, [1]).regionGradeAvailable).toBe(true);
+      expect(modelOf([inRegion(1, 1, 100, NET_ONLY)], [1]).regionGradeAvailable).toBe(false);
+      expect(modelOf([inRegion(1, 1, 100, {})], [1]).regionGradeAvailable).toBe(false);
+      expect(modelOf(measured, [1], CONFIG).regionGradeAvailable).toBe(false);
+      expect(modelOf(measured, [1], FIXTURE.config).regionGradeAvailable).toBe(false);
+      // A null is no more an answer than a missing field: as a floor it would admit everything, and as a limit it
+      // would print as "0%".
+      for (const field of ['region_steep_share_class_breaks', 'region_min_grade_coverage', 'walking_surface_limit',
+        'ramp_limit']) {
+        for (const value of [undefined, null]) {
+          const grade = { ...REGION_CONFIG.grade, [field]: value };
+          expect([field, value, modelOf(measured, [1], { ...REGION_CONFIG, grade }).regionGradeAvailable])
+            .toEqual([field, value, false]);
+        }
+      }
+      const noFloor = { ...REGION_CONFIG, grade: { ...REGION_CONFIG.grade, region_min_grade_coverage: null } };
+      expect(modelOf(measured, [1], noFloor).explainRegionGrade(1).sufficient).toBe(false);
     });
   });
 
@@ -378,6 +456,79 @@ describe('street slope in the AccessScore tool', () => {
       const rebuilt = (k) => rowsInOrder().find((b) => Number(b.dataset.class) === k);
       expect(rebuilt(3).getAttribute('aria-pressed')).toBe('true');
       expect(rebuilt(0).classList.contains('ps-map-legend__class--out')).toBe(true);
+    });
+  });
+
+  describe('AccessScoreMapLegend in the neighborhoods unit (#6151)', () => {
+    let legend;
+    const shown = () => [...document.querySelectorAll('.ps-map-legend__class')];
+    const here = () => shown().filter((r) => r.classList.contains('ps-map-legend__class--here'))
+      .map((r) => Number(r.dataset.class));
+    const hidden = (block) =>
+      /** @type {HTMLElement} */ (document.querySelector(`.ps-map-legend__${block}`)).hidden;
+
+    function mount(options = {}) {
+      legend = new AccessScoreMapLegend({
+        gradeBreaks: GRADIENT.map_class_breaks, regionGradeBreaks: SHARE_BREAKS, regionGradeLimit: 0.07,
+        gradeCoarse: true, ...options,
+      });
+      document.body.innerHTML = '';
+      document.body.appendChild(legend.onAdd());
+      legend.setGrade(true, 'max_grade');
+      legend.setUnit('regions');
+    }
+
+    test('is a plain key to the share classes, titled with the limit, and the street classes return with streets', () => {
+      mount();
+      expect([hidden('grade'), hidden('score')]).toEqual([false, true]);
+      expect(document.querySelector('.ps-map-legend__title').textContent)
+        .toBe('accessscore:grade-share-legend-title limit=7%');
+      expect(shown().map((r) => Number(r.dataset.class))).toEqual([4, 3, 2, 1, 0, AccessScoreGradeRamp.NO_GRADE]);
+      expect(shown()[0].textContent).toContain('from=50%');
+      expect(shown()[4].textContent).toContain('to=5%');
+      expect(shown()[5].textContent).toContain('accessscore:grade-share-legend-none');
+      expect(shown()[5].querySelector('.ps-map-legend__swatch--hatch')).not.toBeNull();
+      expect(document.querySelectorAll('.ps-map-legend__grade button, .ps-map-legend__hint')).toHaveLength(0);
+      // The streets' own colors: the title is what tells the two keys apart.
+      const probe = document.createElement('span');
+      probe.style.background = '#000005';
+      expect(/** @type {HTMLElement} */ (shown()[0].querySelector('.ps-map-legend__class-swatch')).style.background)
+        .toBe(probe.style.background);
+      legend.setDark(true);
+      probe.style.background = '#fffff5';
+      expect(/** @type {HTMLElement} */ (shown()[0].querySelector('.ps-map-legend__class-swatch')).style.background)
+        .toBe(probe.style.background);
+      // A key is not a brush: a selection the dock reports leaves its rows alone, and waits for the street classes.
+      legend.setSelection([2]);
+      expect(shown().some((r) => r.hasAttribute('aria-pressed') || r.className.includes('--out'))).toBe(false);
+
+      legend.setUnit('streets');
+      expect(document.querySelectorAll('.ps-map-legend__grade button')).toHaveLength(6);
+      expect(shown()[0].textContent).toContain('from=12.5%');
+      expect(document.querySelector('[data-class="2"]').getAttribute('aria-pressed')).toBe('true');
+    });
+
+    test('with no share breaks the score ramp stays, and the street classes are still there for streets', () => {
+      mount({ regionGradeBreaks: null });
+      expect([hidden('grade'), hidden('score')]).toEqual([true, false]);
+      legend.setUnit('streets');
+      expect([hidden('grade'), hidden('score')]).toEqual([false, true]);
+    });
+
+    test('marks nothing at rest, the hatch row for too little data, a class for a share, and keeps it on a swap', () => {
+      mount();
+      expect(here()).toEqual([]);
+      legend.markGrade(null);
+      expect(here()).toEqual([AccessScoreGradeRamp.NO_GRADE]);
+      // 20% is the third share class, and would be the steepest street class.
+      legend.markGrade(0.2);
+      expect(here()).toEqual([2]);
+      legend.setDark(true);
+      expect(here()).toEqual([2]);
+      legend.clearGradeMark();
+      expect(here()).toEqual([]);
+      legend.setDark(false);
+      expect(here()).toEqual([]);
     });
   });
 
@@ -632,6 +783,20 @@ describe('street slope in the AccessScore tool', () => {
       const unsampled = { ...FIXTURE.config, grade: { ...GRADIENT, sources: [] } };
       expect(AccessScoreUrlSync.read(unsampled, '?grade=1').state.showGrade).toBeUndefined();
       expect(AccessScoreUrlSync.read(FIXTURE.config, '?grade=1').state.showGrade).toBeUndefined();
+    });
+
+    test('grade=1 survives a round trip in neighborhoods, and a street-class brush is not read there (#6151)', () => {
+      const { state, dock } = AccessScoreUrlSync.read(REGION_CONFIG, '?unit=regions&grade=1&gc=3');
+      expect(state).toEqual({ unit: 'regions', showGrade: true });
+      expect(dock.brush).toBeNull();
+      expect(AccessScoreUrlSync.read(REGION_CONFIG, '?grade=1&gc=3').dock.brush).toEqual({ kind: 'grade', classes: [3] });
+
+      window.history.replaceState(null, '', '/accessScore');
+      const model = new AccessScoreModel(REGION_CONFIG, EMPTY, EMPTY, [], state);
+      const map = { on: () => {}, getCenter: () => ({ lat: 40.88, lng: -74.01 }), getZoom: () => 13 };
+      new AccessScoreUrlSync(model, /** @type {any} */ (map)).writeNow();
+      const params = new URLSearchParams(window.location.search);
+      expect([params.get('unit'), params.get('grade')]).toEqual(['regions', '1']);
     });
 
     test('writes grade=1 while slope is shown and drops it at the default', () => {

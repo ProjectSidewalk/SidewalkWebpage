@@ -13,12 +13,12 @@ const { AdminInfo } = await loadModules('frontend/js/validate/status/AdminInfo.j
 const MARKUP = `
   <template id="admin-info-template">
     <div id="admin-info-content">
-      <h1>Admin Info</h1>
-      <h2>Labeler</h2>
+      <h2>Admin Info</h2>
+      <h3>Labeler</h3>
       <p id="curr-label-username"></p>
-      <h2>Label ID</h2>
+      <h3>Label ID</h3>
       <p id="curr-label-id"></p>
-      <h2 id="curr-label-prev-validations">Previous Validations</h2>
+      <h3 id="curr-label-prev-validations">Previous Validations</h3>
     </div>
   </template>
   <div id="admin-info-section" style="display: none">

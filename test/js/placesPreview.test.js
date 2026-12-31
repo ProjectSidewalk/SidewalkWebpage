@@ -57,7 +57,7 @@ describe('a region with places', () => {
     ]);
     const map = world.maps[0];
     expect(map.container).toBe(container.querySelector('#places-map'));
-    expect(map.options.bounds.toArray()).toEqual([[0.001, 0.001], [0.004, 0.005]]);
+    expect(map.options.bounds).toEqual([[0.001, 0.001], [0.004, 0.005]]);
     expect(container.querySelector('.loading-message')).toBeNull();
   });
 
@@ -65,7 +65,7 @@ describe('a region with places', () => {
     const { container } = await renderPreview();
     expect(textOf(container.querySelector('.map-chip'))).toBe('3 places');
     const legend = container.querySelector('.map-legend');
-    expect(textOf(legend.querySelector('h4'))).toBe('Places by category');
+    expect(textOf(legend.querySelector('h3'))).toBe('Places by category');
     expect([...legend.querySelectorAll('.map-legend-item')].map(textOf)).toEqual(['library (2)', 'school (1)']);
   });
 

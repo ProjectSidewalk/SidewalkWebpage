@@ -112,6 +112,7 @@
     "title-route-complete": "Bravo! Je hebt je route voltooid!",
     "subtitle": "Verken {{distance}} van {{regionName}}",
     "badge-alt": "Je missiebadge",
+    "map-title": "Kaart van je missievoortgang",
     "legend-title": "Missievoortgang",
     "legend-this-mission": "Deze missie",
     "legend-previous-missions": "Vorige missies",

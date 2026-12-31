@@ -25,7 +25,7 @@ function fakeSdk({ outcomes = [], withEngine = true } = {}) {
     ...(withEngine ? { _container: { scene: { engine: { requestTexture } } } } : {}),
   };
   const viewer = { _sdk_viewer: sdkViewer, on: () => {}, getCameraView: () => ({ type: 'pano' }) };
-  infra3dSdk.infra3dapi = { init: vi.fn(async () => ({ initViewer: async () => viewer, setTokens: () => {} })) };
+  infra3dSdk.infra3dapi = { init: vi.fn(async () => ({ initViewer: async () => viewer })) };
   return withEngine ? { requestTexture, engine: sdkViewer._container.scene.engine } : null;
 }
 

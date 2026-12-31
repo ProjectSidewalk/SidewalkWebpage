@@ -479,7 +479,7 @@ describe('Gallery in review-list mode', () => {
       it('hands a card on the next page to the expanded view across the page turn', async () => {
         const view = container.getExpandedView();
         view.updateCardIndex(11); // Last card of page 1.
-        expect(positionText()).toBe('gallery:list-position:{"k":12,"n":15}');
+        expect(positionText()).toBe('common:list-position:{"k":12,"n":15}');
 
         view.nextLabel(false);
         await flush();
@@ -488,13 +488,13 @@ describe('Gallery in review-list mode', () => {
         // what opens it. Landing on the wrong card here is how a review queue silently skips a label.
         expect(container.getCurrentPage()).toBe(2);
         expect(view.getReferenceCard().getLabelId()).toBe(LONG_LIST[12]);
-        expect(positionText()).toBe('gallery:list-position:{"k":13,"n":15}');
+        expect(positionText()).toBe('common:list-position:{"k":13,"n":15}');
 
         view.previousLabel(false);
         await flush();
         expect(container.getCurrentPage()).toBe(1);
         expect(view.getReferenceCard().getLabelId()).toBe(LONG_LIST[11]);
-        expect(positionText()).toBe('gallery:list-position:{"k":12,"n":15}');
+        expect(positionText()).toBe('common:list-position:{"k":12,"n":15}');
       });
 
       it('jumps a deep link to its card on a later page', async () => {
@@ -503,7 +503,7 @@ describe('Gallery in review-list mode', () => {
 
         expect(container.getCurrentPage()).toBe(2);
         expect(container.getExpandedView().getReferenceCard().getLabelId()).toBe(LONG_LIST[13]);
-        expect(positionText()).toBe('gallery:list-position:{"k":14,"n":15}');
+        expect(positionText()).toBe('common:list-position:{"k":14,"n":15}');
         expect(requests).toHaveLength(1);
       });
 
@@ -511,7 +511,7 @@ describe('Gallery in review-list mode', () => {
         expect(container.jumpToLabel(LONG_LIST[2])).toBe(true);
 
         expect(container.getCurrentPage()).toBe(1);
-        expect(positionText()).toBe('gallery:list-position:{"k":3,"n":15}');
+        expect(positionText()).toBe('common:list-position:{"k":3,"n":15}');
       });
 
       it('reports a label the list does not hold, so the caller can fall back', () => {
@@ -609,7 +609,7 @@ describe('Gallery in review-list mode', () => {
         // by-id path left cardIndex at -1 and restarted from the first card.
         expect(view.cardIndex).toBe(13);
         expect(view.getReferenceCard().getLabelId()).toBe(LONG_LIST[13]);
-        expect(positionText()).toBe('gallery:list-position:{"k":14,"n":15}');
+        expect(positionText()).toBe('common:list-position:{"k":14,"n":15}');
       });
     });
   });

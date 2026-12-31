@@ -1,7 +1,7 @@
 /**
  * Project Sidewalk Deployment Map Styles (Consolidated)
  *
- * Styles for all MapBox-based PS deployment maps, popups, and the deployment sites dashboard layout.
+ * Styles for all PS deployment maps, popups, and the deployment sites dashboard layout.
  */
 
 /* ==========================================================================
@@ -166,7 +166,7 @@
    Popup Styles (Consolidated & Used by Both Pages)
    ========================================================================== */
 
-.deployment-popup .mapboxgl-popup-content {
+.deployment-popup .maplibregl-popup-content {
   padding: 16px;
   border-radius: 8px;
   box-shadow: 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -2px rgb(0 0 0 / 5%);
@@ -174,7 +174,7 @@
   max-width: 250px;
 }
 
-.deployment-popup .mapboxgl-popup-tip {
+.deployment-popup .maplibregl-popup-tip {
   border-top-color: var(--color-neutral-white);
 }
 

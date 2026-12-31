@@ -3,8 +3,8 @@
  * The Owner-only pages are left out: the suite's admin is an Administrator, and /admin/health pings every live city.
  */
 const base = require('./fixtures');
-const {expect, serveAnyPano, signInAsAdmin, loadAndSettle, stubMapbox, requireData, firstGalleryLabelId,
-  withoutMissingBackups} = base;
+const {expect, serveAnyPano, actAsPerson, signInAsAdmin, loadAndSettle, stubMapbox, requireData,
+  firstGalleryLabelId, withoutMissingBackups} = base;
 
 // Both, though one page: /admin is its own route, and #4276's bug was on it alone.
 const PAGES = [
@@ -82,6 +82,7 @@ test.describe('admin pages', () => {
     await serveAnyPano(context);
     const labelId = await firstGalleryLabelId(page, context);
     await loadAdminPage(`/admin/label/${labelId}`);
+    await actAsPerson(page);
     await expect(page.locator('.label-detail__pano-loading')).toBeHidden({timeout: 30_000});
     expect(withoutMissingBackups(consoleErrors)).toEqual([]);
   });

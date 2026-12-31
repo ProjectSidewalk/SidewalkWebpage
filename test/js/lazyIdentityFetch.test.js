@@ -5,7 +5,8 @@
  *   - a success (or any non-auth failure: 400 validation, 409 duplicate, 429 rate limit) passes through UNCHANGED —
  *     a rejected submission must never be silently re-posted;
  *   - an auth-shaped failure (401 | 403 | opaqueredirect | redirected) mints the anonymous session via
- *     GET /anonSignUp?url=%2F with { redirect: 'manual' }, then retries ONCE with the same options object;
+ *     POST /anonSignUp, asked for as a fetch so it answers without a redirect (#6145), then retries ONCE with the
+ *     same options object;
  *   - a second auth failure after the mint (e.g. the mint itself was rate-limited) is returned, never looped on;
  *   - writes that need a session at the same moment share one mint, so a double-click can't create two accounts.
  */
@@ -45,18 +46,18 @@ describe('a response that is not an auth failure', () => {
     expect(result).toBe(failure);
     // The one call is the original request; in particular /anonSignUp was never fetched and nothing re-posted.
     expect(calls).toHaveLength(1);
-    expect(calls.map((c) => c[0])).not.toContain('/anonSignUp?url=%2F');
+    expect(calls.map((c) => c[0])).not.toContain('/anonSignUp');
   });
 });
 
 describe('an auth-shaped failure', () => {
-  test('a 401 mints the anonymous session (redirect: manual), then retries once and returns the retry', async () => {
+  test('a 401 mints the anonymous session with a POST, then retries once and returns the retry', async () => {
     const ok = OK();
     const { result, options, calls } = await run([response({ status: 401 }), response({ ok: true }), ok]);
     // Call order: original -> mint -> retry. The middle mock response is consumed by the mint fetch.
     expect(calls).toHaveLength(3);
     expect(calls[0][0]).toBe('/labelmap/validate');
-    expect(calls[1]).toEqual(['/anonSignUp?url=%2F', { redirect: 'manual' }]);
+    expect(calls[1]).toEqual(['/anonSignUp', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } }]);
     expect(calls[2][0]).toBe('/labelmap/validate');
     // The retry reuses the SAME options object — same method, headers, and body as the swallowed first attempt.
     expect(calls[2][1]).toBe(options);
@@ -71,7 +72,7 @@ describe('an auth-shaped failure', () => {
     const ok = OK();
     const { result, calls } = await run([failure, response({ ok: true }), ok]);
     expect(calls).toHaveLength(3);
-    expect(calls[1][0]).toBe('/anonSignUp?url=%2F');
+    expect(calls[1][0]).toBe('/anonSignUp');
     expect(result).toBe(ok);
   });
 
@@ -82,7 +83,7 @@ describe('an auth-shaped failure', () => {
     expect(result).toBe(second401);
     // original + mint + retry and nothing more: no second mint, no third attempt.
     expect(calls).toHaveLength(3);
-    expect(calls.map((c) => c[0])).toEqual(['/labelmap/validate', '/anonSignUp?url=%2F', '/labelmap/validate']);
+    expect(calls.map((c) => c[0])).toEqual(['/labelmap/validate', '/anonSignUp', '/labelmap/validate']);
   });
 
   test('a redirected-but-OK response does not trigger the mint (only failures are auth-shaped)', async () => {
@@ -94,7 +95,7 @@ describe('an auth-shaped failure', () => {
 });
 
 describe('concurrent first writes', () => {
-  const MINT = '/anonSignUp?url=%2F';
+  const MINT = '/anonSignUp';
 
   /**
      * Drives N writes that all fail auth, with the mint held open until `release()` is called, so the test can look

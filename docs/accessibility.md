@@ -44,8 +44,17 @@ color-contrast [serious] .some-banner-link — Elements must meet minimum color 
   thresholds (https://dequeuniversity.com/rules/axe/4.13/color-contrast)
 ```
 
-axe's `best-practice` tag is deliberately **not** enabled. Those rules are good advice but are not part of WCAG, and
-a gate that fails for things outside the commitment gets ignored.
+axe's `best-practice` tag is **not** enabled as a whole, because a gate that fails for things outside WCAG gets ignored.
+The exception is its page-structure rules (#6167), listed in `AXE_OPTIONS` in `a11y-allowlist.js`: screen-reader users
+navigate by that structure, search engines read it, and UW's DubBot site scanner reports on it. Every page needs:
+
+- **One `<main>`, with all content inside a landmark.** Each page adds its own, since the shared layout has none: the
+  navbar is rendered inside each page's content. The navbar's skip link leads there, or to a screen covering it that is
+  marked `data-skip-target`.
+- **One `<h1>`, no empty headings, and no skipped levels.** A page with no room for a title, such as a full-window
+  map, gets an `.sr-only` `<h1>`.
+- **A different name for each landmark of the same kind.** The map libraries name every map "Map", so give each its
+  own name (`titleKey` in `createPSMap`, `Map.Title` elsewhere).
 
 ### Which pages are in the gate
 
@@ -188,8 +197,10 @@ Run this against any page you substantially change, and against the whole set pe
 - macOS: **VoiceOver** + Safari.
 - Walk the page by heading (`H`) and by landmark (`D`/rotor): the heading levels descend without gaps, and the
   page has `main`, `nav`, and `footer` landmarks.
-- Every control announces a name, a role, and its state. Dynamic updates (a validation result, a toast, a loaded
-  section) are announced via a live region ([#4235](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4235)).
+- Every control announces a short name, a role, and its state. An "i" button's name is "More information" or the
+  like, never its explanation (the "i" button rule in `docs/style-guide.md`). Dynamic updates (a validation result,
+  a toast, a loaded section) are announced via a live region
+  ([#4235](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4235)).
 - Images carry meaningful `alt` text, and decorative ones carry `alt=""` or `aria-hidden="true"`.
 
 **Zoom and reflow:**

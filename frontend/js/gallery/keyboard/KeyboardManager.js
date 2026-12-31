@@ -60,10 +60,12 @@ export class KeyboardManager {
    * Whether the expanded view's card is what a keypress is aimed at, by the rule LabelDetail's own shortcuts use
    * (`#ownsKeyboard`, #5194). A dialog stacked over the card (a delete confirmation, the story photo lightbox, the
    * share sheet, the story composer) owns the keyboard while it is up, so Z must not zoom the imagery hidden
-   * behind it.
+   * behind it. The card's image adjustments panel is the same while it is open, even with focus on the page, where a
+   * click on a blank part of the panel leaves it (#6248).
    * @returns {boolean}
    */
   static #cardOwnsKeyboard() {
+    if (document.querySelector('.label-detail__image-adjust[aria-expanded="true"]')) return false;
     const active = document.activeElement;
     const focused = active && active !== document.body && active !== document.documentElement ? active : null;
     if (focused?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], dialog')) {

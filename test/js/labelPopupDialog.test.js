@@ -17,6 +17,7 @@ mockModule('frontend/js/common/label-detail/LabelDetail.js', () => ({ LabelDetai
 mockModule('frontend/js/common/label-detail/PopupPanoManager.js', () => ({
   PopupPanoManager: { DEEP_LINK_BUILD_WAIT_MS: 3000 },
 }));
+mockModule('i18next', () => ({ default: { t: (key, opts) => (opts ? `${key}(${opts.k}/${opts.n})` : key) } }));
 
 /**
  * The parts of labelPopup.scala.html / labelDetail.scala.html the popup queries.
@@ -28,6 +29,7 @@ function renderPopupMarkup(withPaging) {
       <header><button type="button" class="label-detail__close" data-action="close-label-detail"></button></header>
       <div class="label-detail__pano-wrap">
         ${withPaging ? '<button type="button" class="label-detail__paging label-detail__paging--prev"></button>' : ''}
+        ${withPaging ? '<span class="label-detail__position" hidden></span>' : ''}
         <div class="label-detail__pano"></div>
         ${withPaging ? '<button type="button" class="label-detail__paging label-detail__paging--next"></button>' : ''}
       </div>
@@ -249,12 +251,12 @@ describe('LabelPopup dialog', () => {
 
       await popup.showLabel(2, 'LabelMap');
       next().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-      expect(logged()).toEqual(['Click_module=LabelPopup_action=NextLabel_labelId=2']);
+      expect(logged()).toEqual(['Click_module=LabelPopup_action=NextLabel_labelId=2_source=LabelMap']);
       expect(innerShow).toHaveBeenLastCalledWith(3, 'LabelMap');
 
       await popup.showLabel(2, 'LabelMap');
       prev().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })); // The card's arrow-key shortcut.
-      expect(logged()).toContain('KeyboardShortcut_module=LabelPopup_action=PrevLabel_labelId=2');
+      expect(logged()).toContain('KeyboardShortcut_module=LabelPopup_action=PrevLabel_labelId=2_source=LabelMap');
       expect(innerShow).toHaveBeenLastCalledWith(1, 'LabelMap');
     });
 
@@ -264,6 +266,55 @@ describe('LabelPopup dialog', () => {
       popup.setNearbyNavigator(nav);
       popup.setNearbyNavigator(nav);
       expect(nav.onRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    test('a navigator whose labels never change needs no onRefresh (#6191)', async () => {
+      const popup = await buildPopup();
+      const nav = lineNav();
+      delete nav.onRefresh;
+      expect(() => popup.setNearbyNavigator(nav)).not.toThrow();
+      await popup.showLabel(1, 'AdminUserDashboard');
+      expect(prev().getAttribute('aria-disabled')).toBe('true');
+      expect(next().getAttribute('aria-disabled')).toBe('false');
+      next().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      expect(logged()).toEqual(['Click_module=LabelPopup_action=NextLabel_labelId=1_source=AdminUserDashboard']);
+      expect(innerShow).toHaveBeenLastCalledWith(2, 'AdminUserDashboard');
+    });
+
+    describe('"k of N"', () => {
+      const position = () => document.querySelector('.label-detail__position');
+
+      test('shows where the label sits in a navigator that knows, and hides where it has none', async () => {
+        const popup = await buildPopup();
+        popup.setNearbyNavigator({ ...lineNav(), position: (id) => (id === 2 ? null : { k: id, n: 3 }) });
+        await popup.showLabel(3, 'AdminUserDashboard');
+        expect(position().hidden).toBe(false);
+        expect(position().textContent).toBe('common:list-position(3/3)');
+
+        // Filtered out or not on the map: no count, rather than a misleading one.
+        await popup.showLabel(2, 'AdminUserDashboard');
+        expect(position().hidden).toBe(true);
+        expect(position().textContent).toBe('');
+      });
+
+      test('a navigator with no position, handed over after one with, leaves no stale count', async () => {
+        const popup = await buildPopup();
+        popup.setNearbyNavigator({ ...lineNav(), position: (id) => ({ k: id, n: 3 }) });
+        await popup.showLabel(2, 'AdminUserDashboard');
+        expect(position().hidden).toBe(false);
+        expect(position().textContent).toBe('common:list-position(2/3)');
+        popup.setNearbyNavigator(lineNav());
+        await popup.showLabel(3, 'AdminUserDashboard');
+        expect(position().hidden).toBe(true);
+        expect(position().textContent).toBe('');
+      });
+
+      test('stays hidden for a navigator with no position, like the map\'s nearby tour', async () => {
+        const popup = await buildPopup();
+        popup.setNearbyNavigator(lineNav());
+        await popup.showLabel(2, 'LabelMap');
+        expect(position().hidden).toBe(true);
+      });
     });
 
     test('a host without arrows still opens and closes labels', async () => {

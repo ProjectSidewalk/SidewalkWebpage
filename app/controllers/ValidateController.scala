@@ -89,10 +89,10 @@ class ValidateController @Inject() (
               commonPageData <- configService.getCommonPageData(request2Messages.lang)
             } yield {
               cc.loggingService.insert(user.userId, request.ipAddress, "Visit_Validate")
+              val title: String = Messages("seo.title.validate", commonPageData.currentCity.cityNameShort)
               noStore(
                 Ok(
-                  views.html.apps.validate(commonPageData, "/validate", Messages("seo.title.validate"), user,
-                    validateParams, tags)
+                  views.html.apps.validate(commonPageData, "/validate", title, user, validateParams, tags)
                 )
               )
             }
@@ -185,10 +185,10 @@ class ValidateController @Inject() (
               Redirect("/")
             } else {
               cc.loggingService.insert(user.userId, request.ipAddress, "Visit_MobileValidate")
+              val title: String = Messages("seo.title.validate", commonPageData.currentCity.cityNameShort)
               noStore(
                 Ok(
-                  views.html.apps.mobileValidate(commonPageData, Messages("seo.title.validate"), user, validateParams,
-                    tags)
+                  views.html.apps.mobileValidate(commonPageData, title, user, validateParams, tags)
                 )
               )
             }

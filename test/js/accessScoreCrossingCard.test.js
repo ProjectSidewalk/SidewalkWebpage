@@ -60,7 +60,7 @@ describe('AccessScoreCrossingCard', () => {
 
   beforeAll(async () => {
     stubI18next();
-    mockModule('frontend/js/common/mapboxgl.js', () => ({default: {Map: FakeMap}}));
+    mockModule('frontend/js/common/maplibregl.js', () => ({default: {Map: FakeMap}}));
     ({AccessScoreCrossingCard} = await loadModules('frontend/js/access-score/AccessScoreCrossingCard.js'));
   });
 
@@ -83,8 +83,10 @@ describe('AccessScoreCrossingCard', () => {
     vi.useRealTimers();
   });
 
+  /** Stands in for the basemap style the page hands over. */
+  const STYLE = { version: 8, sources: {}, layers: [] };
   const makeCard = () => new AccessScoreCrossingCard(el, {
-    feed, types: ['CurbRamp', 'NoCurbRamp', 'Obstacle'], styleUrl: 'mapbox://styles/fixture/light',
+    feed, types: ['CurbRamp', 'NoCurbRamp', 'Obstacle'], style: STYLE,
   });
   const beat = () => vi.advanceTimersByTime(AccessScoreCrossingCard.MAP_DELAY_MS + 1);
 
@@ -96,7 +98,7 @@ describe('AccessScoreCrossingCard', () => {
       expect(card.open).toBe(true);
       expect(el.dataset.acsCardTail).toBe('start');
       expect(el.getAttribute('aria-label')).toBe('panel-crossing-card name=Start crossing');
-      // A card open for a moment only, as a focus passing through leaves it, builds no map: a load is billed.
+      // A card open for a moment only, as a focus passing through leaves it, builds no map.
       expect(maps).toHaveLength(0);
       card.close();
       beat();
@@ -106,7 +108,7 @@ describe('AccessScoreCrossingCard', () => {
       expect(maps).toHaveLength(1);
       expect(maps[0].options).toMatchObject({
         center: [-74, 40.8], zoom: AccessScoreCrossingCard.ZOOM, interactive: false, attributionControl: false,
-        style: 'mapbox://styles/fixture/light',
+        style: STYLE,
       });
       expect(maps[0].options.container.classList.contains('acs-crossing-card__map')).toBe(true);
       // Nothing is drawn before the style has loaded; the pending crossing is drawn as it does.

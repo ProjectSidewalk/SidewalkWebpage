@@ -1,5 +1,5 @@
 /**
- * Layout of the public single-label page, `/label/:id` (#6095).
+ * Layout of the public single-label page, `/label/:id` (#6095), and the heading it opens with (#6167).
  *
  * The page lays the label card beside a rail holding the nearby-labels map and the label legend. Below
  * --breakpoint-sm (768px) the rail has to stack under the card: side by side on a phone, the card got about 160px of
@@ -9,7 +9,7 @@
  * The card itself is measured by phone-viewport.spec.js; this spec checks only what the page around it does to it.
  * The page builds a pano, which the Google Maps stub stands in for (`serveAnyPano`).
  */
-const {test, expect, stubMapbox, serveAnyPano, firstGalleryLabelId, withoutMissingBackups, horizontalOverflowReport,
+const {test, expect, serveAnyPano, actAsPerson, firstGalleryLabelId, withoutMissingBackups, horizontalOverflowReport,
   PHONE_DEVICE} = require('./fixtures');
 
 // Larger than any deployment's counts, so the stats band is measured at its widest rather than at the seed's.
@@ -42,20 +42,21 @@ const LEGEND_ITEM_COUNT = 9;
 async function loadLabelPage(page, context) {
   // Slow from the first step: Gallery, then the page's card, pano and map, late in a full run.
   test.slow();
-  await stubMapbox(context);
   await serveAnyPano(context);
   await context.route('**/v3/api/overallStats*', (route) => route.fulfill({json: WORST_CASE_STATS}));
   const labelId = await firstGalleryLabelId(page, context);
 
   const response = await page.goto(`/label/${labelId}`);
   expect(response.status(), `/label/${labelId} responded ${response.status()}`).toBeLessThan(400);
+  await actAsPerson(page);
+  // Only the date proves the label arrived: the title is served with the page, and the loading notice starts hidden.
+  await expect(page.locator('.spotlight__detail .label-detail__timestamp')).not.toBeEmpty({timeout: 30_000});
   await expect(page.locator('.spotlight__detail .label-detail__pano-loading')).toBeHidden({timeout: 30_000});
-  await expect(page.locator('.spotlight__detail .label-detail__title')).not.toBeEmpty();
   await expect(page.locator('#spotlight-stats')).toBeVisible();
   // A label with a location gets the nearby map. Its canvas means the map was built, so an error building it is logged
   // before the console check; the nearby-labels fetch that follows may still be in flight.
   if (await page.locator('#spotlight-map').count()) {
-    await expect(page.locator('#spotlight-map .mapboxgl-canvas')).toBeVisible();
+    await expect(page.locator('#spotlight-map .maplibregl-canvas')).toBeVisible();
   }
 }
 
@@ -298,4 +299,13 @@ test.describe('label page on a desktop', () => {
 
     expect.soft(withoutMissingBackups(consoleErrors)).toEqual([]);
   });
+});
+
+// Crawlers that run no JS must still find one filled-in <h1>.
+test('label page names its label type in its only <h1>, before any script runs', async ({page, context}) => {
+  const labelId = await firstGalleryLabelId(page, context);
+  const html = await (await page.request.get(`/label/${labelId}`)).text();
+  const h1s = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => m[1].replace(/<[^>]*>/g, '').trim());
+  expect(h1s).toHaveLength(1);
+  expect(h1s[0]).not.toBe('');
 });

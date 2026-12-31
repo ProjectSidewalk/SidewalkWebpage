@@ -8,6 +8,8 @@
  */
 const {test, expect, placeTutorialCurbRamp} = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 test('a curb ramp labeled in the Explore tutorial is saved with its severity and tag', async ({page, context,
   consoleErrors}) => {
   // The label is saved as soon as it's placed; the response maps its temporary id to the saved one.

@@ -227,7 +227,7 @@ export class AccessScoreHistogram extends AccessScoreChart {
       if (!bin || e.button !== 0) return;
       const k = Number(bin.dataset.bin);
       this.#drag = { anchor: k, last: k, moved: false, pointerId: e.pointerId };
-      bars.setPointerCapture?.(e.pointerId);
+      bars.setPointerCapture(e.pointerId);
       this.#setFocusedBin(k);
     });
     bars.addEventListener('pointermove', (e) => {
@@ -249,7 +249,7 @@ export class AccessScoreHistogram extends AccessScoreChart {
       if (!this.#drag) return;
       const drag = this.#drag;
       this.#drag = null;
-      bars.releasePointerCapture?.(drag.pointerId);
+      bars.releasePointerCapture(drag.pointerId);
       if (drag.moved) {
         const [from, to] = [Math.min(drag.anchor, drag.last), Math.max(drag.anchor, drag.last) + 1];
         this.emit('onBrush', { from, to, final: true });

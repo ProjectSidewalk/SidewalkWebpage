@@ -202,6 +202,7 @@ export const SidewalkPresencePreview = {
     container.innerHTML = '';
     const map = await ApiDocsMap.create({
       container,
+      title: 'Map of sidewalk presence',
       mapboxApiKey: config.mapboxApiKey,
       bounds: geometryBounds(regionData.geometry),
     });
@@ -279,7 +280,7 @@ export const SidewalkPresencePreview = {
     const summary = ApiDocsMap.addOverlay(map, 'top-right', 'map-stats');
     const absent = stats.byPresence.absent || 0;
     summary.innerHTML = `
-      <h4>Summary</h4>
+      <h3>Summary</h3>
       <div><strong>Street sides:</strong> ${util.escapeHTML(stats.faces)}</div>
       <div><strong>No sidewalk:</strong> ${percent(absent, stats.faces)}%</div>
       <div><strong>Sidewalk:</strong> ${percent(stats.byPresence.present, stats.faces)}%</div>
@@ -323,7 +324,7 @@ export const SidewalkPresencePreview = {
       });
 
       ApiDocsMap.popup(map, e.lngLat, `
-        <h4>Street ${util.escapeHTML(props.street_edge_id)}, ${util.escapeHTML(props.street_side)} side</h4>
+        <h3>Street ${util.escapeHTML(props.street_edge_id)}, ${util.escapeHTML(props.street_side)} side</h3>
         <p><strong>Verdict:</strong> ${util.escapeHTML(presenceLabel(props.presence))}</p>
         <p><strong>Basis:</strong> ${util.escapeHTML(describeBasis(props))}</p>
         ${firstLabel ? `<p><strong>NoSidewalk labels placed:</strong> ${firstLabel} to ${lastLabel}</p>` : ''}

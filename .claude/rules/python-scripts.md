@@ -29,4 +29,6 @@ and `test/python/README.md`.
 - `overpass.py` is how both fetchers talk to the public Overpass server (identity, tiled requests, 30 s-and-doubling
   retries, exit 75 for "stop and resume later"). Stdlib + `requests` on purpose, so it has no geo dependency; anything
   needing shapely stays in the scripts that already import it (the tiling is in `backfill_osm_lineage.py`).
+- `tools/snapshot/build_snapshot.py` builds the data snapshot from the public API (#5054): `make snapshot`, runbook
+  in `tools/snapshot/README.md`.
 - `street_gradient.py` fills the `street_gradient` table from a bare-earth elevation model (`docs/street-gradient.md`).

@@ -175,3 +175,6 @@ tools/experiments/2886-street-side/out/
 tools/experiments/2886-street-side/compute.log
 # The e2e admin's random credentials (test/e2e/fixtures/ensure-admin.sh).
 test/e2e/.admin-account.json
+
+# Data snapshots built by tools/snapshot/ (#5054): downloads and packages, gigabytes each.
+snapshots/

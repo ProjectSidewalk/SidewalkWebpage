@@ -1,5 +1,6 @@
 /**
- * Navbar controller: dropdown disclosures, the searchable city switcher, the mobile hamburger, and click logging.
+ * Navbar controller: the skip link, dropdown disclosures, the searchable city switcher, the mobile hamburger, and
+ * click logging.
  *
  * Vanilla + self-contained: the navbar's interactivity lives here, independent of any third-party plugin.
  * Menus follow the WAI-ARIA disclosure pattern (a button with aria-expanded controlling a panel of links) rather
@@ -65,6 +66,7 @@ export class NavbarController {
    * @type {Record<string, string>}
    */
   #logMap = {
+    'navbar-skip-link': 'Click_module=SkipToContent',
     'navbar-brand': 'Click_module=PSLogo',
     'navbar-sign-in-btn': 'Click_module=SignIn',
     'navbar-start-btn': 'Click_module=StartExploring',
@@ -92,12 +94,38 @@ export class NavbarController {
   constructor() {
     this.#nav = document.getElementById('header');
     if (!this.#nav) return;
+    this.#wireSkipLink();
     this.#wireDropdowns();
     this.#wireHamburger();
     this.#wireCitySearch();
     this.#wireGlobalHandlers();
     this.#wireLogging();
     this.#wireResponsiveNav();
+  }
+
+  /**
+   * Makes the skip link move keyboard focus to the page's content. Done here rather than by following the link, because
+   * some pages read the URL's hash as their own state.
+   */
+  #wireSkipLink() {
+    const link = /** @type {HTMLAnchorElement} */ (document.getElementById('navbar-skip-link'));
+    const main = document.querySelector('main');
+    // Keeps an id the page gave its <main>, since its styles and scripts use it.
+    main.id ||= 'main-content';
+    link.href = `#${main.id}`;
+
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      // With a screen over <main>, such as a mission's opening slides, Tab would move among controls hidden behind it.
+      const cover = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('[data-skip-target]')])
+        .find((el) => getComputedStyle(el).display !== 'none');
+      const target = cover ?? main;
+      // Removed on blur: left on, every click on the page's background would focus it.
+      target.tabIndex = -1;
+      target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true });
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start' });
+    });
   }
 
   /**

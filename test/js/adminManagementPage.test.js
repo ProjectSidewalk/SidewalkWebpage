@@ -45,7 +45,7 @@ const JOBS = [
   ['mgmt-generate-crops', 'Generate missing crops?'],
   ['mgmt-rebuild-sidewalk-presence', 'Rebuild sidewalk presence for every street?'],
   ['mgmt-refresh-places', 'Fetch places from OpenStreetMap?'],
-  ['mgmt-refresh-basemap', 'Rebuild the minimap basemap?'],
+  ['mgmt-refresh-basemap', 'Rebuild the basemap?'],
   ['mgmt-recount-gradient-staleness', 'Recount street gradient staleness?'],
   ['mgmt-clear-cache', 'Clear the server cache?'],
 ];

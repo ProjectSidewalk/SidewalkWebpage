@@ -32,14 +32,14 @@ const POPUP_TEMPLATE = `
   <div id="cities-map"></div>`;
 
 // What the helpers get as mapbox-gl: a double the cities-map suite fills in.
-const mapboxgl = {};
-mockModule('frontend/js/common/mapboxgl.js', () => ({ default: mapboxgl }));
+const maplibregl = {};
+mockModule('frontend/js/common/maplibregl.js', () => ({ default: maplibregl }));
 
 const loadMapHelpers = () =>
   loadModules('frontend/js/ps-map/psMapUtilities.js', 'frontend/js/ps-map/addCitiesToMap.js');
 
 /**
- * Minimal Mapbox map stand-in: the popup put into it is rendered straight into the container, and layer handlers are
+ * Minimal MapLibre map stand-in: the popup put into it is rendered straight into the container, and layer handlers are
  * recorded so a test can fire a city click.
  * @param {HTMLElement} container
  * @returns {object}
@@ -58,7 +58,6 @@ function makeFakeMap(container) {
     setFeatureState() {},
     setMinZoom() {},
     setMaxZoom() {},
-    setProjection() {},
     setMaxBounds() {},
     fitBounds() {},
     getLayer() { return true; },
@@ -105,7 +104,7 @@ describe('logPopupLinkClicks', () => {
 
   describe('on the cities map', () => {
     beforeEach(() => {
-      Object.assign(mapboxgl, { Popup: FakePopup, LngLatBounds: FakeLngLatBounds });
+      Object.assign(maplibregl, { Popup: FakePopup, LngLatBounds: FakeLngLatBounds });
       const stats = { km_mapped: 1, labels: { count: 2 }, validations: { human: { total_validations: 3 } } };
       vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, status: 200, json: async () => stats })));
     });

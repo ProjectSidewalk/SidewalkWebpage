@@ -156,6 +156,23 @@ class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBack
       }
     }
 
+    // Data-independent. Each filter alone, then all at once, since they change how Postgres runs the query.
+    "return the same users a caller would get by filtering the full list" in {
+      def rowsFor(params: String): Seq[JsObject] =
+        contentAsJson(route(app, FakeRequest(GET, s"/v3/api/userStats?$params")).get).as[Seq[JsObject]]
+      val filters: Seq[(String, JsObject => Boolean)] = Seq(
+        "minLabels=10"           -> (row => (row \ "labels").as[Int] >= 10),
+        "minMetersExplored=1000" -> (row => (row \ "meters_explored").as[Double] >= 1000),
+        "highQualityOnly=true"   -> (row => (row \ "high_quality").as[Boolean]),
+        "minAccuracy=0.9"        -> (row => (row \ "label_accuracy").asOpt[Double].exists(_ >= 0.9))
+      )
+      val everyone  = rowsFor("")
+      val allAtOnce = (filters.map(_._1).mkString("&"), (row: JsObject) => filters.forall(_._2(row)))
+      (filters :+ allAtOnce).foreach { case (params, passes) =>
+        withClue(s"$params: ") { rowsFor(params).toSet mustBe everyone.filter(passes).toSet }
+      }
+    }
+
     // Data-independent: holds whether or not the nightly job has scored anyone in the connected schema.
     "report a validator reliability exactly when the user has graded validations" in {
       val rows = contentAsJson(route(app, FakeRequest(GET, "/v3/api/userStats")).get).as[Seq[JsObject]]

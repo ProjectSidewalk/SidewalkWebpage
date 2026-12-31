@@ -18,7 +18,7 @@ let DesktopValidationMenu;
 let buildReasonButtonInfo;
 
 beforeAll(async () => {
-  window.matchMedia = () => /** @type {MediaQueryList} */ ({ matches: true }); // jsdom has none; act as a mouse.
+  window.matchMedia = () => /** @type {MediaQueryList} */ ({ matches: true }); // Act as a mouse.
   // The real one fetches the severity icons over the network.
   useUtil({ getImage: () => Promise.resolve('img') });
   window.structuredClone ??= (v) => JSON.parse(JSON.stringify(v)); // Missing from this jsdom.

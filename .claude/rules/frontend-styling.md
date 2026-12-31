@@ -19,7 +19,8 @@ Full rules: `docs/style-guide.md` (tokens, primitives, file layout, naming) and 
 - **Tool UI scales:** every fixed dimension in Explore/Validate and their overlays is
   `calc(<n>px * var(--ui-scale, 1))`; fixed page chrome like the navbar stays unscaled. The size tokens scale with
   the tool there too, so chrome (navbar, test-server banner) keeps the `font:` token, overrides
-  `font-size`/`line-height` in px after it, and writes spacing and radii in px.
+  `font-size`/`line-height` in px after it, and writes spacing and radii in px. Scaling alone is no reason to skip a
+  shared class like `.button`; resetting `--ui-scale` on the element is one way to keep it.
 - **A stylesheet is `import`ed by the JS that needs it, never linked by hand** (#5651): a component's sheet from the
   component's module (`Toast.js` imports `toast.css`), a page's sheet from its entry in `frontend/js/pages/`. Vite
   builds them and the view emits the `<link>`s with `@ViteAssets.stylesheets("<entry>")` beside the entry's

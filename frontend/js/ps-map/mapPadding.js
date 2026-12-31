@@ -1,7 +1,7 @@
 /**
  * The map's padding, shared by the overlays that each own one edge of it: the controls drawer on the left
  * (`MapSidebarDrawer`), and on the AccessScore page the insights dock along the bottom and the street panel on the
- * right (#5748). Mapbox keeps one padding object and interpolates it through an ease, so an owner that built its
+ * right (#5748). MapLibre keeps one padding object and interpolates it through an ease, so an owner that built its
  * padding from `map.getPadding()` while another's ease was in flight would read a half-way value and ease the map
  * to it, and any camera call at all, `setPadding` included (it is a `jumpTo`), cancels a `flyTo` that is still on
  * its way. The target padding is kept here instead, per map, so every owner builds on where the others are going;
@@ -12,9 +12,9 @@
 /** @typedef {{top: number, right: number, bottom: number, left: number}} MapPadding */
 
 /**
- * What the helper needs of a map: Mapbox's, or a test stand-in with these four.
+ * What the helper needs of a map: MapLibre's, or a test stand-in with these four.
  * @typedef {object} PaddableMap
- * @property {() => MapPadding} getPadding
+ * @property {() => Partial<MapPadding>} getPadding
  * @property {(padding: MapPadding) => any} setPadding
  * @property {(options: object) => any} easeTo
  * @property {() => boolean} [isMoving]
@@ -28,17 +28,17 @@ const deferred = new WeakSet();
 
 /**
  * The padding the map is heading for: the last target set here, or the map's own padding before any was.
- * @param {PaddableMap} map - A Mapbox map.
+ * @param {PaddableMap} map - A MapLibre map.
  * @returns {MapPadding} A copy; edit it through `setPaddingEdges`.
  */
 export function paddingTarget(map) {
-  if (!targets.has(map)) targets.set(map, { ...map.getPadding() });
+  if (!targets.has(map)) targets.set(map, { top: 0, right: 0, bottom: 0, left: 0, ...map.getPadding() });
   return { ...targets.get(map) };
 }
 
 /**
  * Sets one or more edges of the map's padding, keeping the others at their target.
- * @param {PaddableMap} map - A Mapbox map.
+ * @param {PaddableMap} map - A MapLibre map.
  * @param {Partial<MapPadding>} edges - The edges to set, in pixels.
  * @param {object} [options] - How to get there.
  * @param {boolean} [options.animate=true] - Ease rather than jump. A camera move already in flight is never

@@ -44,15 +44,27 @@ phases**, the first of which requires *zero tests to exist* so it can land immed
   and `sidewalk_teaneck` is cloned from it by `create-new-schema.sh`, dumped by `setup_new_city.py`'s `dump_schema`
   and restored by `import-dump.sh`, the steps that stand up a real city. The script then fails if a table with
   rows in the donor came through empty, unless it names the table with a reason. So a row an evolution seeds
-  reaches the specs only if it would reach a launched city.
+  reaches the specs only if it would reach a launched city. It also fails if the donor's ties to `sidewalk_login` differ
+  from what `db/scripts/login-schema-dependencies.sql` lists, or if a donor that lost a foreign key is not mended and
+  one that lost the view not refused (#6229).
 - Connection comes from env vars so the *same* tests run against the CI database or a local dev DB (`DATABASE_URL`
   overrides the default).
-- **Schema:** `play.evolutions.db.default.autoApply=true` is already set and `conf/application.test.conf` does `include
-  "application.conf"`, so Play applies all evolutions automatically on first DB access — **once per CI job**. Measure
-  apply time in Phase 2; cache an evolved volume/image only if it proves slow.
+- **Schema:** the specs load `conf/application.conf`, which sets `play.evolutions.db.default.autoApply=true`, so Play
+  applies all evolutions automatically on first DB access — **once per CI job**. Measure apply time in Phase 2; cache
+  an evolved volume/image only if it proves slow.
 - **Isolation:** transaction-rollback per test for layer (b); `TRUNCATE … RESTART IDENTITY CASCADE` + minimal reseed in
   `beforeEach` for layer (c) (the HTTP path can't share a transaction). Never drop/re-evolve per test. Keep layer-(b)
   and layer-(c) suites separate (enforced via tags + directories).
+
+## Backend tests keep the AI offline
+
+`Test / javaOptions` in `build.sbt` turns the AI off for every spec and points it at `127.0.0.1:1`, which refuses every
+connection, so a spec can't reach the real AI server (#6264). A spec that needs the AI sets `ai-enabled` to true and
+replaces the `WSClient`, as `AiVoteModesDbSpec` and `AiNightlyQueueSpec` do. It never sets `sidewalk-ai-api-hostname`.
+`AiOfflineInTestsSpec` fails if any of this stops being true.
+
+Only sbt passes those options, so run specs with `make test-scala` or sbt, not another runner. A running sbt server
+keeps the options it started with: after a pull that changes `build.sbt`, run `sbt --client reload` in that checkout.
 
 ## Test dependencies
 
@@ -79,11 +91,13 @@ helpers. Formatting and coverage come from the **sbt-scalafmt** and **sbt-scover
   expects, which no seed makes true — `ci-seed.sql` records no `background_job_run` rows, and CI's actors are disabled,
   so those cases always run there. Seeding job runs would silently cancel them, so if the seed ever grows some, rewrite
   the cases rather than leaving them to report as passes.
+  `service/AiNightlyQueueSpec` can't roll back either, since the job it runs commits, and it shuts real labels out of the
+  job meanwhile, so its cases are canceled unless `CI=true`, and CI fails if they didn't run.
 - `util/ApiVisibleLabels.scala` — the `FROM` and `WHERE` of a query over the labels `/v3/api/rawLabels` serves, so a
   spec that picks a real label never picks one the API hides.
 - `util/AnonSession.scala` — `freshAnonSession()`, a distinct persistent user per call, minted through the real
-  `/anonSignUp` route. That route is rate-limited per IP and every suite in a run shares loopback, so a suite minting
-  more than a couple of sessions must `.configure("rate-limit.anon-signup.enabled" -> false)`.
+  `POST /anonSignUp` route. That route is rate-limited per IP and every suite in a run shares loopback, so a suite
+  minting more than a couple of sessions must `.configure("rate-limit.anon-signup.enabled" -> false)`.
 - `util/RoleSession.scala` (#4946) — `sessionAs(Role.Administrator)` / `sessionAs(Role.Registered)`: an anonymous
   session promoted by a DB write to `sidewalk_login.user_role`, demoted again in `afterAll`. Roles are checked against
   `Role.ADMIN_ROLES` (`app/models/auth/WithRole.scala`); the anonymous posture checks in `RouteAuthPostureSpec` can't
@@ -270,7 +284,7 @@ Parallel jobs:
   the Playwright report + `app.log` as an artifact when either half fails. CI installs Playwright on the runner directly
   (`npx playwright install chromium`; no `--with-deps`, #5915) rather than using the local `docker/e2e` runner image — a
   GitHub runner already has the toolchain, and the job is fast and stable as-is.
-  This job also carries the **accessibility gate** (#5060): axe-core at WCAG 2.1 AA over
+  This job also carries the **accessibility gate** (#5060): axe-core at WCAG 2.1 AA, plus page structure (#6167), over
   `test/e2e/pages.js` — the page table it shares with the smoke suite, so coverage is opt-out — failing on any violation
   `a11y-allowlist.js` does not track. `a11y.spec.js` walks the table; `a11y-api-docs-states.spec.js` (#5122) covers what
   the table structurally can't, forcing each api-docs preview's error and empty renders by intercepting its feed, since
@@ -382,10 +396,10 @@ time they were set. Measure with `make test-js args=--coverage`.
 
 - **Actor disabling is load-bearing** — if the eager actors aren't neutralized they fire scheduled DB/WS work → flaky
   functional tests + dirty DB. Most likely early-flakiness source.
-- **Authenticated requests** — settled, no testkit needed: sessions are minted through the real `/anonSignUp` route and
-  promoted with a DB write (`util/RoleSession.scala`). A `FakeEnvironment` identity would not survive contact with the
-  admin routes anyway — most log activity keyed to `request.identity.userId`, so an identity with no `sidewalk_user` row
-  trips the FK.
+- **Authenticated requests** — settled, no testkit needed: sessions are minted through the real `POST /anonSignUp` route
+  and promoted with a DB write (`util/RoleSession.scala`). A `FakeEnvironment` identity would not survive contact with
+  the admin routes anyway — most log activity keyed to `request.identity.userId`, so an identity with no
+  `sidewalk_user` row trips the FK.
 - **Evolution apply time** is unverified — measure in Phase 2; cache if slow.
 - **Isolation strategies must not mix** within a suite (rollback vs truncate) — keep (b)/(c) separate.
 - **Dependabot ≠ sbt** — Scala Steward handles sbt bumps.

@@ -286,33 +286,35 @@ object ControllerUtils {
     if (isLocal && trimmed.forall(c => c > ' ' && c <= '~')) trimmed else default
   }
 
+  /** The cookie `personInput.js` sets at a person's first real input on any page; a crawler never has it (#6145). */
+  val PersonActedCookieName: String = "sidewalk_person_acted"
+
+  def personActedEarlier(request: RequestHeader): Boolean =
+    request.cookies.get(PersonActedCookieName).exists(_.value == "1")
+
   /**
-   * Result for an unauthenticated request to a secured action: create an anonymous account and return here.
+   * Whether a request is a browser opening a page (a no-JS form post included), not a fetch/XHR or a subresource:
+   * `Sec-Fetch-Mode: navigate`, which browsers send on https and localhost. Without the header (curl, crawlers, the
+   * test suite, Safari before 16.4) only a GET counts.
+   */
+  def isNavigation(request: RequestHeader): Boolean = request.headers.get("Sec-Fetch-Mode") match {
+    case Some(mode) => mode == "navigate"
+    case None       => request.method == "GET"
+  }
+
+  /**
+   * Result for a request with no account to an action that needs one.
    *
-   * A top-level navigation is 303-redirected to /anonSignUp (carrying the original path as `url`), which mints an
-   * anonymous account and sends the browser back. That's wrong for a fetch/XHR call: a 303 turns it into a GET of the
-   * original path, so a POST-only API route (e.g. `POST /task`) dead-ends at a 404, and the client re-fires and loops.
-   * Such requests get a plain `401` instead, letting the client's fetch fail cleanly.
-   *
-   * We distinguish the two by the `Sec-Fetch-Mode` fetch-metadata header, which browsers send on trustworthy origins
-   * (https and localhost): `navigate` for top-level navigations (including no-JS form posts), `cors`/`same-origin`/
-   * `no-cors` for fetch/XHR/subresource requests.
-   *
-   * When the header is absent — curl, crawlers, the test suite, browsers predating fetch metadata such as Safari
-   * before 16.4 — the method decides. A GET falls through to the redirect, the conservative default that preserves
-   * the anonymous-signup-on-navigation flow. A write does not: it would be redirected, followed, and land on a 200
-   * HTML page, so the caller reads success while the submission was silently dropped. A 401 instead lets the client
-   * see the failure and mint a session (`util.lazyIdentityFetch`, #4442).
+   * A page being opened ([[isNavigation]]) is 303-redirected to /anonSignUp with the original path as `url`; that
+   * page makes an anonymous account once a person has acted and sends the browser back (#6145). A fetch/XHR gets a
+   * plain `401` instead: it would follow the 303 to a 200 HTML page and read success while its submission (e.g.
+   * `POST /task`) was dropped, where a 401 lets the client ask for an account (`util.lazyIdentityFetch`, #4442).
    *
    * @param request The unauthenticated request header.
    * @return        `401 Unauthorized` for a non-navigation fetch/XHR request, otherwise a 303 redirect to /anonSignUp.
    */
   def anonSignupRedirect(request: RequestHeader): Result = {
-    val isNavigation = request.headers.get("Sec-Fetch-Mode") match {
-      case Some(mode) => mode == "navigate"
-      case None       => request.method == "GET"
-    }
-    if (isNavigation) Redirect("/anonSignUp", request.queryString + ("url" -> Seq(request.path)))
+    if (isNavigation(request)) Redirect("/anonSignUp", request.queryString + ("url" -> Seq(request.path)))
     else Unauthorized("Not authenticated")
   }
 
@@ -358,6 +360,24 @@ object ControllerUtils {
       httpOnly = true,
       sameSite = Some(Cookie.SameSite.Lax)
     )
+  }
+
+  /**
+   * Holds a campaign link's params for a visitor with no account, to be saved once they have one. For a page that
+   * asks for no account, which would otherwise lose them.
+   *
+   * @return `result` with the visit added to the campaign cookie, or as it was if the visitor has an account or the
+   *         link carries no such params.
+   */
+  def holdUtmVisit(result: Result, config: Configuration, timestamp: OffsetDateTime = OffsetDateTime.now)(using
+      request: RequestHeader
+  ): Result = {
+    val utm = utmParams(request.queryString)
+    if (utm.isEmpty || requestUser(request).isDefined) result
+    else {
+      val visit = UserUtm.fromParams(NoUserId, utm, config.get[String]("city-id"), timestamp)
+      result.withCookies(utmCookie(utmVisitsFromCookie(request) :+ visit, config))
+    }
   }
 
   /** Deletes the campaign cookie once saved, so a later account in the same browser isn't credited too. */

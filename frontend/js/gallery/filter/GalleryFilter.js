@@ -78,7 +78,12 @@ export class GalleryFilter {
     this.#status = { currentLabelTypes: [] };
 
     if (this.#root) {
-      this.#sidebar = new FilterSidebar(this.#root, { onChange: (change) => this.#onChange(change) });
+      this.#sidebar = new FilterSidebar(this.#root, {
+        onChange: (change) => this.#onChange(change),
+        onSectionToggle: ({ section, expanded }) => {
+          this.#tracker.push(expanded ? 'FilterSectionExpand' : 'FilterSectionCollapse', null, { Section: section });
+        },
+      });
       this.#status.currentLabelTypes = this.#selectedLabelTypes();
     }
     if (this.#clearButton) {
@@ -249,7 +254,8 @@ export class GalleryFilter {
     const iconType = rated.find((type) => !util.misc.isPositiveLabelType(type)) ?? rated[0];
 
     const headingKey = positive ? 'common:quality' : 'common:severity';
-    const heading = section.querySelector('.filter-sidebar__heading');
+    // The words inside the heading's fold button, not the heading: rewriting the heading would drop the button.
+    const heading = section.querySelector('.filter-sidebar__heading-text');
     // The i18n hook moves with the text so a later re-translation pass doesn't put the other word back.
     heading.dataset.i18n = headingKey;
     heading.textContent = i18next.t(headingKey);

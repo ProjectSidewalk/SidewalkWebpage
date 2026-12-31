@@ -9,8 +9,8 @@ GET     /health/memory                                  controllers.HealthContro
 GET     /api                                            controllers.ApiDocsController.index
 GET     /developer                                      controllers.ApiDocsController.index
 GET     /terms                                          controllers.ApplicationController.terms
-GET     /labelMap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None, source: Option[String] ?= None)
-GET     /labelmap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None, source: Option[String] ?= None)
+GET     /labelMap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None, source: Option[String] ?= None, view: Option[String] ?= None)
+GET     /labelmap                                       controllers.ApplicationController.labelMap(regions: Option[String] ?= None, routes: Option[String] ?= None, aiValidationOptions: Option[String] ?= None, source: Option[String] ?= None, view: Option[String] ?= None)
 GET     /accessScore                                    controllers.ApplicationController.accessScore
 GET     /accessscore                                    controllers.ApplicationController.accessScore
 GET     /gallery                                        controllers.GalleryController.gallery(labelType: String ?= "Assorted", regions: String ?= "", severities: String ?= "", tags: List[String] ?= List(), validationOptions: String ?= controllers.GalleryController.DefaultValidationOptions.mkString(","), aiValidationOptions: String ?= "", neighborhoods: String ?= "", labelIds: String ?= "", labelIdsTotal: Int ?= 0, sort: String ?= "", source: String ?= "", includeLowQuality: String ?= "")
@@ -41,8 +41,9 @@ GET     /signOut                                        controllers.UserControll
 GET     /forgotPassword                                 controllers.UserController.forgotPassword
 GET     /resetPassword                                  controllers.UserController.resetPasswordPage(token: String)
 GET     /anonSignUp                                     controllers.UserController.signUpAnon(url: String ?= "/")
+POST    /anonSignUp                                     controllers.UserController.createAnonAccount(url: String ?= "/")
 GET     /welcome                                        controllers.UserController.welcome(next: Option[String] ?= None)
-GET     /changeLanguage                                 controllers.ApplicationController.changeLanguage(url: String ?= "/", language: String, clickLocation: Option[String] ?= None)
+POST    /changeLanguage                                 controllers.ApplicationController.changeLanguage()
 POST    /signUp                                         controllers.UserController.signUpPost()
 POST    /authenticate/credentials                       controllers.UserController.authenticate()
 POST    /forgotPassword                                 controllers.UserController.submitForgottenPassword
@@ -219,6 +220,7 @@ GET     /label/:labelId/image                           controllers.ShareControl
 # Regions
 GET     /regions                                        controllers.RegionController.getRegionsWithUserCompletion(regions: Option[String] ?= None)
 GET     /regions/completionRates                        controllers.RegionController.getRegionCompletionRates(regions: Option[String] ?= None)
+GET     /regions/:regionId/imageryAge                   controllers.RegionController.getRegionImageryAge(regionId: Int)
 
 # User status
 GET     /contribution/streets                           controllers.UserProfileController.getAuditedStreets(userId: String)
@@ -259,8 +261,9 @@ POST    /userapi/createTeam                             controllers.UserProfileC
 # Map resources from the /public folder to the /assets URL path. Prefix must match `play.assets.urlPrefix`
 GET     /assets/*file                                   controllers.Assets.versioned(file)
 
-# Explore minimap basemap (#5716): the tile archive and the label glyphs
+# The maps' own basemap (#5716, #6164): the tile archives, the label glyphs and the icons
 GET     /basemap/glyphs/*file                           controllers.Assets.at(path="/public/vendor/basemap-glyphs", file)
+GET     /basemap/sprites/*file                          controllers.Assets.at(path="/public/vendor/basemap-sprites", file)
 GET     /basemap/:name                                  controllers.BasemapController.archive(name: String)
 
 # Clustering

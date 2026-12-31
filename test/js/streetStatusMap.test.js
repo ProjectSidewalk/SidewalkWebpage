@@ -69,7 +69,7 @@ describe('StreetStatusMap', () => {
   test('opens on the streets, colored by status, keyed by street id', async () => {
     const { state } = await loadMap();
     expect(mapboxgl.accessToken).toBe('pk.test');
-    expect(state.options.bounds.toArray()).toEqual([[-122.5, 47.5], [-122.25, 47.75]]);
+    expect(state.options.bounds).toEqual([[-122.5, 47.5], [-122.25, 47.75]]);
     expect(state.sources['street-status-streets']).toMatchObject({ promoteId: 'street_edge_id' });
     expect(state.layers['street-status-line'].paint['line-color']).toEqual(StreetStatusColors.mapboxExpression());
     expect(state.layers['street-status-selected'].paint['line-color']).toBe(StreetStatusColors.SELECTED);
@@ -147,7 +147,7 @@ describe('StreetStatusMap', () => {
   test('focusing a street outlines it alone and zooms to it, no closer than street level allows', async () => {
     const { state, map } = await loadMap();
     map.highlightSegments([1, 2]);
-    const bounds = { toArray: () => [[0, 0], [1, 1]] };
+    const bounds = [[0, 0], [1, 1]];
     map.focusSegment(5, bounds);
     expect(state.stateOf(1).selected).toBe(false);
     expect(state.stateOf(5).selected).toBe(true);

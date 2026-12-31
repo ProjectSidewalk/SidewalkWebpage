@@ -1,0 +1,45 @@
+@import play.api.Configuration
+@import service.CommonPageData
+@import views.html.helper.CSRF
+@(commonData: CommonPageData
+)(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
+
+@*
+* The Continue page (#6145), where a visitor with no account stops on the way to a page that needs one. ContinuePage.js
+* posts the form at the person's first input; without scripts the button does. The form has no action: this page's own
+* address carries where the visitor was going.
+*@
+
+@common.main(commonData, Messages("seo.title.continue")) {
+  @common.navbar(commonData, None)
+  <main class="au-page">
+    <div class="au-card">
+      <div class="au-body">
+        <div class="au-top">
+          <img src='@assets.path("images/logos/ProjectSidewalkLogo_NoText_WheelchairCircleCentered_100x100.png")' alt="" width="40" height="40">
+          <div class="au-heading">
+            <p class="au-eyebrow">Project Sidewalk</p>
+            <h1 class="au-title">@Messages("continue.title")</h1>
+          </div>
+        </div>
+        <div class="au-summary" id="continue-error" role="alert" hidden>
+          <span class="au-icon ps-mask-icon" aria-hidden="true"></span>
+          <p></p>
+        </div>
+        <div class="au-held" id="continue-held">
+          <p class="au-copy">@Messages("continue.intro")</p>
+          <form class="au-form" id="continue-form" method="post">
+            @CSRF.formField
+            <button type="submit" class="button button--primary button--large au-submit">
+              @Messages("continue.submit")
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </main>
+  @ViteAssets.stylesheets("anonSignUp")
+  <script type="module" id="page-entry" src='@assets.path("build/js/anonSignUp.js")'
+          data-error="@Messages("authenticate.error.generic")"
+          data-cookies-error="@Messages("continue.cookies")"></script>
+}

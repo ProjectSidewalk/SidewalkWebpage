@@ -1,6 +1,7 @@
 {
   "cta-select-region": "開始前，請點擊一個社區或搜尋地址。",
   "cta-pick-start": "點擊地圖上的任意位置以放置起點",
+  "map-title": "用於建立路線的地圖",
   "guide-select-region": "點擊即可放大至{{region}}",
   "guide-pick-start": "點擊以開始您的路線",
   "guide-pick-end": "點擊以設定終點——繼續點擊可延伸路線",

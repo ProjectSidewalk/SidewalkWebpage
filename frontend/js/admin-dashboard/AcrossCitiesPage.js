@@ -566,6 +566,7 @@ export class AcrossCitiesPage {
         zoom: 1.2,
         minZoom: 1,
         projection: 'mercator',
+        locale: { 'Map.Title': 'Map of Project Sidewalk cities' },
       });
     } catch (err) {
       // Mapbox throws when the browser has no WebGL; left to init's catch, that would blank every section after this.
@@ -1157,7 +1158,11 @@ export class AcrossCitiesPage {
   async #loadTraffic() {
     AdminShell.setText('ac-traffic-status', 'Loading traffic…');
     try {
-      const data = await util.fetchJson(this.#trafficUrl);
+      const data = await FetchWithRetry.fetchJsonWithRetry(this.#trafficUrl, {
+        onWait: (_attempt, seconds) => {
+          AdminShell.setText('ac-traffic-status', `Still waiting on Google Analytics; trying again in ${seconds} s…`);
+        },
+      });
       if (!data || data.available === false) {
         this.#setTrafficUnavailable();
         return;

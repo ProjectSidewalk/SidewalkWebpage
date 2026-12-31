@@ -101,7 +101,7 @@ export class ReasonPopover {
         this.#position(); // The field can wrap onto a row of its own.
       },
       onSubmitOther: (text, viaKeyboard) => this.#request?.onSubmitOther(text, viaKeyboard),
-      showKeys: window.matchMedia?.('(hover: hover)').matches ?? true,
+      showKeys: window.matchMedia('(hover: hover)').matches,
     });
     if (typeof this.#el.showPopover !== 'function') this.#el.setAttribute('hidden', '');
     document.body.appendChild(this.#el);

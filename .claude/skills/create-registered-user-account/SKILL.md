@@ -3,7 +3,7 @@ name: create-registered-user-account
 description: Creates a registered or admin test account on the local dev app, for pages that need one (e.g. /dashboard, the admin pages, role checks). Always allowed on the local dev DB.
 ---
 
-Test accounts on the local dev DB are always fine to make; no need to ask. Anonymous sessions (`/anonSignUp`) cover
+Test accounts on the local dev DB are always fine to make; no need to ask. Anonymous sessions (`POST /anonSignUp`) cover
 most pages; use this when a page needs a registered account or an admin.
 
 ## Registered account

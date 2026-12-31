@@ -297,4 +297,47 @@ class RegionTable @Inject() (
       GROUP BY street_edge_region.region_id
     """.as[(Int, Double)]
   }
+
+  /**
+   * How much of a region was explored on imagery that newer imagery has since replaced (#6150), for the callout the
+   * Label Map's neighborhood card shows about imagery age. The same streets as the card's bars count: mapped streets
+   * ([[FilteredTables.mappedStreets]]) and, among them, the ones needing a re-audit
+   * ([[FilteredTables.streetsNeedingReaudit]], as [[outdatedDistanceByRegion]] counts them), so the callout's length
+   * is what the two bars differ by.
+   *
+   * @param regionId The region.
+   * @return One row: (meters explored, meters needing a re-audit, and the latest year of newest imagery among the
+   *         streets needing one, None when none does or none has a known capture date).
+   */
+  def imageryAge(regionId: Int): DBIO[(Double, Double, Option[Int])] = {
+    sql"""
+      SELECT
+        (SELECT COALESCE(SUM(ST_Length(street_edge.geom::geography)), 0)
+         FROM street_edge_region
+         JOIN #${FilteredTables.mappedStreets()} ON street_edge.street_edge_id = street_edge_region.street_edge_id
+         WHERE street_edge_region.region_id = $regionId),
+        COALESCE(SUM(ST_Length(street_edge.geom::geography)), 0),
+        MAX(EXTRACT(YEAR FROM street_imagery.newest_capture))::int
+      FROM street_edge_region
+      JOIN #${FilteredTables.streetsNeedingReaudit()}
+          ON street_edge.street_edge_id = street_edge_region.street_edge_id
+      LEFT JOIN street_imagery ON street_imagery.street_edge_id = street_edge.street_edge_id
+      WHERE street_edge_region.region_id = $regionId
+    """.as[(Double, Double, Option[Int])].head
+  }
+
+  /**
+   * Each region's pole of inaccessibility: the center of the largest circle that fits inside it. Not the centroid,
+   * which lands on or outside the boundary of a crescent or L-shaped region, where a map label reads as the
+   * neighbor's.
+   *
+   * @return (region_id, longitude, latitude) for every region that is not deleted and has an inside to point at.
+   */
+  def labelAnchors: DBIO[Seq[(Int, Double, Double)]] = {
+    sql"""
+      SELECT region.region_id, ST_X(circle.center), ST_Y(circle.center)
+      FROM region, LATERAL ST_MaximumInscribedCircle(region.geom) AS circle
+      WHERE region.deleted = FALSE AND NOT ST_IsEmpty(circle.center)
+    """.as[(Int, Double, Double)]
+  }
 }

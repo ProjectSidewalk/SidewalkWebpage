@@ -145,7 +145,10 @@ export class CityReportMap {
       // one-finger drag. Turning off dragPan instead would turn off touch panning with it.
       scrollZoom: false,
       cooperativeGestures: util.isMobile(),
-      locale: { 'CooperativeGesturesHandler.MobileHelpText': i18next.t('report:map.gesture-touch') },
+      locale: {
+        'Map.Title': container.getAttribute('aria-label') ?? '',
+        'CooperativeGesturesHandler.MobileHelpText': i18next.t('report:map.gesture-touch'),
+      },
       dragRotate: false,
       touchPitch: false,
       pitchWithRotate: false,

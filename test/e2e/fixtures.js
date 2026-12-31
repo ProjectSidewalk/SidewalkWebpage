@@ -68,9 +68,9 @@ const STUB_GLYPH_PBF = Buffer.from([
 ]);
 
 /**
- * Stubs all Mapbox network traffic for a browser context. Use on pages that build a map at init: with CI's
- * dummy MAPBOX_API_KEY the style request would 401, the map's `load` event would never fire, and the
- * `#page-loading` overlay would hang forever. Intercepting even when a real key is configured (local dev)
+ * Stubs all Mapbox network traffic for a browser context. Use on pages that build a Mapbox map at init, or carry
+ * Mapbox's search box: with CI's dummy MAPBOX_API_KEY the style request would 401, the map's `load` event would
+ * never fire, and the page would wait on it forever. Intercepting even when a real key is configured (local dev)
  * keeps the suite deterministic in both environments.
  *
  * @param {import('@playwright/test').BrowserContext} context - The context whose requests to intercept.
@@ -148,6 +148,27 @@ async function serveAnyPano(context) {
 }
 
 /**
+ * Makes a person's first input, which a label opened from its link waits for before building its pano (#6161). A
+ * spec that clicks its way to a label has already made one.
+ * @param {import('@playwright/test').Page} page - The loaded page.
+ */
+async function actAsPerson(page) {
+  await page.mouse.move(1, 1);
+}
+
+// The cookie `personInput.js` leaves at a person's first input, which the server reads too (#6145).
+const PERSON_ACTED_COOKIE = 'sidewalk_person_acted';
+
+/**
+ * Forgets that anyone has acted in this context. With the cookie, the next page opens as it does for someone
+ * already using the site, so a spec about a first visit that had to load a page beforehand clears it.
+ * @param {import('@playwright/test').BrowserContext} context - The test's context.
+ */
+async function forgetPersonActed(context) {
+  await context.clearCookies({name: PERSON_ACTED_COOKIE});
+}
+
+/**
  * Gives this context's pages a street whose imagery the spec lays out itself, links and gaps included (the stub's
  * header has the contract). Must run before navigation: it is an init script the stub reads at install.
  *
@@ -210,7 +231,7 @@ async function stubMakeabilityLab(context) {
 /**
  * Stubs the region and street layers that createPSMap loads before a map's label feed.
  *
- * On a seeded schema those are ~7.4 MB (Seattle) that must download, parse, and reach mapbox-gl before
+ * On a seeded schema those are ~7.4 MB (Seattle) that must download, parse, and reach the map before
  * createPSMap resolves — and only then can a label-feed assertion become true. That doesn't reliably fit the
  * 5s default expect timeout with four workers competing at the start of a run, and CI's empty database hides
  * it (#5081). Specs asserting feed behavior never read this data, so serving none of it costs them nothing.
@@ -261,10 +282,11 @@ async function waitForAppReady(page) {
  * @param {import('@playwright/test').Page} page - The test's page.
  * @param {import('@playwright/test').BrowserContext} context - The page's context (route stubs are per-context).
  * @param {{path: string, mapbox?: boolean, makeabilityLab?: boolean, newsletterIssue?: boolean,
- *   loadingOverlay?: boolean, waitFor?: function(import('@playwright/test').Page): Promise<void>}} p - The
- *   page-table entry: `mapbox` / `makeabilityLab` / `newsletterIssue` install the stubs above before navigating,
- *   `loadingOverlay` waits for the shared #page-loading overlay to hide, and `waitFor` is an extra page-specific
- *   readiness wait.
+ *   loadingOverlay?: boolean, untouched?: boolean,
+ *   waitFor?: function(import('@playwright/test').Page): Promise<void>}} p - The page-table entry: `mapbox` /
+ *   `makeabilityLab` / `newsletterIssue` install the stubs above before navigating, `loadingOverlay` waits for the
+ *   shared #page-loading overlay to hide, `untouched` leaves the mouse still for a page that moves on at the first
+ *   input, and `waitFor` is an extra page-specific readiness wait.
  */
 async function loadAndSettle(page, context, p) {
   if (p.mapbox) await stubMapbox(context);
@@ -279,7 +301,7 @@ async function loadAndSettle(page, context, p) {
   // The landing page defers its maps and validation grid behind util.onFirstInteractionOrIdle (#4486).
   // Headless Chromium generates no input events, so without a nudge deferred init would only start on the 5s
   // fallback — after the settle window below, silently costing coverage rather than failing.
-  await page.mouse.move(10, 10);
+  if (!p.untouched) await page.mouse.move(10, 10);
   if (p.waitFor) await p.waitFor(page);
   if (p.loadingOverlay) await page.locator('#page-loading').waitFor({state: 'hidden'});
   // Settle window: errors from late async work (post-ready fetches, image/map callbacks) land here.
@@ -308,6 +330,72 @@ async function firstGalleryLabelId(page, context) {
   const image = page.locator('.gallery-card .static-gallery-image').first();
   requireData(await image.count() > 0, 'Gallery cards');
   return (await image.getAttribute('id')).replace('label_id_', '');
+}
+
+// A crop serveLabelsAsLive() serves itself, so which labels have one on the connected database doesn't decide what runs.
+const STAND_IN_CROP = '/cropImage/e2e-stand-in.png';
+
+/**
+ * Rewrites every label a card fetches as a live one, which the Maps stub then answers for, so whether its imagery is
+ * still up doesn't decide what the card shows. Every pano CI's seed names is expired, and an expired label is shown
+ * from our own copy, which Google doesn't bill.
+ * @param {import('@playwright/test').BrowserContext} context - The browser context, before its page loads.
+ * @param {Object} [opts] - Options.
+ * @param {boolean} [opts.crop=true] - Whether the labels have a saved crop.
+ */
+async function serveLabelsAsLive(context, {crop = true} = {}) {
+  await serveAnyPano(context);
+  await context.route(`**${STAND_IN_CROP}`, (route) =>
+    route.fulfill({body: TRANSPARENT_PIXEL, contentType: 'image/png'}));
+  await context.route('**/label/id/*', async (route) => {
+    const response = await route.fetch();
+    const label = await response.json();
+    await route.fulfill({response, json: {...label, expired: false, crop_url: crop ? STAND_IN_CROP : null}});
+  });
+}
+
+/**
+ * Finds a label and has it served as a live one.
+ * @param {import('@playwright/test').Page} page - The test's page.
+ * @param {import('@playwright/test').BrowserContext} context - The page's context.
+ * @param {Object} [opts] - Options.
+ * @param {boolean} [opts.crop=true] - Whether the label has a saved crop.
+ * @returns {Promise<string>} The label's id. Skips the test if there are no labels.
+ */
+async function liveLabel(page, context, {crop = true} = {}) {
+  base.test.slow();
+  await stubMapbox(context);
+  await serveLabelsAsLive(context, {crop});
+  const labelId = await firstGalleryLabelId(page, context);
+  // Loading Gallery moves the mouse, which is remembered (#6145). Left alone, the label would open as it does for
+  // someone already using the site: with no wait.
+  await forgetPersonActed(context);
+  return labelId;
+}
+
+/**
+ * Picks a labeler whose dashboard map shows at least two labels, the fewest such, so the walk stays short.
+ *
+ * The arrows step only among labels the map's filters show, and an admin's view opens with every filter open,
+ * validated-incorrect labels included (#6191), so every label in the feed counts.
+ * @param {import('@playwright/test').APIRequestContext} request - A request client signed in as an admin.
+ * @returns {Promise<?{username: string, labelIds: number[]}>} The labeler and the label ids their map shows, in id
+ *     order, or null if no one has two.
+ */
+async function labelerWithTwoLabels(request) {
+  const stats = (await (await request.get('/adminapi/getUserStats')).json()).user_stats;
+  const candidates = stats.filter((u) => u.labels >= 2).sort((a, b) => a.labels - b.labels);
+  // The stat counts labels the map leaves out (no location, tutorial), so check candidates
+  // against the feed itself, fewest first; the first that qualifies ends the search. Capped, generously, so data
+  // where no one qualifies skips through requireData instead of running into the test timeout.
+  for (const user of candidates.slice(0, 50)) {
+    const response = await request.get(`/userapi/labels?userId=${user.user_id}`);
+    if (!response.ok()) continue;
+    const feed = await response.json();
+    const labelIds = feed.features.map((f) => f.properties.label_id).sort((a, b) => a - b);
+    if (labelIds.length >= 2) return {username: user.username, labelIds};
+  }
+  return null;
 }
 
 /**
@@ -423,12 +511,14 @@ async function readLabel(page, id) {
 const NO_BACKUP_404 = /status of 404 .*\/backupImage\/[^/]+\/metadata\)$/;
 
 /**
- * Drops the /backupImage 404s a dev database's expired panos log. CI's seed has every backup, so there they still fail.
+ * Drops the /backupImage 404s a dev database's expired panos log. CI's seed has a backup for every pano but its
+ * Mapillary one, so there they still fail unless the spec says it can land on that pano.
  * @param {string[]} errors - The test's consoleErrors.
+ * @param {{onCI?: boolean}} [options] - onCI: drop them on CI too.
  * @returns {string[]} The errors that count.
  */
-function withoutMissingBackups(errors) {
-  return process.env.CI ? errors : errors.filter((e) => !NO_BACKUP_404.test(e));
+function withoutMissingBackups(errors, {onCI = false} = {}) {
+  return process.env.CI && !onCI ? errors : errors.filter((e) => !NO_BACKUP_404.test(e));
 }
 
 /**
@@ -616,6 +706,22 @@ function povToCanvas(centered, pov, width, height) {
 
 const test = base.test.extend({
   /**
+   * Whether the test starts with an account. A spec that opens a page that needs one (Explore, Validate) asks for
+   * it with `test.use({account: 'anonymous'})`: such a page sends a visitor with none to the Continue page, which
+   * makes one only once a person acts (#6145), and a spec's `goto` is not a person.
+   */
+  account: ['none', {option: true}],
+
+  anonAccount: [async ({context, account}, use) => {
+    if (account === 'anonymous') {
+      // As a fetch, so the answer is a short JSON body and not a redirect to follow to the landing page.
+      const response = await context.request.post('/anonSignUp', {headers: {'X-Requested-With': 'XMLHttpRequest'}});
+      base.expect(response.ok(), `POST /anonSignUp responded ${response.status()}`).toBe(true);
+    }
+    await use();
+  }, {auto: true}],
+
+  /**
    * Installs the Google Maps stub on every context before any page opens, and fails the test afterwards if a
    * request still reached a Google map host — the structural form of "CI makes zero billable Google calls"
    * (#5129): a new page or spec that instantiates a real map or panorama cannot merge.
@@ -663,6 +769,10 @@ module.exports = {
   stubMapbox,
   stubGoogleMaps,
   serveAnyPano,
+  TRANSPARENT_PIXEL,
+  actAsPerson,
+  PERSON_ACTED_COOKIE,
+  forgetPersonActed,
   scriptStreetImagery,
   csrfTokenFrom,
   signInAsAdmin,
@@ -672,6 +782,9 @@ module.exports = {
   loadAndSettle,
   requireData,
   firstGalleryLabelId,
+  serveLabelsAsLive,
+  liveLabel,
+  labelerWithTwoLabels,
   metersBetween,
   openStreetSegment,
   openStreet,

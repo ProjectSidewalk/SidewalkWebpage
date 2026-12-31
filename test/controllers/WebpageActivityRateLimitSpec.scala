@@ -113,4 +113,23 @@ class WebpageActivityRateLimitSpec
       status(log(marker + "signed_in", session)) mustBe OK
     }
   }
+
+  "POST /changeLanguage" should {
+    "spend the same budget, and past it still change the language but write no row (#6163)" in {
+      val (_, _, session) = signUpFreshUser()
+      for (i <- 1 to MaxEvents) status(log(s"${marker}language_$i", session)) mustBe OK
+
+      val tag      = marker + "language_refused"
+      val form     = Seq("url" -> "/explore", "language" -> "es", "clickLocation" -> tag)
+      val switched = route(
+        app,
+        FakeRequest(POST, "/changeLanguage").withCookies(session*).withFormUrlEncodedBody(form*).withCSRFToken
+      ).get
+      status(switched) mustBe SEE_OTHER
+      cookies(switched).find(_.name.endsWith("PLAY_LANG")).map(_.value) mustBe Some("es")
+
+      eventually(rowsOf(s"${marker}language_$MaxEvents") mustBe 1)
+      run(sql"SELECT count(*) FROM webpage_activity WHERE activity LIKE ${s"%$tag%"}".as[Int]).head mustBe 0
+    }
+  }
 }

@@ -112,6 +112,7 @@
     "title-route-complete": "太棒了！您完成了您的路線！",
     "subtitle": "探索 {{regionName}} 的 {{distance}}",
     "badge-alt": "您的任務徽章",
+    "map-title": "您的任務進度地圖",
     "legend-title": "任務進度",
     "legend-this-mission": "本次任務",
     "legend-previous-missions": "先前任務",

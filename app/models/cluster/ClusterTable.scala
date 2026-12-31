@@ -260,46 +260,48 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
   def getLabelClustersV3(
       filters: LabelClusterFiltersForApi
   ): SqlStreamingAction[Vector[LabelClusterForApi], LabelClusterForApi, Effect] = {
-    // Build the query conditions.
-    var whereConditions = Seq.empty[SQLActionBuilder]
+    // Conditions on a cluster itself, and those on what its labels add up to.
+    var clusterConditions = Seq.empty[SQLActionBuilder]
+    var labelConditions   = Seq.empty[SQLActionBuilder]
 
     // Apply location filters based on precedence logic.
     if (filters.bbox.isDefined) {
-      whereConditions :+= apiClustersInBBox(filters.bbox.get)
+      clusterConditions :+= apiClustersInBBox(filters.bbox.get)
     } else if (filters.regionId.isDefined) {
-      whereConditions :+= sql"street_edge_region.region_id = ${filters.regionId.get}"
+      clusterConditions :+= sql"street_edge_region.region_id = ${filters.regionId.get}"
     } else if (filters.regionName.isDefined) {
-      whereConditions :+= sql"region.name = ${filters.regionName.get}"
+      clusterConditions :+= sql"region.name = ${filters.regionName.get}"
     }
 
     // Apply the rest of the filters.
     if (filters.labelTypes.isDefined && filters.labelTypes.get.nonEmpty) {
-      whereConditions :+= sql"cluster.label_type = ANY(${SqlFragments.enumList(filters.labelTypes.get)}::label_type[])"
+      val labelTypes = SqlFragments.enumList(filters.labelTypes.get)
+      clusterConditions :+= sql"cluster.label_type = ANY($labelTypes::label_type[])"
     }
 
     if (filters.minClusterSize.isDefined) {
-      whereConditions :+= sql"label_aggregates.label_count >= ${filters.minClusterSize.get}"
+      labelConditions :+= sql"label_aggregates.label_count >= ${filters.minClusterSize.get}"
     }
 
     if (filters.minAvgImageCaptureDate.isDefined) {
-      whereConditions :+= sql"avg_image_capture_dates.avg_capture_date >= ${filters.minAvgImageCaptureDate.get}"
+      labelConditions :+= sql"avg_image_capture_dates.avg_capture_date >= ${filters.minAvgImageCaptureDate.get}"
     }
 
     if (filters.minAvgLabelDate.isDefined) {
-      whereConditions :+= sql"label_aggregates.avg_label_date >= ${filters.minAvgLabelDate.get}"
+      labelConditions :+= sql"label_aggregates.avg_label_date >= ${filters.minAvgLabelDate.get}"
     }
 
     if (filters.minSeverity.isDefined) {
-      whereConditions :+= sql"cluster.severity >= ${filters.minSeverity.get}"
+      clusterConditions :+= sql"cluster.severity >= ${filters.minSeverity.get}"
     }
 
     if (filters.maxSeverity.isDefined) {
-      whereConditions :+= sql"cluster.severity <= ${filters.maxSeverity.get}"
+      clusterConditions :+= sql"cluster.severity <= ${filters.maxSeverity.get}"
     }
 
     // Aggregate per-label data for each cluster: validation counts, dates, label IDs, and user IDs.
     val labelAggregates =
-      s"""SELECT cluster.cluster_id AS cluster_id,
+      s"""SELECT cluster_label.cluster_id,
          |       SUM(label.agree_count) AS agree_count,
          |       SUM(label.disagree_count) AS disagree_count,
          |       SUM(label.unsure_count) AS unsure_count,
@@ -308,45 +310,56 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
          |       COUNT(*) FILTER (WHERE ${FilteredTables.isAiUser("label.user_id")}) AS ai_label_count,
          |       array_agg(label.label_id ORDER BY label.label_id) AS label_ids,
          |       array_agg(DISTINCT label.user_id ORDER BY label.user_id) AS users_list
-         |FROM cluster
-         |INNER JOIN cluster_label ON cluster.cluster_id = cluster_label.cluster_id
+         |FROM in_scope_clusters
+         |INNER JOIN cluster_label ON in_scope_clusters.cluster_id = cluster_label.cluster_id
          |INNER JOIN label ON cluster_label.label_id = label.label_id
-         |GROUP BY cluster.cluster_id""".stripMargin
+         |GROUP BY cluster_label.cluster_id""".stripMargin
 
     // Aggregate tag counts for each cluster as a JSON object (e.g., {"missing tactile warning": 2, "narrow": 1}).
     // Tags are stored as a TEXT[] array on the label table; unnest to count occurrences across labels in each cluster.
     val tagCounts =
-      """SELECT cluster.cluster_id AS cluster_id,
+      """SELECT tag_counts.cluster_id,
         |       COALESCE(jsonb_object_agg(tag_counts.tag, tag_counts.cnt) FILTER (WHERE tag_counts.tag IS NOT NULL), '{}') AS tag_counts
-        |FROM cluster
-        |LEFT JOIN (
+        |FROM (
         |    SELECT cluster_label.cluster_id, t.tag, COUNT(*) AS cnt
-        |    FROM cluster_label
+        |    FROM in_scope_clusters
+        |    INNER JOIN cluster_label ON in_scope_clusters.cluster_id = cluster_label.cluster_id
         |    INNER JOIN label ON cluster_label.label_id = label.label_id
-        |    CROSS JOIN LATERAL unnest(label.tags) AS t(tag)
+        |    LEFT JOIN LATERAL unnest(label.tags) AS t(tag) ON TRUE
         |    GROUP BY cluster_label.cluster_id, t.tag
-        |) tag_counts ON cluster.cluster_id = tag_counts.cluster_id
-        |GROUP BY cluster.cluster_id""".stripMargin
+        |) tag_counts
+        |GROUP BY tag_counts.cluster_id""".stripMargin
 
     // Compute the average image capture date per cluster by first averaging per pano, then averaging those. Panos
     // with no usable capture date are left out, so a cluster with none gets a null average.
     val captureDate          = PanoDataTable.captureDateSql("pano_data.capture_date")
     val avgImageCaptureDates =
-      s"""SELECT capture_dates.cluster_id AS cluster_id,
+      s"""SELECT capture_dates.cluster_id,
          |       TO_TIMESTAMP(AVG(EXTRACT(epoch from capture_dates.capture_date))) AS avg_capture_date
          |FROM (
-         |    SELECT cluster.cluster_id,
+         |    SELECT cluster_label.cluster_id,
          |           TO_TIMESTAMP(AVG(EXTRACT(epoch from $captureDate))) AS capture_date
-         |    FROM cluster
-         |    INNER JOIN cluster_label ON cluster.cluster_id = cluster_label.cluster_id
+         |    FROM in_scope_clusters
+         |    INNER JOIN cluster_label ON in_scope_clusters.cluster_id = cluster_label.cluster_id
          |    INNER JOIN label ON cluster_label.label_id = label.label_id
          |    INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
-         |    GROUP BY cluster.cluster_id, pano_data.pano_id
+         |    GROUP BY cluster_label.cluster_id, pano_data.pano_id
          |) capture_dates
          |GROUP BY capture_dates.cluster_id""".stripMargin
 
-    // Base query for label clusters.
+    // Picks the clusters first, then adds up only their labels. MATERIALIZED makes Postgres do each step once: for a
+    // small area it expects about one cluster, and would otherwise add up the labels again for each it finds (#6202).
     val baseQuery: SQLActionBuilder = sql"""
+    WITH in_scope_clusters AS MATERIALIZED (
+        SELECT cluster.cluster_id
+        FROM #$apiClusterRows
+        WHERE """
+      .concat(SqlFragments.allOf(clusterConditions))
+      .concat(sql"""
+    ),
+    label_aggregates AS MATERIALIZED (#$labelAggregates),
+    avg_image_capture_dates AS MATERIALIZED (#$avgImageCaptureDates),
+    cluster_tag_counts AS MATERIALIZED (#$tagCounts)
     SELECT cluster.cluster_id AS label_cluster_id,
           cluster.label_type::text,
           cluster.street_edge_id,
@@ -369,11 +382,11 @@ class ClusterTable @Inject() (protected val dbConfigProvider: DatabaseConfigProv
           ST_X(cluster.geom) AS lng,
           cluster_tag_counts.tag_counts
     FROM #$apiClusterRows
-    INNER JOIN (#$labelAggregates) label_aggregates ON cluster.cluster_id = label_aggregates.cluster_id
-    INNER JOIN (#$avgImageCaptureDates) avg_image_capture_dates ON cluster.cluster_id = avg_image_capture_dates.cluster_id
-    INNER JOIN (#$tagCounts) cluster_tag_counts ON cluster.cluster_id = cluster_tag_counts.cluster_id
-    WHERE """
-      .concat(SqlFragments.allOf(whereConditions))
+    INNER JOIN label_aggregates ON cluster.cluster_id = label_aggregates.cluster_id
+    INNER JOIN avg_image_capture_dates ON cluster.cluster_id = avg_image_capture_dates.cluster_id
+    INNER JOIN cluster_tag_counts ON cluster.cluster_id = cluster_tag_counts.cluster_id
+    WHERE """)
+      .concat(SqlFragments.allOf(labelConditions))
       .concat(sql"""
     ORDER BY cluster.cluster_id
     """)

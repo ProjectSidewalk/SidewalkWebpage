@@ -68,6 +68,7 @@ class GalleryController @Inject() (
     labelService: LabelService,
     panoDataService: PanoDataService,
     cropService: CropService,
+    labelViewService: LabelViewService,
     galleryService: GalleryService,
     regionService: RegionService
 )(using ec: ExecutionContext, assets: AssetsFinder)
@@ -180,10 +181,11 @@ class GalleryController @Inject() (
           s"Visit_Gallery_LabelType=${labTypes.mkString("+")}_RegionIDs=${regionIdsList}_Severity=${severityList}_Tags=${tagList}_Validations=$valOptions$listSuffix$sortSuffix$sourceSuffix$lowQualitySuffix"
         cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, activityStr)
 
+        val title: String = Messages("seo.title.gallery", commonData.currentCity.cityNameShort)
         Ok(
-          views.html.apps.gallery(commonData, Messages("seo.title.gallery"), request.identity, labTypes, allTags,
-            regionIdsList, regionNames, severityList, tagList, valOptions, aiValOptions, labelIdList, idsOverCap, admin,
-            gallerySort, labelSource, lowQuality)
+          views.html.apps.gallery(commonData, title, request.identity, labTypes, allTags, regionIdsList, regionNames,
+            severityList, tagList, valOptions, aiValOptions, labelIdList, idsOverCap, admin, gallerySort, labelSource,
+            lowQuality)
         )
       }
     }
@@ -234,14 +236,24 @@ class GalleryController @Inject() (
           .getGalleryLabels(n, labelTypes, loadedLabels, valOptions, regionIds, severities, tagsByLabelType,
             aiValOptions, userId, order, staticImageryOnly, labelIdList, source, includeLowQuality)
           .flatMap { labels =>
-            cropService.cropMarkers(labels.map(_.labelId)).map { markers =>
+            // Started before the for, so the two run side by side.
+            val labelIds: Seq[Int] = labels.map(_.labelId)
+            val markersFuture      = cropService.cropMarkers(labelIds)
+            val viewsFuture        = labelViewService.getCounts(labelIds.toSet)
+            for {
+              markers <- markersFuture
+              views   <- viewsFuture
+            } yield {
               val jsonList = labels.map { l =>
                 Json.obj(
                   "label" -> (LabelFormats.validationLabelMetadataToJson(
                     l,
                     panoDataService.backupImageUrl(l.panoId),
                     currUsername = request.identity.map(_.username)
-                  ) + ("can_edit" -> Json.toJson(l.fromCurrentUser || isAdmin(request.identity)))),
+                  ) ++ Json.obj(
+                    "can_edit"   -> (l.fromCurrentUser || isAdmin(request.identity)),
+                    "view_count" -> LabelViewService.publicViews(views.get(l.labelId))
+                  )),
                   "cropUrl"      -> panoDataService.cropUrl(l.labelId, l.labelType),
                   "thumbnailUrl" -> panoDataService.cropThumbnailUrl(l.labelId, l.labelType),
                   "cropMarker"   -> markers.get(l.labelId),

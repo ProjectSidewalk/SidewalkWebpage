@@ -57,7 +57,7 @@ describe('a region with clusters', () => {
   it('frames the map on the region, names it, and counts the clusters', async () => {
     const { container } = await renderPreview();
     const map = world.maps[0];
-    expect(map.options.bounds.toArray()).toEqual([[0, 0], [0.01, 0.01]]);
+    expect(map.options.bounds).toEqual([[0, 0], [0.01, 0.01]]);
     expect([...container.querySelectorAll('.map-chip')].map(textOf)).toEqual(
       ['Region: Fremont', 'Showing 2 clusters']);
     expect(map.layers['region-fill'].source).toBe('preview-region');

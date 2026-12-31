@@ -13,6 +13,7 @@ import models.street.{
 }
 import models.utils.{MyPostgresProfile, SqlFragments}
 import models.utils.MyPostgresProfile.api.*
+import org.apache.pekko.stream.scaladsl.Source
 import play.api.Logger
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import play.api.libs.json.{JsObject, Json}
@@ -65,8 +66,9 @@ trait StreetService {
   def selectStreetsWithAuditStatus(
       filterLowQuality: Boolean,
       regionIds: Seq[Int],
-      routeIds: Seq[Int]
-  ): Future[Seq[StreetEdgeWithAuditStatus]]
+      routeIds: Seq[Int],
+      batchSize: Int
+  ): Source[StreetEdgeWithAuditStatus, ?]
   def getReauditSummary(streetEdgeId: Int): Future[Option[StreetReauditSummary]]
   def getReauditSummaryDBIO(streetEdgeId: Int): DBIO[Option[StreetReauditSummary]]
 }
@@ -130,9 +132,19 @@ class StreetServiceImpl @Inject() (
   def selectStreetsWithAuditStatus(
       filterLowQuality: Boolean,
       regionIds: Seq[Int],
-      routeIds: Seq[Int]
-  ): Future[Seq[StreetEdgeWithAuditStatus]] =
-    auditTaskTable.selectStreetsWithAuditStatus(filterLowQuality, regionIds, routeIds)
+      routeIds: Seq[Int],
+      batchSize: Int
+  ): Source[StreetEdgeWithAuditStatus, ?] =
+    // `.transactionally` makes Postgres honor fetchSize; `LabelService.getLabelsForLabelMap` has the cost (#3932).
+    Source.fromPublisher(
+      db.stream(
+        auditTaskTable
+          .selectStreetsWithAuditStatus(filterLowQuality, regionIds, routeIds)
+          .result
+          .transactionally
+          .withStatementParameters(fetchSize = batchSize)
+      )
+    )
 
   /**
    * What a street needing a re-audit was last mapped as, for the map's hover card (#5258).

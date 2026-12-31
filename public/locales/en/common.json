@@ -7,6 +7,7 @@
   "speed-limit-tooltip": "Knowing the speed limit on a street can help you better diagnose pedestrian safety, such as whether it is safe to cross at an uncontrolled intersection.",
   "speed-limit-aria-label": "Speed limit {{speed}} {{units}}",
   "format-number": "{{val, number}}",
+  "list-position": "{{k}} of {{n}}",
   "cities-cta-join_one": "Join {{count, number}} other community",
   "cities-cta-join_other": "Join {{count, number}} other communities",
   "agree": "Agree",
@@ -51,7 +52,9 @@
   "zoom-in": "Zoom in",
   "zoom-out": "Zoom out",
   "more-options": "More options",
+  "more-information": "More information",
   "map": {
+    "title": "Map of neighborhoods",
     "distance-left_one": "Only {{count}} {{unitNameSingular}} left!",
     "distance-left_other": "Only {{count}} {{unitName}} left!",
     "less-than-one-unit-left": "Less than a {{unitNameSingular}} left!",
@@ -63,6 +66,7 @@
     "percent-complete": "{{percent}}% Complete"
   },
   "cities-map": {
+    "title": "Map of Project Sidewalk cities",
     "explore": "Explore {{cityName}}",
     "loading-stats": "Loading stats...",
     "private-deployment": "Private Deployment"
@@ -96,6 +100,7 @@
   "image-capture-date": "Image Capture Date",
   "drag-to-look-around": "Drag to look around",
   "loading-imagery": "Loading imagery...",
+  "show-imagery": "Show imagery",
   "hide-label": "Hide Label",
   "show-label": "Show Label",
   "hide-label-tooltip": "Temporarily hide the label to see what's underneath.",
@@ -224,7 +229,7 @@
     "brightness": "Brightness",
     "contrast": "Contrast",
     "reset": "Reset to defaults",
-    "persist-note": "These settings persist across Explore and Validate until you reset them."
+    "persist-note": "These settings persist across pages until you reset them."
   },
   "mission-start-tutorial": {
     "example-type-label-correct": "CORRECT EXAMPLE",

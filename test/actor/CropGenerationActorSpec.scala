@@ -63,7 +63,8 @@ class CropGenerationActorSpec extends SidewalkSpec with BeforeAndAfterAll with E
     given configService: ConfigService = StubService.answering[ConfigService](Map("getOffsetHours" -> Future.never))
     val cropService                    = StubService.answeringWith[CropService](
       Map(
-        "isRunning"            -> (() => { val _ = asked.incrementAndGet(); running() }),
+        // Counted after the answer is read, since a test may change the answer as soon as it sees the count.
+        "isRunning"            -> (() => { val inFlight = running(); val _ = asked.incrementAndGet(); inFlight }),
         "generateMissingCrops" -> (() => { val _ = generated.incrementAndGet(); Future.successful(result) })
       )
     )

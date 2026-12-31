@@ -65,7 +65,7 @@
             @reportViews.info(if(report.score.score.isDefined) Messages("report.score.detail") else Messages("report.score.none.detail", report.score.percentRequired, report.score.percentExplored))
           </p>
           @report.score.score.map { score =>
-            <a class="report-score__value" href="@ReportLinks.accessScore(report.regionId, report.weights)" data-report-event="Report_OpenAccessScore">@Messages("report.score.value", ReportFormat.score(score))</a>
+            <a class="report-score__value" href="@ReportLinks.accessScoreRegion(report.regionId, report.weights)" data-report-event="Report_OpenAccessScore">@Messages("report.score.value", ReportFormat.score(score))</a>
           }.getOrElse {
             <p class="report-score__value">@Messages("report.score.none")</p>
           }

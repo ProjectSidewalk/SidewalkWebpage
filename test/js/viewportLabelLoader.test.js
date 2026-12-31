@@ -3,7 +3,7 @@
  * padded-bbox construction and maxBounds clamping, the containment skip, moveend debouncing, the in-flight /
  * stale-response guards, the zoom floor, failure/retry recovery, and late-subscriber replay.
  *
- * The map is a four-method stub; no mapbox-gl involved. Each feed request is a deferred the test settles by hand.
+ * The map is a four-method stub; no map library involved. Each feed request is a deferred the test settles by hand.
  */
 
 import { loadModules, mockModule, useUtil } from './loader.js';
@@ -24,6 +24,11 @@ mockModule('frontend/js/ps-map/psMapUtilities.js', () => ({
 /** A LngLatBounds-shaped stub. */
 function bounds(w, s, e, n) {
   return { getWest: () => w, getSouth: () => s, getEast: () => e, getNorth: () => n };
+}
+
+/** The labels' extent, as geoBounds.js hands it over: `[[west, south], [east, north]]`. */
+function box(w, s, e, n) {
+  return [[w, s], [e, n]];
 }
 
 /** A map stub with just the surface the loader touches. Mutate `.view`/`.zoom` to move the camera. */
@@ -135,7 +140,7 @@ describe('ViewportLabelLoader', () => {
   // without the extent every pan refetched the entire feed.
   test('once a fetch covers the data extent, no later move fetches again', async () => {
     const map = stubMap({ view: bounds(-0.1, -0.1, 0.1, 0.1) });
-    const { seen } = build(map, { dataBounds: bounds(-0.05, -0.05, 0.05, 0.05) });
+    const { seen } = build(map, { dataBounds: box(-0.05, -0.05, 0.05, 0.05) });
     expect(bboxOf(0)).toEqual([-0.2, -0.2, 0.2, 0.2]);
     fetches[0].resolve(FC);
     await flush();
@@ -148,7 +153,7 @@ describe('ViewportLabelLoader', () => {
 
   test('a fetch that only partly covers the data extent still refetches on the next escape', async () => {
     const map = stubMap({ view: bounds(-0.1, -0.1, 0.1, 0.1) });
-    build(map, { dataBounds: bounds(-0.5, -0.5, 0.5, 0.5) });
+    build(map, { dataBounds: box(-0.5, -0.5, 0.5, 0.5) });
     fetches[0].resolve(FC);
     await flush();
 
@@ -160,7 +165,7 @@ describe('ViewportLabelLoader', () => {
   // Labels sit slightly outside their region polygons, so the extent is covered only with slack.
   test('the data extent must be covered with its margin before fetching stops', async () => {
     const map = stubMap({ view: bounds(-0.1, -0.1, 0.1, 0.1) });
-    build(map, { dataBounds: bounds(-0.195, -0.195, 0.195, 0.195) }); // Inside the bbox, but by < 0.01.
+    build(map, { dataBounds: box(-0.195, -0.195, 0.195, 0.195) }); // Inside the bbox, but by < 0.01.
     fetches[0].resolve(FC);
     await flush();
 
@@ -173,7 +178,7 @@ describe('ViewportLabelLoader', () => {
   // whole feed once, and from there the map is free to move.
   test('zooming out from a deep link buys the whole feed once, then moves are free', async () => {
     const map = stubMap({ view: bounds(-0.001, -0.001, 0.001, 0.001) });
-    const { seen } = build(map, { dataBounds: bounds(-0.05, -0.05, 0.05, 0.05) });
+    const { seen } = build(map, { dataBounds: box(-0.05, -0.05, 0.05, 0.05) });
     fetches[0].resolve(FC);
     await flush();
 
@@ -196,7 +201,7 @@ describe('ViewportLabelLoader', () => {
   test('the coverage target is held inside maxBounds', async () => {
     const cityBounds = bounds(-0.15, -0.12, 0.15, 0.12);
     const map = stubMap({ view: bounds(-0.3, -0.2, 0.3, 0.2), maxBounds: cityBounds });
-    build(map, { dataBounds: cityBounds });
+    build(map, { dataBounds: box(-0.15, -0.12, 0.15, 0.12) });
     fetches[0].resolve(FC);
     await flush();
 
@@ -207,7 +212,7 @@ describe('ViewportLabelLoader', () => {
 
   test('a retry after the extent was covered fetches again', async () => {
     const map = stubMap({ view: bounds(-0.1, -0.1, 0.1, 0.1) });
-    const { loader } = build(map, { dataBounds: bounds(-0.05, -0.05, 0.05, 0.05) });
+    const { loader } = build(map, { dataBounds: box(-0.05, -0.05, 0.05, 0.05) });
     fetches[0].resolve(FC);
     await flush();
 
@@ -392,6 +397,58 @@ describe('ViewportLabelLoader', () => {
     expect(fetches).toHaveLength(1);
     expect(seen.data).toHaveLength(0);
     expect(seen.errors).toHaveLength(0);
+  });
+
+  // #6150: the Label Map's Progress view shows the map without labels, so moving around it must not download any.
+  describe('paused', () => {
+    test('moves fetch nothing while paused, and resuming fetches the view as it is by then', async () => {
+      const map = stubMap();
+      const { loader } = build(map);
+      fetches[0].resolve(FC);
+      await flush();
+
+      loader.setPaused(true);
+      map.view = bounds(5, 5, 5.1, 5.1);
+      await settleMove(map);
+      map.view = bounds(9, 9, 9.1, 9.1);
+      await settleMove(map);
+      expect(fetches).toHaveLength(1);
+
+      loader.setPaused(false);
+      expect(fetches).toHaveLength(2);
+      expect(bboxOf(1)[0]).toBeCloseTo(8.95);
+    });
+
+    test('resuming where the view is still covered fetches nothing', async () => {
+      const { loader } = build(stubMap());
+      fetches[0].resolve(FC);
+      await flush();
+      loader.setPaused(true);
+      loader.setPaused(true);
+      loader.setPaused(false);
+      loader.setPaused(false);
+      expect(fetches).toHaveLength(1);
+    });
+
+    test('a loader paused before it starts waits for start, then for the resume', async () => {
+      const loader = new ViewportLabelLoader(stubMap(), 'http://localhost/labels/all', { floorApplies: () => false });
+      loader.setPaused(true);
+      loader.setPaused(false);
+      expect(fetches).toHaveLength(0);
+      loader.setPaused(true);
+      loader.start();
+      expect(fetches).toHaveLength(0);
+      loader.setPaused(false);
+      expect(fetches).toHaveLength(1);
+    });
+
+    test('a fetch already in flight still lands', async () => {
+      const { loader, seen } = build(stubMap());
+      loader.setPaused(true);
+      fetches[0].resolve(FC);
+      await flush();
+      expect(seen.data).toHaveLength(1);
+    });
   });
 
   test('destroy() unbinds from the map', async () => {

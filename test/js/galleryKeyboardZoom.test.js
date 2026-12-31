@@ -8,11 +8,12 @@
  */
 
 import { loadModules, mockModule } from './loader.js';
-import { fakeTracker, fakePanoOverlays } from './fakes.js';
+import { fakeTracker, fakePanoOverlays, fakePersonInput } from './fakes.js';
 
 mockModule('i18next', () => ({ default: { t: (k) => k } }));
 
 fakePanoOverlays();
+fakePersonInput();
 
 /** A stand-in for a GSV/Mapillary/Pannellum viewer whose POV setPov() really changes. */
 function fakeViewer(zoom = 1) {
@@ -139,6 +140,21 @@ describe('Gallery Z / Shift+Z shortcut', () => {
     release({ key: 'z', code: 'KeyZ' });
     expect(expandedView.panoManager.zoomIn).not.toHaveBeenCalled();
     expect(tracker.push).not.toHaveBeenCalled();
+  });
+
+  it('leaves Z alone while the card\'s image adjustments panel is open, wherever the focus is (#6248)', () => {
+    document.body.innerHTML = `<button class="label-detail__image-adjust" aria-expanded="true">Image</button>
+      <div class="pano-image-adjustments"><button id="reset">Reset</button></div>`;
+    release({ key: 'z', code: 'KeyZ' }); // On <body>, as after a click on a blank part of the panel.
+    document.getElementById('reset').focus();
+    release({ key: 'z', code: 'KeyZ' });
+    expect(expandedView.panoManager.zoomIn).not.toHaveBeenCalled();
+    expect(tracker.push).not.toHaveBeenCalled();
+
+    document.querySelector('.label-detail__image-adjust').setAttribute('aria-expanded', 'false');
+    document.activeElement.blur();
+    release({ key: 'z', code: 'KeyZ' });
+    expect(expandedView.panoManager.zoomIn).toHaveBeenCalledTimes(1);
   });
 
   it('still zooms from a focused control on the card itself', () => {

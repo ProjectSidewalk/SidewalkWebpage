@@ -5,6 +5,7 @@
   "no-sidewalk": "No Footpath",
   "crosswalk": "Marked Pedestrian crossing",
   "map": {
+    "title": "Map of neighbourhoods",
     "click-to-help": "<a href='{{url}}' class='region-selection-trigger' regionId='{{regionId}}'>Click here</a> to help finish this neighbourhood"
   },
   "tag": {

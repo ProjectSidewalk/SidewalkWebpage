@@ -9,7 +9,7 @@ import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper.*
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import util.{SidewalkSpec, SignedUpAccounts}
+import util.{SidewalkSpec, SignedUpAccounts, UserAgents}
 
 import java.util.UUID
 import scala.concurrent.Future
@@ -51,7 +51,7 @@ class CampaignUtmSpec extends SidewalkSpec with SignedUpAccounts with GuiceOneAp
   }
 
   private def anonSignUp(query: String, held: Cookie*): Future[Result] = {
-    val signUp = route(app, FakeRequest(GET, s"/anonSignUp?url=%2F$query").withCookies(held*)).get
+    val signUp = route(app, FakeRequest(POST, s"/anonSignUp?url=%2F$query").withCookies(held*).withCSRFToken).get
     status(signUp) mustBe SEE_OTHER
     signUp
   }
@@ -131,6 +131,39 @@ class CampaignUtmSpec extends SidewalkSpec with SignedUpAccounts with GuiceOneAp
       val signUp   = anonSignUp(s"&utm_campaign=$campaign", Cookie(UtmCookieName, "not-json%zz"))
       clearsUtmCookie(signUp) mustBe true
       utmRows(campaign).map(_._3) mustBe Seq(Some(campaign))
+    }
+  }
+
+  // No account is made here to save the link to (#6145), so the visit waits in the cookie as it does on `/`.
+  "A campaign link to a page that asks for no account" should {
+    for (page <- Seq("/stories", "/routes", "/serviceHoursInstructions"))
+      s"be held for a visitor to $page with no account, and saved once they have one" in {
+        val campaign = freshCampaign()
+        val visit    = route(app, FakeRequest(GET, s"$page?utm_source=spec&utm_campaign=$campaign")).get
+        status(visit) mustBe OK
+        val held = cookies(visit).get(UtmCookieName).getOrElse(fail(s"$page set no campaign cookie"))
+        utmRows(campaign) mustBe empty
+
+        anonSignUp("", held)
+        utmRows(campaign).map(r => (r._2, r._3)) mustBe Seq((Some("spec"), Some(campaign)))
+      }
+
+    "be held when /explore turns a phone away to /mobileLanding" in {
+      val campaign = freshCampaign()
+      val visit    = route(app, FakeRequest(GET, s"/explore?utm_campaign=$campaign").withHeaders(UserAgents.mobile)).get
+      status(visit) mustBe SEE_OTHER
+      redirectLocation(visit).value mustBe "/mobileLanding"
+      val held = cookies(visit).get(UtmCookieName).getOrElse(fail("the redirect set no campaign cookie"))
+
+      anonSignUp("", held)
+      utmRows(campaign).map(_._3) mustBe Seq(Some(campaign))
+    }
+
+    "set no cookie for a visitor who already has an account" in {
+      val (_, _, session) = signUpFreshUser()
+      val visit = route(app, FakeRequest(GET, s"/stories?utm_campaign=${freshCampaign()}").withCookies(session*)).get
+      status(visit) mustBe OK
+      cookies(visit).get(UtmCookieName) mustBe None
     }
   }
 }

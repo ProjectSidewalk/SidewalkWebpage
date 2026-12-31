@@ -153,6 +153,17 @@ class StreetGradientApiModelsSpec extends SidewalkSpec {
       (json \ "approximate").as[Boolean] mustBe false
     }
 
+    "publish how a neighborhood is classed by its share of steep street, and how much of it must be measured" in {
+      val json = StreetGradientConfigForApi(Nil).toJson
+
+      // Shares of street length, so none can sit at or past either end of the scale.
+      val breaks = (json \ "region_steep_share_class_breaks").as[Seq[Double]]
+      breaks must not be empty
+      breaks mustBe breaks.distinct.sorted
+      all(breaks) must (be > 0.0 and be < 1.0)
+      (json \ "region_min_grade_coverage").as[Double] must (be > 0.0 and be <= 1.0)
+    }
+
     "call a city approximate when at least half of its sampled streets come from a low-confidence model" in {
       def config(fine: Int, coarse: Int) = StreetGradientConfigForApi(
         Seq(

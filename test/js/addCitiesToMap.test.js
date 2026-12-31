@@ -9,10 +9,10 @@
 import { metricDistanceUtil } from './fakes.js';
 import { loadModules, mockModule, useUtil } from './loader.js';
 import { flush, routeFetch } from './support/routeFetch.js';
-import { FakeMap, fakeMapboxgl } from './support/psMapHarness.js';
+import { FakeMap, fakeMapLibrary } from './support/psMapHarness.js';
 
-const mapboxgl = fakeMapboxgl();
-mockModule('frontend/js/common/mapboxgl.js', () => ({ default: mapboxgl }));
+const maplibregl = fakeMapLibrary();
+mockModule('frontend/js/common/maplibregl.js', () => ({ default: maplibregl }));
 mockModule('i18next', () => ({ default: { t: (key, opts) => (opts?.val === undefined ? key : String(opts.val)) } }));
 useUtil(metricDistanceUtil);
 
@@ -53,7 +53,7 @@ const cities = () => ({
 
 /**
  * @param {GeoJSON.Feature} feature - The city under the pointer.
- * @returns {object} A Mapbox layer event over it.
+ * @returns {object} A MapLibre layer event over it.
  */
 const over = (feature) => ({ features: [feature] });
 
@@ -63,7 +63,7 @@ describe('addCitiesToMap', () => {
   beforeEach(() => {
     document.body.innerHTML = POPUP_TEMPLATE;
     map = new FakeMap();
-    mapboxgl.popups.length = 0;
+    maplibregl.popups.length = 0;
   });
 
   test('draws a dot per deployment, leaving out the study deployments that cover real ones', async () => {
@@ -76,7 +76,7 @@ describe('addCitiesToMap', () => {
 
   test('opens on the world view, fitted to every city and animated by default', async () => {
     await addCitiesToMap(map, cities(), { mapName: 'cities-map' });
-    expect(map.view).toEqual({ minZoom: null, maxZoom: 10, projection: 'mercator', maxBounds: null });
+    expect(map.view).toEqual({ minZoom: null, maxZoom: 10, maxBounds: null });
     expect(map.fits).toEqual([{ bounds: [[-122.3, 41.9], [-87.6, 47.6]], options: { padding: 50, animate: true } }]);
   });
 
@@ -131,17 +131,17 @@ describe('addCitiesToMap', () => {
   });
 
   describe('the city popup', () => {
-    const cell = (stat) => mapboxgl.popups[0].content.querySelector(`[data-stat="${stat}"]`).textContent;
+    const cell = (stat) => maplibregl.popups[0].content.querySelector(`[data-stat="${stat}"]`).textContent;
 
     test('shows a loading line at once, then the city name and its Explore link', async () => {
       routeFetch({ 'https://seattle.example.org/v3/api/overallStats': { validations: {} } });
       await addCitiesToMap(map, cities(), { mapName: 'cities-map' });
       const click = map.fire('click:cities', over(city('seattle', [-122.3, 47.6])));
-      expect(mapboxgl.popups[0].html).toBe('<div class="popup-loading">common:cities-map.loading-stats</div>');
-      expect(mapboxgl.popups[0].lngLat).toEqual([-122.3, 47.6]);
+      expect(maplibregl.popups[0].html).toBe('<div class="popup-loading">common:cities-map.loading-stats</div>');
+      expect(maplibregl.popups[0].lngLat).toEqual([-122.3, 47.6]);
       await click;
 
-      const content = mapboxgl.popups[0].content;
+      const content = maplibregl.popups[0].content;
       expect(content.querySelector('.popup-title').textContent).toBe('seattle, XX');
       const link = content.querySelector('.popup-link');
       expect(link.getAttribute('href')).toBe('https://seattle.example.org/explore');
@@ -175,7 +175,7 @@ describe('addCitiesToMap', () => {
       await map.fire('click:cities', over(city('chicago', [-87.6, 41.9])));
       answerSeattle({ km_mapped: 1, labels: { count: 1 }, validations: {} });
       await first;
-      expect(mapboxgl.popups[0].content.querySelector('.popup-title').textContent).toBe('chicago, XX');
+      expect(maplibregl.popups[0].content.querySelector('.popup-title').textContent).toBe('chicago, XX');
       expect(cell('distance')).toBe('250 km');
     });
   });

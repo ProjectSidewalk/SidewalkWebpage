@@ -1322,7 +1322,42 @@ class UserStatTable @Inject() (
       .map { case (alias, expr) => s"$expr AS $alias" }
       .mkString(",\n                 ")
 
+    // MATERIALIZED makes Postgres do each whole-table count once. With minAccuracy or minMetersExplored set, it expects
+    // about one matching user and would otherwise redo the counts for each of the hundreds there are (#6202).
     sql"""
+      WITH validations AS MATERIALIZED (
+          SELECT label_validation.user_id,
+                 COUNT(*) AS validations_given,
+                 COUNT(CASE WHEN (validation_result = 'Agree' AND correct = FALSE)
+                                 OR (validation_result = 'Disagree' AND correct = TRUE) THEN 1 END) AS dissenting_validations_given,
+                 COUNT(CASE WHEN validation_result = 'Agree' THEN 1 END) AS agree_validations_given,
+                 COUNT(CASE WHEN validation_result = 'Disagree' THEN 1 END) AS disagree_validations_given,
+                 COUNT(CASE WHEN validation_result = 'Unsure' THEN 1 END) AS unsure_validations_given
+          FROM label_validation
+          INNER JOIN label ON label_validation.label_id = label.label_id
+          GROUP BY label_validation.user_id
+      ),
+      -- Votes voided by the #4842 repair: work credit toward validations_given only; the verdict splits
+      -- (agree/disagree/unsure/dissenting) read live votes, so validations_given can exceed their sum.
+      voided_validations AS MATERIALIZED (
+          SELECT voided_label_validation.user_id, COUNT(*) AS cnt
+          FROM voided_label_validation
+          GROUP BY voided_label_validation.user_id
+      ),
+      -- Label and validation counts. The verdict counts follow the accuracy rule (a label deleted from the popup
+      -- after being judged incorrect still counts, #3591); the plain label counts are live labels only.
+      label_counts AS MATERIALIZED (
+          SELECT label.user_id,
+                 COUNT(*) FILTER (WHERE NOT label.deleted) AS labels,
+                 COUNT(CASE WHEN correct IS NOT NULL THEN 1 END) AS validated_labels,
+                 SUM(agree_count) + SUM(disagree_count) + SUM(unsure_count) AS validations_received,
+                 COUNT(CASE WHEN correct THEN 1 END) AS labels_validated_correct,
+                 COUNT(CASE WHEN NOT correct THEN 1 END) AS labels_validated_incorrect,
+                 COUNT(CASE WHEN correct IS NULL THEN 1 END) AS labels_not_validated,
+                 #$labelTypeCountCols
+          FROM #${FilteredTables.accuracyLabels}
+          GROUP BY label.user_id
+      )
       SELECT user_stat.user_id,
              user_role.role = '#${Role.Ai.name}' AS is_ai,
              COALESCE(label_counts.labels, 0) AS labels,
@@ -1347,40 +1382,9 @@ class UserStatTable @Inject() (
              #$labelTypeSelectCols
       FROM user_stat
       INNER JOIN user_role ON user_stat.user_id = user_role.user_id
-      -- Validations given.
-      LEFT JOIN (
-          SELECT label_validation.user_id,
-                 COUNT(*) AS validations_given,
-                 COUNT(CASE WHEN (validation_result = 'Agree' AND correct = FALSE)
-                                 OR (validation_result = 'Disagree' AND correct = TRUE) THEN 1 END) AS dissenting_validations_given,
-                 COUNT(CASE WHEN validation_result = 'Agree' THEN 1 END) AS agree_validations_given,
-                 COUNT(CASE WHEN validation_result = 'Disagree' THEN 1 END) AS disagree_validations_given,
-                 COUNT(CASE WHEN validation_result = 'Unsure' THEN 1 END) AS unsure_validations_given
-          FROM label_validation
-          INNER JOIN label ON label_validation.label_id = label.label_id
-          GROUP BY label_validation.user_id
-      ) AS validations ON user_stat.user_id = validations.user_id
-      -- Votes voided by the #4842 repair: work credit toward validations_given only; the verdict splits
-      -- (agree/disagree/unsure/dissenting) read live votes, so validations_given can exceed their sum.
-      LEFT JOIN (
-          SELECT voided_label_validation.user_id, COUNT(*) AS cnt
-          FROM voided_label_validation
-          GROUP BY voided_label_validation.user_id
-      ) AS voided_validations ON user_stat.user_id = voided_validations.user_id
-      -- Label and validation counts. The verdict counts follow the accuracy rule (a label deleted from the popup
-      -- after being judged incorrect still counts, #3591); the plain label counts are live labels only.
-      LEFT JOIN (
-          SELECT label.user_id,
-                 COUNT(*) FILTER (WHERE NOT label.deleted) AS labels,
-                 COUNT(CASE WHEN correct IS NOT NULL THEN 1 END) AS validated_labels,
-                 SUM(agree_count) + SUM(disagree_count) + SUM(unsure_count) AS validations_received,
-                 COUNT(CASE WHEN correct THEN 1 END) AS labels_validated_correct,
-                 COUNT(CASE WHEN NOT correct THEN 1 END) AS labels_validated_incorrect,
-                 COUNT(CASE WHEN correct IS NULL THEN 1 END) AS labels_not_validated,
-                 #$labelTypeCountCols
-          FROM #${FilteredTables.accuracyLabels}
-          GROUP BY label.user_id
-      ) label_counts ON user_stat.user_id = label_counts.user_id
+      LEFT JOIN validations ON user_stat.user_id = validations.user_id
+      LEFT JOIN voided_validations ON user_stat.user_id = voided_validations.user_id
+      LEFT JOIN label_counts ON user_stat.user_id = label_counts.user_id
       WHERE user_role.role <> 'Anonymous'
           AND #$contributorSql
           #$minLabelsClause

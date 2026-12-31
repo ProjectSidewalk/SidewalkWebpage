@@ -45,7 +45,7 @@ function stubCard(labelId) {
     original_canvas_height: 480, pano_source: 'gsv', severity: 2, description: 'a pole', street_edge_id: 5,
     region_id: 3, val_counts: { Agree: 4, Disagree: 1, Unsure: 2 }, user_validation: null, ai_validation: 'Agree',
     tags: ['narrow'], ai_generated: false, pano_data: null, from_current_user: false, can_edit: false,
-    deleted: false, can_restore: false, expired: false, comments: [],
+    deleted: false, can_restore: false, expired: false, comments: [], view_count: 12,
   };
   return {
     getLabelId: () => labelId,
@@ -172,7 +172,8 @@ describe('the Gallery expanded view', () => {
 
     expect(labelDetail.showLabel).toHaveBeenCalledWith(expect.objectContaining({
       label_id: 2, label_type: 'Obstacle', pano_id: 'pano-2', timestamp: 1700000000000, canvas_x: 300,
-      canvas_y: 200, canvas_width: 720, canvas_height: 480, num_agree: 4, num_disagree: 1, num_unsure: 2,
+      canvas_y: 200, canvas_width: 720, canvas_height: 480, view_count: 12, num_agree: 4, num_disagree: 1,
+      num_unsure: 2,
       crop_url: '/crops/2.jpg', ai_validation: 'Agree', tags: ['narrow'],
     }), 'GalleryExpanded');
     expect(view.getReferenceCard().getLabelId()).toBe(2);
@@ -281,7 +282,7 @@ describe('the Gallery expanded view', () => {
     const listView = await build(stubContainer({ listSize: 3 }));
     listView.updateCardIndex(1);
     expect(position().hidden).toBe(false);
-    expect(position().textContent).toBe('gallery:list-position(2/3)');
+    expect(position().textContent).toBe('common:list-position(2/3)');
 
     const gridView = await build(stubContainer());
     gridView.updateCardIndex(1);

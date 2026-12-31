@@ -17,6 +17,7 @@
 import i18next from 'i18next';
 import { LabelMiniCard } from '../common/LabelMiniCard.js';
 import { AccessScoreClusterFeed } from './AccessScoreClusterFeed.js';
+/** @typedef {import('./AccessScoreClusterFeed.js').AccessScoreFeedCluster} AccessScoreFeedCluster */
 
 export class AccessScorePhotoStrip {
   /** Enough to fill the ribbon with a scroll's worth; more is a wall of fetches for pictures nobody reaches. */
@@ -32,6 +33,45 @@ export class AccessScorePhotoStrip {
     return AccessScoreClusterFeed.compareWorstFirst(a, b);
   }
 
+  /** A full 3 × 3 grid: the neighborhood panel's photos (#6152). */
+  static GRID_PHOTOS = 9;
+
+  /**
+   * The grid's picks: the worst clusters, spread across label types, validated ones first (#6152). Types take turns,
+   * each giving its worst remaining cluster, the type with the worse pick going first in each round; a neighborhood
+   * with few types therefore fills the rest with their next-worst rather than leaving cells empty. Clusters a
+   * validator agreed with are all placed before any that are not, so nine validated problems never lose a cell to a
+   * worse but unchecked one.
+   *
+   * @example
+   * // Two validated NoCurbRamp, one validated Obstacle, one unvalidated SurfaceProblem, limit 3:
+   * // round 1 gives the worst NoCurbRamp and the Obstacle, round 2 the other NoCurbRamp; the SurfaceProblem waits.
+   * @param {AccessScoreFeedCluster[]} clusters - Clusters with label ids.
+   * @param {number} limit - How many to pick.
+   * @returns {AccessScoreFeedCluster[]} The picks, in grid order.
+   */
+  static pickAcrossTypes(clusters, limit) {
+    const standing = AccessScoreClusterFeed.standing;
+    const worstFirst = (a, b) => AccessScoreClusterFeed.compareWorstFirst(standing(a), standing(b));
+    const validated = (p) => (p.agree_count || 0) > (p.disagree_count || 0);
+    const picks = [];
+    for (const tier of [clusters.filter(validated), clusters.filter((p) => !validated(p))]) {
+      /** @type {Map<string, AccessScoreFeedCluster[]>} Each type's clusters, worst first. */
+      const byType = new Map();
+      for (const p of [...tier].sort(worstFirst)) {
+        if (!byType.has(p.label_type)) byType.set(p.label_type, []);
+        byType.get(p.label_type).push(p);
+      }
+      let queues = [...byType.values()];
+      while (picks.length < limit && queues.length > 0) {
+        const round = queues.map((q) => q.shift()).sort(worstFirst);
+        picks.push(...round.slice(0, limit - picks.length));
+        queues = queues.filter((q) => q.length > 0);
+      }
+    }
+    return picks;
+  }
+
   /** @type {AccessScoreClusterFeed} */
   #feed;
   #onOpenLabel;
@@ -44,6 +84,8 @@ export class AccessScorePhotoStrip {
   /** The label ids the last draw asked for, in cluster order, so a pan that picks the same ones skips the redraw. */
   #wanted = [];
   #token = 0;
+  /** True for the neighborhood panel's grid: nine picks across types, in pick order, not a numbered ranking. */
+  #grid;
 
   /**
    * @param {HTMLElement} container - The element the strip renders into.
@@ -54,8 +96,11 @@ export class AccessScorePhotoStrip {
    * @param {(kind: string, value?: string|number) => void} [options.log] - Called for an interaction worth logging.
    * @param {AccessScoreClusterFeed} [options.feed] - The page's shared cluster cache; the strip makes its own when
    *   it is the only reader.
+   * @param {boolean} [options.grid] - A 3 × 3 grid of the worst across label types (`pickAcrossTypes`) instead of a
+   *   ribbon of the worst twelve.
    */
-  constructor(container, { types, onOpenLabel, log = () => {}, feed = null }) {
+  constructor(container, { types, onOpenLabel, log = () => {}, feed = null, grid = false }) {
+    this.#grid = grid;
     this.#feed = feed ?? new AccessScoreClusterFeed({ types });
     this.#onOpenLabel = onOpenLabel;
     this.#log = log;
@@ -64,7 +109,7 @@ export class AccessScorePhotoStrip {
     container.innerHTML = `
       <p class="acs-photos__caption"></p>
       <p class="acs-photos__status" role="status"></p>
-      <ol class="acs-photos__ribbon" role="list"></ol>`;
+      <ol class="acs-photos__ribbon${grid ? ' acs-photos__ribbon--grid' : ''}" role="list"></ol>`;
     this.#els = {
       caption: container.querySelector('.acs-photos__caption'),
       status: container.querySelector('.acs-photos__status'),
@@ -84,9 +129,14 @@ export class AccessScorePhotoStrip {
    * @param {?Array<number>} [scope.bounds] - `[west, south, east, north]`; keep only the clusters inside.
    * @param {?number} [scope.streetId] - Keep only the clusters on this street…
    * @param {Set<number>} [scope.intersectionIds] - …or at these intersections (its ends).
+   * @param {?string} [scope.labelType] - Keep only this type's clusters, before the cap: the neighborhood panel's
+   *   pressed driver row (#6152) asks for a grid of its type's worst, not the few of them among every type's.
    * @returns {Promise<void>} Resolves once the strip is drawn (or superseded by a later call).
    */
-  async show({ caption, regionId = null, regionIds = null, bounds = null, streetId = null, intersectionIds = null }) {
+  async show({
+    caption, regionId = null, regionIds = null, bounds = null, streetId = null, intersectionIds = null,
+    labelType = null,
+  }) {
     const token = ++this.#token;
     this.#els.caption.textContent = caption;
     const ids = regionIds ?? (regionId === null || regionId === undefined ? [] : [regionId]);
@@ -118,6 +168,7 @@ export class AccessScorePhotoStrip {
       clusters = clusters.filter((p) => (at(p) === null && p.street_edge_id === streetId)
         || (intersectionIds && at(p) !== null && intersectionIds.has(at(p))));
     }
+    if (labelType !== null) clusters = clusters.filter((p) => p.label_type === labelType);
     if (bounds !== null) {
       const [west, south, east, north] = bounds;
       clusters = clusters.filter((p) => Array.isArray(p.coordinates)
@@ -125,10 +176,12 @@ export class AccessScorePhotoStrip {
         && p.coordinates[1] >= south && p.coordinates[1] <= north);
     }
     const standing = AccessScoreClusterFeed.standing;
-    const picked = clusters
-      .filter((p) => Array.isArray(p.label_ids) && p.label_ids.length > 0)
-      .sort((a, b) => AccessScoreClusterFeed.compareWorstFirst(standing(a), standing(b)))
-      .slice(0, AccessScorePhotoStrip.MAX_PHOTOS);
+    const withLabels = clusters.filter((p) => Array.isArray(p.label_ids) && p.label_ids.length > 0);
+    const picked = this.#grid
+      ? AccessScorePhotoStrip.pickAcrossTypes(withLabels, AccessScorePhotoStrip.GRID_PHOTOS)
+      : withLabels
+          .sort((a, b) => AccessScoreClusterFeed.compareWorstFirst(standing(a), standing(b)))
+          .slice(0, AccessScorePhotoStrip.MAX_PHOTOS);
     if (picked.length === 0) {
       this.#els.ribbon.innerHTML = '';
       this.#ids = [];
@@ -156,7 +209,10 @@ export class AccessScorePhotoStrip {
     const own = ({ label }) => ({
       severity: label.severity, agree: label.num_agree || 0, disagree: label.num_disagree || 0,
     });
-    const loaded = labels.filter(Boolean).sort((a, b) => AccessScoreClusterFeed.compareWorstFirst(own(a), own(b)));
+    // The grid keeps its pick order: re-sorting by severity would bunch one type together again.
+    const loaded = this.#grid
+      ? labels.filter(Boolean)
+      : labels.filter(Boolean).sort((a, b) => AccessScoreClusterFeed.compareWorstFirst(own(a), own(b)));
     this.#wanted = wanted;
     this.#ids = loaded.map(({ label }) => label.label_id);
     this.#els.status.textContent = loaded.length === 0 ? i18next.t('accessscore:photos-empty') : '';

@@ -52,11 +52,11 @@ describe("the busiest region's streets", () => {
   it('draws them framed, with a count and a 0-to-1 legend that has a swatch for unaudited streets', async () => {
     const { map, container } = await renderPreview();
     expect(container.querySelector('.loading-message')).toBeNull();
-    expect(map.options.bounds.toArray()).toEqual([[0, 0], [0.002, 0.001]]);
+    expect(map.options.bounds).toEqual([[0, 0], [0.002, 0.001]]);
     expect(map.sources['access-score-streets'].data.features).toHaveLength(2);
     expect(textOf(container.querySelector('.map-chip'))).toBe('2 streets');
     const legend = container.querySelector('.map-legend');
-    expect(textOf(legend.querySelector('h4'))).toBe('AccessScore (0 = low, 1 = high)');
+    expect(textOf(legend.querySelector('h3'))).toBe('AccessScore (0 = low, 1 = high)');
     expect(textOf(legend.querySelector('.map-legend-item'))).toBe('Unaudited');
   });
 

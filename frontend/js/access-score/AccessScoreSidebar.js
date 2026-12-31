@@ -42,6 +42,8 @@ export class AccessScoreSidebar {
   #slope;
   /** @type {AccessScoreWeightsPanel} */
   #weights;
+  /** @type {?number[]} */
+  #regionGradeBreaks;
 
   /** The change kinds each section's "Updated" line answers for. */
   static #WEIGHT_KINDS = ['Weight', 'Preset', 'ResetAll'];
@@ -53,10 +55,14 @@ export class AccessScoreSidebar {
    * @param {AccessScoreConfig} config - The `/v3/api/accessScoreConfig` response.
    * @param {() => {reached: number, full: number, barriers: number, scored: number}} [slopeImpact] - The model's
    *   `slopeImpact`, for the line under the slope slider.
+   * @param {object} [options] - What the page has worked out about the city.
+   * @param {?number[]} [options.regionGradeBreaks=null] - The classes neighborhoods are colored by grade in (#6151), or
+   *   null where they can't be, which is where the option steps aside in that unit.
    */
-  constructor(root, config, slopeImpact = () => null) {
+  constructor(root, config, slopeImpact = () => null, { regionGradeBreaks = null } = {}) {
     this.#root = root;
     this.#config = config;
+    this.#regionGradeBreaks = regionGradeBreaks && regionGradeBreaks.length > 0 ? regionGradeBreaks : null;
     this.#weights = new AccessScoreWeightsPanel(root, config);
     this.#weights.onChange((partial, meta) => this.#emit(partial, meta));
     this.#render();
@@ -216,7 +222,10 @@ export class AccessScoreSidebar {
         { kind: 'ShowUnaudited', value: e.showUnaudited.checked, final: true }));
     e.showGrade.addEventListener('change', () => {
       this.#showGradeOptions(e.showGrade.checked);
-      this.#emit({ showGrade: e.showGrade.checked }, { kind: 'ShowGrade', value: e.showGrade.checked, final: true });
+      // The unit rides along because the one a link opened in is never logged.
+      const unit = e.unitInputs.find((input) => input.checked)?.value;
+      this.#emit({ showGrade: e.showGrade.checked },
+        { kind: 'ShowGrade', value: `${e.showGrade.checked}_unit=${unit}`, final: true });
     });
     e.showClusters.addEventListener('change', () => this.#emit({ showClusters: e.showClusters.checked },
       { kind: 'ShowClusters', value: e.showClusters.checked, final: true }));
@@ -300,14 +309,15 @@ export class AccessScoreSidebar {
   }
 
   /**
-   * The street-only toggles mean nothing in the regions unit, and the slope toggle nothing in a city whose streets
-   * have not been sampled: the config lists the elevation models in use, and an empty list is that city.
+   * The street-only toggles mean nothing in the regions unit, and the grade toggle nothing in a city whose streets
+   * have not been sampled: the config lists the elevation models in use, and an empty list is that city. A city can
+   * also have grades for its streets and none for its neighborhoods (a coarse elevation model).
    */
   #showUnitOptions(unit) {
     this.#els.streetOptions.hidden = unit !== 'streets';
     const gradient = this.#config.grade;
     const sampled = Boolean(gradient && gradient.sources.length > 0 && gradient.map_class_breaks.length > 0);
-    this.#els.gradeOption.hidden = unit !== 'streets' || !sampled;
+    this.#els.gradeOption.hidden = unit === 'streets' ? !sampled : this.#regionGradeBreaks === null;
   }
 
   /**

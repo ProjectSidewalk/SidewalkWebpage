@@ -17,35 +17,6 @@ export function resetWorld({ mapError = null } = {}) {
   world.mapError = mapError;
 }
 
-/** Enough of mapboxgl.LngLatBounds for geoBounds.js. */
-export class FakeBounds {
-  constructor() {
-    this.box = null;
-  }
-
-  extend(point) {
-    if (point instanceof FakeBounds) {
-      point.box?.forEach((corner) => this.extend(corner));
-      return this;
-    }
-    const [lng, lat] = point;
-    if (!this.box) this.box = [[lng, lat], [lng, lat]];
-    this.box = [
-      [Math.min(this.box[0][0], lng), Math.min(this.box[0][1], lat)],
-      [Math.max(this.box[1][0], lng), Math.max(this.box[1][1], lat)],
-    ];
-    return this;
-  }
-
-  isEmpty() {
-    return !this.box;
-  }
-
-  toArray() {
-    return this.box;
-  }
-}
-
 /** A fake Mapbox map: loads at once (or fails, per `world.mapError`) and keeps its sources, layers and handlers. */
 export class FakeMap {
   constructor(options) {
@@ -234,7 +205,6 @@ export function stubApiDocsLibraries() {
     default: {
       Map: FakeMap,
       Popup: FakePopup,
-      LngLatBounds: FakeBounds,
       NavigationControl: class {},
       accessToken: '',
     },

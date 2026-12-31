@@ -388,7 +388,7 @@ export class ReportStreetSection {
     await this.loadCards();
     const item = this.#entries.get(clusterId)?.item;
     if (!item) return;
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     item.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
     this.#light(clusterId);
   }

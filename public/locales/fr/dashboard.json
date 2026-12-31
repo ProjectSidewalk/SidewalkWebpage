@@ -93,6 +93,7 @@
   "routes-deleted": "« {{name}} » supprimé.",
   "routes-delete-confirm": "Supprimer « {{name}} » ? Les personnes avec qui vous avez partagé son lien ne pourront plus l'utiliser.",
   "routes-error": "Une erreur est survenue. Veuillez réessayer.",
+  "contribution-map-title": "Carte des rues parcourues et des étiquettes",
   "cities": {
     "intro": "Vous avez contribué dans {{cities}} villes Project Sidewalk — {{labels}} étiquettes en tout.",
     "intro-single": "Votre travail à {{city}} jusqu'ici. Un seul compte fonctionne dans toutes les villes Project Sidewalk.",
@@ -111,6 +112,7 @@
     "nudge-link": "Voir toutes les villes",
     "trophy-sub": "Actif dans {{cities}} villes",
     "map-popup": "{{labels}} étiquettes · {{validations}} validations",
+    "map-title": "Carte des villes que vous avez cartographiées",
     "section-added": "Nouvelle section disponible : {{section}}."
   }
 }

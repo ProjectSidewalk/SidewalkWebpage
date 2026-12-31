@@ -73,4 +73,29 @@ describe('Across Cities — cold-server retry', () => {
     expect(pulse()).toBe('Comparing 0 cities.');
     expect(document.getElementById('ac-status').textContent).not.toContain('Could not load');
   });
+
+  it('waits out a traffic fetch still waiting on Google, in the Traffic section\'s own line (#6204)', async () => {
+    const { AcrossCitiesPage } = await loadModules('frontend/js/admin-dashboard/AcrossCitiesPage.js');
+    document.body.innerHTML = `${MARKUP}
+      <div id="ac-traffic-status"></div>
+      <table id="ac-traffic-table"><tbody id="ac-traffic-tbody"></tbody></table>`;
+    const trafficStatus = () => document.getElementById('ac-traffic-status').textContent;
+    const traffic = [response(503, { headers: { 'Retry-After': '30' } }),
+      response(200, { body: { available: true, traffic_by_city: {}, failed_city_ids: [] } })];
+    vi.stubGlobal('fetch', vi.fn((url) => Promise.resolve(
+      url === '/adminapi/cityTraffic' ? traffic.shift() : response(200, { body: PAYLOAD }))));
+
+    const done = new AcrossCitiesPage({ scorecardsUrl: '/adminapi/cityScorecards',
+      trafficUrl: '/adminapi/cityTraffic' }).init();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(trafficStatus()).toBe('Still waiting on Google Analytics; trying again in 30 s…');
+    expect(pulse()).toBe('Comparing 0 cities.'); // The rest of the page is already up.
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    await done;
+
+    expect(traffic).toEqual([]);
+    expect(document.getElementById('ac-traffic-tbody').textContent.trim()).toBe('No traffic data to show.');
+    expect(trafficStatus()).toBe('');
+  });
 });

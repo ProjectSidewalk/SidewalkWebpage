@@ -11,12 +11,13 @@ import scala.concurrent.{ExecutionContext, Future}
 @Singleton
 class ConfigController @Inject() (
     cc: CustomControllerComponents,
-    configService: service.ConfigService
+    configService: service.ConfigService,
+    basemapService: service.BasemapService
 )(using ec: ExecutionContext)
     extends CustomBaseController(cc) {
 
   /**
-   * Get the city-specific parameters used to pan/zoom maps to correct location.
+   * Get what a full-page map needs to open: where the city is, and the tiles, fonts and icons it draws from (#6164).
    */
   def getCityMapParams() = Action.async {
     val cityMapParams: Future[MapParams] = configService.getCityMapParams
@@ -26,7 +27,8 @@ class ConfigController @Inject() (
           "city_center"        -> Json.obj("lat" -> params.centerLat, "lng" -> params.centerLng),
           "southwest_boundary" -> Json.obj("lat" -> params.lat1, "lng" -> params.lng1),
           "northeast_boundary" -> Json.obj("lat" -> params.lat2, "lng" -> params.lng2),
-          "default_zoom"       -> params.zoom
+          "default_zoom"       -> params.zoom,
+          "basemap"            -> BasemapController.mapData(basemapService.currentArchives)
         )
       )
     }

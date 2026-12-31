@@ -26,7 +26,7 @@ trait AnonSession { this: SidewalkSpec & GuiceOneAppPerSuite =>
    * @return The session cookies, to pass to subsequent requests via `withCookies`.
    */
   protected def freshAnonSession(headers: (String, String)*): Seq[Cookie] = {
-    val resp = route(app, FakeRequest(GET, "/anonSignUp?url=%2F").withHeaders(headers*)).get
+    val resp = route(app, FakeRequest(POST, "/anonSignUp").withHeaders(headers*)).get
     status(resp) mustBe SEE_OTHER
     cookies(resp).toSeq
   }

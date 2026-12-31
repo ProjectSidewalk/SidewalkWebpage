@@ -12,7 +12,7 @@
   margin-bottom: 0;
 }
 
-.visualization-section h3 {
+.visualization-section > h3 {
   margin: var(--space-lg) 0 var(--space-sm);
   padding-bottom: var(--space-xxs);
   font: var(--text-title-bold);

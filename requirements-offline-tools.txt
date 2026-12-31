@@ -1,6 +1,7 @@
 # Dependencies for the offline tooling in tools/city/ (check_streets_for_imagery.py, onboard_city.py,
-# street_gradient.py, the OSM lineage pair; see tools/city/README.md). The container installs these on top of the app's
-# own requirements.txt; on a server only requirements.txt is deployed, since none of these tools run there.
+# street_gradient.py, the OSM lineage pair; see tools/city/README.md) and tools/snapshot/. The container installs
+# these on top of the app's own requirements.txt; on a server only requirements.txt is deployed, since none of these
+# tools run there.
 #
 # Needs Python >= 3.12 (scipy, rasterio and pyproj set the floor), which the container's python3 is:
 #
@@ -14,10 +15,13 @@ tqdm==4.70.1
 # onboard_city.py's geo stack. osmnx imports scipy unconditionally; requirements.txt pins it so pip can't resolve to a
 # build mismatched with the numpy it picks.
 osmnx==2.2.0
-geopandas==1.2.0
+geopandas==1.2.1
 pyogrio==0.13.0
 
 # street_gradient.py's raster stack. The rasterio wheel bundles its own GDAL, so nothing is needed from the OS. pyproj
 # already arrives with geopandas and is pinned here because the script imports it directly.
 rasterio==1.5.2
 pyproj==3.8.0
+
+# build_snapshot.py writes the data snapshot's Parquet files with it (tools/snapshot/README.md).
+pyarrow==26.0.1

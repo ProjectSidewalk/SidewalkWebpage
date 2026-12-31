@@ -481,6 +481,24 @@ describe('MapDownloadControl panel', () => {
     expect(removed).toHaveBeenCalledWith('click', expect.any(Function), true);
   });
 
+  // #6150: the Label Map's Progress view shows no labels, so there is nothing to download from it.
+  test('can be taken off screen and brought back, closing an open panel on the way out', () => {
+    mount();
+    button().click();
+    control.setHidden(true);
+    expect(container.hidden).toBe(true);
+    expect(panel().hidden).toBe(true);
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+    control.setHidden(false);
+    expect(container.hidden).toBe(false);
+    expect(panel().hidden).toBe(true);
+  });
+
+  test('ignores a request to hide before it is on the map', () => {
+    const unmounted = new MapDownloadControl({ getFilterState: () => makeState(), getVisibleLabelCount: () => 0 });
+    expect(() => unmounted.setHidden(true)).not.toThrow();
+  });
+
   test('warns screen reader users that the docs link opens in a new tab', () => {
     mount();
     const link = container.querySelector('.map-download-control__docs-link');

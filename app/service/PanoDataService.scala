@@ -6,8 +6,6 @@ import models.label.{LabelPointTable, LabelType, POV}
 import models.pano.*
 import models.street.StreetEdge
 import models.utils.{CommonUtils, MyPostgresProfile}
-import org.apache.pekko.stream.Materializer
-import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import org.locationtech.jts.geom.Point
 import play.api.cache.AsyncCacheApi
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
@@ -43,6 +41,7 @@ import javax.crypto.spec.SecretKeySpec
 import javax.inject.*
 import scala.concurrent.duration.{Duration, DurationInt, FiniteDuration}
 import scala.concurrent.{ExecutionContext, Future}
+import scala.util.Try
 import scala.util.control.NonFatal
 
 /**
@@ -70,6 +69,37 @@ object PanoDataService {
    * label was placed.
    */
   val LiveImageryTtlDays: Long = 7
+
+  /**
+   * Reads what Mapillary's Graph API answered about whether an image exists.
+   *
+   * An image id Mapillary doesn't have gets a 400 with code 100 and subcode 33 (measured 2026-09-06,
+   * sidewalk-panorama-tools docs/downloader.md), whose message covers both "does not exist" and "missing permissions".
+   * A token that lost its permissions could get the same answer for every image, so it counts as "couldn't tell": reading
+   * it as gone could mark every pano the nightly sweep checks as expired. MapillaryViewer.js does read it as gone, but
+   * there it only skips one label for one viewer. A 404 has never been seen; it counts as gone unless its error is
+   * about the token.
+   *
+   * {{{
+   * readMapillaryExistence(200, "{\"id\": \"123\"}")  // Some(true)
+   * readMapillaryExistence(404, "{}")                 // Some(false)
+   * readMapillaryExistence(429, "{}")                 // None
+   * }}}
+   * @param status The response's HTTP status.
+   * @param body   The response's body.
+   * @return       `Some(true)` if the image exists, `Some(false)` if it is gone, `None` if the answer doesn't say.
+   */
+  def readMapillaryExistence(status: Int, body: String): Option[Boolean] = {
+    val json: Option[JsValue] = Try(Json.parse(body)).toOption
+    val isTokenError: Boolean = json.map(_ \ "error").exists { error =>
+      (error \ "code").asOpt[Int].contains(190) || (error \ "type").asOpt[String].contains("OAuthException")
+    }
+    status match {
+      case 200 if json.exists(image => (image \ "id").toOption.isDefined) => Some(true)
+      case 404 if !isTokenError                                           => Some(false)
+      case _                                                              => None
+    }
+  }
 
   /**
    * An Infra3d access token and when Cognito said it stops working. The expiry travels with the token because the
@@ -688,7 +718,7 @@ class PanoDataServiceImpl @Inject() (
     panoImageryChangeTable: PanoImageryChangeTable,
     streetEdgeTable: models.street.StreetEdgeTable,
     signingService: ImageSigningService
-)(using ec: ExecutionContext, mat: Materializer)
+)(using ec: ExecutionContext)
     extends PanoDataService
     with HasDatabaseConfigProvider[MyPostgresProfile] {
 
@@ -850,21 +880,21 @@ class PanoDataServiceImpl @Inject() (
           .withRequestTimeout(5.seconds)
           .get()
           .flatMap { response =>
-            val timestamp  = OffsetDateTime.now
-            lazy val image = Json.parse(response.body)
-            response.status match {
-              case 200 if (image \ "id").toOption.isDefined =>
+            val timestamp = OffsetDateTime.now
+            PanoDataService.readMapillaryExistence(response.status, response.body) match {
+              case Some(true) =>
                 db.run(
                   panoDataTable.updateExpiredStatus(panoId, expired = false, Some(backupExists(panoId)), timestamp)
-                ).flatMap(_ => fillMissingCameraOrientation(panoId, image))
+                ).flatMap(_ => fillMissingCameraOrientation(panoId, Json.parse(response.body)))
                   .map(_ => Some(true))
-              case 404 =>
+              case Some(false) =>
                 db.run(panoDataTable.updateExpiredStatus(panoId, expired = true, Some(backupExists(panoId)), timestamp))
                   .map(_ => Some(false))
-              case other =>
-                // Inconclusive (auth, rate limit, 5xx, unexpected body). Don't assume the image is gone; log so we can
-                // confirm how Mapillary actually signals a missing image and tighten this if needed.
-                logger.info(s"Mapillary existence check inconclusive ($other) for $panoId: ${response.body}")
+              case None =>
+                // Logged so we can see how often this is the answer for a missing image.
+                logger.info(
+                  s"Mapillary existence check inconclusive (${response.status}) for $panoId: ${response.body}"
+                )
                 Future.successful(None)
             }
           }
@@ -1133,20 +1163,16 @@ class PanoDataServiceImpl @Inject() (
    * Runs `panoExists` over a batch of panos with at most `ImageryCheckConcurrency` checks in flight at once.
    *
    * @param panos Pano IDs paired with the imagery source to check each one against.
-   * @return      One result per pano, in completion order: `Some(true)` exists, `Some(false)` gone, `None` unknown.
+   * @return      One result per pano, in the order given: `Some(true)` exists, `Some(false)` gone, `None` unknown.
    */
-  private def checkImageryBounded(panos: Seq[(String, PanoSource)]): Future[Seq[Option[Boolean]]] = {
-    Source(panos.toVector)
-      .mapAsyncUnordered(ImageryCheckConcurrency) { case (panoId, source) =>
-        // One bad pano must not abort the sweep: the stream's default supervision would drop every pano not yet
-        // pulled. The providers recover their own exceptions, so this only catches a throw before their Future exists.
-        Future(panoExists(panoId, source)).flatten.recover { case NonFatal(e) =>
-          logger.warn(s"Imagery check for $panoId threw; treating as inconclusive.", e)
-          None
-        }
+  private def checkImageryBounded(panos: Seq[(String, PanoSource)]): Future[Seq[Option[Boolean]]] =
+    Batching.atMostAtOnce(panos, ImageryCheckConcurrency) { case (panoId, source) =>
+      // One bad pano must not abort the sweep. Providers recover their own failures; this catches only an early throw.
+      Future.delegate(panoExists(panoId, source)).recover { case NonFatal(e) =>
+        logger.warn(s"Imagery check for $panoId threw; treating as inconclusive.", e)
+        None
       }
-      .runWith(Sink.seq)
-  }
+    }
 
   def getCropDirectory: String = cropsDir.getPath
 

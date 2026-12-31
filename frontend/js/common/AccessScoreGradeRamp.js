@@ -6,7 +6,11 @@ import i18next from 'i18next';
  *
  * Unlike the score ramp this one is classed, not interpolated: the breaks between classes are limits a reader can
  * look up (1:20, 1:12), so a street is on one side of a limit or the other and the color says which. The breaks come
- * from `/v3/api/accessScoreConfig` (`gradient.map_class_breaks`); nothing here knows a grade.
+ * from `/v3/api/accessScoreConfig` (`grade.map_class_breaks`); nothing here knows a grade.
+ *
+ * Neighborhoods wear the same colors by the share of their street length that is steep (#6151), classed over
+ * `grade.region_steep_share_class_breaks`, so that one color order means steeper in both of the AccessScore tool's
+ * units. The number is then a percentage of length and not a grade, which the legend's title says.
  */
 export class AccessScoreGradeRamp {
   /** How many color tokens main.css defines per surface, gentlest first. */
@@ -38,7 +42,7 @@ export class AccessScoreGradeRamp {
    * @param {Array} valueExpr - An expression yielding the grade, with "no grade" already coalesced to a negative.
    * @param {number[]} breaks - The ascending class breaks.
    * @param {{noneColor: string, mode?: string}} options - The fallback color, and the basemap.
-   * @returns {Array} A `case`/`step` expression usable as `line-color`.
+   * @returns {Array} A `case`/`step` expression usable as `line-color` / `fill-color`.
    */
   static expression(valueExpr, breaks, { noneColor, mode = 'light' }) {
     const colors = AccessScoreGradeRamp.colors(breaks.length + 1, mode);

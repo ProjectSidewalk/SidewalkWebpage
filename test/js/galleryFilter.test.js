@@ -82,10 +82,20 @@ function buildFixture() {
       <div id="card-filter">
         <section class="filter-sidebar__section" data-filter-section="severity">
           <div class="filter-sidebar__heading-row">
-            <h3 class="filter-sidebar__heading" data-i18n="common:severity">Severity</h3>
+            <h3 class="filter-sidebar__heading ps-disclosure__heading">
+              <button type="button" class="ps-disclosure filter-sidebar__section-toggle" aria-expanded="true"
+                      aria-controls="filter-sidebar-severity-body" data-section="severity">
+                <img class="ps-disclosure__chevron" src="open.svg" data-down-src="folded.svg" data-up-src="open.svg"
+                     alt="">
+                <span class="filter-sidebar__heading-text" data-i18n="common:severity">Severity</span>
+                <span class="ps-disclosure__hint filter-sidebar__section-summary"></span>
+              </button>
+            </h3>
             <button type="button" class="filter-sidebar__deselect-all" data-section="severity">Deselect all</button>
           </div>
-          <div class="filter-sidebar__severity-toggles">${severityCells}</div>
+          <div class="filter-sidebar__section-body" id="filter-sidebar-severity-body">
+            <div class="filter-sidebar__severity-toggles">${severityCells}</div>
+          </div>
         </section>
         <section class="filter-sidebar__section" data-filter-section="label-type">
           <div class="filter-sidebar__heading-row">
@@ -151,6 +161,8 @@ describe('GalleryFilter', () => {
 
   beforeEach(() => {
     window.history.replaceState({}, '', '/gallery');
+    // Before the filter is built: it folds the sections storage names as it starts.
+    localStorage.clear();
     tracker = fakeTracker();
     onUpdate = vi.fn();
     onRestart = vi.fn();
@@ -300,9 +312,12 @@ describe('GalleryFilter', () => {
     it('reads as "Quality" when every rated type reads that way, with those smileys and level names', () => {
       selectOnly('CurbRamp', 'Crosswalk');
 
-      const heading = severitySection().querySelector('.filter-sidebar__heading');
+      const heading = severitySection().querySelector('.filter-sidebar__heading-text');
       expect(heading.textContent).toBe('common:quality');
       expect(heading.dataset.i18n).toBe('common:quality');
+      // The heading keeps the button that folds the section (#6150): only the words inside it changed.
+      expect(severitySection().querySelector('.filter-sidebar__heading > .filter-sidebar__section-toggle'))
+        .not.toBeNull();
       expect(sevBtn(3).querySelector('.severity-button__label').textContent).toBe('common:bad');
       expect(sevBtn(3).querySelector('.severity-button__icon').src).toContain('sev-3-positive-filled.svg');
     });
@@ -311,7 +326,7 @@ describe('GalleryFilter', () => {
       selectOnly('CurbRamp', 'Obstacle');
 
       expect(severitySection().hidden).toBe(false);
-      expect(severitySection().querySelector('.filter-sidebar__heading').textContent).toBe('common:severity');
+      expect(severitySection().querySelector('.filter-sidebar__heading-text').textContent).toBe('common:severity');
       expect(sevBtn(3).querySelector('.severity-button__label').textContent).toBe('common:high');
       expect(sevBtn(3).querySelector('.severity-button__icon').src).toContain('sev-3-negative-filled.svg');
     });
@@ -320,7 +335,7 @@ describe('GalleryFilter', () => {
       selectOnly('CurbRamp', 'NoSidewalk');
 
       expect(severitySection().hidden).toBe(false);
-      expect(severitySection().querySelector('.filter-sidebar__heading').textContent).toBe('common:quality');
+      expect(severitySection().querySelector('.filter-sidebar__heading-text').textContent).toBe('common:quality');
     });
 
     it('leaves a deselected toggle looking deselected when the icon set changes', () => {
@@ -368,6 +383,18 @@ describe('GalleryFilter', () => {
 
       document.querySelector('.filter-sidebar__deselect-all[data-section="label-type"]').click();
       expect(tracker.push).toHaveBeenCalledWith('LabelTypeDeselectAll');
+    });
+
+    it('logs a section folded and unfolded by its heading, without refetching the cards (#6150)', () => {
+      onUpdate.mockClear();
+      const toggle = /** @type {HTMLElement} */ (document.querySelector('.filter-sidebar__section-toggle'));
+
+      toggle.click();
+      expect(tracker.push).toHaveBeenLastCalledWith('FilterSectionCollapse', null, { Section: 'severity' });
+      toggle.click();
+      expect(tracker.push).toHaveBeenLastCalledWith('FilterSectionExpand', null, { Section: 'severity' });
+
+      expect(onUpdate).not.toHaveBeenCalled();
     });
   });
 

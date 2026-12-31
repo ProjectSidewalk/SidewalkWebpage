@@ -20,8 +20,6 @@ const tallies = () => Object.fromEntries(['Agree', 'Disagree', 'Unsure']
 const transforms = (animate) => animate.mock.calls[0][0].map((frame) => frame.transform);
 
 describe('util.misc.animateVoteChange', () => {
-  afterEach(() => delete window.matchMedia);
-
   test('pops the new vote\'s icon and raises its count', () => {
     const els = tallies();
     util.misc.animateVoteChange(els, null, 'Agree');
@@ -52,7 +50,7 @@ describe('util.misc.animateVoteChange', () => {
   });
 
   test('blinks instead of moving for a reader who asked for less motion', () => {
-    window.matchMedia = vi.fn((query) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+    vi.stubGlobal('matchMedia', (query) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
     const els = tallies();
     util.misc.animateVoteChange(els, 'Disagree', 'Agree');
     const blink = [{ opacity: 1 }, { opacity: 0.25 }, { opacity: 1 }];

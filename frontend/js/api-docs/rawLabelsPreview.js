@@ -110,6 +110,7 @@ export const RawLabelsPreview = {
   async createMap(container, regionData) {
     const map = await ApiDocsMap.create({
       container,
+      title: 'Map of labels',
       mapboxApiKey: config.mapboxApiKey,
       bounds: geometryBounds(regionData.geometry),
     });
@@ -206,7 +207,7 @@ export const RawLabelsPreview = {
         : '';
 
       ApiDocsMap.popup(map, feature.geometry.coordinates.slice(), `
-        <h4>${util.escapeHTML(labelTypeInfo[props.label_type]?.display) || util.escapeHTML(props.label_type)}</h4>
+        <h3>${util.escapeHTML(labelTypeInfo[props.label_type]?.display) || util.escapeHTML(props.label_type)}</h3>
         <p>${util.escapeHTML(labelTypeInfo[props.label_type]?.description || '')}</p>
         <p>${severity}</p>
         <p>${tags}</p>

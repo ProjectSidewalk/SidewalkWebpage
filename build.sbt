@@ -4,7 +4,7 @@ import com.typesafe.sbt.web.pipeline.Pipeline
 
 name := """sidewalk-webpage"""
 
-version := "11.23.0"
+version := "11.24.0"
 
 scalaVersion := "3.9.0"
 
@@ -52,7 +52,7 @@ libraryDependencies ++= Seq(
 
   // Reads EXIF (photos) and QuickTime/MP4 atoms (videos, for the later #4054 increments) from user-uploaded story
   // media. Pure Java, one small transitive dep (xmpcore). Used transiently on ingest; precise values are discarded.
-  "com.drewnoakes" % "metadata-extractor" % "2.21.0",
+  "com.drewnoakes" % "metadata-extractor" % "2.22.0",
 
   // Used to create the shapefile and GeoPackage exports (ShapefilesCreatorHelper). Served by the OSGeo resolver above.
   "org.geotools" % "gt-shapefile" % "35.2",
@@ -261,3 +261,9 @@ javacOptions ++= Seq("-source", "21", "-target", "21")
 // Measured: the suite uses ~160MB, peaking near 1.3GB under scoverage. A bigger ceiling isn't free, since the JVM
 // stops bothering to collect and grows into it, and -Xms is claimed up front even to run one spec.
 Test / javaOptions ++= Seq("-Xmx2048M", "-Xms512M")
+
+// Specs start from application.conf, whose AI settings are production's, so without these a spec that retypes a label
+// sends a request to the real AI server (#6264). They beat the config file, and a spec's own config beats them. One
+// that needs the AI turns on `ai-enabled` and replaces the WSClient, leaving the address, which refuses every
+// connection, alone. AiOfflineInTestsSpec checks all this.
+Test / javaOptions ++= Seq("-Dai-enabled=false", "-Dsidewalk-ai-api-hostname=127.0.0.1:1")

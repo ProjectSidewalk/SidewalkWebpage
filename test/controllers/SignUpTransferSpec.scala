@@ -96,6 +96,15 @@ class SignUpTransferSpec
             WHERE sidewalk_user.user_id = $userId""".as[(String, String, String, String, String)]
     ).head
 
+  /** @return The account's registered_at (as text, to compare exactly) and registered_city_id. */
+  private def registrationOf(userId: String): (Option[String], Option[String]) =
+    runAccounts(
+      sql"""SELECT registered_at::text, registered_city_id FROM sidewalk_login.sidewalk_user
+            WHERE user_id = $userId""".as[(Option[String], Option[String])]
+    ).head
+
+  private lazy val cityId: String = app.configuration.get[String]("city-id")
+
   private def accountsWithEmail(email: String): Seq[String] =
     runAccounts(sql"SELECT user_id FROM sidewalk_login.sidewalk_user WHERE email = $email".as[String])
 
@@ -111,12 +120,12 @@ class SignUpTransferSpec
       .map(_.userId)
   }
 
-  /** Passes if a page that needs a session treats these cookies as none, sending the browser to make an account. */
+  /** Passes if a page that needs a signed-in session treats these cookies as none, sending the browser to sign in. */
   private def mustBeLoggedOut(session: Seq[Cookie]) = {
     signedInAs(session) mustBe None
     val page = route(app, FakeRequest(GET, "/dashboard").withCookies(session*)).get
     status(page) mustBe SEE_OTHER
-    redirectLocation(page).getOrElse("") must startWith("/anonSignUp")
+    redirectLocation(page).getOrElse("") must startWith("/signIn")
   }
 
   /** Passes if these cookies are a working session for `userId`, down to a page that needs one. */
@@ -237,6 +246,26 @@ class SignUpTransferSpec
       (username, email, key, role) mustBe ((winner.username, winner.email, winner.email, Role.Registered.name))
       val loser = candidates.find(_.email != winner.email).get
       accountsWithEmail(loser.email) mustBe empty
+
+      // The winner registered it, here (#6196), and a later attempt, which fails as the loser did, leaves that alone.
+      val registered = registrationOf(anonId)
+      registered._1 mustBe defined
+      registered._2 mustBe Some(cityId)
+      val again = authService.createUser(userWith(anonId), CredentialsProvider.ID, somePassword, Some(anonId))
+      Await.result(again.failed, 60.seconds) mustBe an[AccountNotAnonymousException]
+      registrationOf(anonId) mustBe registered
+    }
+
+    "write no registration when a transfer is refused (#6196)" in {
+      // Promoted straight in the DB, so it has no registration date for a wrongly allowed transfer to fill.
+      val session = sessionAs(Role.Administrator)
+      val adminId = userIdOf(session)
+      createdUserIds += adminId
+      registrationOf(adminId) mustBe ((None, None))
+
+      val attempt = authService.createUser(userWith(adminId), CredentialsProvider.ID, somePassword, Some(adminId))
+      Await.result(attempt.failed, 60.seconds) mustBe an[AccountNotAnonymousException]
+      registrationOf(adminId) mustBe ((None, None))
     }
   }
 }

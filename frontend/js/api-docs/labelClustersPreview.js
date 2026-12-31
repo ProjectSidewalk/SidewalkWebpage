@@ -110,6 +110,7 @@ export const LabelClustersPreview = {
   async createMap(container, regionData) {
     const map = await ApiDocsMap.create({
       container,
+      title: 'Map of label clusters',
       mapboxApiKey: config.mapboxApiKey,
       bounds: geometryBounds(regionData.geometry),
     });
@@ -197,7 +198,7 @@ export const LabelClustersPreview = {
         + `${util.escapeHTML(props.disagree_count)} disagree, ${util.escapeHTML(props.unsure_count)} unsure`;
 
       ApiDocsMap.popup(map, feature.geometry.coordinates.slice(), `
-        <h4>${util.escapeHTML(labelTypeInfo[props.label_type]?.display) || util.escapeHTML(props.label_type)}</h4>
+        <h3>${util.escapeHTML(labelTypeInfo[props.label_type]?.display) || util.escapeHTML(props.label_type)}</h3>
         <p>${util.escapeHTML(labelTypeInfo[props.label_type]?.description || '')}</p>
         <p>${severity}</p>
         <p>${clusterSize}</p>

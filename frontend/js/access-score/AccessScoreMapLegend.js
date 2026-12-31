@@ -1,11 +1,13 @@
 /**
- * The AccessScore map's own legend (#5217), a Mapbox control beside the zoom buttons: the ramp between its numeric
+ * The AccessScore map's own legend (#5217), a MapLibre control beside the zoom buttons: the ramp between its numeric
  * ends, the pole words, the no-score swatch for the active unit, and a caret at the hovered or selected score.
  * The dock's histogram is the fuller legend; this one keeps the ramp's meaning on screen when the dock is collapsed
  * or scrolled off a phone's viewport.
  *
  * While the streets are colored by slope (#5223) the ramp gives way to the slope classes, each a swatch beside the
- * grades it spans; the score ramp returns with the score coloring, and under the regions unit, which has no slope.
+ * grades it spans; the score ramp returns with the score coloring. Under the regions unit the block holds the
+ * neighborhoods' own classes instead (#6151), shares of street length rather than grades, as a plain key that marks the
+ * hovered or selected neighborhood's row; where the city has none of those, the score ramp stays.
  * In a city whose grades come from a coarse elevation model the classes carry a line saying so, since the colors
  * look as sure there as anywhere while each one is only a straight line between a street's two ends.
  *
@@ -14,7 +16,7 @@
  * the accessibility tree, and the class rows are the only place a reader who cannot tell two close blues apart, or
  * cannot see the map at all, finds which grades a color stands for without hovering a street.
  *
- * Each class row is also a button that brushes the map on that class (#5223), through the same brush the dock's
+ * Each street class row is also a button that brushes the map on that class (#5223), through the same brush the dock's
  * histogram sets, so only one of the two is ever in force. The grammar is the histogram's, which these rows sit
  * beside: a plain click or Enter selects one class (and clears it when it is already the only one), Ctrl / Cmd
  * toggles one in or out, Shift extends a contiguous run, and Escape clears.
@@ -31,6 +33,8 @@ export class AccessScoreMapLegend {
   #scoreBlock = null;
   #gradeBlock = null;
   #gradeBreaks;
+  #regionGradeBreaks;
+  #regionGradeLimit;
   #gradeCoarse;
   #grade = false;
   #gradeStatistic = 'max_grade';
@@ -49,31 +53,39 @@ export class AccessScoreMapLegend {
   #selection = [];
   /** Which class row holds the tab stop, as the histogram's bins do. */
   #focused = 0;
+  /** @type {?{value: ?number}} What `markGrade` last marked, so a rebuilt block can mark it again; null for nothing. */
+  #marked = null;
 
   /**
    * @param {object} [options] - What the legend can show besides the score.
    * @param {?number[]} [options.gradeBreaks=null] - The ascending grades the slope classes break at, or null where
    *                                                 the map has no slope coloring.
+   * @param {?number[]} [options.regionGradeBreaks=null] - The ascending shares of street length the neighborhoods'
+   *                                                 classes break at, or null where they are not colored by grade.
+   * @param {?number} [options.regionGradeLimit=null] - The grade those shares count the length over, for the title.
    * @param {boolean} [options.gradeCoarse=false] - True where the city's grades come from a coarse elevation model
    *                                                (`AccessScoreModel.gradesApproximate`), so the classes say so.
    * @param {Function} [options.onGradeClasses] - Called with the selected class indices (empty to clear).
    * @param {boolean} [options.brushable=true] - False for a map with no brush, whose class rows are then a plain key.
    */
-  constructor({ gradeBreaks = null, gradeCoarse = false, onGradeClasses = () => {}, brushable = true } = {}) {
+  constructor({ gradeBreaks = null, regionGradeBreaks = null, regionGradeLimit = null, gradeCoarse = false,
+    onGradeClasses = () => {}, brushable = true } = {}) {
     this.#gradeBreaks = gradeBreaks;
+    this.#regionGradeBreaks = regionGradeBreaks;
+    this.#regionGradeLimit = regionGradeLimit;
     this.#gradeCoarse = gradeCoarse;
     this.#onGradeClasses = onGradeClasses;
     this.#brushable = brushable;
   }
 
   /**
-   * Mapbox `IControl` hook: builds the legend's DOM.
-   * @returns {HTMLElement} The control's root, which Mapbox places in the chosen corner.
+   * MapLibre `IControl` hook: builds the legend's DOM.
+   * @returns {HTMLElement} The control's root, which MapLibre places in the chosen corner.
    */
   onAdd() {
     const root = document.createElement('div');
-    // Both libraries' control class, so it sits in either one's corner the same way.
-    root.className = 'mapboxgl-ctrl maplibregl-ctrl ps-map-legend';
+    // MapLibre's control class, so it sits in the corner the way the built-in controls do.
+    root.className = 'maplibregl-ctrl ps-map-legend';
     root.innerHTML = `
       <div class="ps-map-legend__score" role="img" aria-label="${i18next.t('accessscore:legend')}">
         <div class="ps-map-legend__row">
@@ -120,13 +132,13 @@ export class AccessScoreMapLegend {
   }
 
   /**
-   * Shows the slope classes in place of the score ramp, or the ramp again.
-   * @param {boolean} grade - True while the streets are colored by slope.
+   * Shows the active unit's grade classes in place of the score ramp, or the ramp again.
+   * @param {boolean} grade - True while the map is colored by grade, for whichever unit has classes to show.
    * @param {string} [statistic] - The slope statistic the classes describe, named in the block's title so the
    *   legend cannot claim to class a street by a grade the score is not using.
    */
   setGrade(grade, statistic = this.#gradeStatistic) {
-    this.#grade = grade && this.#gradeBreaks !== null;
+    this.#grade = grade;
     const restatement = statistic !== this.#gradeStatistic;
     this.#gradeStatistic = statistic;
     if (restatement) this.#renderGrade();
@@ -143,20 +155,46 @@ export class AccessScoreMapLegend {
     this.#reflectSelection();
   }
 
-  /** The slope classes stand in for the ramp only where slope is what the map shows: the streets unit. */
+  /** @returns {boolean} Whether the block is about neighborhoods. */
+  get #regions() {
+    return this.#unit === 'regions';
+  }
+
+  /** @returns {?number[]} The active unit's class breaks, or null where it has no grade coloring. */
+  get #activeBreaks() {
+    return this.#regions ? this.#regionGradeBreaks : this.#gradeBreaks;
+  }
+
+  /** The classes stand in for the ramp only where grade is what the map shows, which takes breaks for the unit. */
   #showActiveBlock() {
     if (!this.#container) return;
-    const grade = this.#grade && this.#unit === 'streets';
+    const grade = this.#grade && this.#activeBreaks !== null;
     this.#scoreBlock.hidden = grade;
     this.#gradeBlock.hidden = !grade;
   }
 
+  /** @returns {string} The grade block's title, as markup: what the active unit's classes measure. */
+  #gradeTitle() {
+    if (this.#regions) {
+      return i18next.t('accessscore:grade-share-legend-title',
+        { limit: AccessScoreGradeRamp.percent(this.#regionGradeLimit), interpolation: { escapeValue: true } });
+    }
+    const statisticKey = `accessscore:slope-statistic-${this.#gradeStatistic.replaceAll('_', '-')}`;
+    return i18next.exists(statisticKey)
+      ? i18next.t('accessscore:grade-legend-title-by',
+          { statistic: i18next.t(statisticKey), interpolation: { escapeValue: true } })
+      : i18next.t('accessscore:grade-legend-title');
+  }
+
   /**
-   * Builds the slope classes' rows: a swatch and the grades it spans, steepest first (the rows a reader looks for,
-   * and the order the popup's profile legend lists them in), then the no-data row.
+   * Builds the active unit's class rows: a swatch and the grades (or shares) it spans, steepest first (the rows a
+   * reader looks for, and the order the popup's profile legend lists them in), then the no-data row.
    */
   #renderGrade() {
-    if (!this.#gradeBlock || this.#gradeBreaks === null) return;
+    const breaks = this.#activeBreaks;
+    if (!this.#gradeBlock || breaks === null) return;
+    const regions = this.#regions;
+    const brushable = this.#brushable && !regions;
     const percent = AccessScoreGradeRamp.percent;
     const range = ({ from, to }) => {
       const options = { interpolation: { escapeValue: true } };
@@ -164,8 +202,8 @@ export class AccessScoreMapLegend {
       if (to === null) return i18next.t('accessscore:grade-class-over', { from: percent(from), ...options });
       return i18next.t('accessscore:grade-class-between', { from: percent(from), to: percent(to), ...options });
     };
-    const classes = AccessScoreGradeRamp.classes(this.#gradeBreaks, this.#mode);
-    const row = (index, swatchClass, label) => (this.#brushable
+    const classes = AccessScoreGradeRamp.classes(breaks, this.#mode);
+    const row = (index, swatchClass, label) => (brushable
       ? `
       <li>
         <button type="button" class="ps-map-legend__class" data-class="${util.escapeHTML(index)}" aria-pressed="false"
@@ -178,21 +216,22 @@ export class AccessScoreMapLegend {
         <span class="${swatchClass}" aria-hidden="true"></span><span>${label}</span>
       </li>`);
     const rows = classes.map((c, i) => row(i, 'ps-map-legend__class-swatch', range(c))).reverse().join('');
-    const statisticKey = `accessscore:slope-statistic-${this.#gradeStatistic.replaceAll('_', '-')}`;
-    const title = i18next.exists(statisticKey)
-      ? i18next.t('accessscore:grade-legend-title-by',
-          { statistic: i18next.t(statisticKey), interpolation: { escapeValue: true } })
-      : i18next.t('accessscore:grade-legend-title');
+    // Neighborhoods with too little data are hatched on the map; streets with none are thin grey lines.
+    const noneRow = regions
+      ? row(AccessScoreGradeRamp.NO_GRADE, 'ps-map-legend__swatch ps-map-legend__swatch--hatch',
+          i18next.t('accessscore:grade-share-legend-none'))
+      : row(AccessScoreGradeRamp.NO_GRADE, 'ps-map-legend__swatch ps-map-legend__swatch--no-grade',
+          i18next.t('accessscore:grade-legend-none'));
+    const coarse = this.#gradeCoarse && !regions;
     // `role="list"`: the rows are styled without markers, and Safari drops list semantics from such a list.
     this.#gradeBlock.innerHTML = `
-      <div class="ps-map-legend__title" id="${this.#titleId}">${title}</div>
+      <div class="ps-map-legend__title" id="${this.#titleId}">${this.#gradeTitle()}</div>
       <ul class="ps-map-legend__classes" role="list">
         ${rows}
-        ${row(AccessScoreGradeRamp.NO_GRADE, 'ps-map-legend__swatch ps-map-legend__swatch--no-grade',
-          i18next.t('accessscore:grade-legend-none'))}
+        ${noneRow}
       </ul>
-      ${this.#gradeCoarse ? `<p class="ps-map-legend__hint">${i18next.t('accessscore:grade-legend-coarse')}</p>` : ''}
-      ${this.#brushable ? `<p class="ps-map-legend__hint">${i18next.t('accessscore:grade-legend-hint')}</p>` : ''}`;
+      ${coarse ? `<p class="ps-map-legend__hint">${i18next.t('accessscore:grade-legend-coarse')}</p>` : ''}
+      ${brushable ? `<p class="ps-map-legend__hint">${i18next.t('accessscore:grade-legend-hint')}</p>` : ''}`;
     // The dark basemap's steepest classes are near-white, which the legend's white card would swallow.
     this.#gradeBlock.classList.toggle('ps-map-legend__grade--dark', this.#mode === 'dark');
     // The colors are data read from the tokens, set as properties like the score bar's gradient above.
@@ -200,7 +239,8 @@ export class AccessScoreMapLegend {
       const index = Number(/** @type {HTMLElement} */ (swatch.closest('[data-class]')).dataset.class);
       /** @type {HTMLElement} */ (swatch).style.background = classes[index].color;
     });
-    if (!this.#brushable) return;
+    this.#reflectMark();
+    if (!brushable) return;
     this.#bindGrade();
     this.#reflectSelection();
   }
@@ -231,9 +271,12 @@ export class AccessScoreMapLegend {
     }
   }
 
-  /** @returns {HTMLButtonElement[]} The class rows in display order (steepest first), the no-grade row last. */
+  /**
+   * @returns {HTMLButtonElement[]} The class rows that brush, in display order (steepest first), the no-grade row last;
+   *   empty on a plain key.
+   */
   #classButtons() {
-    return /** @type {HTMLButtonElement[]} */ ([...this.#gradeBlock.querySelectorAll('.ps-map-legend__class')]);
+    return /** @type {HTMLButtonElement[]} */ ([...this.#gradeBlock.querySelectorAll('button.ps-map-legend__class')]);
   }
 
   /** Moves the roving tab stop and the focus together. */
@@ -295,11 +338,17 @@ export class AccessScoreMapLegend {
 
   /**
    * Swaps the no-score swatch for the unit: a thin grey line for an unaudited street, the hatch for a region
-   * under the completion floor.
+   * under the completion floor. The grade block is rebuilt with the new unit's classes, and a mark made on the old
+   * ones is dropped with them.
    * @param {string} unit - 'streets' or 'regions'.
    */
   setUnit(unit) {
+    const changed = unit !== this.#unit;
     this.#unit = unit;
+    if (changed) {
+      this.#marked = null;
+      this.#renderGrade();
+    }
     if (!this.#container) return;
     this.#showActiveBlock();
     const regions = unit === 'regions';
@@ -310,12 +359,26 @@ export class AccessScoreMapLegend {
   }
 
   /**
-   * Marks the class a grade falls in, on a plain key: a map of one street says where that street sits on the scale.
-   * @param {?number} grade - The street's grade as a fraction, or null for "no grade data".
+   * Marks the class a value falls in, on a plain key: a map of one street says where that street sits on the scale,
+   * and the map of neighborhoods where the hovered or selected one does.
+   * @param {?number} value - The street's grade, or the neighborhood's steep share, as a fraction; null for "no grade
+   *   data", which marks that row. To mark nothing, call [[clearGradeMark]].
    */
-  markGrade(grade) {
-    if (!this.#gradeBlock || this.#gradeBreaks === null) return;
-    const index = AccessScoreGradeRamp.classIndexOf(grade, this.#gradeBreaks);
+  markGrade(value) {
+    this.#marked = { value };
+    this.#reflectMark();
+  }
+
+  /** Takes [[markGrade]]'s mark off, so no row stands out. */
+  clearGradeMark() {
+    this.#marked = null;
+    this.#reflectMark();
+  }
+
+  /** Puts the mark on its row, and off every other. */
+  #reflectMark() {
+    if (!this.#gradeBlock || this.#activeBreaks === null) return;
+    const index = this.#marked && AccessScoreGradeRamp.classIndexOf(this.#marked.value, this.#activeBreaks);
     for (const row of this.#gradeBlock.querySelectorAll('.ps-map-legend__class')) {
       const here = Number(/** @type {HTMLElement} */ (row).dataset.class) === index;
       row.classList.toggle('ps-map-legend__class--here', here);

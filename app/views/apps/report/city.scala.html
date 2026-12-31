@@ -66,7 +66,7 @@
 
       <div class="reports-top">
         <div class="reports-map-column">
-          <div class="reports-map" id="reports-map" role="region" aria-label="@Messages("report.city.map.label", city)"></div>
+          <div class="reports-map" id="reports-map" role="group" aria-label="@Messages("report.city.map.label", city)"></div>
         </div>
         @for(row <- report.selected) {
           <section class="reports-panel" id="reports-panel" data-region-id="@row.regionId" aria-labelledby="reports-panel-name">

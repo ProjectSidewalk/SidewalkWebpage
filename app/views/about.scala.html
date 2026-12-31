@@ -211,7 +211,7 @@
         @* The deployment map the landing page and /cities already share. aboutPage.js pulls the mapping code in only
            once this section nears the viewport, so a reader who stops at the impact stories never downloads a
            megabyte of mapping libraries. *@
-        <div class="about-map" id="about-deployment-map" data-mapbox-api-key="@commonData.mapboxApiKey"></div>
+        <div class="about-map" id="about-deployment-map"></div>
         <p class="about-where-links">@Html(Messages("about.where.links"))</p>
       </div>
       @common.cityPopupTemplate()

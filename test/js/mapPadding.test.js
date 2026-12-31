@@ -6,7 +6,7 @@
 
 import { paddingTarget, setPaddingEdges } from '../../frontend/js/ps-map/mapPadding.js';
 
-/** A map whose reported padding lags its target, as Mapbox's does mid-ease. */
+/** A map whose reported padding lags its target, as MapLibre's does mid-ease. */
 function fakeMap({ moving = false } = {}) {
   return {
     padding: { top: 0, right: 0, bottom: 0, left: 0 },

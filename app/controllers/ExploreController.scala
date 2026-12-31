@@ -1,13 +1,13 @@
 package controllers
 
 import controllers.base.*
-import controllers.helper.ControllerUtils.{isAdmin, isMobile, isOverloaded}
+import controllers.helper.ControllerUtils.{anonSignupRedirect, holdUtmVisit, isAdmin, isMobile, isOverloaded}
 import formats.json.CommentSubmissionFormats.*
 import formats.json.ExploreFormats.{given, *}
 import formats.json.MissionFormats.given
 import models.audit.*
 import models.auth.DefaultEnv
-import models.label.{LabelType, POV}
+import models.label.POV
 import models.mission.MissionType
 import models.pano.PanoSource
 import models.street.{StreetEdgeIssue, StreetEdgeIssueType}
@@ -54,30 +54,32 @@ class ExploreController @Inject() (
   /**
    * Returns the Explore page: the tool's markup and session scalars only. The task, mission and route it opens on
    * come from [[getSession]], which the page requests with the query string this URL carried (#5650).
+   *
+   * User-aware only so a phone is turned away before it is asked for an account it can't use (#6145).
    */
-  def explore = cc.securityService.SecuredAction { implicit request =>
-    val user: SidewalkUserWithRole = request.identity
-
-    // Labeling isn't supported on phones/tablets, so send mobile users to the mobile landing page instead.
-    if (isMobile) {
-      cc.loggingService.insert(user.userId, request.ipAddress, "Visit_Audit_RedirectMobileLanding")
-      Future.successful(Redirect("/mobileLanding"))
-    } else {
-      for {
-        commonData       <- configService.getCommonPageData(request2Messages.lang)
-        surveyData       <- exploreService.listSurveyQuestions
-        tutorialStreetId <- configService.getTutorialStreetId
-        makeCrops        <- configService.getMakeCrops
-      } yield {
-        val pageTitle: String = Messages("seo.title.explore", commonData.currentCity.cityNameShort)
-        val basemap           = BasemapController.pageData(basemapService.currentArchive)
-        noStore(
-          Ok(
-            views.html.apps.explore(commonData, pageTitle, user, surveyData, tutorialStreetId, makeCrops, basemap,
-              walkPlanner)
+  def explore = cc.securityService.UserAwareAction { implicit request =>
+    request.identity match {
+      // Labeling isn't supported on phones/tablets, so send mobile users to the mobile landing page instead.
+      case user if isMobile =>
+        cc.loggingService.insert(user.map(_.userId), request.ipAddress, "Visit_Audit_RedirectMobileLanding")
+        Future.successful(holdUtmVisit(Redirect("/mobileLanding"), config))
+      case None       => Future.successful(anonSignupRedirect(request))
+      case Some(user) =>
+        for {
+          commonData       <- configService.getCommonPageData(request2Messages.lang)
+          surveyData       <- exploreService.listSurveyQuestions
+          tutorialStreetId <- configService.getTutorialStreetId
+          makeCrops        <- configService.getMakeCrops
+        } yield {
+          val pageTitle: String = Messages("seo.title.explore", commonData.currentCity.cityNameShort)
+          val basemap           = BasemapController.pageData(basemapService.currentArchive)
+          noStore(
+            Ok(
+              views.html.apps.explore(commonData, pageTitle, user, surveyData, tutorialStreetId, makeCrops, basemap,
+                walkPlanner)
+            )
           )
-        )
-      }
+        }
     }
   }
 
@@ -406,8 +408,11 @@ class ExploreController @Inject() (
               })
               .map { _ =>
                 // Send labels to SidewalkAI API for AI validation. Only available for some label types and imagery sources.
+                // A source the API can't download itself waits for the nightly sweep: a pano first labeled today
+                // usually isn't in the scraped store yet, so asking now would only fail.
                 val labelsToSend = returnData.newLabels.filter { l =>
-                  LabelType.aiLabelTypes.contains(l.labelType) && l.panoSource == PanoSource.Gsv && !l.tutorial
+                  PanoSource.aiValidates(l.panoSource, l.labelType) &&
+                  PanoSource.aiApiDownloadableSources.contains(l.panoSource) && !l.tutorial
                 }
                 aiService
                   .validateLabelsWithAi(labelsToSend.map(_.labelId))

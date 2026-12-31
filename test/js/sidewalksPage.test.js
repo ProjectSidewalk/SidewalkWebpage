@@ -31,7 +31,7 @@ function stubMapbox({ holdLoad = false } = {}) {
     LngLatBounds: FakeLngLatBounds,
     Map: class {
       constructor(options) {
-        if (options.bounds.isEmpty()) throw new Error('Invalid LngLat object');
+        if (!options.bounds) throw new Error('No bounds to open on');
       }
 
       addControl() {}

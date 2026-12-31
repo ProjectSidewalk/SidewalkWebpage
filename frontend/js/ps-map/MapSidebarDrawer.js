@@ -9,6 +9,7 @@
  * to the search box nested inside them. Owning that state here means it is wired the moment the map exists,
  * rather than after a load a phone may wait minutes for and may never finish.
  */
+import { tooltipShowing } from '../common/tooltipShowing.js';
 import { setPaddingEdges } from './mapPadding.js';
 
 export class MapSidebarDrawer {
@@ -23,7 +24,7 @@ export class MapSidebarDrawer {
   static #MIN_WIDTH = 280;
   static #MAX_WIDTH = 600;
 
-  /** @type {mapboxgl.Map} */
+  /** @type {maplibregl.Map} */
   #map;
   /** @type {HTMLElement} */
   #sidebar;
@@ -42,7 +43,7 @@ export class MapSidebarDrawer {
   #appliedPaddingLeft = null;
 
   /**
-   * @param {mapboxgl.Map} map - The Mapbox map the drawer shares the viewport with.
+   * @param {maplibregl.Map} map - The map the drawer shares the viewport with.
    * @param {HTMLElement} sidebar - The `.filter-sidebar` element.
    * @param {object} [options]
    * @param {boolean} [options.startCollapsed=false] - Open the page with the drawer closed even on a wide viewport.
@@ -60,9 +61,15 @@ export class MapSidebarDrawer {
     this.#closeBtn?.addEventListener('click', () => this.close());
 
     // While the drawer covers the map its own close button can scroll out of reach inside the panel's scroller,
-    // and there is no backdrop to tap, so Escape is the only dismissal that always works.
+    // and there is no backdrop to tap, so Escape is the only dismissal that always works. A showing psTooltip card
+    // (an "i" in the sidebar) takes the press instead, and psTooltip's own document listener hides it before this
+    // one runs, so whether one was showing is read on the way down.
+    let escapeTaken = false;
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.#open && this.#narrowMq.matches) this.close();
+      escapeTaken = e.key === 'Escape' && tooltipShowing();
+    }, { capture: true });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !escapeTaken && this.#open && this.#narrowMq.matches) this.close();
     });
 
     this.#narrowMq.addEventListener('change', () => this.#onBreakpointCross());
@@ -198,7 +205,7 @@ export class MapSidebarDrawer {
     };
 
     const onPointerUp = (e) => {
-      handle.releasePointerCapture?.(e.pointerId);
+      handle.releasePointerCapture(e.pointerId);
       handle.classList.remove('filter-sidebar__resize-handle--dragging');
       document.body.classList.remove('filter-sidebar-resizing');
       handle.removeEventListener('pointermove', onPointerMove);

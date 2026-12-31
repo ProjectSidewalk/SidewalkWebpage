@@ -7,6 +7,8 @@
 const AxeBuilder = require('@axe-core/playwright').default;
 const {test, expect, placeTutorialCurbRamp} = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 // The tutorial asks for this tag (points into traffic), which has a card.
 const TUTORIAL_TAG = '#context-menu-tag-section .context-menu-tag[data-tag-id="2"]';
 const CARD = '#ps-tooltip.ps-tooltip--visible .ps-label-card';

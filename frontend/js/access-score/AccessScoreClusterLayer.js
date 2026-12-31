@@ -12,12 +12,12 @@
  * @property {number} disagree_count
  * @property {number} cluster_size - How many labels the cluster holds.
  * @property {number[]} [label_ids] - Those labels' ids. This and the two below are absent only when the layer
- *     could not parse them back out of Mapbox's tiles (see `#props`).
+ *     could not parse them back out of MapLibre's tiles (see `#props`).
  * @property {string[]} [users] - The ids of the users who placed them.
  * @property {Record<string, number>} [tag_counts] - Labels per tag.
  */
 
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import { util } from '../common/utilities.js';
 import '../common/utilitiesSidewalk.js';
 
@@ -27,7 +27,7 @@ import '../common/utilitiesSidewalk.js';
  * The engine scores **clusters**, not raw labels: `AccessScoreService` streams one row per cluster and
  * `AccessScoreCalculator` turns each into a term. Drawing the raw labels instead would show a different, denser
  * population than the arithmetic uses — three pins on one broken curb read as three problems on the map and one
- * on the street's score. So this layer draws the clusters themselves, one Mapbox circle layer per scored type,
+ * on the street's score. So this layer draws the clusters themselves, one MapLibre circle layer per scored type,
  * with a dot's radius carrying how many labels went into it.
  *
  * Presentation only: it takes a FeatureCollection from `/v3/api/labelClusters` and hands hover and click back to
@@ -45,6 +45,8 @@ export class AccessScoreClusterLayer {
   #onSelect;
   #onHover;
   #visible = true;
+  /** The one type drawn while the neighborhood panel pins a driver row (#6152), or null for every type. */
+  #onlyType = null;
   /**
    * The last collection drawn, kept so a basemap swap can redraw it.
    * @type {GeoJSON.FeatureCollection}
@@ -56,7 +58,7 @@ export class AccessScoreClusterLayer {
   #highlighted = [];
 
   /**
-   * @param {mapboxgl.Map} map - A loaded Mapbox map.
+   * @param {maplibregl.Map} map - A loaded map.
    * @param {object} options - Data and callbacks.
    * @param {string[]} options.types - The scored label types, in the engine's order (bottom layer first).
    * @param {(props: AccessScoreClusterProps) => ?string} options.tooltipHtml - A cluster's `properties` in, its
@@ -71,7 +73,7 @@ export class AccessScoreClusterLayer {
     this.#tooltipHtml = tooltipHtml;
     this.#onSelect = onSelect;
     this.#onHover = onHover;
-    this.#tooltip = new mapboxgl.Popup({
+    this.#tooltip = new maplibregl.Popup({
       closeButton: false, closeOnClick: false, focusAfterOpen: false, className: 'acs-tooltip', maxWidth: '280px',
     });
     for (const type of types) this.#layers.push(this.#addLayer(type));
@@ -149,8 +151,27 @@ export class AccessScoreClusterLayer {
     }
   }
 
+  /**
+   * Draws only one type's dots, as the neighborhood panel's pressed driver row asks (#6152), or every type again
+   * with null. One layer per type already exists, so the others are hidden rather than refiltered, and a refetch
+   * or a basemap swap keeps the choice. Independent of `setVisible`: the reader's "Show label clusters" still rules.
+   * @param {?string} type - A scored label type, or null for all.
+   */
+  setOnlyType(type) {
+    this.#onlyType = type;
+    this.#applyVisibility();
+  }
+
+  /** @returns {?string} The one type drawn, or null when every type is. */
+  get onlyType() {
+    return this.#onlyType;
+  }
+
   #applyVisibility() {
-    for (const id of this.#layers) this.#map.setLayoutProperty(id, 'visibility', this.#visible ? 'visible' : 'none');
+    this.#types.forEach((type, k) => {
+      const on = this.#visible && (this.#onlyType === null || this.#onlyType === type);
+      this.#map.setLayoutProperty(this.#layers[k], 'visibility', on ? 'visible' : 'none');
+    });
   }
 
   /**
@@ -186,7 +207,7 @@ export class AccessScoreClusterLayer {
   /**
    * Whether a cluster sits under a pointer event — the map's street/region tooltip yields to this one, and
    * a click on a dot must not also select the street beneath it.
-   * @param {mapboxgl.MapMouseEvent} e - A Mapbox pointer event.
+   * @param {maplibregl.MapMouseEvent} e - A map pointer event.
    * @returns {boolean} True when a visible cluster is under the pointer.
    */
   claims(e) {
@@ -225,11 +246,11 @@ export class AccessScoreClusterLayer {
    * Radius by zoom and cluster size. Size is the honest signal here — a cluster of eight labels is eight people
    * (or eight passes) agreeing something is there — so it is on the dot rather than only in the tooltip.
    *
-   * Mapbox allows `zoom` only as the input of the *outermost* interpolate, so the size ramp and the hover bump
+   * MapLibre allows `zoom` only as the input of the *outermost* interpolate, so the size ramp and the hover bump
    * both live inside each zoom stop rather than being added around the whole expression.
    *
    * @param {Array} hovered - The feature-state hover test, added as a few extra pixels at every zoom.
-   * @returns {Array} A Mapbox paint expression.
+   * @returns {Array} A paint expression.
    */
   static #radius(hovered) {
     const bySize = (small, large) => ['+',
@@ -265,12 +286,11 @@ export class AccessScoreClusterLayer {
   /**
    * A cluster's properties as the API sent them.
    *
-   * Mapbox turns a GeoJSON source into vector tiles internally, and vector tiles carry only scalar values — so
-   * `label_ids` and `tag_counts` come back out of a query or an event as **JSON strings**, silently. Reading
-   * `properties.label_ids[0]` gets you the character `[`, not a label id, and the failure is a broken label card
-   * rather than an error.
+   * MapLibre turns a GeoJSON source into vector tiles, which carry only scalar values, so `label_ids` and
+   * `tag_counts` come back out of a query or an event as **JSON strings**, silently. `properties.label_ids[0]` is
+   * then the character `[`, not a label id, and the failure is a broken label card rather than an error.
    *
-   * @param {GeoJSON.Feature} feature - A Mapbox feature from a query or a pointer event.
+   * @param {GeoJSON.Feature} feature - A MapLibre feature from a query or a pointer event.
    * @returns {AccessScoreClusterProps} The properties, with the JSON-encoded fields parsed back.
    */
   static #props(feature) {

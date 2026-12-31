@@ -11,7 +11,6 @@
   "list-count_one": "{{count}} étiquette dans cette liste",
   "list-count_other": "{{count}} étiquettes dans cette liste",
   "list-error": "La liste n’a pas pu être chargée. Rechargez la page pour réessayer.",
-  "list-position": "{{k}} sur {{n}}",
   "list-truncated_one": "{{count}} identifiant dépassait la limite de {{max}} et n’a pas pu être chargé.",
   "list-truncated_other": "{{count}} identifiants dépassaient la limite de {{max}} et n’ont pas pu être chargés.",
   "list-unavailable_one": "{{count}} indisponible",

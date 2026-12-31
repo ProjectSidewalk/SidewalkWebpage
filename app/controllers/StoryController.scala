@@ -1,7 +1,7 @@
 package controllers
 
 import controllers.base.*
-import controllers.helper.ControllerUtils.isAdmin
+import controllers.helper.ControllerUtils.{holdUtmVisit, isAdmin}
 import controllers.helper.SignedMediaUtils
 import formats.json.StoryFormats
 import models.auth.{DefaultEnv, WithAdmin}
@@ -43,18 +43,19 @@ class StoryController @Inject() (
   /**
    * Renders the public /stories page: the city's community stories, newest first (#4688).
    *
-   * A bare SecuredAction (anonymous auto-accounts included) like /leaderboard, so anyone browsing the site can read
-   * the stories that are already public on every label card.
+   * Needs no account (#6145): these stories are already public on every label card.
    */
-  def storiesPage = cc.securityService.SecuredAction { implicit request =>
+  def storiesPage = cc.securityService.UserAwareAction { implicit request =>
     for {
       commonData <- configService.getCommonPageData(request2Messages.lang)
       // One past the cap, so a city with exactly ListingMax stories isn't told some are hidden.
       stories <- storyService.getStoriesForCity(StoryController.ListingMax + 1)
     } yield {
-      cc.loggingService.insert(request.identity.userId, request.ipAddress, "Visit_Stories")
+      cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, "Visit_Stories")
       val truncated = stories.size > StoryController.ListingMax
-      Ok(views.html.apps.storyList(commonData, request.identity, stories.take(StoryController.ListingMax), truncated))
+      val page      =
+        views.html.apps.storyList(commonData, request.identity, stories.take(StoryController.ListingMax), truncated)
+      holdUtmVisit(Ok(page), config)
     }
   }
 

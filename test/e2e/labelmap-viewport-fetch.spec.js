@@ -19,7 +19,7 @@ async function recordLabelFeed(context, urls) {
   });
 }
 
-/** Waits until the page promise has exposed the map (window.map.map is the mapboxgl.Map). */
+/** Waits until the page promise has exposed the map (window.map.map is the MapLibre map). */
 async function waitForMap(page) {
   await page.waitForFunction(() => Boolean(window.map && window.map.map));
 }

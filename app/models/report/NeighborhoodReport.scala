@@ -1270,11 +1270,31 @@ object ReportLinks {
   def accessScoreCity(weights: AccessScoreWeights = AccessScoreWeights.Default): String =
     "/accessScore" + weightParams(weights).replaceFirst("&", "?")
 
+  /**
+   * A neighborhood's report by the region's id, for a page that knows regions by id and not by slug (the Label Map's
+   * neighborhood card, #6150). `ReportController.neighborhood` redirects it to the slug's address.
+   *
+   * @param regionId The region
+   * @return The report's address, in the form that redirects.
+   */
+  def reportById(regionId: Int): String = s"/report/neighborhood/$regionId"
+
   def report(slug: String, weights: AccessScoreWeights = AccessScoreWeights.Default): String =
     s"/report/neighborhood/${java.net.URLEncoder.encode(slug, "UTF-8")}" + weightParams(weights).replaceFirst("&", "?")
 
   def accessScore(regionId: Int, weights: AccessScoreWeights = AccessScoreWeights.Default): String =
     s"/accessScore?focus=$regionId${weightParams(weights)}"
+
+  /**
+   * The tool with this neighborhood selected, so its panel opens on the score the report printed (#6152). The score's
+   * own link takes this; "Go deeper" keeps [[accessScore]], which lands on the city with the neighborhood in focus.
+   *
+   * @param regionId The region
+   * @param weights  The reader's weights, carried over so the panel shows the same number
+   * @return The tool in the Neighborhoods unit with the region selected.
+   */
+  def accessScoreRegion(regionId: Int, weights: AccessScoreWeights = AccessScoreWeights.Default): String =
+    s"/accessScore?unit=regions&sel=$regionId${weightParams(weights)}"
 
   def accessScoreStreet(streetEdgeId: Int, weights: AccessScoreWeights = AccessScoreWeights.Default): String =
     s"/accessScore?unit=streets&sel=$streetEdgeId${weightParams(weights)}"

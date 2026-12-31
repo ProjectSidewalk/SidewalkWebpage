@@ -7,6 +7,7 @@ import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.mvc.Result
+import play.api.test.CSRFTokenHelper.*
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import util.{SidewalkSpec, SignedUpAccounts}
@@ -39,19 +40,32 @@ class RedirectTargetSpec extends SidewalkSpec with SignedUpAccounts with GuiceOn
     }
   }
 
+  private def changeLanguage(fields: (String, String)*): Future[Result] =
+    route(app, FakeRequest(POST, "/changeLanguage").withFormUrlEncodedBody(fields*).withCSRFToken).get
+
   "/changeLanguage" should {
     "send an off-site url home" in {
-      val result = route(app, FakeRequest(GET, s"/changeLanguage?url=$OffSite&language=es")).get
-      redirectLocation(result) mustBe Some("/")
+      redirectLocation(changeLanguage("url" -> "https://evil.example", "language" -> "es")) mustBe Some("/")
+    }
+
+    "set the language and follow a local url" in {
+      val result = changeLanguage("url" -> "/explore", "language" -> "es")
+      status(result) mustBe SEE_OTHER
+      redirectLocation(result) mustBe Some("/explore")
+      cookies(result).find(_.name.endsWith("PLAY_LANG")).map(_.value) mustBe Some("es")
     }
 
     "redirect without setting the language for a malformed or unsupported tag" in {
-      for (lang <- Seq("not_a_tag%21", "xx")) {
-        val result = route(app, FakeRequest(GET, s"/changeLanguage?url=%2Fexplore&language=$lang")).get
+      for (lang <- Seq("not_a_tag!", "xx")) {
+        val result = changeLanguage("url" -> "/explore", "language" -> lang)
         status(result) mustBe SEE_OTHER
         redirectLocation(result) mustBe Some("/explore")
         cookies(result).exists(_.name.endsWith("PLAY_LANG")) mustBe false
       }
+    }
+
+    "not answer a GET, which is all a link-following crawler sends" in {
+      status(route(app, FakeRequest(GET, "/changeLanguage?url=%2Fexplore&language=es")).get) mustBe NOT_FOUND
     }
   }
 
@@ -92,7 +106,7 @@ class RedirectTargetSpec extends SidewalkSpec with SignedUpAccounts with GuiceOn
     "send a new anonymous user's off-site or non-ASCII url home" in {
       for (url <- Seq(OffSite, "%2F%E4%B8%AD")) {
         val marker = UUID.randomUUID().toString
-        val result = route(app, FakeRequest(GET, s"/anonSignUp?url=$url&spec=$marker")).get
+        val result = route(app, FakeRequest(POST, s"/anonSignUp?url=$url&spec=$marker")).get
         redirectLocation(result) mustBe Some(s"/?spec=$marker")
         // The sign-up's activity-log write is async; poll for the marker to find the new account and clean it up.
         createdUserIds += eventually(timeout(Span(10, Seconds)), interval(Span(200, Millis))) {

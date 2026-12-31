@@ -49,13 +49,13 @@
   font: var(--text-small-regular);
 }
 
-#admin-info-content h1 {
+#admin-info-content h2 {
   font: var(--text-title-bold);
   margin-top: 0;
   margin-bottom: 0;
 }
 
-#admin-info-content h2 {
+#admin-info-content h3 {
   font: var(--text-body-bold);
   margin-top: calc(8px * var(--ui-scale));
   margin-bottom: 0;

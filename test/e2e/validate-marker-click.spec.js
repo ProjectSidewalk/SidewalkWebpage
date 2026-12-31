@@ -4,6 +4,8 @@
  */
 const {test, expect, serveAnyPano, loadValidate, pastDoubleTapGuard} = require('./fixtures');
 
+test.use({account: 'anonymous'});
+
 // Past the 200 ms hover grace timer, so a check that the card stays up (or down) runs after the timer could fire.
 const PAST_HIDE_DELAY_MS = 600;
 

@@ -1,6 +1,7 @@
 {
   "cta-select-region": "Para começar, clique em um bairro ou busque um endereço.",
   "cta-pick-start": "Clique em qualquer lugar do mapa para colocar seu ponto de partida",
+  "map-title": "Mapa para criar sua rota",
   "guide-select-region": "Clique para aproximar o mapa de {{region}}",
   "guide-pick-start": "Clique para começar sua rota",
   "guide-pick-end": "Clique para definir o ponto final — continue clicando para estender",

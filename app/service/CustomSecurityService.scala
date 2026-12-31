@@ -10,7 +10,7 @@ import play.api.libs.streams.Accumulator
 import play.api.mvc.Results.{Redirect, Status}
 import play.api.mvc.*
 import play.silhouette.api.Silhouette
-import play.silhouette.api.actions.{SecuredRequest, UserAwareRequest}
+import play.silhouette.api.actions.{SecuredErrorHandler, SecuredRequest, UserAwareRequest}
 import play.silhouette.api.util.ExtractableRequest
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
@@ -19,7 +19,8 @@ import scala.util.control.NonFatal
 class CustomSecurityService @Inject() (
     silhouette: Silhouette[DefaultEnv],
     authenticationService: AuthenticationService,
-    configService: ConfigService
+    configService: ConfigService,
+    defaultErrorHandler: SecuredErrorHandler
 )(using ec: ExecutionContext, mat: Materializer) {
 
   /**
@@ -39,7 +40,7 @@ class CustomSecurityService @Inject() (
 
   // Basic authentication without checking for role. Overriding each of the SecuredAction methods w/ different params.
   def SecuredAction(block: SecuredRequest[DefaultEnv, AnyContent] => Future[Result]): Action[AnyContent] = {
-    silhouette.SecuredAction.async { request =>
+    silhouette.SecuredAction(noAccountHandler(None)).async { request =>
       if (configService.getPanoSource == PanoSource.Infra3d && !request.identity.infra3dAccess) {
         Future.successful(infra3dAccessHelper(request.identity.role, request.path, request.queryString))
       } else {
@@ -49,7 +50,7 @@ class CustomSecurityService @Inject() (
   }
 
   def SecuredAction[B](bodyParser: BodyParser[B])(block: SecuredRequest[DefaultEnv, B] => Future[Result]): Action[B] = {
-    silhouette.SecuredAction.async(bodyParser) { request =>
+    silhouette.SecuredAction(noAccountHandler(None)).async(bodyParser) { request =>
       if (configService.getPanoSource == PanoSource.Infra3d && !request.identity.infra3dAccess) {
         Future.successful(infra3dAccessHelper(request.identity.role, request.path, request.queryString))
       } else {
@@ -63,7 +64,8 @@ class CustomSecurityService @Inject() (
       authorization: RoleBasedAuthorization[SidewalkUserWithRole, DefaultEnv#A]
   )(block: SecuredRequest[DefaultEnv, AnyContent] => Future[Result]): Action[AnyContent] = {
 
-    silhouette.SecuredAction.async { implicit request: SecuredRequest[DefaultEnv, AnyContent] =>
+    val noAccount = noAccountHandler(Some(authorization.roleToSignInAs))
+    silhouette.SecuredAction(noAccount).async { implicit request: SecuredRequest[DefaultEnv, AnyContent] =>
       authorization.checkAuthorization(request.identity, request.authenticator).flatMap {
         case Authorized =>
           if (configService.getPanoSource == PanoSource.Infra3d && !request.identity.infra3dAccess) {
@@ -81,7 +83,8 @@ class CustomSecurityService @Inject() (
       bodyParser: BodyParser[B]
   )(block: SecuredRequest[DefaultEnv, B] => Future[Result]): Action[B] = {
 
-    silhouette.SecuredAction.async(bodyParser) { implicit request: SecuredRequest[DefaultEnv, B] =>
+    val noAccount = noAccountHandler(Some(authorization.roleToSignInAs))
+    silhouette.SecuredAction(noAccount).async(bodyParser) { implicit request: SecuredRequest[DefaultEnv, B] =>
       authorization.checkAuthorization(request.identity, request.authenticator).flatMap {
         case Authorized =>
           if (configService.getPanoSource == PanoSource.Infra3d && !request.identity.infra3dAccess) {
@@ -129,6 +132,29 @@ class CustomSecurityService @Inject() (
       case None =>
         block(request)
     }
+  }
+
+  /**
+   * Answers a request that carries no account (#6145). A page being opened goes to the Continue page, unless an
+   * anonymous account could not open it anyway (it takes a signed-in role, or the city is Infra3D): then it goes
+   * straight to sign-in and no account is made. A fetch gets a 401 either way.
+   *
+   * @param needs The role the action takes, if it takes one.
+   */
+  private def noAccountHandler(needs: Option[Role]): SecuredErrorHandler = new SecuredErrorHandler {
+    override def onNotAuthenticated(using request: RequestHeader): Future[Result] = Future.successful {
+      val signIn: Option[Result] = needs
+        .map(role => unauthorizedErrorHelper(Role.Anonymous, role, request.path, request.queryString))
+        .orElse(
+          Option.when(configService.getPanoSource == PanoSource.Infra3d)(
+            infra3dAccessHelper(Role.Anonymous, request.path, request.queryString)
+          )
+        )
+      signIn.filter(_ => ControllerUtils.isNavigation(request)).getOrElse(ControllerUtils.anonSignupRedirect(request))
+    }
+
+    override def onNotAuthorized(using request: RequestHeader): Future[Result] =
+      defaultErrorHandler.onNotAuthorized
   }
 
   // Send user to sign in/up if they are anon. Use required role to show appropriate error message.

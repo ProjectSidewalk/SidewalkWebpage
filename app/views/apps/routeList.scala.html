@@ -10,11 +10,11 @@
  * the copy-share-link button, and timezone-correct dates.
  *
  * @param commonData Per-page config (city info).
- * @param user       The signed-in or anonymous display user (navbar only).
+ * @param user       The visitor, if they have an account (navbar only).
  * @param cityRoutes The city's routes, newest first, capped at RouteBuilderController.ListingMax.
  * @param truncated  Whether the city has more routes than the cap, so some are left off the page.
  *@
-@(commonData: CommonPageData, user: SidewalkUserWithRole, cityRoutes: Seq[RouteWithStats], truncated: Boolean
+@(commonData: CommonPageData, user: Option[SidewalkUserWithRole], cityRoutes: Seq[RouteWithStats], truncated: Boolean
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration)
 
 @isMetric = @{ControllerUtils.isMetric}
@@ -38,8 +38,8 @@
   else r.regionName
 }
 
-@common.main(commonData, Messages("seo.title.routes"), i18Namespaces = Seq("common", "dashboard")) {
-  @common.navbar(commonData, Some(user))
+@common.main(commonData, Messages("seo.title.routes", commonData.currentCity.cityNameShort), i18Namespaces = Seq("common", "dashboard")) {
+  @common.navbar(commonData, user)
 
   <main class="community-page" id="route-list-page">
     <header class="community-head">
