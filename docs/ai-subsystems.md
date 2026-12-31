@@ -92,7 +92,8 @@ or lack of one, stay as they are.
 **Config:** per city in `cityparams.conf`, `ai-tag-suggestions-enabled`, `ai-validation-enabled`,
 `ai-validation-modes` and `ai-validation-min-accuracy`; in `application.conf`, `ai-enabled`,
 `sidewalk-ai-api-hostname` and `sidewalk-ai-api-key`, which must match the AI server's key, so change both at the same
-time.
+time. Backend tests run with the AI off: see [Backend tests keep the AI
+offline](testing-and-ci.md#backend-tests-keep-the-ai-offline).
 
 **Deploying the AI server:** follow [How production is
 deployed](https://github.com/ProjectSidewalk/sidewalk-ai-api#how-production-is-deployed) in its README; merging a PR

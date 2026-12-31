@@ -2,18 +2,13 @@ package service
 
 import models.label.*
 import models.mission.MissionTable
-import models.pano.{PanoData, PanoSource}
+import models.pano.PanoSource
 import models.street.StreetEdgeTable
-import models.utils.MyPostgresProfile
-import org.scalatest.BeforeAndAfterAll
-import play.api.db.slick.DatabaseConfigProvider
 import play.api.libs.ws.{WSClient, WSRequest, WSResponse}
 import play.api.{Configuration, Environment}
-import slick.basic.{BasicProfile, DatabaseConfig}
 import slick.dbio.DBIO
 import util.{SidewalkSpec, StubService}
 
-import java.time.OffsetDateTime
 import scala.collection.mutable.ListBuffer
 import scala.concurrent.duration.*
 import scala.concurrent.{Await, ExecutionContext, Future}
@@ -24,37 +19,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
  * rule itself. The AI server and the existence check are stubs and failure rows are only recorded in memory, so it
  * needs no app, network or DB.
  */
-class AiFetchFailureSpec extends SidewalkSpec with BeforeAndAfterAll {
+class AiFetchFailureSpec extends SidewalkSpec with AiServiceFixtures {
 
   private given ec: ExecutionContext = ExecutionContext.global
-
-  /** Runs the actions here that ask the DB nothing. It would connect only for one that does, and then fail. */
-  private lazy val db = MyPostgresProfile.backend.Database.forURL("jdbc:postgresql://localhost:1/none")
-
-  override def afterAll(): Unit = {
-    super.afterAll()
-    db.close()
-  }
-
-  private val dbProvider: DatabaseConfigProvider = new DatabaseConfigProvider {
-    override def get[P <: BasicProfile]: DatabaseConfig[P] =
-      StubService.answeringWith[DatabaseConfig[P]](Map("db" -> (() => db)))
-  }
-
-  private val labelId = 1
-
-  /** A label on a pano from the given source. */
-  private def labelOn(source: PanoSource): LabelDataForAi = LabelDataForAi(
-    labelId,
-    LabelType.CurbRamp,
-    LabelPoint(0, labelId, panoX = 100, panoY = 60, canvasX = 0, canvasY = 0, canvasWidth = 720, canvasHeight = 480,
-      heading = 0, pitch = 0, zoom = 1, lat = None, lng = None, geom = None, computationMethod = None,
-      centerlineOffsetM = None, streetSide = None),
-    PanoData("pano", width = Some(200), height = Some(100), tileWidth = None, tileHeight = None,
-      captureDate = "2026-01", copyright = None, license = None, lat = None, lng = None, cameraHeading = None,
-      cameraPitch = None, cameraRoll = None, expired = false, lastViewed = OffsetDateTime.now, panoHistorySaved = None,
-      lastChecked = OffsetDateTime.now, source = source, hasBackup = None, address = None, sourceMetadata = None)
-  )
 
   /** An AI server that answers every request with its own "no imagery" 502. */
   private def aiServerWithoutThePano: WSClient = {
