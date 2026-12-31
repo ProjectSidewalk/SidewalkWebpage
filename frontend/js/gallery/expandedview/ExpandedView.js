@@ -189,6 +189,7 @@ export class ExpandedView {
       can_restore: p.can_restore,
       expired: p.expired,
       comments: p.comments,
+      view_count: p.view_count,
     };
   }
 

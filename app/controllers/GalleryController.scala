@@ -68,6 +68,7 @@ class GalleryController @Inject() (
     labelService: LabelService,
     panoDataService: PanoDataService,
     cropService: CropService,
+    labelViewService: LabelViewService,
     galleryService: GalleryService,
     regionService: RegionService
 )(using ec: ExecutionContext, assets: AssetsFinder)
@@ -235,14 +236,24 @@ class GalleryController @Inject() (
           .getGalleryLabels(n, labelTypes, loadedLabels, valOptions, regionIds, severities, tagsByLabelType,
             aiValOptions, userId, order, staticImageryOnly, labelIdList, source, includeLowQuality)
           .flatMap { labels =>
-            cropService.cropMarkers(labels.map(_.labelId)).map { markers =>
+            // Started before the for, so the two run side by side.
+            val labelIds: Seq[Int] = labels.map(_.labelId)
+            val markersFuture      = cropService.cropMarkers(labelIds)
+            val viewsFuture        = labelViewService.getCounts(labelIds.toSet)
+            for {
+              markers <- markersFuture
+              views   <- viewsFuture
+            } yield {
               val jsonList = labels.map { l =>
                 Json.obj(
                   "label" -> (LabelFormats.validationLabelMetadataToJson(
                     l,
                     panoDataService.backupImageUrl(l.panoId),
                     currUsername = request.identity.map(_.username)
-                  ) + ("can_edit" -> Json.toJson(l.fromCurrentUser || isAdmin(request.identity)))),
+                  ) ++ Json.obj(
+                    "can_edit"   -> (l.fromCurrentUser || isAdmin(request.identity)),
+                    "view_count" -> LabelViewService.publicViews(views.get(l.labelId))
+                  )),
                   "cropUrl"      -> panoDataService.cropUrl(l.labelId, l.labelType),
                   "thumbnailUrl" -> panoDataService.cropThumbnailUrl(l.labelId, l.labelType),
                   "cropMarker"   -> markers.get(l.labelId),

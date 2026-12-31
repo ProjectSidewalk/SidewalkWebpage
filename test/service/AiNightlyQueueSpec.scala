@@ -3,6 +3,7 @@ package service
 import com.typesafe.config.ConfigFactory
 import models.label.*
 import models.mission.MissionTable
+import models.pano.PanoSource
 import models.user.SidewalkUserTable
 import models.utils.MyPostgresProfile.api.*
 import org.scalatest.{Args, BeforeAndAfterEach, Status}
@@ -103,8 +104,8 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
   override def afterEach(): Unit  = { cleanUp(); super.afterEach() }
 
   /** Adds copies of a waiting label with these numbers, each on a panorama of its own that is older than the next. */
-  private def addLabels(numbers: Range): Unit = {
-    val template = run(labelTable.getLabelsToValidateWithAi(1)).headOption
+  private def addLabels(numbers: Range, source: PanoSource = PanoSource.Gsv): Unit = {
+    val template = run(labelTable.getLabelsToValidateWithAi(1, LabelType.aiLabelTypes)).headOption
       .getOrElse(fail("No label in the connected schema is waiting for the AI."))
       .labelId
     val _ = run(
@@ -113,7 +114,7 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
           val panoId = f"$PanoPrefix$number%05d"
           for {
             _ <- sqlu"""INSERT INTO pano_data (pano_id, width, height, capture_date, source)
-                        VALUES ($panoId, 16384, 8192, ${f"0000-$number%05d"}, 'gsv')"""
+                        VALUES ($panoId, 16384, 8192, ${f"0000-$number%05d"}, $source)"""
             labelId <- sql"""INSERT INTO label (label_id, audit_task_id, mission_id, user_id, pano_id, label_type,
                                                 temporary_label_id, street_edge_id)
                              SELECT (SELECT MAX(label_id) + 1 FROM label), audit_task_id, mission_id, user_id, $panoId,
@@ -171,18 +172,25 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
 
   /**
    * The AI service of a city that asks for tags, sending its requests to `url`.
-   * @param castVotes Whether the city also has the AI vote.
+   * @param castVotes   Whether the city also has the AI vote.
+   * @param voteModes   The city's `ai-validation-modes`, where they differ from the default.
+   * @param showTags    Whether the city asks for tags, which has it send every label type.
+   * @param imageExists What the existence check says of every panorama.
    */
   private def aiService(
       url: String,
       castVotes: Boolean = false,
-      failures: LabelAiFailureTable = failureTable
+      failures: LabelAiFailureTable = failureTable,
+      voteModes: String = "",
+      showTags: Boolean = true,
+      imageExists: Option[Boolean] = None
   ): AiServiceImpl = {
     val cityId  = app.injector.instanceOf[ConfigService].getCityId
     val changes = ConfigFactory.parseString(s"""
       ai-enabled = true
       city-params.ai-validation-enabled.$cityId = $castVotes
-      city-params.ai-tag-suggestions-enabled.$cityId = true
+      city-params.ai-tag-suggestions-enabled.$cityId = $showTags
+      city-params.ai-validation-modes.$cityId { $voteModes }
     """)
     val ws = app.injector.instanceOf[WSClient]
     new AiServiceImpl(
@@ -195,7 +203,7 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
       app.injector.instanceOf[LabelAiAssessmentTable],
       failures,
       app.injector.instanceOf[MissionTable],
-      StubService.answering[PanoDataService](Map("panoExists" -> Future.successful(None)))
+      StubService.answering[PanoDataService](Map("panoExists" -> Future.successful(imageExists)))
     )
   }
 
@@ -417,8 +425,55 @@ class AiNightlyQueueSpec extends SidewalkSpec with GuiceOneAppPerSuite with Roll
       addLabels(0 to 0)
       answer = _ => busy
       night(service, 10)
-      run(labelTable.getLabelsToValidateWithAi(1, Some(labelId(0)))) must have size 1
+      run(labelTable.getLabelsToValidateWithAi(1, LabelType.aiLabelTypes, Some(labelId(0)))) must have size 1
     }
+
+    "not let Mapillary labels on panos not scraped yet hold up the others, and assess them once they are" in
+      withAiServer { service =>
+        addLabels(0 to 11, PanoSource.Mapillary)
+        answer = number => if (number < 11) noImagery else good
+        val (firstSent, firstRun) = night(service, 10)
+        firstSent mustBe (0 until 10)
+        firstRun.left.map(_.contains("0 of 10 labels assessed (10 failed, 0 got no answer")) mustBe Left(true)
+        val (secondSent, secondRun) = night(service, 10)
+        secondSent mustBe (Seq(10, 11) ++ (0 until 8))
+        secondRun.map(run => (run.answered, run.failed, run.excluded)) mustBe Right((1, 9, 0))
+        failures(retryable = false) mustBe empty
+
+        answer = _ => good
+        (1 to 2).foreach(_ => night(service, 10))
+        assessed mustBe (0 to 11).toSet
+        failures(retryable = true) mustBe empty
+      }
+
+    "never send a Mapillary label again once its image is gone" in withAiServerAt { url =>
+      val service = aiService(url, imageExists = Some(false))
+      addLabels(0 to 0, PanoSource.Mapillary)
+      answer = _ => noImagery
+      night(service, 10)._2.map(_.excluded) mustBe Right(1)
+      failures(retryable = false) mustBe Set(0)
+      night(service, 10)._1 mustBe empty
+    }
+
+    "leave alone a type the city stopped sending, and clear its failures once assessed without a vote" in
+      withAiServerAt { url =>
+        def serviceWith(voteModes: String) = aiService(url, castVotes = true, voteModes = voteModes, showTags = false)
+        addLabels(0 to 1)
+        answer = _ => busy
+        night(serviceWith(""), 10)
+        failures(retryable = true) mustBe Set(0, 1)
+
+        answer = _ => good
+        val labelType = run(sql"SELECT label_type::text FROM label WHERE label_id = ${labelId(0)}".as[String].head)
+        night(serviceWith(s"$labelType { agree = off, disagree = off }"), 10) mustBe
+          ((Seq.empty, Right(AiNightlyRun())))
+        failures(retryable = true) mustBe Set(0, 1)
+
+        night(serviceWith("agree = shadow"), 10)._2.map(_.answered) mustBe Right(2)
+        assessed mustBe Set(0, 1)
+        votes mustBe empty
+        failures(retryable = true) mustBe empty
+      }
   }
 
   "a long outage" should {

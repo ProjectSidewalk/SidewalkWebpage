@@ -3441,18 +3441,20 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    * Get a list of labels for AI to validate: first those it hasn't failed on, prioritizing unvalidated labels on older
    * images, then those it has, the longest-ago failure first.
    * @param n The number of labels to retrieve
+   * @param labelTypes The label types to pick from, which depend on the city's AI settings (#5832)
    * @param labelId Only consider this label, for re-assessing one label right after its type changed (#3671)
    * @param failedBefore Only consider labels the AI has failed on (true) or hasn't (false)
    * @return A sequence of LabelDataForAi objects to feed to the SidewalkAI API for validation
    */
   def getLabelsToValidateWithAi(
       n: Int,
+      labelTypes: Set[LabelType],
       labelId: Option[Int] = None,
       failedBefore: Option[Boolean] = None
   ): DBIO[Seq[LabelDataForAi]] = {
     val possibleLabels = labels
       .filterOpt(labelId)(_.labelId === _)
-      .filter(_.labelType inSet LabelType.aiLabelTypes)
+      .filter(_.labelType inSet labelTypes)
       .join(userRoles)
       .on(_.userId === _.userId)
       .filter { case (l, ur) => ur.role =!= Role.Ai } // No labels created by AI
@@ -3473,7 +3475,10 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       .join(panoData)
       .on { case (((label, _), point), pd) => label.panoId === pd.panoId }
       .filter { case (((label, _), point), pd) =>
-        pd.width.isDefined && pd.height.isDefined && pd.source === PanoSource.Gsv
+        pd.width.isDefined && pd.height.isDefined &&
+        PanoSource.aiLabelTypesBySource
+          .map { case (source, types) => pd.source === source && (label.labelType inSet types) }
+          .reduce(_ || _)
       }
       .sortBy { case (((label, lastFailure), point), pd) =>
         (

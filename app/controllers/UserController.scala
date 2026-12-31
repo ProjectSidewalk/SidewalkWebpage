@@ -44,7 +44,8 @@ class UserController @Inject() (
     passwordHasher: PasswordHasher,
     rememberMeSettings: RememberMeSettings,
     mailerClient: MailerClient,
-    rateLimiter: service.RateLimiter
+    rateLimiter: service.RateLimiter,
+    labelViewService: service.LabelViewService
 )(using ec: ExecutionContext, assets: AssetsFinder)
     extends CustomBaseController(cc) {
   import UserController.*
@@ -227,6 +228,7 @@ class UserController @Inject() (
               )
             case Some(text) =>
               cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, text)
+              labelViewService.recordIfCardOpen(text, request.ipAddress)
               Ok(Json.obj())
           }
         }

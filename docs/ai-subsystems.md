@@ -24,30 +24,37 @@ Crosswalk labels, and suggests tags for them.
 
 **Flow:**
 1. `GetAiValidationsActor` runs nightly at the time `app/actor/ScheduledJobs.scala` gives each city, and picks up to 800
-   labels via `LabelTable.getLabelsToValidateWithAi` (GSV-only, not yet assessed as their current type, prioritized). A
-   retyped label is assessed again right away (`AiService.reassessAfterTypeChange`, #3671).
+   labels via `LabelTable.getLabelsToValidateWithAi` (GSV and Mapillary, per `PanoSource.aiLabelTypesBySource`; not yet
+   assessed as their current type; prioritized). New GSV labels are also sent as they are placed; Mapillary ones wait
+   for the nightly run, because the API reads their panos only from the scraped store. A retyped label is assessed again
+   right away (`AiService.reassessAfterTypeChange`, #3671).
 2. `AiService.callAiApi` POSTs `{label_type, panorama_id, x, y, city, coord_frame}` to
    `https://sidewalk-ai-api.cs.washington.edu/process` with the API key as a Bearer header, plus the pano's
    `camera_pitch` and `camera_roll` (degrees) when known and within ±30°, since the API gives a 400 beyond that. Human
    labels are sent as `level` (clicked in the gravity-levelled viewer), so the API uses pitch and roll to centre its
-   crop on the click (#4784/#5788); AI-labeler labels are `rig` and skip that step (#5790).
+   crop on the click (#4784/#5788); AI-labeler labels are `rig` and skip that step (#5790). Mapillary labels are `rig`
+   too, with no pose, since their clicks are already image pixels (#5852).
 3. The response (result, estimated accuracy, per-tag scores, API version, and each model's id, training date and
    HuggingFace revision) is saved in `label_ai_assessment` with the type it judged, so retyping a label makes it stale
-   (#3671). Where the city has AI validations on and accuracy ≥ `ai-validation-min-accuracy` (0.92 everywhere today), a
-   real `label_validation` is saved as the `SidewalkAI` user; below that, Unsure. If the API says it can't fetch the
-   panorama, a `label_ai_failure` row excludes the label for good. On any other failure the nightly job saves that row
-   with `retryable` set, which only puts the label behind the ones not tried yet: retries get a tenth of the batch, plus
-   any places left over, longest-ago failure first, and an assessment deletes the row. The job stops after 20 labels in
-   a row for which the AI server seems down: no connection, a timeout, or a 502, 503 or 504 page from the Apache in
-   front. Any other answer starts the count again, on purpose: 19 proxy errors, one 500 and 19 more don't stop it, since
-   a server that answers at all is worth asking. The limit is that 20 labels in a row that each hang or kill the server
-   end a night that could have gone on, so K of them at the front cost K/20 nights. The run is recorded as failed when
-   it assessed nothing, unless all that went wrong was labels that had failed before failing again, or fewer than 20
-   shut out for good. Labels shut out on such a failed night stay so: if an outage caused it, their `label_ai_failure`
-   rows have to be deleted by hand. The status misreads two cases: a server that answers errors for everything reads as
-   succeeded from the second night in a city with no new labels, and a healthy one reads as failed on a night whose only
-   untried label fails.
-4. Shown in the *Humans vs AI* admin dashboard (`/admin/humans-vs-ai`) and by the AI icon
+   (#3671). `AiVotePolicy` then decides whether it also becomes a `label_validation` by the `SidewalkAI` user, from the
+   mode the city gives that label type and verdict (see **Vote modes** below). If the API says it can't fetch the
+   panorama, a `label_ai_failure` row excludes the label for good. For Mapillary, that happens only if Mapillary clearly
+   says the image is gone (`fetchFailureIsPermanent`); otherwise it is a failure like any other, since the pano may just
+   not be scraped yet. Mapillary's usual answer for a deleted image isn't clear (`readMapillaryExistence`).
+4. On any other failure the nightly job saves that row with `retryable` set, which only puts the label behind the ones
+   not tried yet: retries get a tenth of the batch, plus any places left over, longest-ago failure first. An assessment
+   deletes the row, whether or not it brings a vote. The job stops after 20 labels in a row for which the AI server
+   seems down: no connection, a timeout, or a 502, 503 or 504 page from the Apache in front. Any other answer starts the
+   count again, on purpose: 19 proxy errors, one 500 and 19 more don't stop it, since a server that answers at all is
+   worth asking. The limit is that 20 labels in a row that each hang or kill the server end a night that could have gone
+   on, so K of them at the front cost K/20 nights.
+5. The run is recorded as failed when it assessed nothing, unless all that went wrong was labels that had failed before
+   failing again, or fewer than 20 shut out for good. Labels shut out on such a failed night stay so: if an outage
+   caused it, their `label_ai_failure` rows have to be deleted by hand. The status misreads two cases. A server that
+   answers errors for everything reads as succeeded from the second night in a city with no new labels. A healthy one
+   reads as failed on a night that assesses nothing and has an untried label that fails; on Mapillary that takes only a
+   new label whose pano isn't scraped yet, on a night with nothing else to assess.
+6. Shown in the *Humans vs AI* admin dashboard (`/admin/humans-vs-ai`) and by the AI icon
    (`frontend/js/common/aiLabelIndicator.js`) in Gallery, Validate and LabelMap. On Validate's marker, the icon's "AI
    can make mistakes" tooltip sits on the label card that the same hover opens (`LabelCardView`, #5359).
 
@@ -60,16 +67,39 @@ Crosswalk labels, and suggests tags for them.
   thresholds for the most recall at precision ≥ 0.92 (Wilson lower bound ≥ 0.90), the same bar as
   `ai-validation-min-accuracy`, so keep the two equal.
 
-**Config:** per city in `cityparams.conf`, `ai-tag-suggestions-enabled`, `ai-validation-enabled` and
-`ai-validation-min-accuracy`; in `application.conf`, `ai-enabled`, `sidewalk-ai-api-hostname` and `sidewalk-ai-api-key`,
-which must match the AI server's key, so change both at the same time.
+**Vote modes** (#5832): `ai-validation-modes` in `cityparams.conf` gives each city, label type and verdict (`agree`,
+`disagree`) one of four modes.
+
+| Mode | Assessment saved | Vote cast |
+|---|---|---|
+| `vote` | yes | the verdict when accuracy ≥ `ai-validation-min-accuracy` (0.92 everywhere today); below it, Unsure, or no vote where `below-bar = nothing` |
+| `unsure` | yes | Unsure, whatever the accuracy |
+| `shadow` | yes | none |
+| `off` | as `shadow`, unless the type has both verdicts off | none |
+
+By default the AI votes Unsure whenever it isn't confident, for every type and city: Agree is `vote` with
+`below-bar = unsure`, and Disagree is `unsure`. A lone Disagree hides a label (#5793), so `unsure` keeps the AI from
+casting one even if the AI server starts reporting higher accuracies for its Disagrees; a spec fails if any city sets
+`disagree = vote`. A city's block lists only what differs.
+
+A type with both verdicts off isn't sent to the AI, except where `ai-tag-suggestions-enabled` is on, because one call
+returns the verdict and the tags. For the same reason, with only one verdict off the type is still sent, and that
+verdict acts like `shadow` whatever the other's mode. `ai-validation-enabled = false` overrides all of this: no votes,
+and nothing scored except for tags. So a city that should only collect scores has it `true` with both verdicts in
+`shadow`. A new mode affects labels assessed from then on; labels already assessed aren't sent again, so their votes,
+or lack of one, stay as they are.
+
+**Config:** per city in `cityparams.conf`, `ai-tag-suggestions-enabled`, `ai-validation-enabled`,
+`ai-validation-modes` and `ai-validation-min-accuracy`; in `application.conf`, `ai-enabled`,
+`sidewalk-ai-api-hostname` and `sidewalk-ai-api-key`, which must match the AI server's key, so change both at the same
+time.
 
 **Deploying the AI server:** follow [How production is
 deployed](https://github.com/ProjectSidewalk/sidewalk-ai-api#how-production-is-deployed) in its README; merging a PR
 there deploys nothing on its own.
 
 **DB:** `label_ai_assessment`, `label_ai_failure`, AI user `51b0b927-3c8a-45b2-93de-bd878d1e5cf4` (role `AI`), mission
-type `aiValidation` (evolutions 281/282, 321/322; model revisions since 420; `retryable` since 443). The AI user's
+type `aiValidation` (evolutions 281/282, 321/322; model revisions since 420; `retryable` since 444). The AI user's
 per-schema rows (its `user_stat` row and one `aiValidation` mission per label type) came from 281 on older cities, and
 come from `db/scripts/seed-city-rows.sql` on a city onboarded since (#5349, #6036).
 
@@ -140,8 +170,8 @@ the label's `label_ai_info` row, which `submitAiLabelData` writes with the label
 The totals split the same way (#6092): `/v3/api/aggregateStats` has `ai_labels` and `ai_validations` beside its
 totals, and `/v3/api/overallStats` has `labels.count_from_ai` and `validations.ai`, all by the same rule.
 
-`ai_assessment.validation_result` is the model's own answer, not its vote: below `ai-validation-min-accuracy` the
-vote is saved as Unsure.
+`ai_assessment.validation_result` is the model's own answer, not its vote: the city's vote modes may turn it into an
+Unsure or cast no vote at all.
 
 The two AI joins add about a third to a whole-city `rawLabels` read, so a reader inside the site that ignores the AI
 fields (the neighborhood reports) sets `RawLabelFiltersForApi.aiProvenance = false`.
