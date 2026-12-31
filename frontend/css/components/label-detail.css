@@ -652,7 +652,8 @@ dialog.label-detail[open]::backdrop {
 
 .label-detail__meta-row--no-time .label-detail__timestamp-time { display: none; }
 .label-detail__meta-row--compact-details .label-detail__meta-cell--details > span:first-child { display: none; }
-.label-detail__meta-row--no-views :is(.label-detail__meta-cell--views, .label-detail__meta-divider--views) { display: none; }
+.label-detail__meta-row--no-views .label-detail__meta-cell--views,
+.label-detail__meta-row--no-views .label-detail__meta-divider--views { display: none; }
 
 /* #fitMetaRow's last resort. The card is a scroll container (overflow-y: auto computes overflow-x to auto), so an
    unbreakable row that no longer fits scrolls the whole card sideways instead of clipping. */
