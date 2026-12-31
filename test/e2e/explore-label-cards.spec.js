@@ -124,18 +124,22 @@ test('using a ribbon button closes its card, so the next click reaches the pano 
   expect(consoleErrors).toEqual([]);
 });
 
-test('a page in a language the cards aren\'t written in keeps the screenshot hover and never fetches cards', async ({
-  page, context, consoleErrors}) => {
-  const cardRequests = [];
-  page.on('request', (r) => {
-    if (new URL(r.url()).pathname === '/v3/api/labelCards') cardRequests.push(r.url());
-  });
-  await page.goto('/changeLanguage?language=es&url=%2F');
-  await openTutorialTags(page, context);
-  await page.locator(TUTORIAL_TAG).hover();
+test.describe('in Spanish', () => {
+  // The browser's language, since the language cookie's name differs per environment.
+  test.use({locale: 'es-ES'});
 
-  await expect(page.locator('#ps-tooltip.ps-tooltip--visible img.context-menu-tooltip__img--tag')).toBeVisible();
-  await expect(page.locator('#ps-tooltip .ps-label-card')).toHaveCount(0);
-  expect(cardRequests).toEqual([]);
-  expect(consoleErrors).toEqual([]);
+  test('a page in a language the cards aren\'t written in keeps the screenshot hover and never fetches cards', async ({
+    page, context, consoleErrors}) => {
+    const cardRequests = [];
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === '/v3/api/labelCards') cardRequests.push(r.url());
+    });
+    await openTutorialTags(page, context);
+    await page.locator(TUTORIAL_TAG).hover();
+
+    await expect(page.locator('#ps-tooltip.ps-tooltip--visible img.context-menu-tooltip__img--tag')).toBeVisible();
+    await expect(page.locator('#ps-tooltip .ps-label-card')).toHaveCount(0);
+    expect(cardRequests).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });
