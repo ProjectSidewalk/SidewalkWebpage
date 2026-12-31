@@ -28,10 +28,13 @@ import service.{
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, File}
+import java.time.{LocalDate, YearMonth}
+import java.time.format.DateTimeFormatter
 import javax.imageio.ImageIO
 import javax.inject.*
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Try
+import scala.util.control.NonFatal
 
 /**
  * Public social-share surface for a single label (issue #456).
@@ -65,6 +68,12 @@ class ShareController @Inject() (
     extends CustomBaseController(cc) {
   given Configuration = config
   private val logger  = Logger(this.getClass)
+
+  // Fewest views the public page shows (#6260): a smaller number makes a label look ignored.
+  private val MIN_PUBLIC_VIEWS = 5
+
+  // When opens of the label card began being logged (#5139), so the earliest a view count can reach back to.
+  private val VIEWS_LOGGED_SINCE = YearMonth.of(2026, 10)
 
   // The preview image is the same 3:2 shape as a stored crop (2x for retina), which suits summary_large_image cards.
   private val SHARE_IMAGE_WIDTH  = 1440
@@ -146,6 +155,10 @@ class ShareController @Inject() (
                 .map(_.find(s => s.storyId == sid && !s.hidden))
             )
             .getOrElse(Future.successful(None))
+          viewCount <- orNone(labelId, "views")(cc.loggingService.getLabelViews(labelId))
+          pageLoads <-
+            if (isAdmin) orNone(labelId, "page loads")(cc.loggingService.getSharePageLoads(labelId))
+            else Future.successful(None)
           goldExample <- if (isAdmin) goldExampleService.find(labelId) else Future.successful(None)
         } yield {
           val visitSuffix: String = linkedStory.map(s => s"_storyId=${s.storyId}").getOrElse("")
@@ -157,11 +170,51 @@ class ShareController @Inject() (
             if (isAdmin) s"Sidewalk - Label $labelId"
             else Messages("seo.title.label", Messages(meta.labelType.nameKey), commonData.currentCity.cityNameShort)
           Ok(
-            views.html.apps.sharedLabel(commonData, title, viewer, meta, labelLatLng, cityNameOf(commonData), shareMeta,
-              isAdmin, goldExample.map(_.reason.name))
+            views.html.apps.sharedLabel(
+              commonData,
+              title,
+              viewer,
+              meta,
+              labelLatLng,
+              cityNameOf(commonData),
+              shareMeta,
+              isAdmin,
+              goldExample.map(_.reason.name),
+              viewCaption = viewCount.filter(_ => !isAdmin).flatMap(viewCaption(_, meta.timestamp.toLocalDate)),
+              adminViews = adminViews(viewCount, pageLoads)
+            )
           )
         }
     }
+  }
+
+  /** The count, or None if it can't be read: a share page is worth showing without its view count (#6260). */
+  private def orNone(labelId: Int, what: String)(count: Future[Int]): Future[Option[Int]] =
+    count.map(Option(_)).recover { case NonFatal(e) =>
+      logger.warn(s"Could not count the $what of label $labelId", e)
+      None
+    }
+
+  /**
+   * The line under the label's card that says how often it was viewed (#6260).
+   *
+   * @param views   How many times the label's card was opened.
+   * @param labeled The day the label was made. Views of a newer label are counted from then.
+   * @return The line in the page's language, or None when there are too few views to show.
+   */
+  private def viewCaption(views: Int, labeled: LocalDate)(using messages: Messages): Option[String] =
+    Option.when(views >= MIN_PUBLIC_VIEWS) {
+      val since     = Seq(VIEWS_LOGGED_SINCE, YearMonth.from(labeled)).max
+      val sinceText =
+        since.atDay(1).format(DateTimeFormatter.ofLocalizedPattern("yMMM").withLocale(messages.lang.toLocale))
+      Messages("sharedlabel.views", views, sinceText)
+    }
+
+  /** The admin card's views row, e.g. "7 views · 73 page loads" (#6260). English, like the rest of that section. */
+  private def adminViews(views: Option[Int], pageLoads: Option[Int]): String = {
+    def count(n: Option[Int], noun: String): String =
+      n.fold(s"$noun count unavailable")(n => f"$n%,d $noun${if (n == 1) "" else "s"}")
+    s"${count(views, "view")} · ${count(pageLoads, "page load")}"
   }
 
   /**

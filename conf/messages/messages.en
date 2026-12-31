@@ -692,6 +692,7 @@ sharedlabel.stat.labels = labels
 sharedlabel.stat.validations = validations
 sharedlabel.stat.miles = miles explored
 sharedlabel.legend.title = What these labels mean
+sharedlabel.views = Viewed {0} times since {1}.
 dashboard.title = Your dashboard
 dashboard.you = You
 dashboard.hero.greeting = Welcome back, {0} 👋

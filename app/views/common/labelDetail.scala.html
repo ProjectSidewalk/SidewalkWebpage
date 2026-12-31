@@ -7,8 +7,10 @@
 * The card's own ids have been converted to BEM classes (`.label-detail__*`). The JS controller scopes its queries to the host root element so that multiple instances on different pages cannot collide with each other or with arbitrary `id="tags"`/`id="severity"` style elsewhere on the host page. The exception is the image adjustments panel's, which its labels need, so a page holds one card and no second copy of that panel.
 *
 * @param pageTitle On /label/:id, the label type's name: the title is then the page's h1, filled before any JS runs.
+* @param adminViews On /admin/label/:id, how often the label was viewed (#6260). Other hosts' cards leave the row out.
 *@
-@(admin: Boolean = false, withPaging: Boolean = false, pageTitle: Option[String] = None)(
+@(admin: Boolean = false, withPaging: Boolean = false, pageTitle: Option[String] = None,
+    adminViews: Option[String] = None)(
   using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: Configuration
 )
 
@@ -323,6 +325,10 @@
       <dd class="label-detail__admin-task"></dd>
       <dt>Previous Validations</dt>
       <dd class="label-detail__admin-prev-validations"></dd>
+      @adminViews.map { views =>
+        <dt>Views</dt>
+        <dd class="label-detail__admin-views">@views</dd>
+      }
     </dl>
     <div class="label-detail__flag-controls">
       @common.heading(titleLevel + 2, "label-detail__flag-title"){Manually set work quality for street}

@@ -209,4 +209,47 @@ class WebpageActivityAnalyticsSpec extends SidewalkSpec with RolledBackDb with G
       byDate.map(c => c.isAnonymous -> c.count).toMap mustBe Map(true -> 1, false -> 1)
     }
   }
+
+  "WebpageActivityTable's label view counts (#6260)" should {
+    // Higher than any real label id, so no row already in the DB can match.
+    val labelId = 200000007
+    val day     = OffsetDateTime.of(2026, 12, 1, 12, 0, 0, 0, ZoneOffset.UTC)
+
+    def row(activity: String, ip: String = "10.0.0.1", at: OffsetDateTime = day) =
+      table.insert(WebpageActivity(0, None, IpAddress(ip), activity, at))
+
+    "count one view per IP address per day, from any page" in {
+      val open  = s"LabelDetail_Show_labelId=${labelId}_source"
+      val views = runRolledBack(for {
+        _ <- row(s"$open=SharedLabel")
+        _ <- row(s"$open=SharedLabel", at = day.plusMinutes(5)) // A reload.
+        _ <- row(s"$open=LabelMap")                             // The same visitor, on another page.
+        _ <- row(s"$open=SharedLabel", at = day.plusDays(2))    // Back another day.
+        _ <- row(s"$open=GalleryExpanded", ip = "10.0.0.2")     // Someone else.
+        _ <- row(s"LabelDetail_Show_labelId=${labelId}1_source=LabelMap", ip = "10.0.0.3") // Another label.
+        _     <- row(s"Visit_SharedLabel=$labelId", ip = "10.0.0.4") // A page load that never ran the card.
+        count <- table.countLabelViews(labelId)
+      } yield count)
+      views mustBe 3
+    }
+
+    "count every page load, story links included, but not another label's" in {
+      val loads = runRolledBack(for {
+        _     <- row(s"Visit_SharedLabel=$labelId")
+        _     <- row(s"Visit_SharedLabel=$labelId")
+        _     <- row(s"Visit_SharedLabel=${labelId}_storyId=3")
+        _     <- row(s"Visit_SharedLabel=${labelId}1")
+        count <- table.countSharePageLoads(labelId)
+      } yield count)
+      loads mustBe 3
+    }
+
+    "find views through the index, since crawlers load share pages all day" in {
+      val plan = runRolledBack(for {
+        _     <- sqlu"SET LOCAL enable_seqscan = off"
+        lines <- sql"EXPLAIN #${table.countLabelViewsSql(labelId)}".as[String]
+      } yield lines.mkString("\n"))
+      plan must include("webpage_activity_card_open_label_id_idx")
+    }
+  }
 }

@@ -52,6 +52,13 @@
   min-width: 0;
 }
 
+.spotlight__views {
+  margin: 12px 2px 0;
+  font: var(--text-caption-medium);
+  color: var(--color-asphalt-300);
+  text-wrap: balance;
+}
+
 .spotlight__side {
   display: flex;
   flex-direction: column;

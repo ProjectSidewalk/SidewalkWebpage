@@ -792,6 +792,7 @@ sharedlabel.stat.labels = 個標記
 sharedlabel.stat.validations = 次驗證
 sharedlabel.stat.miles = 英里已探索
 sharedlabel.legend.title = 這些標記代表什麼
+sharedlabel.views = 自 {1}起已被瀏覽 {0} 次。
 dashboard.title = 您的儀表板
 dashboard.you = 您
 dashboard.hero.greeting = 歡迎回來，{0} 👋

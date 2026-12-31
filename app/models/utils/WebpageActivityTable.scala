@@ -173,6 +173,34 @@ class WebpageActivityTable @Inject() (protected val dbConfigProvider: DatabaseCo
   }
 
   /**
+   * SQL for the label whose card a row says was opened, as text, or NULL for any other row. Written exactly as in the
+   * index from evolution 443, which Postgres only uses for the same expression.
+   */
+  private val cardOpenLabelId: String =
+    "substring(activity FROM '^LabelDetail_Show_labelId=([0-9]{1,10})_source=')"
+
+  /** The query behind [[countLabelViews]], apart from it so a test can check that it uses the index. */
+  private[utils] def countLabelViewsSql(labelId: Int): String =
+    s"""SELECT COUNT(DISTINCT (ip_address, timestamp::date))
+       |FROM webpage_activity
+       |WHERE $cardOpenLabelId = '$labelId'""".stripMargin
+
+  /**
+   * How many times a label's card has been opened, on any page (#6260). One IP address counts once a day, so reloading
+   * the page doesn't add to it.
+   */
+  def countLabelViews(labelId: Int): DBIO[Int] = sql"#${countLabelViewsSql(labelId)}".as[Int].head
+
+  /**
+   * How many times a label's share page was requested, crawlers and link previews included (#6260). Reads the whole
+   * table, so it is only for pages crawlers can't reach.
+   */
+  def countSharePageLoads(labelId: Int): DBIO[Int] = {
+    val event = s"Visit_SharedLabel=$labelId"
+    activities.filter(a => a.activity === event || a.activity.startsWith(s"${event}_storyId=")).length.result
+  }
+
+  /**
    * The v3 API calls in the window, the rows every API analytics query below counts.
    *
    * @param days Number of past days to include (0 = all time).

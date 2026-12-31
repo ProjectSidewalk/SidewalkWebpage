@@ -718,6 +718,7 @@ sharedlabel.stat.labels = Labels
 sharedlabel.stat.validations = Validierungen
 sharedlabel.stat.miles = Meilen erkundet
 sharedlabel.legend.title = Was diese Labels bedeuten
+sharedlabel.views = Seit {1} {0}-mal angesehen.
 dashboard.title = Ihr Dashboard
 dashboard.you = Sie
 dashboard.hero.greeting = Willkommen zurück, {0} 👋
