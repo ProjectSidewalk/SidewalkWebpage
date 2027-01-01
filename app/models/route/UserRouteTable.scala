@@ -1,8 +1,8 @@
 package models.route
 
 import com.google.inject.ImplementedBy
-import models.audit.{AuditTaskTable, NewTask}
-import models.street.StreetEdgeRegionTableDef
+import models.audit.{AuditTaskTable, NewTask, ResumableRouteTask}
+import models.street.{StreetEdgeRegionTableDef, StreetEdgeTable}
 import models.user.SidewalkUserTableDef
 import models.utils.MyPostgresProfile
 import models.utils.MyPostgresProfile.api.*
@@ -41,7 +41,8 @@ trait UserRouteTableRepository {}
 @Singleton
 class UserRouteTable @Inject() (
     protected val dbConfigProvider: DatabaseConfigProvider,
-    auditTaskTable: AuditTaskTable
+    auditTaskTable: AuditTaskTable,
+    streetEdgeTable: StreetEdgeTable
 )(using ec: ExecutionContext)
     extends UserRouteTableRepository
     with HasDatabaseConfigProvider[MyPostgresProfile] {
@@ -141,6 +142,31 @@ class UserRouteTable @Inject() (
   }
 
   /**
+   * What a walk hands out next: the task to resume, else the earliest street in walking order not served yet. A street
+   * that is no longer open is passed over, as it is in the list the page gets (selectTasksInRoute).
+   *
+   * @return None when the walk has run out of streets (#5906).
+   */
+  private def nextStep(walk: UserRoute): DBIO[Option[ResumableRouteTask | RouteStreet]] = {
+    auditTaskTable.resumableRouteTask(walk.userRouteId).flatMap {
+      case Some(openTask) => DBIO.successful(Some(openTask))
+      case None           =>
+        val servedStreets = auditTaskUserRoutes.filter(_.userRouteId === walk.userRouteId).map(_.routeStreetId)
+        routeStreets
+          .filter(routeStreet => routeStreet.routeId === walk.routeId && !(routeStreet.routeStreetId in servedStreets))
+          .join(streetEdgeTable.streets)
+          .on(_.streetEdgeId === _.streetEdgeId)
+          .map { case (routeStreet, _) => routeStreet }
+          .sortBy(_.position)
+          .result
+          .headOption
+    }
+  }
+
+  /** @return Whether the walk still has a street to hand out, by the same pick [[getRouteTask]] makes. */
+  def hasTaskLeft(walk: UserRoute): DBIO[Boolean] = nextStep(walk).map(_.isDefined)
+
+  /**
    * Get the active audit_task for the given UserRoute. If there is none, create a new task and return it.
    * TODO this isn't a simple CRUD operation, so it should probably go in a Service file.
    *
@@ -148,38 +174,20 @@ class UserRouteTable @Inject() (
    * @param missionId
    */
   def getRouteTask(currRoute: UserRoute, missionId: Int): DBIO[Option[NewTask]] = {
-    val possibleTask: DBIO[Option[NewTask]] = auditTaskTable
-      .resumableRouteTask(currRoute.userRouteId)
-      .flatMap {
-        case Some(curr) =>
-          auditTaskTable
-            .selectTaskFromTaskId(curr.auditTaskId, currRoute.userId, Some(curr.routeStreetId), Some(curr.position))
-        case None => DBIO.successful(None)
-      }
-
-    possibleTask.flatMap {
-      case Some(task) => DBIO.successful(Some(task))
-      case None       =>
-        // Get the next street in the route: the earliest street in walking order that hasn't been audited.
-        val userTasks = auditTaskUserRoutes.filter(_.userRouteId === currRoute.userRouteId)
-        routeStreets
-          .joinLeft(userTasks)
-          .on(_.routeStreetId === _.routeStreetId)
-          .filter { case (routeStreet, userTask) => routeStreet.routeId === currRoute.routeId && userTask.isEmpty }
-          .sortBy { case (routeStreet, _) => routeStreet.position }
-          .map { case (routeStreet, _) =>
-            (routeStreet.streetEdgeId, routeStreet.routeStreetId, routeStreet.reverse, routeStreet.position)
-          }
-          .result
-          .headOption
-          .flatMap {
-            case Some((nextStreetId, routeStreetId, reversed, position)) =>
-              auditTaskTable
-                .selectANewTask(nextStreetId, currRoute.userId, missionId, reversed, Some(routeStreetId),
-                  Some(position))
-                .map(Some(_))
-            case None => DBIO.successful(None)
-          }
+    nextStep(currRoute).flatMap {
+      case Some(openTask: ResumableRouteTask) =>
+        auditTaskTable.selectTaskFromTaskId(
+          openTask.auditTaskId,
+          currRoute.userId,
+          Some(openTask.routeStreetId),
+          Some(openTask.position)
+        )
+      case Some(nextStreet: RouteStreet) =>
+        auditTaskTable
+          .selectANewTask(nextStreet.streetEdgeId, currRoute.userId, missionId, nextStreet.reverse,
+            Some(nextStreet.routeStreetId), Some(nextStreet.position))
+          .map(Some(_))
+      case None => DBIO.successful(None)
     }
   }
 
@@ -187,9 +195,10 @@ class UserRouteTable @Inject() (
    * Check if the given user route has been finished based on the audit_task table. Mark as complete if so.
    *
    * A street the labeler reported as imagery-less during this walk counts as done. It stays incomplete on purpose
-   * (#4922), so requiring a completed audit for every street would leave the walk active forever: the route is
-   * resumed ahead of any region assignment, and with nothing left to hand out the labeler gets the finished-region
-   * overlay on every visit instead of new work (#5008).
+   * (#4922), so requiring a completed audit for every street would leave the walk active after its last one (#5008).
+   *
+   * Only a save runs this. A walk that runs out of streets any other way is closed by the walker's next Explore visit
+   * (ExploreService.closeIfNoTaskLeft).
    *
    * @param userRouteId
    */
@@ -214,9 +223,15 @@ class UserRouteTable @Inject() (
       .result
       .flatMap {
         case true  => DBIO.successful(false)
-        case false => userRoutes.filter(_.userRouteId === userRouteId).map(_.completed).update(true).map(_ => true)
+        case false => markCompleted(userRouteId).map(_ => true)
       }
   }
+
+  def markCompleted(userRouteId: Int): DBIO[Int] =
+    userRoutes.filter(_.userRouteId === userRouteId).map(_.completed).update(true)
+
+  def discard(userRouteId: Int): DBIO[Int] =
+    userRoutes.filter(_.userRouteId === userRouteId).map(_.discarded).update(true)
 
   def insert(newUserRoute: UserRoute): DBIO[UserRoute] = {
     (userRoutes returning userRoutes) += newUserRoute

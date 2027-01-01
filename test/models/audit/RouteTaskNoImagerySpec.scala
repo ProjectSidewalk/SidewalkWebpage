@@ -1,6 +1,6 @@
 package models.audit
 
-import models.route.UserRouteTable
+import models.route.{UserRoute, UserRouteTable}
 import models.utils.MyPostgresProfile.api.*
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
@@ -46,12 +46,12 @@ class RouteTaskNoImagerySpec extends SidewalkSpec with GuiceOneAppPerSuite with 
           RETURNING region_id""".as[Int].head
   }
 
-  private def insertStreet(regionId: Int): DBIO[Int] = {
+  private def insertStreet(regionId: Int, status: String = "open"): DBIO[Int] = {
     for {
       streetId <- sql"""INSERT INTO street_edge (street_edge_id, geom, x1, y1, x2, y2, way_type, status)
                         SELECT COALESCE(MAX(street_edge_id), 0) + 1,
                                ST_GeomFromText('LINESTRING(0 0, 0.001 0.001)', 4326), 0, 0, 0.001, 0.001,
-                               'residential', 'open'
+                               'residential', $status::street_edge_status
                         FROM street_edge
                         RETURNING street_edge_id""".as[Int].head
       _ <- sqlu"""INSERT INTO street_edge_region (street_edge_id, region_id) VALUES ($streetId, $regionId)"""
@@ -79,6 +79,10 @@ class RouteTaskNoImagerySpec extends SidewalkSpec with GuiceOneAppPerSuite with 
           FROM user_route
           RETURNING user_route_id""".as[Int].head
   }
+
+  /** The seeded walk as the table hands it out, for the calls that take the row rather than its id. */
+  private def walk(userRouteId: Int, routeId: Int, userId: String): UserRoute =
+    UserRoute(userRouteId, routeId, userId, completed = false, discarded = false)
 
   /** Marks an audit task completed, standing in for a street the labeler walked to its end. */
   private def completeTask(taskId: Int): DBIO[Int] = {
@@ -278,10 +282,62 @@ class RouteTaskNoImagerySpec extends SidewalkSpec with GuiceOneAppPerSuite with 
     }
   }
 
+  "getRouteTask" should {
+    "resume an earlier open street when the furthest unfinished task is on a closed one (#5906)" in {
+      // Every street has been served, so nothing but the earlier street is left to hand out.
+      val (task, earlierTaskId) = runRolledBack(for {
+        userId      <- insertUser("closed-furthest")
+        regionId    <- insertRegion()
+        openSt      <- insertStreet(regionId)
+        closedSt    <- insertStreet(regionId, status = "closed")
+        routeId     <- insertRoute(userId, regionId, "5906-spec-closed-furthest")
+        openRs      <- insertRouteStreet(routeId, openSt, 0)
+        closedRs    <- insertRouteStreet(routeId, closedSt, 1)
+        userRouteId <- insertUserRoute(routeId, userId)
+        earlierTask <- insertTask(userId, openSt, userRouteId, openRs, minutesAgo = 30)
+        _           <- insertTask(userId, closedSt, userRouteId, closedRs, minutesAgo = 20)
+        routeTask   <- userRouteTable.getRouteTask(walk(userRouteId, routeId, userId), missionId = 0)
+      } yield (routeTask, earlierTask))
+
+      task.value.auditTaskId mustBe Some(earlierTaskId)
+    }
+
+    "skip a closed street and hand out the next open one (#5906)" in {
+      val (task, openStreetId) = runRolledBack(for {
+        userId      <- insertUser("closed-next")
+        regionId    <- insertRegion()
+        closedSt    <- insertStreet(regionId, status = "no_imagery")
+        openSt      <- insertStreet(regionId)
+        routeId     <- insertRoute(userId, regionId, "5906-spec-closed-next")
+        _           <- insertRouteStreet(routeId, closedSt, 0)
+        _           <- insertRouteStreet(routeId, openSt, 1)
+        userRouteId <- insertUserRoute(routeId, userId)
+        routeTask   <- userRouteTable.getRouteTask(walk(userRouteId, routeId, userId), missionId = 0)
+      } yield (routeTask, openSt))
+
+      task.value.edgeId mustBe openStreetId
+    }
+
+    "have nothing to hand out on a route whose streets are all closed (#5906)" in {
+      val (task, taskLeft) = runRolledBack(for {
+        userId      <- insertUser("all-closed")
+        regionId    <- insertRegion()
+        closedSt    <- insertStreet(regionId, status = "closed")
+        routeId     <- insertRoute(userId, regionId, "5906-spec-all-closed")
+        _           <- insertRouteStreet(routeId, closedSt, 0)
+        userRouteId <- insertUserRoute(routeId, userId)
+        routeTask   <- userRouteTable.getRouteTask(walk(userRouteId, routeId, userId), missionId = 0)
+        left        <- userRouteTable.hasTaskLeft(walk(userRouteId, routeId, userId))
+      } yield (routeTask, left))
+
+      task mustBe None
+      taskLeft mustBe false
+    }
+  }
+
   "updateCompleteness" should {
     "complete a route whose only unwalked street was reported as imagery-less (#5008)" in {
-      // A route that cannot complete is never discarded either, and it is resumed ahead of any region assignment —
-      // so with no task left to hand out the labeler gets the finished-region overlay on every later visit.
+      // The save that finishes the last street worth walking has to complete the route, or the walk stays active.
       val (completed, storedCompleted) = runRolledBack(for {
         userId      <- insertUser("completeness")
         regionId    <- insertRegion()
