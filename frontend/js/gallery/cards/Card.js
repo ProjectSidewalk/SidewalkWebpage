@@ -90,6 +90,7 @@ export class Card {
     tags: [],
     ai_generated: false,
     comments: [],
+    view_count: null,
     from_current_user: false,
     can_edit: false,
     deleted: false,

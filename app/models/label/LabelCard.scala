@@ -19,6 +19,9 @@ final case class StandardLink(label: String, url: String)
  *
  * @param alt What the photo shows, for screen readers
  * @param credit The ready-to-show credit line; it says so when the photo was cropped
+ * @param shortCredit The name to credit the photo by where a card has room for only a name: its author, shortened to
+ *                    the name they go by, or the source (`Google Street View`) when the source names nobody. A card
+ *                    shows these on one small line and links to the full credits on the credits page (#6148)
  * @param author Who took or published the photo, when the source names them
  * @param license The license the photo is published under, when the source names one
  * @param licenseUrl Where that license can be read
@@ -27,6 +30,7 @@ final case class StandardLink(label: String, url: String)
 final case class LabelCardPhoto(
     alt: String,
     credit: String,
+    shortCredit: String,
     author: Option[String],
     license: Option[String],
     licenseUrl: Option[String],
@@ -142,6 +146,9 @@ final case class LabelCard(
 
   /** @return A short name for this card in error messages and test clues, e.g. `CurbRamp/tag-narrow`. */
   def key: String = s"${labelType.name}/$folder"
+
+  /** @return The id of this card's section on the credits page, e.g. `CurbRamp-tag-narrow`. */
+  def creditsAnchor: String = s"${labelType.name}-$folder"
 
   /** @return The drawing's logical path under `public/`. */
   def drawingPath: String = s"${LabelCardCatalog.AssetDir}/$key/drawing.svg"

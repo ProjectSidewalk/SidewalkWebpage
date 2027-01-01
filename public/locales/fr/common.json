@@ -229,7 +229,7 @@
     "brightness": "Luminosité",
     "contrast": "Contraste",
     "reset": "Rétablir les valeurs par défaut",
-    "persist-note": "Ces réglages sont conservés dans Explorer et Valider jusqu'à leur réinitialisation."
+    "persist-note": "Ces réglages sont conservés d'une page à l'autre jusqu'à leur réinitialisation."
   },
   "mission-start-tutorial": {
     "example-type-label-correct": "EXEMPLE CORRECT",
@@ -529,5 +529,14 @@
       "text": "Pas sûr qu'il devrait y avoir un trottoir ici",
       "tooltip": "Il faut parfois plus de contexte, et il est difficile de déterminer d'après une seule image si un trottoir est nécessaire."
     }
+  },
+  "label-card": {
+    "press-key": "Appuyez sur <kbd>{{key}}</kbd>",
+    "new-tab": "(s’ouvre dans un nouvel onglet)",
+    "photos": "Photos :",
+    "credits": "Crédits",
+    "credits-label": "Crédits complets des photos",
+    "more": "Plus",
+    "keyboard-hint": "Appuyez sur Alt+↑ (Option+↑ sur Mac) pour atteindre les liens de cette carte."
   }
 }

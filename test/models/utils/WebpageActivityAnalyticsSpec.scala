@@ -134,9 +134,10 @@ class WebpageActivityAnalyticsSpec extends SidewalkSpec with RolledBackDb with G
     }
 
     lazy val calls = Seq(
-      // From outside: a script, a person opening the URL, a docs download button, another website, an old row, and
+      // From outside: two scripts, a person opening the URL, a docs download button, another website, an old row, and
       // another university site, which a browser calls same-site because it shares our domain.
       call(userAgent = Some("python-requests/2.31")),
+      call(userAgent = Some("Mozilla/5.0 (Windows NT 10.0; en-US) PowerShell/7.6.11")),
       call(site = sameOrigin, mode = Some(FetchMode.Navigate)),
       call("?filetype=csv&utm_source=docsDownload", site = sameOrigin, mode = cors),
       call(site = Some(FetchSite.CrossSite), mode = cors, originHost = Some("maps.example.org")),
@@ -146,9 +147,11 @@ class WebpageActivityAnalyticsSpec extends SidewalkSpec with RolledBackDb with G
       call(site = sameOrigin, mode = cors),
       call(site = sameSite, mode = cors, originHost = cityHost),
       call("?utm_source=team", userAgent = Some("python-requests/2.31")),
-      // A docs preview, and a crawler that says it is one.
+      // A docs preview, a crawler that says it is one, and a script that gives a browser's name but sends none of a
+      // browser's headers.
       call("?utm_source=apiDocs", site = sameOrigin, mode = cors),
-      call(userAgent = Some("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"))
+      call(userAgent = Some("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")),
+      call()
     )
 
     "follow what the request said about its caller" in {
@@ -163,13 +166,13 @@ class WebpageActivityAnalyticsSpec extends SidewalkSpec with RolledBackDb with G
       } yield (split, external, all, rows))
 
       bySource.filter(_.endpoint == endpoint).map(row => row.source -> row.count).toMap mustBe Map(
-        ApiSource.External -> 6L,
+        ApiSource.External -> 7L,
         ApiSource.OwnPages -> 3L,
         ApiSource.ApiDocs  -> 1L,
-        ApiSource.Crawler  -> 1L
+        ApiSource.Crawler  -> 2L
       )
-      externalOnly.find(_.endpoint == endpoint).map(_.count) mustBe Some(6L)
-      everySource.find(_.endpoint == endpoint).map(_.count) mustBe Some(11L)
+      externalOnly.find(_.endpoint == endpoint).map(_.count) mustBe Some(7L)
+      everySource.find(_.endpoint == endpoint).map(_.count) mustBe Some(13L)
       stored.map(row => (row.userAgent, row.fetchSite, row.fetchMode)) mustBe Seq(
         (Some(browser), Some(FetchSite.CrossSite), cors)
       )

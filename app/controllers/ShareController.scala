@@ -20,6 +20,7 @@ import service.{
   CropService,
   GoldExampleService,
   LabelService,
+  LabelViewService,
   PanoDataService,
   ShareImageCache,
   StoryService
@@ -60,7 +61,8 @@ class ShareController @Inject() (
     authenticationService: AuthenticationService,
     shareImageCache: ShareImageCache,
     storyService: StoryService,
-    goldExampleService: GoldExampleService
+    goldExampleService: GoldExampleService,
+    labelViewService: LabelViewService
 )(using ec: ExecutionContext, assets: AssetsFinder)
     extends CustomBaseController(cc) {
   given Configuration = config
@@ -152,6 +154,7 @@ class ShareController @Inject() (
           val visitEvent: String  =
             if (isAdmin) s"Visit_LabelView_Label=${labelId}_Admin=true" else s"Visit_SharedLabel=$labelId$visitSuffix"
           cc.loggingService.insert(viewer.map(_.userId), request.ipAddress, visitEvent)
+          if (!isAdmin) { val _ = labelViewService.recordPageLoad(labelId) }
           val shareMeta: Html = buildShareMeta(commonData, meta, linkedStory)
           val title: String   =
             if (isAdmin) s"Sidewalk - Label $labelId"

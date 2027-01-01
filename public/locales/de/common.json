@@ -229,7 +229,7 @@
     "brightness": "Helligkeit",
     "contrast": "Kontrast",
     "reset": "Auf Standard zurücksetzen",
-    "persist-note": "Diese Einstellungen bleiben in Erkunden und Validieren erhalten, bis Sie sie zurücksetzen."
+    "persist-note": "Diese Einstellungen bleiben seitenübergreifend erhalten, bis Sie sie zurücksetzen."
   },
   "mission-start-tutorial": {
     "example-type-label-correct": "RICHTIGES BEISPIEL",
@@ -529,5 +529,14 @@
       "text": "Ich bin mir nicht sicher, ob hier ein Trottoir sein sollte.",
       "tooltip": "Manchmal ist mehr Kontext erforderlich, und es ist schwierig, anhand eines einzelnen Bildes zu beurteilen, ob ein Trottoir notwendig ist."
     }
+  },
+  "label-card": {
+    "press-key": "Drücken Sie <kbd>{{key}}</kbd>",
+    "new-tab": "(öffnet in einem neuen Tab)",
+    "photos": "Fotos:",
+    "credits": "Bildnachweise",
+    "credits-label": "Alle Bildnachweise",
+    "more": "Mehr",
+    "keyboard-hint": "Drücken Sie Alt+↑ (Wahltaste+↑ auf einem Mac), um zu den Links dieser Karte zu gelangen."
   }
 }

@@ -25,7 +25,7 @@ The example images shown in the tooltips on Validate's disagree and unsure reaso
 <!-- label-cards:start (written by the #6125 port) -->
 ## `public/images/label-cards/`
 
-The photos on the label cards (#6125). Each photo's credit line, author, license and source are recorded with it in `conf/label-cards/<LabelType>.json` and published by `/v3/api/labelCards`. Most are our own Google Street View crops. These are the ones that came from somewhere else:
+The photos on the label cards (#6125). Each photo's credit line, short credit, author, license and source are recorded with it in `conf/label-cards/<LabelType>.json`, published by `/v3/api/labelCards`, and listed in full on the labeling guide's Photo Credits page (`/labelingGuide/photoCredits`), which each card's credit line links to. Most are our own Google Street View crops. These are the ones that came from somewhere else:
 
 | File | Author | License | Source |
 | --- | --- | --- | --- |

@@ -49,12 +49,22 @@ phases**, the first of which requires *zero tests to exist* so it can land immed
   one that lost the view not refused (#6229).
 - Connection comes from env vars so the *same* tests run against the CI database or a local dev DB (`DATABASE_URL`
   overrides the default).
-- **Schema:** `play.evolutions.db.default.autoApply=true` is already set and `conf/application.test.conf` does `include
-  "application.conf"`, so Play applies all evolutions automatically on first DB access — **once per CI job**. Measure
-  apply time in Phase 2; cache an evolved volume/image only if it proves slow.
+- **Schema:** the specs load `conf/application.conf`, which sets `play.evolutions.db.default.autoApply=true`, so Play
+  applies all evolutions automatically on first DB access — **once per CI job**. Measure apply time in Phase 2; cache
+  an evolved volume/image only if it proves slow.
 - **Isolation:** transaction-rollback per test for layer (b); `TRUNCATE … RESTART IDENTITY CASCADE` + minimal reseed in
   `beforeEach` for layer (c) (the HTTP path can't share a transaction). Never drop/re-evolve per test. Keep layer-(b)
   and layer-(c) suites separate (enforced via tags + directories).
+
+## Backend tests keep the AI offline
+
+`Test / javaOptions` in `build.sbt` turns the AI off for every spec and points it at `127.0.0.1:1`, which refuses every
+connection, so a spec can't reach the real AI server (#6264). A spec that needs the AI sets `ai-enabled` to true and
+replaces the `WSClient`, as `AiVoteModesDbSpec` and `AiNightlyQueueSpec` do. It never sets `sidewalk-ai-api-hostname`.
+`AiOfflineInTestsSpec` fails if any of this stops being true.
+
+Only sbt passes those options, so run specs with `make test-scala` or sbt, not another runner. A running sbt server
+keeps the options it started with: after a pull that changes `build.sbt`, run `sbt --client reload` in that checkout.
 
 ## Test dependencies
 
@@ -81,6 +91,8 @@ helpers. Formatting and coverage come from the **sbt-scalafmt** and **sbt-scover
   expects, which no seed makes true — `ci-seed.sql` records no `background_job_run` rows, and CI's actors are disabled,
   so those cases always run there. Seeding job runs would silently cancel them, so if the seed ever grows some, rewrite
   the cases rather than leaving them to report as passes.
+  `service/AiNightlyQueueSpec` can't roll back either, since the job it runs commits, and it shuts real labels out of the
+  job meanwhile, so its cases are canceled unless `CI=true`, and CI fails if they didn't run.
 - `util/ApiVisibleLabels.scala` — the `FROM` and `WHERE` of a query over the labels `/v3/api/rawLabels` serves, so a
   spec that picks a real label never picks one the API hides.
 - `util/AnonSession.scala` — `freshAnonSession()`, a distinct persistent user per call, minted through the real

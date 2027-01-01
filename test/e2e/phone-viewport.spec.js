@@ -161,6 +161,10 @@ async function checkLabelCardFits(page, {withoutAddress = false} = {}) {
       card.querySelector('.label-detail__meta-cell--address').hidden = hide;
       card.querySelector('.label-detail__meta-divider--address').hidden = hide;
       if (!hide) card.querySelector('.label-detail__address').textContent = address;
+      // Few labels in a test database have enough views to show the count (#6260), and it is what fills the strip.
+      card.querySelector('.label-detail__meta-cell--views').hidden = false;
+      card.querySelector('.label-detail__meta-divider--views').hidden = false;
+      card.querySelector('.label-detail__views').textContent = '1,234';
       // Cleared so the trims checked below can only come from a fit of the authored state, never an earlier one.
       row.classList.remove(...[...row.classList].filter(c => c.startsWith('label-detail__meta-row--')));
 
