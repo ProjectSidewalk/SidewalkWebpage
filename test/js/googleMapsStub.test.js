@@ -249,6 +249,14 @@ describe('StreetViewPanorama', () => {
     return order;
   }
 
+  test('counts every panorama constructed, as Google bills them', async () => {
+    const { maps } = await install();
+    expect(maps.__stub.panoramasBuilt).toBe(0);
+    new maps.StreetViewPanorama(document.createElement('div'));
+    new maps.StreetViewPanorama(document.createElement('div'));
+    expect(maps.__stub.panoramasBuilt).toBe(2);
+  });
+
   test('setPano on a known id moves there and fires the load events in order', async () => {
     const { maps } = await install();
     const el = document.createElement('div');

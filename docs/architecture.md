@@ -422,7 +422,7 @@ its siblings cache per JVM, so it also seeds that cache (`SwrCache.put`, #5418):
 computation takes longer than the reverse proxy allows a request, so a cold cache — after a deploy, or a city nobody
 opened in two days — would otherwise cost the first visitor a `502`. When the cache is cold anyway, the full-city
 endpoints wait at most 45 s and then answer `503` with `Retry-After: 30` while the computation finishes in the
-background; the AccessScore tool retries on that header and says so under its spinner. `/adminapi/cityScorecards`
+background; the AccessScore tool retries on that header and says so under its loading icon. `/adminapi/cityScorecards`
 does the same for Across Cities (`ConfigService.CrossCityColdWait`, #5432); both pages retry via `FetchWithRetry.js`.
 
 The **basemap refresh** (#5716, #6164) keeps the server's own copies of the maps' OpenStreetMap tiles, so the minimap,
@@ -770,7 +770,9 @@ loaded by the corresponding Twirl view:
   the pills continuing the row, and to its right in full screen, where the pills form a column. Shadows is a gamma
   curve (an SVG `feComponentTransfer` the model injects on first use) rather than brightness, because the dark
   sidewalks people struggle with sit in otherwise well-exposed scenes and a brightness multiplier clips the sky before
-  it opens the shadows. Values persist in localStorage, shared with Validate, which mounts the same two classes (below).
+  it opens the shadows. WebKit (Safari and every iOS browser) gets no Shadows row: it drops the whole `filter` when it
+  references an SVG filter over a GPU canvas, which would take Brightness and Contrast with it (#5683). Values persist
+  in localStorage, shared with Validate, which mounts the same two classes (below).
 - **`validate/`** — the Validate tool (confirm/reject others' labels). Which labels it serves, in what order,
   and why: [`docs/validation-queue.md`](validation-queue.md).
   A validator's first missions each carry a training example an admin pinned (#1445), explained by
@@ -1082,6 +1084,14 @@ loaded by the corresponding Twirl view:
   Each mouse/pen press on the pano holder captures the pointer, so a drag ends wherever it is let go
   (`test/e2e/label-card-drag.spec.js`): Infra3D only hears a release on its own canvas, and a disabled button over
   the imagery would swallow `mouseup` (#5295, #5294).
+  The card mounts the same image adjustments panel as Explore and Validate, on the same saved settings (#6248). Its
+  filter goes on three elements, `PopupPanoManager.adjustableImagery()`: a mount inside each viewer's canvas, and the
+  saved crop. The label markers are children of the canvases, so a filter there would recolor them; and since the
+  mounts exist before any viewer does, adjusting never builds one. The panel sits inside the card's markup, because a
+  modal `<dialog>` makes everything outside it inert, and opens just below the Image pill, as on Validate, following
+  the pill when the card or the page scrolls. While it is open it has the keyboard to itself, so an
+  arrow key never pages the card. The Image pill sits beside Hide Label; `LabelDetail` measures the row and moves it to
+  the top-right corner, then down to its icon, only where the wording or the "k of N" counter leaves no room.
   Infra3d's access token is minted server-side (`PanoDataService.getInfra3dToken`: an hour-long Cognito token, cached
   until it nears expiry), stamped into the page once, and renewed in place by `Infra3dViewer` through
   `GET /imageryAccessToken` five minutes before it expires, since the SDK has no refresh flow of its own. Failures
@@ -1327,8 +1337,10 @@ without a card. Cards are content, kept as data, not code:
   tag cards (`tags`), its reason cards (`reasons`), and the tags and reasons it knowingly leaves without a card
   (`tags_without_card`, `reasons_without_card`, so a gap is written down rather than overlooked). The English text
   is kept verbatim, not in `conf/messages`, whose `MessageFormat` drops every apostrophe that isn't doubled. Each
-  photo carries its own `credit` line, `source_url`, and, where the source names them, `author`, `license` and
-  `license_url`.
+  photo carries its own `credit` line, `short_credit`, `source_url`, and, where the source names them, `author`,
+  `license` and `license_url`. `short_credit` is the name a card credits the photo by on its one small credit line:
+  the author, shortened to the name they go by (`Oregon DOT`, `Payton Chung`), or `Google Street View` for our own
+  crops, which `LabelCardCatalogSpec` holds them to.
 - **Images** live under `public/images/label-cards/<LabelType>/<folder>/`: `drawing.svg` and `1.webp` to `3.webp`.
   The folder is `type`, `tag-<slug>` or `reason-<id>`. Paths are derived from label type, kind and key and never
   stored in the JSON, so a card can't point at another card's files.
@@ -1343,7 +1355,10 @@ the current city offers (`LabelService.getTagsForCurrentCity`, joined on label t
 card, as a flat `label_cards` list. Image URLs are the plain `/assets/...` paths, like `icon_url`, so a consumer can
 store one across deploys. Each card has a `language`: the text is English today, and the API returns the best text
 it has, saying which language it is in, rather than leaving a reader of another language with nothing. A tag card
-written before its tag exists is marked `awaiting_tag` and served once an evolution adds the tag.
+written before its tag exists is marked `awaiting_tag` and served once an evolution adds the tag. Each card's
+`credits_url` is its section of the labeling guide's **Photo Credits** page (`/labelingGuide/photoCredits`, anchor
+`LabelCard.creditsAnchor`, e.g. `#CurbRamp-tag-narrow`), which lists every card photo's full credit, source and
+license, for every card rather than the city's, so a card's link lands wherever the card was seen.
 
 Three specs hold it together. `LabelCardCatalogSpec` checks every file loads, every reason a type offers in
 `ValidationReason.catalog` has a card or is listed without one, every image a card implies exists and no stray file
@@ -1356,6 +1371,32 @@ View crops also needs its row in `docs/image-credits.md`, with the same credit l
 number of cards and a few strings of card text (and `LabelCardsApiSpec` the CurbRamp `narrow` card), so a new card or a
 copy edit to one of those updates the spec in the same change. Photos are WebP, quality 80, at most 720 px on the long
 edge, never upscaled. An evolution that adds or renames a tag updates these files in the same change.
+
+**On the page** (`frontend/js/common/label-card/`), three pieces any tool can reuse:
+
+- `LabelCardStore` fetches the endpoint once, at idle after the tool has started, and looks a card up by label type,
+  tag or reason. A card shows only when its `language` matches the page's on the primary subtag (`en-US` pages show
+  `en` cards); the page passes the languages cards exist in (`LabelCardCatalog.Language`, Explore's
+  `labelCardLanguages`), so a page in any other language never fetches and every control keeps the hover it had
+  before. A failed fetch does the same.
+- `labelCardHtml(card, {keyChar, showStandards, size})` builds the card's markup (`css/components/label-card.css`):
+  escaped throughout, only http(s) links (and the credits page's site path), every image with its size so the card
+  doesn't grow as images arrive. The photo credit is one line in the smallest type at the foot, beside the standards
+  (#6148): "Photos: Famartin, Google Street View · Credits", the photos' short credits with Google Street View last,
+  and Credits linking to `credits_url`. The card names Google and each photographer beside the
+  imagery, without letting the credit outweigh the lesson; the full credits are on the Photo Credits page. `size: 'compact'` is a card about half the area, for a host short on room: title, key,
+  drawing, two photos, headline and credit, with a "More" `<details>` that widens the card to full size and adds the
+  third photo, the rule and the standards.
+- `attachLabelCard(trigger, card, {keyChar, placement, dock, size, delayMs, log})` hands that markup to psTooltip as an
+  **interactive** card (`data-ps-tooltip-interactive`: it takes the pointer, Alt+Up moves focus into it, a touch
+  long-press opens it; see `psTooltip.js`'s header and [accessibility](accessibility.md#tool-uis-explore-and-validate))
+  and turns its open, close and link events into the `LabelCard_*` log rows ([logged events](logged-events.md)).
+
+Explore uses them on the context menu's tag buttons (docked just above the tag list, or below or beside it
+where there is no room, so a card doesn't get in the way of the other tags) and on the ribbon's label-type buttons and Other-menu entries. Both get the compact card; the
+ribbon's opens after a 700 ms rest (`data-ps-tooltip-delay`) rather than the usual 250 ms: the pointer mostly crosses the ribbon on
+its way to a click, and the card opens over the pano about to be labeled (#6148). A tag or type without a card keeps its old hover: the
+example screenshot for a tag, the shortcut-key tooltip for a type.
 
 **Translations and country variants** (not read by anything yet): a file beside the base one, such as
 `CurbRamp.es.json` or `CurbRamp.new-zealand.json`, overriding text fields per card, keyed the same way. See
@@ -1374,25 +1415,26 @@ than the container's UTC), so a city far from that zone, in Europe or Taiwan say
 invalid value falls back to the default with a logged warning. The Lunar New Year
 dates and the party-hat years are listed through 2031 and need extending before then.
 
-- **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the full-page loading icon
-  (`common/loadingLogo.scala.html`, the one partial every full-page loader uses). The pano-loading spinners, auth
-  pages, error page, favicon, share images and JSON-LD stay plain. Cities whose `city-params.logo-img` is not the
-  standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
+- **Where it shows.** The navbar logo (`common/navbar.scala.html`) and the loading icon
+  (`common/loadingLogo.scala.html`, the one partial that every full-page loader, pano-loading notice and map loading
+  card uses, so no page picks a season itself). The auth pages, error page, favicon, share images and JSON-LD stay
+  plain. Cities whose `city-params.logo-img` is not the standard `sidewalk-logo.png` keep their own logo all year (`SeasonalTheme.forLogo`).
 - **The art.** `public/images/seasonal/` is generated, not drawn by hand: `Seasonal/src/build_web_assets.py` in the
   SidewalkDesign repo writes it from the locked designs there. Navbar files are the horizontal logo padded by 37 units
   on top for the hats, and 20 on the left and 12 below for the Christmas Eve sleigh runner (#6200). `main.css` undoes
   every pad with a negative margin, so the image's margin box is the plain logo's and the wordmark doesn't move; the
   38px bar leaves 4.5px above the logo, so navbar-size hats are scaled to paint no higher than that. The generator
   never deletes a file it stops writing: remove one by hand (`SeasonalThemeSpec` fails until you do), and
-  `seasonal-logo.spec.js` fails if any navbar file paints outside its own viewBox. The full-page loading
+  `seasonal-logo.spec.js` fails if any navbar file paints outside its own viewBox. The loading
   icon is an SVG with CSS keyframes (#6195), translated from the After Effects comp's Lottie export by
   `Seasonal/src/gen_loader.py`: a 1 s loop of the wheel turning, the arm pushing and the sidewalk filling in. There is
   a plain one (`images/loader.svg`) and one per season (`images/seasonal/loader-<id>.svg`) built from the same art as
   that season's navbar logo, colours, hat, sleigh, sprout, Pride fan and lantern included. Each holds still under
   `prefers-reduced-motion` (an SVG shown as an `<img>` still honours the OS setting). Its box leaves room above the
-  rider for a hat, so `main.css` draws it at 115.6% of the loader slot and shifts it up and left. The Lunar New Year
+  rider for a hat, so `main.css` draws it at 115.6% of the loader slot and shifts it up and left; text above the icon
+  is spaced by that overhang (`--loader-overhang`). Validate's pano-loading notice is near black, so the icon sits on a
+  white chip there. The Lunar New Year
   navbar file is the one navbar logo that moves: its lantern sways from the pole, with the same reduced-motion rule.
-  The pano-loading spinners still use the plain animated WebP.
 - **QA and off switch.** `?season=<id>` (`christmas`, `christmas-eve`, `idpd`, `new-year`, `lunar-new-year`,
   `earth-day`, `disability-pride`, `halloween`, or `none`) overrides the date on any page but the landing page, which
   redirects its query string away. `seasonal-logos.enabled = false` in config turns the feature off.

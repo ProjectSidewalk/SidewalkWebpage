@@ -229,7 +229,7 @@
     "brightness": "Helderheid",
     "contrast": "Contrast",
     "reset": "Standaardwaarden herstellen",
-    "persist-note": "Deze instellingen blijven behouden in Ontdekken en Bevestigen totdat u ze herstelt."
+    "persist-note": "Deze instellingen blijven ook op andere pagina's behouden totdat u ze herstelt."
   },
   "mission-start-tutorial": {
     "example-type-label-correct": "JUISTE VOORBEELD",
@@ -529,5 +529,14 @@
       "text": "Ik weet niet zeker of hier een trottoir hoort te liggen.",
       "tooltip": "Soms is meer context nodig, en het is moeilijk om op basis van slechts één afbeelding te bepalen of een trottoir nodig is."
     }
+  },
+  "label-card": {
+    "press-key": "Druk op <kbd>{{key}}</kbd>",
+    "new-tab": "(opent in een nieuw tabblad)",
+    "photos": "Foto's:",
+    "credits": "Credits",
+    "credits-label": "Alle fotocredits",
+    "more": "Meer",
+    "keyboard-hint": "Druk op Alt+↑ (Option+↑ op een Mac) om bij de links in deze kaart te komen."
   }
 }

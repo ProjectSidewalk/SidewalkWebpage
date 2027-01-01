@@ -19,6 +19,7 @@ import service.{
   LabelEditOutcome,
   LabelEditService,
   LabelService,
+  LabelViewService,
   PanoDataService,
   ValidationService
 }
@@ -35,7 +36,8 @@ class LabelController @Inject() (
     validationService: ValidationService,
     aiService: AiService,
     panoDataService: PanoDataService,
-    cropService: CropService
+    cropService: CropService,
+    labelViewService: LabelViewService
 )(using ec: ExecutionContext, mat: Materializer)
     extends CustomBaseController(cc) {
 
@@ -79,10 +81,17 @@ class LabelController @Inject() (
     val userId: String = request.identity.map(_.userId).getOrElse(NoUserId)
     labelService.getSingleLabelMetadata(labelId, userId).flatMap {
       case Some(metadata) =>
-        cropService.cropMarker(labelId).map { marker =>
+        // Started before the for, so the two run side by side.
+        val markerFuture = cropService.cropMarker(labelId)
+        val viewsFuture  = labelViewService.getCounts(Set(labelId))
+        for {
+          marker <- markerFuture
+          views  <- viewsFuture
+        } yield {
           Ok(
             LabelFormats.labelMetadataWithValidationToJson(metadata, request.identity.map(_.username)) ++
               Json.obj(
+                "view_count"       -> LabelViewService.publicViews(views.get(labelId)),
                 "crop_url"         -> panoDataService.cropUrl(metadata.labelId, metadata.labelType),
                 "crop_marker"      -> marker,
                 "backup_image_url" -> panoDataService.backupImageUrl(metadata.panoId),

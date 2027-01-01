@@ -1,9 +1,9 @@
 /*
  * The pano image adjustments popover (shadows / brightness / contrast sliders, #3136). Opened from the Image pill in
  * the chevron menu beside Explore's Stuck button and from the one in the chevron menu beside desktop Validate's
- * hide-label toggle (#5501); the markup is app/views/common/panoImageAdjustments.scala.html and the sliders are the
- * shared .ps-range primitive. A component rather than a page file because both pages link it. Sizes scale with
- * --ui-scale.
+ * hide-label toggle (#5501), and from the label card's Image pill (#6248); the markup is
+ * app/views/common/panoImageAdjustments.scala.html and the sliders are the shared .ps-range primitive. Sizes scale
+ * with --ui-scale.
  */
 
 .pano-image-adjustments {
@@ -13,6 +13,7 @@
   left: -9999px;       /* Off-screen until positioned, so the first paint never flashes at the origin. */
   top: -9999px;
   width: calc(290px * var(--ui-scale, 1));
+  overflow-y: auto;    /* JS cuts its height where a short window has no room for all of it. */
   padding: calc(12px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
   background: var(--color-neutral-white);
   color: var(--color-neutral-900);
@@ -94,6 +95,10 @@
   font: var(--text-caption-regular);
   color: var(--color-neutral-700);
   margin: 0 0 calc(4px * var(--ui-scale, 1));
+
+  /* No lone word on the last line. */
+  /* stylelint-disable-next-line plugin/use-baseline -- progressive: ignored where unsupported, nothing breaks */
+  text-wrap: pretty;
 }
 
 .pano-image-adjustments__footer {

@@ -332,6 +332,72 @@ async function firstGalleryLabelId(page, context) {
   return (await image.getAttribute('id')).replace('label_id_', '');
 }
 
+// A crop serveLabelsAsLive() serves itself, so which labels have one on the connected database doesn't decide what runs.
+const STAND_IN_CROP = '/cropImage/e2e-stand-in.png';
+
+/**
+ * Rewrites every label a card fetches as a live one, which the Maps stub then answers for, so whether its imagery is
+ * still up doesn't decide what the card shows. Every pano CI's seed names is expired, and an expired label is shown
+ * from our own copy, which Google doesn't bill.
+ * @param {import('@playwright/test').BrowserContext} context - The browser context, before its page loads.
+ * @param {Object} [opts] - Options.
+ * @param {boolean} [opts.crop=true] - Whether the labels have a saved crop.
+ */
+async function serveLabelsAsLive(context, {crop = true} = {}) {
+  await serveAnyPano(context);
+  await context.route(`**${STAND_IN_CROP}`, (route) =>
+    route.fulfill({body: TRANSPARENT_PIXEL, contentType: 'image/png'}));
+  await context.route('**/label/id/*', async (route) => {
+    const response = await route.fetch();
+    const label = await response.json();
+    await route.fulfill({response, json: {...label, expired: false, crop_url: crop ? STAND_IN_CROP : null}});
+  });
+}
+
+/**
+ * Finds a label and has it served as a live one.
+ * @param {import('@playwright/test').Page} page - The test's page.
+ * @param {import('@playwright/test').BrowserContext} context - The page's context.
+ * @param {Object} [opts] - Options.
+ * @param {boolean} [opts.crop=true] - Whether the label has a saved crop.
+ * @returns {Promise<string>} The label's id. Skips the test if there are no labels.
+ */
+async function liveLabel(page, context, {crop = true} = {}) {
+  base.test.slow();
+  await stubMapbox(context);
+  await serveLabelsAsLive(context, {crop});
+  const labelId = await firstGalleryLabelId(page, context);
+  // Loading Gallery moves the mouse, which is remembered (#6145). Left alone, the label would open as it does for
+  // someone already using the site: with no wait.
+  await forgetPersonActed(context);
+  return labelId;
+}
+
+/**
+ * Picks a labeler whose dashboard map shows at least two labels, the fewest such, so the walk stays short.
+ *
+ * The arrows step only among labels the map's filters show, and an admin's view opens with every filter open,
+ * validated-incorrect labels included (#6191), so every label in the feed counts.
+ * @param {import('@playwright/test').APIRequestContext} request - A request client signed in as an admin.
+ * @returns {Promise<?{username: string, labelIds: number[]}>} The labeler and the label ids their map shows, in id
+ *     order, or null if no one has two.
+ */
+async function labelerWithTwoLabels(request) {
+  const stats = (await (await request.get('/adminapi/getUserStats')).json()).user_stats;
+  const candidates = stats.filter((u) => u.labels >= 2).sort((a, b) => a.labels - b.labels);
+  // The stat counts labels the map leaves out (no location, tutorial), so check candidates
+  // against the feed itself, fewest first; the first that qualifies ends the search. Capped, generously, so data
+  // where no one qualifies skips through requireData instead of running into the test timeout.
+  for (const user of candidates.slice(0, 50)) {
+    const response = await request.get(`/userapi/labels?userId=${user.user_id}`);
+    if (!response.ok()) continue;
+    const feed = await response.json();
+    const labelIds = feed.features.map((f) => f.properties.label_id).sort((a, b) => a - b);
+    if (labelIds.length >= 2) return {username: user.username, labelIds};
+  }
+  return null;
+}
+
 /**
  * @param {number[]} a - A [lng, lat] point.
  * @param {number[]} b - Another.
@@ -552,6 +618,92 @@ async function horizontalOverflowReport(page) {
   });
 }
 
+// The tutorial pano, as GsvViewer's custom-pano provider and evolution 360 serve it.
+const TUTORIAL_PANO = {width: 4096, height: 2048, cameraHeading: 50.3866};
+
+// The curb ramp the 'label-attribute-1' step in OnboardingStates.js asks for; its coordinates are 3.25x the pano's.
+const CURB_RAMP_TARGET = {x: 1170 / 3.25, y: 3800 / 3.25};
+
+/**
+ * Takes a fresh user through the Explore tutorial's intro and places its curb ramp, leaving the label's context menu
+ * open on the rating step. The tutorial gives every new user the same pano and POV, and runs on the Maps stub, so
+ * nothing is billed (#5129); the stub draws no pano, but Explore takes clicks on its own layer and projects them
+ * through the POV, which the stub keeps.
+ * @param {import('@playwright/test').Page} page - A page in a context with no session yet.
+ * @param {import('@playwright/test').BrowserContext} context - The page's context.
+ * @param {object} [options]
+ * @param {boolean} [options.readCardFirst] - Rest on the Curb Ramp button until its label card is up, then click it,
+ *   as a labeler reading the card does (#6148).
+ * @returns {Promise<{placed: Promise<import('@playwright/test').Response>, layer: {x: number, y: number,
+ *   width: number, height: number}, target: {x: number, y: number}, pov: object}>} The save of the placed label
+ *   (it is saved as soon as it is placed), and where it was placed.
+ */
+async function placeTutorialCurbRamp(page, context, {readCardFirst = false} = {}) {
+  await stubMapbox(context);
+  await page.goto('/explore');
+  await waitForAppReady(page);
+  await page.locator('#page-loading').waitFor({state: 'hidden'});
+
+  const intro = page.locator('#tutorial-intro-next-btn');
+  await intro.waitFor();
+  for (let i = 0; i < 10 && await intro.isVisible(); i++) await intro.click();
+  await base.expect(intro).toBeHidden();
+  await page.locator('#onboarding-ok-button').click();
+  if (readCardFirst) {
+    await page.locator('#mode-switch-button-curb-ramp').hover();
+    await base.expect(page.locator('#ps-tooltip.ps-tooltip--visible .ps-label-card')).toBeVisible();
+  }
+  await page.locator('#mode-switch-button-curb-ramp').click();
+  if (readCardFirst) {
+    // Closed by the click itself, with the pointer still on the button, not by the pointer moving off later.
+    await base.expect(page.locator('#ps-tooltip.ps-tooltip--visible')).toBeHidden({timeout: 1000});
+  }
+
+  const placed = page.waitForResponse(async (r) => r.request().method() === 'POST' && r.ok()
+    && new URL(r.url()).pathname === '/task' && (await r.json()).label_ids?.length > 0);
+  const drawingLayer = page.locator('#label-drawing-layer');
+  await base.expect(drawingLayer).toBeVisible();
+  const layer = await drawingLayer.boundingBox();
+  const pov = await page.evaluate(() => window.svl.panoManager.getPov());
+  const target = povToCanvas(panoCoordToPov(CURB_RAMP_TARGET), pov, layer.width, layer.height);
+  await page.mouse.click(layer.x + target.x, layer.y + target.y);
+  // Only an accepted click reaches the rating step; a miss asks the user to delete the label.
+  await base.expect(page.locator('#severity-menu'), 'the tutorial rejected the click as off target').toBeVisible();
+  return {placed, layer, target, pov};
+}
+
+/**
+ * Inverts util.pano.povToPanoCoord for the tutorial pano.
+ * @param {{x: number, y: number}} coord - A point on the pano image.
+ * @returns {{heading: number, pitch: number}} The POV that centers it.
+ */
+function panoCoordToPov(coord) {
+  const {width, height, cameraHeading} = TUTORIAL_PANO;
+  return {heading: (cameraHeading - 180 + 360 * coord.x / width + 720) % 360, pitch: 90 * (1 - 2 * coord.y / height)};
+}
+
+/**
+ * Copy of util.pano.centeredPovToCanvasCoord at the zoomToFov field of view, which Explore's 3:2 canvas renders. A
+ * copy because the bundle doesn't expose `util`, and its module can't load outside a browser.
+ * @param {{heading: number, pitch: number}} centered - The POV that centers the point.
+ * @param {{heading: number, pitch: number, zoom: number}} pov - The viewer's current POV.
+ * @param {number} width - Canvas width in CSS px.
+ * @param {number} height - Canvas height in CSS px.
+ * @returns {{x: number, y: number}} Where the point sits on the canvas.
+ */
+function povToCanvas(centered, pov, width, height) {
+  const rad = Math.PI / 180;
+  const fov = (pov.zoom <= 2 ? 126.5 - pov.zoom * 36.75 : 195.93 / Math.pow(1.92, pov.zoom)) * rad;
+  const f = (width / 2) / Math.tan(fov / 2);
+  const [h, p, h0, p0] = [centered.heading * rad, centered.pitch * rad, pov.heading * rad, pov.pitch * rad];
+  const [x, y, z] = [f * Math.cos(p) * Math.sin(h), f * Math.cos(p) * Math.cos(h), f * Math.sin(p)];
+  const [x0, y0, z0] = [f * Math.cos(p0) * Math.sin(h0), f * Math.cos(p0) * Math.cos(h0), f * Math.sin(p0)];
+  const t = (x0 * x0 + y0 * y0 + z0 * z0) / (x0 * x + y0 * y + z0 * z);
+  const du = t * (x * Math.cos(h0) - y * Math.sin(h0));
+  const dv = t * (-x * Math.sin(p0) * Math.sin(h0) - y * Math.sin(p0) * Math.cos(h0) + z * Math.cos(p0));
+  return {x: width / 2 + du, y: height / 2 - dv};
+}
+
 const test = base.test.extend({
   /**
    * Whether the test starts with an account. A spec that opens a page that needs one (Explore, Validate) asks for
@@ -630,6 +782,9 @@ module.exports = {
   loadAndSettle,
   requireData,
   firstGalleryLabelId,
+  serveLabelsAsLive,
+  liveLabel,
+  labelerWithTwoLabels,
   metersBetween,
   openStreetSegment,
   openStreet,
@@ -640,6 +795,7 @@ module.exports = {
   readLabel,
   withoutMissingBackups,
   horizontalOverflowReport,
+  placeTutorialCurbRamp,
   PHONE_DEVICE,
   STORAGE_STATE,
 };

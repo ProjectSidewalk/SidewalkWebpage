@@ -40,6 +40,16 @@ describe('the label card', () => {
       expect(q('.label-detail__admin-task').textContent).toBe('900');
     });
 
+    test('an admin card shows both view counts, however small, or says it has none', async () => {
+      const admin = { admin_data: { previous_validations: [] } };
+      const { show, q } = await mountCard({ admin: true });
+      await show({ ...admin, admin_views: { views: 1, page_loads: 1073 } });
+      expect(q('.label-detail__admin-views').textContent).toBe('1 view · 1,073 page loads');
+
+      await show({ ...admin, admin_views: null });
+      expect(q('.label-detail__admin-views').textContent).toBe('Unavailable');
+    });
+
     test('a label the server can\'t find is reported and rejects', async () => {
       const { detail } = await mountCard({ routes: { 'GET /label/id/7': { status: 404, body: {} } } });
       const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
@@ -244,16 +254,50 @@ describe('the label card', () => {
       resize();
       expect([...row.classList]).toEqual(['label-detail__meta-row', 'label-detail__meta-row--no-time']);
 
-      // Still too wide with both gone: the row wraps.
+      // Too wide until the Details word goes too.
       widths(address, () => 100, 100);
+      widths(row, () => (row.classList.contains('label-detail__meta-row--compact-details') ? 300 : 400), 300);
+      resize();
+      expect([...row.classList]).toEqual(['label-detail__meta-row', 'label-detail__meta-row--no-time',
+        'label-detail__meta-row--compact-details']);
+
+      // Still too wide with both gone: the row wraps, which makes room for the word again.
       widths(row, () => 400, 300);
       resize();
-      expect(row.classList.contains('label-detail__meta-row--compact-details')).toBe(true);
+      expect(row.classList.contains('label-detail__meta-row--compact-details')).toBe(false);
       expect(row.classList.contains('label-detail__meta-row--wrap')).toBe(true);
 
       widths(row, () => 300, 300);
       resize();
       expect([...row.classList]).toEqual(['label-detail__meta-row']);
+    });
+
+    test('shows the view count the server sent, and nothing for a label without one', async () => {
+      const { show, q } = await mountCard();
+      await show({ view_count: 1234 });
+      expect(q('.label-detail__meta-cell--views').hidden).toBe(false);
+      expect(q('.label-detail__meta-divider--views').hidden).toBe(false);
+      expect(q('.label-detail__views').textContent).toBe('1,234');
+
+      await show({ view_count: null });
+      expect(q('.label-detail__meta-cell--views').hidden).toBe(true);
+      expect(q('.label-detail__meta-divider--views').hidden).toBe(true);
+      expect(q('.label-detail__views').textContent).toBe('');
+    });
+
+    test('wraps rather than cutting the address to a few letters', async () => {
+      const { q, resize, show } = await mountWithObserver();
+      const row = q('.label-detail__meta-row');
+      await show({ pano_data: { address: '1 Main St' } });
+      widths(row, () => 300, 300);
+
+      widths(q('.label-detail__address'), () => 180, 59);
+      resize();
+      expect(row.classList.contains('label-detail__meta-row--wrap')).toBe(true);
+
+      widths(q('.label-detail__address'), () => 180, 60);
+      resize();
+      expect(row.classList.contains('label-detail__meta-row--wrap')).toBe(false);
     });
 
     test('a label\'s stored address shows as plain text until live imagery confirms it', async () => {

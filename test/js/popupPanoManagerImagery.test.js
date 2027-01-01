@@ -297,4 +297,33 @@ describe('PopupPanoManager imagery and markers', () => {
     expect(marker.style.display).toBe('block');
     expect(marker.style.left).toBe('');
   });
+
+  test('the adjustable imagery is each viewer\'s own mount and the crop, all there before any viewer is built (#6248)',
+    async () => {
+      const manager = await createManager();
+      expect(manager.adjustableImagery()).toEqual(
+        [byId('pano-imagery'), byId('pano-pannellum-imagery'), byId('pano-fallback-image')]);
+      expect(viewerType.create).not.toHaveBeenCalled();
+      expect(pannellumCreate).not.toHaveBeenCalled();
+
+      await manager.setPano('pano-1', POV, null);
+      await manager.setPano('pano-old', POV, null, true, { pano_id: 'pano-old' });
+      // The Mapillary and Infra3D viewers look their mount up by its id.
+      expect(viewerType.create.mock.calls[0][0].id).toBe('pano-imagery');
+      expect(pannellumCreate.mock.calls[0][0].id).toBe('pano-pannellum-imagery');
+    });
+
+  test('nothing drawn over the imagery sits inside what gets adjusted (#6248)', async () => {
+    const manager = await createManager();
+    const overlaysInside = () => manager.adjustableImagery().flatMap((el) => (
+      [...el.querySelectorAll('.label-marker, #pano-fallback-marker, .pano-not-avail, #pano-waiting')]));
+
+    await manager.setPano('pano-1', POV, null);
+    expect(markersIn('pano')).toHaveLength(1);
+    expect(overlaysInside()).toEqual([]);
+
+    await manager.setPano('pano-old', POV, null, true, { pano_id: 'pano-old' });
+    expect(markersIn('pano-pannellum')).toHaveLength(1);
+    expect(overlaysInside()).toEqual([]);
+  });
 });
