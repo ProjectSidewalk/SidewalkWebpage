@@ -20,15 +20,17 @@ import play.api.libs.json.*
 import play.api.{Configuration, Logger}
 import models.utils.MyPostgresProfile
 import modules.CityDbPool
+import service.BackupFreshness.backupFreshnessReportWrites
 
 import java.lang.management.ManagementFactory
+import java.nio.file.Path
 import java.time.temporal.ChronoUnit
 import java.time.OffsetDateTime
 import javax.inject.*
 import javax.management.ObjectName
 import java.util.concurrent.TimeoutException
 import scala.concurrent.duration.*
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.{blocking, ExecutionContext, Future}
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
@@ -126,7 +128,13 @@ case class HealthThresholds(
     connWarnFraction: Double,
     connBadFraction: Double,
     jobOverdueHours: Long,
-    jobWindowDays: Int
+    jobWindowDays: Int,
+    backupNewestWarnMs: Long,
+    backupNewestBadMs: Long,
+    backupKindWarnMs: Long,
+    backupKindBadMs: Long,
+    backupSmallRatio: Double,
+    backupMinBytes: Long
 )
 
 /**
@@ -181,7 +189,8 @@ case class DbHealthData(
     connectionSlots: Option[ConnectionSlots],
     panoBackups: Option[PanoBackupStats],
     nightlyJobs: Seq[NightlyJobStatus],
-    thresholds: HealthThresholds
+    thresholds: HealthThresholds,
+    backups: BackupFreshnessReport
 )
 
 /**
@@ -277,6 +286,9 @@ class HealthServiceImpl @Inject() (
     }
     .toMap
 
+  // A listing plus a stat per file takes milliseconds, so this long means stalled storage.
+  private val backupScanWait: FiniteDuration = 3.seconds
+
   // Cache each signal so that N Owner tabs polling every ~20s don't each re-run the catalog queries against the one
   // shared database — the dashboard must never itself become the connection-pressure problem it exists to surface
   // (#4559). Live signals (an active lock, connection counts) are cheap and want freshness; the cross-schema
@@ -303,8 +315,16 @@ class HealthServiceImpl @Inject() (
     connWarnFraction = 0.7,
     connBadFraction = 0.9,
     jobOverdueHours = ScheduledJobs.OverdueAfterHours,
-    jobWindowDays = HealthService.JobWindowDays
+    jobWindowDays = HealthService.JobWindowDays,
+    backupNewestWarnMs = BackupFreshness.NewestWarnMs,
+    backupNewestBadMs = BackupFreshness.NewestBadMs,
+    backupKindWarnMs = BackupFreshness.KindWarnMs,
+    backupKindBadMs = BackupFreshness.KindBadMs,
+    backupSmallRatio = BackupFreshness.SmallRatio,
+    backupMinBytes = BackupFreshness.MinBytes
   )
+
+  private val backupDir: Option[Path] = BackupFreshness.configuredDir(config.getOptional[String]("backups.dir"))
 
   def getDbHealth: Future[DbHealthData] = {
     val envF = cacheApi
@@ -347,6 +367,9 @@ class HealthServiceImpl @Inject() (
     val evoF  = getStuckEvolutions
     val jobsF = getNightlyJobs.recover(logAndEmpty("nightly jobs"))
 
+    // Never fails: its own recovery turns a scan failure into the panel's red "unavailable" state.
+    val backupsF = backupFreshness(BackupFreshness.scan(backupDir, System.currentTimeMillis()), backupScanWait)
+
     for {
       env      <- envF
       blocking <- blockingF
@@ -358,6 +381,7 @@ class HealthServiceImpl @Inject() (
       slots    <- slotsF
       pano     <- panoF
       jobs     <- jobsF
+      backups  <- backupsF
     } yield DbHealthData(
       generatedAt = OffsetDateTime.now().toString,
       currentDatabase = env.database,
@@ -372,8 +396,61 @@ class HealthServiceImpl @Inject() (
       connectionSlots = slots,
       panoBackups = pano,
       nightlyJobs = jobs,
-      thresholds = thresholds
+      thresholds = thresholds,
+      backups = backups
     )
+  }
+
+  /**
+   * The backup-directory scan, cached like the slow catalog panels: dumps land once a night, so a five-minute-old
+   * reading is as good as a fresh one, and N polling tabs should not each stat a directory on a busy pool.
+   *
+   * A stalled mount never returns from a listing, so the deadline keeps it from hanging the whole page, and no scan
+   * starts while an earlier one is still out, so it parks one thread however long it lasts. A scan that throws is
+   * recovered outside the cache, as for every other panel.
+   *
+   * @param scan     Reads the directory; runs on another thread, as `blocking`.
+   * @param deadline How long to wait for it.
+   * @return         The report; never fails, since either problem reads as `unavailable`.
+   */
+  private[service] def backupFreshness(
+      scan: => BackupFreshnessReport,
+      deadline: FiniteDuration
+  ): Future[BackupFreshnessReport] = {
+    def unavailable(error: String) = BackupFreshness.unavailable(error, System.currentTimeMillis())
+    cacheApi
+      .getOrElseUpdate[BackupFreshnessReport]("health.backups", panoTtl) {
+        val noAnswer = Future.successful(unavailable(s"The backup directory did not answer in $deadline."))
+        // An earlier scan isn't waited for: it would judge ages by the time it started, which may be hours ago.
+        val result = startBackupScan(scan).fold(noAnswer) { running =>
+          Future.firstCompletedOf(Seq(running, after(deadline, actorSystem.scheduler)(noAnswer)))
+        }
+        result.map { report =>
+          // Inside the cached computation so a missing mount logs once per TTL, not once per poll per tab.
+          report.error
+            .foreach(error => logger.warn(s"Health: backup directory ${backupDir.fold("")(_.toString)}: $error"))
+          report
+        }
+      }
+      .recover { case e: Exception =>
+        logger.warn(s"Health: failed to scan backups: ${e.getMessage}")
+        unavailable("The backup scan failed; see the app log.")
+      }
+  }
+
+  private var lastBackupScan: Future[BackupFreshnessReport] = Future.successful(BackupFreshness.notConfigured(0))
+
+  /**
+   * Starts a backup scan unless the last one has yet to return.
+   *
+   * @param scan Reads the directory.
+   * @return     The scan, or None when an earlier one is still out.
+   */
+  private def startBackupScan(scan: => BackupFreshnessReport): Option[Future[BackupFreshnessReport]] = synchronized {
+    Option.when(lastBackupScan.isCompleted) {
+      lastBackupScan = Future(blocking(scan))
+      lastBackupScan
+    }
   }
 
   /**

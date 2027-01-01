@@ -3,11 +3,14 @@ package service
 import models.utils.{HealthTable, MyPostgresProfile}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
+import play.api.cache.AsyncCacheApi
 import play.api.db.slick.DatabaseConfigProvider
 import play.api.inject.guice.GuiceApplicationBuilder
 import slick.dbio.DBIO
 import util.SidewalkSpec
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration.*
 import scala.concurrent.{Await, Future}
@@ -99,6 +102,15 @@ class HealthServiceSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       t.idleTxnBadSeconds must be >= t.idleTxnWarnSeconds
       t.lockWaitBadSeconds must be >= t.lockWaitWarnSeconds
       t.bloatBadRatio must be >= t.bloatWarnRatio
+      val day = 24L * 60 * 60 * 1000
+      (t.backupNewestWarnMs, t.backupNewestBadMs) mustBe (2 * day, 4 * day)
+      (t.backupKindWarnMs, t.backupKindBadMs) mustBe (3 * day, 6 * day)
+      t.backupSmallRatio mustBe 0.25
+      t.backupMinBytes mustBe 1_000_000_000L
+
+      // No backups.dir in the test config, so the panel must read neutral rather than red (#4571).
+      data.backups.state mustBe "not_configured"
+      data.backups.status mustBe "neutral"
     }
 
     "survive a burst of concurrent polls without exhausting the connection pool" in {
@@ -110,6 +122,44 @@ class HealthServiceSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       val results = await(Future.sequence((1 to 30).map(_ => healthService.getDbHealth)), 90.seconds)
       results must have size 30
       results.foreach(_.thresholds.connPoolMax must be > 0)
+    }
+  }
+
+  "HealthServiceImpl.backupFreshness" should {
+    val impl  = healthService.asInstanceOf[HealthServiceImpl]
+    val cache = app.injector.instanceOf[AsyncCacheApi]
+    def fresh(scan: => BackupFreshnessReport): Future[BackupFreshnessReport] =
+      cache.remove("health.backups").flatMap(_ => impl.backupFreshness(scan, 200.millis))
+
+    "read a scan that throws as unavailable, without failing the page" in {
+      await(fresh(throw new RuntimeException("disk"))).state mustBe "unavailable"
+    }
+
+    "give up on storage that never answers, and start no other scan until that one returns" in {
+      val started = new CountDownLatch(1)
+      val release = new CountDownLatch(1)
+      val scans   = new AtomicInteger
+      def stalled = {
+        scans.incrementAndGet()
+        started.countDown()
+        release.await(30, SECONDS)
+        BackupFreshness.notConfigured(0)
+      }
+      try {
+        val report = await(fresh(stalled), 5.seconds)
+        report.state mustBe "unavailable"
+        report.error.get must include("did not answer")
+        started.await(10, SECONDS) mustBe true
+        // Each `fresh` is another cache expiry.
+        await(fresh(stalled), 5.seconds).state mustBe "unavailable"
+        await(fresh(stalled), 5.seconds).state mustBe "unavailable"
+        scans.get mustBe 1
+      } finally release.countDown()
+
+      // Scans resume once the stalled one has returned.
+      def recovered = await(fresh(BackupFreshness.notConfigured(0))).state == "not_configured"
+      Iterator.continually { Thread.sleep(50); recovered }.take(100).contains(true) mustBe true
+      await(cache.remove("health.backups")): Unit
     }
   }
 }

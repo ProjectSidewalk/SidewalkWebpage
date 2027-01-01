@@ -658,6 +658,18 @@ The details are in the **Backups** section of the README in the private ops repo
 ([`lab/sidewalk-tools`](https://gitlab.cs.washington.edu/lab/sidewalk-tools)). To restore from a backup, contact UW
 CSE IT.
 
+The **Database backups** panel on `/admin/health` is the ongoing check that the nightly job is still running. Point
+`SIDEWALK_BACKUP_DIR` (config key `backups.dir`) at the directory the job writes to, on the host that holds it, and
+the panel reports the newest file of each kind (SQL dump, file-level copy) by modification time, with its age and size;
+it goes yellow or red when either kind stops landing, when a newest file is far smaller than the largest other of its
+kind or under 1 GB, or when the directory itself disappears or stops answering. The app only lists that one directory,
+so it needs read and search access (`r-x`) to it and nothing more. Left unset, which is right everywhere but
+production, the panel says "not configured" rather than raising an alarm.
+
+Size is all it knows about a dump's contents, so it can be wrong both ways. After a switch to a much better compressor
+it reads "possibly truncated" until the last larger file is pruned. Failed dumps of over 1 GB read "fresh" once every
+good one of their kind has been pruned, after about a week of yellow.
+
 ## Runtime configuration contract
 
 At runtime the app is configured almost entirely through **environment variables** (values are injected by the
@@ -682,6 +694,7 @@ run without it, whether or not it fails fast. The clustering script's own enviro
 | `DATABASE_PASSWORD` | That role's password | Required; falls back to the dev password |
 | `SIDEWALK_CITY_ID` | Which `cityparams.conf` entry this instance is | Required; the app refuses to start |
 | `SIDEWALK_LOG_DIR` | Absolute directory for the rolling file log, shared by every city of the stage ([Logs](#logs)) | `logs/` under the app directory, which the next deploy deletes |
+| `SIDEWALK_BACKUP_DIR` | Directory the nightly database backups land in, which the Health page checks ([Backups](#backups)) | The Health page's backups panel shows "not configured" |
 | `ENV_TYPE` | Stage: `prod`, `test`, or `local`; picks per-stage city params | Required on a deployed stage: `local` silently tells search engines not to index, sends analytics to the test property, and turns off the prod-only AI validation hand-off and SciStarter reporting |
 
 **App secrets**
