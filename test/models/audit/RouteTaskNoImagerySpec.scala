@@ -276,6 +276,26 @@ class RouteTaskNoImagerySpec extends SidewalkSpec with GuiceOneAppPerSuite with 
 
       resumed.value.auditTaskId mustBe furthestTaskId
     }
+
+    "pass over a task that belongs to another account, which every save would be refused for" in {
+      // Older rows can link a walk to another account's task. It is the furthest along here, so it would be the pick.
+      val (resumed, ownTaskId) = runRolledBack(for {
+        userId      <- insertUser("own-task")
+        otherId     <- insertUser("other-task")
+        regionId    <- insertRegion()
+        ownSt       <- insertStreet(regionId)
+        otherSt     <- insertStreet(regionId)
+        routeId     <- insertRoute(userId, regionId, "spec-other-account-task")
+        ownRs       <- insertRouteStreet(routeId, ownSt, 0)
+        otherRs     <- insertRouteStreet(routeId, otherSt, 1)
+        userRouteId <- insertUserRoute(routeId, userId)
+        ownTask     <- insertTask(userId, ownSt, userRouteId, ownRs, minutesAgo = 30)
+        _           <- insertTask(otherId, otherSt, userRouteId, otherRs, minutesAgo = 20)
+        resumable   <- auditTaskTable.resumableRouteTask(userRouteId)
+      } yield (resumable, ownTask))
+
+      resumed.value.auditTaskId mustBe ownTaskId
+    }
   }
 
   "updateCompleteness" should {

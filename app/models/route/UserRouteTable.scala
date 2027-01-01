@@ -107,6 +107,9 @@ class UserRouteTable @Inject() (
     auditTaskUserRoutes.filter(_.userRouteId === userRouteId).exists.result
   }
 
+  def belongsToUser(userRouteId: Int, userId: String): DBIO[Boolean] =
+    userRoutes.filter(ur => ur.userRouteId === userRouteId && ur.userId === userId).exists.result
+
   /**
    * Pause all of the user's active route walks. Unlike discarding, a paused walk keeps its progress and resumes
    * where it left off when the user explicitly re-enters the route via ?routeId= (#4833).

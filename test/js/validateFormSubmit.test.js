@@ -98,6 +98,32 @@ describe('Form.submit (issue #2745 resilience)', () => {
     expect(reloads).not.toHaveBeenCalled();
   });
 
+  test('a save refused because the mission is another account\'s reloads the page instead of giving up', async () => {
+    reloads.mockClear();
+    const refusal = { status: 'Error', refresh_page: true };
+    window.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 403, json: () => Promise.resolve(refusal) }));
+
+    await form.submit({});
+    await vi.advanceTimersByTimeAsync(60000);
+
+    expect(reloads).toHaveBeenCalledTimes(1);
+    expect(window.fetch).toHaveBeenCalledTimes(1);
+    expect(tracker.push).not.toHaveBeenCalledWith('SubmitFailedGaveUp', expect.anything());
+    reloads.mockClear();
+  });
+
+  test('a 403 that doesn\'t ask for a reload is abandoned like any other 4xx', async () => {
+    // The CSRF and same-origin refusals answer 403 too, with no JSON body, and a reload cures neither.
+    window.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 403, json: () => Promise.reject(new Error()) }));
+
+    await form.submit({});
+    await vi.advanceTimersByTimeAsync(60000);
+
+    expect(reloads).not.toHaveBeenCalled();
+    expect(window.fetch).toHaveBeenCalledTimes(1);
+    expect(tracker.push).toHaveBeenCalledWith('SubmitFailedGaveUp', { attempts: 0, retryable: false });
+  });
+
   test('408 and 429 are retried even though they are 4xx', async () => {
     for (const status of [408, 429]) {
       window.fetch = vi.fn(() => Promise.resolve({ ok: false, status, json: () => Promise.resolve({}) }));

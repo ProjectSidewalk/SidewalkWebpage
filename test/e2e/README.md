@@ -300,6 +300,7 @@ things about it shape this suite:
 | `pano-info.spec.js` | The Details (info) button's popover on Explore and on Gallery's open card (#4504, #4464) |
 | `explore-validate.spec.js` | Phase-2 Explore/Validate/mobile-Validate specs, against the Google Maps stub |
 | `explore-tutorial-labeling.spec.js` | Labels a curb ramp in Explore's tutorial and reads it back (#4777) |
+| `account-change.spec.js` | An Explore or Validate page left open while the browser changes accounts: its save names the earlier account's mission and is refused, and the page reloads and saves under the new account |
 | `explore-minimap.spec.js` | Explore's minimap draws its streets (MapLibre), fits them on request, and returns to street level on a step |
 | `explore-dead-end-walk.spec.js` | The spacebar on a mission street whose link hops across its middle (#6096): over a gap in the imagery it walks to the end, gives the street up and moves on; over another drive's panos it skips the link and walks them |
 | `validate-interactions.spec.js` | Votes and undoes on a Validate mission by mouse and keyboard, and reads the votes back (#4948). Also Expert Validate as the admin (#5946), in the same file so its votes can't land between another test's count and its check |

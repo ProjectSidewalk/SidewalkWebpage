@@ -70,6 +70,9 @@ trait MissionService {
   def updateMissionTableExplore(userId: String, missionProgress: AuditMissionProgress): DBIO[Option[Mission]]
   def getCompletedExploreMissionsInRegion(userId: String, regionId: Int): Future[Seq[Mission]]
   def getMission(missionId: Int): Future[Option[Mission]]
+
+  /** @return Whether every one of these missions exists and belongs to the user; true when there are none. */
+  def allBelongToUser(missionIds: Set[Int], userId: String): Future[Boolean]
 }
 
 @Singleton
@@ -543,4 +546,7 @@ class MissionServiceImpl @Inject() (
   }
 
   def getMission(missionId: Int): Future[Option[Mission]] = db.run(missionTable.getMission(missionId))
+
+  def allBelongToUser(missionIds: Set[Int], userId: String): Future[Boolean] =
+    db.run(missionTable.allBelongToUser(missionIds, userId))
 }

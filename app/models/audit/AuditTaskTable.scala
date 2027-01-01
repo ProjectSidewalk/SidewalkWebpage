@@ -1003,6 +1003,8 @@ class AuditTaskTable @Inject() (
       .on { case ((link, _), routeStreet) => link.routeStreetId === routeStreet.routeStreetId }
       .filter { case ((link, auditTask), _) =>
         !auditTask.completed && link.userRouteId === userRouteId.bind &&
+        // Older rows can link a walk to another account's task, which its owner must not be handed.
+        (auditTask.userId in userRoutes.filter(_.userRouteId === userRouteId.bind).map(_.userId)) &&
         !(auditTask.streetEdgeId in streetsReportedNoImageryDuringRoute(userRouteId))
       }
       .sortBy { case (_, routeStreet) => routeStreet.position.desc }
@@ -1110,7 +1112,15 @@ class AuditTaskTable @Inject() (
 
   /** @return Whether the task may be handed back, by [[resumableTasksForUser]]'s rules. */
   def isStillResumable(auditTaskId: Int, userId: String): DBIO[Boolean] =
-    stillResumable(auditTasks.filter(_.auditTaskId === auditTaskId), userId).exists.result
+    stillResumable(auditTasks.filter(t => t.auditTaskId === auditTaskId && t.userId === userId), userId).exists.result
+
+  /** @return Whether every one of these tasks exists and belongs to the user; true when there are none. */
+  def allBelongToUser(auditTaskIds: Set[Int], userId: String): DBIO[Boolean] =
+    auditTasks
+      .filter(t => t.auditTaskId.inSet(auditTaskIds) && t.userId === userId)
+      .length
+      .result
+      .map(_ == auditTaskIds.size)
 
   /**
    * Gets a list of tasks associated with a user's route.
