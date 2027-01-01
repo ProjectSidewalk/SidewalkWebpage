@@ -75,7 +75,7 @@ export function attachLabelCard(trigger, card, {
   trigger.addEventListener('ps-tooltip:link', withDetail(({ link }) => log('LabelCard_LinkClick', {
     ...notes, link: link.dataset.labelCardLink,
   })));
-  // Opening a compact card's "Rule and examples" is the reader asking for the full card: worth a row, since it says
+  // Opening a compact card's "More" is the reader asking for the full card: worth a row, since it says
   // whether the compact card is enough. Closing it again says nothing new, so it gets none.
   trigger.addEventListener('ps-tooltip:toggle', withDetail(({ details, open }) => {
     if (open && details.classList.contains('ps-label-card__more')) log('LabelCard_Expand', notes);

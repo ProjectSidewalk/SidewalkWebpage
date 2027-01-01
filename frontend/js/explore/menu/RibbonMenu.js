@@ -72,10 +72,9 @@ export class RibbonMenu {
    * moved into the card's header. Walk has no card, and the ribbon's Other button opens a menu whose entries carry
    * theirs.
    *
-   * These are the compact card, after a longer rest than other tooltips (#6148). A labeler mostly crosses these buttons
+   * They open after a longer rest than other tooltips (#6148). A labeler mostly crosses these buttons
    * on the way to a click, already knowing the type they want, and the card opens over the pano they are about to
-   * label: a full card on the usual 250 ms hover covered it on nearly every pass. Someone unsure of a type rests on
-   * its button anyway, and the compact card's "Rule and examples" opens the full card.
+   * label. Someone unsure of a type rests on its button anyway.
    * @param {LabelCardStore} labelCards - Loaded.
    */
   #attachLabelCards(labelCards) {

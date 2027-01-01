@@ -28,11 +28,13 @@ async function openTutorialTags(page, context) {
 
 /**
  * @param {import('@playwright/test').Page} page
- * @returns {Promise<boolean>} Whether every image in the open card has actually loaded.
+ * @returns {Promise<boolean>} Whether every image the open card shows has actually loaded.
  */
 function cardImagesLoaded(page) {
-  return page.locator(`${CARD} img`).evaluateAll((imgs) => imgs.length > 0
-    && imgs.every((img) => img.complete && img.naturalWidth > 0));
+  return page.locator(`${CARD} img`).evaluateAll((imgs) => {
+    const shown = imgs.filter((img) => img.checkVisibility());
+    return shown.length > 0 && shown.every((img) => img.complete && img.naturalWidth > 0);
+  });
 }
 
 test('a tag\'s card opens on hover, holds the pointer, and Escape closes it but not the menu', async ({page, context,
@@ -44,8 +46,8 @@ test('a tag\'s card opens on hover, holds the pointer, and Escape closes it but 
   const card = page.locator(CARD);
   await expect(card).toBeVisible();
   await expect(card.locator('.ps-label-card__drawing img')).toHaveCount(1);
-  await expect(card.locator('.ps-label-card__photos img')).toHaveCount(3);
-  await expect.poll(() => cardImagesLoaded(page), 'the drawing and three photos load').toBe(true);
+  await expect(card.locator('.ps-label-card__photos img:visible')).toHaveCount(2);
+  await expect.poll(() => cardImagesLoaded(page), 'the drawing and two photos load').toBe(true);
   await expect(card.locator('.ps-label-card__key kbd')).not.toBeEmpty();
   // The photos' credit is one small line at the foot, linking to the card's section of the Photo Credits page (#6148).
   const credits = card.locator('.ps-label-card__foot .ps-label-card__credit a');
@@ -99,11 +101,13 @@ test('a ribbon button shows its label type\'s compact card, only once the pointe
   await expect.poll(() => card.locator('.ps-label-card__drawing img')
     .evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
 
-  // Its rule, photos and credit wait in a disclosure, which opens the full-width card.
+  // Its third photo and rule wait for "More", which opens the full-width card.
   const narrow = (await card.boundingBox()).width;
-  await expect(card.locator('.ps-label-card__photos')).toBeHidden();
+  await expect(card.locator('.ps-label-card__photos img:visible')).toHaveCount(2);
+  await expect(card.locator('.ps-label-card__rule')).toBeHidden();
   await card.locator('.ps-label-card__more summary').click();
-  await expect(card.locator('.ps-label-card__photos img')).toHaveCount(3);
+  await expect(card.locator('.ps-label-card__photos img:visible')).toHaveCount(3);
+  await expect(card.locator('.ps-label-card__rule')).toBeVisible();
   await expect.poll(() => cardImagesLoaded(page), 'the photos load once shown').toBe(true);
   expect((await card.boundingBox()).width).toBeGreaterThan(narrow * 1.4);
   await expect(card.locator('.ps-label-card__credit a')).toHaveAttribute('href',

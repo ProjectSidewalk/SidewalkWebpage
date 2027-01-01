@@ -170,11 +170,11 @@
   margin: calc(-4px * var(--ui-scale, 1)) 0;
 }
 
-/* The compact card (`size: 'compact'`): a third of the full card's area, for a host short on room, the ribbon most of
-   all. Its drawing and headline say what the type is; the rule, photos and footer wait in a disclosure, which widens
-   the card to full size when opened, since the photos and the rule need the full width to be read. */
+/* The compact card (`size: 'compact'`): about half the full card's area, for a host short on room. Its width is what
+   two photos need at the size they have in the full card, and the drawing shrinks in proportion. "More" widens it to
+   full size, with the third photo, the rule and the standards. */
 .ps-label-card--compact {
-  width: calc(240px * var(--ui-scale, 1));
+  width: calc(254px * var(--ui-scale, 1));
   gap: calc(8px * var(--ui-scale, 1));
   padding: calc(8px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
 }
@@ -183,9 +183,22 @@
   width: calc(380px * var(--ui-scale, 1));
 }
 
+.ps-label-card--compact:not(:has(.ps-label-card__more[open])) .ps-label-card__photos {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ps-label-card--compact:not(:has(.ps-label-card__more[open])) .ps-label-card__photo:nth-child(n + 3) {
+  display: none;
+}
+
 .ps-label-card--compact .ps-label-card__headline {
   font: var(--text-small-bold);
   font-weight: 800;
+}
+
+/* Closed, "More" shares the last row with the credit; open, it takes the row and the credit moves below it. */
+.ps-label-card__more[open] {
+  flex-basis: 100%;
 }
 
 .ps-label-card__more summary {

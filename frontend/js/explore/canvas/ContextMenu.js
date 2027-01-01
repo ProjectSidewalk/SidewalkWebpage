@@ -578,6 +578,7 @@ export class ContextMenu {
       keyChar: util.misc.getLabelDescriptions(tag.label_type).tagInfo[tag.tag]?.keyChar,
       placement: 'right',
       dock: `#${this.#menuWindow.id}`,
+      size: 'compact',
       log: (action, notes) => this.#tracker.push(action, notes, label),
       notes: { tagId: tag.tag_id },
     });

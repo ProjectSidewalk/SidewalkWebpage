@@ -1382,17 +1382,17 @@ edge, never upscaled. An evolution that adds or renames a tag updates these file
   (#6148): "Photos: Famartin, Google Street View · Credits", the photos' short credits with Google Street View last,
   and Credits linking to `credits_url`. It keeps Google, and each photographer whose license asks to be named, on the
   card beside the imagery (Google's attribution rules don't allow moving it to a separate page) without letting the
-  credit outweigh the lesson. `size: 'compact'` is a card a third the area, for a host short on room: title, key,
-  drawing and headline, with the rule, the photos (loaded lazily) and the footer in a "Rule and examples" `<details>`
-  that widens the card to full size when opened. A closed compact card shows no photos, so it owes no credit.
+  credit outweigh the lesson. `size: 'compact'` is a card about half the area, for a host short on room: title, key,
+  drawing, two photos, headline and credit, with a "More" `<details>` that widens the card to full size and adds the
+  third photo (loaded lazily), the rule and the standards.
 - `attachLabelCard(trigger, card, {keyChar, placement, dock, size, delayMs, log})` hands that markup to psTooltip as an
   **interactive** card (`data-ps-tooltip-interactive`: it takes the pointer, Alt+Up moves focus into it, a touch
   long-press opens it; see `psTooltip.js`'s header and [accessibility](accessibility.md#tool-uis-explore-and-validate))
   and turns its open, close and link events into the `LabelCard_*` log rows ([logged events](logged-events.md)).
 
-Explore uses them on the context menu's tag buttons (the full card, docked beside the menu, so a card never covers
-the other tags) and on the ribbon's label-type buttons and Other-menu entries. Those get the compact card, opened
-after a 700 ms rest (`data-ps-tooltip-delay`) rather than the usual 250 ms: the pointer mostly crosses the ribbon on
+Explore uses them on the context menu's tag buttons (docked beside the menu, so a card never covers
+the other tags) and on the ribbon's label-type buttons and Other-menu entries. Both get the compact card; the
+ribbon's opens after a 700 ms rest (`data-ps-tooltip-delay`) rather than the usual 250 ms: the pointer mostly crosses the ribbon on
 its way to a click, and the card opens over the pano about to be labeled (#6148). A tag or type without a card keeps its old hover: the
 example screenshot for a tag, the shortcut-key tooltip for a type.
 

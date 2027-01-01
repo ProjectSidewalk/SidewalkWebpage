@@ -168,7 +168,7 @@ import { util } from './utilities.js';
       tooltip.id = 'ps-tooltip';
       tooltip.className = 'ps-tooltip';
       tooltip.setAttribute('role', 'tooltip');
-      // A disclosure opening inside an interactive card (the compact label card's "Rule and examples") changes its
+      // A disclosure opening inside an interactive card (the compact label card's "More") changes its
       // size. `toggle` doesn't bubble, so it is caught on the way down, and passed on to the trigger for logging.
       tooltip.addEventListener('toggle', (event) => {
         if (!interactiveOpen() || !(event.target instanceof HTMLDetailsElement)) return;

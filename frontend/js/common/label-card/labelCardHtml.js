@@ -8,10 +8,10 @@
  * full credit, source and license are. It names Google, and each photographer whose license asks to be named, on the
  * card itself, so the credit stays beside the imagery without competing with what the card teaches.
  *
- * A host short on room asks for `size: 'compact'`: about a third of the full card's area, holding the title, key,
- * drawing and headline, with the rule, the photos and the footer in a "Rule and examples" disclosure that widens the
- * card to full size when opened. A closed compact card shows no photos, so it owes no credit; its photos load lazily,
- * so they aren't fetched until it is opened.
+ * A host short on room asks for `size: 'compact'`: about half the full card's area, holding the title, key, drawing,
+ * two photos, headline and credit. The photos keep the size they have in the full card, and the drawing shrinks to the
+ * width of the two. A "More" disclosure widens the card to full size and adds the third photo, the rule and the
+ * standards.
  *
  * The markup is meant for psTooltip's `data-ps-tooltip-html` with `data-ps-tooltip-interactive` (see
  * `attachLabelCard`), so it is built to survive `util.sanitizeHtml`: the disclosure is a `<details>`, since the
@@ -118,34 +118,42 @@ function creditLineHtml(card) {
 
 /**
  * @param {LabelCard} card - The card.
- * @param {boolean} lazy - Whether the photos may wait to load until they are on screen (a compact card's, which sit
- *   in its closed disclosure).
+ * @param {boolean} compact - Whether this is a compact card, whose CSS hides the photos past the second until it is
+ *   opened, so they may wait to load until then.
  * @returns {string} The photo row's markup, or '' for a card with no photos.
  */
-function photosHtml(card, lazy) {
+function photosHtml(card, compact) {
   if (card.photos.length === 0) return '';
-  const loading = lazy ? ' loading="lazy"' : '';
-  return `<div class="ps-label-card__photos">${card.photos.map((photo) => (
+  return `<div class="ps-label-card__photos">${card.photos.map((photo, i) => (
     `<img class="ps-label-card__img ps-label-card__photo" src="${esc(photo.url)}" alt="${esc(photo.alt)}"`
-    + ` width="${PHOTO_SIZE.width}" height="${PHOTO_SIZE.height}"${loading}>`
+    + ` width="${PHOTO_SIZE.width}" height="${PHOTO_SIZE.height}"${compact && i > 1 ? ' loading="lazy"' : ''}>`
   )).join('')}</div>`;
 }
 
 /**
- * The card's last row: the standards its rule cites on the left, the photo credit on the right. Sharing a row keeps
- * the credit from adding a line to most cards.
  * @param {LabelCard} card - The card.
  * @param {boolean} showStandards - False to leave out the standard links.
- * @returns {string} Markup, or '' when there is neither.
+ * @returns {string} The standards the card's rule cites, or '' when there are none to show.
  */
-function footHtml(card, showStandards) {
-  const standards = showStandards && card.standard_links.length > 0
+function standardsHtml(card, showStandards) {
+  return showStandards && card.standard_links.length > 0
     ? `<p class="ps-label-card__standards">${card.standard_links.map((s) => (
       isSafeUrl(s.url) && !s.url.startsWith('/')
         ? newTabLink(s.url, `${esc(s.label)} <span aria-hidden="true">↗</span>`, 'standard')
         : esc(s.label)
     )).join(' ')}</p>`
     : '';
+}
+
+/**
+ * The full card's last row: the standards on the left, the photo credit on the right. Sharing a row keeps the credit
+ * from adding a line to most cards.
+ * @param {LabelCard} card - The card.
+ * @param {boolean} showStandards - False to leave out the standard links.
+ * @returns {string} Markup, or '' when there is neither.
+ */
+function footHtml(card, showStandards) {
+  const standards = standardsHtml(card, showStandards);
   const credit = creditLineHtml(card);
   return standards || credit ? `<div class="ps-label-card__foot">${standards}${credit}</div>` : '';
 }
@@ -179,17 +187,17 @@ export function labelCardHtml(card, { keyChar = null, showStandards = true, size
   const headline = `<p class="ps-label-card__headline" data-ps-tooltip-describe>${esc(card.headline)}</p>`;
   const rule = `<p class="ps-label-card__rule" data-ps-tooltip-describe>${esc(card.rule)}</p>`;
   const photos = photosHtml(card, compact);
-  const foot = footHtml(card, showStandards);
   const hint = `<p class="ps-label-card__hint" data-ps-tooltip-describe>${
     esc(i18next.t('common:label-card.keyboard-hint'))}</p>`;
   const open = `<div class="ps-label-card${compact ? ' ps-label-card--compact' : ''}" lang="${esc(card.language)}">`;
 
   if (compact) {
-    const summary = i18next.t(card.photos.length > 0 ? 'common:label-card.more' : 'common:label-card.more-rule');
-    return `${open}${head}${drawing}<div class="ps-label-card__text">${headline}</div>`
-      + `<details class="ps-label-card__more"><summary>${esc(summary)}</summary>`
-      + `<div class="ps-label-card__more-body">${rule}${photos}${foot}</div></details>${hint}</div>`;
+    return `${open}${head}${drawing}${photos}<div class="ps-label-card__text">${headline}</div>`
+      + `<div class="ps-label-card__foot"><details class="ps-label-card__more">`
+      + `<summary>${esc(i18next.t('common:label-card.more'))}</summary>`
+      + `<div class="ps-label-card__more-body">${rule}${standardsHtml(card, showStandards)}</div></details>`
+      + `${creditLineHtml(card)}</div>${hint}</div>`;
   }
   const text = `<div class="ps-label-card__text">${headline}${rule}</div>`;
-  return `${open}${head}${drawing}${photos}${text}${foot}${hint}</div>`;
+  return `${open}${head}${drawing}${photos}${text}${footHtml(card, showStandards)}${hint}</div>`;
 }

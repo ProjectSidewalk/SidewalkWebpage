@@ -188,30 +188,35 @@ describe('labelCardHtml', () => {
   describe('compact size (#6148)', () => {
     const compact = (overrides) => render(makeCard(overrides), { keyChar: 'N', size: 'compact' });
 
-    test('shows title, key, drawing and headline; the rule, photos and footer wait in a closed disclosure', () => {
+    test('shows title, key, drawing, photos, headline and credit; the rule and standards wait in a closed disclosure', () => {
       const card = compact();
       expect(card.querySelector('.ps-label-card').classList.contains('ps-label-card--compact')).toBe(true);
       expect(card.querySelector('.ps-label-card__key')).not.toBeNull();
       expect(card.querySelector('.ps-label-card__drawing img')).not.toBeNull();
-      expect(card.querySelector('.ps-label-card__headline').closest('details')).toBeNull();
+      // The credit stays out with the photos it is for.
+      for (const part of ['__headline', '__photos', '__credit']) {
+        expect(card.querySelector(`.ps-label-card${part}`).closest('details')).toBeNull();
+      }
       const more = card.querySelector('details.ps-label-card__more');
       expect(more.hasAttribute('open')).toBe(false);
       expect(more.querySelector(':scope > summary').textContent).toBe('common:label-card.more');
-      for (const part of ['__rule', '__photos', '__foot', '__credit']) {
+      for (const part of ['__rule', '__standards']) {
         expect(card.querySelector(`.ps-label-card${part}`).closest('details')).toBe(more);
       }
     });
 
-    test('its photos wait to load until the disclosure shows them', () => {
+    test('the photo it hides until opened waits to load until then', () => {
       const photos = [...compact().querySelectorAll('.ps-label-card__photos img')];
       expect(photos).toHaveLength(3);
-      for (const img of photos) expect(img.getAttribute('loading')).toBe('lazy');
+      expect(photos.map((img) => img.getAttribute('loading'))).toEqual([null, null, 'lazy']);
       // The full card shows its photos at once, so they load at once.
       for (const img of render(makeCard()).querySelectorAll('img')) expect(img.hasAttribute('loading')).toBe(false);
     });
 
-    test('a card with no photos offers just the rule', () => {
-      expect(compact({ photos: [] }).querySelector('summary').textContent).toBe('common:label-card.more-rule');
+    test('a card with no photos still offers its rule, and has no credit', () => {
+      const card = compact({ photos: [] });
+      expect(card.querySelector('details .ps-label-card__rule')).not.toBeNull();
+      expect(card.querySelector('.ps-label-card__photos, .ps-label-card__credit')).toBeNull();
     });
 
     test('still describes its trigger by headline, rule and hint', () => {
@@ -224,7 +229,7 @@ describe('labelCardHtml', () => {
     test('widens to the full card when opened, so the photos and rule get the full width', async () => {
       const { readFileSync } = await import('node:fs');
       const css = readFileSync('frontend/css/components/label-card.css', 'utf8').replace(/\s+/g, ' ');
-      expect(css).toContain('.ps-label-card--compact { width: calc(240px * var(--ui-scale, 1));');
+      expect(css).toContain('.ps-label-card--compact { width: calc(254px * var(--ui-scale, 1));');
       expect(css).toContain('.ps-label-card--compact:has(.ps-label-card__more[open]) { width: calc(380px');
     });
   });

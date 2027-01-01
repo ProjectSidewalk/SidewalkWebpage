@@ -259,7 +259,7 @@ elements (`<button>`, `<a>`, `<input>`) with names and keyboard handlers, never 
   names only the card's headline, rule and a hint, not its photo credit, so a screen reader hears what the tag means without
   the whole card. The hint (visible only on a card focus opened, until focus moves in) says Alt+Up (Option+Up on a Mac) moves
   focus into the card; there it is a
-  dialog named by its title, Tab cycles its links (and a compact card's "Rule and examples" disclosure) and then
+  dialog named by its title, Tab cycles its links (and a compact card's "More" disclosure) and then
   returns to the trigger, and
   Escape returns focus to the trigger. Explore's shortcuts never act with Alt held. Whether a screen reader
   passes Alt+Up through to the page needs checking with VoiceOver and NVDA, which no automated test can do.
