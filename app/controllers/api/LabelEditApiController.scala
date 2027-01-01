@@ -4,6 +4,7 @@ import controllers.base.CustomControllerComponents
 import models.api.{ApiError, LabelEditDataForApi, LabelEditFiltersForApi}
 import models.label.LabelType
 import models.utils.CommonUtils.UiSource
+import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
 import play.silhouette.api.Silhouette
 import service.ApiService
@@ -19,7 +20,7 @@ class LabelEditApiController @Inject() (
     cc: CustomControllerComponents,
     val silhouette: Silhouette[models.auth.DefaultEnv],
     apiService: ApiService
-)(using ec: ExecutionContext)
+)(using ec: ExecutionContext, mat: Materializer)
     extends BaseApiController(cc) {
 
   /**

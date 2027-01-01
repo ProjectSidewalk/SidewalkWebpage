@@ -4,6 +4,7 @@ import controllers.base.CustomControllerComponents
 import controllers.helper.ShapefilesCreatorHelper
 import models.api.*
 import models.label.{LabelCardCatalog, LabelSource, LabelType}
+import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
 import play.api.libs.json.Json
 import play.silhouette.api.Silhouette
@@ -39,7 +40,7 @@ class LabelApiController @Inject() (
     panoDataService: service.PanoDataService,
     labelService: LabelService,
     shapefileCreator: ShapefilesCreatorHelper
-)(using ec: ExecutionContext)
+)(using ec: ExecutionContext, mat: Materializer)
     extends BaseApiController(cc) {
 
   /**

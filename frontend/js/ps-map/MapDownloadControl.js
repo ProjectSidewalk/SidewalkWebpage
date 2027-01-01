@@ -58,10 +58,11 @@ export class MapDownloadControl {
    * How long the pill stays in its "preparing your download" state, in ms.
    *
    * The transfer is a plain browser navigation, which fires no completion event we can listen for, so the state is
-   * time-boxed rather than tied to the response. It exists to acknowledge the click — a city-wide GeoPackage takes a
-   * while to first byte, and with no feedback at all people click again.
+   * time-boxed rather than tied to the response. It exists to acknowledge the click: the browser shows no download
+   * until the server has its first rows (4-6 s for a large city's CSV, far longer for a GeoPackage), and with no
+   * feedback at all people click again.
    */
-  static #BUSY_MS = 4000;
+  static #BUSY_MS = 8000;
 
   /** The download formats offered, in panel order. Format names are proper nouns and are not translated. */
   static #FORMATS = [

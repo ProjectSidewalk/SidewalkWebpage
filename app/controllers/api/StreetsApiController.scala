@@ -11,6 +11,7 @@ import models.api.{
   StreetGradeForApi
 }
 import models.street.{SidewalkPresenceStatus, StreetEdgeStatus, WayType}
+import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
 import play.api.libs.json.Json
 import play.silhouette.api.Silhouette
@@ -29,7 +30,7 @@ class StreetsApiController @Inject() (
     apiService: ApiService,
     configService: ConfigService,
     shapefileCreator: ShapefilesCreatorHelper
-)(using ec: ExecutionContext)
+)(using ec: ExecutionContext, mat: Materializer)
     extends BaseApiController(cc) {
 
   /**

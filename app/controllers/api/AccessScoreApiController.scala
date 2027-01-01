@@ -14,6 +14,7 @@ import models.api.{
 }
 import models.street.DemSource
 import models.utils.{LatLngBBox, SpatialQueryType}
+import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
 import play.api.libs.json.Json
 import play.api.mvc.Result
@@ -51,7 +52,7 @@ class AccessScoreApiController @Inject() (
     accessScoreService: AccessScoreService,
     accessScoreSpotlightService: AccessScoreSpotlightService,
     apiService: ApiService
-)(using ec: ExecutionContext)
+)(using ec: ExecutionContext, mat: Materializer)
     extends BaseApiController(cc) {
 
   /**
