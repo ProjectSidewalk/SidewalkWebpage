@@ -57,8 +57,7 @@ test('/explore loads the tutorial without console errors', async ({page, context
   const response = await page.goto('/explore');
   expect(response.status(), `/explore responded ${response.status()}`).toBeLessThan(400);
   await waitForAppReady(page);
-  // The loading overlay disappearing is the true success signal: the no-task branch also reveals
-  // .tool-ui but leaves #page-loading up.
+  // The loading overlay disappearing is the true success signal: Explore drops it once the tool has started.
   await page.locator('#page-loading').waitFor({state: 'hidden'});
   await page.waitForTimeout(1000);
   expect(reloads, 'page reloaded — pano viewer creation failed at the starting location').toBe(0);
