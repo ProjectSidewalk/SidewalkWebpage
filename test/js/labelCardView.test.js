@@ -56,6 +56,15 @@ describe('LabelCardView', () => {
     ({ LabelCardView } = await loadModules('frontend/js/common/LabelCardView.js'));
   });
 
+  describe('ratingText', () => {
+    it('names the scale the type is rated on, and is null for a label with no rating', () => {
+      expect(LabelCardView.ratingText('CurbRamp', 1)).toBe('common:quality: common:good');
+      expect(LabelCardView.ratingText('Obstacle', 3)).toBe('common:severity: common:high');
+      expect(LabelCardView.ratingText('Obstacle', null)).toBeNull();
+      expect(LabelCardView.ratingText('Obstacle', 0)).toBeNull(); // The N/A rating in old data.
+    });
+  });
+
   describe('header', () => {
     it('shows the type icon and localized type name, and returns the name', () => {
       const view = new LabelCardView(buildCard());

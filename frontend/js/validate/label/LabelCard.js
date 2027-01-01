@@ -141,28 +141,38 @@ export class LabelCard {
   }
 
   /**
+   * What the card says about a label, also what a screen reader is told of it (ValidateAnnouncer).
+   *
+   * @param {Label} label - The label to describe.
+   * @returns {{labelType: string, severity: ?number, tagNames: string[], description: ?string, aiGenerated: boolean}}
+   *     Display-ready facts, the tags by their localized names.
+   */
+  describe(label) {
+    // Where these can be edited, the card shows what Submit would save rather than what the labeler filed — the
+    // same values the menu's editors read, which an Undo puts back (#5409).
+    const editable = Boolean(this.#typeDropdown);
+    const tags = (editable ? label.getProperty('newTags') : label.getAuditProperty('tags')) ?? [];
+    return {
+      labelType: editable ? label.getProperty('newLabelType') : label.getAuditProperty('labelType'),
+      severity: editable ? label.getProperty('newSeverity') : label.getAuditProperty('severity'),
+      // Tags arrive as raw back-end strings; the card shows their localized names.
+      tagNames: tags.map((tag) => i18next.t(`common:tag.${tag.replace(/:/g, '-')}`)),
+      description: label.getAuditProperty('description'),
+      aiGenerated: Boolean(label.getAuditProperty('aiGenerated')),
+    };
+  }
+
+  /**
    * Fills the card in for the given label. Called once per label, when it is rendered onto the pano.
    *
    * @param {Label} label - The label whose information the card should show.
    */
   render(label) {
-    // Where these can be edited, the card shows what Submit would save rather than what the labeler filed — the
-    // same values the menu's editors read, which an Undo puts back (#5409).
-    const editable = Boolean(this.#typeDropdown);
-    const labelType = editable ? label.getProperty('newLabelType') : label.getAuditProperty('labelType');
-    const severity = editable ? label.getProperty('newSeverity') : label.getAuditProperty('severity');
-    const tags = (editable ? label.getProperty('newTags') : label.getAuditProperty('tags')) ?? [];
+    const facts = this.describe(label);
     this.#labelType = label.getAuditProperty('labelType');
 
-    // Tags arrive as raw back-end strings; the card shows their localized names.
-    this.#view.render({
-      labelType,
-      severity,
-      tagNames: tags.map((tag) => i18next.t(`common:tag.${tag.replace(/:/g, '-')}`)),
-      description: label.getAuditProperty('description'),
-      aiGenerated: Boolean(label.getAuditProperty('aiGenerated')),
-    });
-    this.#typeDropdown?.setType(labelType);
+    this.#view.render(facts);
+    this.#typeDropdown?.setType(facts.labelType);
 
     // An edit changes the card's size, and it is anchored to the marker by that size.
     this.#labelVisibilityControl.reanchorLabelCard();
