@@ -39,3 +39,48 @@
   color: var(--color-neutral-700);
   padding-top: var(--space-xs);
 }
+
+/* Photo Credits (#6148): one section per label card, each photo a thumbnail beside its credit line. A card links to its
+   section by id, so the section's top clears the fixed navbar when the browser scrolls to it. */
+.photo-credits {
+  scroll-margin-top: calc(var(--navbar-height) + var(--test-banner-height, 0px) + var(--space-md));
+  margin-bottom: var(--space-lg);
+}
+
+.page-content .photo-credits__title {
+  margin: 0 0 var(--space-xs);
+  font: var(--text-body-bold);
+}
+
+.photo-credits__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photo-credits__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+}
+
+.photo-credits__img {
+  flex: none;
+  width: 120px;
+  height: 80px;
+  border-radius: var(--border-radius);
+  object-fit: cover;
+}
+
+.photo-credits__text {
+  margin: 0;
+  font: var(--text-small-regular);
+  overflow-wrap: anywhere;
+}
+
+.photo-credits__links {
+  white-space: nowrap;
+}
