@@ -8,7 +8,7 @@
  * `isResumed()` guard, and each guard is a place where over-reaching would break a fresh street instead — so the
  * fresh-street behavior is pinned beside every one of them.
  *
- * Real turf and the real `util.math.haversine` for the geometry cases: the questions are about distance
+ * Real turf for the geometry cases: the questions are about distance
  * along real street geometry, and a stub that got it slightly wrong would pass for the wrong reason.
  */
 
@@ -66,14 +66,9 @@ describe('Task resumed from an earlier session', () => {
     current_lat: stopped[1],
   });
 
-  /** What TaskContainer.fetchTasks passes for an open task: the saved position, or nothing for a fresh street. */
-  const resumeAt = (props) => (props.audit_task_id && !props.completed
-    ? { lat: props.current_lat, lng: props.current_lng }
-    : undefined);
-
   let Task;
 
-  const makeTask = (geojson) => new Task(geojson, {}, false, resumeAt(geojson.properties));
+  const makeTask = (geojson) => new Task(geojson, {}, false);
 
   beforeEach(async () => {
     ({ Task } = await loadModules('frontend/js/explore/task/Task.js'));
@@ -87,6 +82,60 @@ describe('Task resumed from an earlier session', () => {
     expect(task.getStartCoordinate()).toEqual({ lat: street[1][1], lng: street[1][0] });
     expect(task.getFurthestPointReached().geometry.coordinates).toEqual(stopped);
     expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(WALKED_M, 1);
+  });
+
+  describe('with its coverage saved', () => {
+    const WINDOW_M = 10;
+    const coverage = { pano_window_m: WINDOW_M, max_hop_m: 50, max_uncovered_m: 50, min_covered_frac: 0.5 };
+
+    /**
+     * An open row whose furthest pano stood 120 m along the (eastward) street, so 130 m of it is covered, with the
+     * labeler last saved `alongM` along and `asideM` north of it.
+     */
+    const openTask = (alongM, asideM, properties = {}) => {
+      const onStreet = pointAlong(street[0], street[1], alongM);
+      const [lng, lat] = turf.destination(turf.point(onStreet), asideM / 1000, 0).geometry.coordinates;
+      const open = { audit_task_id: 9385, completed: false, current_lng: lng, current_lat: lat };
+      const geojson = feature(street, { ...open, covered_ranges: [[0, 120 + WINDOW_M]], ...properties });
+      return { task: new Task(geojson, coverage, false), lat, lng };
+    };
+
+    it('keeps its place when the saved position is too far off the street to advance it (#6056)', () => {
+      // 30 m aside is over the 25 m limit for moving the furthest point, so the update a page load makes is refused.
+      const { task, lat, lng } = openTask(125, 30);
+
+      task.updateTheFurthestPointReached({ lat, lng });
+
+      expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(120, 0);
+      // The street runs east and the labeler stands north of it, so onward is south-east; back to the start is west.
+      const heading = task.headingAlongRoute({ lat, lng });
+      expect(heading).toBeGreaterThan(90);
+      expect(heading).toBeLessThan(180);
+    });
+
+    it('keeps its place when the labeler walked back, or wandered off the street, before leaving', () => {
+      expect(openTask(40, 0).task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(120, 0);
+      // 100 m aside is another street: where that falls along this one says nothing about what was walked here.
+      expect(openTask(180, 100).task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(120, 0);
+    });
+
+    it('measures a street walked from its far end from that end', () => {
+      // The ranges stay in the server's frame, so a walk 120 m in from the far end covers the last 130 m.
+      const farEnd = [[STREET_LENGTH_M - 120 - WINDOW_M, STREET_LENGTH_M]];
+      const { task } = openTask(40, 0, { start_point_reversed: true, covered_ranges: farEnd });
+
+      expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(120, 0);
+      expect(task.getEntryCoordinate().lng).toBeCloseTo(pointAlong(street[1], street[0], 120)[0], 5);
+    });
+
+    it('starts over on a row that has seen none of the street, as a drop-in\'s has (#4451)', () => {
+      // A drop-in's row is created holding the searched address, before the labeler has stood anywhere.
+      const { task } = openTask(120, 20, { covered_ranges: [] });
+
+      expect(task.isResumed()).toBe(true);
+      expect(task.getAuditedDistance({ units: 'meters' })).toBeCloseTo(0, 3);
+      expect(task.getEntryCoordinate()).toEqual({ lat: street[0][1], lng: street[0][0] });
+    });
   });
 
   it('treats a finished street and an untouched one as nothing to resume', () => {
@@ -153,6 +202,7 @@ describe('TaskContainer handing out a part-walked street', () => {
     isComplete: () => false,
     isConnectedTo: () => false,
     wasGivenUpOnImagery: () => false,
+    isLeftToWalk: () => true,
     isResumed: () => resumed,
     cameFromTaskList: () => fromTaskList,
     getProperty: () => null,
@@ -288,15 +338,22 @@ describe('TaskContainer.fetchTasks', () => {
             current_lat: stopped[1],
           }),
           feature(freshStreet, { street_edge_id: 2, completed: false }),
+          feature(straightStreet([-77.06, 38.96], STREET_LENGTH_M), {
+            street_edge_id: 4, completed: false, reported_no_imagery: true,
+          }),
         ],
       }),
     }));
 
     const regionModel = { isRoute: false, currentRegion: () => ({ getRegionId: () => 5 }) };
-    // The page's own street, which fetchTasks skips by id.
-    const initialTask = new Task(feature(straightStreet([-77.1, 38.8], 50), { street_edge_id: 3 }), {}, false);
-    container = new TaskContainer(initialTask, { streetCoverage: {} }, regionModel, {}, {}, {}, fakeTracker());
+    container = makeContainer(Task, TaskContainer, regionModel);
   });
+
+  /** A container born with the page's own street, which fetchTasks skips by id. */
+  const makeContainer = (Task, TaskContainer, regionModel) => {
+    const initialTask = new Task(feature(straightStreet([-77.1, 38.8], 50), { street_edge_id: 3 }), {}, false);
+    return new TaskContainer(initialTask, { streetCoverage: {} }, regionModel, {}, {}, {}, fakeTracker());
+  };
 
   it('seeds an open task at its saved position and a fresh one at its own start', async () => {
     await container.fetchTasks({ getProperty: () => 7, pushATaskToTheRoute: vi.fn() });
@@ -312,5 +369,26 @@ describe('TaskContainer.fetchTasks', () => {
     // nothing about it should read as walked.
     expect(fresh.isResumed()).toBe(false);
     expect(fresh.getFurthestPointReached().geometry.coordinates).toEqual(freshStreet[0]);
+  });
+
+  it('skips a street the labeler reported in an earlier session, without crediting it (#5017)', async () => {
+    await container.fetchTasks({ getProperty: () => 7, pushATaskToTheRoute: vi.fn() });
+
+    const reported = container.getTasks().find((task) => task.getStreetEdgeId() === 4);
+    expect(reported.isLeftToWalk()).toBe(false);
+    expect(container.getUnwalkedTasks()).not.toContain(reported);
+    expect(container.getWalkedTasks()).not.toContain(reported);
+  });
+
+  it("counts a route's reported street as this walk's give-up (#5008)", async () => {
+    const { Task, TaskContainer } = await loadModules('frontend/js/explore/task/Task.js',
+      'frontend/js/explore/task/TaskContainer.js');
+    const onRoute = makeContainer(Task, TaskContainer, { isRoute: true });
+
+    await onRoute.fetchTasks({ getProperty: () => 7, pushATaskToTheRoute: vi.fn() });
+
+    const reported = onRoute.getTasks().find((task) => task.getStreetEdgeId() === 4);
+    expect(reported.wasGivenUpOnImagery()).toBe(true);
+    expect(onRoute.getWalkedTasks()).toContain(reported);
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Tests for GalleryFilter (frontend/js/gallery/filter/GalleryFilter.js, issue #4585).
  *
- * GalleryFilter is the Gallery's adapter for the shared FilterSidebar: it turns the sidebar's state into a card
+ * GalleryFilter is Gallery's adapter for the shared FilterSidebar: it turns the sidebar's state into a card
  * query — the URL the page can be reloaded from, the refetch, and the tracker events — and keeps the severity block
  * in step with the selected label type. These tests pin that translation, since a wrong query param shows the wrong
  * cards without anything looking broken.
@@ -23,9 +23,9 @@ mockModule('frontend/js/common/label-detail/LabelDetail.js', () => ({
 
 const LABEL_TYPES = ['CurbRamp', 'Crosswalk', 'Obstacle', 'NoSidewalk'];
 const VALIDATIONS = ['correct', 'incorrect', 'unsure', 'unvalidated'];
-const DEFAULT_VALIDATIONS = ['correct', 'unvalidated'];
+const DEFAULT_VALIDATIONS = ['correct', 'unsure', 'unvalidated'];
 
-/** Builds the sidebar markup the Gallery renders: label types, severity toggles, validations. */
+/** Builds the sidebar markup Gallery renders: label types, severity toggles, validations. */
 function buildFixture() {
   const typeRows = LABEL_TYPES.map((type) => `
         <li class="filter-sidebar__item filter-sidebar__item--expandable">
@@ -74,7 +74,7 @@ function buildFixture() {
   // The header sits outside #card-filter, as on the page: the loading class must not reach the disclosure.
   document.body.innerHTML = `
       <div class="gallery-filter-header">
-        <h4 id="filter-header">Filter By</h4>
+        <h2 id="filter-header">Filter By</h2>
         <button type="button" id="clear-filters" class="button button--tiny button--secondary" hidden>
           <span aria-hidden="true">&#10006;</span><span>Clear Filters</span>
         </button>
@@ -82,10 +82,20 @@ function buildFixture() {
       <div id="card-filter">
         <section class="filter-sidebar__section" data-filter-section="severity">
           <div class="filter-sidebar__heading-row">
-            <h3 class="filter-sidebar__heading" data-i18n="common:severity">Severity</h3>
+            <h3 class="filter-sidebar__heading ps-disclosure__heading">
+              <button type="button" class="ps-disclosure filter-sidebar__section-toggle" aria-expanded="true"
+                      aria-controls="filter-sidebar-severity-body" data-section="severity">
+                <img class="ps-disclosure__chevron" src="open.svg" data-down-src="folded.svg" data-up-src="open.svg"
+                     alt="">
+                <span class="filter-sidebar__heading-text" data-i18n="common:severity">Severity</span>
+                <span class="ps-disclosure__hint filter-sidebar__section-summary"></span>
+              </button>
+            </h3>
             <button type="button" class="filter-sidebar__deselect-all" data-section="severity">Deselect all</button>
           </div>
-          <div class="filter-sidebar__severity-toggles">${severityCells}</div>
+          <div class="filter-sidebar__section-body" id="filter-sidebar-severity-body">
+            <div class="filter-sidebar__severity-toggles">${severityCells}</div>
+          </div>
         </section>
         <section class="filter-sidebar__section" data-filter-section="label-type">
           <div class="filter-sidebar__heading-row">
@@ -114,7 +124,7 @@ describe('GalleryFilter', () => {
   /** @type {import('vitest').Mock} What the filter tells to refetch the cards. */
   let onUpdate;
   /** @type {import('vitest').Mock} What the filter tells to start over in a new order. */
-  let onSortChange;
+  let onRestart;
 
   /** @returns {string} The path + query the page has pushed to the address bar. */
   const currentUrl = () => window.location.pathname + window.location.search;
@@ -137,10 +147,10 @@ describe('GalleryFilter', () => {
   function build(initialFilters = {}, sortSelect = null) {
     buildFixture();
     const built = new GalleryFilter(document.getElementById('card-filter'), clearBtn(), sortSelect, {
-      regionIds: [], aiValidationOptions: [], ...initialFilters,
+      regionIds: [], aiValidationOptions: [], defaultValidationOptions: DEFAULT_VALIDATIONS, ...initialFilters,
     }, tracker);
     built.onUpdate(onUpdate);
-    built.onSortChange(onSortChange);
+    built.onRestart(onRestart);
     return built;
   }
 
@@ -151,9 +161,11 @@ describe('GalleryFilter', () => {
 
   beforeEach(() => {
     window.history.replaceState({}, '', '/gallery');
+    // Before the filter is built: it folds the sections storage names as it starts.
+    localStorage.clear();
     tracker = fakeTracker();
     onUpdate = vi.fn();
-    onSortChange = vi.fn();
+    onRestart = vi.fn();
     filter = build();
   });
 
@@ -190,11 +202,29 @@ describe('GalleryFilter', () => {
       window.history.replaceState({}, '', '/gallery?labelIds=5,6&labelId=6');
       buildFixture();
       const filter = new GalleryFilter(null, null, null, {
-        regionIds: [], aiValidationOptions: [], labelIds: [5, 6],
+        regionIds: [], aiValidationOptions: [], defaultValidationOptions: DEFAULT_VALIDATIONS, labelIds: [5, 6],
       }, tracker);
 
       expect(currentUrl()).toBe('/gallery?labelIds=5,6&labelId=6');
       expect(filter.getStatus().currentLabelTypes).toEqual([]);
+    });
+
+    it('with no sidebar and no list, answers the empty defaults and writes a bare URL', () => {
+      // The class promises every method is safe with nothing to read, so a caller never has to check first.
+      document.body.innerHTML = '';
+      const filter = new GalleryFilter(null, null, null, {
+        regionIds: [], aiValidationOptions: [], defaultValidationOptions: DEFAULT_VALIDATIONS,
+      }, tracker);
+      filter.onUpdate(onUpdate);
+      filter.clearFilters();
+      filter.update();
+
+      expect(currentUrl()).toBe('/gallery');
+      expect(onUpdate).toHaveBeenCalledTimes(1);
+      expect(filter.getStatus().currentLabelTypes).toEqual([]);
+      expect(filter.getAppliedSeverities()).toEqual([]);
+      expect(filter.getAppliedValidationOptions()).toEqual([]);
+      expect(filter.getAppliedTagsByType()).toEqual({});
     });
 
     it('does not treat a deep link as a filter worth offering to clear', () => {
@@ -259,7 +289,7 @@ describe('GalleryFilter', () => {
 
       document.querySelector('#incorrect').click();
 
-      expect(currentUrl()).toBe('/gallery?validationOptions=correct,incorrect,unvalidated');
+      expect(currentUrl()).toBe('/gallery?validationOptions=correct,incorrect,unsure,unvalidated');
     });
 
     it('keeps reporting the filters that have no UI of their own', () => {
@@ -282,9 +312,12 @@ describe('GalleryFilter', () => {
     it('reads as "Quality" when every rated type reads that way, with those smileys and level names', () => {
       selectOnly('CurbRamp', 'Crosswalk');
 
-      const heading = severitySection().querySelector('.filter-sidebar__heading');
+      const heading = severitySection().querySelector('.filter-sidebar__heading-text');
       expect(heading.textContent).toBe('common:quality');
       expect(heading.dataset.i18n).toBe('common:quality');
+      // The heading keeps the button that folds the section (#6150): only the words inside it changed.
+      expect(severitySection().querySelector('.filter-sidebar__heading > .filter-sidebar__section-toggle'))
+        .not.toBeNull();
       expect(sevBtn(3).querySelector('.severity-button__label').textContent).toBe('common:bad');
       expect(sevBtn(3).querySelector('.severity-button__icon').src).toContain('sev-3-positive-filled.svg');
     });
@@ -293,7 +326,7 @@ describe('GalleryFilter', () => {
       selectOnly('CurbRamp', 'Obstacle');
 
       expect(severitySection().hidden).toBe(false);
-      expect(severitySection().querySelector('.filter-sidebar__heading').textContent).toBe('common:severity');
+      expect(severitySection().querySelector('.filter-sidebar__heading-text').textContent).toBe('common:severity');
       expect(sevBtn(3).querySelector('.severity-button__label').textContent).toBe('common:high');
       expect(sevBtn(3).querySelector('.severity-button__icon').src).toContain('sev-3-negative-filled.svg');
     });
@@ -302,7 +335,7 @@ describe('GalleryFilter', () => {
       selectOnly('CurbRamp', 'NoSidewalk');
 
       expect(severitySection().hidden).toBe(false);
-      expect(severitySection().querySelector('.filter-sidebar__heading').textContent).toBe('common:quality');
+      expect(severitySection().querySelector('.filter-sidebar__heading-text').textContent).toBe('common:quality');
     });
 
     it('leaves a deselected toggle looking deselected when the icon set changes', () => {
@@ -330,6 +363,17 @@ describe('GalleryFilter', () => {
         .toHaveBeenCalledWith('TagApply', null, { Tag: 'obstacle-tag', Label_Type: 'Obstacle' });
     });
 
+    it('logs taking a tag or a validation option back off as an unapply', () => {
+      tagPill('Obstacle').click();
+      tagPill('Obstacle').click();
+      expect(tracker.push)
+        .toHaveBeenCalledWith('TagUnapply', null, { Tag: 'obstacle-tag', Label_Type: 'Obstacle' });
+
+      document.querySelector('#correct').click();
+      expect(tracker.push)
+        .toHaveBeenCalledWith('ValidationOptionUnapply', null, { ValidationOption: 'correct' });
+    });
+
     it('logs the batch actions the shared sidebar adds', () => {
       document.querySelector('.filter-sidebar__only[data-section="severity"][data-value="2"]').click();
       expect(tracker.push).toHaveBeenCalledWith('SeverityOnly', null, { Severity: '2' });
@@ -339,6 +383,18 @@ describe('GalleryFilter', () => {
 
       document.querySelector('.filter-sidebar__deselect-all[data-section="label-type"]').click();
       expect(tracker.push).toHaveBeenCalledWith('LabelTypeDeselectAll');
+    });
+
+    it('logs a section folded and unfolded by its heading, without refetching the cards (#6150)', () => {
+      onUpdate.mockClear();
+      const toggle = /** @type {HTMLElement} */ (document.querySelector('.filter-sidebar__section-toggle'));
+
+      toggle.click();
+      expect(tracker.push).toHaveBeenLastCalledWith('FilterSectionCollapse', null, { Section: 'severity' });
+      toggle.click();
+      expect(tracker.push).toHaveBeenLastCalledWith('FilterSectionExpand', null, { Section: 'severity' });
+
+      expect(onUpdate).not.toHaveBeenCalled();
     });
   });
 
@@ -402,10 +458,10 @@ describe('GalleryFilter', () => {
               </div>`);
       document.body.insertAdjacentHTML('beforeend', '<div id="gallery-footer">gallery:cards</div>');
       const built = new GalleryFilter(document.getElementById('card-filter'), clearBtn(), sortSelect(), {
-        regionIds: [], aiValidationOptions: [],
+        regionIds: [], aiValidationOptions: [], defaultValidationOptions: DEFAULT_VALIDATIONS,
       }, tracker);
       built.onUpdate(onUpdate);
-      built.onSortChange(onSortChange);
+      built.onRestart(onRestart);
       return built;
     }
 
@@ -430,7 +486,7 @@ describe('GalleryFilter', () => {
       expect(filter.getSort()).toBe('most_severe');
       expect(currentUrl()).toBe('/gallery?sort=most_severe');
       expect(tracker.push).toHaveBeenCalledWith('SortApply', null, { Sort: 'most_severe' });
-      expect(onSortChange).toHaveBeenCalled();
+      expect(onRestart).toHaveBeenCalled();
       expect(onUpdate).not.toHaveBeenCalled();
     });
 
@@ -524,7 +580,7 @@ describe('GalleryFilter', () => {
         document.querySelector('.filter-sidebar__only[data-section="label-validations"][data-value="unvalidated"]')
           .click();
         filter = new GalleryFilter(document.getElementById('card-filter'), clearBtn(), sortSelect(), {
-          regionIds: [], aiValidationOptions: [],
+          regionIds: [], aiValidationOptions: [], defaultValidationOptions: DEFAULT_VALIDATIONS,
         }, tracker);
         expect(note().textContent).toBe('gallery:sort-moot-no-validated');
       });
@@ -535,7 +591,7 @@ describe('GalleryFilter', () => {
     it('hands focus back to the select after the load it started', () => {
       sortSelect().focus();
       expect(document.activeElement).toBe(sortSelect());
-      onSortChange.mockImplementation(() => filter.disable());
+      onRestart.mockImplementation(() => filter.disable());
 
       choose('newest');
       // A browser drops focus to the body the moment the focused element is disabled; jsdom leaves it (and
@@ -552,7 +608,7 @@ describe('GalleryFilter', () => {
 
     it('does not take focus back from somewhere the admin moved it during the load', () => {
       sortSelect().focus();
-      onSortChange.mockImplementation(() => filter.disable());
+      onRestart.mockImplementation(() => filter.disable());
       choose('newest');
       const elsewhere = document.querySelector('.filter-sidebar__deselect-all');
       elsewhere.focus();
@@ -566,6 +622,135 @@ describe('GalleryFilter', () => {
       filter.disable();
       filter.enable();
       expect(document.activeElement).not.toBe(sortSelect());
+    });
+  });
+
+  // The admin block's "Placed by" and "Include low-quality users" (#6105). Like the sort, neither is a filter: each
+  // rides in the URL when it isn't the default, starts the cards over, and is left alone by the reset.
+  describe('the source select and the low-quality checkbox', () => {
+    /** @returns {HTMLSelectElement} The source select. */
+    const sourceSelect = () => document.getElementById('gallery-source');
+    /** @returns {HTMLInputElement} The low-quality checkbox. */
+    const lowQualityBox = () => document.getElementById('gallery-include-low-quality');
+    const SOURCE_DEFAULTS = { source: 'all', defaultSource: 'all', includeLowQuality: false };
+
+    /**
+     * Builds the filter over the fixture plus the admin block's source select and checkbox, as the page renders them.
+     * @param {object} [initialFilters] - Overrides for the filters the server parsed out of the URL.
+     * @returns {GalleryFilter} The filter under test.
+     */
+    function buildAsAdmin(initialFilters = {}) {
+      buildFixture();
+      document.body.insertAdjacentHTML('afterbegin', `
+              <select id="gallery-source" class="ps-select">
+                <option value="all" selected>All</option>
+                <option value="ai">AI</option>
+                <option value="human">People</option>
+              </select>
+              <input type="checkbox" id="gallery-include-low-quality">`);
+      const built = new GalleryFilter(document.getElementById('card-filter'), clearBtn(), null, {
+        regionIds: [], aiValidationOptions: [], defaultValidationOptions: DEFAULT_VALIDATIONS, ...SOURCE_DEFAULTS,
+        ...initialFilters,
+      }, tracker, { sourceSelect: sourceSelect(), lowQualityBox: lowQualityBox() });
+      built.onUpdate(onUpdate);
+      built.onRestart(onRestart);
+      return built;
+    }
+
+    /** Picks a source the way a user would, so the change event fires. */
+    function chooseSource(value) {
+      sourceSelect().value = value;
+      sourceSelect().dispatchEvent(new Event('change'));
+    }
+
+    beforeEach(() => {
+      filter = buildAsAdmin();
+    });
+
+    it('puts a chosen source in the URL, logs it, and starts the cards over', () => {
+      chooseSource('ai');
+
+      expect(filter.getSource()).toBe('ai');
+      expect(currentUrl()).toBe('/gallery?source=ai');
+      expect(tracker.push).toHaveBeenCalledWith('SourceApply', null, { Source: 'ai' });
+      expect(onRestart).toHaveBeenCalled();
+      expect(onUpdate).not.toHaveBeenCalled();
+
+      chooseSource('all');
+      expect(currentUrl()).toBe('/gallery');
+    });
+
+    it('puts the low-quality override in the URL while it is on, logs both ways, and starts the cards over', () => {
+      lowQualityBox().click();
+      expect(filter.getIncludeLowQuality()).toBe(true);
+      expect(currentUrl()).toBe('/gallery?includeLowQuality=true');
+      expect(tracker.push).toHaveBeenCalledWith('IncludeLowQualityApply');
+      expect(onRestart).toHaveBeenCalledTimes(1);
+
+      lowQualityBox().click();
+      expect(currentUrl()).toBe('/gallery');
+      expect(tracker.push).toHaveBeenCalledWith('IncludeLowQualityUnapply');
+      expect(onRestart).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a ?source= from the URL with no widget at all, as for everyone but an admin', () => {
+      window.history.replaceState({}, '', '/gallery?source=ai&includeLowQuality=true');
+      // What the server hands a non-admin for that link: the source kept, the override refused.
+      filter = build({ ...SOURCE_DEFAULTS, source: 'ai' });
+
+      expect(filter.getSource()).toBe('ai');
+      expect(filter.getIncludeLowQuality()).toBe(false);
+      expect(currentUrl()).toBe('/gallery?source=ai');
+    });
+
+    it('leaves the reset hidden for them, and is not reset by it', () => {
+      chooseSource('human');
+      lowQualityBox().click();
+      expect(clearBtn().hidden).toBe(true);
+
+      typeBox('Obstacle').click();
+      clearBtn().click();
+
+      expect(sourceSelect().value).toBe('human');
+      expect(lowQualityBox().checked).toBe(true);
+      expect(currentUrl()).toBe('/gallery?source=human&includeLowQuality=true');
+    });
+
+    it('is blocked and restored with the filters while cards load', () => {
+      filter.disable();
+      expect(sourceSelect().disabled).toBe(true);
+      expect(lowQualityBox().disabled).toBe(true);
+      filter.enable();
+      expect(sourceSelect().disabled).toBe(false);
+      expect(lowQualityBox().disabled).toBe(false);
+    });
+
+    // As for the sort: disabling the focused control drops focus to the body, which jsdom has to be told by hand.
+    it.each([
+      ['the source select', () => sourceSelect(), () => chooseSource('ai')],
+      ['the low-quality checkbox', () => lowQualityBox(), () => lowQualityBox().click()],
+    ])('hands focus back to %s after the load it started', (_name, control, act) => {
+      control().focus();
+      onRestart.mockImplementation(() => filter.disable());
+      act();
+      document.body.tabIndex = -1;
+      document.body.focus();
+
+      filter.enable();
+      expect(document.activeElement).toBe(control());
+      document.body.removeAttribute('tabindex');
+    });
+
+    // Guard: the server ignores both in list mode, so the address bar must not claim them.
+    it('writes neither in review-list mode', () => {
+      window.history.replaceState({}, '', '/gallery?labelIds=5,6&source=ai&includeLowQuality=true');
+      buildFixture();
+      new GalleryFilter(null, null, null, {
+        regionIds: [], aiValidationOptions: [], defaultValidationOptions: DEFAULT_VALIDATIONS, labelIds: [5, 6],
+        ...SOURCE_DEFAULTS, source: 'ai', includeLowQuality: true,
+      }, tracker);
+
+      expect(currentUrl()).toBe('/gallery?labelIds=5,6');
     });
   });
 });

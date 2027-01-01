@@ -5,7 +5,8 @@
 
 import i18next from 'i18next';
 import { ShareWidget } from '../../common/share/ShareWidget.js';
-import { getImage, util } from '../../common/utilities.js';
+import { attachLabelCard } from '../../common/label-card/attachLabelCard.js';
+import { util } from '../../common/utilities.js';
 import '../../common/utilitiesSidewalk.js';
 import '../../../css/components/tag-pills.css';
 /** @typedef {import('../Main.js').ExploreConfig} ExploreConfig */
@@ -18,6 +19,7 @@ import '../../../css/components/tag-pills.css';
 /** @typedef {import('../menu/LabelModes.js').LabelModes} LabelModes */
 /** @typedef {import('../navigation/NavigationService.js').NavigationService} NavigationService */
 /** @typedef {import('../data/Tracker.js').Tracker} Tracker */
+/** @typedef {import('../../common/label-card/LabelCardStore.js').LabelCardStore} LabelCardStore */
 
 export class ContextMenu {
   labelTags; // Public: read by Keyboard.js. Populated by fetchLabelTags().
@@ -29,6 +31,7 @@ export class ContextMenu {
   #ratingReminderAlert;
   #form;
   #tracker;
+  #labelCards;
 
   /** @type {Array<() => void>} */
   #changeListeners = [];
@@ -64,9 +67,11 @@ export class ContextMenu {
    * @param {RatingReminderAlert} ratingReminderAlert - Told whether the label was rated when the menu closes.
    * @param {Form} form - Saves the label before it is shared.
    * @param {Tracker} tracker
+   * @param {?LabelCardStore} [labelCards] - Gives a tag with a card that card as its hover (#6125); without it, or for
+   *   a tag with none, the tag keeps its example screenshot.
    */
   constructor(uiContextMenu, config, frame, labelContainer, labelModes, navigationService, ratingReminderAlert, form,
-    tracker) {
+    tracker, labelCards = null) {
     this.#config = config;
     this.#frame = frame;
     this.#labelContainer = labelContainer;
@@ -74,7 +79,10 @@ export class ContextMenu {
     this.#ratingReminderAlert = ratingReminderAlert;
     this.#form = form;
     this.#tracker = tracker;
+    this.#labelCards = labelCards;
     this.#menuWindow = uiContextMenu.holder;
+    // Cards that arrive while a menu is open go onto its tags; later menus pick them up as they are built.
+    labelCards?.loaded.then(() => this.#attachLateCards());
     this.#severityMenu = uiContextMenu.severityMenu;
     this.#severityRadioHolder = uiContextMenu.severityRadioHolder;
     this.#severityRadios = uiContextMenu.radioButtons;
@@ -149,16 +157,16 @@ export class ContextMenu {
   }
 
   /**
-   * Handles clicking outside of context menu holder. If so, close the context menu and note if user rated severity.
-   * @param {Event} e
+   * Closes the menu on a click outside it, noting whether the user rated severity. A click inside the menu never
+   * gets here, since the menu stops its own mousedowns from reaching the document. Nor does one on a tag's card: it
+   * hangs off `<body>`, outside the menu, but a press on its links is part of reading the menu.
+   * @param {MouseEvent} e
    */
   #handleMouseDown(e) {
-    const clickedOut = !this.#menuWindow.contains(/** @type {Node} */ (e.target));
+    if (e.target instanceof Element && e.target.closest('.ps-tooltip')) return;
     if (this.isOpen()) {
-      if (clickedOut) {
-        this.#tracker.push('ContextMenu_CloseClickOut', null, this.#status.targetLabel);
-        this.handleSeverityPopup();
-      }
+      this.#tracker.push('ContextMenu_CloseClickOut', null, this.#status.targetLabel);
+      this.handleSeverityPopup();
       this.hide();
     }
   }
@@ -226,10 +234,8 @@ export class ContextMenu {
     this.#tracker.push('ContextMenu_RadioChange', { LabelType: label.getLabelType(), RadioValue: severity }, label);
 
     this.updateRadioButtonImages();
-    if (label) {
-      label.edit({ severity });
-      this.#changeListeners.forEach((listener) => listener());
-    }
+    label.edit({ severity });
+    this.#changeListeners.forEach((listener) => listener());
   }
 
   /**
@@ -245,9 +251,6 @@ export class ContextMenu {
       .then((json) => {
         this.labelTags = json;
         callback();
-      })
-      .catch((result) => {
-        throw result;
       });
   }
 
@@ -258,7 +261,7 @@ export class ContextMenu {
   updateRadioButtonImages() {
     if (!this.#severityRadioHolder) return;
     const checkedSev = Number(this.#severityRadios.find((r) => r.checked)?.value);
-    const labelType = this.#status.targetLabel ? this.#status.targetLabel.getLabelType() : null;
+    const labelType = this.#status.targetLabel.getLabelType();
     this.#severityRadioHolder.querySelectorAll('.severity-button').forEach((button) => {
       const sev = Number(button.dataset.severity);
       const img = button.querySelector('.severity-button__icon');
@@ -268,10 +271,8 @@ export class ContextMenu {
       // from code, and this keeps the styling keyed to the same value that picks the smiley above.
       button.classList.toggle('severity-button--checked', sev === checkedSev);
       const colors = util.misc.getSeverityLevelColors(sev, labelType);
-      if (colors) {
-        button.style.setProperty('--level-wash', colors.wash);
-        button.style.setProperty('--level-edge', colors.edge);
-      }
+      button.style.setProperty('--level-wash', colors.wash);
+      button.style.setProperty('--level-edge', colors.edge);
     });
   }
 
@@ -279,7 +280,7 @@ export class ContextMenu {
    * Swap the context menu's rating section text based on whether the current label type is a positive type.
    */
   #updateRatingText() {
-    const labelType = this.#status.targetLabel ? this.#status.targetLabel.getLabelType() : null;
+    const labelType = this.#status.targetLabel.getLabelType();
     const positive = util.misc.isPositiveLabelType(labelType);
     const headerKey = positive ? 'rate-quality' : 'rate-severity';
     const infoKey = positive ? 'rate-quality-info' : 'rate-severity-info';
@@ -384,6 +385,9 @@ export class ContextMenu {
    */
   hide() {
     const wasOpen = this.isOpen();
+    // A tag's card goes with the menu, and first: its close row is filed under this label (see #attachTagCard), so it
+    // must come before ContextMenu_Close lets go of the label, not after (#6148).
+    this.#menuWindow.dispatchEvent(new CustomEvent('ps-tooltip:hide', { bubbles: true }));
     if (wasOpen) {
       // Every close logs a blur row before the close row, focused or not.
       if (document.activeElement === this.#descriptionTextBox) this.#descriptionTextBox.blur();
@@ -493,75 +497,103 @@ export class ContextMenu {
   #setTags(label) {
     this.#tags = [];
     this.#tagHolder.replaceChildren();
-    if (label) {
-      const labelTags = this.labelTags;
-      if (labelTags) {
-        labelTags.forEach((tag) => {
-          if (tag.label_type === label.getProperty('labelType')) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'context-menu-tag tag-pill tag-pill--interactive';
-            button.dataset.tagId = String(tag.tag_id);
+    const labelTags = this.labelTags;
+    if (labelTags) {
+      labelTags.forEach((tag) => {
+        if (tag.label_type === label.getProperty('labelType')) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'context-menu-tag tag-pill tag-pill--interactive';
+          button.dataset.tagId = String(tag.tag_id);
 
-            // Set tag texts to new underlined version as defined in the util label description map.
-            const tagText = util.misc.getLabelDescriptions(tag.label_type).tagInfo[tag.tag].text;
-            button.innerHTML = `<span class="tag-pill__label">${tagText}</span>`;
-            button.addEventListener('click', (e) => this.#handleTagClick(e));
-            this.#tagHolder.append(button);
-            this.#tags.push(button);
+          // Set tag texts to new underlined version as defined in the util label description map.
+          const tagText = util.misc.getLabelDescriptions(tag.label_type).tagInfo[tag.tag].text;
+          button.innerHTML = `<span class="tag-pill__label">${tagText}</span>`;
+          button.addEventListener('click', (e) => this.#handleTagClick(e));
+          this.#tagHolder.append(button);
+          this.#tags.push(button);
 
-            // Add tooltip with tag example if we have an example image to show.
-            // If there's a server-specific image, try that first. Get default image as a backup.
-            let exampleImage;
-            const imageUrl = util.assetPath(`images/examples/tags/${tag.tag_id}.png`);
-            let citySpecificImageUrl;
-            if (window.cityId === 'chandigarh-india') {
-              citySpecificImageUrl = util.assetPath(`images/examples/tags/india/${tag.tag_id}.png`);
-            } else if (['zurich', 'zurich-infra3d', 'staging'].includes(window.cityId)) {
-              citySpecificImageUrl = util.assetPath(`images/examples/tags/zurich/${tag.tag_id}.png`);
-            }
+          if (this.#attachTagCard(button, tag, label)) return;
 
-            // Try the server-specific image, getting normal image as a backup.
-            if (citySpecificImageUrl) {
-              exampleImage = util.getImage(citySpecificImageUrl)
-                .catch(() => {
-                  return getImage(imageUrl);
-                });
-            } else {
-              exampleImage = util.getImage(imageUrl);
-            }
-
-            // Now that we have the image, create the tooltip.
-            exampleImage.then((img) => {
-              // Convert the first letter of tag text to uppercase and get keyboard shortcut character.
-              const underlineClassOffset = 15;
-              let keyChar;
-              let tooltipHeader;
-              // If first letter is used for shortcut, the string will start with "<tag-underline".
-              if (tagText[0] === '<') {
-                keyChar = tagText[underlineClassOffset];
-                tooltipHeader = tagText.substring(0, underlineClassOffset)
-                  + tagText[underlineClassOffset].toUpperCase()
-                  + tagText.substring(underlineClassOffset + 1);
-              } else {
-                const underlineIndex = tagText.indexOf('<');
-                keyChar = tagText[underlineIndex + underlineClassOffset];
-                tooltipHeader = tagText[0].toUpperCase() + tagText.substring(1);
-              }
-              // The tooltip renders as HTML, so its shortcut letter is escaped on the way in.
-              const tooltipFooter = i18next.t('center-ui.context-menu.label-popup-shortcuts', {
-                c: keyChar, interpolation: { escapeValue: true },
-              });
-              const tooltipImage = `<img class="context-menu-tooltip__img--tag" src="${util.escapeHTML(img)}"/>`;
-
-              button.setAttribute(
-                // eslint-disable-next-line ps/escape-in-markup -- our tag text, with its underline markup.
-                'data-ps-tooltip-html', `${tooltipHeader}<br/>${tooltipImage}<br/> <i>${tooltipFooter}</i>`,
-              );
-            });
+          // Add tooltip with tag example if we have an example image to show.
+          // If there's a server-specific image, try that first. Get default image as a backup.
+          let exampleImage;
+          const imageUrl = util.assetPath(`images/examples/tags/${tag.tag_id}.png`);
+          let citySpecificImageUrl;
+          if (window.cityId === 'chandigarh-india') {
+            citySpecificImageUrl = util.assetPath(`images/examples/tags/india/${tag.tag_id}.png`);
+          } else if (['zurich', 'zurich-infra3d', 'staging'].includes(window.cityId)) {
+            citySpecificImageUrl = util.assetPath(`images/examples/tags/zurich/${tag.tag_id}.png`);
           }
-        });
-      }
+
+          if (citySpecificImageUrl) {
+            exampleImage = util.getImage(citySpecificImageUrl).catch(() => util.getImage(imageUrl));
+          } else {
+            exampleImage = util.getImage(imageUrl);
+          }
+
+          exampleImage.then((img) => {
+            // The cards arrived while the picture loaded, and this tag got one (#attachLateCards).
+            if (button.hasAttribute('data-ps-tooltip-interactive')) return;
+            const underlineClassOffset = 15;
+            let keyChar;
+            let tooltipHeader;
+            // If first letter is used for shortcut, the string will start with "<tag-underline".
+            if (tagText[0] === '<') {
+              keyChar = tagText[underlineClassOffset];
+              const first = tagText[underlineClassOffset].toUpperCase();
+              // eslint-disable-next-line ps/escape-in-markup -- our tag text, with its underline markup.
+              tooltipHeader = `${tagText.substring(0, underlineClassOffset)}${first}${tagText.substring(16)}`;
+            } else {
+              const underlineIndex = tagText.indexOf('<');
+              keyChar = tagText[underlineIndex + underlineClassOffset];
+              tooltipHeader = `${tagText[0].toUpperCase()}${tagText.substring(1)}`;
+            }
+            // The tooltip renders as HTML, so its shortcut letter is escaped on the way in.
+            const tooltipFooter = i18next.t('center-ui.context-menu.label-popup-shortcuts', {
+              c: keyChar, interpolation: { escapeValue: true },
+            });
+            const tooltipImage = `<img class="context-menu-tooltip__img--tag" src="${util.escapeHTML(img)}"/>`;
+
+            button.setAttribute(
+              'data-ps-tooltip-html', `${tooltipHeader}<br/>${tooltipImage}<br/> <i>${tooltipFooter}</i>`,
+            );
+          }).catch(() => {}); // A tag with no example picture simply gets no tooltip.
+        }
+      });
+    }
+  }
+
+  /**
+   * Gives a tag button its card, if it has one (#6125), just above the tag list: near the tag, but never over another
+   * one, so the pointer can move freely between them.
+   * @param {HTMLButtonElement} button - The tag's button.
+   * @param {{tag_id: number, label_type: string, tag: string}} tag - The tag.
+   * @param {Label} label - The label being edited, which the card's log rows are filed under.
+   * @returns {boolean} Whether the tag had a card.
+   */
+  #attachTagCard(button, tag, label) {
+    const card = this.#labelCards?.tagCard(tag.label_type, tag.tag) ?? null;
+    if (card === null) return false;
+    attachLabelCard(button, card, {
+      keyChar: util.misc.getLabelDescriptions(tag.label_type).tagInfo[tag.tag]?.keyChar,
+      placement: 'top',
+      dock: '#context-menu-tag-holder',
+      size: 'compact',
+      log: (action, notes) => this.#tracker.push(action, notes, label),
+      notes: { tagId: tag.tag_id },
+    });
+    return true;
+  }
+
+  /** Gives the open menu's tags the cards that arrived after it was built (#6148). */
+  #attachLateCards() {
+    const label = this.#status.targetLabel;
+    if (!this.isOpen() || !label) return;
+    for (const button of this.#tags) {
+      if (button.hasAttribute('data-ps-tooltip-interactive')) continue;
+      const tag = this.labelTags?.find((t) => t.tag_id === ContextMenu.#tagIdOf(button));
+      if (tag) this.#attachTagCard(button, tag, label);
     }
   }
 
@@ -624,9 +656,6 @@ export class ContextMenu {
 
       this.#setTags(targetLabel);
       this.#setTagColor(targetLabel);
-      if (this.#getStatus('disableTagging')) {
-        this.disableTagging();
-      }
 
       // Hide the severity menu for label types that don't have a severity rating.
       this.#severityMenu.classList.toggle('ps-hidden', !util.misc.labelTypeHasSeverity(labelType));
@@ -696,7 +725,7 @@ export class ContextMenu {
       beforeOpen: async () => {
         const label = this.#getStatus('targetLabel');
         await this.#form.ensureLabelSaved(label);
-        if (label) this.#pointShareAtLabel(label);
+        this.#pointShareAtLabel(label);
       },
     });
   }

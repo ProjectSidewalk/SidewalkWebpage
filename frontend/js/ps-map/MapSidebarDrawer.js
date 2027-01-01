@@ -9,6 +9,9 @@
  * to the search box nested inside them. Owning that state here means it is wired the moment the map exists,
  * rather than after a load a phone may wait minutes for and may never finish.
  */
+import { tooltipShowing } from '../common/tooltipShowing.js';
+import { setPaddingEdges } from './mapPadding.js';
+
 export class MapSidebarDrawer {
   /**
    * Below this a 350px panel leaves no usable map beside it (its 280px drag minimum can't coexist with one
@@ -21,7 +24,7 @@ export class MapSidebarDrawer {
   static #MIN_WIDTH = 280;
   static #MAX_WIDTH = 600;
 
-  /** @type {mapboxgl.Map} */
+  /** @type {maplibregl.Map} */
   #map;
   /** @type {HTMLElement} */
   #sidebar;
@@ -40,7 +43,7 @@ export class MapSidebarDrawer {
   #appliedPaddingLeft = null;
 
   /**
-   * @param {mapboxgl.Map} map - The Mapbox map the drawer shares the viewport with.
+   * @param {maplibregl.Map} map - The map the drawer shares the viewport with.
    * @param {HTMLElement} sidebar - The `.filter-sidebar` element.
    * @param {object} [options]
    * @param {boolean} [options.startCollapsed=false] - Open the page with the drawer closed even on a wide viewport.
@@ -58,9 +61,15 @@ export class MapSidebarDrawer {
     this.#closeBtn?.addEventListener('click', () => this.close());
 
     // While the drawer covers the map its own close button can scroll out of reach inside the panel's scroller,
-    // and there is no backdrop to tap, so Escape is the only dismissal that always works.
+    // and there is no backdrop to tap, so Escape is the only dismissal that always works. A showing psTooltip card
+    // (an "i" in the sidebar) takes the press instead, and psTooltip's own document listener hides it before this
+    // one runs, so whether one was showing is read on the way down.
+    let escapeTaken = false;
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.#open && this.#narrowMq.matches) this.close();
+      escapeTaken = e.key === 'Escape' && tooltipShowing();
+    }, { capture: true });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !escapeTaken && this.#open && this.#narrowMq.matches) this.close();
     });
 
     this.#narrowMq.addEventListener('change', () => this.#onBreakpointCross());
@@ -135,11 +144,9 @@ export class MapSidebarDrawer {
     const left = this.#open && !this.#narrowMq.matches ? this.#sidebar.offsetWidth : 0;
     if (left === this.#appliedPaddingLeft) return;
     this.#appliedPaddingLeft = left;
-    // Only the left edge is the drawer's to set; another overlay (the AccessScore dock, along the bottom) owns its
-    // own edge, and a fresh `{top: 0, right: 0, bottom: 0}` here would silently undo it.
-    const padding = { ...this.#map.getPadding(), left };
-    if (animate) this.#map.easeTo({ padding });
-    else this.#map.setPadding(padding);
+    // Only the left edge is the drawer's to set; the other overlays (the AccessScore dock along the bottom, its
+    // street panel on the right) own theirs, and the shared target keeps them from undoing each other.
+    setPaddingEdges(this.#map, { left }, { animate });
     this.#publishWidth();
   }
 
@@ -151,10 +158,9 @@ export class MapSidebarDrawer {
    * centered over the map (the status pill) centers on the part the reader can see.
    */
   #publishWidth() {
-    const style = this.#sidebar.parentElement?.style;
-    if (!style) return;
+    const style = this.#sidebar.parentElement.style;
     style.setProperty('--filter-sidebar-width', `${this.#sidebar.offsetWidth}px`);
-    style.setProperty('--map-inset-left', `${this.#appliedPaddingLeft ?? 0}px`);
+    style.setProperty('--map-inset-left', `${this.#appliedPaddingLeft}px`);
   }
 
   /** Re-derives the drawer and the camera from the new breakpoint. */
@@ -193,12 +199,13 @@ export class MapSidebarDrawer {
       this.#draggedWidth = `${newWidth}px`;
       handle.style.left = `${newWidth}px`;
       this.#appliedPaddingLeft = newWidth;
-      this.#map.setPadding({ ...this.#map.getPadding(), left: newWidth });
+      // Through the shared target, so an overlay that sets its own edge later keeps the dragged width.
+      setPaddingEdges(this.#map, { left: newWidth }, { animate: false });
       this.#publishWidth();
     };
 
     const onPointerUp = (e) => {
-      handle.releasePointerCapture?.(e.pointerId);
+      handle.releasePointerCapture(e.pointerId);
       handle.classList.remove('filter-sidebar__resize-handle--dragging');
       document.body.classList.remove('filter-sidebar-resizing');
       handle.removeEventListener('pointermove', onPointerMove);

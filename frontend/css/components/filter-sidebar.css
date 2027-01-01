@@ -1,6 +1,6 @@
 /* ============================================================
    Filter sidebar — the shared filter panel driven by FilterSidebar (common/filter-sidebar/). Today it overlays the
-   left side of the map on LabelMap, Admin, and User Profile; the Gallery adopts the same controls (#4585).
+   left side of the map on LabelMap, Admin, and User Profile; Gallery adopts the same controls (#4585).
    ============================================================ */
 
 .filter-sidebar {
@@ -14,7 +14,7 @@
   z-index: 10;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  padding: 40px 30px 30px;
+  padding: 40px 30px 16px;
 
   /* The panel's inherited face only, deliberately not a --text-* token: each control below sets its own, and a
      composite here would stamp a size onto anything that doesn't. */
@@ -41,7 +41,9 @@
   pointer-events: none;
 }
 
-.filter-sidebar--loading > * {
+/* The tool header stays as drawn: a logo is never recolored, and the name is the one thing here that isn't loading.
+   :where() keeps the rule at one class's weight, so the close button's own opacity (below) still wins. */
+.filter-sidebar--loading > :where(:not(.ps-tool-header)) {
   opacity: 0.5;
   filter: grayscale(1);
 }
@@ -76,7 +78,22 @@
   position: relative;
   z-index: 100;
   margin-top: 18px; /* Breathing room below the collapse-drawer (close) button. */
-  margin-bottom: 28px; /* A bit more space above the Severity section than the standard 25px. */
+  margin-bottom: 12px; /* The header's rule above it is 12px away too, so the box sits centered between them. */
+}
+
+/* Lifted into the panel's 40px of headroom, which exists to clear the close button: the mark's top then sits level
+   with the chevron's. The name starts at the left and, down to the panel's 280px minimum, stops short of the button.
+   The rule under it sits closer than the header's own 16px: the panel is a column of controls that has to fit a
+   laptop's height (#6150), and the header is its one block that filters nothing. */
+.filter-sidebar > .ps-tool-header {
+  margin-top: calc(var(--tool-header-top) - 40px);
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+}
+
+/* Under a tool header the search box is already clear of the close button, and the header's rule spaces it. */
+.ps-tool-header + #labelmap-search-section {
+  margin-top: 0;
 }
 
 #labelmap-search-box {
@@ -152,7 +169,7 @@ body.filter-sidebar-resizing {
  * Below ~600px a 350px panel leaves no usable map beside it (its 280px drag minimum can't coexist with one
  * either), so the open drawer covers the map instead. The JS side reads this same width from
  * MapSidebarDrawer.NARROW_QUERY, which skips the map's left padding for the same reason — keep the two in step.
- * The Gallery is unaffected: it renders the filter sections without this panel chrome (withMapChrome = false).
+ * Gallery is unaffected: it renders the filter sections without this panel chrome (withMapChrome = false).
  */
 @media (width <= 600px) {
   .filter-sidebar {
@@ -184,11 +201,49 @@ body.filter-sidebar-resizing {
 /* ---- Sections ---- */
 
 .filter-sidebar__section {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .filter-sidebar__section:last-child {
   margin-bottom: 0;
+}
+
+/* ---- The Label Map's two views (#6150) ---- */
+
+/* The switch between them sits a little closer to the panel it governs than two filter sections sit to each other. */
+.filter-sidebar__view {
+  margin-bottom: 12px;
+
+  /* Lets the switch know how much room it has: the panel can be dragged down to 280px, where the longest pair of
+     words ("Beschriftungen | Fortschritt") is a tight fit at full size. */
+  container-type: inline-size;
+}
+
+/* A switch never wraps and never spills out of the panel, so in a narrow one it gets smaller instead. */
+@container (width < 264px) {
+  .filter-sidebar__view .ps-segmented__option {
+    padding-inline: 6px;
+    font: var(--text-caption-medium);
+  }
+}
+
+/* Each view shows only its own sections. `display: none` and not a faded state: the other view's controls must also
+   leave the tab order and the accessibility tree. The admin block filters labels, so it goes with them. */
+.filter-sidebar[data-map-view="progress"] :is([data-map-view-only="labels"], .ps-admin-only),
+.filter-sidebar:not([data-map-view="progress"]) [data-map-view-only="progress"] {
+  display: none;
+}
+
+/* "Zoom in to see streets", under street rows that are checked but held back until the map is close enough to read
+   them. It belongs to the rows, so it folds away with them. */
+.filter-sidebar__streets-note {
+  margin: 4px 0 0;
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-700);
+}
+
+.filter-sidebar__section-body[hidden] + .filter-sidebar__streets-note {
+  display: none;
 }
 
 .filter-sidebar__heading {
@@ -202,9 +257,16 @@ body.filter-sidebar-resizing {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 9px;
+  margin-bottom: 6px;
 }
 
+/* Keeps a focused heading's ring off the action beside it. */
+.filter-sidebar__heading-row:has(.filter-sidebar__section-toggle) {
+  gap: 8px;
+}
+
+/* 24px tall for a pointer to land on (WCAG 2.5.8); the negative margin gives the height back, so the row stays as
+   tall as its heading. */
 .filter-sidebar__deselect-all {
   background: none;
   border: none;
@@ -212,6 +274,11 @@ body.filter-sidebar-resizing {
   cursor: pointer;
   font: var(--text-caption-semibold);
   padding: 0;
+  min-height: 24px;
+  margin-block: -3px;
+
+  /* A long translation in a narrow column wraps to two lines, which then hug the row's right edge. */
+  text-align: right;
 }
 
 .filter-sidebar__deselect-all:hover {
@@ -219,23 +286,89 @@ body.filter-sidebar-resizing {
   text-decoration: underline;
 }
 
+/* ---- Folding sections (#6150): the heading is a .ps-disclosure button (components/ps-disclosure.css) ---- */
+
+/* The chevron takes the rows' 18px icon column and the words start where the rows' names do, so a heading reads as
+   the top of its own list. 24px tall for a pointer (WCAG 2.5.8), with the margin giving the extra height back. One
+   line, unlike the primitive: the summary belongs beside the words, never under the chevron. Qualified with the
+   primitive's class so these win wherever the bundler happens to put its stylesheet. */
+.ps-disclosure.filter-sidebar__section-toggle {
+  flex-wrap: nowrap;
+  gap: 9px;
+  min-height: 24px;
+  margin-block: -2px;
+}
+
+/* The tag drawers' size, so the two kinds of chevron read as one family. */
+.filter-sidebar__section-toggle .ps-disclosure__chevron {
+  width: 20px;
+  height: 20px;
+  margin-inline: -1px;
+}
+
+/* A translated heading can be one long word ("Beschriftungskategorie") beside a long action in a narrow column:
+   it breaks, hyphenated where the browser knows the language, rather than run under the action. */
+.filter-sidebar__heading-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+/* Up against the words it qualifies, not a row gap away, and never broken ("8 of 9"). */
+.filter-sidebar__section-toggle .ps-disclosure__hint {
+  flex: none;
+  margin-left: -3px;
+  white-space: nowrap;
+}
+
+/* On the map panels the chevron hangs in the panel's 30px gutter instead: the words stay on the rows' left edge and
+   the chevron costs the row no width, which the longest translated heading needs all of beside its action at the
+   panel's default width. Gallery's column has no gutter to hang it in, so it keeps the chevron in line. */
+.filter-sidebar .filter-sidebar__section-toggle {
+  gap: 4px;
+  width: calc(100% + 24px);
+  margin-left: -24px;
+}
+
+.filter-sidebar .filter-sidebar__section-toggle .ps-disclosure__chevron {
+  margin-inline: 0;
+}
+
+.filter-sidebar .filter-sidebar__section-toggle .ps-disclosure__hint {
+  margin-left: 2px;
+}
+
+/* Folded, a section is its heading alone, so the gap the body sat under goes with it. */
+.filter-sidebar__section:has(.filter-sidebar__section-toggle[aria-expanded="false"]) .filter-sidebar__heading-row {
+  margin-bottom: 0;
+}
+
 /* ---- Severity toggles ---- */
 
+/* The faces carry their own padding above and below, so they need less under them than a list does to sit the same
+   distance from the next heading. Taken off the faces, not the section, so a folded section keeps the full gap. */
 .filter-sidebar__severity-toggles {
   display: inline-grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 2px;
-  margin-top: 8px;
+  margin-bottom: -4px;
 }
 
 /* The actual button styles live in main.css under .severity-button (and related). */
 
 /* Each grid cell stacks a severity toggle over its (hover-revealed) "Only" button. */
 .filter-sidebar__severity-cell {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
+}
+
+/* Tighter than the primitive's own spacing: the four faces are a row of the panel, not a control standing alone. */
+.filter-sidebar__severity-cell .severity-button {
+  gap: 2px;
+  padding-block: 2px;
 }
 
 /* ---- Checkbox list items ---- */
@@ -248,7 +381,7 @@ body.filter-sidebar-resizing {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 2px;
 }
 
 .filter-sidebar__item {
@@ -282,7 +415,11 @@ body.filter-sidebar-resizing {
   background: var(--color-neutral-100);
 }
 
-.filter-sidebar__item input:is([type="checkbox"], [type="radio"]) {
+/* The drawn 16px box, shared by the sidebar's visible checkboxes and radios (the Reports options) and the admin-only
+   block's checkboxes (#6105), which sit beside a filter sidebar wherever the block is used. One selector list for
+   every state, so the forced-colors fallback below is one more @media block over the same list. */
+.filter-sidebar__item input:is([type="checkbox"], [type="radio"]),
+.ps-admin-only__check input[type="checkbox"] {
   -webkit-appearance: none;
   -moz-appearance: none;
   appearance: none;
@@ -296,7 +433,8 @@ body.filter-sidebar-resizing {
   background: var(--color-neutral-white);
 }
 
-.filter-sidebar__item input:is([type="checkbox"], [type="radio"]):checked {
+.filter-sidebar__item input:is([type="checkbox"], [type="radio"]):checked,
+.ps-admin-only__check input[type="checkbox"]:checked {
   background-color: var(--color-asphalt-500);
   border-color: var(--color-asphalt-500);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23FFFFFF' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
@@ -305,9 +443,33 @@ body.filter-sidebar-resizing {
   background-repeat: no-repeat;
 }
 
+/* Greyed while its page loads, like a disabled .ps-select: Gallery's admin checkbox sits outside the sidebar whose
+   loading class dims everything else. */
+.filter-sidebar__item input:is([type="checkbox"], [type="radio"]):disabled,
+.ps-admin-only__check input[type="checkbox"]:disabled {
+  cursor: default;
+  border-color: var(--color-neutral-400);
+  background-color: var(--color-neutral-100);
+}
+
+.filter-sidebar__item input:is([type="checkbox"], [type="radio"]):checked:disabled,
+.ps-admin-only__check input[type="checkbox"]:checked:disabled {
+  border-color: var(--color-neutral-400);
+  background-color: var(--color-neutral-400);
+}
+
+/* Forced colors (Windows High Contrast) repaint the drawn box's fill with the system background, which would make
+   checked and unchecked look the same in a light theme. The platform control draws its own state in system colors. */
+@media (forced-colors: active) {
+  .filter-sidebar__item input:is([type="checkbox"], [type="radio"]),
+  .ps-admin-only__check input[type="checkbox"] {
+    appearance: auto;
+  }
+}
+
 /* Rows whose icon doubles as the checkbox (#4585) hide the native input: it stays in the DOM so assistive tech
-   announces the checked state and Space still toggles, but the filled/hollow icon carries the visual. Rows with no
-   icon of their own (the admin-only filter) keep the rendered checkbox styled above. */
+   announces the checked state and Space still toggles, but the filled/hollow icon carries the visual. The admin-only
+   block's checkboxes (#6105) sit outside these rows and share the drawn box above. */
 .filter-sidebar__item input.filter-sidebar__checkbox {
   position: absolute;
   width: 1px;
@@ -329,6 +491,7 @@ body.filter-sidebar-resizing {
 
 /* Keyboard focus ring (WCAG 2.4.7) for every interactive sidebar control. */
 .filter-sidebar__item input:is([type="checkbox"], [type="radio"]):focus-visible,
+.ps-admin-only__check input[type="checkbox"]:focus-visible,
 .filter-sidebar__severity-cell .severity-button:focus-visible,
 .filter-sidebar__tag-pills .tag-pill:focus-visible,
 .filter-sidebar__only:focus-visible,
@@ -514,10 +677,10 @@ body.filter-sidebar-resizing {
   box-shadow: 0 0 0 1.5px var(--color-neutral-white);
 }
 
-/* Validation icons */
+/* Validation icons: 20px, so a row is as tall as its 3px padding and one line of text make it, not as its icon. */
 .filter-sidebar__item .filter-sidebar__validation-icon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
 }
 
@@ -588,7 +751,12 @@ body.filter-sidebar-resizing {
   cursor: pointer;
   font: var(--text-caption-semibold);
   color: var(--color-asphalt-400);
-  display: none;
+
+  /* Zero width, not display: none, so Tab can still land on it: Chrome drops focus if its target isn't rendered
+     (#5999). nowrap keeps zh-TW's two-character "Only" on one line while squeezed. */
+  width: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .filter-sidebar__only:hover {
@@ -601,7 +769,8 @@ body.filter-sidebar-resizing {
    :focus-within would then strand "Only" over the count until focus moved elsewhere. */
 .filter-sidebar__item:hover .filter-sidebar__only,
 .filter-sidebar__item:has(:focus-visible) .filter-sidebar__only {
-  display: inline;
+  width: auto;
+  overflow: visible;
 }
 
 .filter-sidebar__item:hover .filter-sidebar__count,
@@ -609,19 +778,70 @@ body.filter-sidebar-resizing {
   display: none;
 }
 
-/* Severity cells have no count to swap with, so "Only" keeps its space (visibility) to avoid grid reflow. */
+/* Severity cells clip "Only" instead of squeezing it, so a pointer finds it at its full size the moment it shows. */
 .filter-sidebar__severity-cell .filter-sidebar__only {
-  display: block;
-  visibility: hidden;
+  width: auto;
+  overflow: visible;
+  clip-path: inset(50%);
 }
 
 .filter-sidebar__severity-cell:hover .filter-sidebar__only,
 .filter-sidebar__severity-cell:has(:focus-visible) .filter-sidebar__only {
-  visibility: visible;
+  clip-path: none;
+}
+
+/* Where a pointer can hover, "Only" takes the place of the face's caption instead of a line of its own under the
+   cell, which the section otherwise holds empty (#6150). Its 24px band starts at the caption's top and runs 4px past
+   the cell's foot, into the gap under the faces, and it sits above the face's button there. So the two targets never
+   share a pixel and each is at least 24px tall (WCAG 2.5.8): the caption's band is "Only", and everything over it,
+   the cell's center included, is the face. Out of the flow, so a long translation ("Uniquement") spreads evenly
+   past a narrow cell's sides instead of widening all four columns past the panel. Touch keeps the line under the
+   cell: a tap leaves :hover stuck, and a band appearing under the finger would turn the next tap on the same face
+   into "Only". */
+@media (hover: hover) {
+  .filter-sidebar__severity-cell .filter-sidebar__only {
+    position: absolute;
+    left: 50%;
+    bottom: -4px;
+    transform: translateX(-50%);
+    min-width: 100%;
+    height: 24px;
+
+    /* The 18px line sits at the top of the band, exactly over the caption it replaces. */
+    padding-bottom: 6px;
+    text-align: center;
+  }
+
+  /* A translation wider than its cell ("Uniquement") grows toward the row's middle from the two end cells, never
+     past the edge of the panel, which clips in Gallery. */
+  .filter-sidebar__severity-cell:first-child .filter-sidebar__only {
+    left: 0;
+    transform: none;
+  }
+
+  .filter-sidebar__severity-cell:last-child .filter-sidebar__only {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+
+  /* A face that holds keyboard focus keeps its caption, the visible half of its name: "Only" takes the caption's
+     place for a pointer over the cell, or once Tab reaches "Only" itself. */
+  .filter-sidebar__severity-cell:not(:hover):has(.severity-button:focus-visible) .filter-sidebar__only {
+    clip-path: inset(50%);
+  }
+
+  /* Hidden, not removed: the caption still holds the cell's width and the button's name. */
+  .filter-sidebar__severity-cell:hover .severity-button__label,
+  .filter-sidebar__severity-cell:has(.filter-sidebar__only:focus-visible) .severity-button__label {
+    visibility: hidden;
+  }
 }
 
 /* ---- Tag expand/collapse toggle ---- */
 
+/* A 24px target (WCAG 2.5.8) around a 20px chevron; the negative margin keeps it from making its row taller than
+   the rows without one. */
 .filter-sidebar__tag-toggle {
   background: none;
   border: none;
@@ -629,12 +849,21 @@ body.filter-sidebar-resizing {
   cursor: pointer;
   display: flex;
   align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-block: -2px;
+}
+
+/* Inside the button: at the shared 2px offset the ring would run into the rows above and below. */
+.filter-sidebar__tag-toggle:focus-visible {
+  outline-offset: -2px;
 }
 
 .filter-sidebar__tag-toggle img {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
 
 .filter-sidebar__tag-toggle:hover {
@@ -649,25 +878,6 @@ body.filter-sidebar-resizing {
   padding: 4px 0 8px 27px; /* Left inset lines pills up under the row's name (18px icon + 9px gap). */
 }
 
-.filter-sidebar__tag-pills[hidden] {
-  display: none;
-}
-
 .filter-sidebar__tag-pills:not([hidden]) {
   display: flex;
-}
-
-/* WCAG 2.2 SC 2.5.8 wants 24x24 for every target, not just the panel chrome above. These are the controls a phone
-   user actually came for — a 22px chevron and an 18px-tall text action, both authored with no padding. Placed at
-   the end of the file because their base rules come later than the chrome block and would otherwise win. */
-@media (pointer: coarse) {
-  .filter-sidebar__tag-toggle {
-    min-width: 24px;
-    min-height: 24px;
-    justify-content: center;
-  }
-
-  .filter-sidebar__deselect-all {
-    min-height: 24px;
-  }
 }

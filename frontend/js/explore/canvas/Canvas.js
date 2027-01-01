@@ -51,6 +51,14 @@ export class Canvas {
 
   #ctx;
   #hoverCardHideTimer = null;
+
+  /** The cursor over the pano by what the pointer is doing there. */
+  #cursors = {
+    OpenHand: `url(${util.assetPath('images/icons/openhand.cur')}) 4 4, move`,
+    ClosedHand: `url(${util.assetPath('images/icons/closedhand.cur')}) 4 4, move`,
+    Pointer: 'pointer',
+  };
+
   #shareWidget = null;
   #shareUrl = null;
   // The pano the labels were last filtered for, so a re-render only re-filters once the pano changes.
@@ -219,35 +227,15 @@ export class Canvas {
 
     this.#labeledListeners.forEach((listener) => listener(this.#status.currentLabel));
 
-    // Wait for the crop to be saved before switching back to walk mode.
-    // We are hiding the 'road labels' in the labeling mode as we don't want them to show in the crop.
-    // So we need to ensure we don't switch back to explore mode until the crop is saved.
-    // Trying to keep the timeout as low as possible to avoid any delay in switching back to walk mode for now.
-    // Can try increasing it if we save crops with the road labels.
-    setTimeout(() => {
-      this.#labelModes.backToWalk();
-    }, 20);
+    this.#labelModes.backToWalk();
   }
 
   /**
    * Sets the cursor over the street view image.
-   * @param {string} type - One of 'OpenHand', 'ClosedHand', or 'Pointer'; uses 'default' for any other input.
+   * @param {'OpenHand'|'ClosedHand'|'Pointer'} type
    */
   #setViewControlLayerCursor(type) {
-    const layer = this.#streetviewUi.viewControlLayer;
-    switch (type) {
-      case 'OpenHand':
-        layer.style.cursor = `url(${util.assetPath('images/icons/openhand.cur')}) 4 4, move`;
-        break;
-      case 'ClosedHand':
-        layer.style.cursor = `url(${util.assetPath('images/icons/closedhand.cur')}) 4 4, move`;
-        break;
-      case 'Pointer':
-        layer.style.cursor = 'pointer';
-        break;
-      default:
-        layer.style.cursor = 'default';
-    }
+    this.#streetviewUi.viewControlLayer.style.cursor = this.#cursors[type];
   }
 
   /**

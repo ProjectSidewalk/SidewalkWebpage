@@ -6,8 +6,9 @@ import formats.json.GalleryFormats.*
 import formats.json.LabelFormats
 import models.auth.DefaultEnv
 import models.gallery.{GalleryOrder, GallerySort}
-import models.label.{LabelType, Tag}
+import models.label.{LabelSource, LabelType, Tag}
 import models.region.Region
+import models.user.SidewalkUserWithRole
 import play.api.Configuration
 import play.api.i18n.Messages
 import play.api.libs.json.{JsError, JsValue, Json}
@@ -19,9 +20,12 @@ import javax.inject.{Inject, Singleton}
 import scala.concurrent.{ExecutionContext, Future}
 
 /**
- * The Gallery's controller, including its review-list mode (#5444).
+ * Gallery's controller, including its review-list mode (#5444).
  */
 object GalleryController {
+
+  /** The validation statuses Gallery shows when the URL names none; the route default and the page's reset read it. */
+  val DefaultValidationOptions: Seq[String] = Seq("correct", "unsure", "unvalidated")
 
   /**
    * How many ids a `?labelIds=` review list may name.
@@ -31,6 +35,28 @@ object GalleryController {
    * label request, so a longer list is truncated rather than trusted.
    */
   val MaxLabelIds: Int = 500
+
+  /**
+   * Reads the `includeLowQuality` URL parameter. A `String` route parameter rather than a `Boolean` one, so a
+   * hand-edited link (`?includeLowQuality=yes`) shows the default page instead of Play's 400.
+   *
+   * @param raw The parameter as given.
+   * @return    Whether it says `true`, in any case; anything else is false.
+   */
+  def parseIncludeLowQuality(raw: String): Boolean = raw.trim.equalsIgnoreCase("true")
+
+  /**
+   * The one gate on Gallery's low-quality override (#6105), applied to the page request and the card request alike.
+   * Low-quality contributors' labels are noise to the public Gallery, so only an admin can ask for them.
+   *
+   * Usage: `honorIncludeLowQuality(request.identity, parseIncludeLowQuality(param))`.
+   *
+   * @param user      Who is asking, if anyone is signed in.
+   * @param requested Whether the request asked for low-quality contributors' labels.
+   * @return          True only for an admin who asked.
+   */
+  def honorIncludeLowQuality(user: Option[SidewalkUserWithRole], requested: Boolean): Boolean =
+    requested && isAdmin(user)
 }
 
 @Singleton
@@ -42,6 +68,7 @@ class GalleryController @Inject() (
     labelService: LabelService,
     panoDataService: PanoDataService,
     cropService: CropService,
+    labelViewService: LabelViewService,
     galleryService: GalleryService,
     regionService: RegionService
 )(using ec: ExecutionContext, assets: AssetsFinder)
@@ -56,8 +83,13 @@ class GalleryController @Inject() (
    * @param neighborhoods Old name for `regions`, still read so existing links keep working.
    * @param labelIds      A comma-separated review list (#5444). When it names at least one label, the page shows
    *                      exactly those labels in that order and every other filter above is ignored.
+   * @param labelIdsTotal How long the list was before a linking page cut it to fit a URL, so the over-the-cap notice
+   *                      counts what the reader asked for rather than what the URL could hold; 0 when not cut.
    * @param sort          A [[GallerySort]] name (#2705). Only an admin gets the control, so for anyone else, and for
    *                      a name the enum doesn't have, the page is in its random order.
+   * @param source        A [[LabelSource]] name (#6105): whose labels to show. Only an admin gets the control, but
+   *                      anyone's link may carry it; a name the enum doesn't have shows every label.
+   * @param includeLowQuality `true` to include low-quality contributors' labels (#6105); honored for an admin only.
    */
   def gallery(
       labelType: String,
@@ -68,12 +100,21 @@ class GalleryController @Inject() (
       aiValidationOptions: String,
       neighborhoods: String,
       labelIds: String,
-      sort: String
+      labelIdsTotal: Int,
+      sort: String,
+      source: String,
+      includeLowQuality: String
   ): Action[AnyContent] =
     cc.securityService.UserAwareAction { implicit request =>
       val admin: Boolean           = isAdmin(request.identity)
       val gallerySort: GallerySort =
         if (admin) GallerySort.withNameOption(sort).getOrElse(GallerySort.Random) else GallerySort.Random
+      val labelSource: LabelSource = LabelSource.fromParam(source)
+      val lowQuality: Boolean      =
+        GalleryController.honorIncludeLowQuality(
+          request.identity,
+          GalleryController.parseIncludeLowQuality(includeLowQuality)
+        )
       // The label type filter is a list, and an empty one means every type — which is what the legacy "Assorted"
       // value, and anything else unrecognized, falls back to.
       val labTypes: Seq[String] =
@@ -127,20 +168,24 @@ class GalleryController @Inject() (
         val labelIdList: Seq[Int]  = requestedIds.take(GalleryController.MaxLabelIds)
         // The cap has to be visible on the page: a review list is a completeness promise, and silently serving the
         // first 500 of 600 tells the reviewer they have seen everything when they have not.
-        val idsOverCap: Int = requestedIds.size - labelIdList.size
+        val idsOverCap: Int = math.max(requestedIds.size, labelIdsTotal) - labelIdList.size
 
         // Log visit to Gallery async. A review list logs its length, not its ids: it can be 500 of them, and the
         // question the log answers is how often list mode is used, not on what.
-        val listSuffix: String  = if (labelIdList.isEmpty) "" else s"_LabelIdList=${labelIdList.size}"
-        val sortSuffix: String  = if (gallerySort == GallerySort.Random) "" else s"_Sort=${gallerySort.name}"
-        val activityStr: String =
-          s"Visit_Gallery_LabelType=${labTypes.mkString("+")}_RegionIDs=${regionIdsList}_Severity=${severityList}_Tags=${tagList}_Validations=$valOptions$listSuffix$sortSuffix"
+        val listSuffix: String   = if (labelIdList.isEmpty) "" else s"_LabelIdList=${labelIdList.size}"
+        val sortSuffix: String   = if (gallerySort == GallerySort.Random) "" else s"_Sort=${gallerySort.name}"
+        val sourceSuffix: String =
+          if (labelSource == LabelSource.Default) "" else s"_Source=${labelSource.name}"
+        val lowQualitySuffix: String = if (lowQuality) "_LowQuality=true" else ""
+        val activityStr: String      =
+          s"Visit_Gallery_LabelType=${labTypes.mkString("+")}_RegionIDs=${regionIdsList}_Severity=${severityList}_Tags=${tagList}_Validations=$valOptions$listSuffix$sortSuffix$sourceSuffix$lowQualitySuffix"
         cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, activityStr)
 
+        val title: String = Messages("seo.title.gallery", commonData.currentCity.cityNameShort)
         Ok(
-          views.html.apps.gallery(commonData, Messages("seo.title.gallery"), request.identity, labTypes, allTags,
-            regionIdsList, regionNames, severityList, tagList, valOptions, aiValOptions, labelIdList, idsOverCap, admin,
-            gallerySort)
+          views.html.apps.gallery(commonData, title, request.identity, labTypes, allTags, regionIdsList, regionNames,
+            severityList, tagList, valOptions, aiValOptions, labelIdList, idsOverCap, admin, gallerySort, labelSource,
+            lowQuality)
         )
       }
     }
@@ -149,7 +194,7 @@ class GalleryController @Inject() (
    * Returns labels of specified type, severities, and tags.
    *
    * A read-only POST (the filter payload is JSON, hence not a GET), so it is user-aware rather than secured (#4643):
-   * the Gallery and the landing page's validation grid must populate for cookie-less visitors too. With no identity,
+   * Gallery and the landing page's validation grid must populate for cookie-less visitors too. With no identity,
    * the "already validated by you"/"your own label" checks match nothing, same as a brand-new anonymous account.
    */
   def getLabels: Action[JsValue] = cc.securityService.UserAwareAction(parse.json) { implicit request =>
@@ -158,7 +203,7 @@ class GalleryController @Inject() (
       errors => { Future.successful(BadRequest(Json.obj("status" -> "Error", "message" -> JsError.toJson(errors)))) },
       submission => {
         val n: Int = submission.n
-        // An empty set of types means "every type", which is what the landing grid and the Gallery's default ask for.
+        // An empty set of types means "every type", which is what the landing grid and Gallery's default ask for.
         val labelTypes: Set[LabelType] = submission.labelTypes.getOrElse(Seq()).flatMap(LabelType.withNameOption).toSet
         val loadedLabels: Set[Int]     = submission.loadedLabels.toSet
         val valOptions: Set[String]    = submission.validationOptions.getOrElse(Seq()).toSet
@@ -178,25 +223,41 @@ class GalleryController @Inject() (
           case requested                                            => requested
         }
         val staticImageryOnly: Boolean = submission.staticImageryOnly.getOrElse(false)
+        // Whose labels (#6105): open to everyone, since anyone's link may carry ?source=. The low-quality override is
+        // admin tooling, behind the same gate as the page's.
+        val source: LabelSource        = LabelSource.fromParam(submission.source)
+        val includeLowQuality: Boolean =
+          GalleryController.honorIncludeLowQuality(request.identity, submission.includeLowQuality.getOrElse(false))
         // The client's list is never trusted for length or uniqueness; the same cap applies as on the page request.
         val labelIdList: Seq[Int] = submission.labelIds.getOrElse(Seq()).distinct.take(GalleryController.MaxLabelIds)
 
         // Get labels from LabelTable.
         labelService
           .getGalleryLabels(n, labelTypes, loadedLabels, valOptions, regionIds, severities, tagsByLabelType,
-            aiValOptions, userId, order, staticImageryOnly, labelIdList)
+            aiValOptions, userId, order, staticImageryOnly, labelIdList, source, includeLowQuality)
           .flatMap { labels =>
-            cropService.cropMarkers(labels.map(_.labelId)).map { markers =>
+            // Started before the for, so the two run side by side.
+            val labelIds: Seq[Int] = labels.map(_.labelId)
+            val markersFuture      = cropService.cropMarkers(labelIds)
+            val viewsFuture        = labelViewService.getCounts(labelIds.toSet)
+            for {
+              markers <- markersFuture
+              views   <- viewsFuture
+            } yield {
               val jsonList = labels.map { l =>
                 Json.obj(
                   "label" -> (LabelFormats.validationLabelMetadataToJson(
                     l,
                     panoDataService.backupImageUrl(l.panoId),
                     currUsername = request.identity.map(_.username)
-                  ) + ("can_edit" -> Json.toJson(l.fromCurrentUser || isAdmin(request.identity)))),
-                  "cropUrl"     -> panoDataService.cropUrl(l.labelId, l.labelType),
-                  "cropMarker"  -> markers.get(l.labelId),
-                  "gsvImageUrl" ->
+                  ) ++ Json.obj(
+                    "can_edit"   -> (l.fromCurrentUser || isAdmin(request.identity)),
+                    "view_count" -> LabelViewService.publicViews(views.get(l.labelId))
+                  )),
+                  "cropUrl"      -> panoDataService.cropUrl(l.labelId, l.labelType),
+                  "thumbnailUrl" -> panoDataService.cropThumbnailUrl(l.labelId, l.labelType),
+                  "cropMarker"   -> markers.get(l.labelId),
+                  "gsvImageUrl"  ->
                     panoDataService.getBrowserImageUrl(l.panoId, l.panoSource, l.pov.heading, l.pov.pitch, l.pov.zoom,
                       l.canvasWidth, l.canvasHeight)
                 )

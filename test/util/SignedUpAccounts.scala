@@ -29,8 +29,14 @@ trait SignedUpAccounts extends BeforeAndAfterAll { this: SidewalkSpec & GuiceOne
   /** Ids of the accounts this suite created, deleted in `afterAll`. */
   protected var createdUserIds: Set[String] = Set.empty
 
-  /** @return A new signed-in account's user id, email, and session cookies. */
-  protected def signUpFreshUser(requestCookies: Seq[Cookie] = Seq.empty): (String, String, Seq[Cookie]) = {
+  /**
+   * @param newsEmail Whether the sign-up form's project-news box is checked (its default on the page).
+   * @return          A new signed-in account's user id, email, and session cookies.
+   */
+  protected def signUpFreshUser(
+      requestCookies: Seq[Cookie] = Seq.empty,
+      newsEmail: Boolean = true
+  ): (String, String, Seq[Cookie]) = {
     val tag    = UUID.randomUUID().toString.replace("-", "").take(20)
     val email  = s"spec.$tag@example.test"
     val signUp = route(
@@ -44,6 +50,7 @@ trait SignedUpAccounts extends BeforeAndAfterAll { this: SidewalkSpec & GuiceOne
           "password"        -> signUpPassword,
           "passwordConfirm" -> signUpPassword,
           "terms"           -> "true",
+          "newsEmail"       -> newsEmail.toString,
           "returnUrl"       -> "/"
         )
         .withCSRFToken
@@ -54,10 +61,18 @@ trait SignedUpAccounts extends BeforeAndAfterAll { this: SidewalkSpec & GuiceOne
     (userId, email, cookies(signUp).toSeq)
   }
 
-  /** Everything a sign-up and signed-in visits write for a user, children first; city tables are the app's schema. */
+  /**
+   * Everything a sign-up and signed-in visits write for a user, children first; city tables are the app's schema.
+   *
+   * The app logs some activity without waiting, so a row can arrive after a suite's last request. Locking the user
+   * row first makes it land before the deletes or fail after them, never in between.
+   *
+   * @return One transaction, so a failed cleanup leaves the account whole rather than half-deleted.
+   */
   private def deleteAccount(userId: String): DBIO[Unit] =
     DBIO
       .seq(
+        sql"SELECT user_id FROM sidewalk_login.sidewalk_user WHERE user_id = $userId FOR UPDATE".as[String],
         sqlu"DELETE FROM webpage_activity WHERE user_id = $userId",
         sqlu"DELETE FROM user_current_region WHERE user_id = $userId",
         sqlu"DELETE FROM user_stat WHERE user_id = $userId",

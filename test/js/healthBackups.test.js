@@ -25,8 +25,8 @@ const DAY = 86400000;
 const THRESHOLDS = {
   idle_txn_warn_seconds: 120, idle_txn_bad_seconds: 600, lock_wait_warn_seconds: 10, lock_wait_bad_seconds: 60,
   active_query_warn_seconds: 30, active_query_bad_seconds: 120, bloat_warn_ratio: 0.2, bloat_bad_ratio: 0.4,
-  bloat_min_dead_tuples: 10000, vacuum_age_warn_seconds: 604800, conn_pool_max: 25, conn_warn_active: 17,
-  conn_bad_active: 22, job_overdue_hours: 36, job_window_days: 7,
+  bloat_min_dead_tuples: 10000, vacuum_age_warn_seconds: 604800, conn_pool_max: 25,
+  conn_pool_max_by_role: {}, conn_warn_fraction: 0.7, conn_bad_fraction: 0.9, job_overdue_hours: 36, job_window_days: 7,
   backup_newest_warn_ms: 2 * DAY, backup_newest_bad_ms: 4 * DAY, backup_kind_warn_ms: 3 * DAY,
   backup_kind_bad_ms: 6 * DAY, backup_small_ratio: 0.25,
 };

@@ -1,7 +1,7 @@
 package models.pano
 
 import com.google.inject.ImplementedBy
-import models.label.LabelTableDef
+import models.label.{LabelTableDef, LabelType}
 import models.utils.MyPostgresProfile
 import models.utils.MyPostgresProfile.api.{given, *}
 import models.utils.{NamedEnum, PgEnumCompanion}
@@ -54,9 +54,20 @@ case class PanoData(
     sourceMetadata: Option[JsValue]
 ) {
 
+  /**
+   * The pano_data columns PannellumViewer needs that this row leaves unusable, by DB column name, in a fixed order, so
+   * a refusal can say which (#5183). Empty exactly when [[hasBackupViewerFields]] holds: that twin is derived from it.
+   */
+  def missingBackupViewerColumns: Seq[String] = Seq(
+    "width"          -> width.isDefined,
+    "height"         -> height.isDefined,
+    "lat"            -> lat.isDefined,
+    "lng"            -> lng.isDefined,
+    "camera_heading" -> cameraHeading.exists(!_.isNaN)
+  ).collect { case (name, false) => name }
+
   /** The in-memory twin of `PanoDataTable.hasBackupViewerFields`; see the note there before changing either. */
-  def hasBackupViewerFields: Boolean =
-    width.isDefined && height.isDefined && lat.isDefined && lng.isDefined && cameraHeading.exists(!_.isNaN)
+  def hasBackupViewerFields: Boolean = missingBackupViewerColumns.isEmpty
 }
 
 // NOTE need to update pano_source enum in postgres as well if changing this enum.
@@ -84,6 +95,51 @@ object PanoSource extends PgEnumCompanion[PanoSource]("pano_source") {
    * Sources a client may name in a submission. `Tutorial` is server-owned.
    */
   val clientSubmittableSources: Set[PanoSource] = Set(Gsv, Mapillary, Infra3d, Panoramax)
+
+  /**
+   * Sources on which Explore shows a street's newest imagery (#6150). Explore asks the provider for the pano nearest
+   * each point, and only Google answers with its current one for the spot: Mapillary and Panoramax pick a pano by a
+   * score in which recency is one weight among several, and Infra3d takes the nearest frame.
+   */
+  val exploreOpensNewest: Set[PanoSource] = Set(Gsv)
+
+  /**
+   * Sources whose labels are sent to the Sidewalk AI API for validation (#5852). Mapillary qualifies because its
+   * labels' pano_x/pano_y are already image pixels (MapillaryViewer.getPov reads MapillaryJS's original-image
+   * coordinates), so the API needs no pose correction. The evidence, all offline and without retraining: the CurbRamp
+   * validator scored AUC 0.98 (Richmond) and 0.93 (Laurens) on curb ramps an AI had placed (sidewalk-validator-ai PR
+   * 69), and human-placed labels of all five types showed no sign of failure, on too few human votes to prove more
+   * (sidewalk-validator-ai PR 145). Panoramax waits on the API's per-source pose handling (sidewalk-ai-api issue 27):
+   * its stored pitch has the opposite sign to GSV's and it needs a pitch-only offset. Infra3d has no AI support.
+   *
+   * The same request returns tag suggestions, so a source listed here gets those too where the city has them on.
+   *
+   * SurfaceProblem is the least tested type on Mapillary: in a masked rating by a project lead, 24 of 25 of the AI's
+   * Agree votes on it were right, but leads had placed every label in that sample (sidewalk-validator-ai PR 145).
+   * Check it again once the public has placed enough of them. To hold a type back on a source, take it out of the
+   * source's set here.
+   */
+  val aiLabelTypesBySource: Map[PanoSource, Set[LabelType]] = Map(
+    Gsv       -> LabelType.aiLabelTypes,
+    Mapillary -> LabelType.aiLabelTypes
+  )
+
+  /**
+   * Sources whose panos the AI API can download for itself. It reads any other source only from the store that a
+   * nightly scrape fills, so there "Failed to fetch panorama" often means "not scraped yet", not "gone" (#5852).
+   */
+  val aiApiDownloadableSources: Set[PanoSource] = Set(Gsv)
+
+  /**
+   * Whether a label of this type on this source goes to the AI validator.
+   *
+   * {{{
+   * PanoSource.aiValidates(PanoSource.Mapillary, LabelType.CurbRamp) // true
+   * PanoSource.aiValidates(PanoSource.Panoramax, LabelType.CurbRamp) // false
+   * }}}
+   */
+  def aiValidates(source: PanoSource, labelType: LabelType): Boolean =
+    aiLabelTypesBySource.get(source).exists(_.contains(labelType))
 
   /** Only what a client may name, so no submission format can let one claim `Tutorial` by oversight. */
   override protected def readable: Seq[PanoSource] = values.toSeq.filter(clientSubmittableSources.contains)
@@ -171,6 +227,20 @@ object PanoDataTable {
   }
 
   /**
+   * Whether Validate can show a label's imagery: the original is still live, or a viewable backup stands in.
+   *
+   * Rendering a backup in Pannellum needs the pano's dimensions, camera location, and heading, and rows written
+   * before we recorded those carry nulls. A label on one of them leaves Validate showing the *previous* label's
+   * imagery under the new label's marker (#4804), so they're better left out of the queue. The field rule is
+   * [[hasBackupViewerFields]]; see the note there before changing it.
+   *
+   * `hasBackup` is NULL until the imagery check has looked at a pano and is read optimistically; the real gate is
+   * `LabelService.checkImageryBatch`, which checks disk and API per label as a mission is built.
+   */
+  def imageryViewable(pd: PanoDataTableDef): Rep[Boolean] =
+    !pd.expired || (pd.hasBackup.getOrElse(true: Rep[Boolean]) && hasBackupViewerFields(pd))
+
+  /**
    * SQL that reads a free-text `capture_date` column as a date, or NULL when the value isn't a usable date. It takes
    * `YYYY`, `YYYY-MM`, and `YYYY-MM-DD` (missing parts become the 1st). Blank, junk ('Invalid date'), impossible
    * months, and years before 2004 (when street-level imagery began) give NULL instead of failing the query; an
@@ -245,7 +315,7 @@ class PanoDataTable @Inject() (protected val dbConfigProvider: DatabaseConfigPro
   }
 
   /**
-   * Mark whether the pano was expired with a timestamp. If not expired, also update last_viewed column.
+   * Mark whether the pano was expired with a timestamp.
    *
    * Both branches carry two edge-triggered side effects on top of the flip itself. `expired_at` is stamped on the
    * false -> true edge and cleared on the way back, so it dates the imagery that is missing now — which
@@ -304,7 +374,6 @@ class PanoDataTable @Inject() (protected val dbConfigProvider: DatabaseConfigPro
              SET expired = FALSE,
                  has_backup = $hasBackup,
                  last_checked = $lastChecked,
-                 last_viewed = $lastChecked,
                  expired_at = NULL
              WHERE pano_id = $panoId"""
     }
@@ -470,6 +539,22 @@ class PanoDataTable @Inject() (protected val dbConfigProvider: DatabaseConfigPro
         pano_history_saved = EXCLUDED.pano_history_saved,
         last_checked = EXCLUDED.last_checked
     """
+  }
+
+  /**
+   * The attribution owed for each of the given panos, for a page that shows their imagery server-rendered.
+   *
+   * @param panoIds Panos to look up.
+   * @return Pano ID -> its attribution; a pano with nothing to attribute is absent.
+   */
+  def getAttributions(panoIds: Seq[String]): DBIO[Map[String, ImageryAttribution.Line]] = {
+    panoDataRecords
+      .filter(_.panoId inSet panoIds)
+      .map(pano => (pano.panoId, pano.source, pano.copyright, pano.license))
+      .result
+      .map(_.flatMap { case (panoId, source, copyright, license) =>
+        ImageryAttribution.line(source, copyright, license).map(panoId -> _)
+      }.toMap)
   }
 
   /**

@@ -2,8 +2,8 @@
    a disclosure panel of download formats. Fixed page chrome, so no --ui-scale. */
 
 /* Lay the corner's controls out in a row so the pill sits beside the zoom/compass cluster instead of stacking
-   under it. Safe to restyle Mapbox's corner container: this stylesheet loads only on the LabelMap. */
-.mapboxgl-ctrl-top-right {
+   under it. Safe to restyle MapLibre's corner container: this stylesheet loads only on the LabelMap. */
+.maplibregl-ctrl-top-right {
   display: flex;
   align-items: flex-start;
 }
@@ -15,7 +15,7 @@
      not DOM order, puts it on the left. */
   order: -1;
 
-  /* Mapbox's control container sets a 12px Helvetica stack; restore the design system's type. */
+  /* The map's control container sets a 12px Helvetica stack; restore the design system's type. */
   font: var(--text-small-medium);
 }
 
@@ -31,7 +31,7 @@
   font: var(--text-small-medium);
   cursor: pointer;
 
-  /* Matches the shadow Mapbox draws on its own corner controls so the stack reads as one cluster. */
+  /* Matches the shadow the map draws on its own corner controls so the stack reads as one cluster. */
   box-shadow: 0 0 0 2px rgb(0 0 0 / 10%);
 }
 

@@ -32,8 +32,10 @@ export class ManagementPage {
   /**
    * @param {{userStatsUrl: string, setRoleUrl: string, setTeamUrl: string, teamStatusUrl: string,
    *          teamVisibilityUrl: string, clearCacheUrl: string, recalcStatsUrl: string, recalcPriorityUrl: string,
+   *          recalcFunnelsUrl: string, refreshOsmWaysUrl: string, checkImageryUrl: string,
    *          recalcValidationCountsUrl: string, generateCropsUrl: string, rebuildSidewalkPresenceUrl: string,
-   *          refreshPlacesUrl: string, refreshBasemapUrl: string, recountGradientStalenessUrl: string}} urls
+   *          refreshPlacesUrl: string, refreshBasemapUrl: string, recountGradientStalenessUrl: string,
+   *          newsSuppressionsUrl: string}} urls
    * @param {string[]} assignableRoles - Role names from the backend's `Role.ADMIN_ASSIGNABLE_ROLES`.
    */
   constructor(urls, assignableRoles) {
@@ -42,6 +44,9 @@ export class ManagementPage {
   }
 
   async init() {
+    // Wired first: these buttons need none of the data below, so they still work when it fails to load.
+    this.#wireMaintenance();
+    this.#wireNewsletter();
     try {
       const data = await util.fetchJson(this.#urls.userStatsUrl);
       this.#users = (data && data.user_stats) || [];
@@ -54,7 +59,6 @@ export class ManagementPage {
       this.#wireUsers();
       this.#wireTeams();
       this.#wireSearch();
-      this.#wireMaintenance();
 
       this.#setStatus('', false, true);
     } catch (err) {
@@ -89,8 +93,7 @@ export class ManagementPage {
   }
 
   #filteredSortedUsers() {
-    const cols = this.#columns();
-    const col = cols.find((c) => c.key === this.#sort.key) || cols[0];
+    const col = this.#columns().find((c) => c.key === this.#sort.key);
     const q = this.#filter.trim().toLowerCase();
     const rows = q
       ? this.#users.filter((u) => (u.username || '').toLowerCase().includes(q)
@@ -111,7 +114,6 @@ export class ManagementPage {
     const cols = this.#columns();
     const all = this.#filteredSortedUsers();
     const pageCount = Math.max(1, Math.ceil(all.length / this.#pageSize));
-    if (this.#page > pageCount) this.#page = pageCount;
     const start = (this.#page - 1) * this.#pageSize;
     const rows = all.slice(start, start + this.#pageSize);
 
@@ -159,9 +161,8 @@ export class ManagementPage {
 
   #renderCount(matched) {
     const count = document.getElementById('mgmt-user-count');
-    if (!count) return;
     count.textContent = matched === this.#users.length
-      ? `${this.#users.length.toLocaleString()} users`
+      ? AdminShell.count(this.#users.length, 'user')
       : `${matched.toLocaleString()} of ${this.#users.length.toLocaleString()} users`;
   }
 
@@ -190,8 +191,7 @@ export class ManagementPage {
           + `<select class="ps-select">${sizeOpts}</select></label>`,
         ].join('');
     for (const id of ManagementPage.#PAGINATION_IDS) {
-      const el = document.getElementById(id);
-      if (el) el.innerHTML = html;
+      document.getElementById(id).innerHTML = html;
     }
   }
 
@@ -245,12 +245,11 @@ export class ManagementPage {
       if (!sel || sel.disabled) return;
       const userId = sel.getAttribute('data-user-id');
       if (sel.getAttribute('data-kind') === 'role') this.#changeRole(userId, sel);
-      else if (sel.getAttribute('data-kind') === 'team') this.#changeTeam(userId, sel);
+      else this.#changeTeam(userId, sel);
     });
     // Pagination controls (delegated on each stable pagination bar — top and bottom stay in sync).
     for (const id of ManagementPage.#PAGINATION_IDS) {
       const bar = document.getElementById(id);
-      if (!bar) continue;
       bar.addEventListener('click', (e) => {
         const btn = /** @type {HTMLButtonElement} */ (/** @type {Element} */ (e.target).closest('.ps-pager-btn'));
         if (!btn || btn.disabled) return;
@@ -265,7 +264,7 @@ export class ManagementPage {
         const target = /** @type {Element} */ (e.target);
         const sel = /** @type {HTMLSelectElement} */ (target.closest('.ps-pager-size select'));
         if (!sel) return;
-        this.#pageSize = parseInt(sel.value, 10) || ManagementPage.#PAGE_SIZES[0];
+        this.#pageSize = parseInt(sel.value, 10);
         this.#page = 1;
         this.#renderUsers();
         /** @type {HTMLSelectElement|null} */ (bar.querySelector('.ps-pager-size select'))?.focus();
@@ -278,34 +277,34 @@ export class ManagementPage {
     if (token === 'first') this.#page = 1;
     else if (token === 'prev') this.#page = Math.max(1, this.#page - 1);
     else if (token === 'next') this.#page = Math.min(pageCount, this.#page + 1);
-    else if (token === 'last') this.#page = pageCount;
+    else this.#page = pageCount;
     this.#renderUsers();
   }
 
   async #changeRole(userId, sel) {
     const user = this.#users.find((u) => u.user_id === userId);
-    const previous = user ? user.role : null;
+    const previous = user.role;
     const newRole = sel.value;
     try {
       const res = await AdminShell.mutate(this.#urls.setRoleUrl, 'PUT', { user_id: userId, role_id: newRole });
-      if (user) user.role = res.role || newRole;
-      this.#flash(`Set ${user ? user.username : userId} to ${newRole}.`);
+      user.role = res.role || newRole;
+      this.#flash(`Set ${user.username} to ${newRole}.`);
     } catch (err) {
       // Revert the control to the server's truth.
-      if (previous !== null && previous !== undefined) sel.value = previous;
+      sel.value = previous;
       this.#flash(`Could not change role: ${err.message}`, true);
     }
   }
 
   async #changeTeam(userId, sel) {
     const user = this.#users.find((u) => u.user_id === userId);
-    const previousName = user ? user.team : null;
+    const previousName = user.team;
     const teamId = parseInt(sel.value, 10);
     const team = this.#teams.find((t) => t.team_id === teamId);
     try {
       await AdminShell.mutate(`${this.#urls.setTeamUrl}?userId=${encodeURIComponent(userId)}&teamId=${teamId}`, 'PUT');
-      if (user) user.team = team ? team.name : user.team;
-      this.#flash(`Assigned ${user ? user.username : userId} to ${team ? team.name : `team ${teamId}`}.`);
+      user.team = team.name;
+      this.#flash(`Assigned ${user.username} to ${team.name}.`);
     } catch (err) {
       // Revert to the previously selected team (or the placeholder).
       sel.value = previousName && this.#teamsByName.has(previousName)
@@ -358,8 +357,7 @@ export class ManagementPage {
   async #toggleTeam(btn, teamId, baseUrl, field, next, onLabel, offLabel) {
     try {
       await AdminShell.mutate(`${baseUrl}/${teamId}`, 'PUT', { [field]: next });
-      const team = this.#teams.find((t) => t.team_id === teamId);
-      if (team) team[field === 'open' ? 'open' : 'visible'] = next;
+      this.#teams.find((t) => t.team_id === teamId)[field] = next;
       ManagementPage.#setToggle(btn, next, onLabel, offLabel);
       this.#flash(`Team ${teamId}: ${field} → ${next ? onLabel : offLabel}.`);
     } catch (err) {
@@ -383,7 +381,6 @@ export class ManagementPage {
      */
     const run = (id, url, method, label, done = `Done: ${label}.`) => {
       const btn = /** @type {HTMLButtonElement} */ (document.getElementById(id));
-      if (!btn) return;
       btn.addEventListener('click', async () => {
         const confirmed = await ConfirmDialog.confirm({
           message: btn.getAttribute('data-confirm'),
@@ -403,8 +400,11 @@ export class ManagementPage {
         }
       });
     };
-    run('mgmt-recalc-stats', this.#urls.recalcStatsUrl, 'GET', 'recalculate user stats');
-    run('mgmt-recalc-priority', this.#urls.recalcPriorityUrl, 'GET', 'recalculate street priority');
+    run('mgmt-recalc-stats', this.#urls.recalcStatsUrl, 'POST', 'recalculate user stats');
+    run('mgmt-recalc-priority', this.#urls.recalcPriorityUrl, 'POST', 'recalculate street priority');
+    run('mgmt-recalc-funnels', this.#urls.recalcFunnelsUrl, 'POST', 'recalculate funnel stats');
+    run('mgmt-refresh-osm-ways', this.#urls.refreshOsmWaysUrl, 'POST', 'refresh OSM way data');
+    run('mgmt-check-imagery', this.#urls.checkImageryUrl, 'POST', 'check imagery');
     run('mgmt-recalc-validation-counts', this.#urls.recalcValidationCountsUrl, 'POST',
       'recalculate validation counts');
     run('mgmt-generate-crops', this.#urls.generateCropsUrl, 'POST', 'generate crops',
@@ -413,8 +413,8 @@ export class ManagementPage {
       'rebuild sidewalk presence');
     run('mgmt-refresh-places', this.#urls.refreshPlacesUrl, 'POST', 'refresh places',
       'Started: refresh places. It runs in the background; Health (Owners) reports the result.');
-    run('mgmt-refresh-basemap', this.#urls.refreshBasemapUrl, 'POST', 'rebuild minimap basemap',
-      'Started: rebuild minimap basemap. It runs in the background; Health (Owners) reports the result.');
+    run('mgmt-refresh-basemap', this.#urls.refreshBasemapUrl, 'POST', 'rebuild basemap',
+      'Started: rebuild basemap. It runs in the background; Health (Owners) reports the result.');
     run('mgmt-recount-gradient-staleness', this.#urls.recountGradientStalenessUrl, 'POST',
       'recount street gradient staleness',
       (counts) => `Done: ${AdminShell.num(counts.streets_unsampled)} street(s) with no grade, `
@@ -422,11 +422,58 @@ export class ManagementPage {
     run('mgmt-clear-cache', this.#urls.clearCacheUrl, 'PUT', 'clear server cache');
   }
 
+  // --- Newsletter -------------------------------------------------------------------------------------------------
+
+  /** Wires the import of bounced and spam-reported addresses: pick the file, confirm its size, send it (#5864). */
+  #wireNewsletter() {
+    const btn = /** @type {HTMLButtonElement} */ (document.getElementById('mgmt-news-import'));
+    const picker = /** @type {HTMLInputElement} */ (document.getElementById('mgmt-news-import-file'));
+    const report = (message, isError = false) => {
+      const el = document.getElementById('mgmt-news-result');
+      el.textContent = message;
+      el.classList.toggle('error', isError);
+    };
+    btn.addEventListener('click', () => picker.click());
+    picker.addEventListener('change', async () => {
+      const file = picker.files[0];
+      // Emptied so that picking the same file again, once it's fixed, still counts as a change.
+      picker.value = '';
+      if (!file) return;
+      let suppressions;
+      try {
+        suppressions = JSON.parse(await file.text());
+      } catch {
+        suppressions = null;
+      }
+      if (!Array.isArray(suppressions)) {
+        report(`${file.name} isn't a suppression list from sync-news-suppressions.py.`, true);
+        return;
+      }
+      const confirmed = await ConfirmDialog.confirm({
+        message: `Import ${AdminShell.num(suppressions.length)} bounced or spam-reported address(es)? `
+          + 'Their accounts stop getting project news.',
+        confirmText: 'Import',
+        cancelText: 'Cancel',
+      });
+      if (!confirmed) return;
+      btn.disabled = true;
+      report('Importing…');
+      try {
+        const result = await AdminShell.mutate(this.#urls.newsSuppressionsUrl, 'POST', suppressions);
+        report(`Done: ${AdminShell.num(result.updated)} account(s) updated, from `
+          + `${AdminShell.num(result.addresses)} address(es). The rest needed no change or have no account.`);
+      } catch (err) {
+        report(`Import failed: ${err.message}`, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
   // --- Search -----------------------------------------------------------------------------------------------------
 
   #wireSearch() {
     const input = /** @type {HTMLInputElement} */ (document.getElementById('mgmt-user-search'));
-    if (!input) return;
     input.addEventListener('input', () => {
       this.#filter = input.value;
       this.#page = 1;
@@ -442,7 +489,6 @@ export class ManagementPage {
 
   #setStatus(message, isError, hide = false) {
     const status = document.getElementById('mgmt-status');
-    if (!status) return;
     status.textContent = message;
     status.classList.toggle('error', !!isError);
     status.classList.toggle('ps-hidden', hide);
@@ -450,7 +496,6 @@ export class ManagementPage {
 
   #maintResult(message, isError = false) {
     const el = document.getElementById('mgmt-maint-result');
-    if (!el) return;
     el.textContent = message;
     el.classList.toggle('error', !!isError);
   }

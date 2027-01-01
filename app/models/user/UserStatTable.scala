@@ -5,13 +5,11 @@ import models.api.UserStatForApi
 import models.audit.AuditTaskTable
 import models.label.{LabelTable, LabelType}
 import models.mission.{MissionTableDef, MissionType}
-import models.user.Role.ROLES_RESEARCHER_COLLAPSED
 import models.utils.{Contributors, FilteredTables, MyPostgresProfile, SqlFragments}
 import models.utils.MyPostgresProfile.api.{given, *}
 import models.validation.LabelValidationTableDef
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import play.api.libs.json.{Json, JsonConfiguration, JsonNaming, Writes}
-import service.TimeInterval
 import slick.jdbc.{GetResult, SQLActionBuilder}
 
 import java.time.OffsetDateTime
@@ -29,8 +27,15 @@ case class UserStat(
     accuracy: Option[Double],
     excluded: Boolean,
     onLeaderboard: Boolean,
-    publicProfile: Boolean
+    publicProfile: Boolean,
+    validationsGraded: Int,
+    validationsMatched: Int,
+    validatorReliability: Option[Double],
+    validatorReliabilityUpdatedAt: Option[OffsetDateTime]
 )
+
+/** One validator's graded votes (#5063): how many had an answer to check against, and how many matched it. */
+case class ValidatorTally(userId: String, graded: Int, matched: Int, isAi: Boolean)
 
 case class LabelTypeStat(labels: Int, validatedCorrect: Int, validatedIncorrect: Int, notValidated: Int)
 object LabelTypeStat {
@@ -56,18 +61,6 @@ case class UserStatsForAdminPage(
     highQuality: Boolean,
     highQualityManual: Option[Boolean]
 )
-case class UserCount(
-    count: Int,
-    toolUsed: String,
-    role: String,
-    timeInterval: TimeInterval,
-    taskCompletedOnly: Boolean,
-    highQualityOnly: Boolean
-) {
-  require(Seq("explore", "validate", "combined").contains(toolUsed.toLowerCase()))
-  require((ROLES_RESEARCHER_COLLAPSED.map(_.name.toLowerCase()) ++ Seq("all")).contains(role))
-}
-
 case class LeaderboardStat(
     username: String,
     labelCount: Int,
@@ -203,10 +196,17 @@ class UserStatTableDef(tag: Tag) extends Table[UserStat](tag, "user_stat") {
   def excluded: Rep[Boolean]                  = column[Boolean]("excluded", O.Default(false))
   def onLeaderboard: Rep[Boolean]             = column[Boolean]("on_leaderboard", O.Default(true))
   def publicProfile: Rep[Boolean]             = column[Boolean]("public_profile", O.Default(true))
+  // CHECKs in the DB: matched never passes graded, and the reliability is null exactly when nothing is graded.
+  def validationsGraded: Rep[Int]                                = column[Int]("validations_graded", O.Default(0))
+  def validationsMatched: Rep[Int]                               = column[Int]("validations_matched", O.Default(0))
+  def validatorReliability: Rep[Option[Double]]                  = column[Option[Double]]("validator_reliability")
+  def validatorReliabilityUpdatedAt: Rep[Option[OffsetDateTime]] =
+    column[Option[OffsetDateTime]]("validator_reliability_updated_at")
 
   override def * =
     (userStatId, userId, metersAudited, labelsPerMeter, highQuality, highQualityManual, ownLabelsValidated, accuracy,
-      excluded, onLeaderboard, publicProfile).mapTo[UserStat]
+      excluded, onLeaderboard, publicProfile, validationsGraded, validationsMatched, validatorReliability,
+      validatorReliabilityUpdatedAt).mapTo[UserStat]
 
   def user       = foreignKey("user_stat_user_id_fkey", userId, TableQuery[SidewalkUserTableDef])(_.userId)
   def userUnique = index("user_stat_user_id_key", userId, unique = true)
@@ -247,6 +247,9 @@ class UserStatTable @Inject() (
 
   private val LABEL_PER_METER_THRESHOLD: Double = 0.0375
 
+  private given validatorTallyConverter: GetResult[ValidatorTally] =
+    r => ValidatorTally(r.nextString(), r.nextInt(), r.nextInt(), r.nextBoolean())
+
   private given labelTypeTallyConverter: GetResult[LabelTypeTally] =
     r => LabelTypeTally(r.nextString(), r.nextInt(), r.nextInt())
 
@@ -267,6 +270,7 @@ class UserStatTable @Inject() (
   given userStatApiConverter: GetResult[UserStatForApi] = r =>
     UserStatForApi(
       r.nextString(),
+      r.nextBoolean(),
       r.nextInt(),
       r.nextDouble(),
       r.nextDoubleOption(),
@@ -283,6 +287,9 @@ class UserStatTable @Inject() (
       r.nextInt(),
       r.nextInt(),
       r.nextInt(),
+      r.nextInt(),
+      r.nextInt(),
+      r.nextDoubleOption(),
       // Read by position, so this must follow the column order getStatsForApiWithFilters writes.
       LabelType.ordered.map { lt => lt.name -> LabelTypeStat(r.nextInt(), r.nextInt(), r.nextInt(), r.nextInt()) }.toMap
     )
@@ -476,6 +483,131 @@ class UserStatTable @Inject() (
         }
         DBIO.sequence(updateActions).map(_ => ())
       }
+  }.transactionally
+
+  /**
+   * Grades every Agree or Disagree vote that has an answer to check against, and tallies them per validator (#5063).
+   *
+   * The answer for a vote is the first of these that exists:
+   *  1. Disagree, if the label is a training example (#1445). Answers given to an example while training count too.
+   *  2. What the admins who voted on the label said, the validator's own vote left out.
+   *  3. What most of the other votes on the label said, the validator's own vote left out.
+   * A tie gives no answer. Only votes that count toward a label's verdict are used, so excluded users grade no one.
+   *
+   * @return One row per validator with at least one graded vote.
+   */
+  def validatorTallies: DBIO[Seq[ValidatorTally]] = {
+    sql"""
+      WITH votes AS (
+          SELECT label_validation.label_id, label_validation.user_id,
+                 label_validation.validation_result::text AS vote,
+                 COALESCE(user_role.role = '#${Role.Ai.name}', FALSE) AS is_ai,
+                 COALESCE(user_role.role IN (#${Role.ADMIN_ROLES_SQL}), FALSE) AS is_admin
+          FROM label_validation
+          INNER JOIN label ON label_validation.label_id = label.label_id
+          INNER JOIN audit_task ON label.audit_task_id = audit_task.audit_task_id
+          LEFT JOIN sidewalk_login.user_role ON label_validation.user_id = user_role.user_id
+          WHERE label_validation.validation_result <> 'Unsure'
+              AND #${FilteredTables.isVerdictVote()}
+              AND #${FilteredTables.notTutorialLabel()}
+      ), label_counts AS (
+          SELECT label_id,
+                 COUNT(*) FILTER (WHERE vote = 'Agree') AS agrees,
+                 COUNT(*) FILTER (WHERE vote = 'Disagree') AS disagrees,
+                 COUNT(*) FILTER (WHERE vote = 'Agree' AND is_admin) AS admin_agrees,
+                 COUNT(*) FILTER (WHERE vote = 'Disagree' AND is_admin) AS admin_disagrees
+          FROM votes
+          GROUP BY label_id
+      ), others AS (
+          -- Each vote beside the counts of everyone else's votes on its label.
+          SELECT votes.user_id, votes.vote, votes.is_ai, votes.label_id,
+                 label_counts.agrees - (votes.vote = 'Agree')::int AS agrees,
+                 label_counts.disagrees - (votes.vote = 'Disagree')::int AS disagrees,
+                 label_counts.admin_agrees - (votes.vote = 'Agree' AND votes.is_admin)::int AS admin_agrees,
+                 label_counts.admin_disagrees - (votes.vote = 'Disagree' AND votes.is_admin)::int AS admin_disagrees
+          FROM votes
+          INNER JOIN label_counts ON votes.label_id = label_counts.label_id
+      ), graded AS (
+          SELECT others.user_id, others.vote, others.is_ai,
+                 CASE WHEN gold_example.label_id IS NOT NULL THEN 'Disagree'
+                      WHEN others.admin_agrees > others.admin_disagrees THEN 'Agree'
+                      WHEN others.admin_agrees < others.admin_disagrees THEN 'Disagree'
+                      WHEN others.agrees > others.disagrees THEN 'Agree'
+                      WHEN others.agrees < others.disagrees THEN 'Disagree'
+                 END AS answer
+          FROM others
+          LEFT JOIN gold_example ON others.label_id = gold_example.label_id
+          UNION ALL
+          SELECT gold_example_response.user_id, gold_example_response.validation_result::text,
+                 COALESCE(user_role.role = '#${Role.Ai.name}', FALSE), 'Disagree'
+          FROM gold_example_response
+          INNER JOIN gold_example ON gold_example_response.label_id = gold_example.label_id
+          LEFT JOIN sidewalk_login.user_role ON gold_example_response.user_id = user_role.user_id
+          WHERE gold_example_response.validation_result IN ('Agree', 'Disagree')
+              AND #${FilteredTables.userCounts(None, "gold_example_response.user_id", Contributors.NotExcluded)}
+      )
+      SELECT user_id, COUNT(*), COUNT(*) FILTER (WHERE vote = answer), BOOL_OR(is_ai)
+      FROM graded
+      WHERE answer IS NOT NULL
+      GROUP BY user_id""".as[ValidatorTally]
+  }
+
+  /**
+   * Every scored signed-up person's reliability, for the admin chart.
+   * @return One (graded, matched, reliability) per validator.
+   */
+  def validatorReliabilityScores: DBIO[Seq[(Int, Int, Double)]] =
+    sql"""
+      SELECT user_stat.validations_graded, user_stat.validations_matched, user_stat.validator_reliability
+      FROM user_stat
+      INNER JOIN sidewalk_login.user_role ON user_stat.user_id = user_role.user_id
+      WHERE user_stat.validator_reliability IS NOT NULL AND NOT user_stat.excluded
+          AND user_role.role NOT IN ('#${Role.Ai.name}', '#${Role.Anonymous.name}')""".as[(Int, Int, Double)]
+
+  /**
+   * Recomputes every validator's tally and reliability (#5063), writing only the rows whose numbers moved.
+   * @return The number of users whose row was updated.
+   */
+  def updateValidatorReliability(): DBIO[Int] = {
+    // Close enough to call a reliability unchanged, so the city's rate drifting a hair doesn't rewrite every row.
+    def rounded(reliability: Option[Double]): Option[Long] = reliability.map(r => math.round(r * 1000))
+    for {
+      tallies <- validatorTallies
+      stored  <- userStats
+        .filter(_.validationsGraded > 0)
+        .map(u => (u.userId, (u.validationsGraded, u.validationsMatched, u.validatorReliability)))
+        .result
+        .map(_.toMap)
+      // The city's rate is the people's; the AI's huge vote count would otherwise drown them out.
+      people        = if (tallies.exists(!_.isAi)) tallies.filterNot(_.isAi) else tallies
+      cityMatchRate = people.map(_.matched).sum.toDouble / math.max(1, people.map(_.graded).sum)
+      fresh         = tallies.map { t =>
+        t.userId -> (t.graded, t.matched, ValidatorReliability.score(t.matched, t.graded, cityMatchRate))
+      }.toMap
+      // Someone whose graded votes all went away (deleted, or their voters excluded) is reset to nothing graded.
+      changed = (fresh.keySet ++ stored.keySet).toSeq.flatMap { userId =>
+        val (graded, matched, reliability) = fresh.getOrElse(userId, (0, 0, None))
+        val unchanged                      = stored.get(userId).exists { case (oldGraded, oldMatched, oldReliability) =>
+          oldGraded == graded && oldMatched == matched && rounded(oldReliability) == rounded(reliability)
+        }
+        Option.unless(unchanged)((userId, graded, matched, reliability))
+      }
+      // One statement for every changed row, so their locks are held for an instant rather than the whole loop.
+      rows = Json.stringify(Json.toJson(changed.map { case (userId, graded, matched, reliability) =>
+        Json.obj("user_id" -> userId, "graded" -> graded, "matched" -> matched, "reliability" -> reliability)
+      }))
+      updated <-
+        if (changed.isEmpty) DBIO.successful(0)
+        else sqlu"""
+          UPDATE user_stat
+          SET validations_graded = fresh.graded,
+              validations_matched = fresh.matched,
+              validator_reliability = fresh.reliability,
+              validator_reliability_updated_at = now()
+          FROM jsonb_to_recordset($rows::jsonb)
+              AS fresh(user_id TEXT, graded INT, matched INT, reliability DOUBLE PRECISION)
+          WHERE user_stat.user_id = fresh.user_id"""
+    } yield updated
   }.transactionally
 
   /**
@@ -1124,24 +1256,29 @@ class UserStatTable @Inject() (
   }
 
   /**
-   * Counts everyone who has explored or validated, leaving out AI and excluded users.
+   * Counts this city's contributors ([[models.utils.FilteredTables.contributorIds]]).
+   *
+   * @return The number of distinct contributors, all time.
    */
-  def countAllUsersContributed(): DBIO[UserCount] = {
+  def countAllUsersContributed(): DBIO[Int] = {
     sql"""
-      SELECT COUNT(DISTINCT(users.user_id))
-      FROM (
-          SELECT DISTINCT(mission.user_id)
-          FROM mission
-          WHERE mission.mission_type IN ('validation', 'labelmapValidation')
-          UNION
-          SELECT DISTINCT(user_id)
-          FROM audit_task
-      ) users
-      INNER JOIN user_stat ON users.user_id = user_stat.user_id
-      INNER JOIN user_role ON user_stat.user_id = user_role.user_id
-      WHERE user_role.role <> 'AI'
-          AND #${FilteredTables.contributorFilter(Contributors.NotExcluded)};
-    """.as[Int].head.map(n => UserCount(n, "combined", "all", TimeInterval.AllTime, false, false))
+      SELECT COUNT(*)
+      FROM #${FilteredTables.contributorIds()};
+    """.as[Int].head
+  }
+
+  /**
+   * Counts the people who became contributors each day: the day of their first counted label or vote.
+   *
+   * @return (day, new contributors) for each day that had any, ascending; all days sum to [[countAllUsersContributed]].
+   */
+  def getNewContributorCountsByDate: DBIO[Seq[(OffsetDateTime, Int)]] = {
+    sql"""
+      SELECT date_trunc('day', contributor.first_at) AS day, COUNT(*)
+      FROM #${FilteredTables.contributorFirstWork()}
+      GROUP BY day
+      ORDER BY day;
+    """.as[(OffsetDateTime, Int)]
   }
 
   /**
@@ -1185,8 +1322,44 @@ class UserStatTable @Inject() (
       .map { case (alias, expr) => s"$expr AS $alias" }
       .mkString(",\n                 ")
 
+    // MATERIALIZED makes Postgres do each whole-table count once. With minAccuracy or minMetersExplored set, it expects
+    // about one matching user and would otherwise redo the counts for each of the hundreds there are (#6202).
     sql"""
+      WITH validations AS MATERIALIZED (
+          SELECT label_validation.user_id,
+                 COUNT(*) AS validations_given,
+                 COUNT(CASE WHEN (validation_result = 'Agree' AND correct = FALSE)
+                                 OR (validation_result = 'Disagree' AND correct = TRUE) THEN 1 END) AS dissenting_validations_given,
+                 COUNT(CASE WHEN validation_result = 'Agree' THEN 1 END) AS agree_validations_given,
+                 COUNT(CASE WHEN validation_result = 'Disagree' THEN 1 END) AS disagree_validations_given,
+                 COUNT(CASE WHEN validation_result = 'Unsure' THEN 1 END) AS unsure_validations_given
+          FROM label_validation
+          INNER JOIN label ON label_validation.label_id = label.label_id
+          GROUP BY label_validation.user_id
+      ),
+      -- Votes voided by the #4842 repair: work credit toward validations_given only; the verdict splits
+      -- (agree/disagree/unsure/dissenting) read live votes, so validations_given can exceed their sum.
+      voided_validations AS MATERIALIZED (
+          SELECT voided_label_validation.user_id, COUNT(*) AS cnt
+          FROM voided_label_validation
+          GROUP BY voided_label_validation.user_id
+      ),
+      -- Label and validation counts. The verdict counts follow the accuracy rule (a label deleted from the popup
+      -- after being judged incorrect still counts, #3591); the plain label counts are live labels only.
+      label_counts AS MATERIALIZED (
+          SELECT label.user_id,
+                 COUNT(*) FILTER (WHERE NOT label.deleted) AS labels,
+                 COUNT(CASE WHEN correct IS NOT NULL THEN 1 END) AS validated_labels,
+                 SUM(agree_count) + SUM(disagree_count) + SUM(unsure_count) AS validations_received,
+                 COUNT(CASE WHEN correct THEN 1 END) AS labels_validated_correct,
+                 COUNT(CASE WHEN NOT correct THEN 1 END) AS labels_validated_incorrect,
+                 COUNT(CASE WHEN correct IS NULL THEN 1 END) AS labels_not_validated,
+                 #$labelTypeCountCols
+          FROM #${FilteredTables.accuracyLabels}
+          GROUP BY label.user_id
+      )
       SELECT user_stat.user_id,
+             user_role.role = '#${Role.Ai.name}' AS is_ai,
              COALESCE(label_counts.labels, 0) AS labels,
              user_stat.meters_audited AS meters_explored,
              user_stat.labels_per_meter,
@@ -1203,43 +1376,15 @@ class UserStatTable @Inject() (
              COALESCE(validations.agree_validations_given, 0) AS agree_validations_given,
              COALESCE(validations.disagree_validations_given, 0) AS disagree_validations_given,
              COALESCE(validations.unsure_validations_given, 0) AS unsure_validations_given,
+             user_stat.validations_graded,
+             user_stat.validations_matched,
+             user_stat.validator_reliability,
              #$labelTypeSelectCols
       FROM user_stat
       INNER JOIN user_role ON user_stat.user_id = user_role.user_id
-      -- Validations given.
-      LEFT JOIN (
-          SELECT label_validation.user_id,
-                 COUNT(*) AS validations_given,
-                 COUNT(CASE WHEN (validation_result = 'Agree' AND correct = FALSE)
-                                 OR (validation_result = 'Disagree' AND correct = TRUE) THEN 1 END) AS dissenting_validations_given,
-                 COUNT(CASE WHEN validation_result = 'Agree' THEN 1 END) AS agree_validations_given,
-                 COUNT(CASE WHEN validation_result = 'Disagree' THEN 1 END) AS disagree_validations_given,
-                 COUNT(CASE WHEN validation_result = 'Unsure' THEN 1 END) AS unsure_validations_given
-          FROM label_validation
-          INNER JOIN label ON label_validation.label_id = label.label_id
-          GROUP BY label_validation.user_id
-      ) AS validations ON user_stat.user_id = validations.user_id
-      -- Votes voided by the #4842 repair: work credit toward validations_given only; the verdict splits
-      -- (agree/disagree/unsure/dissenting) read live votes, so validations_given can exceed their sum.
-      LEFT JOIN (
-          SELECT voided_label_validation.user_id, COUNT(*) AS cnt
-          FROM voided_label_validation
-          GROUP BY voided_label_validation.user_id
-      ) AS voided_validations ON user_stat.user_id = voided_validations.user_id
-      -- Label and validation counts. The verdict counts follow the accuracy rule (a label deleted from the popup
-      -- after being judged incorrect still counts, #3591); the plain label counts are live labels only.
-      LEFT JOIN (
-          SELECT label.user_id,
-                 COUNT(*) FILTER (WHERE NOT label.deleted) AS labels,
-                 COUNT(CASE WHEN correct IS NOT NULL THEN 1 END) AS validated_labels,
-                 SUM(agree_count) + SUM(disagree_count) + SUM(unsure_count) AS validations_received,
-                 COUNT(CASE WHEN correct THEN 1 END) AS labels_validated_correct,
-                 COUNT(CASE WHEN NOT correct THEN 1 END) AS labels_validated_incorrect,
-                 COUNT(CASE WHEN correct IS NULL THEN 1 END) AS labels_not_validated,
-                 #$labelTypeCountCols
-          FROM #${FilteredTables.accuracyLabels}
-          GROUP BY label.user_id
-      ) label_counts ON user_stat.user_id = label_counts.user_id
+      LEFT JOIN validations ON user_stat.user_id = validations.user_id
+      LEFT JOIN voided_validations ON user_stat.user_id = voided_validations.user_id
+      LEFT JOIN label_counts ON user_stat.user_id = label_counts.user_id
       WHERE user_role.role <> 'Anonymous'
           AND #$contributorSql
           #$minLabelsClause
@@ -1278,25 +1423,6 @@ class UserStatTable @Inject() (
     sqlu"""
       INSERT INTO user_stat (user_id, on_leaderboard, public_profile)
       VALUES ($userId, $onLeaderboard, $publicProfile)
-      ON CONFLICT (user_id) DO NOTHING
-    """
-  }
-
-  /**
-   * Seeds the SidewalkAI account's user_stat row if the schema lacks it (#5349).
-   *
-   * 281.sql created this row once per schema and 286.sql set `high_quality_manual`, but a schema created by cloning
-   * a donor (or restored from an onboarding dump) carries 281 as applied without the row, and nothing else inserts
-   * one for a user who never signs in. The AI's labels then fail the user_stat join most label queries carry.
-   * `high_quality_manual = TRUE` is 286's value: the AI must never be filtered out as low quality, which is also why
-   * this isn't a call to `insertIfNew` above — that only takes the two privacy flags.
-   *
-   * @return The number of rows inserted: 1 when the row was missing, 0 when it already existed.
-   */
-  def insertAiUserStatIfMissing(): DBIO[Int] = {
-    sqlu"""
-      INSERT INTO user_stat (user_id, high_quality, high_quality_manual, excluded)
-      VALUES (${SidewalkUserTable.aiUserId}, TRUE, TRUE, FALSE)
       ON CONFLICT (user_id) DO NOTHING
     """
   }

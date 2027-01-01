@@ -50,7 +50,7 @@ let hooks;
 let shown;
 
 /** Builds the panel over fresh markup, with Popover API stubs that record their state in `shown`. */
-function mount(extraHooks = {}) {
+function mount(extraHooks = {}, modelOptions = {}) {
   document.body.innerHTML = MARKUP;
   button = document.getElementById('explore-control-image');
   popover = document.getElementById('pano-image-adjustments');
@@ -58,7 +58,7 @@ function mount(extraHooks = {}) {
   shown = false;
   popover.showPopover = vi.fn(() => { shown = true; });
   popover.hidePopover = vi.fn(() => { shown = false; });
-  model = new PanoImageAdjustments(pano, memoryStorage());
+  model = new PanoImageAdjustments(pano, memoryStorage(), modelOptions);
   hooks = { onOpen: vi.fn(), onClose: vi.fn(), onChange: vi.fn(), onReset: vi.fn(), ...extraHooks };
   return new PanoImageAdjustmentsPopover(model, button, popover, hooks);
 }
@@ -73,6 +73,15 @@ beforeAll(async () => {
 });
 
 describe('setup', () => {
+  test('hides a control the model doesn\'t offer and opens on the first one it does (#5683)', () => {
+    mount({}, { shadows: false });
+    expect(slider('shadows').classList.contains('ps-hidden')).toBe(true);
+    expect(slider('brightness').classList.contains('ps-hidden')).toBe(false);
+    button.click();
+    expect(document.activeElement).toBe(slider('brightness'));
+    button.click(); // Closed again: an open panel's document listeners would outlive this test's markup.
+  });
+
   test('gives the trigger the disclosure ARIA and sliders their range from SPECS', () => {
     mount();
     expect(button.getAttribute('aria-expanded')).toBe('false');
@@ -97,6 +106,21 @@ describe('setup', () => {
     expect(b.classList.contains('pano-overlay-button--active')).toBe(true);
   });
 
+  test('a page that gives no hooks can still move a slider and reset', () => {
+    document.body.innerHTML = MARKUP;
+    const m = new PanoImageAdjustments(document.getElementById('pano'), memoryStorage());
+    const p = document.getElementById('pano-image-adjustments');
+    new PanoImageAdjustmentsPopover(m, document.getElementById('explore-control-image'), p);
+    const shadows = p.querySelector('[data-adjust="shadows"]');
+    shadows.value = '40';
+    fire(shadows, 'input');
+    fire(shadows, 'change');
+    expect(m.get('shadows')).toBe(40);
+
+    p.querySelector('[data-action="reset"]').click();
+    expect(m.isDefault()).toBe(true);
+  });
+
   test('survives a missing popover element without wiring anything', () => {
     document.body.innerHTML = '<button id="explore-control-image"></button><div id="pano"></div>';
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -119,6 +143,17 @@ describe('setup', () => {
 });
 
 describe('open and close', () => {
+  test('opening an open panel, or closing a closed one, tells the hooks nothing', () => {
+    const panel = mount();
+    panel.close();
+    expect(hooks.onClose).not.toHaveBeenCalled();
+    panel.open();
+    panel.open();
+    expect(hooks.onOpen).toHaveBeenCalledTimes(1);
+    expect(popover.showPopover).toHaveBeenCalledTimes(1);
+    panel.close(); // Left open, its page-wide click listener would close it under the next test.
+  });
+
   test('the trigger toggles the popover, ARIA state and the hooks', () => {
     const panel = mount();
     button.click();
@@ -306,7 +341,7 @@ describe('sliders', () => {
       slider(key).value = value;
       fire(slider(key), 'input');
     }
-    expect(pano.style.filter).toBe('url(#ps-pano-tone-curve) brightness(1.6) contrast(0.6)');
+    expect(pano.style.filter).toBe('url("#ps-pano-tone-curve") brightness(1.6) contrast(0.6)');
 
     popover.querySelector('[data-action="reset"]').click();
     expect(model.isDefault()).toBe(true);
@@ -393,6 +428,45 @@ describe('placement', () => {
     expect(placed()).toEqual({ left: '186px', top: '610px' });
   });
 
+  test('goes above rather than over the trigger when there is no room below or beside it (#6248)', () => {
+    mountAt(900, 700, { placement: 'below' });
+    expect(placed()).toEqual({ left: '816px', top: '544px' });
+    mountAt(900, 700, { placement: 'right' });
+    expect(placed()).toEqual({ left: '816px', top: '544px' });
+  });
+
+  test('stays below wherever it fits, however much room there is above (#6248)', () => {
+    mountAt(100, 500, { placement: 'below' });
+    expect(placed()).toEqual({ left: '100px', top: '536px' });
+  });
+
+  test('is cut to the roomier side of the trigger, and scrolls, when it fits on none (#6248)', () => {
+    const tall = () => {
+      popover.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 400, width: 200, height: 400 });
+    };
+    mountAt(900, 350, { placement: 'below' }); // 336 above, 374 below.
+    tall();
+    expect(placed()).toEqual({ left: '816px', top: '386px' });
+    expect(popover.style.maxHeight).toBe('374px');
+
+    mountAt(900, 400, { placement: 'below' }); // 386 above, 324 below.
+    tall();
+    expect(placed()).toEqual({ left: '816px', top: '8px' });
+    expect(popover.style.maxHeight).toBe('386px');
+  });
+
+  test('gets its full height back once it fits again (#6248)', () => {
+    mountAt(100, 50, { placement: 'below' });
+    popover.style.maxHeight = '90px';
+    expect(placed()).toEqual({ left: '100px', top: '86px' });
+    expect(popover.style.maxHeight).toBe('');
+  });
+
+  test('stays in the window when its trigger has scrolled out of the bottom (#6248)', () => {
+    mountAt(900, 800, { placement: 'below' });
+    expect(placed()).toEqual({ left: '816px', top: '610px' });
+  });
+
   test('right falls back to below when there is no room beside the trigger', () => {
     mountAt(900, 50, { placement: 'right' });
     expect(placed()).toEqual({ left: '816px', top: '86px' });
@@ -406,5 +480,51 @@ describe('placement', () => {
     side = 'right';
     expect(placed()).toEqual({ left: '186px', top: '50px' });
     expect(placement).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a pill that scrolls (#6248)', () => {
+  test('the panel follows it when a container around it scrolls, only while open and only when asked to', () => {
+    const scroller = document.createElement('div');
+    let top = 100;
+    const pillBox = () => ({ left: 300, right: 380, top, bottom: top + 30, width: 80, height: 30 });
+    mount({ placement: 'below', followScroll: true });
+    document.body.append(scroller);
+    button.getBoundingClientRect = pillBox;
+    button.click();
+    expect(popover.style.top).toBe('136px');
+    top = 50;
+    scroller.dispatchEvent(new Event('scroll')); // Doesn't bubble, as a real one doesn't.
+    expect(popover.style.top).toBe('86px');
+    top = 40;
+    popover.dispatchEvent(new Event('scroll')); // Its own contents scrolling moves nothing.
+    expect(popover.style.top).toBe('86px');
+    button.click();
+    top = 20;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(popover.style.top).toBe('86px');
+
+    mount({ placement: 'below' });
+    button.getBoundingClientRect = pillBox;
+    button.click();
+    popover.style.top = '';
+    window.dispatchEvent(new Event('scroll'));
+    expect(popover.style.top).toBe('');
+    button.click();
+  });
+});
+
+describe('Escape in a native dialog (#6248)', () => {
+  test('the Escape that closes the panel is cancelled, so a <dialog> around it stays open; the next one is not', () => {
+    mount();
+    button.click();
+    const press = () => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      document.body.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press()).toBe(true);
+    expect(shown).toBe(false);
+    expect(press()).toBe(false);
   });
 });

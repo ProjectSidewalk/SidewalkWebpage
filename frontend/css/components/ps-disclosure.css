@@ -1,0 +1,65 @@
+/* ============================================================
+   A section folded behind its heading: the heading is a button with a chevron, and a hint beside it says what the
+   fold hides. Shared by the AccessScore panels (weights, slope, places) and the filter sidebar's sections (#6150);
+   common/disclosure.js runs it.
+   ============================================================ */
+
+.ps-disclosure__heading {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The button inherits the heading's type so the fold reads as the heading, with only the chevron saying it opens. */
+.ps-disclosure {
+  display: flex;
+  align-items: center;
+
+  /* Folded, a long heading plus its hint can outgrow a narrow sidebar: the hint drops to a second line rather
+     than run under the "Reset weights" beside it. */
+  flex-wrap: wrap;
+  gap: var(--space-xxs);
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ps-disclosure:hover {
+  color: var(--color-link-200);
+}
+
+.ps-disclosure:focus-visible {
+  outline: 2px solid var(--color-asphalt-400);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Inset to sit flush with the heading's left edge: the glyph has its own margin inside the 22px box. */
+.ps-disclosure__chevron {
+  width: 22px;
+  height: 22px;
+  margin-left: -6px;
+  flex: none;
+}
+
+/* Beside a folded heading, the one fact the fold would hide ("Custom" weights, "8 of 9" filters). Empty when there
+   is nothing to say. */
+.ps-disclosure__hint {
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-700);
+  margin-left: var(--space-xxs);
+}
+
+.ps-disclosure__hint:empty {
+  display: none;
+}
+
+/* Open, the controls themselves say it, and the words would only crowd the row's action ("Reset weights",
+   "Deselect all") — in a narrow sidebar the two collide outright. */
+.ps-disclosure[aria-expanded="true"] .ps-disclosure__hint {
+  display: none;
+}

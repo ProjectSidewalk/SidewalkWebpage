@@ -86,7 +86,6 @@
   "stories": {
     "none": "Aún no has escrito ninguna historia. Abre una etiqueta en el mapa y elige “Escribe tu historia”."
   },
-  "routes-link-copied": "¡Enlace copiado!",
   "routes-rename-aria": "Nuevo nombre de la ruta",
   "routes-rename-save": "Guardar",
   "routes-rename-cancel": "Cancelar",
@@ -94,6 +93,7 @@
   "routes-deleted": "Se eliminó \"{{name}}\".",
   "routes-delete-confirm": "¿Eliminar \"{{name}}\"? Las personas con las que compartiste el enlace ya no podrán usarlo.",
   "routes-error": "Algo salió mal. Inténtalo de nuevo.",
+  "contribution-map-title": "Mapa de calles exploradas y etiquetas",
   "cities": {
     "intro": "Has contribuido en {{cities}} ciudades de Project Sidewalk: {{labels}} etiquetas en total.",
     "intro-single": "Tu trabajo en {{city}} hasta ahora. Una sola cuenta funciona en todas las ciudades de Project Sidewalk.",
@@ -112,6 +112,7 @@
     "nudge-link": "Ver todas las ciudades",
     "trophy-sub": "Activo en {{cities}} ciudades",
     "map-popup": "{{labels}} etiquetas · {{validations}} validaciones",
+    "map-title": "Mapa de las ciudades que has mapeado",
     "section-added": "Nueva sección disponible: {{section}}."
   }
 }

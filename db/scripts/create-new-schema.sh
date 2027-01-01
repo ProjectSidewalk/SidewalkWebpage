@@ -6,15 +6,17 @@
 # with the full, *current* Project Sidewalk table structure. This copies a donor city's schema (structure only), the
 # handful of seed rows every city carries — the applied evolutions, the version history, `config` with its tutorial
 # street, the tag catalogue, and the survey questions — creates the owning role, and wires up search_path + read-only
-# grants. After this, you'd load the city's streets/regions with fill-new-schema.sh. The SidewalkAI user's per-schema
-# rows are deliberately not among the seeds: copying the donor's play_evolutions marks 281.sql (which seeded them)
-# applied, so the app inserts them itself at boot (AiSeedRowsRepair, #5349), the same way for a clone, a dump, or a
-# restore.
+# grants. After this, you'd load the city's streets/regions with fill-new-schema.sh. Copying the donor's
+# play_evolutions marks every evolution applied, so the rows an evolution seeded once (the tutorial panos, the
+# SidewalkAI user's per-schema rows) are written here instead, by seed-city-rows.sql (#6036).
 #
-# It clones a donor rather than restoring the committed `sidewalk_init` template: the template is frozen at evolution
-# 252, and evolutions 270/295/355 read `sidewalk_login.role`, which 372 dropped, so replaying it forward wedges on the
-# first app boot (#5198). A donor at the current evolution level never goes stale. `init.sh` and CI still restore the
-# template for the dev DB's first boot.
+# A dev database's copy of a city may have lost foreign keys to sidewalk_login that no evolution brings back, so
+# login-schema-dependencies.sql gives the clone the keys its donor lacks and stops on a donor it cannot mend (#6229).
+#
+# It clones a donor rather than restoring the committed `sidewalk_init` template: a template frozen below 372 can't be
+# replayed past evolutions 270/295/355, which read `sidewalk_login.role` that 372 dropped (#5198), and one at any level
+# goes stale. A donor at the current evolution level never does. `init.sh` restores the template for the dev DB's
+# first boot, and CI evolves it to HEAD as the donor for its test city (test/e2e/fixtures/build-ci-city.sh, #6036).
 #
 # HOW IT'S RUN:  make create-new-schema name=<schema> donor=<schema>   →   /opt/scripts/create-new-schema.sh <args>
 # INPUT:         $1 = new schema name (e.g. sidewalk_newcity)
@@ -159,6 +161,11 @@ copy_rows survey_option   "SELECT * FROM $DONOR.survey_option ORDER BY survey_op
 copy_rows street_edge     "SELECT * FROM $DONOR.street_edge
                            WHERE street_edge_id = (SELECT tutorial_street_edge_id FROM $DONOR.config)"
 copy_rows config          "SELECT * FROM $DONOR.config"
+
+# Ahead of the seed rows, so the rows that name a user are checked like any the app writes later.
+psql -v ON_ERROR_STOP=1 -q -U postgres -d sidewalk -v schema="$NAME" -f /opt/scripts/login-schema-dependencies.sql
+
+psql -v ON_ERROR_STOP=1 -q -U postgres -d sidewalk -v schema="$NAME" -f /opt/scripts/seed-city-rows.sql
 
 psql -v ON_ERROR_STOP=1 -U postgres -d sidewalk <<-EOSQL
     ALTER SCHEMA $NAME OWNER TO sidewalk;

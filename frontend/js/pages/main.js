@@ -12,6 +12,8 @@ import '../common/AppManager.js';
 import '../common/AuthModal.js';
 import '../common/Navbar.js';
 import '../common/TestServerBanner.js';
+// On every page, so a person's first input is remembered wherever it happens (#6145).
+import '../common/personInput.js';
 import { initFooterLogging } from '../common/footerLogging.js';
 import '../../css/pages/homepage.css';
 import '../../css/pages/auth.css';

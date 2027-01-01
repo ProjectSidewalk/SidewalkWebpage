@@ -1,9 +1,11 @@
 package controllers
 
+import controllers.helper.ControllerUtils.PersonActedCookieName
 import org.apache.pekko.stream.Materializer
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
+import play.api.mvc.Cookie
 import play.api.mvc.request.RemoteConnection
 import play.api.test.CSRFTokenHelper.*
 import play.api.test.FakeRequest
@@ -154,7 +156,7 @@ class UserAuthRateLimitSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       def anonSignUp() =
         route(
           app,
-          FakeRequest(GET, "/anonSignUp?url=%2F").withConnection(RemoteConnection("10.3.0.1", secure = false, None))
+          FakeRequest(POST, "/anonSignUp").withConnection(RemoteConnection("10.3.0.1", secure = false, None))
         ).get
 
       status(anonSignUp()) mustBe SEE_OTHER
@@ -163,9 +165,25 @@ class UserAuthRateLimitSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       val throttled = anonSignUp()
       status(throttled) mustBe TOO_MANY_REQUESTS
       header("Retry-After", throttled) mustBe defined
-      // Guard against a future refactor responding with a redirect: every SecuredAction bounces cookie-less clients
-      // back to /anonSignUp, so a redirect here would loop.
+      // Must stay a plain 429: the Continue page shows this answer as its error, and would follow a redirect.
       header("Location", throttled) mustBe empty
+    }
+
+    "count an account given on the \"a person acted\" cookie too, and show the Continue page once over budget" in {
+      def openWithCookie() =
+        route(
+          app,
+          FakeRequest(GET, "/anonSignUp")
+            .withCookies(Cookie(PersonActedCookieName, "1"))
+            .withConnection(RemoteConnection("10.3.0.2", secure = false, None))
+        ).get
+
+      status(openWithCookie()) mustBe SEE_OTHER
+      status(openWithCookie()) mustBe SEE_OTHER
+
+      val overBudget = openWithCookie()
+      status(overBudget) mustBe OK
+      header("Location", overBudget) mustBe empty
     }
   }
 

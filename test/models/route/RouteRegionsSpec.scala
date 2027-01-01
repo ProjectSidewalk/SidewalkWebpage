@@ -120,6 +120,20 @@ class RouteRegionsSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
       run(routeTable.countKnownStreets(Set(streetA, streetB))) mustBe 2
       run(routeTable.countKnownStreets(Set(streetA, Int.MaxValue))) mustBe 1
     }
+
+    "count only the streets that aren't disabled as live" in {
+      val picked = streetsInTwoRegions()
+      assume(picked.isDefined, "the connected DB has routable streets in fewer than two regions")
+      val ((streetA, _), (streetB, _)) = picked.get
+      runRolledBack(for {
+        _     <- sqlu"UPDATE street_edge SET status = 'disabled' WHERE street_edge_id = $streetB"
+        live  <- routeTable.countLiveStreets(Set(streetA, streetB))
+        known <- routeTable.countKnownStreets(Set(streetA, streetB))
+      } yield {
+        live mustBe 1
+        known mustBe 2
+      })
+    }
   }
 
   "getLabelsFromUserInRegions" should {
@@ -132,7 +146,11 @@ class RouteRegionsSpec extends SidewalkSpec with GuiceOneAppPerSuite with Rolled
         INNER JOIN label_point ON label.label_id = label_point.label_id
         INNER JOIN pano_data ON label.pano_id = pano_data.pano_id
         INNER JOIN street_edge_region ON label.street_edge_id = street_edge_region.street_edge_id
+        INNER JOIN audit_task ON label.audit_task_id = audit_task.audit_task_id
+        INNER JOIN user_stat ON audit_task.user_id = user_stat.user_id
         WHERE label.tutorial = FALSE
+            AND label.deleted = FALSE
+            AND user_stat.excluded = FALSE
             AND label_point.lat IS NOT NULL
             AND label_point.lng IS NOT NULL
         LIMIT 1

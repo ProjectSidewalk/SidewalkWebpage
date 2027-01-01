@@ -24,10 +24,10 @@ By participating, you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md
 
 ## Development workflow
 
-We use a branch-and-pull-request model. **Always branch off `develop`**, never `master`.
+We use a branch-and-pull-request model. **Always branch off `develop`**, never `main`.
 
 - **`develop`** — the active development branch and the target for every pull request.
-- **`master`** — the release branch, deployed to production ([projectsidewalk.io](https://projectsidewalk.io)).
+- **`main`** — the release branch, deployed to production ([projectsidewalk.io](https://projectsidewalk.io)).
   Don't branch from it or target it.
 
 ### 1. Create a branch
@@ -160,7 +160,7 @@ visiting `<your-computer-ip>:9000` (phone and computer on the same Wi-Fi; this o
 4. **Keep PRs small** and scoped to one issue.
 5. A maintainer (usually Mikey) reviews external contributions; core maintainers may self-merge their own work.
    Address feedback in follow-up commits, then leave a comment letting us know it's ready for another look. Once the
-   required checks are green, merge to `develop` (and eventually `master`).
+   required checks are green, merge to `develop` (and eventually `main`).
 
 ### Merge requirements (branch protection)
 
@@ -168,7 +168,8 @@ visiting `<your-computer-ip>:9000` (phone and computer on the same Wi-Fi; this o
 apply). A PR can only merge once the **blocking CI checks pass** — **`Backend (compile + scalafmt)`**,
 **`Frontend (build)`** (which also runs ESLint, Stylelint, HTMLHint, locale key-parity, the CSS layout check and the
 asset-path check, so any frontend lint failure blocks the merge), **`Route reachability lint`**, **`Evolutions lint`**,
-**`Backend tests (API, PostGIS)`**, **`Python tests (in-band script)`** and **`E2E smoke (Playwright)`**. The rule:
+**`Shell script lint`**, **`Backend tests (API, PostGIS)`**, **`Python tests`** and **`E2E smoke (Playwright)`**. The
+rule:
 
 - **Applies to everyone, maintainers included** — there is no admin bypass; it only ever stops a merge while CI is red.
   It also means nobody pushes straight to `develop`: a direct push has no PR for the checks to run against.
@@ -176,9 +177,8 @@ asset-path check, so any frontend lint failure blocks the merge), **`Route reach
   merge your own PR. Review is by convention (and expected for external contributions), not enforced by a gate.
 - **Coverage can block too.** `Backend tests (API, PostGIS)` and the Vitest step of `Frontend (build)` each end on a
   coverage ratchet, so removing tests can fail the build even when everything still passes.
-- **Advisory work never blocks.** `Python tests (offline tooling)` is the one check that reports status without
-  being required — it covers an operator utility that never runs on the server. Everything else in the checks list
-  gates the merge, the Vitest suite included (#5132).
+- **Advisory work never blocks.** `Dependency review` and `CodeQL` report status without being required. Everything
+  else in the checks list gates the merge, the Vitest suite included (#5132).
 
 Full gating policy and rationale: [`docs/testing-and-ci.md`](docs/testing-and-ci.md).
 

@@ -2,10 +2,7 @@ package formats.json
 
 import models.audit.{AuditedStreetWithTimestamp, ContributionTimeStat, GenericComment}
 import models.label.LabelCount
-import models.user.UserCount
 import models.utils.MyPostgresProfile.api.given
-import models.validation.{ValidationCount, ValidationOption}
-import play.api.libs.functional.syntax.*
 import play.api.libs.json.*
 import service.TimeInterval
 
@@ -50,20 +47,9 @@ object AdminFormats {
 
   given taskFlagSubmissionReads: Reads[TaskFlagSubmission] = Json.reads[TaskFlagSubmission]
 
-  given userCountWrites: Writes[UserCount] = Json.writes[UserCount]
-
   given contributionTimeStatWrites: Writes[ContributionTimeStat] = Json.writes[ContributionTimeStat]
 
   given labelCountWrites: Writes[LabelCount] = Json.writes[LabelCount]
-
-  given validationCountWrites: Writes[ValidationCount] = (
-    (__ \ "count").write[Int] and
-      (__ \ "time_interval").write[TimeInterval] and
-      (__ \ "label_type").write[String] and
-      // None represents the "All" results subtotal.
-      (__ \ "result").write[String].contramap[Option[ValidationOption]](_.map(_.name).getOrElse("All")) and
-      (__ \ "validator").write[String]
-  )((o: ValidationCount) => Tuple.fromProductTyped(o))
 
   given genericCommentWrites: Writes[GenericComment] = Json.writes[GenericComment]
 

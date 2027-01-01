@@ -18,11 +18,17 @@ object UserFormats {
       publicProfile: Boolean,
       teamId: Option[Int],
       communityService: Option[Boolean],
-      measurementSystem: Option[String]
+      measurementSystem: Option[String],
+      newsEmail: Option[Boolean]
   )
 
   given settingsSubmissionReads: Reads[SettingsSubmission] =
     Json.reads[SettingsSubmission].map(s => s.copy(username = s.username.map(_.trim)))
+
+  given newsEmailSuppressionReads: Reads[NewsEmailSuppression] = {
+    given Reads[NewsEmailOptOutSource] = NewsEmailOptOutSource.suppressionReads
+    Json.reads[NewsEmailSuppression]
+  }
 
   given sidewalkUserWithRoleWrites: Writes[SidewalkUserWithRole] = Json.writes[SidewalkUserWithRole]
 

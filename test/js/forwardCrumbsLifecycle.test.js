@@ -51,8 +51,11 @@ function makeTask(streetEdgeId, { lengthM = 500, lat = LAT, furthestM = 0 } = {}
     getWalkOrder: () => null,
     getProperty: () => false,
     isComplete: () => false,
-    getFeature: () => feature,
-    getFurthestPointReached: () => turf.point([START_LNG + furthestM / M_PER_DEG_LNG, lat]),
+    getGeoJSON: () => feature,
+    walkPosition: (position) => position,
+    getAuditedDistance: () => furthestM / 1000,
+    getDistanceFromStart: ({ lng }) => Math.min(Math.max(metersAt(lng), 0), lengthM) / 1000,
+    placeNear: ({ lng }) => Math.min(Math.max(metersAt(lng), 0), lengthM),
   };
 }
 
@@ -109,7 +112,8 @@ describe('ForwardCrumbs marker lifecycle', () => {
       { addMarker: (latLng, content, options) => new FakeMarker(latLng, content, options) },
       { hasVisited: (panoId) => visited.has(panoId) },
       nav,
-      { onHover: () => {}, highlightTo: () => {}, clearHighlight: () => {} },
+      { findLanding: async () => null },
+      { onHover: () => {}, highlightTo: () => {}, clearHighlight: () => {}, setWalkLanding: () => {} },
       tracker,
     );
   });

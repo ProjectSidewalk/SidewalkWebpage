@@ -1,4 +1,4 @@
-import mapboxgl from '../common/mapboxgl.js';
+import maplibregl from '../common/maplibregl.js';
 import i18next from 'i18next';
 import { StreetReauditCard } from './StreetReauditCard.js';
 import { logPopupLinkClicks, streetLineWidth } from './psMapUtilities.js';
@@ -6,7 +6,7 @@ import { logPopupLinkClicks, streetLineWidth } from './psMapUtilities.js';
 /**
  * Adds streets to the map and returns a promise.
  *
- * @param {mapboxgl.Map} map - The Mapbox map object.
+ * @param {maplibregl.Map} map - The map.
  * @param {GeoJSON.FeatureCollection} streetData - GeoJSON object containing streets to draw on the map.
  * @param {object} params - Properties that can change the process of choropleth creation.
  * @param {string} params.mapName - Name of the HTML ID of the map.
@@ -24,8 +24,8 @@ export function addStreetsToMap(map, streetData, params) {
 
   // Which streets take the unaudited treatment: only where the map opted in, and only for streets with no audit at
   // all — an outdated street has been audited, so it renders audited-and-dashed instead.
-  const IS_UNAUDITED = ['all', params.differentiateUnauditedStreets, ['==', ['get', 'audited'], false],
-    ['!=', ['get', 'outdated'], true]];
+  const IS_UNAUDITED = /** @type {any} */ (['all', params.differentiateUnauditedStreets,
+    ['==', ['get', 'audited'], false], ['!=', ['get', 'outdated'], true]]);
 
   // Render street segments.
   map.addSource(STREET_LAYER_NAME, {
@@ -71,7 +71,7 @@ export function addStreetsToMap(map, streetData, params) {
     });
 
     // Add click functionality to the streets.
-    const streetPopup = new mapboxgl.Popup({ focusAfterOpen: false });
+    const streetPopup = new maplibregl.Popup({ focusAfterOpen: false });
     map.on('click', STREET_LAYER_NAME, (event) => {
       const streetId = event.features[0].properties.street_edge_id;
       // The re-audit card already carries this street's Explore link, so a second popup would only cover it. On
@@ -96,7 +96,7 @@ export function addStreetsToMap(map, streetData, params) {
       } else if (!hoveredStreet) {
         map.setFeatureState({ source: currStreet.layer.id, id: currStreet.properties.street_edge_id }, { hover: true });
         hoveredStreet = currStreet;
-        document.querySelector('.mapboxgl-canvas').style.cursor = 'pointer';
+        map.getCanvas().style.cursor = 'pointer';
       }
       if (currStreet.properties.outdated === true) {
         reauditCard.scheduleFor(currStreet.properties.street_edge_id, event.lngLat);
@@ -113,7 +113,7 @@ export function addStreetsToMap(map, streetData, params) {
         );
         hoveredStreet = null;
       }
-      document.querySelector('.mapboxgl-canvas').style.cursor = '';
+      map.getCanvas().style.cursor = '';
       reauditCard.scheduleHide();
     });
 

@@ -15,7 +15,7 @@
   --dq-human: #2171b5;
   --dq-ai: var(--color-label-surface-problem);
   --api-external: #2171b5;
-  --api-docs: var(--color-neutral-600);
+  --api-other: var(--color-neutral-600);
 
   /* Activity colors, from the Okabe-Ito colorblind-safe qualitative palette. Volume + registered share the blue;
        anonymous uses vermillion — the blue/orange pairing is maximally distinct in both hue AND luminance (so it
@@ -660,12 +660,13 @@
 .mini-line--human { stroke: var(--dq-human); }      .mini-pt--human { fill: var(--dq-human); }
 .mini-line--ai { stroke: var(--dq-ai); }            .mini-pt--ai { fill: var(--dq-ai); }
 .mini-line--external { stroke: var(--api-external); } .mini-pt--external { fill: var(--api-external); }
-.mini-line--apidocs { stroke: var(--api-docs); }    .mini-pt--apidocs { fill: var(--api-docs); }
+.mini-line--other { stroke: var(--api-other); }    .mini-pt--other { fill: var(--api-other); }
 
 /* Activity page: a single accent for the volume small-multiples; registered/anon pair for active contributors. */
 .mini-line--activity { stroke: var(--act-accent); }       .mini-pt--activity { fill: var(--act-accent); }
 .mini-line--registered { stroke: var(--act-registered); } .mini-pt--registered { fill: var(--act-registered); }
 .mini-line--anon { stroke: var(--act-anon); }             .mini-pt--anon { fill: var(--act-anon); }
+.mini-bar--activity { fill: var(--act-accent); }
 .mini-swatch--registered { background: var(--act-registered); }
 .mini-swatch--anon { background: var(--act-anon); }
 
@@ -692,7 +693,7 @@
 .mini-swatch--human { background: var(--dq-human); }
 .mini-swatch--ai { background: var(--dq-ai); }
 .mini-swatch--external { background: var(--api-external); }
-.mini-swatch--apidocs { background: var(--api-docs); }
+.mini-swatch--other { background: var(--api-other); }
 
 /* Square swatch variant for bar-chart legends (the base .mini-swatch is a thin line for the line chart). */
 .mini-swatch--block {
@@ -701,19 +702,19 @@
   border-radius: 3px;
 }
 
-/* API source-split stacked bars (external = blue, docs = grey; shown when a chart's "docs traffic" switch is on). */
+/* API source-split stacked bars (external = blue, everything else = grey; shown when a chart's switch is on). */
 .api-bar-external {
   height: 100%;
   background: var(--api-external, #2171b5);
 }
 
-.api-bar-docs {
+.api-bar-other {
   height: 100%;
-  background: var(--api-docs, var(--color-neutral-600));
+  background: var(--api-other, var(--color-neutral-600));
 }
 
-/* Per-chart "show docs traffic" control: the active date range, a switch, and a legend that appears once it's on. */
-.api-docs-control {
+/* Per-chart "show other traffic" control: the active date range, a switch, and a legend that appears once it's on. */
+.api-other-control {
   display: flex;
   align-items: center;
   gap: var(--space-md);
@@ -743,7 +744,7 @@
   background: var(--color-neutral-400);
 }
 
-.api-docs-legend {
+.api-other-legend {
   display: inline-flex;
   align-items: center;
   gap: var(--space-md);
@@ -1808,9 +1809,10 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
   font-size: 0.7em;
 }
 
-
-.ac-num {
+/* Scoped to .ps-table so it outranks main.css's `.ps-table td { text-align: left }`. */
+.ps-table td.ac-num {
   text-align: right;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--color-neutral-900);
 }
@@ -2127,18 +2129,24 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
 .ac-cell-delta--down { color: #c0392b; }
 .ac-cell-delta--flat { color: var(--color-neutral-700); }
 
-/* AI output reported beside the human count it accompanies, on a tile and in a table cell (#4931). Deliberately
-   quieter than the delta chips: it qualifies the number above it rather than competing with it, and it is dotted-
-   underlined because it carries its own tooltip explaining the split. */
+/* Caption text that qualifies a number rather than competing with it: AI output beside the human count it
+   accompanies (#4931), and what a headline card counts (#5828), visible rather than a tooltip so touch and keyboard
+   readers get it too. The AI line is dotted-underlined because it carries its own tooltip explaining the split. */
 .ac-hero-ai,
-.ac-cell-ai {
+.ac-cell-ai,
+.ac-hero-def,
+.ac-hero-note {
   display: block;
   font: var(--text-caption-regular);
   color: var(--color-neutral-700);
 }
 
+.ac-hero-note { margin: 0; }
+
+.ac-hero-def,
+.ac-hero-ai { margin-top: 2px; }
+
 .ac-hero-ai {
-  margin-top: 2px;
   text-decoration: underline dotted;
   text-underline-offset: 2px;
 }
@@ -2458,6 +2466,19 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
   margin-bottom: 2px;
 }
 
+/* The Google Analytics visitors line above a funnel: plain text, since it isn't a share of the bars below it. */
+.ac-funnel-step--ga {
+  padding-bottom: var(--space-xs);
+  border-bottom: 1px dashed var(--color-neutral-300);
+}
+
+.ac-funnel-ga {
+  /* Only as wide as its text, so its tooltip opens over the words. */
+  width: fit-content;
+  font: var(--text-caption-regular);
+  color: var(--color-neutral-900);
+}
+
 .ac-funnel-bars {
   display: flex;
   flex-direction: column;
@@ -2482,8 +2503,11 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
 }
 
 .ac-funnel-bar-val {
+  /* Pinned left and only as wide as its text, so a tooltip on it opens over the number. */
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   align-items: center;
   padding-left: 6px;
@@ -2560,8 +2584,6 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
   color: var(--color-banana-900);
   font-weight: 600;
 }
-
-.stories-queue-chip[hidden] { display: none; }
 
 .stories-queue-thumb {
   display: block;
@@ -2815,6 +2837,11 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
   overflow-wrap: anywhere;
 }
 
+.partners-row-note {
+  font: var(--text-small-regular);
+  color: var(--color-neutral-700);
+}
+
 .partners-row-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2886,11 +2913,6 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
   display: flex;
   gap: var(--space-sm);
   margin-top: var(--space-md);
-}
-
-/* .button's display: inline-flex outranks the browser's [hidden] rule, so re-assert it. */
-.partners-cancel-edit[hidden] {
-  display: none;
 }
 
 /* The sentence the landing page will show (#5462), set off from the form so it reads as output, not a label. */
@@ -2966,4 +2988,47 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* ---- Gold Examples page (#1445) --------------------------------------------------------------------------------- */
+
+.gold-examples-status {
+  font: var(--text-small-regular);
+  color: var(--color-neutral-700);
+  margin: var(--space-sm) 0;
+}
+
+/* Eight columns in the content width: only the reason may wrap. */
+.gold-examples-table td {
+  white-space: nowrap;
+}
+
+.gold-examples-table .gold-examples-reason {
+  white-space: normal;
+  min-width: 150px;
+}
+
+/* The crop is 3:2; the neutral backing shows where a crop is missing. */
+.gold-examples-thumb {
+  display: block;
+  width: 96px;
+  height: 64px;
+  object-fit: cover;
+  background: var(--color-neutral-100);
+  border-radius: var(--border-radius);
+}
+
+.gold-examples-thumb--none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: var(--text-small-regular);
+  color: var(--color-neutral-600);
+}
+
+/* Under the id, to keep the row in the content width. */
+.gold-examples-type {
+  display: block;
+  font: var(--text-small-regular);
+  color: var(--color-neutral-700);
 }

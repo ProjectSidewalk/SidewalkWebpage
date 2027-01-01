@@ -6,8 +6,6 @@ import models.label.{LabelPointTable, LabelType, POV}
 import models.pano.*
 import models.street.StreetEdge
 import models.utils.{CommonUtils, MyPostgresProfile}
-import org.apache.pekko.stream.Materializer
-import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import org.locationtech.jts.geom.Point
 import play.api.cache.AsyncCacheApi
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
@@ -18,11 +16,13 @@ import play.api.libs.ws.WSBodyWritables.*
 import play.api.libs.ws.WSBodyReadables.*
 import play.api.{Configuration, Environment, Logger}
 import service.PanoDataService.{
+  endpointPanoWithin,
   infra3dTokenNeedsRemint,
   mapillaryPitchRoll,
   parseInfra3dTokenResponse,
-  staticLocationUrl,
+  staticEndpointUrl,
   staticStillUrl,
+  GsvSearchRadiusMeters,
   ImageryCheckConcurrency,
   ImageryCheckResult,
   Infra3dToken,
@@ -32,7 +32,7 @@ import service.PanoDataService.{
 import slick.dbio.DBIO
 
 import java.io.{File, IOException}
-import java.net.{SocketTimeoutException, URL}
+import java.net.SocketTimeoutException
 import java.nio.file.{Files, StandardCopyOption}
 import java.time.OffsetDateTime
 import java.util.Base64
@@ -41,6 +41,7 @@ import javax.crypto.spec.SecretKeySpec
 import javax.inject.*
 import scala.concurrent.duration.{Duration, DurationInt, FiniteDuration}
 import scala.concurrent.{ExecutionContext, Future}
+import scala.util.Try
 import scala.util.control.NonFatal
 
 /**
@@ -68,6 +69,37 @@ object PanoDataService {
    * label was placed.
    */
   val LiveImageryTtlDays: Long = 7
+
+  /**
+   * Reads what Mapillary's Graph API answered about whether an image exists.
+   *
+   * An image id Mapillary doesn't have gets a 400 with code 100 and subcode 33 (measured 2026-09-06,
+   * sidewalk-panorama-tools docs/downloader.md), whose message covers both "does not exist" and "missing permissions".
+   * A token that lost its permissions could get the same answer for every image, so it counts as "couldn't tell": reading
+   * it as gone could mark every pano the nightly sweep checks as expired. MapillaryViewer.js does read it as gone, but
+   * there it only skips one label for one viewer. A 404 has never been seen; it counts as gone unless its error is
+   * about the token.
+   *
+   * {{{
+   * readMapillaryExistence(200, "{\"id\": \"123\"}")  // Some(true)
+   * readMapillaryExistence(404, "{}")                 // Some(false)
+   * readMapillaryExistence(429, "{}")                 // None
+   * }}}
+   * @param status The response's HTTP status.
+   * @param body   The response's body.
+   * @return       `Some(true)` if the image exists, `Some(false)` if it is gone, `None` if the answer doesn't say.
+   */
+  def readMapillaryExistence(status: Int, body: String): Option[Boolean] = {
+    val json: Option[JsValue] = Try(Json.parse(body)).toOption
+    val isTokenError: Boolean = json.map(_ \ "error").exists { error =>
+      (error \ "code").asOpt[Int].contains(190) || (error \ "type").asOpt[String].contains("OAuthException")
+    }
+    status match {
+      case 200 if json.exists(image => (image \ "id").toOption.isDefined) => Some(true)
+      case 404 if !isTokenError                                           => Some(false)
+      case _                                                              => None
+    }
+  }
 
   /**
    * An Infra3d access token and when Cognito said it stops working. The expiry travels with the token because the
@@ -161,21 +193,38 @@ object PanoDataService {
       apiKey
     )
 
+  // The frontend's PanoViewer.SEARCH_RADIUS_M: how far from a point a pano may sit and still count as imagery of it.
+  val GsvSearchRadiusMeters: Int = 25
+
   /**
-   * The unsigned Static API URL for the outdoor pano nearest a location, facing `heading`: the street-edge endpoint
-   * images. Pure for the same reason as `staticStillUrl`; `getGsvImageUrlFromLatLng` signs it.
+   * The pano a Street View metadata response names, if it really lies within `radiusM` of the searched point. Google
+   * treats `radius` as a hint and has answered from another state (#5114); the inclusive edge matches
+   * `GsvViewer.isWithinSearchRadius`, so client and server reject the same panos.
+   * @return The pano id when it is verifiably within the radius, else None.
    */
-  def staticLocationUrl(lat: Double, lng: Double, heading: Double, apiKey: String): String =
+  def endpointPanoWithin(json: JsValue, lat: Double, lng: Double, radiusM: Double): Option[String] =
+    for {
+      _       <- (json \ "status").asOpt[String].filter(_ == "OK")
+      panoId  <- (json \ "pano_id").asOpt[String].filter(_.nonEmpty)
+      panoLat <- (json \ "location" \ "lat").asOpt[Double]
+      panoLng <- (json \ "location" \ "lng").asOpt[Double]
+      if CommonUtils.haversineMeters(lat, lng, panoLat, panoLng) <= radiusM
+    } yield panoId
+
+  /**
+   * The unsigned Static API URL for a street-endpoint image of one pano, facing `heading`. Requested by pano id, not
+   * location, so the picture is the pano [[endpointPanoWithin]] checked (#5464). Pure for the same reason as
+   * `staticStillUrl`.
+   */
+  def staticEndpointUrl(panoId: String, heading: Double, apiKey: String): String =
     staticApiUrl(
       Seq(
-        "location"          -> s"$lat,$lng",
-        "radius"            -> 40,  // As far from the point as the frontend searches.
-        "source"            -> "outdoor",
+        "pano"              -> panoId,
         "size"              -> s"${StaticApiMaxEdgePx}x$StaticApiMaxEdgePx",
         "heading"           -> heading,
         "pitch"             -> -10, // Slightly toward the ground, where the sidewalk is.
         "fov"               -> 90,
-        "return_error_code" -> true // No pano within the radius is a 404, not a placeholder image.
+        "return_error_code" -> true // An expired pano is a 404, not a placeholder image.
       ),
       apiKey
     )
@@ -534,11 +583,13 @@ object PanoDataService {
    * Camera pitch and roll in degrees from Mapillary's `computed_rotation`, or `None` when the vector is malformed or
    * tilted past [[MapillaryMaxPoseTiltDeg]].
    *
-   * A port of `MapillaryViewer.extractPitchRoll` (frontend/js/common/pano-viewer/MapillaryViewer.js), which is what a
-   * labeler's session stores for the same image, so a value filled from here is the one a human visit would have
-   * written. The vector is OpenSfM's world→camera axis-angle rotation (world = east/north/up, camera = x right,
-   * y down, z forward); negating it gives camera→world, and rotating the camera's forward and up axes into the world
-   * frame gives the elevation of the view (pitch) and the turn of the camera's up about the view axis (roll, positive
+   * `MapillaryViewer.extractPitchRoll` (frontend/js/common/pano-viewer/MapillaryViewer.js) is a line-for-line copy,
+   * which is what a labeler's session stores for the same image, so a value filled from here is the one a human visit
+   * would have written; change them together.
+   *
+   * The vector is OpenSfM's world→camera axis-angle rotation (world = east/north/up, camera = x right, y down,
+   * z forward); negating it gives camera→world, and rotating the camera's forward and up axes into the world frame
+   * gives the elevation of the view (pitch) and the turn of the camera's up about the view axis (roll, positive
    * clockwise from behind the camera).
    *
    * @param rotation Mapillary's `computed_rotation`: three finite numbers.
@@ -551,7 +602,7 @@ object PanoDataService {
       (a._2 * b._3 - a._3 * b._2, a._3 * b._1 - a._1 * b._3, a._1 * b._2 - a._2 * b._1)
     def scale(a: Vec3, s: Double): Vec3 = (a._1 * s, a._2 * s, a._3 * s)
     def add(a: Vec3, b: Vec3): Vec3     = (a._1 + b._1, a._2 + b._2, a._3 + b._3)
-    // Like THREE's normalize, a zero vector stays zero, so a camera pointing straight up or down gets roll 0 as in JS.
+    // A zero vector stays zero, so a camera pointing straight up or down gets roll 0.
     def unit(a: Vec3): Vec3      = { val len = math.sqrt(dot(a, a)); if (len > 0) scale(a, 1 / len) else a }
     def clamp(v: Double): Double = math.max(-1.0, math.min(1.0, v))
 
@@ -627,6 +678,11 @@ trait PanoDataService {
       canvasWidth: Int,
       canvasHeight: Int
   ): Option[String]
+
+  /**
+   * Signed Static API URLs for a street's endpoint images (start, then end). An endpoint whose nearest pano can't be
+   * verified within [[PanoDataService.GsvSearchRadiusMeters]] is left out, so the result holds zero to two URLs.
+   */
   def getGsvImageUrlsForStreet(streetEdgeId: Int): Future[Seq[String]]
   def insertPanoHistories(histories: Seq[PanoHistorySubmission]): Future[Unit]
   def getAllPanos: Future[Seq[PanoDataSlim]]
@@ -638,9 +694,16 @@ trait PanoDataService {
   def cropFile(labelId: Int, labelType: String): File
   def cropExists(labelId: Int, labelType: LabelType): Boolean
   def cropUrl(labelId: Int, labelType: LabelType): Option[String]
+  def cropThumbnailUrl(labelId: Int, labelType: LabelType): Option[String]
+
+  /** The attribution owed for each pano's imagery, keyed by pano id; a pano with nothing to attribute is absent. */
+  def getAttributions(panoIds: Seq[String]): Future[Map[String, ImageryAttribution.Line]]
+
   def moveCrop(labelId: Int, from: LabelType, to: LabelType): Boolean
   def localBackupImageFile(panoId: String): Option[File]
-  def getLocalBackupImage(panoId: String): Future[Option[PanoData]]
+
+  /** @return The pano_data row when a stored backup can be served, or the reason it can't (the route's 404 body). */
+  def getLocalBackupImage(panoId: String): Future[Either[String, PanoData]]
 }
 
 @Singleton
@@ -655,7 +718,7 @@ class PanoDataServiceImpl @Inject() (
     panoImageryChangeTable: PanoImageryChangeTable,
     streetEdgeTable: models.street.StreetEdgeTable,
     signingService: ImageSigningService
-)(using ec: ExecutionContext, mat: Materializer)
+)(using ec: ExecutionContext)
     extends PanoDataService
     with HasDatabaseConfigProvider[MyPostgresProfile] {
 
@@ -774,7 +837,6 @@ class PanoDataServiceImpl @Inject() (
         val imageExists: Boolean = imageStatus == "OK"
 
         if (imageExists || imageStatus == "ZERO_RESULTS") {
-          // Mark the expired status, has_backup, last_checked, and last_viewed columns in the db.
           val timestamp = OffsetDateTime.now
           val hasBackup = Some(backupExists(panoId))
           db.run(panoDataTable.updateExpiredStatus(panoId, !imageExists, hasBackup, timestamp))
@@ -818,21 +880,21 @@ class PanoDataServiceImpl @Inject() (
           .withRequestTimeout(5.seconds)
           .get()
           .flatMap { response =>
-            val timestamp  = OffsetDateTime.now
-            lazy val image = Json.parse(response.body)
-            response.status match {
-              case 200 if (image \ "id").toOption.isDefined =>
+            val timestamp = OffsetDateTime.now
+            PanoDataService.readMapillaryExistence(response.status, response.body) match {
+              case Some(true) =>
                 db.run(
                   panoDataTable.updateExpiredStatus(panoId, expired = false, Some(backupExists(panoId)), timestamp)
-                ).flatMap(_ => fillMissingCameraOrientation(panoId, image))
+                ).flatMap(_ => fillMissingCameraOrientation(panoId, Json.parse(response.body)))
                   .map(_ => Some(true))
-              case 404 =>
+              case Some(false) =>
                 db.run(panoDataTable.updateExpiredStatus(panoId, expired = true, Some(backupExists(panoId)), timestamp))
                   .map(_ => Some(false))
-              case other =>
-                // Inconclusive (auth, rate limit, 5xx, unexpected body). Don't assume the image is gone; log so we can
-                // confirm how Mapillary actually signals a missing image and tighten this if needed.
-                logger.info(s"Mapillary existence check inconclusive ($other) for $panoId: ${response.body}")
+              case None =>
+                // Logged so we can see how often this is the answer for a missing image.
+                logger.info(
+                  s"Mapillary existence check inconclusive (${response.status}) for $panoId: ${response.body}"
+                )
                 Future.successful(None)
             }
           }
@@ -909,11 +971,9 @@ class PanoDataServiceImpl @Inject() (
    * https://developers.google.com/maps/documentation/maps-static/get-api-key#dig-sig-manual
    */
   def signUrl(urlString: String): String = {
-    // Convert to Java URL for easy parsing of URL parts.
-    val url: URL = URL(urlString)
-
-    // Gets everything but URL protocol and host that we want to sign.
-    val resource: String = url.getPath() + '?' + url.getQuery()
+    // The signed part is everything after the host. Sliced rather than parsed: java.net.URI rejects characters a stored
+    // pano id can carry, and a throw here would fail the whole batch of lookups instead of only that pano's.
+    val resource: String = urlString.substring(urlString.indexOf('/', urlString.indexOf("://") + 3))
 
     // Get an HMAC-SHA1 Mac instance and initialize it with the HMAC-SHA1 key.
     val mac: Mac = Mac.getInstance("HmacSHA1")
@@ -982,38 +1042,43 @@ class PanoDataServiceImpl @Inject() (
     if (panoSrc != PanoSource.Gsv) None
     else Some(signUrl(staticStillUrl(panoId, heading, pitch, zoom, canvasWidth, canvasHeight, apiKey)))
 
-  /**
-   * Creates a signed URL that retrieves a static image at the given lat/lng and heading from the GSV Static API.
-   * More information here: https://developers.google.com/maps/documentation/streetview/intro
-   *
-   * @param lat Latitude of the location
-   * @param lng Longitude of the location
-   * @param heading Compass heading of the camera
-   * @return GSV Static API URL for the given location and heading
-   */
-  def getGsvImageUrlFromLatLng(lat: Double, lng: Double, heading: Double): String =
-    signUrl(staticLocationUrl(lat, lng, heading, googleServerKey))
-
-  /**
-   * Gets the image URLs for a street edge, which includes the start and end points of the street.
-   * @param streetEdgeId ID of the street edge to get image URLs for
-   * @return A sequence of image URLs for the start and end points of the street edge
-   */
   def getGsvImageUrlsForStreet(streetEdgeId: Int): Future[Seq[String]] = {
     db.run(for {
       streetOption: Option[StreetEdge] <- streetEdgeTable.getStreet(streetEdgeId)
       startDir: Option[Double]         <- streetEdgeTable.directionFromStart(streetEdgeId)
       endDir: Option[Double]           <- streetEdgeTable.directionFromEnd(streetEdgeId)
     } yield {
-      streetOption.fold(Seq.empty[String]) { street =>
+      streetOption.toSeq.flatMap { street =>
         val startPoint: Point = street.geom.getStartPoint
         val endPoint: Point   = street.geom.getEndPoint
         Seq(
-          startDir.map(sd => getGsvImageUrlFromLatLng(startPoint.getY, startPoint.getX, Math.toDegrees(sd))),
-          endDir.map(ed => getGsvImageUrlFromLatLng(endPoint.getY, endPoint.getX, Math.toDegrees(ed)))
+          startDir.map(sd => (startPoint.getY, startPoint.getX, Math.toDegrees(sd))),
+          endDir.map(ed => (endPoint.getY, endPoint.getX, Math.toDegrees(ed)))
         ).flatten
       }
-    })
+    }).flatMap { endpoints =>
+      Future.traverse(endpoints) { case (lat, lng, heading) => verifiedEndpointUrl(lat, lng, heading) }.map(_.flatten)
+    }
+  }
+
+  /**
+   * The signed image URL for one street endpoint, or None when its nearest pano can't be verified as near it. A
+   * location-based Static request can't be checked (the image carries no position), so the free metadata call places
+   * the pano first and the image is then requested by id (#5464).
+   */
+  private def verifiedEndpointUrl(lat: Double, lng: Double, heading: Double): Future[Option[String]] = {
+    val url = signUrl(
+      s"https://maps.googleapis.com/maps/api/streetview/metadata?source=outdoor" +
+        s"&location=$lat,$lng&radius=$GsvSearchRadiusMeters&key=$googleServerKey"
+    )
+    ws.url(url)
+      .withRequestTimeout(5.seconds)
+      .get()
+      .map { response =>
+        endpointPanoWithin(Json.parse(response.body), lat, lng, GsvSearchRadiusMeters)
+          .map(panoId => signUrl(staticEndpointUrl(panoId, heading, googleServerKey)))
+      }
+      .recover { case NonFatal(_) => None } // Unverifiable (timeout, non-JSON body) is dropped: unchecked is the bug.
   }
 
   def insertPanoHistories(histories: Seq[PanoHistorySubmission]): Future[Unit] = {
@@ -1098,20 +1163,16 @@ class PanoDataServiceImpl @Inject() (
    * Runs `panoExists` over a batch of panos with at most `ImageryCheckConcurrency` checks in flight at once.
    *
    * @param panos Pano IDs paired with the imagery source to check each one against.
-   * @return      One result per pano, in completion order: `Some(true)` exists, `Some(false)` gone, `None` unknown.
+   * @return      One result per pano, in the order given: `Some(true)` exists, `Some(false)` gone, `None` unknown.
    */
-  private def checkImageryBounded(panos: Seq[(String, PanoSource)]): Future[Seq[Option[Boolean]]] = {
-    Source(panos.toVector)
-      .mapAsyncUnordered(ImageryCheckConcurrency) { case (panoId, source) =>
-        // One bad pano must not abort the sweep: the stream's default supervision would drop every pano not yet
-        // pulled. The providers recover their own exceptions, so this only catches a throw before their Future exists.
-        Future(panoExists(panoId, source)).flatten.recover { case NonFatal(e) =>
-          logger.warn(s"Imagery check for $panoId threw; treating as inconclusive.", e)
-          None
-        }
+  private def checkImageryBounded(panos: Seq[(String, PanoSource)]): Future[Seq[Option[Boolean]]] =
+    Batching.atMostAtOnce(panos, ImageryCheckConcurrency) { case (panoId, source) =>
+      // One bad pano must not abort the sweep. Providers recover their own failures; this catches only an early throw.
+      Future.delegate(panoExists(panoId, source)).recover { case NonFatal(e) =>
+        logger.warn(s"Imagery check for $panoId threw; treating as inconclusive.", e)
+        None
       }
-      .runWith(Sink.seq)
-  }
+    }
 
   def getCropDirectory: String = cropsDir.getPath
 
@@ -1137,6 +1198,15 @@ class PanoDataServiceImpl @Inject() (
   def cropUrl(labelId: Int, labelType: LabelType): Option[String] =
     if (cropExists(labelId, labelType)) Some(signingService.signedUrl(s"/cropImage/${labelType.name}/$labelId"))
     else None
+
+  /** Returns a signed URL for a crop's thumbnail if a crop file exists for the given label, or None otherwise. */
+  def cropThumbnailUrl(labelId: Int, labelType: LabelType): Option[String] =
+    if (cropExists(labelId, labelType))
+      Some(signingService.signedUrl(s"/cropImage/${labelType.name}/$labelId/thumbnail"))
+    else None
+
+  def getAttributions(panoIds: Seq[String]): Future[Map[String, ImageryAttribution.Line]] =
+    db.run(panoDataTable.getAttributions(panoIds))
 
   /**
    * Moves a label's crop to the directory of its new type (#3671), since crops are filed by type. A missing source is
@@ -1173,20 +1243,23 @@ class PanoDataServiceImpl @Inject() (
   }
 
   /**
-   * Returns the pano_data row for a pano if a self-hosted image exists AND `PanoData.hasBackupViewerFields` holds. A
-   * NaN pitch or roll is handed on as absent: JSON has no NaN, and the viewer treats the two alike.
+   * Checks the file before the row, so the common miss (no stored image) never touches the DB. Each refusal names its
+   * own cause (#5183) because each points somewhere different: the store and the scraper, or whatever wrote pano_data.
+   * A served row needs `PanoData.hasBackupViewerFields`; a NaN pitch or roll is handed on as absent: JSON has no NaN,
+   * and the viewer treats the two alike.
    */
-  def getLocalBackupImage(panoId: String): Future[Option[PanoData]] = {
+  def getLocalBackupImage(panoId: String): Future[Either[String, PanoData]] = {
     if (localBackupImageFile(panoId).isEmpty) {
-      Future.successful(None)
+      Future.successful(Left(s"No stored image for pano $panoId."))
     } else {
-      db.run(panoDataTable.getPano(panoId))
-        .map(
-          _.filter(_.hasBackupViewerFields)
-            .map(p =>
-              p.copy(cameraPitch = p.cameraPitch.filterNot(_.isNaN), cameraRoll = p.cameraRoll.filterNot(_.isNaN))
-            )
-        )
+      db.run(panoDataTable.getPano(panoId)).map {
+        case None => Left(s"Stored image for pano $panoId cannot be served: no pano_data row.")
+        case Some(p) if p.hasBackupViewerFields =>
+          Right(p.copy(cameraPitch = p.cameraPitch.filterNot(_.isNaN), cameraRoll = p.cameraRoll.filterNot(_.isNaN)))
+        case Some(p) =>
+          val missing = p.missingBackupViewerColumns.mkString(", ")
+          Left(s"Stored image for pano $panoId cannot be served: pano_data is missing $missing.")
+      }
     }
   }
 }

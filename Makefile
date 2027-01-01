@@ -1,14 +1,14 @@
 .PHONY: dev docker-up docker-up-db docker-run docker-stop npm-sync ssh qa-worktree qa-worktree-stop worktree-remove \
-        upgrade-dev-db lease-status lease-take lease-release \
+        lease-status lease-take lease-release \
         test-js test-e2e test-e2e-host \
-        test-python test-python-app test-python-tools \
+        test-python snapshot \
         import-users import-dump create-new-schema fill-new-schema onboard-city build-city-data check-imagery \
-        hide-streets-without-imagery \
+        hide-streets-without-imagery disable-streets-outside-area \
         import-street-imagery export-street-gradient-input street-gradient import-street-gradient \
         export-osm-lineage-input osm-lineage import-osm-lineage \
         reveal-or-hide-regions \
         lint lint-fix lint-evolutions lint-locales lint-css-layout lint-asset-paths lint-js-types \
-        lint-spec-base lint-shellcheck shellcheck \
+        lint-spec-base lint-env-contract lint-shellcheck shellcheck \
         scalafmt scalafmt-fix compile test-scala clean-dist \
         eslint htmlhint stylelint eslint-fix stylelint-fix \
         lint-eslint lint-htmlhint lint-stylelint lint-fix-eslint lint-fix-stylelint
@@ -20,6 +20,7 @@ db-container  ?= projectsidewalk-db
 db ?= sidewalk
 dir ?= ./
 args ?=
+version ?=
 wt ?=
 only ?=
 clean ?=
@@ -39,8 +40,6 @@ lease-flags = $(if $(filter 1 true yes,$(wait)),--wait,) $(if $(filter 1 true ye
 lease-env = -e CLAUDE_CODE_SESSION_ID -e LEASE_PURPOSE="$(purpose)"
 # Same idiom for import-users' `replace=1`, which wipes the login schema instead of merging into it.
 import-users-replace-flag = $(if $(filter 1 true yes,$(replace)),--replace,)
-# Same idiom for upgrade-dev-db's `all=1`, which copies every database rather than just sidewalk.
-upgrade-dev-db-all-flag = $(if $(filter 1 true yes,$(all)),--all,)
 
 # Resolve which copy of qa-worktree.sh to run, then exec it with the args in $(1). The main repo is mounted at the
 # container's /home, so /home/tools/dev/qa-worktree.sh is the script as it exists on whatever branch the MAIN checkout
@@ -66,8 +65,8 @@ container-dir = $(check-host-dir)/home$(patsubst $(main-root)%,%,$(host-dir))
 check-host-dir = $(if $(findstring /,$(wt)),$(error wt= takes a worktree's name, not a path))$(if $(wildcard \
   $(host-dir)),,$(error no checkout at $(host-dir)))$(if $(filter $(main-root) $(main-root)/%,$(host-dir)),,$(error \
   the container can't see $(host-dir), only checkouts inside $(main-root)))
-# A worktree may have no node_modules of its own, so always use the main checkout's.
-node-modules = /home/node_modules
+# The checkout's own install if it has one (a branch may pin other tool versions), else the main checkout's.
+node-modules = $(if $(wildcard $(host-dir)/node_modules/eslint),$(container-dir)/node_modules,/home/node_modules)
 # The checkout `make` ran from, whatever wt= points the work at, so a repo script matches the Makefile calling it.
 self-container-dir = /home$(patsubst $(main-root)%,%,$(CURDIR))
 # Same sbt settings as tools/dev/qa-worktree.sh (reuse the main checkout's downloads, cap memory). Set through SBT_OPTS,
@@ -88,6 +87,8 @@ eslint-paths   = $(if $(filter ./,$(dir)),frontend/js/ public/locales/ test/js/ 
 htmlhint-paths = $(if $(filter ./,$(dir)),./app/views,$(dir))
 css-glob       = $(if $(filter ./,$(dir)),frontend/css/**/*.css,$(if $(filter %.css,$(dir)),$(dir),$(dir)/**/*.css))
 
+# The lockfile beside the specs being run (wt='s when given), since a branch may pin other versions.
+e2e-lockfile = $(host-dir)/package-lock.json
 # The browser smoke suite's runner image (docker/e2e/Dockerfile), tagged from the tool versions read out of
 # package-lock.json — the base image bundles the matching Chromium, so deriving both from one pin is what keeps the
 # runner and the browser from drifting apart when Dependabot bumps it. Read from the lockfile rather than
@@ -95,11 +96,11 @@ css-glob       = $(if $(filter ./,$(dir)),frontend/css/**/*.css,$(if $(filter %.
 # of the lockfile's node_modules, so anything else here puts a different Playwright in front of the same specs. The
 # sed expression is plain BRE for macOS. Simply-expanded so the subprocess runs once per make invocation rather
 # than once per expansion.
-pw-version := $(shell sed -n '/"node_modules\/@playwright\/test": {/,/}/ s/.*"version": "\([0-9][0-9.]*\)".*/\1/p' package-lock.json | head -1)
+pw-version := $(shell sed -n '/"node_modules\/@playwright\/test": {/,/}/ s/.*"version": "\([0-9][0-9.]*\)".*/\1/p' "$(e2e-lockfile)" 2>/dev/null | head -1)
 # @axe-core/playwright drives the accessibility gate (a11y.spec.js, #5060) and is installed into the image for the
 # same reason the runner is — the repo's node_modules is masked at run time. Read from the same one pin, and folded
 # into the image tag below so a bump rebuilds the image instead of silently reusing the old axe.
-axe-version := $(shell sed -n '/"node_modules\/@axe-core\/playwright": {/,/}/ s/.*"version": "\([0-9][0-9.]*\)".*/\1/p' package-lock.json | head -1)
+axe-version := $(shell sed -n '/"node_modules\/@axe-core\/playwright": {/,/}/ s/.*"version": "\([0-9][0-9.]*\)".*/\1/p' "$(e2e-lockfile)" 2>/dev/null | head -1)
 e2e-image   = projectsidewalk/e2e
 e2e-tag      = $(pw-version)-axe$(axe-version)
 # Playwright writes test-results/ into the bind-mounted repo, and the base image has no USER — so without this the
@@ -155,7 +156,7 @@ lint:
 	@printf "$(BOLD)Linting %s$(RESET)\n" "$(container-dir)"
 	@fail=0; \
 	for t in lint-eslint lint-htmlhint lint-stylelint lint-locales lint-css-layout lint-asset-paths \
-			lint-js-types lint-spec-base lint-evolutions lint-shellcheck; do \
+			lint-js-types lint-spec-base lint-env-contract lint-evolutions lint-shellcheck; do \
 		if $(MAKE) --no-print-directory $$t; then \
 			printf "$(GREEN)✓ %s passed$(RESET)\n" "$$t"; \
 		else \
@@ -179,10 +180,6 @@ docker-up:
 
 docker-up-db:
 	@docker compose up -d db
-
-# Copies a Postgres 16 dev database into the Postgres 18 one, from the host. See docs/dev-environment.md.
-upgrade-dev-db:
-	@bash tools/dev/upgrade-dev-db.sh --container $(db-container) $(upgrade-dev-db-all-flag)
 
 # `rm -v` drops the removed containers' anonymous volumes only.
 docker-stop:
@@ -273,17 +270,21 @@ onboard-city:
 # e.g. `make build-city-data id=newport-ky args="--place 'Newport, Kentucky, USA'"`
 #      `make build-city-data id=newport-ky args="--from-gpkg"`
 build-city-data:
-	@docker exec -it $(web-container) sh -c "cd /home && python3.13 tools/city/onboard_city.py --city-id $(id) $(args)"
+	@docker exec -it $(web-container) sh -c "cd /home && python3 tools/city/onboard_city.py --city-id $(id) $(args)"
 
 # Imagery preflight or full scan for a city's streets (tools/city/check_streets_for_imagery.py, in the web container,
 # which holds the provider keys). A preflight samples the build artifacts before the city has a database:
 # e.g. `make check-imagery id=laurens-ia args="--sample 150 --mapillary"`; the full scan (`args="--mapillary"`) is
 # what `make onboard-city` runs for you. Main checkout only, like build-city-data.
 check-imagery:
-	@docker exec -it $(web-container) sh -c "cd /home && python3.13 tools/city/check_streets_for_imagery.py --city-id $(id) $(args)"
+	@docker exec -it $(web-container) sh -c "cd /home && python3 tools/city/check_streets_for_imagery.py --city-id $(id) $(args)"
 
 hide-streets-without-imagery:
 	@docker exec -it $(db-container) sh -c "/opt/scripts/hide-streets-without-imagery.sh"
+
+# Limit the open regions to a partner's study area, or grow it; `make onboard-city` runs it for `--study-area`.
+disable-streets-outside-area:
+	@docker exec -it $(db-container) sh -c "/opt/scripts/disable-streets-outside-area.sh"
 
 import-street-imagery:
 	@docker exec -it $(db-container) sh -c "/opt/scripts/import-street-imagery.sh"
@@ -300,7 +301,7 @@ export-street-gradient-input:
 	@docker exec -it $(db-container) sh -c "/opt/scripts/export-street-gradient-input.sh $(args)"
 
 street-gradient:
-	@docker exec -it $(web-container) sh -c "cd /home && python3.13 tools/city/street_gradient.py --city-id $(id) $(args)"
+	@docker exec -it $(web-container) sh -c "cd /home && python3 tools/city/street_gradient.py --city-id $(id) $(args)"
 
 import-street-gradient:
 	@docker exec -it $(db-container) sh -c "/opt/scripts/import-street-gradient.sh $(args)"
@@ -311,36 +312,20 @@ export-osm-lineage-input:
 	@docker exec -it $(db-container) sh -c "/opt/scripts/export-osm-lineage-input.sh $(args)"
 
 osm-lineage:
-	@docker exec -it $(web-container) sh -c "cd /home && python3.13 tools/city/backfill_osm_lineage.py --city-id $(id) $(args)"
+	@docker exec -it $(web-container) sh -c "cd /home && python3 tools/city/backfill_osm_lineage.py --city-id $(id) $(args)"
 
 import-osm-lineage:
 	@docker exec -it $(db-container) sh -c "/opt/scripts/import-osm-lineage.sh $(args)"
 
+# A data snapshot of every public city, built from the public API into snapshots/<version>/ (#5054;
+# tools/snapshot/README.md): `make snapshot version=2027-Q1 args="--first"`, or a one-city trial with
+# `make snapshot version=trial args="--first --city newberg-or"`.
+snapshot:
+	@docker exec $(tty-flags) $(web-container) sh -c "cd $(container-dir) && python3 tools/snapshot/build_snapshot.py --version $(version) --commit $$(git -C $(host-dir) describe --always --dirty --abbrev=40) $(args)"
+
 # Python utility tests (test/python/) in the web container; extra pytest flags via args=, e.g. args="-k bbox -v".
-# Split by interpreter because the scripts are: label_clustering.py runs in-band on prod's `python3` (3.8), while the
-# offline tooling needs >= 3.12. Each half runs the whole directory minus the files only the other's interpreter can
-# import, so a new test file runs in both by default instead of silently in neither. The COVERAGE_OMIT* slots are
-# explained in pyproject.toml.
-pytest-args-app   = test/python --ignore=test/python/test_check_streets_for_imagery.py \
-                    --ignore=test/python/test_onboard_city.py --ignore=test/python/test_street_gradient.py \
-                    --ignore=test/python/test_osm_lineage.py --ignore=test/python/test_backfill_osm_lineage.py
-pytest-args-tools = test/python --ignore=test/python/test_label_clustering.py
-cov-omit-app      = -e COVERAGE_OMIT=tools/city/check_streets_for_imagery.py -e COVERAGE_OMIT2=tools/city/onboard_city.py \
-                    -e COVERAGE_OMIT3=tools/city/street_gradient.py -e COVERAGE_OMIT4=tools/city/osm_lineage.py \
-                    -e COVERAGE_OMIT5=tools/city/backfill_osm_lineage.py
-cov-omit-tools    = -e COVERAGE_OMIT=scripts/label_clustering.py
-
-# Both halves run even when the first fails, matching CI's `fail-fast: false`; prerequisites would stop at the first.
 test-python:
-	@$(MAKE) --no-print-directory test-python-app || fail=1; \
-	$(MAKE) --no-print-directory test-python-tools || fail=1; \
-	exit $${fail:-0}
-
-test-python-app:
-	@docker exec $(tty-flags) $(cov-omit-app) $(web-container) sh -c "cd $(container-dir) && python3 -m pytest $(pytest-args-app) $(args)"
-
-test-python-tools:
-	@docker exec $(tty-flags) $(cov-omit-tools) $(web-container) sh -c "cd $(container-dir) && python3.13 -m pytest $(pytest-args-tools) $(args)"
+	@docker exec $(tty-flags) $(web-container) sh -c "cd $(container-dir) && python3 -m pytest $(args)"
 
 # Browser smoke tests (test/e2e/) against an already-running app at localhost:9000. Like every other tooling target
 # this runs in a container, so it behaves the same on Linux, WSL2, and macOS (Intel and Apple Silicon) with no host
@@ -364,8 +349,8 @@ test-js:
 # walk fails, so the repo's own node_modules — which carries @playwright/test, a devDependency installed into the
 # web image — would resolve the specs to a second copy of the module while the CLI keeps the image's. Playwright
 # then aborts with "did not expect test() to be called here ... two different versions of @playwright/test". An
-# empty dir at that path is what makes resolution fall through to the runner we installed. It covers worktrees
-# too, whose node_modules is a symlink to this one.
+# empty dir at that path is what makes resolution fall through to the runner we installed. A worktree that has run
+# `make qa-worktree` has a node_modules of its own at its path, masked the same way below.
 test-e2e:
 	@docker inspect -f '{{.State.Running}}' $(web-container) 2>/dev/null | grep -q true \
 	  || { echo "error: $(web-container) is not running — start it with 'make docker-up', and make sure the app is up on :9000"; exit 2; }
@@ -383,13 +368,17 @@ test-e2e:
 	  echo "==> building the Playwright runner image (first run for $(e2e-tag): downloads ~2GB)"; \
 	  docker build --build-arg PW_VERSION=$(pw-version) --build-arg AXE_VERSION=$(axe-version) -t $(e2e-image):$(e2e-tag) docker/e2e; \
 	fi
+# The specs' own copy, since the script writes the account file next to itself, where they read it.
+	@WEB_CONTAINER=$(web-container) DB_CONTAINER=$(db-container) bash "$(host-dir)/test/e2e/fixtures/ensure-admin.sh" \
+	  || echo "warning: no e2e admin, so the admin specs will fail at sign-in; the rest of the suite still runs"
 	@docker run --rm --init --ipc=host \
 	  --network container:$(web-container) --volumes-from $(web-container) --tmpfs /home/node_modules \
+	  $(if $(filter /home,$(container-dir)),,--tmpfs $(container-dir)/node_modules) \
 	  --user $(e2e-user) -e HOME=/tmp -e FORCE_COLOR=1 -e BASE_URL \
 	  -w $(container-dir) $(e2e-image):$(e2e-tag) playwright test $(args)
 
 # Host-side run of the same suite, for `--headed`, `--ui`, and `show-trace` — those need a display the container
-# doesn't have. Needs a host toolchain the containerized path does not: Node 24, `npm ci` at the repo root
+# doesn't have. Needs a host toolchain the containerized path does not: Node 26, `npm ci` at the repo root
 # (the container's node_modules is a Docker volume, invisible from the host), and `npx playwright install chromium`,
 # plus `sudo npx playwright install-deps` on Linux/WSL. See test/e2e/README.md.
 test-e2e-host:
@@ -397,6 +386,8 @@ test-e2e-host:
 	  || { echo "error: no host Node — this target needs one (see test/e2e/README.md); 'make test-e2e' needs none"; exit 2; }
 	@[ -d node_modules/@playwright/test ] \
 	  || { echo "error: @playwright/test isn't installed on the host — run 'npm ci && npx playwright install chromium'"; exit 2; }
+	@WEB_CONTAINER=$(web-container) DB_CONTAINER=$(db-container) bash test/e2e/fixtures/ensure-admin.sh \
+	  || echo "warning: no e2e admin, so the admin specs will fail at sign-in; the rest of the suite still runs"
 	@npx playwright test $(args)
 
 reveal-or-hide-regions:
@@ -439,6 +430,12 @@ lint-spec-base:
 	@echo "Checking spec base classes...";
 	@docker exec $(web-container) bash -lc "cd $(container-dir) && node tools/lint/check-spec-base.mjs"
 	@echo "Finished checking spec base classes";
+
+# The env vars conf/ reads and the deployment doc's contract table name the same set (#5138). Also a blocking CI step.
+lint-env-contract:
+	@echo "Checking the env var contract...";
+	@docker exec $(web-container) bash -lc "cd $(container-dir) && node tools/lint/check-env-contract.mjs"
+	@echo "Finished checking the env var contract";
 
 # ShellCheck over the repo's .sh files (#5589). Host-side, in ShellCheck's own Docker image (pinned in
 # docker/shellcheck/Dockerfile), so the web container doesn't need to be up. Scope it with files=, e.g.

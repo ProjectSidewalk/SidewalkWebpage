@@ -4,7 +4,7 @@ import actor.ActorUtils.getTimeToNextUpdate
 import models.utils.JobRunTrigger
 import org.apache.pekko.actor.{Actor, ActorRef, Cancellable}
 import play.api.Logger
-import service.{BasemapService, ConfigService, JobRunService}
+import service.{BasemapArchive, BasemapService, ConfigService, JobRunService}
 
 import javax.inject.*
 import scala.concurrent.ExecutionContext
@@ -18,14 +18,14 @@ object BasemapRefreshActor {
 
   /**
    * @param cityId The city's id.
-   * @return       When a city with no archive builds its first: within an hour, spread by city, since a deploy
+   * @return       When a city missing an archive builds it: within an hour, spread by city, since a deploy
    *               restarts every city at once.
    */
   def firstBuildDelay(cityId: String): FiniteDuration = 2.minutes + Math.floorMod(cityId.hashCode, 60).minutes
 }
 
 /**
- * Keeps the minimap's basemap archive current (#5716). Ticks nightly and lets BasemapService.isDue decide; skipped
+ * Keeps the basemap archives current (#5716, #6164). Ticks nightly and lets BasemapService.isDue decide; skipped
  * ticks are recorded too, so the Health panel can tell "fresh" from "the scheduler stopped".
  */
 @Singleton
@@ -52,7 +52,7 @@ class BasemapRefreshActor @Inject() (
         self,
         BasemapRefreshActor.Tick
       )(using context.dispatcher, ActorRef.noSender)
-      val firstBuild = Option.when(basemapService.currentArchive.isEmpty) {
+      val firstBuild = Option.when(basemapService.currentArchives.size < BasemapArchive.values.length) {
         val delay = BasemapRefreshActor.firstBuildDelay(configService.getCityId)
         context.system.scheduler.scheduleOnce(delay, self, BasemapRefreshActor.Tick)(using
           context.dispatcher,

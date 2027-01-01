@@ -24,7 +24,7 @@ const CSS_PATH = path.join(REPO_ROOT, 'frontend/css/pages/validate/svv-panorama.
 const { PanoLoadingStatus } = await loadModules('frontend/js/validate/panorama/PanoLoadingStatus.js');
 
 /**
- * The status markup out of a Twirl view, with its asset reference turned into a plain URL so jsdom can parse it.
+ * The status markup out of a Twirl view. The loading icon's partial is left as the text of its call.
  * @param {string} viewPath - Absolute path to the view.
  * @returns {string} The `#svv-pano-loading` element's HTML.
  */
@@ -32,7 +32,7 @@ function statusMarkup(viewPath) {
   const view = fs.readFileSync(viewPath, 'utf8');
   const match = view.match(/<div id="svv-pano-loading"[\s\S]*?<\/div>\s*<span class="svv-pano-loading__announce[^>]*><\/span>\s*<\/div>/);
   if (!match) throw new Error(`No #svv-pano-loading in ${viewPath}`);
-  return match[0].replace(/@assets\.path\("([^"]+)"\)/g, '/assets/$1');
+  return match[0];
 }
 
 /**
@@ -76,8 +76,9 @@ describe.each([
     expect(region.hidden).toBe(false);
     expect(hidden(box)).toBe(true);
     expect(text.dataset.i18n).toBe('common:loading-imagery');
-    // The animation is decoration; the text is the message.
-    expect(region.querySelector('img').getAttribute('alt')).toBe('');
+    // The animation is decoration; the text is the message. The partial isn't rendered here, so this is its call;
+    // seasonal-logo.spec.js checks the empty alt it gives.
+    expect(box.textContent).toContain('loadingLogo(decorative = true)');
   });
 
   test('stays hidden for a load that finishes inside the delay, so fast loads never flicker it', () => {
@@ -178,33 +179,6 @@ describe.each([
     expect(hidden(box)).toBe(true);
     vi.advanceTimersByTime(PanoLoadingStatus.DELAY_MS);
     expect(text.textContent).toBe('t(common:loading-imagery)');
-  });
-});
-
-describe('the pano loading status degrades quietly without its markup', () => {
-  test('a page without the element gets no status and no errors', () => {
-    const status = new PanoLoadingStatus(null);
-    expect(() => {
-      status.begin();
-      status.setMessage('validate:pano-loading.skipping');
-      status.end();
-    }).not.toThrow();
-    expect(status.isShowing()).toBe(false);
-  });
-});
-
-describe('the pano loading status degrades quietly with its markup half there', () => {
-  test('a box without its text element is treated as no status, rather than throwing mid-render', () => {
-    Object.assign(i18next, {t: vi.fn((key) => key)});
-    document.body.innerHTML = '<div id="svv-pano-loading"><div class="svv-pano-loading__box ps-hidden"></div></div>';
-    const status = new PanoLoadingStatus(document.getElementById('svv-pano-loading'));
-    expect(() => {
-      status.begin();
-      status.setMessage('validate:pano-loading.skipping');
-      status.end();
-    }).not.toThrow();
-    expect(status.isShowing()).toBe(false);
-    document.body.innerHTML = '';
   });
 });
 

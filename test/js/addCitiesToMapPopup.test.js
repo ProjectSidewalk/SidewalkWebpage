@@ -19,10 +19,10 @@ mockModule('i18next', () => ({ default: {
 } }));
 
 // Realistic slice of /v3/api/overallStats: validation totals live under validations.combined/human/ai (#4591),
-// labels under labels.count, distance at km_explored.
+// labels under labels.count (AI's part under labels.count_from_ai), distance at km_mapped.
 const GOOD_STATS = {
-  km_explored: 1234,
-  labels: { count: 21649 },
+  km_mapped: 1234,
+  labels: { count: 21649, count_from_ai: 0 },
   validations: {
     combined: { total_validations: 32747 },
     human: { total_validations: 32747 },
@@ -32,7 +32,7 @@ const GOOD_STATS = {
 
 // The pre-restructure shape the buggy code expected: a flat total_validations with no `combined` sub-object.
 const OLD_FLAT_STATS = {
-  km_explored: 1234,
+  km_mapped: 1234,
   labels: { count: 21649 },
   validations: { total_validations: 32747 },
 };
@@ -44,8 +44,12 @@ const POPUP_TEMPLATE = `
       <h3 class="popup-title"></h3>
       <div class="popup-stats-grid">
         <div class="popup-stat-value" data-stat="distance">-</div>
+        <div class="popup-stat-header">Labels</div>
         <div class="popup-stat-value" data-stat="labels">-</div>
+        <span data-ai-stat="labels" hidden>+<span data-ai-count>0</span> by AI</span>
+        <div class="popup-stat-header">Validations</div>
         <div class="popup-stat-value" data-stat="validations">-</div>
+        <span data-ai-stat="validations" hidden>+<span data-ai-count>0</span> by AI</span>
       </div>
       <a href="#" class="popup-link city-selection-trigger"></a>
     </div>
@@ -55,7 +59,7 @@ const POPUP_TEMPLATE = `
 let lastPopupContent;
 
 /**
- * Minimal mapboxgl.Popup stub: the fluent methods return `this`; setDOMContent records the fragment.
+ * Minimal maplibregl.Popup stub: the fluent methods return `this`; setDOMContent records the fragment.
  */
 class FakePopup {
   setLngLat() { return this; }
@@ -69,7 +73,7 @@ class FakeLngLatBounds {
 }
 
 /**
- * Build a stub Mapbox map that records the handlers registered via `map.on(type, layer, cb)` so a test can fire a
+ * Build a stub MapLibre map that records the handlers registered via `map.on(type, layer, cb)` so a test can fire a
  * synthetic click. getLayer() returns truthy so addCitiesToMap's completion promise resolves immediately.
  * @returns {object} The fake map, exposing captured handlers on `.handlers` keyed as `type` or `type:layer`.
  */
@@ -86,7 +90,6 @@ function makeFakeMap() {
     setFeatureState() {},
     setMinZoom() {},
     setMaxZoom() {},
-    setProjection() {},
     setMaxBounds() {},
     fitBounds() {},
     getLayer() { return true; },
@@ -97,7 +100,7 @@ function makeFakeMap() {
  * Synthetic click event for a public city, matching the feature shape addCitiesToMap reads.
  *
  * @param {object} [overrides] - Feature properties to replace, e.g. a withheld `url` for a private deployment.
- * @returns {object} A Mapbox-style click event with one feature.
+ * @returns {object} A MapLibre-style click event with one feature.
  */
 function makeClickEvent(overrides = {}) {
   return {
@@ -145,7 +148,7 @@ describe('addCitiesToMap city popup (#4591)', () => {
       isMetric: () => true,
       longDistanceToString: (km, precision = 0) => `${km.toFixed(precision)} km`,
     });
-    mockModule('frontend/js/common/mapboxgl.js',
+    mockModule('frontend/js/common/maplibregl.js',
       () => ({ default: { Popup: FakePopup, LngLatBounds: FakeLngLatBounds } }));
     ({ addCitiesToMap } = await loadModules('frontend/js/ps-map/addCitiesToMap.js'));
     map = makeFakeMap();
@@ -164,6 +167,9 @@ describe('addCitiesToMap city popup (#4591)', () => {
   const validationsCell = () => lastPopupContent.querySelector('[data-stat="validations"]').textContent;
   const labelsCell = () => lastPopupContent.querySelector('[data-stat="labels"]').textContent;
   const distanceCell = () => lastPopupContent.querySelector('[data-stat="distance"]').textContent;
+  /** @returns {string[]} The AI shares that are showing. */
+  const aiShares = () => [...lastPopupContent.querySelectorAll('[data-ai-stat]:not([hidden])')]
+    .map((el) => el.textContent);
 
   test('fetches overallStats from the clicked city origin', async () => {
     await clickCity(GOOD_STATS);
@@ -172,9 +178,36 @@ describe('addCitiesToMap city popup (#4591)', () => {
 
   test('populates all three stat cells from the current overallStats shape', async () => {
     await clickCity(GOOD_STATS);
-    expect(validationsCell()).toBe('32747'); // stats.validations.combined.total_validations
-    expect(labelsCell()).toBe('21649'); // stats.labels.count
-    expect(distanceCell()).toBe('1234 km'); // stats.km_explored
+    expect(validationsCell()).toBe('32747'); // stats.validations.human.total_validations
+    expect(labelsCell()).toBe('21649'); // stats.labels.count − stats.labels.count_from_ai
+    expect(distanceCell()).toBe('1234 km'); // stats.km_mapped
+    expect(aiShares()).toEqual([]);
+  });
+
+  test('shows people\'s work in the cells and AI\'s share under them (#6092)', async () => {
+    await clickCity({
+      ...GOOD_STATS,
+      labels: { count: 21649, count_from_ai: 649 },
+      validations: { combined: { total_validations: 40000 }, human: { total_validations: 32747 },
+        ai: { total_validations: 7253 } },
+    });
+    expect(labelsCell()).toBe('21000');
+    expect(validationsCell()).toBe('32747');
+    expect(aiShares()).toEqual(['+649 by AI', '+7.3K by AI']);
+  });
+
+  test('keeps a decimal for a distance that is under ten in the reader\'s own units', async () => {
+    const stats = { ...GOOD_STATS, km_mapped: 12 };
+    await clickCity(stats);
+    expect(distanceCell()).toBe('12 km');
+
+    // Twelve kilometers is under eight miles, so an imperial reader gets the decimal a metric one does not.
+    useUtil({
+      isMetric: () => false,
+      longDistanceToString: (km, precision = 0) => `${(km / 1.609344).toFixed(precision)} mi`,
+    });
+    await clickCity(stats);
+    expect(distanceCell()).toBe('7.5 mi');
   });
 
   // The regression itself: with the pre-restructure flat shape, validations.combined is undefined, so the cell

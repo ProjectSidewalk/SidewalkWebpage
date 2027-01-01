@@ -6,7 +6,7 @@ import models.place.{FetchedPlace, PlaceCategory, PlaceTable}
 import models.region.RegionTable
 import models.utils.LatLngBBox
 import models.utils.MyPostgresProfile
-import models.utils.MyPostgresProfile.api.given
+import models.utils.SqlFragments
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.pattern.after
 import org.apache.pekko.stream.Materializer
@@ -178,7 +178,7 @@ class PlacesServiceImpl @Inject() (
       // city whose every school closed; keeping last week's rows beats an empty map.
       _ = if (fetched.isEmpty && existing > 0)
         throw RuntimeException(s"Overpass returned no places for a city that has $existing; keeping them.")
-      counts <- db.run(placeTable.replaceOsmPlaces(fetched, fetchedAt).transactionally)
+      counts <- db.run(SqlFragments.withoutTimeLimit(placeTable.replaceOsmPlaces(fetched, fetchedAt)))
       // The cached full-city list is now last week's. A recompute already in flight can re-store the old rows for
       // one more fresh-window (SwrCache coalesces on the key); the next request past FullCityFreshFor corrects it.
       _ <- cacheApi.remove(FullCityCacheKey)

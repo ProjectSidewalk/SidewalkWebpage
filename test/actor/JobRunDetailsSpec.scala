@@ -1,8 +1,10 @@
 package actor
 
+import models.street.StreetPriorityRecalc
 import play.api.libs.json.{JsNull, Json}
 import service.CropService.CropRunResult
 import service.{
+  AiNightlyRun,
   ClusteringResults,
   CropSizingRule,
   IntersectionRebuildResult,
@@ -50,6 +52,17 @@ class JobRunDetailsSpec extends SidewalkSpec {
         Json.obj("labels_clustered" -> 14, "clusters_created" -> 15)
     }
 
+    "record the AI validations' every count" in {
+      AiNightlyRun(answered = 50, excluded = 51, failed = 52, unreachable = 53, freshFailed = 5).runDetails mustBe
+        Json.obj(
+          "labels_attempted"     -> 206,
+          "validations_returned" -> 50,
+          "labels_excluded"      -> 51,
+          "labels_failed"        -> 52,
+          "labels_unreachable"   -> 53
+        )
+    }
+
     "record the intersection rebuild's every count" in {
       IntersectionRebuildResult(
         intersections = 30, inserted = 31, updated = 32, deleted = 33, clustersAttributed = 34
@@ -88,12 +101,15 @@ class JobRunDetailsSpec extends SidewalkSpec {
       )
     }
 
-    "record the street-priority rebuild's count, or a null where no rebuild ran" in {
+    "record the street-priority counts, with a null rebuild count where no rebuild ran" in {
       // The hand-trigger runs the recalculation alone. Null rather than 0 so a reader can tell the rebuild that
       // seeded no regions from the trigger that never rebuilt, and rather than a missing key so both triggers write
       // one shape.
-      RecalculateStreetPriorityActor.runDetails(Some(16)) mustBe Json.obj("regions_seeded" -> 16)
-      RecalculateStreetPriorityActor.runDetails(None) mustBe Json.obj("regions_seeded" -> JsNull)
+      val recalc = StreetPriorityRecalc(streetsChanged = 17, streetsWithoutRow = 2)
+      RecalculateStreetPriorityActor.runDetails(recalc, Some(16)) mustBe
+        Json.obj("streets_changed" -> 17, "streets_without_row" -> 2, "regions_seeded" -> 16)
+      RecalculateStreetPriorityActor.runDetails(recalc, None) mustBe
+        Json.obj("streets_changed" -> 17, "streets_without_row" -> 2, "regions_seeded" -> JsNull)
     }
   }
 }

@@ -1,6 +1,7 @@
 package controllers.api
 
 import models.label.{LabelType, RatingScale}
+import models.utils.MyPostgresProfile.api.given
 import org.apache.pekko.stream.Materializer
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
@@ -8,7 +9,7 @@ import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.{JsObject, JsValue}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import util.SidewalkSpec
+import util.{RolledBackDb, SidewalkSpec}
 
 /**
  * In-JVM functional tests for the stats endpoints' output contract. Boots the real app (no auth needed — these are
@@ -17,7 +18,7 @@ import util.SidewalkSpec
  * Locks the v3 naming convention (#3871): all JSON output field names are snake_case. `aggregateStats` was the lone
  * endpoint emitting camelCase keys (built to match the frontend aggregator); this guards the normalization.
  */
-class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
+class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite with RolledBackDb {
 
   override def fakeApplication(): Application =
     GuiceApplicationBuilder().disable[modules.ActorModule].build()
@@ -33,8 +34,11 @@ class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       val json = contentAsJson(resp)
       (json \ "status").toOption mustBe None
       (json \ "km_explored").asOpt[Double] mustBe defined
+      (json \ "km_mapped").asOpt[Double] mustBe defined
       (json \ "total_labels").asOpt[Long] mustBe defined
+      (json \ "ai_labels").asOpt[Long] mustBe defined
       (json \ "tutorial_labels").asOpt[Long] mustBe defined
+      (json \ "ai_validations").asOpt[Long] mustBe defined
       (json \ "total_users").asOpt[Long] mustBe defined
       (json \ "num_cities").asOpt[Int] mustBe defined
       (json \ "by_label_type").asOpt[JsObject] mustBe defined
@@ -100,12 +104,15 @@ class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       // single + multiple == no_overlap (single is derived as no_overlap − multiple), and multiple ≤ no_overlap.
       (single + multiple) mustBe (noOverlap +- 0.001)
       multiple must be <= (noOverlap + 0.001)
-      // Streets needing re-audit (#4384) are a subset of the ever-audited no-overlap set.
+      // Streets needing re-audit (#4384) are a subset of the mapped ones, which are a subset of the open ones.
+      val mapped       = (json \ "km_mapped").as[Double]
       val needsReaudit = (json \ "km_needs_reaudit").as[Double]
       needsReaudit must be >= 0.0
-      needsReaudit must be <= (noOverlap + 0.001)
-      // km_explorable is an alias of the open bucket. NOTE: we deliberately do NOT assert noOverlap ≤ explorable —
-      // a street can be audited and later become closed/no_imagery, so explored can exceed the auditable-now network.
+      needsReaudit must be <= (mapped + 0.001)
+      mapped must be <= (explorable + 0.001)
+      // Only open streets count as explored (#6092), so the auditable-now network bounds that too.
+      noOverlap must be <= (explorable + 0.001)
+      // km_explorable is an alias of the open bucket.
       explorable mustBe (open +- 0.001)
     }
 
@@ -128,7 +135,7 @@ class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       val body = contentAsString(resp)
       // km_explorable is an alias of km_by_status.open, not a second flat km_open row.
       Seq(
-        "km_explored_multiple_users", "km_explored_single_user", "km_needs_reaudit", "km_explorable",
+        "km_explored_multiple_users", "km_explored_single_user", "km_mapped", "km_needs_reaudit", "km_explorable",
         "km_by_status.open", "km_by_status.no_imagery", "km_by_status.closed", "km_by_status.disabled"
       ).foreach(key => body must include(key))
     }
@@ -147,6 +154,54 @@ class StatsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
         sumOf("validated_incorrect") mustBe (row \ "labels_validated_incorrect").as[Int]
         sumOf("not_validated") mustBe (row \ "labels_not_validated").as[Int]
       }
+    }
+
+    // Data-independent. Each filter alone, then all at once, since they change how Postgres runs the query.
+    "return the same users a caller would get by filtering the full list" in {
+      def rowsFor(params: String): Seq[JsObject] =
+        contentAsJson(route(app, FakeRequest(GET, s"/v3/api/userStats?$params")).get).as[Seq[JsObject]]
+      val filters: Seq[(String, JsObject => Boolean)] = Seq(
+        "minLabels=10"           -> (row => (row \ "labels").as[Int] >= 10),
+        "minMetersExplored=1000" -> (row => (row \ "meters_explored").as[Double] >= 1000),
+        "highQualityOnly=true"   -> (row => (row \ "high_quality").as[Boolean]),
+        "minAccuracy=0.9"        -> (row => (row \ "label_accuracy").asOpt[Double].exists(_ >= 0.9))
+      )
+      val everyone  = rowsFor("")
+      val allAtOnce = (filters.map(_._1).mkString("&"), (row: JsObject) => filters.forall(_._2(row)))
+      (filters :+ allAtOnce).foreach { case (params, passes) =>
+        withClue(s"$params: ") { rowsFor(params).toSet mustBe everyone.filter(passes).toSet }
+      }
+    }
+
+    // Data-independent: holds whether or not the nightly job has scored anyone in the connected schema.
+    "report a validator reliability exactly when the user has graded validations" in {
+      val rows = contentAsJson(route(app, FakeRequest(GET, "/v3/api/userStats")).get).as[Seq[JsObject]]
+      rows.foreach { row =>
+        val (graded, matched) = ((row \ "validations_graded").as[Int], (row \ "validations_matched").as[Int])
+        matched must be <= graded
+        (row \ "validator_reliability").asOpt[Double].isDefined mustBe graded > 0
+        (row \ "validation_agreement").asOpt[Double] mustBe Option.when(graded > 0)(matched.toDouble / graded)
+      }
+    }
+
+    "mark the AI's account with is_ai, and no one else's (#5056)" in {
+      val aiUserIds = run(sql"SELECT user_id FROM sidewalk_login.user_role WHERE role = 'AI'".as[String]).toSet
+      val rows      = contentAsJson(route(app, FakeRequest(GET, "/v3/api/userStats")).get).as[Seq[JsObject]]
+      rows.foreach(row => (row \ "is_ai").as[Boolean] mustBe aiUserIds((row \ "user_id").as[String]))
+
+      val csv = contentAsString(route(app, FakeRequest(GET, "/v3/api/userStats?filetype=csv")).get)
+      csv.linesIterator.next() must startWith("user_id,is_ai,labels,")
+    }
+
+    "carry the reliability columns in the CSV" in {
+      val csv    = contentAsString(route(app, FakeRequest(GET, "/v3/api/userStats?filetype=csv")).get)
+      val header = csv.linesIterator.next().split(",")
+      header must contain allOf (
+        "validations_graded",
+        "validations_matched",
+        "validation_agreement",
+        "validator_reliability"
+      )
     }
   }
 

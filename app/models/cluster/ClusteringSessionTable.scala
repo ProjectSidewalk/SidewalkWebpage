@@ -1,6 +1,7 @@
 package models.cluster
 
 import com.google.inject.ImplementedBy
+import models.api.DatasetClusteringSummary
 import models.label.{LabelPointTableDef, LabelTable, LabelTableDef}
 import models.mission.MissionTableDef
 import models.region.RegionTableDef
@@ -106,6 +107,9 @@ trait ClusteringSessionTableRepository {
    * @return The new clustering_session_id wrapped in a DBIO action
    */
   def insert(newSess: ClusteringSession): DBIO[Int]
+
+  /** @return When the city's newest clustering run was, and its thresholds. */
+  def getClusteringSummary: DBIO[DatasetClusteringSummary]
 }
 
 @Singleton
@@ -174,5 +178,15 @@ class ClusteringSessionTable @Inject() (protected val dbConfigProvider: Database
 
   def insert(newSess: ClusteringSession): DBIO[Int] = {
     (clusteringSessions returning clusteringSessions.map(_.clusteringSessionId)) += newSess
+  }
+
+  def getClusteringSummary: DBIO[DatasetClusteringSummary] = {
+    clusteringSessions
+      .sortBy(session => (session.timestamp.desc, session.clusteringSessionId.desc))
+      .map(session => (session.timestamp, session.thresholds))
+      .take(1)
+      .result
+      .headOption
+      .map(newest => DatasetClusteringSummary(newest.map(_._1), newest.fold(Seq.empty)(_._2)))
   }
 }

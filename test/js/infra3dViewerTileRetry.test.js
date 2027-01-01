@@ -25,7 +25,7 @@ function fakeSdk({ outcomes = [], withEngine = true } = {}) {
     ...(withEngine ? { _container: { scene: { engine: { requestTexture } } } } : {}),
   };
   const viewer = { _sdk_viewer: sdkViewer, on: () => {}, getCameraView: () => ({ type: 'pano' }) };
-  infra3dSdk.infra3dapi = { init: vi.fn(async () => ({ initViewer: async () => viewer, setTokens: () => {} })) };
+  infra3dSdk.infra3dapi = { init: vi.fn(async () => ({ initViewer: async () => viewer })) };
   return withEngine ? { requestTexture, engine: sdkViewer._container.scene.engine } : null;
 }
 
@@ -123,6 +123,20 @@ describe('Infra3dViewer image download retries', () => {
 
     expect(requestTexture).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes on at once, untried and unlogged, a download that fails after the viewer left the page', async () => {
+    const { requestTexture, engine } = fakeSdk({ outcomes: [] });
+    await createViewer();
+    const onError = vi.fn();
+
+    mount.remove();
+    engine.requestTexture('tile-url', 300, vi.fn(), onError, false);
+    await vi.advanceTimersByTimeAsync(60 * 1000);
+
+    expect(requestTexture).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith('[object Event]');
+    expect(diagnostics).not.toHaveBeenCalled();
   });
 
   it("lets the SDK's own re-request of a URL that's waiting on a retry through once, without a second chain", async () => {

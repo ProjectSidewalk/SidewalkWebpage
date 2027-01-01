@@ -5,7 +5,7 @@ import models.auth.{DefaultEnv, WithAdmin, WithOwner}
 import models.partner.{PartnerLogoUpload, PartnerMetadata, PartnerRejection}
 import models.user.{Role, SidewalkUserWithRole}
 import models.utils.OfficialContact
-import play.api.libs.json.{JsObject, Json}
+import play.api.libs.json.{JsBoolean, JsObject, Json}
 import play.api.mvc.{AnyContent, Result}
 import play.silhouette.api.actions.SecuredRequest
 import service.{ConfigService, PartnerService}
@@ -34,11 +34,15 @@ class PartnerController @Inject() (
   /** Both scopes' partner lists for the admin page, plus what the caller may edit. */
   def getPartners = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>
     partnerService.getAdminLists.map { case (city, global) =>
+      // Same rule as PartnerMetadata.splitForLanding, so the admin page can say which logo a city hides.
+      val projectWideNames = global.map(p => PartnerMetadata.nameKey(p.name)).toSet
       Ok(
         Json.obj(
-          "city_id"         -> configService.getCityId,
-          "is_owner"        -> isOwner(request.identity),
-          "city_partners"   -> city.map(metadataJson),
+          "city_id"       -> configService.getCityId,
+          "is_owner"      -> isOwner(request.identity),
+          "city_partners" -> city.map(p =>
+            metadataJson(p) + ("also_project_wide" -> JsBoolean(projectWideNames(PartnerMetadata.nameKey(p.name))))
+          ),
           "global_partners" -> global.map(metadataJson)
         )
       )
@@ -46,24 +50,25 @@ class PartnerController @Inject() (
   }
 
   /** Creates a partner in the current city's scope (any admin). */
-  def createCityPartner = cc.securityService.SecuredAction(WithAdmin(), parse.anyContent(Some(bodyCap))) {
-    implicit request => create(Some(configService.getCityId))
-  }
+  def createCityPartner =
+    cc.securityService.SecuredAction(WithAdmin(), signedInFirst(parse.anyContent(Some(bodyCap)))) { implicit request =>
+      create(Some(configService.getCityId))
+    }
 
   /** Creates a global partner — every deployment's landing page (Owners only). */
-  def createGlobalPartner = cc.securityService.SecuredAction(WithOwner(), parse.anyContent(Some(bodyCap))) {
-    implicit request => create(None)
-  }
+  def createGlobalPartner =
+    cc.securityService.SecuredAction(WithOwner(), signedInFirst(parse.anyContent(Some(bodyCap)))) { implicit request =>
+      create(None)
+    }
 
   /**
    * Updates a partner's fields, and its logo when a new file is attached. Admins may touch only current-city rows;
    * Owners also global rows — anything else 404s exactly like a missing id.
    */
-  def updatePartner(partnerId: Int) = cc.securityService.SecuredAction(WithAdmin(), parse.anyContent(Some(bodyCap))) {
-    implicit request =>
-      // Parsed as `anyContent` rather than multipart: the body parser runs before the auth guard, and a typed
-      // multipart parser answers a non-multipart body with a 400 — so an anonymous caller would get a parser error
-      // where every other `/adminapi/` write gives a 401 (RouteAuthPostureSpec).
+  def updatePartner(partnerId: Int) =
+    cc.securityService.SecuredAction(WithAdmin(), signedInFirst(parse.anyContent(Some(bodyCap)))) { implicit request =>
+      // Parsed as `anyContent` rather than multipart: the body parser runs before the role check, and a typed
+      // multipart parser answers a non-multipart body with a 400, where a signed-in non-admin should get a 403.
       request.body.asMultipartFormData match {
         case None       => Future.successful(BadRequest(Json.obj("success" -> false, "error" -> "Expected a form")))
         case Some(body) =>
@@ -88,7 +93,7 @@ class PartnerController @Inject() (
               case Left(rejection) => rejectionResult(rejection)
             }
       }
-  }
+    }
 
   /** Deletes a partner, with the same scope rules as update. */
   def deletePartner(partnerId: Int) = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>

@@ -18,7 +18,9 @@ import service.{
   AuthenticationService,
   ConfigService,
   CropService,
+  GoldExampleService,
   LabelService,
+  LabelViewService,
   PanoDataService,
   ShareImageCache,
   StoryService
@@ -58,7 +60,9 @@ class ShareController @Inject() (
     cropService: CropService,
     authenticationService: AuthenticationService,
     shareImageCache: ShareImageCache,
-    storyService: StoryService
+    storyService: StoryService,
+    goldExampleService: GoldExampleService,
+    labelViewService: LabelViewService
 )(using ec: ExecutionContext, assets: AssetsFinder)
     extends CustomBaseController(cc) {
   given Configuration = config
@@ -94,7 +98,7 @@ class ShareController @Inject() (
   def label(labelId: Int) = silhouette.UserAwareAction.async { implicit request =>
     val displayUser: Future[SidewalkUserWithRole] =
       request.identity.map(Future.successful).getOrElse(authenticationService.getDefaultAnonUser)
-    displayUser.flatMap { user => renderLabelPage(labelId, user, request.identity.map(_.userId), isAdmin = false) }
+    displayUser.flatMap { user => renderLabelPage(labelId, user, request.identity, isAdmin = false) }
   }
 
   /**
@@ -104,20 +108,27 @@ class ShareController @Inject() (
    * @return `Ok` with the spotlight page in admin mode, or `NotFound` if no such label exists.
    */
   def adminLabel(labelId: Int) = cc.securityService.SecuredAction(WithAdmin()) { implicit request =>
-    renderLabelPage(labelId, request.identity, Some(request.identity.userId), isAdmin = true)
+    renderLabelPage(labelId, request.identity, Some(request.identity), isAdmin = true)
   }
 
   /**
    * Renders the spotlight page for a label, shared by the public share route and the admin's view of a label.
    *
    * @param labelId  The label to show.
-   * @param user     The display user (the signed-in identity, or the shared anonymous user for a logged-out visit).
-   * @param viewerId The signed-in user's id, if any, for the visit log.
+   * @param user     The display user (the signed-in identity, or the shared anonymous user for a logged-out visit),
+   *                 whose id resolves the label's metadata.
+   * @param viewer   The request's real identity, if any: the visit log's user, and what the navbar is told, so a
+   *                 sessionless visitor isn't reported as having a session (#6095).
    * @param isAdmin  Whether to render the label detail card in admin mode.
    * @return `Ok` with the page, or `NotFound` if no such label exists.
    */
-  private def renderLabelPage(labelId: Int, user: SidewalkUserWithRole, viewerId: Option[String], isAdmin: Boolean)(
-      using request: RequestHeader
+  private def renderLabelPage(
+      labelId: Int,
+      user: SidewalkUserWithRole,
+      viewer: Option[SidewalkUserWithRole],
+      isAdmin: Boolean
+  )(using
+      request: RequestHeader
   ): Future[Result] = {
     val storyIdOpt: Option[Int] =
       request.getQueryString("storyId").flatMap(s => Try(s.trim.toInt).toOption).filter(_ > 0)
@@ -137,16 +148,20 @@ class ShareController @Inject() (
                 .map(_.find(s => s.storyId == sid && !s.hidden))
             )
             .getOrElse(Future.successful(None))
+          goldExample <- if (isAdmin) goldExampleService.find(labelId) else Future.successful(None)
         } yield {
           val visitSuffix: String = linkedStory.map(s => s"_storyId=${s.storyId}").getOrElse("")
           val visitEvent: String  =
             if (isAdmin) s"Visit_LabelView_Label=${labelId}_Admin=true" else s"Visit_SharedLabel=$labelId$visitSuffix"
-          cc.loggingService.insert(viewerId, request.ipAddress, visitEvent)
+          cc.loggingService.insert(viewer.map(_.userId), request.ipAddress, visitEvent)
+          if (!isAdmin) { val _ = labelViewService.recordPageLoad(labelId) }
           val shareMeta: Html = buildShareMeta(commonData, meta, linkedStory)
-          val title: String   = if (isAdmin) s"Sidewalk - Label $labelId" else shareTitle(meta)
+          val title: String   =
+            if (isAdmin) s"Sidewalk - Label $labelId"
+            else Messages("seo.title.label", Messages(meta.labelType.nameKey), commonData.currentCity.cityNameShort)
           Ok(
-            views.html.apps
-              .sharedLabel(commonData, title, user, meta, labelLatLng, cityNameOf(commonData), shareMeta, isAdmin)
+            views.html.apps.sharedLabel(commonData, title, viewer, meta, labelLatLng, cityNameOf(commonData), shareMeta,
+              isAdmin, goldExample.map(_.reason.name))
           )
         }
     }
@@ -394,7 +409,7 @@ class ShareController @Inject() (
     val offY: Int    = (scaledH - SHARE_IMAGE_HEIGHT) / 2
     g.drawImage(base, -offX, -offY, scaledW, scaledH, null)
 
-    // The colored "small" icon variant is the same marker family the Gallery overlays on card photos, carrying the
+    // The colored "small" icon variant is the same marker family Gallery overlays on card photos, carrying the
     // label type's canonical color (the large `{name}.png` illustrations are grayscale).
     val iconFile: File = environment.getFile(s"public/${labelType.smallIconPath}")
     if (iconFile.exists()) {

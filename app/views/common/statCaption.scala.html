@@ -1,0 +1,9 @@
+@*
+ * A label or validation total's caption, with AI's share after it when there is one: "labels", or
+ * "labels, +13K by AI" (#6092). The share is trimmed, or the line break it starts with would show as a space before
+ * the comma.
+ *
+ * @param caption The caption, already translated. The other two are statAiShare's.
+ *@
+@(caption: String, aiCount: Int = 0, liveKey: Option[String] = None)(using messages: Messages)
+@caption@Html(common.statAiShare(aiCount, liveKey).body.trim)

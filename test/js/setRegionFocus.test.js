@@ -6,20 +6,8 @@
  * bounds fitted rather than a fixed zoom that can only suit one size of region.
  */
 
-import { loadModules, mockModule, useUtil } from './loader.js';
+import { loadModules, useUtil } from './loader.js';
 
-/** Minimal stand-in for the bounds object Mapbox builds, recording what it was extended with. */
-class LngLatBounds {
-  constructor() {
-    this.extended = [];
-  }
-
-  extend(coords) {
-    this.extended.push(coords);
-  }
-}
-
-mockModule('frontend/js/common/mapboxgl.js', () => ({ default: { LngLatBounds } }));
 const { setRegionFocus } = await loadModules('frontend/js/ps-map/psMapUtilities.js');
 
 /** A square region feature, as queryRenderedFeatures hands it back. */
@@ -52,7 +40,7 @@ describe('setRegionFocus', () => {
 
     expect(map.fitBounds).toHaveBeenCalledTimes(1);
     const [bounds, options] = map.fitBounds.mock.calls[0];
-    expect(bounds.extended).toEqual([[10, 20], [11, 20], [11, 21], [10, 21], [10, 20]]);
+    expect(bounds).toEqual([[10, 20], [11, 21]]);
     expect(options).toEqual({ padding: 40 });
   });
 

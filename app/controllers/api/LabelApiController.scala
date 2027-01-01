@@ -3,7 +3,7 @@ package controllers.api
 import controllers.base.CustomControllerComponents
 import controllers.helper.ShapefilesCreatorHelper
 import models.api.*
-import models.label.LabelType
+import models.label.{LabelCardCatalog, LabelSource, LabelType}
 import org.apache.pekko.stream.scaladsl.Source
 import play.api.libs.json.Json
 import play.silhouette.api.Silhouette
@@ -55,7 +55,8 @@ class LabelApiController @Inject() (
     // Set up streaming data from the database.
     val dbDataStream: Source[LabelCVMetadata, ?] = apiService.getLabelCVMetadata(DEFAULT_BATCH_SIZE)
     val baseFileName: String                     = timestampedFilename("labelsWithCVMetadata")
-    cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+    // An admin download outside /v3/api/, so ApiRequestLogFilter never sees it.
+    cc.loggingService.insertApiRequest(request.identity.map(_.userId), request.ipAddress, request)
 
     // Output data in the appropriate file format: CSV or JSON (default).
     filetype match {
@@ -71,9 +72,28 @@ class LabelApiController @Inject() (
    *
    * @return JSON response containing label type information
    */
-  def getLabelTypes = silhouette.UserAwareAction.async { request =>
-    cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+  def getLabelTypes = silhouette.UserAwareAction.async { implicit request =>
     Future.successful(Ok(Json.obj("status" -> "OK", "label_types" -> apiService.getLabelTypes(request.lang))))
+  }
+
+  /**
+   * Returns the label cards (#6125): every label type's card, the card of each tag the current city offers, and every
+   * Validate reason card. A tag card is joined to the city's tags on label type + tag name, so a card whose tag the
+   * city excludes, or whose tag doesn't exist yet, is left out.
+   *
+   * The text is English, and each card says so in `language`; a reader of another language gets the same cards.
+   *
+   * @return JSON response with a `label_cards` array, one item per card.
+   */
+  def getLabelCards = silhouette.UserAwareAction.async { implicit request =>
+    labelService.getTagsForCurrentCity
+      .map { tags =>
+        val cards = LabelCardCatalog.forCity(tags.map(t => t.labelType -> t.tag).toSet)
+        Ok(Json.obj("status" -> "OK", "label_cards" -> cards.map(LabelCardForApi.fromCard)))
+      }
+      .recover { case e: Exception =>
+        ApiError.toResult(ApiError.internalServerError(s"Failed to retrieve label cards: ${e.getMessage}"))
+      }
   }
 
   /**
@@ -84,8 +104,7 @@ class LabelApiController @Inject() (
    *
    * @return JSON response containing label tag information.
    */
-  def getLabelTags = silhouette.UserAwareAction.async { request =>
-    cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
+  def getLabelTags = silhouette.UserAwareAction.async { implicit request =>
     labelService.getTagsForCurrentCity
       .map { tags =>
         val formattedTags = tags.map { tag =>
@@ -130,6 +149,8 @@ class LabelApiController @Inject() (
    *                         "validated_incorrect", "unsure" (validated without consensus), "unvalidated" (no
    *                         validations)
    * @param highQualityUserOnly Optional filter to include only labels from high quality users if true
+   * @param labelSource Whose labels to keep: "ai", "human" or "all" (default)
+   * @param includeTagsConfidence Whether to fill `ai_assessment.tags_confidence` (off by default)
    * @param startDate Start date for filtering (ISO 8601 format)
    * @param endDate End date for filtering (ISO 8601 format)
    * @param regionId Optional region ID to filter by geographic region
@@ -146,6 +167,8 @@ class LabelApiController @Inject() (
       maxSeverity: Option[Int],
       validationStatus: Option[String],
       highQualityUserOnly: Option[Boolean],
+      labelSource: Option[String],
+      includeTagsConfidence: Option[Boolean],
       startDate: Option[String],
       endDate: Option[String],
       regionId: Option[Int],
@@ -153,13 +176,12 @@ class LabelApiController @Inject() (
       filetype: Option[String],
       inline: Option[Boolean]
   ) = silhouette.UserAwareAction.async { implicit request =>
-    cc.loggingService.insert(request.identity.map(_.userId), request.ipAddress, request.toString)
-
     // Parse and validate the structured params.
     val parsedBbox               = parseBBoxString(bbox)
     val parsedStartDate          = parseDateTimeParam(startDate, "startDate")
     val parsedEndDate            = parseDateTimeParam(endDate, "endDate")
     val parsedValidationStatuses = parseValidationStatuses(validationStatus)
+    val parsedLabelSource        = parseLabelSource(labelSource)
     val parsedLabelTypes         = parseAllowlistedList(labelType, LabelType.labelTypeNames, "labelType")
     val parsedSeverity           = parseSeverityParam(severity, minSeverity, maxSeverity)
 
@@ -177,6 +199,7 @@ class LabelApiController @Inject() (
         parsedTags.left.toOption,
         parsedSeverity.left.toOption,
         parsedValidationStatuses.left.toOption,
+        parsedLabelSource.left.toOption,
         parsedStartDate.left.toOption,
         parsedEndDate.left.toOption,
         validateRegionId(regionId)
@@ -194,8 +217,11 @@ class LabelApiController @Inject() (
               bbox = finalBbox, labelTypes = parsedLabelTypes.toOption.flatten, tags = parsedTags.toOption.flatten,
               severity = parsedSeverity.toOption.flatten, minSeverity = minSeverity, maxSeverity = maxSeverity,
               validationStatuses = parsedValidationStatuses.toOption.flatten,
-              highQualityUserOnly = highQualityUserOnly.getOrElse(false), startDate = parsedStartDate.toOption.flatten,
-              endDate = parsedEndDate.toOption.flatten, regionId = finalRegionId, regionName = finalRegionName
+              highQualityUserOnly = highQualityUserOnly.getOrElse(false),
+              labelSource = parsedLabelSource.getOrElse(LabelSource.Default),
+              includeTagsConfidence = includeTagsConfidence.getOrElse(false),
+              startDate = parsedStartDate.toOption.flatten, endDate = parsedEndDate.toOption.flatten,
+              regionId = finalRegionId, regionName = finalRegionName
             )
 
             // Get the data stream.
@@ -227,6 +253,24 @@ class LabelApiController @Inject() (
   private def parseValidationStatuses(raw: Option[String]): Either[ApiError, Option[Set[RawLabelValidationStatus]]] =
     parseAllowlistedList(raw, RawLabelValidationStatus.names.toSet, "validationStatus")
       .map(_.map(_.map(RawLabelValidationStatus.withName).toSet))
+
+  /**
+   * Strict, unlike the pages' lenient `LabelSource.fromParam`: an API caller who misspells a filter should be told.
+   *
+   * @return `Right(source)`, every label when absent, or `Left(ApiError)` for a value that names no source.
+   */
+  private def parseLabelSource(raw: Option[String]): Either[ApiError, LabelSource] = raw match {
+    case None        => Right(LabelSource.Default)
+    case Some(value) =>
+      LabelSource
+        .withNameOption(value)
+        .toRight(
+          ApiError.invalidParameter(
+            s"Invalid labelSource value: '$value'. Must be one of: ${LabelSource.names.mkString(", ")}.",
+            "labelSource"
+          )
+        )
+  }
 
   /**
    * Parses and validates the severity set parameter (comma-separated over "1", "2", "3", "none").

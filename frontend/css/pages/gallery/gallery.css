@@ -5,6 +5,36 @@
   overflow-x: clip;
 }
 
+/* Holds the footer below the loader, which is out of the flow, while there are no cards to do it. The second value
+   is the loader's own bottom edge on a window too short for it. */
+main {
+  display: flex;
+  flex-direction: column;
+  min-height: max(calc(100dvh - var(--navbar-height) - var(--test-banner-height, 0px)), 470px);
+}
+
+/* On a short window, stops the loader's heading at 120px below the navbar, clear of a review list's strip and a
+   phone's "Filter by" row. The other 100px undoes #loading-animation's negative margin. */
+#page-loading {
+  top: max(33%, calc(var(--navbar-height) + var(--test-banner-height, 0px) + 220px));
+  max-width: none; /* A narrower box than the 200px animation puts it off center on a phone. */
+}
+
+.loading-text {
+  font-size: min(9vw, 36px);
+}
+
+/* Beside the 275px sidebar, the loader centers on the cards' area and the heading wraps to fit it. */
+@media (width > 768px) {
+  #page-loading:has(~ main .sidebar) {
+    left: calc(50% + 275px / 2);
+  }
+
+  #page-loading:has(~ main .sidebar) .loading-text {
+    max-width: calc(100vw - 275px - 40px);
+  }
+}
+
 .paging {
   display: inline-block;
   font-size: 30px;
@@ -45,6 +75,14 @@
   position: sticky;
   top: calc(var(--navbar-height) + var(--test-banner-height, 0px));
 
+  /* On a window shorter than the filters, the column scrolls by itself rather than hiding its last rows (#5967). */
+  max-height: calc(100dvh - var(--navbar-height) - var(--test-banner-height, 0px));
+  overflow: hidden auto;
+
+  /* A row's focus ring is drawn on its label around a hidden 1px checkbox, so the browser needs telling to bring
+     more than that one pixel into view. */
+  scroll-padding-block: 24px;
+
   /* A stretched flex item is as tall as the row and so has nowhere to stick to; this keeps it its own height. */
   align-self: flex-start;
   flex: none;
@@ -65,14 +103,20 @@
   padding-top: 20px;
 }
 
+/* Before the script runs there is nothing to page through, and the loader sits here. */
+.page-control:has(#page-number:empty) {
+  display: none;
+}
+
 .page-control {
   padding-bottom: 15px;
   display: flex;
-  margin: auto;
+  margin: 0 auto; /* Not `auto`: main is a flex column, where that floats it away from the cards. */
   width: fit-content;
 }
 
 .gallery-footer {
+  margin-top: auto; /* On a phone it would otherwise sit under the loader. */
   padding-top: 5px;
   padding-bottom: 10px;
   position: relative;
@@ -226,21 +270,6 @@
   gap: clamp(10px, 1.2vw, 24px);
 }
 
-/* There is no specific intended function for hover/click on labels on the gallery page.
-We should allow the pointer events to pass through and behave the same way as they do on the background. */
-.label-icon-gallery, .icon-outline {
-  pointer-events: none;
-}
-
-/* Scoped to the card badge, not every .ai-icon-marker on the page: cqw against .gallery-card keeps it proportional
-   to the card, and the expanded view's marker has no size container to resolve against — it keeps main.css's size. */
-.ai-icon-marker-card {
-  width: clamp(12px, 3cqw, 16px);
-  height: clamp(12px, 3cqw, 16px);
-  top: -6px;
-  left: -5px;
-}
-
 /*
  * Phone / narrow layout: the filter column stacks above the cards (its sections behind a disclosure — see
  * filter.css) and the expanded view becomes a full-screen sheet. 768px is the shell breakpoint the dashboard
@@ -255,6 +284,8 @@ We should allow the pointer events to pass through and behave the same way as th
   .sidebar {
     position: static;
     width: 100%;
+    max-height: none;
+    overflow: visible;
     padding-left: 0;
   }
 

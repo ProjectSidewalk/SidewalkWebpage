@@ -54,7 +54,7 @@ export class RegionProgressBar {
     // street's priority drops below 1 only on completion), so the community segment holds steady between street
     // completions instead of being dragged around — and ticking down — on every step as you audit.
     const allDistance = this.#taskContainer.getAllUsersCompletedTaskDistance();
-    const userCompletedDistance = (this.#taskContainer.getCompletedTasks() || [])
+    const userCompletedDistance = this.#taskContainer.getCompletedTasks()
       .reduce((sum, task) => sum + turf.length(task.getGeoJSON(), unit), 0);
 
     // On a user-defined route we only track this user's own contributions, so don't show community progress.
@@ -63,7 +63,11 @@ export class RegionProgressBar {
     // Clamp each fraction to [0, 1] and keep their sum within 100% so the fill never overflows the track.
     const youFraction = Math.min(1, Math.max(0, userDistance / totalDistance));
     const communityFraction = Math.min(1 - youFraction, Math.max(0, otherDistance / totalDistance));
-    const filledFraction = youFraction + communityFraction;
+    // The two fractions are sums of street lengths taken in different orders, so a fully explored region can add up
+    // to a hair under 1, which the formatter (rightly wary of a premature 100%) would print as 99%. A millionth of a
+    // region is under a centimetre of street.
+    const sum = youFraction + communityFraction;
+    const filledFraction = sum > 1 - 1e-6 ? 1 : sum;
 
     // Size the rounded pill to the total audited fraction, then split it between the two segments. The segment
     // widths are expressed as shares of the pill (not the whole track), so together they always fill it exactly.

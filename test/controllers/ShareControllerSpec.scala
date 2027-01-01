@@ -13,6 +13,7 @@ import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.JsObject
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
+import play.twirl.api.HtmlFormat
 import service.{ApiService, AuthenticationService, LabelService, PanoDataService, ShareImageCache, StoryService}
 import util.SidewalkSpec
 
@@ -112,6 +113,8 @@ class ShareControllerSpec extends SidewalkSpec with GuiceOneAppPerSuite {
           body must include("label-detail--inline")
           body must include("spotlight-legend")
           body must include("spotlight-explore-cta")
+          // A visitor with no session is told so (#6095): the card skips /userapi/basicStats, which would 401.
+          body must include("data-has-session=\"false\"")
       }
     }
 
@@ -203,6 +206,17 @@ class ShareControllerSpec extends SidewalkSpec with GuiceOneAppPerSuite {
         case Some(label) =>
           val body = contentAsString(route(app, FakeRequest(GET, s"/label/${label.labelId}")).get)
           body must include(messagesApi("share.meta.title.feature", messagesApi(label.labelType.nameKey)))
+      }
+    }
+
+    "title the page with the label type and city, leaving the share sentence to og:title" in {
+      recentLabels.headOption match {
+        case None        => cancel("No labels in the connected test DB; cannot exercise the valid-label path.")
+        case Some(label) =>
+          val body  = contentAsString(route(app, FakeRequest(GET, s"/label/${label.labelId}")).get)
+          val title = "<title>([^<]*)</title>".r.findFirstMatchIn(body).map(_.group(1)).getOrElse(fail("No <title>"))
+          title must startWith(HtmlFormat.escape(messagesApi(label.labelType.nameKey)).body + " ")
+          title must endWith(" — Project Sidewalk")
       }
     }
 

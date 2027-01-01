@@ -17,7 +17,7 @@ import i18next from 'i18next';
  * `style.width`, `style.backgroundColor`, class toggles, and `textContent` on nodes cached at render. The dock is
  * the only caller and batches its calls into one animation frame; nothing here schedules anything.
  *
- * The views are hand-rolled HTML rather than a chart library: the page already carries Mapbox GL and a pano SDK,
+ * The views are hand-rolled HTML rather than a chart library: the page already carries MapLibre GL and a pano SDK,
  * and every datum here is a named, focusable element in its own right, which is also why there is no separate
  * table view — the chart *is* readable without color or a pointer.
  * @template {AccessScoreChartData} [T=AccessScoreChartData]

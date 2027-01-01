@@ -1,8 +1,12 @@
 package models.utils
 
+import com.typesafe.config.ConfigFactory
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 import play.api.Configuration
+
+import java.time.LocalDate
+import scala.jdk.CollectionConverters.*
 
 /**
  * Pure (no DB, no app boot) tests for the SEO URL helpers behind seoHead, robots.txt, and the sitemap (#4237).
@@ -40,6 +44,15 @@ class SeoUtilsSpec extends AnyFunSuite with Matchers {
     SeoUtils.isIndexable(
       Configuration.from(base ++ Map("city-params.status.a" -> "public", "city-params.pano-viewer-type.a" -> "gsv"))
     ) shouldBe true
+  }
+
+  test("every city has a launch date in full ISO form, since /api needs one and publishes it as written") {
+    val config = ConfigFactory.load()
+    config.getStringList("city-params.city-ids").asScala.foreach { cityId =>
+      withClue(s"$cityId: ") {
+        noException should be thrownBy LocalDate.parse(config.getString(s"city-params.launch-date.$cityId"))
+      }
+    }
   }
 
   test("canonicalPathFor collapses every duplicate route alias to its canonical path") {

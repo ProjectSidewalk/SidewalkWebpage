@@ -9,6 +9,7 @@ import models.label.*
 import models.user.SidewalkUserWithRole
 import models.utils.CommonUtils.UiSource
 import models.utils.LatLngBBox
+import org.apache.pekko.stream.Materializer
 import play.api.libs.json.*
 import play.api.mvc.Result
 import play.silhouette.api.Silhouette
@@ -18,6 +19,7 @@ import service.{
   LabelEditOutcome,
   LabelEditService,
   LabelService,
+  LabelViewService,
   PanoDataService,
   ValidationService
 }
@@ -34,8 +36,9 @@ class LabelController @Inject() (
     validationService: ValidationService,
     aiService: AiService,
     panoDataService: PanoDataService,
-    cropService: CropService
-)(using ec: ExecutionContext)
+    cropService: CropService,
+    labelViewService: LabelViewService
+)(using ec: ExecutionContext, mat: Materializer)
     extends CustomBaseController(cc) {
 
   /**
@@ -78,10 +81,17 @@ class LabelController @Inject() (
     val userId: String = request.identity.map(_.userId).getOrElse(NoUserId)
     labelService.getSingleLabelMetadata(labelId, userId).flatMap {
       case Some(metadata) =>
-        cropService.cropMarker(labelId).map { marker =>
+        // Started before the for, so the two run side by side.
+        val markerFuture = cropService.cropMarker(labelId)
+        val viewsFuture  = labelViewService.getCounts(Set(labelId))
+        for {
+          marker <- markerFuture
+          views  <- viewsFuture
+        } yield {
           Ok(
             LabelFormats.labelMetadataWithValidationToJson(metadata, request.identity.map(_.username)) ++
               Json.obj(
+                "view_count"       -> LabelViewService.publicViews(views.get(labelId)),
                 "crop_url"         -> panoDataService.cropUrl(metadata.labelId, metadata.labelType),
                 "crop_marker"      -> marker,
                 "backup_image_url" -> panoDataService.backupImageUrl(metadata.panoId),
@@ -211,11 +221,13 @@ class LabelController @Inject() (
       aiValidationOptions: Option[String],
       bbox: Option[String]
   ) =
-    Action {
+    Action.async {
       val parsedBbox: Option[Option[LatLngBBox]] = bbox.map(LatLngBBox.fromString)
       if (parsedBbox.contains(None)) {
-        BadRequest(
-          Json.obj("status" -> "Error", "message" -> "Invalid bbox format. Expected: minLng,minLat,maxLng,maxLat")
+        Future.successful(
+          BadRequest(
+            Json.obj("status" -> "Error", "message" -> "Invalid bbox format. Expected: minLng,minLat,maxLng,maxLat")
+          )
         )
       } else {
         val regionIds: Seq[Int]    = parseIntegerSeq(regions)
@@ -227,7 +239,7 @@ class LabelController @Inject() (
         // Short-lived public cache: absorbs reload/back-nav refetches while keeping mapathon "label now, see it on
         // the map" flows under a minute stale. No auth or identity-varying content here, so `public` is safe.
         streamGeoJson(labels.map(LabelFormats.labelForLabelMapToGeoJson(_, admin = false)), "labels/all")
-          .withHeaders(CACHE_CONTROL -> "public, max-age=60")
+          .map(_.withHeaders(CACHE_CONTROL -> "public, max-age=60"))
       }
     }
 

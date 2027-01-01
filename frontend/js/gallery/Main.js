@@ -1,4 +1,4 @@
-/** Wires the Gallery together: the one place its modules are built, so every dependency between them is visible. */
+/** Wires Gallery together: the one place its modules are built, so every dependency between them is visible. */
 
 import { BadgeAchievements } from '../common/BadgeAchievements.js';
 import { wireSidebarDisclosure } from '../common/sidebarDisclosure.js';
@@ -20,7 +20,7 @@ import { KeyboardManager } from './keyboard/KeyboardManager.js';
  */
 
 /**
- * Builds the Gallery's modules and starts it.
+ * Builds Gallery's modules and starts it.
  * @param {GalleryParams} params - What the page was opened with.
  * @returns {Promise<void>} Resolves once the first page of cards has been requested and the expanded view is built.
  */
@@ -33,13 +33,18 @@ export async function startGallery(params) {
 
   // Review-list mode (#5444) renders neither the sidebar nor the reset, so both lookups come back null. GalleryFilter
   // is still built, sidebar-less, because it owns the address bar and the filter state CardContainer reads.
-  // The sort select is rendered for admins only (#2705); null for everyone else, and the order is then random.
+  // The admin block (sort #2705, source and low-quality toggle #6105) is rendered for admins only; null for everyone
+  // else, and the page then keeps the random order and whatever source and quality it opened with.
   const cardFilter = new GalleryFilter(
     document.getElementById('card-filter'),
     /** @type {?HTMLButtonElement} */ (document.getElementById('clear-filters')),
     /** @type {?HTMLSelectElement} */ (document.getElementById('gallery-sort')),
     params.initialFilters,
     tracker,
+    {
+      sourceSelect: /** @type {?HTMLSelectElement} */ (document.getElementById('gallery-source')),
+      lowQualityBox: /** @type {?HTMLInputElement} */ (document.getElementById('gallery-include-low-quality')),
+    },
   );
 
   const cardContainer = await CardContainer.create({

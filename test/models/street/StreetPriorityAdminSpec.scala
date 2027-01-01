@@ -2,6 +2,7 @@ package models.street
 
 import models.audit.{AuditTask, AuditTaskTable, AuditTaskTableDef}
 import models.user.UserStatTableDef
+import models.utils.ConfigTableDef
 import models.utils.MyPostgresProfile.api.{given, *}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
@@ -35,6 +36,7 @@ class StreetPriorityAdminSpec extends SidewalkSpec with GuiceOneAppPerSuite with
   private val userStats    = TableQuery[UserStatTableDef]
   private val streetEdges  = TableQuery[StreetEdgeTableDef]
   private val streetRegion = TableQuery[StreetEdgeRegionTableDef]
+  private val configs      = TableQuery[ConfigTableDef]
 
   private val streetEdgePriorities = TableQuery[StreetEdgePriorityTableDef]
 
@@ -48,9 +50,11 @@ class StreetPriorityAdminSpec extends SidewalkSpec with GuiceOneAppPerSuite with
   private lazy val someRoutableStreet: Option[Int] = run(
     streetEdges
       .filter(_.status === StreetEdgeStatus.Open)
+      .filterNot(_.streetEdgeId in configs.map(_.tutorialStreetEdgeID))
       .join(streetRegion)
       .on(_.streetEdgeId === _.streetEdgeId)
       .map(_._1.streetEdgeId)
+      .sorted
       .result
       .headOption
   )
@@ -95,7 +99,9 @@ class StreetPriorityAdminSpec extends SidewalkSpec with GuiceOneAppPerSuite with
             .filter(t => t.completed)
             .map(_.completed)
             .update(false)
-          taskId     <- auditTaskTable.insert(newCompletedTask(streetId, userId))
+          taskId <- auditTaskTable.insert(newCompletedTask(streetId, userId))
+          // A good audit makes a street mapped, which the stored priority records.
+          _          <- streetEdgePriorities.filter(_.streetEdgeId === streetId).map(_.priority).update(0.5)
           beforeRows <- streetEdgePriorityTable.getPriorityWithInputs
           _          <- auditTasks.filter(_.auditTaskId === taskId).map(_.outdatedImagery).update(true)
           afterRows  <- streetEdgePriorityTable.getPriorityWithInputs
@@ -107,8 +113,7 @@ class StreetPriorityAdminSpec extends SidewalkSpec with GuiceOneAppPerSuite with
 
       fresh.map(row => (row.freshGoodCount, row.outdatedGoodCount)) mustBe Some((1, 0))
       outdated.map(row => (row.freshGoodCount, row.outdatedGoodCount)) mustBe Some((0, 1))
-      // The panel's own re-audit definition is the app-wide one (audited, no up-to-date audit left), so it flips with
-      // the flag even though the flagged audit still counts toward the street's audit history.
+      // The panel's re-audit flag is the site's one rule: mapped, with no good audit left on current imagery.
       fresh.map(_.outdated) mustBe Some(false)
       outdated.map(_.outdated) mustBe Some(true)
     }
@@ -263,13 +268,56 @@ class StreetPriorityAdminSpec extends SidewalkSpec with GuiceOneAppPerSuite with
       rows.map(_.streetEdgeId) must not contain tutorial
       rows.map(_.streetEdgeId).filter(nonOpen.contains) mustBe empty
       rows.map(_.streetEdgeId).distinct.size mustBe rows.size
-      // Not `> 0` per row: real OSM imports carry degenerate edges whose two endpoints are the same point (210 of
-      // them are open in Seattle), and those are Explore-routable rows with a legitimate 0.0 length. The regression
-      // worth catching is a length computation that returns zero or negative for *everything*, so assert the floor
-      // per row and require the set to contain a real measurement.
-      all(rows.map(_.lengthMeters)) must be >= 0.0
-      rows.map(_.lengthMeters).exists(_ > 0.0) mustBe true
+      all(rows.map(_.lengthMeters)) must be > 0.0
       all(rows.map(_.priority)) must be <= 1.0
+    }
+  }
+
+  "recalculateStreetPriority" should {
+    "store the formula's priority for every street that has a row, and change nothing on a rerun" in {
+      assume(someRoutableStreet.isDefined)
+      val rowlessStreet = someRoutableStreet.get
+
+      val (rowlessBefore, firstRun, rerun, stored, formulaParams) = runRolledBack(
+        for {
+          rowlessBefore <- streetEdges
+            .filter(_.status === StreetEdgeStatus.Open)
+            .filterNot(edge => streetEdgePriorities.filter(_.streetEdgeId === edge.streetEdgeId).exists)
+            .length
+            .result
+          _ <- streetEdgePriorities.filter(_.streetEdgeId === rowlessStreet).delete
+          // Stale every row first so the first run has to write all of them.
+          _      <- streetEdgePriorities.map(_.priority).update(-1.0)
+          first  <- streetEdgePriorityTable.recalculateStreetPriority
+          rerun  <- streetEdgePriorityTable.recalculateStreetPriority
+          rows   <- streetEdgePriorities.map(row => (row.streetEdgeId, row.priority)).result
+          params <- streetEdgePriorityTable.selectGoodBadUserCompletionCountPriority
+        } yield (rowlessBefore, first, rerun, rows.toMap, params)
+      )
+
+      firstRun.streetsChanged mustBe stored.count { case (_, priority) => priority != -1.0 }
+      firstRun.streetsWithoutRow mustBe rowlessBefore + 1
+      rerun.streetsChanged mustBe 0
+      val mismatches = formulaParams
+        .filter(param => stored.contains(param.streetEdgeId))
+        .filterNot(param => stored.get(param.streetEdgeId).contains(param.priorityParameter))
+      mismatches mustBe empty
+    }
+
+    "leave a closed street's priority alone, so reopening it doesn't mark it audited" in {
+      assume(someRoutableStreet.isDefined)
+      val streetId = someRoutableStreet.get
+
+      val priority = runRolledBack(
+        for {
+          _        <- streetEdges.filter(_.streetEdgeId === streetId).map(_.status).update(StreetEdgeStatus.NoImagery)
+          _        <- streetEdgePriorities.filter(_.streetEdgeId === streetId).map(_.priority).update(0.5)
+          _        <- streetEdgePriorityTable.recalculateStreetPriority
+          priority <- streetEdgePriorities.filter(_.streetEdgeId === streetId).map(_.priority).result.head
+        } yield priority
+      )
+
+      priority mustBe 0.5
     }
   }
 }

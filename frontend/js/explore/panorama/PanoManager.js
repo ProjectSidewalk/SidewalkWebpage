@@ -81,8 +81,11 @@ export class PanoManager {
 
   #panoLinksClickable = false;
   #linksListener = null;
-  #linksClearanceObserver = null;
-  #mapillaryAttributionArrivalObserver = null;
+
+  /** @type {() => ?Task} The street the labeler is walking, which decides where a pano stands (#6055). */
+  #walkStreet = () => null;
+  /** @type {Set<string>} `streetEdgeId:panoId` pairs logged as standing at the raw GPS fix, so each is logged once. */
+  #loggedRawStands = new Set();
 
   /**
    * Starts loading the viewer at the seed (`ready` says when it is there) and has the tracker stamp each action with
@@ -117,9 +120,43 @@ export class PanoManager {
     return this.#panoViewer.getPov();
   }
 
-  /** @returns {{lat: number, lng: number}} Where the viewer stands. */
+  /**
+   * Where the labeler stands for walking the current street: the viewer's position, or its raw GPS fix where the
+   * street says the refined one has drifted off it (Task.walkPosition, #6055). Everything that walks, credits or draws
+   * the labeler reads this, so the peg, the minimap and street credit agree. Stored positions (pano_data, labels, the
+   * interaction log) read the viewer's own position instead.
+   * @returns {{lat: number, lng: number}}
+   */
   getPosition() {
-    return this.#panoViewer.getPosition();
+    const position = this.#panoViewer.getPosition();
+    const task = this.#walkStreet();
+    if (!task || !position) return position;
+    const raw = this.#panoViewer.getRawPosition();
+    if (!raw) return position;
+    const walk = task.walkPosition({ lat: position.lat, lng: position.lng, rawLat: raw.lat, rawLng: raw.lng });
+    if (walk.lat === position.lat && walk.lng === position.lng) return position;
+    const panoId = this.#panoViewer.getPanoId();
+    const streetEdgeId = task.getStreetEdgeId();
+    const key = `${streetEdgeId}:${panoId}`;
+    if (!this.#loggedRawStands.has(key)) {
+      // Added before the push, since a flush the push triggers reads getPosition() again.
+      this.#loggedRawStands.add(key);
+      this.#tracker.push('WalkPosition_UsedRaw', {
+        panoId,
+        streetEdgeId,
+        driftM: Math.round(turf.distance([position.lng, position.lat], [raw.lng, raw.lat], { units: 'meters' })),
+      });
+    }
+    return { lat: walk.lat, lng: walk.lng };
+  }
+
+  /**
+   * Names the street whose line decides where a pano stands (see getPosition()). Until it is set, or while it
+   * answers null (free exploration between streets), the viewer's position stands as is.
+   * @param {() => ?Task} currentTask - Answers the street being walked.
+   */
+  setWalkStreet(currentTask) {
+    this.#walkStreet = currentTask;
   }
 
   /** @returns {string} The pano on screen. */
@@ -214,20 +251,11 @@ export class PanoManager {
   }
 
   /**
-   * Makes a message readable on a load that ends without a panorama.
-   *
-   * Explore's chrome — the alert banner included — sits inside `.tool-ui`, which stays `visibility: hidden` until
-   * Main finishes revealing it, and Main stops as soon as there is no viewer. So a message shown from here would
-   * otherwise render inside a hidden container, behind a loading animation that never goes away: the labeler sees a
-   * page that looks stuck forever and is told nothing (#4918).
-   *
-   * Only the banner is un-hidden, not the whole tool: `visibility` is the one property a descendant can override
-   * against an inherited `hidden`, and revealing the rest would show a half-initialized UI whose controls are wired
-   * to a viewer that does not exist. The navbar is outside `.tool-ui`, so the labeler still has somewhere to go.
+   * Takes the loading animation down on a load that ends without a panorama, or the page looks stuck forever (#4918).
+   * The tool stays hidden, since its controls need a viewer; the toast saying why is on <body>, so it still shows.
    */
-  static #revealMessageOnStoppedLoad() {
+  static #endLoadingOnStoppedLoad() {
     document.getElementById('page-loading')?.style.setProperty('visibility', 'hidden');
-    document.getElementById('alert-holder')?.style.setProperty('visibility', 'visible');
   }
 
   /**
@@ -265,7 +293,7 @@ export class PanoManager {
       // bounds runs that Explore drives on its own; a labeler who reads this and chooses to reload is not that loop,
       // and the per-user server limit is what bounds the writing whatever they choose (#4918).
       if (streetLooksEmpty) NoImageryFlagGuard.reset();
-      PanoManager.#revealMessageOnStoppedLoad();
+      PanoManager.#endLoadingOnStoppedLoad();
       this.#alertController.showAlert(i18next.t(message), type, false);
       return;
     }
@@ -296,7 +324,7 @@ export class PanoManager {
       panoOptions.startLatLng = { lat: seed.startLat, lng: seed.startLng };
       const { task } = errorParams;
       panoOptions.backupLatLngs = PanoManager.backupPointsAlongStreet(
-        task.getFeature(), task.getEndCoordinate(), panoOptions.startLatLng,
+        task.getGeoJSON(), task.getEndCoordinate(), panoOptions.startLatLng,
       );
     }
 
@@ -324,8 +352,9 @@ export class PanoManager {
 
     // If we started from a lat/lng and used a backup point closer to the end of the street, reverse the street
     // direction. An explicitly requested pano that loaded isn't a "couldn't start at the start" signal, so it
-    // doesn't reverse anything.
-    if (panoViewer.initialSeed === 'latLng' && panoOptions.backupLatLngs) {
+    // doesn't reverse anything. Nor does a street with an open row: the row fixes its direction and a turn made
+    // here is never saved, so the next load would read what was walked from the wrong end (#5370).
+    if (panoViewer.initialSeed === 'latLng' && panoOptions.backupLatLngs && !errorParams.task.isResumed()) {
       const start = turf.point([seed.startLng, seed.startLat]);
       const end = turf.point([errorParams.task.getEndCoordinate().lng, errorParams.task.getEndCoordinate().lat]);
       const curr = turf.point([panoViewer.getPosition().lng, panoViewer.getPosition().lat]);
@@ -452,16 +481,12 @@ export class PanoManager {
       return true;
     };
 
-    if (this.#mapillaryAttributionArrivalObserver) this.#mapillaryAttributionArrivalObserver.disconnect();
-    this.#mapillaryAttributionArrivalObserver = null;
     if (handOff()) return;
 
-    this.#mapillaryAttributionArrivalObserver = new MutationObserver(() => {
-      if (!handOff()) return;
-      this.#mapillaryAttributionArrivalObserver.disconnect();
-      this.#mapillaryAttributionArrivalObserver = null;
+    const arrival = new MutationObserver(() => {
+      if (handOff()) arrival.disconnect();
     });
-    this.#mapillaryAttributionArrivalObserver.observe(this.#panoCanvas, { childList: true, subtree: true });
+    arrival.observe(this.#panoCanvas, { childList: true, subtree: true });
   };
 
   /**
@@ -481,10 +506,7 @@ export class PanoManager {
       if (height > 0) root.style.setProperty('--bottom-left-links-clearance', `${height}px`);
     };
     publishClearance();
-
-    if (this.#linksClearanceObserver) this.#linksClearanceObserver.disconnect();
-    this.#linksClearanceObserver = new ResizeObserver(publishClearance);
-    this.#linksClearanceObserver.observe(linksBar);
+    new ResizeObserver(publishClearance).observe(linksBar);
   };
 
   /**

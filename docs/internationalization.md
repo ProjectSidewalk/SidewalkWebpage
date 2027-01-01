@@ -69,7 +69,7 @@ Project Sidewalk has two separate translation systems; which one you use depends
 `AppManager._setupI18next` sets **`interpolation.escapeValue: false`**, so `i18next.t('key', { name })` interpolates
 `name` exactly as given. In every sink that is not HTML — a text node, an `aria-label`, a `title`, a `confirm()`, a
 share sheet, a `document.title` — escaping is something the reader sees: it is what turned a neighborhood called
-*Al 'Ummah* into `Al &#39;Ummah` and a formatted date into `9&#x2F;16&#x2F;2026` (#5389).
+*Al 'Ummah* into `Al &#39;Ummah` (#5389).
 
 The price is that a value bound for `innerHTML` is not escaped for free. **When a translated string with interpolated
 values lands in markup, escape those values exactly once**, either way round:
@@ -87,8 +87,8 @@ row.querySelector('.region-name').innerHTML = `<b>${util.escapeHTML(label)}</b>`
 
 Markup sinks in this codebase are `innerHTML` / `outerHTML`, `insertAdjacentHTML`, a MapLibre popup's `setHTML`, and
 the **`data-ps-tooltip-html` attribute**, which `psTooltip.js` renders as HTML (cleaned of script first, but a missed
-escape still shows as markup). Helpers count too: `AlertController.showAlert`, `PopUpMessage.notify`, and the
-onboarding message boxes all render HTML. Text sinks are everything else — a text node, `append()`, `alert` /
+escape still shows as markup). Helpers count too: `AlertController.showAlert`, `Toast`'s `messageHtml` option,
+`PopUpMessage.notify`, and the onboarding message boxes all render HTML. Text sinks are everything else — a text node, `append()`, `alert` /
 `confirm`, a share sheet, and any other attribute, `title` and the plain `data-ps-tooltip` included.
 
 The **`ps/i18n-escape-in-markup`** ESLint rule (`tools/lint/eslint-rules/i18n-escape-in-markup.js`) flags a `t()`
@@ -151,8 +151,12 @@ nested `$t(...)` references, and i18next's plural suffixes compose with them.
 
 **Rendering a distance is the `distance` formatter's job** (`AppManager._addDistanceFormatter`):
 `{{meters, distance(style: small)}}` converts, rounds, localizes the number, and appends the unit. Params are `style`
-(`small` → m/ft to the nearest 25; `fine` → m/ft to the whole unit, for elevations; `large` → km/mi), `precision`, and `unit: false` for a bare number; separate several
-with `;`. `util.distanceToString(meters)` and `util.longDistanceToString(km, precision)` call it from outside a string.
+(`small` → m/ft to the nearest 25; `fine` → m/ft unrounded, for elevations and short streets; `large` → km/mi), `precision` (`fine` and `large`), and `unit: false` for a bare number; separate several
+with `;`. `util.distanceToString(meters)`, `util.fineDistanceToString(meters, precision)`,
+`util.longDistanceToString(km, precision, withUnit)` and `util.metersToLongDistanceString(meters, precision, withUnit)`
+call it from outside a string; pass `withUnit = false` where a column header already names the unit
+(`util.unitWords().unitAbbr`). A chart plotting distances converts with `util.metersToLongDistance(meters)`, the same
+conversion, so its points and labels agree.
 
 **Its input must be canonical** — meters for `small`, km for `large`. Values that arrive already converted
 (`/userapi/basicStats` converts server-side; turf measurements are taken in `util.turfDistanceUnits()` so they can be
@@ -181,6 +185,20 @@ whose *language* is US English.
 
 **Removing translated text:** confirm the key isn't used elsewhere, then remove it from **every** language file so no
 orphans remain.
+
+## Label card text is content data, English first
+
+The label cards (`conf/label-cards/<LabelType>.json`, served by `/v3/api/labelCards`; see
+[`docs/architecture.md`](architecture.md) → "Label cards") are not in either i18n system. Their text is English, kept
+verbatim in those files, and each card in the API says which language it is in (`language`). A reader of another
+language still gets the English cards, labelled `en`, so data users always have the definitions; a page shows a card
+only when its language matches the reader's.
+
+A translation will be a file beside the base one, `<LabelType>.<lang>.json` (e.g. `CurbRamp.es.json`), overriding the
+text fields (`title`, `headline`, `rule`, `drawing_alt`, each photo's `alt`) of the cards it covers, keyed as the base
+file keys them. A country variant, for metric wording or a country's own standards, is `<LabelType>.<country-id>.json`
+in the same shape, matched on the city's `country-id`. Nothing reads either kind of file yet; the layout is recorded
+here so adding the first one doesn't reshape the data.
 
 ## Adding a whole new language
 
@@ -212,7 +230,7 @@ The frontend i18next JSON under `public/locales/` is linted in CI (blocking step
   and unsafe numbers. Run with `make eslint`.
 - **Cross-locale key parity and empty values** — `tools/lint/check-locale-parity.mjs` (`make lint-locales`) checks that
   every locale carries the same keys as the `en` reference, and that no value is anything but a non-empty string
-  (i18next only falls back on an *absent* key, so an empty string renders as blank rather than falling back to `en`).
+  (i18next treats an empty string as missing, so it would quietly show the `en` text instead of flagging the gap).
   It's i18next-aware where a per-file JSON rule can't be: it **normalizes plural suffixes** (`_one`/`_other`/…
   legitimately differ per language's CLDR plural rules) and treats the regional (`en-US`/`en-NZ`) and per-city
   (`*-zurich`/`*-india`) overlays as **override-only** — they may hold a subset of keys, so it flags only keys that

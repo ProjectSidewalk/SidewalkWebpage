@@ -50,6 +50,9 @@ object ValidatorType {
  * @param validationResult Result of the validation (Agree, Disagree, or Unsure)
  * @param userId ID of the user who performed the validation
  * @param validatorType Whether the validation was performed by a human or AI
+ * @param validatorModelId The model that cast an AI vote; `None` on a person's vote
+ * @param validatorTrainingDate When that model was trained
+ * @param validatorRevision That model's exact version (a HuggingFace commit); `None` on older AI votes
  * @param missionId ID of the mission during which the validation was performed
  * @param canvasXY Canvas X/Y coordinates of the label when it was validated; can be None if label was offscreen
  * @param heading Pano heading when validation occurred
@@ -71,6 +74,9 @@ case class ValidationDataForApi(
     validationResult: ValidationOption,
     userId: String,
     validatorType: String,
+    validatorModelId: Option[String],
+    validatorTrainingDate: Option[OffsetDateTime],
+    validatorRevision: Option[String],
     missionId: Int,
     canvasXY: Option[LocationXY],
     heading: Double,
@@ -105,6 +111,9 @@ object ValidationDataForApi extends ApiFields[ValidationDataForApi] {
     field("validation_result")(_.validationResult),
     field("user_id")(_.userId),
     field("validator_type")(_.validatorType),
+    field("validator_model_id")(_.validatorModelId),
+    field("validator_training_date")(_.validatorTrainingDate),
+    field("validator_revision")(_.validatorRevision),
     field("mission_id")(_.missionId),
     field("canvas_x")(_.canvasXY.map(_.x)),
     field("canvas_y")(_.canvasXY.map(_.y)),

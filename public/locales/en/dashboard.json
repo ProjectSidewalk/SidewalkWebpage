@@ -86,7 +86,6 @@
   "stories": {
     "none": "You haven’t written any stories yet. Find a label on the map and choose “Write your story” to add one."
   },
-  "routes-link-copied": "Link copied!",
   "routes-rename-aria": "New route name",
   "routes-rename-save": "Save",
   "routes-rename-cancel": "Cancel",
@@ -94,6 +93,7 @@
   "routes-deleted": "Deleted \"{{name}}\".",
   "routes-delete-confirm": "Delete \"{{name}}\"? Anyone you shared its link with will no longer be able to use it.",
   "routes-error": "Something went wrong. Please try again.",
+  "contribution-map-title": "Map of explored streets and labels",
   "cities": {
     "intro": "You've contributed in {{cities}} Project Sidewalk cities — {{labels}} labels in all.",
     "intro-single": "Your work in {{city}} so far. One account works in every Project Sidewalk city.",
@@ -112,6 +112,7 @@
     "nudge-link": "See every city",
     "trophy-sub": "Active in {{cities}} cities",
     "map-popup": "{{labels}} labels · {{validations}} validations",
+    "map-title": "Map of the cities you've mapped",
     "section-added": "New section available: {{section}}."
   }
 }

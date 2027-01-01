@@ -11,11 +11,18 @@ import slick.jdbc.GetResult
 
 import java.time.{LocalDate, OffsetDateTime}
 import javax.inject.{Inject, Singleton}
-import scala.collection.mutable
 import scala.concurrent.ExecutionContext
 
 case class StreetEdgePriorityParameter(streetEdgeId: Int, priorityParameter: Double)
 case class StreetEdgePriority(streetEdgePriorityId: Int, streetEdgeId: Int, priority: Double)
+
+/**
+ * What a street priority recalculation wrote.
+ *
+ * @param streetsChanged    Streets whose priority changed.
+ * @param streetsWithoutRow Open streets with no `street_edge_priority` row, which Explore can't route to.
+ */
+case class StreetPriorityRecalc(streetsChanged: Int, streetsWithoutRow: Int)
 
 /**
  * One open street's routing priority alongside the audit counts the priority formula derives it from (#4908).
@@ -27,11 +34,11 @@ case class StreetEdgePriority(streetEdgePriorityId: Int, streetEdgeId: Int, prio
  * @param freshGoodCount      Good-user audits on current imagery.
  * @param outdatedGoodCount   Good-user audits flagged `outdated_imagery`; contributes a flat capped 0.5.
  * @param badCount            Audits by low-quality or flagged users; contributes 0.25 each.
- * @param outdated            Audited, with no up-to-date audit left -- the same definition `/v3/api/streets` reports,
- *                            so the page's re-audit counts match the Coverage KPI rather than the priority counts.
+ * @param outdated            Needs a re-audit, by the site's one rule (`FilteredTables.streetsNeedingReaudit`).
  * @param lastAuditDate       UTC date of the most recent completed audit, if any.
  * @param medianNewestCapture The street's polled median newest capture, NULL when never polled conclusively.
  * @param imageryUpdatedAt    When any feeder last wrote this street's `street_imagery` row.
+ * @param polledAt            When the imagery-age poll last answered conclusively; the poll rotation's key (#5403).
  * @param lengthMeters        Geodesic length, for distance roll-ups.
  */
 case class StreetPriorityForAdmin(
@@ -46,6 +53,7 @@ case class StreetPriorityForAdmin(
     lastAuditDate: Option[LocalDate],
     medianNewestCapture: Option[LocalDate],
     imageryUpdatedAt: Option[OffsetDateTime],
+    polledAt: Option[OffsetDateTime],
     lengthMeters: Double
 )
 
@@ -71,6 +79,7 @@ object StreetPriorityForAdmin {
       "last_audit_date"       -> street.lastAuditDate.map(_.toString),
       "median_newest_capture" -> street.medianNewestCapture.map(_.toString),
       "imagery_updated_at"    -> street.imageryUpdatedAt.map(_.toString),
+      "polled_at"             -> street.polledAt.map(_.toString),
       "length_m"              -> street.lengthMeters
     )
   }
@@ -113,17 +122,27 @@ class StreetEdgePriorityTable @Inject() (
     (streetEdgePriorities returning streetEdgePriorities.map(_.streetEdgePriorityId)) += streetEdgePriority
   }
 
-  def auditedStreetDistanceUsingPriority: DBIO[Double] = {
-    // Get the lengths of all the audited street edges.
-    val edgeLengths = for {
-      se  <- streetEdgeTable.streets
-      sep <- streetEdgePriorities if se.streetEdgeId === sep.streetEdgeId
-      if sep.priority < 1.0d
-    } yield se.geom.lengthGeodesic
+  // The site's one "mapped" (#6092): a priority under 1 records a good audit. Twin of FilteredTables.mappedStreets.
+  val mappedStreets = for {
+    street   <- streetEdgeTable.streets
+    priority <- streetEdgePriorities if street.streetEdgeId === priority.streetEdgeId
+    if priority.priority < 1.0d
+  } yield street
 
-    // Sum the lengths and convert from meters to miles.
-    edgeLengths.sum.result.map(x => x.getOrElse(0.0d))
+  // Mapped, with a good audit on today's imagery; the rest need a re-audit (#4384). Twin of
+  // FilteredTables.currentStreets.
+  val currentStreets = mappedStreets.filter { street =>
+    streetEdgeTable.goodAuditTasks.filter(t => t.streetEdgeId === street.streetEdgeId && !t.outdatedImagery).exists
   }
+
+  /** @return The total length of the mapped streets, in meters. */
+  def mappedStreetDistance: DBIO[Double] = mappedStreets.map(_.geom.lengthGeodesic).sum.getOrElse(0.0d).result
+
+  /** @return The total length of the current streets, in meters. */
+  def currentStreetDistance: DBIO[Double] = currentStreets.map(_.geom.lengthGeodesic).sum.getOrElse(0.0d).result
+
+  def countMappedStreets: DBIO[Int]  = mappedStreets.length.result
+  def countCurrentStreets: DBIO[Int] = currentStreets.length.result
 
   /**
    * Every routable street's priority with the audit counts behind it, for the admin imagery panel (#4908).
@@ -152,34 +171,26 @@ class StreetEdgePriorityTable @Inject() (
         r.nextDateOption().map(_.toLocalDate),
         r.nextDateOption().map(_.toLocalDate),
         r.nextOffsetDateTimeOption(),
+        r.nextOffsetDateTimeOption(),
         r.nextDouble()
       )
     }
     sql"""
       WITH completions AS (
           SELECT DISTINCT audit_task.street_edge_id, audit_task.user_id, audit_task.low_quality,
-                 audit_task.incomplete, audit_task.stale, audit_task.outdated_imagery, user_stat.high_quality
+                 audit_task.incomplete, audit_task.stale, audit_task.outdated_imagery,
+                 (#${FilteredTables.isGoodAudit}) AS good_audit
           FROM #${FilteredTables.completedAudits()}
           INNER JOIN user_stat ON user_stat.user_id = audit_task.user_id
       ), priority_inputs AS (
           SELECT street_edge_id,
-                 COUNT(*) FILTER (
-                     WHERE high_quality AND NOT (low_quality OR incomplete OR stale) AND NOT outdated_imagery
-                 ) AS fresh_good_count,
-                 COUNT(*) FILTER (
-                     WHERE high_quality AND NOT (low_quality OR incomplete OR stale) AND outdated_imagery
-                 ) AS outdated_good_count,
-                 COUNT(*) FILTER (
-                     WHERE NOT (high_quality AND NOT (low_quality OR incomplete OR stale))
-                 ) AS bad_count
+                 COUNT(*) FILTER (WHERE good_audit AND NOT outdated_imagery) AS fresh_good_count,
+                 COUNT(*) FILTER (WHERE good_audit AND outdated_imagery) AS outdated_good_count,
+                 COUNT(*) FILTER (WHERE NOT good_audit) AS bad_count
           FROM completions
           GROUP BY street_edge_id
       ), audit_activity AS (
-          -- All counted audits, not just high-quality ones, to match the audited/outdated status shown elsewhere.
-          SELECT street_edge_id,
-                 COUNT(*) AS audit_count,
-                 COUNT(*) FILTER (WHERE NOT outdated_imagery) AS up_to_date_audit_count,
-                 MAX((task_end AT TIME ZONE 'UTC')::date) AS last_audit_date
+          SELECT street_edge_id, MAX((task_end AT TIME ZONE 'UTC')::date) AS last_audit_date
           FROM #${FilteredTables.completedAudits()}
           GROUP BY street_edge_id
       )
@@ -190,11 +201,13 @@ class StreetEdgePriorityTable @Inject() (
              COALESCE(priority_inputs.fresh_good_count, 0),
              COALESCE(priority_inputs.outdated_good_count, 0),
              COALESCE(priority_inputs.bad_count, 0),
-             COALESCE(audit_activity.audit_count, 0) > 0
-                 AND COALESCE(audit_activity.up_to_date_audit_count, 0) = 0 AS outdated,
+             street_edge.street_edge_id IN (
+                 SELECT street_edge.street_edge_id FROM #${FilteredTables.streetsNeedingReaudit()}
+             ) AS outdated,
              audit_activity.last_audit_date,
              street_imagery.median_newest_capture,
              street_imagery.updated_at,
+             street_imagery.polled_at,
              ST_Length(street_edge.geom::geography)
       FROM #${FilteredTables.streets()}
       INNER JOIN street_edge_region ON street_edge_region.street_edge_id = street_edge.street_edge_id
@@ -222,27 +235,37 @@ class StreetEdgePriorityTable @Inject() (
   }
 
   /**
-   * Recalculates street edge priority for all streets.
+   * Recalculates street edge priority for every open street, in one statement.
+   *
+   * A closed street keeps its last priority, so a reopened one is routed by its audit history, not as if fully
+   * audited. Unchanged rows are skipped, since most streets keep their priority from night to night.
+   *
+   * @return The changed-street count, and the count of open streets with no priority row (the recalc can't add one).
    */
-  def recalculateStreetPriority: DBIO[Seq[Int]] = {
-    // Function pointer to the function that returns priority based on audit counts of good/bad users
-    // The functions being pointed to should always have the signature ()=>Seq[StreetEdgePriorityParameter]
-    // (Takes no input arguments and returns a Seq[StreetEdgePriorityParameter])
-    val completionCountPriority: DBIO[() => Seq[StreetEdgePriorityParameter]] =
-      selectGoodBadUserCompletionCountPriority.map(() => _)
-
-    // List of function pointers that will generate priority parameters.
-    val rankParameterGeneratorList: DBIO[Seq[() => Seq[StreetEdgePriorityParameter]]] =
-      completionCountPriority.map(Seq(_))
-    // Seq(completionCountPriority1,completionCountPriority2) // how it would look with two priority param funcs
-
-    // Final Priority for each street edge is calculated by some transformation (paramScalingFunction)
-    // of the weighted sum (weights are given by the weightVector) of the priority parameters.
-    // val paramScalingFunction: (Double) => Double = StreetEdgePriorityTable.logisticFunction
-    val weightVector: Seq[Double] = Seq(1d)
-    // val weightVector: Seq[Double] = Seq(0.1,0.9) -- how it would look with two priority param funcs
-    updateAllStreetEdgePriorities(rankParameterGeneratorList, weightVector)
-  }
+  def recalculateStreetPriority: DBIO[StreetPriorityRecalc] =
+    selectGoodBadUserCompletionCountPriority.flatMap { params =>
+      val ids        = params.map(_.streetEdgeId)
+      val priorities = params.map(_.priorityParameter)
+      sql"""
+        WITH new_priority AS (
+            SELECT * FROM unnest($ids::INT[], $priorities::FLOAT8[]) AS new_priority(street_edge_id, priority)
+        ), changed AS (
+            UPDATE street_edge_priority
+            SET priority = new_priority.priority
+            FROM new_priority
+            WHERE street_edge_priority.street_edge_id = new_priority.street_edge_id
+                AND street_edge_priority.priority IS DISTINCT FROM new_priority.priority
+            RETURNING 1
+        )
+        SELECT (SELECT COUNT(*) FROM changed),
+               (SELECT COUNT(*)
+                FROM new_priority
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM street_edge_priority
+                    WHERE street_edge_priority.street_edge_id = new_priority.street_edge_id
+                ))
+      """.as[(Int, Int)].head.map(StreetPriorityRecalc.apply)
+    }
 
   /**
    * Return streets that have been audited by any user since a given time.
@@ -264,42 +287,6 @@ class StreetEdgePriorityTable @Inject() (
    */
   def streetPrioritiesFromIds(streetEdgeIds: Seq[Int]): DBIO[Seq[StreetEdgePriority]] = {
     streetEdgePriorities.filter(_.streetEdgeId inSetBind streetEdgeIds.toSet).result
-  }
-
-  /**
-   * Recalculate the priority attribute for all streetEdges.
-   *
-   * Computes a weighted sum of factors that influence priority (e.g. audit count). It takes a list of functions that
-   * generate a list of StreetEdgePriorityParameters (which just means a value between 0 and 1 representing priority
-   * for each street), and for each street edge, it computes a weighted sum of the priority parameters to get
-   * our final street edge priority.
-   *
-   * @param rankParameterGeneratorList List of funcs that generate a number between 0 and 1 for each streetEdge.
-   * @param weightVector List of positive numbers b/w 0 and 1 that sum to 1; used to weight the generated parameters.
-   */
-  def updateAllStreetEdgePriorities(
-      rankParameterGeneratorList: DBIO[Seq[() => Seq[StreetEdgePriorityParameter]]],
-      weightVector: Seq[Double]
-  ) = {
-    for {
-      paramGeneratorList: Seq[() => Seq[StreetEdgePriorityParameter]] <- rankParameterGeneratorList
-
-      // Create a map from each street edge to a default priority value of 0.
-      streetIds <- streetEdgePriorities.map(_.streetEdgeId).result
-      edgePriorityMap = mutable.Map[Int, Double](streetIds.map(id => id -> 0.0)*)
-
-      // Compute weighted sum of priority based on the rankParameter generators.
-      _ =
-        for ((f_i, w_i) <- paramGeneratorList.zip(weightVector)) {
-          val priorityParamTable: Seq[StreetEdgePriorityParameter] = f_i()
-          priorityParamTable.foreach { edge => edgePriorityMap(edge.streetEdgeId) += (edge.priorityParameter * w_i) }
-        }
-
-      // Set priority values in the table.
-      batchUpdate <- DBIO.sequence(edgePriorityMap.map { case (edgeId, newPriority) =>
-        streetEdgePriorities.filter(_.streetEdgeId === edgeId).map(_.priority).update(newPriority)
-      }.toSeq)
-    } yield batchUpdate
   }
 
   /**
@@ -349,7 +336,7 @@ class StreetEdgePriorityTable @Inject() (
       // outdated_imagery is kept separate from the quality flags: it is a machine-managed freshness signal, not a
       // judgment of the audit, so it discounts a good audit's weight rather than reclassifying it as bad (#4384).
       .map { case ((streetEdgeId, _, lowQuality, incomplete, stale, outdatedImagery), _qual) =>
-        (streetEdgeId, _qual.highQuality && !(lowQuality || incomplete || stale), outdatedImagery)
+        (streetEdgeId, StreetEdgeTable.isGoodAudit(_qual.highQuality, lowQuality, incomplete, stale), outdatedImagery)
       }
 
     /**

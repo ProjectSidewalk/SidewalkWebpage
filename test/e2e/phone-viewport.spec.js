@@ -19,8 +19,8 @@
  * Lives apart from explore-validate.spec.js on purpose: that file skips wholesale without a real Google Maps
  * key (absent on fork PRs), and nothing here needs one.
  */
-const {test, expect, stubMapbox, waitForAppReady, loadAndSettle, horizontalOverflowReport, PHONE_DEVICE,
-  STORAGE_STATE} = require('./fixtures');
+const {test, expect, stubMapbox, actAsPerson, waitForAppReady, loadAndSettle, horizontalOverflowReport,
+  PHONE_DEVICE, STORAGE_STATE} = require('./fixtures');
 
 /**
  * Loads a page-table entry and runs the shared no-errors + no-horizontal-overflow assertions.
@@ -50,11 +50,13 @@ const PAGES = [
   {path: '/labelingGuide/curbRamps'},
   {path: '/signIn'},
   {path: '/signUp'},
-  {path: '/about', makeabilityLab: true, mapbox: true},
+  {path: '/about', makeabilityLab: true},
   {path: '/leaderboard'},
   {path: '/routes'},
   {path: '/stories'},
-  {path: '/cities', mapbox: true},
+  {path: '/cities'},
+  {path: '/reports'},
+  {path: '/newsletter', newsletterIssue: true},
   {path: '/labelMap', mapbox: true, loadingOverlay: true},
   {path: '/gallery', loadingOverlay: true},
   {path: '/api'},
@@ -72,9 +74,8 @@ test.describe('phone viewport (390px)', () => {
 });
 
 // The card grids' minimums only bind below ~368px, so the 390px block above cannot see them (#4691) — the
-// community pages' 320px track floor, and the Gallery's 280px card track in a 300px content box. The seed puts
-// real cards behind /routes and /gallery, so those tracks are measured rather than an empty shell; /stories has no
-// seeded rows, so it still renders the empty shell that fits at any width.
+// community pages' 320px track floor, and Gallery's 280px card track in a 300px content box. The seed puts
+// real cards behind all three pages, so those tracks are measured rather than an empty shell.
 test.describe('narrow phone viewport (320px)', () => {
   test.use({...PHONE_DEVICE, viewport: {width: 320, height: 653}});
 
@@ -141,6 +142,7 @@ async function checkLabelCardFits(page, {withoutAddress = false} = {}) {
   }));
   await page.goto(`/labelMap?labelId=${feature.properties.label_id}`);
   await waitForAppReady(page);
+  await actAsPerson(page);
   await expect(page.locator('#label-modal')).toBeVisible({timeout: 30_000});
   // Both cases author the address cell rather than accepting whatever the imagery resolved: whether an address
   // arrives at all, and how long it is, varies by label and by run, and the strip's width follows it. Authored
@@ -159,6 +161,10 @@ async function checkLabelCardFits(page, {withoutAddress = false} = {}) {
       card.querySelector('.label-detail__meta-cell--address').hidden = hide;
       card.querySelector('.label-detail__meta-divider--address').hidden = hide;
       if (!hide) card.querySelector('.label-detail__address').textContent = address;
+      // Few labels in a test database have enough views to show the count (#6260), and it is what fills the strip.
+      card.querySelector('.label-detail__meta-cell--views').hidden = false;
+      card.querySelector('.label-detail__meta-divider--views').hidden = false;
+      card.querySelector('.label-detail__views').textContent = '1,234';
       // Cleared so the trims checked below can only come from a fit of the authored state, never an earlier one.
       row.classList.remove(...[...row.classList].filter(c => c.startsWith('label-detail__meta-row--')));
 

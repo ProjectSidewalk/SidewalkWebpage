@@ -18,10 +18,8 @@ window.udLabelPopupReady = new Promise((resolve) => {
 // open the shared label-detail popup, same as the owner's dashboard and LabelMap.
 loadContributionMap({
   mapId: 'public-profile-choropleth',
-  mapboxApiKey: data.mapboxApiKey,
   streetsURL: data.streetsUrl,
   labelsURL: data.labelsUrl,
-  wireLabelPopup: true,
 });
 
 window.appManager.ready(async () => {

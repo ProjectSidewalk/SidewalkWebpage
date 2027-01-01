@@ -7,8 +7,8 @@
  * main.css (:root). Scoped under .spotlight.
  */
 
-/* Fixed, centered layout tuned for a common laptop (not responsive by design). The content column is capped and
-   centered; it never causes a horizontal scrollbar (it shrinks with the viewport but has no breakpoints). */
+/* A capped, centered content column: two columns (card, then the map and legend rail) above --breakpoint-sm, one at
+   and below it, where the rail stacks under the card at the card's full width (#6095). See "Narrow viewports". */
 .spotlight {
   box-sizing: border-box;
   display: flex;
@@ -170,7 +170,7 @@
 }
 
 /* Native popup on nearby markers. */
-.spotlight-popup .mapboxgl-popup-content {
+.spotlight-popup .maplibregl-popup-content {
   padding: 12px 14px;
   border-radius: 10px;
 }
@@ -230,6 +230,9 @@
   gap: 8px;
   font: var(--text-small-medium);
   color: var(--color-asphalt-500);
+
+  /* A word longer than its track breaks rather than painting into the next column. Inherited by the name's span. */
+  overflow-wrap: anywhere;
 }
 
 .spotlight-legend__swatch {
@@ -356,4 +359,77 @@
   .spotlight-btn {
     transition: none;
   }
+}
+
+/* ── Narrow viewports ────────────────────────────────────────────────────── */
+
+/* --breakpoint-sm (var() can't be used in a media query). At and below it the 1.5fr/1fr columns leave the card about
+   200px and the map about 100px on a phone, so the rail stacks under the card instead (#6095). */
+@media (width <= 768px) {
+  .spotlight__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Full width now, so a fixed 380px height would make a portrait strip; keep the map landscape instead. */
+  .spotlight-map {
+    height: auto;
+    aspect-ratio: 4 / 3;
+    max-height: 380px;
+  }
+}
+
+/* --breakpoint-xs. Two legend columns of a phone's width leave each name about 120px; one column keeps names whole. */
+@media (width <= 480px) {
+  .spotlight-legend__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The admin page's training-example panel (#1445). */
+.spotlight__gold {
+  margin-top: 16px;
+  padding: 16px 22px;
+  border: 1px solid var(--color-neutral-200);
+  border-radius: var(--border-radius);
+  background: var(--color-neutral-white);
+}
+
+.spotlight__gold-title {
+  font: var(--text-subtitle-bold);
+  margin: 0 0 8px;
+}
+
+.spotlight__gold-help {
+  font: var(--text-small-regular);
+  color: var(--color-neutral-700);
+  margin: 0 0 12px;
+}
+
+/* The reason stacked over its label, then the buttons on a row of their own, so a long reason can't push them apart. */
+.spotlight__gold-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 440px;
+}
+
+.spotlight__gold-field .ps-select {
+  width: 100%;
+}
+
+.spotlight__gold-label {
+  font: var(--text-small-bold);
+}
+
+.spotlight__gold-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.spotlight__gold-status {
+  font: var(--text-small-regular);
+  color: var(--color-neutral-700);
+  margin: 8px 0 0;
+  min-height: 1lh;
 }

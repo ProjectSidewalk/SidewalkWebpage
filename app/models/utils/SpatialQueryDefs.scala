@@ -8,6 +8,10 @@ case class LatLngBBox(minLat: Double, minLng: Double, maxLat: Double, maxLng: Do
   require(minLat <= maxLat, "minLat must be less than or equal to maxLat")
   require(minLng <= maxLng, "minLng must be less than or equal to maxLng")
 
+  /** @return The smallest box that holds both. */
+  def union(other: LatLngBBox): LatLngBBox =
+    LatLngBBox(minLat min other.minLat, minLng min other.minLng, maxLat max other.maxLat, maxLng max other.maxLng)
+
   /** Widens the box by `meters` on every side, converted to degrees at the box's own latitude. */
   def padded(meters: Double): LatLngBBox = {
     val latDeg = meters / 111320.0

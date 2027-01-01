@@ -7,17 +7,17 @@
  * invitation popup and search text — from each of its triggers, and that the pin itself only opens the invitation
  * rather than leaving the page.
  *
- * Mapbox's Search JS component and GL marker/popup are stubbed to the narrow surface the file uses; `retrieve` is a
- * real event on a real EventTarget, which is what the production code listens to.
+ * Mapbox's Search JS component and MapLibre's marker and popup are stubbed to the narrow surface the file uses;
+ * `retrieve` is a real event on a real EventTarget, which is what the production code listens to.
  */
 
 import { loadModules, mockModule } from './loader.js';
 
 mockModule('i18next', () => ({ default: { t: (key) => key } }));
 
-/** Markers built by the mapboxgl stub during the current test, newest last. */
+/** Markers built by the maplibregl stub during the current test, newest last. */
 let markers = [];
-/** Popups built by the mapboxgl stub during the current test, newest last. */
+/** Popups built by the maplibregl stub during the current test, newest last. */
 let popups = [];
 /** Everything passed to window.logWebpageActivity during the current test. */
 let logged = [];
@@ -77,7 +77,7 @@ function setUpPage() {
   // The city-extent fetch is fire-and-forget; an empty collection keeps it from touching the network or warning.
   window.fetch = () => Promise.resolve({ json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }) });
   mockModule('@mapbox/search-js-web', () => ({ MapboxSearchBox: SearchBoxStub }));
-  const mapboxgl = {
+  const maplibregl = {
     Marker: class {
       constructor(opts) {
         this.element = opts.element;
@@ -112,7 +112,7 @@ function setUpPage() {
       remove() { this.removed = true; this.content.remove(); return this; }
     },
   };
-  mockModule('frontend/js/common/mapboxgl.js', () => ({ default: mapboxgl }));
+  mockModule('frontend/js/common/maplibregl.js', () => ({ default: maplibregl }));
 }
 
 /** A map stub with no rendered neighborhood layer, so the popup body skips its completion pitch. */
@@ -257,7 +257,7 @@ describe('clearing a searched place', () => {
     document.getElementById('elsewhere').focus();
     pressEscape();
 
-    // Escape is the dismiss key for half the page (cluster sheet, label card, Mapbox popup, suggestion list);
+    // Escape is the dismiss key for half the page (cluster sheet, label card, map popup, suggestion list);
     // none of those may take the pin with them.
     expect(markers[0].removed).toBe(false);
     expect(logged).toEqual([]);

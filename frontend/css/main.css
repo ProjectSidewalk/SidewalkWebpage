@@ -165,16 +165,36 @@
   --color-score-ramp-dark-4: var(--color-jade-500);
   --color-score-ramp-dark-5: var(--color-jade-300);
 
+  /* The city reports page's "Explored" map lens (#6041): a neighborhood's explored share, none to all, interpolated
+     between these two. One hue that only darkens, so it can't be read as the score ramp; the share also travels as
+     text in the table and panel. */
+  --color-explored-ramp-low: var(--color-pine-100);
+  --color-explored-ramp-high: var(--color-pine-800);
+
+  /* The Label Map's Progress view (#6150): a neighborhood's explored share, none to all, interpolated between these
+     two. The same quantity as the lens above, on a map whose job is finding where to help: the unexplored end is
+     warm, so it draws the eye, and the explored end stops at a mid green, so a finished city is calm and not the
+     heaviest thing on the map. Yellow to green differs along the axis every common color-vision deficiency keeps,
+     and darkens as it goes; the percent is also text on every neighborhood. Both ends are light enough for the
+     street grid and the audit-state street colors to read on top. */
+  --color-progress-ramp-low: var(--color-banana-500);
+  --color-progress-ramp-high: var(--color-pine-500);
+
   /* Street slope classes, gentlest → steepest (#5223), read through AccessScoreGradeRamp. A single blue hue that only
      darkens, so it cannot be taken for the score ramp it replaces on the map, and so the order survives any color
      vision deficiency on lightness alone. Step 1 is 2.1:1 on the basemap on purpose: a level street should recede.
      The top two steps are close (asphalt-400 / -600), which is why every class also travels as text (legend rows,
-     tooltip, popup). */
+     tooltip, popup). The AccessScore tool fills neighborhoods with the same steps, classed by their share of steep
+     street length (#6151), so one color order means steeper in both units; its legend's title says which is classed. */
   --color-grade-ramp-1: var(--color-blue-500);
   --color-grade-ramp-2: var(--color-link-100);
   --color-grade-ramp-3: var(--color-link-200);
   --color-grade-ramp-4: var(--color-asphalt-400);
   --color-grade-ramp-5: var(--color-asphalt-600);
+
+  /* Grade as a cause beside the label types (the city reports page's bars and "Biggest problem" map, #6041): the
+     slope family's slate, apart from every label type's color and from Other's grey. */
+  --color-grade-term: var(--color-asphalt-300);
 
   /* The same classes on the dark basemap (land #292929), where steeper has to mean lighter: every step is >= 4:1
      there, from link-100 (4.1:1) up to white. */
@@ -201,10 +221,11 @@
   /* Google's land-tile color, so a map holder matches the tiles before they load. */
   --color-map-land: #E5E3DF;
 
-  /* Font stacks. Mulish handles ~all type (body, UI, headings H3 and below); Raleway is reserved for top-level H1/H2
-       and the Small-Accent style. Mulish doesn't ship CJK glyphs, so its stack ends with Traditional-Chinese system
-       fonts (PingFang TC on macOS/iOS, Microsoft JhengHei on Windows; Linux/Android fall through via sans-serif). The
-       browser does per-glyph fallback: Latin renders in Mulish, CJK in the OS CJK font.
+  /* Font stacks. Mulish handles ~all type (body, UI, headings H3 and below); Raleway is reserved for top-level H1/H2,
+       the Small-Accent style and a tool's name beside its logo. Mulish doesn't ship CJK glyphs, so its stack ends
+       with Traditional-Chinese system fonts (PingFang TC on macOS/iOS, Microsoft JhengHei on Windows; Linux/Android
+       fall through via sans-serif). The browser does per-glyph fallback: Latin renders in Mulish, CJK in the OS CJK
+       font.
        Avoid --font-accent (Raleway) for text that shows numbers — its digits aren't tabular, so figures don't align
        vertically in columns or stay steady in changing counters/timers. Use --font-primary for numeric content. */
   --font-primary: "Mulish", "PingFang TC", "Microsoft JhengHei", sans-serif;
@@ -226,6 +247,10 @@
 
   --text-h3-bold:          700 calc(24px * var(--ui-scale, 1))/calc(28px * var(--ui-scale, 1)) var(--font-primary);
   --text-h3-medium:        500 calc(24px * var(--ui-scale, 1))/calc(28px * var(--ui-scale, 1)) var(--font-primary);
+
+  /* A tool's name beside its logo (tool-header.css): the logo's own face at its heaviest weight, at h3 size. Ours,
+       not one of the Figma file's. */
+  --text-tool-name:        800 calc(24px * var(--ui-scale, 1))/calc(28px * var(--ui-scale, 1)) var(--font-accent);
 
   --text-title-bold:       700 calc(20px * var(--ui-scale, 1))/calc(24px * var(--ui-scale, 1)) var(--font-primary);
   --text-title-medium:     500 calc(20px * var(--ui-scale, 1))/calc(24px * var(--ui-scale, 1)) var(--font-primary);
@@ -319,6 +344,12 @@
   visibility: hidden !important;
 }
 
+/* The browser's own rule for the hidden attribute loses to any display a component sets, which left hidden flex
+   rows and buttons on screen. !important makes the attribute mean hidden everywhere; show an element by removing it. */
+[hidden] {
+  display: none !important;
+}
+
 /* For icons colored from CSS, since an <img> can't be recolored: paints the shape of the mask-image file in `color`.
    No autoprefixer in this build, so the -webkit- siblings are written out; without them old Safari paints a block. */
 .ps-mask-icon {
@@ -378,6 +409,17 @@ html.chromeless .test-server-banner {
 
 html.chromeless body {
   padding-top: 0;
+}
+
+/* Where the skip link lands. No outline: it would ring the whole page, and Tab never stops here. */
+main,
+[data-skip-target] {
+  scroll-margin-top: calc(var(--navbar-height) + var(--test-banner-height, 0px));
+}
+
+main:focus,
+[data-skip-target]:focus {
+  outline: none;
 }
 
 /* No color: headings inherit it so they read on dark overlays and tinted sections. */
@@ -485,6 +527,12 @@ button:disabled,
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/* newTabNote.js: only the visible link text belongs on the clipboard. */
+.new-tab-note {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Centered page column. */
@@ -698,6 +746,9 @@ textarea.ps-input {
    variants are in components/tables.css, and a page adds only what its own table needs on top. Mark a numeric cell
    with `.num` so it right-aligns with tabular figures; `.ps-table--compact` tightens the cells for dense admin data. */
 .ps-table-wrapper {
+  /* The containing block for an absolute child (.sr-only text in a cell), which would otherwise escape the scroll
+     and widen the page on a phone. */
+  position: relative;
   overflow-x: auto;
   margin-bottom: var(--space-lg);
   border-radius: var(--border-radius);
@@ -802,6 +853,23 @@ textarea.ps-input {
   background-color: var(--color-neutral-white);
   border-bottom: 1px solid #e7e7e7;
   display: flex;
+}
+
+/* A shared .button, held at its normal size since the navbar doesn't scale with a tool. The font size needs its own px:
+   --text-* tokens take --ui-scale from :root, so the reset here doesn't reach them. */
+.navbar-skip-link {
+  --ui-scale: 1;
+
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  z-index: 1;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.navbar-skip-link:not(:focus) {
+  clip-path: inset(50%);
 }
 
 .navbar-container {
@@ -1003,8 +1071,33 @@ textarea.ps-input {
   height: 40px;
 }
 
+/* The seasonal art's margins and the landing bar's nudge change with the height, so they ease with it rather than
+   jump when the landing bar shrinks on scroll. */
 #navbar-brand img {
-  transition: height 0.2s ease 0s;
+  transition: height 0.2s ease 0s, margin 0.2s ease 0s, transform 0.2s ease 0s;
+}
+
+/* Seasonal navbar art (#6185) pads the 797.318 x 207.581-unit logo by 37 units on top for the hat, 20 on the left and
+   12 below for the Christmas Eve sleigh runner (#6200), which dips 9.4 units under the logo. The 38px bar (border
+   included) leaves 4.5px above the 28px logo; the hats paint no higher than 32 units, 4.3px, so the pad's top sliver
+   stays empty. Below, the runner needs 1.3px of the 4.5px. Growing the height by the padded ratio and pulling the
+   image's margin box in by every pad leaves that box the plain logo's, so `img { vertical-align: middle }` centres it
+   the same way and the wordmark doesn't move. These numbers mirror PAD in the Design repo's build_web_assets.py. */
+#navbar-brand img.navbar-logo--seasonal {
+  height: calc(28px * 256.581 / 207.581);
+  margin-top: calc(28px * -37 / 207.581);
+  margin-bottom: calc(28px * -12 / 207.581);
+  margin-left: calc(28px * -20 / 207.581);
+}
+
+/* At 40px a hat paints up to 6.1px above the logo, but the 50px bar has 4.5px: drop it 2px rather than clip the
+   tip. That leaves 2.5px below for the runner's 1.8px. */
+#header.header--tall #navbar-brand img.navbar-logo--seasonal {
+  height: calc(40px * 256.581 / 207.581);
+  margin-top: calc(40px * -37 / 207.581);
+  margin-bottom: calc(40px * -12 / 207.581);
+  margin-left: calc(40px * -20 / 207.581);
+  transform: translateY(2px);
 }
 
 .new-city {
@@ -1242,22 +1335,6 @@ textarea.ps-input {
   height: calc(16px * var(--ui-scale, 1));
 }
 
-/* Shown briefly after clipboard copy. Absolutely positioned so it doesn't shift the body rows. */
-.pano-info-popover__copied:not([hidden]) {
-  display: block;
-  position: absolute;
-  top: calc(44px * var(--ui-scale, 1));   /* below the header (12px padding-top + ~30px header + 2px gap) */
-  right: calc(8px * var(--ui-scale, 1));
-  background: rgb(40 40 40 / 85%);
-  color: var(--color-neutral-white);
-  font-size: calc(11px * var(--ui-scale, 1));
-  padding: calc(3px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
-  border-radius: calc(4px * var(--ui-scale, 1));
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 1;
-}
-
 /* Spec-sheet body: muted labels left, semibold values right. */
 .pano-info-popover__body {
   display: flex;
@@ -1365,25 +1442,59 @@ kbd {
   overflow:visible;
 }
 
+/* A centered column, so a message wider than the 200px box spills evenly past both of its sides. */
 #loading-animation {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   width: 200px;
   height: 200px;
   margin-top: -50%;
   margin-left: -50%;
 }
 
-#loading-animation img {
+/* The slot the loading icon fills; the image inside overflows it on purpose. */
+.ps-loading-logo {
+  --loader-size: 200px;
+
+  /* Matches the image's `top` offset below. */
+  --loader-overhang: calc(var(--loader-size) * 0.1675);
+
+  position: relative;
   display: block;
+  flex: none;
+  width: var(--loader-size);
+  height: var(--loader-size);
   margin: 0 auto;
-  width: 200px;
-  height: 200px;
+}
+
+/* The witch hat fills nearly all of the overhang, so text above the icon has to clear all of it. */
+.loading-text + .ps-loading-logo {
+  margin-top: calc(var(--loader-overhang) + 8px);
+}
+
+/* The loader SVG (#6195) leaves room above the rider for a seasonal hat: its box is 1456 units square, of which the
+   rider's frame (the old WebP's) is 1259.5, starting 70 units in and 211 down. So it is drawn at 115.6% of the slot
+   and shifted up and left, which puts the rider back in the slot and lets the hat rise above it. */
+.ps-loading-logo img {
+  position: absolute;
+  top: -16.75%;
+  left: -5.57%;
+  width: 115.6%;
+  height: 115.6%;
+  max-width: none;
 }
 
 .loading-text {
+  width: max-content;
+  max-width: 90vw;
+  margin: 0;
   font-family: raleway, sans-serif;
   text-align: center;
-  font-size: 45px;
+  text-wrap: balance;
+  font-size: 36px;
+  line-height: 1.2; /* Unitless: mobile Validate's inherited 22px let the glyphs spill into the gap below. */
   color: var(--color-asphalt-500);
 }
 
@@ -1399,16 +1510,17 @@ kbd {
    triangle takes its place and the text says to reload. */
 .loading-failed-icon {
   display: none;
+  flex: none;
   width: 120px;
   height: 120px;
-  margin: 40px auto;
+  margin: min(40px, 6vh) auto; /* Shrinks on a landscape phone, where the title has no room to spare. */
   color: var(--color-error-200);
   -webkit-mask-image: url("/images/icons/alert-triangle-feather.svg");
   mask-image: url("/images/icons/alert-triangle-feather.svg");
 }
 
-/* Keyed on the id too, to outrank the id-scoped rule that sizes and shows the animation. */
-#page-loading.page-loading--failed img {
+/* The whole slot, not just its image: left empty, it pushes the title off the top of a landscape phone. */
+.page-loading--failed .ps-loading-logo {
   display: none;
 }
 
@@ -1416,9 +1528,9 @@ kbd {
   display: block;
 }
 
-/* "Chargement impossible" at the heading's 45px would spill past the box; a smaller title still reads as one. */
+/* Smaller than the loading message, so a long title ("Não foi possível carregar") stays on one line on a phone. */
 .page-loading--failed .loading-text {
-  font-size: 28px;
+  font-size: min(6vw, 28px);
 }
 
 /*
@@ -1479,6 +1591,10 @@ kbd {
   min-width: 0;
   margin: 0;
   font: var(--text-small-regular);
+
+  /* Plain px, like the rest of the banner: the token scales with the --ui-scale Explore and Validate set on <html>. */
+  font-size: 14px;
+  line-height: 18px;
   color: var(--color-neutral-800);
 }
 
@@ -1508,6 +1624,10 @@ kbd {
   border-radius: 999px;
   background: transparent;
   font: var(--text-small-medium);
+
+  /* Plain px, like the rest of the banner: the token scales with the --ui-scale Explore and Validate set on <html>. */
+  font-size: 14px;
+  line-height: 18px;
   color: var(--color-neutral-900);
   white-space: nowrap;
   cursor: pointer;
@@ -1656,7 +1776,8 @@ kbd {
   list-style: none;
 }
 
-.navbar-menu li > a {
+.navbar-menu li > a,
+.navbar-menu li > button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1665,6 +1786,14 @@ kbd {
   color: var(--color-asphalt-600);
   text-decoration: none;
   white-space: nowrap;
+}
+
+/* A row that submits a form (the language menu) loses the browser's button look, so it reads like the link rows. */
+.navbar-menu li > button {
+  width: 100%;
+  text-align: start;
+  background: none;
+  border: 0;
 }
 
 /* Leading icon on a menu item; sized to the 13px item text, never shrinking as labels get long. */
@@ -1681,6 +1810,20 @@ kbd {
   opacity: 1;
 }
 
+/* "Beta" beside a menu item whose page is new (#6041), in the same banana as the badge on that page's header. Sizes
+   are plain px: the --text-*, --space-* and --border-radius-* tokens resolve at :root against --ui-scale, which
+   Explore and Validate set on <html>, and the navbar is fixed chrome that must not scale with the tool. */
+.navbar-badge {
+  flex: none;
+  padding: 0 8px;
+  font: var(--text-caption-semibold);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-neutral-900);
+  background: var(--color-banana-300);
+  border-radius: 8px;
+}
+
 /* Rule setting Sign out apart from the destinations above it. */
 .navbar-menu-divider {
   height: 1px;
@@ -1689,13 +1832,16 @@ kbd {
 }
 
 .navbar-menu li > a:hover,
-.navbar-menu li > a:focus {
+.navbar-menu li > a:focus,
+.navbar-menu li > button:hover,
+.navbar-menu li > button:focus {
   background-color: #FCECBE;
   color: var(--color-asphalt-700);
   outline: none;
 }
 
-.navbar-menu li > a:focus-visible {
+.navbar-menu li > a:focus-visible,
+.navbar-menu li > button:focus-visible {
   outline: 2px solid var(--color-banana-800);
   outline-offset: -2px;
 }
@@ -1822,7 +1968,7 @@ kbd {
 }
 
 /* Overlay box - start */
-#area-completion-overlay-wrapper, #already-completed-region-overlay {
+#already-completed-region-overlay {
   display:none;
 }
 
@@ -1836,7 +1982,7 @@ kbd {
   z-index: 5;
 }
 
-#area-completion-overlay, #already-completed-region-text {
+#already-completed-region-text {
   color: var(--color-neutral-white);
   text-align: center;
   width: 70%;
@@ -1847,7 +1993,7 @@ kbd {
   top: 28%;
 }
 
-#area-completion-overlay p, #already-completed-region-text p {
+#already-completed-region-text p {
   border-radius: 5px;
   padding: 7px;
 }
@@ -2417,6 +2563,75 @@ kbd {
 
 /* ---------- Shared tooltip (psTooltip.js) ---------- */
 
+/* A word whose meaning is the tooltip (views/common/term): dotted, as an abbreviation is, so it reads as "point here".
+   A real button with a hover (a sortable header, say) may take the class for the same look. */
+.ps-term {
+  text-decoration: underline dotted var(--color-neutral-600);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.ps-term:focus-visible {
+  outline: 2px solid var(--color-link-200);
+  outline-offset: 2px;
+}
+
+/* One sidebar block holding every control only admins see (#6105), so an admin can tell at a glance which part of a
+   page other users don't get. Mark the zone, not each control: render it through views/common/adminOnly, one block
+   per sidebar. Asphalt because no label type uses it, so the pill can't be read as a legend color; the pill carries
+   an icon and a word, so the marking never rests on color alone (WCAG 1.4.1). Its dimensions scale like the sibling
+   primitives (.ps-select, .ps-input) do, since the block may later sit in tool UI. */
+.ps-admin-only {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: calc(1px * var(--ui-scale, 1)) dashed var(--color-asphalt-300);
+  border-radius: var(--border-radius-lg);
+  background-color: var(--color-neutral-100);
+}
+
+.ps-admin-only__heading {
+  margin: 0;
+  font: var(--text-small-bold);
+}
+
+.ps-admin-only__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xxs);
+  padding: calc(2px * var(--ui-scale, 1)) var(--space-xs);
+  border-radius: calc(999px * var(--ui-scale, 1));
+  font: var(--text-caption-semibold);
+  color: var(--color-neutral-white);
+  background-color: var(--color-asphalt-500);
+  cursor: help;
+}
+
+.ps-admin-only__pill:focus-visible {
+  outline: 2px solid var(--color-link-200);
+  outline-offset: 2px;
+}
+
+/* A control's caption, and a checkbox row, inside the block. */
+.ps-admin-only__label {
+  font: var(--text-caption-semibold);
+}
+
+.ps-admin-only__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font: var(--text-small-regular);
+}
+
+.ps-admin-only__icon {
+  width: calc(12px * var(--ui-scale, 1));
+  height: calc(12px * var(--ui-scale, 1));
+  -webkit-mask-image: url("/images/icons/shield-feather.svg");
+  mask-image: url("/images/icons/shield-feather.svg");
+}
+
 /* The single fixed-position card psTooltip.js shows for the active [data-ps-tooltip(-html)] trigger. Parked off-screen
    until positioned; pointer-events stays off so the card never steals the hover that opened it. Sits above the navbar
    and modals since a tooltip is always the most transient thing on screen.
@@ -2431,12 +2646,19 @@ kbd {
   position: fixed;
   left: -9999px;
   top: -9999px;
+
+  /* max-content, so the width comes from the text rather than from the room a host popover leaves it. */
+  width: max-content;
   max-width: calc(280px * var(--ui-scale, 1));
   padding: calc(5px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1));
   background: var(--color-asphalt-500);
   border-radius: calc(6px * var(--ui-scale, 1));
   box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
   font: var(--text-caption-regular);
+
+  /* No lone word on a card's last line. Not `balance`: a balanced card keeps its max-content width, leaving a gap. */
+  /* stylelint-disable-next-line plugin/use-baseline -- progressive: ignored where unsupported, nothing breaks */
+  text-wrap: pretty;
 
   /* Tighter than the token's 18px leading, which is set for running body copy: a tooltip is a line or two of aside,
      and at that length the token's spacing opens the card up more than the text inside it warrants. */
@@ -2445,7 +2667,11 @@ kbd {
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.12s ease;
+
+  /* Fades out as it fades in, rather than snapping away (#6148): `visibility` waits for the fade to finish before it
+     takes the card out of the page, and comes back at once when the card opens (`.ps-tooltip--visible`). Opacity
+     only, so nothing moves under reduced motion. */
+  transition: opacity 0.1s ease-in, visibility 0s linear 0.1s;
   z-index: calc(var(--navbar-z-index) + 70);
 }
 
@@ -2502,6 +2728,7 @@ kbd {
 .ps-tooltip--visible {
   opacity: 1;
   visibility: visible;
+  transition: opacity 0.15s ease-out, visibility 0s;
 }
 
 /* Light variant (data-ps-tooltip-theme="light"), for content drawn for a light ground. */
@@ -2534,4 +2761,24 @@ kbd {
 
 [data-ps-tooltip-pinnable] {
   cursor: pointer;
+}
+
+/* An interactive card (`data-ps-tooltip-interactive`, #6125) holds content a reader uses, so it takes the pointer (WCAG
+   1.4.13) and its content sizes and pads itself; the label card is the one such content (components/label-card.css). */
+.ps-tooltip--interactive {
+  max-width: none;
+  padding: 0;
+  pointer-events: auto;
+}
+
+/* A closing card is still on screen while it fades, and must not catch the click the labeler makes through it. */
+.ps-tooltip--interactive:not(.ps-tooltip--visible) {
+  pointer-events: none;
+}
+
+/* A long-press on an interactive trigger opens its card, so the platform's own long-press callout and text selection
+   stand aside. */
+[data-ps-tooltip-interactive] {
+  -webkit-touch-callout: none;
+  user-select: none;
 }

@@ -24,6 +24,11 @@
  * serving panoramas our metadata check has retired — which a page that trusts the flag (Validate, #5561) must
  * ignore, and a page that asks the provider first renders through the primary viewer.
  *
+ * A scripted street, the one place a search can miss, for a spec that needs imagery of a known shape. In the same
+ * options, `panos` (`{pano, lat, lng, links: [{pano, heading}]}`) exist from the start, and a location search answers
+ * the nearest one within the radius it asked for; in `emptyAreas` (`{lat, lng, radius}`, meters) a search that reaches
+ * none of them is `ZERO_RESULTS`. fixtures.js exports `scriptStreetImagery(context, options)`.
+ *
  * Contract with the app's inline loader (app/views/common/main.scala.html): that snippet appends this script with
  * `?callback=google.maps.__ib__`, then re-invokes `google.maps.importLibrary(name)` expecting the loaded script to
  * have replaced it — so this file installs its own `importLibrary` *before* calling the callback.
@@ -35,7 +40,7 @@
   'use strict';
   const google = (window.google = window.google || {});
   const maps = (google.maps = google.maps || {});
-  const options = { serveAnyPano: false, ...(window.googleMapsStubOptions || {}) };
+  const options = { serveAnyPano: false, panos: [], emptyAreas: [], ...(window.googleMapsStubOptions || {}) };
 
   // ── Events ──────────────────────────────────────────────────────────────────────────────────────────────────────
   // Listeners are stored per target object in a WeakMap so plain objects (and DOM nodes) can be targets too.
@@ -170,6 +175,26 @@
     Object.assign(new Error(`${what}: ZERO_RESULTS`), { code: StreetViewStatus.ZERO_RESULTS })
   );
 
+  for (const { pano, lat, lng, links = [] } of options.panos) {
+    mintPanoData(new LatLng(lat, lng), pano).links = links.map((link) => ({ description: 'stub street', ...link }));
+  }
+  /** Meters between two `{lat, lng}` literals, flat-earth: close enough at a street's scale. */
+  const metersBetween = (a, b) => (
+    Math.hypot((a.lng - b.lng) * 111320 * Math.cos((a.lat * Math.PI) / 180), (a.lat - b.lat) * 111320)
+  );
+  /**
+   * What a location search finds: the nearest scripted pano in range, nothing in an empty area, else a pano on the
+   * spot. The default radius is the real API's.
+   */
+  const searchLocation = (location, radius = 50) => {
+    const at = toLatLngLiteral(location);
+    const [nearest] = options.panos.filter((pano) => metersBetween(at, pano) <= radius)
+      .sort((a, b) => metersBetween(at, a) - metersBetween(at, b));
+    if (nearest) return panoRegistry.get(nearest.pano);
+    if (options.emptyAreas.some((area) => metersBetween(at, area) <= area.radius)) return null;
+    return mintPanoData(new LatLng(at));
+  };
+
   /** Mirrors the promise form of the real API: resolves `{data}`, rejects with `{code}` on a miss. */
   class StreetViewService {
     getPanorama(request, callback) {
@@ -179,7 +204,10 @@
             const data = lookupPano(request.pano);
             return data ? resolve({ data }) : reject(zeroResults(`pano ${request.pano}`));
           }
-          if (request.location) return resolve({ data: mintPanoData(new LatLng(request.location)) });
+          if (request.location) {
+            const data = searchLocation(request.location, request.radius);
+            return data ? resolve({ data }) : reject(zeroResults('location search'));
+          }
           reject(zeroResults('empty request'));
         }, 0);
       });
@@ -200,6 +228,7 @@
     #provider = null;
     constructor(el, options = {}) {
       super();
+      maps.__stub.panoramasBuilt += 1;
       mount(el, 'streetview');
       this.#pov = { heading: 0, pitch: 0, zoom: 1, ...(options.pov || {}) };
       if (options.pano) setTimeout(() => this.setPano(options.pano), 0);
@@ -211,6 +240,7 @@
     registerPanoProvider(provider) {
       this.#provider = provider;
     }
+    setVisible() {}
     #lookup(panoId) {
       const custom = this.#provider ? this.#provider(panoId) : null;
       return custom || lookupPano(panoId);
@@ -257,8 +287,9 @@
       ? Promise.resolve(libraries[name])
       : Promise.reject(new Error(`google-maps-stub: no library "${name}"`))
   );
-  // Test-side introspection: the options this install read, and what the fake service has minted so far.
-  maps.__stub = { options, panos: panoRegistry };
+  // Test-side introspection: the options this install read, what the fake service has minted so far, and how many
+  // panoramas the page has constructed, each of which Google would bill.
+  maps.__stub = { options, panos: panoRegistry, panoramasBuilt: 0 };
 
   // The loader passed its resolver as `callback=google.maps.__ib__`; calling it releases every pending importLibrary.
   const scriptUrl = document.currentScript?.src || 'https://maps.googleapis.com/maps/api/js';

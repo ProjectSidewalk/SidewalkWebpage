@@ -2,7 +2,7 @@ package service
 
 import com.google.inject.ImplementedBy
 import models.intersection.{IntersectionRebuildCounts, IntersectionTable}
-import models.utils.MyPostgresProfile
+import models.utils.{MyPostgresProfile, SqlFragments}
 import models.utils.MyPostgresProfile.api.*
 import play.api.db.slick.{DatabaseConfigProvider, HasDatabaseConfigProvider}
 import play.api.libs.json.{JsObject, Json}
@@ -73,6 +73,6 @@ class IntersectionServiceImpl @Inject() (
         sessionId = None
       )
     } yield IntersectionRebuildResult(counts.total, counts.inserted, counts.updated, counts.deleted, attributed)
-    db.run(action.transactionally)
+    db.run(SqlFragments.withoutTimeLimit(action))
   }
 }

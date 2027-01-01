@@ -1,16 +1,14 @@
 package service
 
 import models.street.{StreetEdgeStatus, StreetEdgeStatusChangeSource, StreetEdgeStatusChangeTable}
-import models.utils.MyPostgresProfile
 import models.utils.MyPostgresProfile.api.given
 import org.scalatest.BeforeAndAfterAll
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.Application
-import play.api.db.slick.DatabaseConfigProvider
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.Json
 import slick.dbio.DBIO
-import util.SidewalkSpec
+import util.{RolledBackDb, SidewalkSpec}
 
 import java.time.OffsetDateTime
 import scala.concurrent.Await
@@ -27,33 +25,46 @@ import scala.concurrent.duration.*
  * Seeds its own transitions against a real street and removes them afterwards. Requires a Postgres+PostGIS database
  * (DATABASE_URL / DATABASE_USER / DATABASE_PASSWORD, as in dev/CI); the scheduling actors are disabled.
  */
-class StreetLifecycleServiceSpec extends SidewalkSpec with BeforeAndAfterAll with GuiceOneAppPerSuite {
+class StreetLifecycleServiceSpec
+    extends SidewalkSpec
+    with BeforeAndAfterAll
+    with GuiceOneAppPerSuite
+    with RolledBackDb {
 
   override def fakeApplication(): Application =
     GuiceApplicationBuilder().disable[modules.ActorModule].build()
 
   private val statusChangeTable      = app.injector.instanceOf[StreetEdgeStatusChangeTable]
   private val streetLifecycleService = app.injector.instanceOf[StreetLifecycleService]
-  private val regionService          = app.injector.instanceOf[RegionService]
-  private val dbConfig               = app.injector.instanceOf[DatabaseConfigProvider].get[MyPostgresProfile]
-
-  private def run[T](action: DBIO[T]): T = Await.result(dbConfig.db.run(action), 60.seconds)
 
   /** A real street to hang the seeded transitions off, since the log carries a foreign key to street_edge. */
   private lazy val streetEdgeId: Option[Int] =
     run(sql"SELECT street_edge_id FROM street_edge ORDER BY street_edge_id LIMIT 1".as[Int].headOption)
 
-  private def seedChange(oldStatus: StreetEdgeStatus, newStatus: StreetEdgeStatus, changedAt: OffsetDateTime): Unit = {
+  private def seedChangeAction(
+      oldStatus: StreetEdgeStatus,
+      newStatus: StreetEdgeStatus,
+      changedAt: OffsetDateTime
+  ): DBIO[Int] = {
     val streetId = streetEdgeId.get
-    val _        = run(
-      sqlu"""INSERT INTO street_edge_status_change (street_edge_id, old_status, new_status, changed_at, source)
-               VALUES ($streetId,
-                       $oldStatus,
-                       $newStatus,
-                       $changedAt,
-                       ${StreetEdgeStatusChangeSource.HideStreetsWithoutImagery})"""
-    )
+    sqlu"""INSERT INTO street_edge_status_change (street_edge_id, old_status, new_status, changed_at, source)
+            VALUES ($streetId,
+                    $oldStatus,
+                    $newStatus,
+                    $changedAt,
+                    ${StreetEdgeStatusChangeSource.HideStreetsWithoutImagery})"""
   }
+
+  private def seedChange(oldStatus: StreetEdgeStatus, newStatus: StreetEdgeStatus, changedAt: OffsetDateTime): Unit = {
+    val _ = run(seedChangeAction(oldStatus, newStatus, changedAt))
+  }
+
+  /**
+   * Runs `body` against an emptied status-change log, in a transaction that always rolls back, so its counts are exact
+   * on a database with real history and that history is left as found.
+   */
+  private def withEmptyLog[T](body: DBIO[T]): T =
+    runRolledBack(sqlu"DELETE FROM street_edge_status_change".andThen(body))
 
   private def cleanUp(): Unit = streetEdgeId.foreach { streetId =>
     val _ = run(sqlu"DELETE FROM street_edge_status_change WHERE street_edge_id = $streetId")
@@ -98,12 +109,12 @@ class StreetLifecycleServiceSpec extends SidewalkSpec with BeforeAndAfterAll wit
   "transitionsByWeek" should {
     "bucket transitions by week and destination status" in {
       assume(streetEdgeId.isDefined, "no streets in the connected database to attach a status change to")
-      cleanUp()
-      val now = OffsetDateTime.now
-      seedChange(StreetEdgeStatus.Open, StreetEdgeStatus.NoImagery, now)
-      seedChange(StreetEdgeStatus.NoImagery, StreetEdgeStatus.Closed, now.minusWeeks(3))
-
-      val weeks = run(statusChangeTable.transitionsByWeek(now.minusWeeks(8)))
+      val now   = OffsetDateTime.now
+      val weeks = withEmptyLog(for {
+        _     <- seedChangeAction(StreetEdgeStatus.Open, StreetEdgeStatus.NoImagery, now)
+        _     <- seedChangeAction(StreetEdgeStatus.NoImagery, StreetEdgeStatus.Closed, now.minusWeeks(3))
+        weeks <- statusChangeTable.transitionsByWeek(now.minusWeeks(8))
+      } yield weeks)
       weeks.filter(_.newStatus == StreetEdgeStatus.NoImagery).map(_.streetCount).sum mustBe 1
       weeks.filter(_.newStatus == StreetEdgeStatus.Closed).map(_.streetCount).sum mustBe 1
       weeks.map(_.weekStart).distinct must have size 2
@@ -111,20 +122,22 @@ class StreetLifecycleServiceSpec extends SidewalkSpec with BeforeAndAfterAll wit
 
     "count a street once even when it moved twice into the same status in one week" in {
       assume(streetEdgeId.isDefined, "no streets in the connected database to attach a status change to")
-      cleanUp()
-      val now = OffsetDateTime.now
-      seedChange(StreetEdgeStatus.Open, StreetEdgeStatus.NoImagery, now)
-      seedChange(StreetEdgeStatus.Closed, StreetEdgeStatus.NoImagery, now)
-
-      val weeks = run(statusChangeTable.transitionsByWeek(now.minusWeeks(2)))
+      val now   = OffsetDateTime.now
+      val weeks = withEmptyLog(for {
+        _     <- seedChangeAction(StreetEdgeStatus.Open, StreetEdgeStatus.NoImagery, now)
+        _     <- seedChangeAction(StreetEdgeStatus.Closed, StreetEdgeStatus.NoImagery, now)
+        weeks <- statusChangeTable.transitionsByWeek(now.minusWeeks(2))
+      } yield weeks)
       weeks.filter(_.newStatus == StreetEdgeStatus.NoImagery).map(_.streetCount).sum mustBe 1
     }
 
     "leave out transitions older than the window" in {
       assume(streetEdgeId.isDefined, "no streets in the connected database to attach a status change to")
-      cleanUp()
-      seedChange(StreetEdgeStatus.Open, StreetEdgeStatus.Closed, OffsetDateTime.now.minusWeeks(20))
-      run(statusChangeTable.transitionsByWeek(OffsetDateTime.now.minusWeeks(4))) mustBe empty
+      val now = OffsetDateTime.now
+      withEmptyLog(
+        seedChangeAction(StreetEdgeStatus.Open, StreetEdgeStatus.Closed, now.minusWeeks(20))
+          .andThen(statusChangeTable.transitionsByWeek(now.minusWeeks(4)))
+      ) mustBe empty
     }
   }
 
@@ -240,11 +253,17 @@ class StreetLifecycleServiceSpec extends SidewalkSpec with BeforeAndAfterAll wit
         LIMIT 1""".as[(Int, Double)].headOption)
       assume(picked.isDefined, "no open street with a priority row in the connected database")
       val (streetId, originalPriority) = picked.get
+      val regionId = run(sql"SELECT region_id FROM street_edge_region WHERE street_edge_id = $streetId".as[Int].head)
+      val completionsBefore = run(
+        sql"SELECT region_id, total_distance, audited_distance FROM region_completion".as[(Int, Double, Double)]
+      )
 
       try {
         run(sqlu"UPDATE street_edge SET status = 'no_imagery' WHERE street_edge_id = $streetId")
         run(sqlu"DELETE FROM street_edge_priority WHERE street_edge_id = $streetId")
         run(sqlu"INSERT INTO street_reopen_candidate (street_edge_id, n_panos) VALUES ($streetId, 2)")
+        run(sqlu"""INSERT INTO region_completion VALUES ($regionId, 0, 0)
+                   ON CONFLICT (region_id) DO UPDATE SET total_distance = 0""")
 
         Await.result(streetLifecycleService.reopenStreet(streetId), 120.seconds) mustBe
           StreetLifecycleService.ReopenOutcome.Reopened
@@ -257,8 +276,8 @@ class StreetLifecycleServiceSpec extends SidewalkSpec with BeforeAndAfterAll wit
         // nightly recalc only ever updates rows that exist.
         run(sql"SELECT priority FROM street_edge_priority WHERE street_edge_id = $streetId".as[Double].head) mustBe 1.0
         run(sql"SELECT COUNT(*) FROM street_reopen_candidate WHERE street_edge_id = $streetId".as[Int].head) mustBe 0
-        // The completion cache must not survive the reopen: the street's region now has more total distance.
-        run(sql"SELECT COUNT(*) FROM region_completion".as[Int].head) mustBe 0
+        // The reopened street adds to its region's total distance, so the stale zero must have been recomputed.
+        run(sql"SELECT total_distance FROM region_completion WHERE region_id = $regionId".as[Double].head) must be > 0.0
       } finally {
         run(sqlu"DELETE FROM street_edge_status_change WHERE street_edge_id = $streetId AND source = 'admin_reopen'")
         run(sqlu"DELETE FROM street_reopen_candidate WHERE street_edge_id = $streetId")
@@ -266,8 +285,11 @@ class StreetLifecycleServiceSpec extends SidewalkSpec with BeforeAndAfterAll wit
         run(sqlu"""INSERT INTO street_edge_priority (street_edge_id, priority)
                    VALUES ($streetId, $originalPriority)
                    ON CONFLICT (street_edge_id) DO UPDATE SET priority = EXCLUDED.priority""")
-        // Refill the completion cache so later suites that assume a populated one aren't cancelled.
-        val _ = Await.result(regionService.initializeRegionCompletionTable, 120.seconds)
+        // Back to the rows as found rather than a fresh rebuild: GeodesicDistanceSpec checks the seeded ones.
+        val _ = run(DBIO.sequence(completionsBefore.map { case (id, total, audited) =>
+          sqlu"""UPDATE region_completion SET total_distance = $total, audited_distance = $audited
+                 WHERE region_id = $id"""
+        }))
       }
     }
 

@@ -6,19 +6,19 @@
  * on both maps.
  *
  * Params: `unit` (streets|regions), `w` (per-type magnitudes, `CurbRamp:0.75,…`, present only when they differ from the
- * engine's defaults), `unaudited` (0|1), `clusters` (0|1, the evidence layer), `grade` (1 while the streets are colored
- * by slope, #5223; dropped on reading in a city whose streets have not been sampled), `sel` (selected street or region
- * id, read with `unit`), `dark` (1 for the dark basemap); and the insights dock's `dock` (0 when collapsed, 1 to open
- * it on a narrow window, where it otherwise starts collapsed) `b` (the brushed score range as `from-to` in whole
- * percent, on the histogram's 10-point bin edges), `gc` (the brushed slope classes as comma-separated indices from
- * the map's legend, gentlest first, `n` for "no slope data"; mutually exclusive with `b`, since one brush is in
- * force at a time) and `focus` (the region a rank-list click scoped the band to). The
- * places layer (#5311) adds `pc` (the enabled category ids, or `all`; absent when none are on, the default), and the
- * selected place as `place` (`lat,lng`) with `placeName` — the same pair the searched place will use (#5340), so a link
- * means one thing by "place". The grade scoring settings (#5223) ride in `gs` (`grade` is taken by the grade layer)
- * as `key:value` tokens, each present only where it differs from the engine's default: `w` (weight), `s` (statistic
- * id), `lo` / `hi` (the thresholds, as fractions), `b` (the barrier threshold, whose presence is what turns the
- * barrier on) and `ap` (1 to admit approximate grades).
+ * engine's defaults), `unaudited` (0|1), `clusters` (0|1, the evidence layer), `grade` (1 while the active unit is
+ * colored by grade, #5223; dropped on reading in a city whose streets have not been sampled), `sel` (selected street or
+ * region id, read with `unit`), `dark` (1 for the dark basemap); and the insights dock's `dock` (0 when collapsed, 1 to
+ * open it on a narrow window, where it otherwise starts collapsed) `b` (the brushed score range as `from-to` in whole
+ * percent, on the histogram's 10-point bin edges), `gc` (the brushed slope classes as comma-separated indices from the
+ * map's legend, gentlest first, `n` for "no slope data"; read in the streets unit only, as neighborhoods have classes
+ * of their own and no brush on them; mutually exclusive with `b`, since one brush is in force at a time) and `focus`
+ * (the region a rank-list click scoped the band to). The places layer (#5311) adds `pc` (the enabled category ids, or
+ * `all`; absent when none are on, the default), and the selected place as `place` (`lat,lng`) with `placeName` — the
+ * same pair the searched place will use (#5340), so a link means one thing by "place". The grade scoring settings
+ * (#5223) ride in `gs` (`grade` is taken by the grade layer) as `key:value` tokens, each present only where it differs
+ * from the engine's default: `w` (weight), `s` (statistic id), `lo` / `hi` (the thresholds, as fractions), `b` (the
+ * barrier threshold, whose presence is what turns the barrier on) and `ap` (1 to admit approximate grades).
  */
 
 import { AccessScoreModel } from './AccessScoreModel.js';
@@ -43,7 +43,7 @@ export class AccessScoreUrlSync {
 
   /** @type {AccessScoreModel} */
   #model;
-  /** @type {mapboxgl.Map} */
+  /** @type {maplibregl.Map} */
   #map;
   #writeTimer = null;
   #selection = null;
@@ -117,7 +117,7 @@ export class AccessScoreUrlSync {
     const focus = Number.parseInt(params.get('focus'), 10);
     // Open by default on a wide window; below the drawer's breakpoint the band's four stacked panels would cover
     // the whole map, so it starts collapsed there like the drawer does, unless the link says `dock=1`.
-    const narrow = typeof window.matchMedia === 'function' && window.matchMedia(MapSidebarDrawer.NARROW_QUERY).matches;
+    const narrow = window.matchMedia(MapSidebarDrawer.NARROW_QUERY).matches;
     /** @type {{open: boolean, brush: ?AccessScoreBrush, focus: ?number}} */
     const dock = {
       open: params.has('dock') ? params.get('dock') !== '0' : !narrow,
@@ -137,7 +137,7 @@ export class AccessScoreUrlSync {
     }
     // A slope-class brush (#5223) rides only where a score range did not: one thing is brushed at a time, and a
     // link carrying both was not written by this page.
-    if (!dock.brush) {
+    if (!dock.brush && state.unit !== 'regions') {
       const classes = AccessScoreUrlSync.#readGradeClasses(config, params.get('gc'));
       if (classes) dock.brush = { kind: 'grade', classes };
     }
@@ -148,7 +148,7 @@ export class AccessScoreUrlSync {
 
   /**
    * @param {AccessScoreModel} model - The model whose state is written.
-   * @param {mapboxgl.Map} map - The map, for the viewport params.
+   * @param {maplibregl.Map} map - The map, for the viewport params.
    */
   constructor(model, map) {
     this.#model = model;
@@ -214,14 +214,12 @@ export class AccessScoreUrlSync {
     };
 
     set('unit', state.unit, state.unit === defaults.unit);
-    const weights = this.#model.types.map((t) => `${t}:${this.#trim(state.weights[t])}`).join(',');
-    set('w', weights, this.#model.weightsAreDefault);
+    const { w, gs } = this.#weightParams();
+    set('w', w, w === '');
     set('unaudited', state.showUnaudited ? '1' : '0', state.showUnaudited === defaults.showUnaudited);
     set('clusters', state.showClusters ? '1' : '0', state.showClusters === defaults.showClusters);
     set('grade', '1', state.showGrade === defaults.showGrade);
-    // Empty for the defaults, and also for a barrier grade edited while the barrier is off, which a link cannot say.
-    const slope = this.#slopeParam(state.slope);
-    set('gs', slope, slope === '');
+    set('gs', gs, gs === '');
     const categories = state.placeCategories;
     set('pc', categories === null ? AccessScoreUrlSync.#ALL_CATEGORIES : (categories ?? []).join(','),
       categories !== null && categories.length === 0);
@@ -243,6 +241,43 @@ export class AccessScoreUrlSync {
     url.searchParams.set('lng', center.lng.toFixed(5));
     url.searchParams.set('zoom', this.#map.getZoom().toFixed(2));
     util.url.replaceQuery(url);
+  }
+
+  /**
+   * A neighborhood's report under the weights in force, so it opens on the score the map shows. Named by region id:
+   * the server redirects that to the report's slug, query and all, so the slug rule stays in one place.
+   * @param {number} regionId - The neighborhood.
+   * @returns {string} "/report/neighborhood/14?w=…&gs=…", each param only where it differs from the engine's.
+   */
+  reportHref(regionId) {
+    const set = Object.entries(this.#weightParams()).filter(([, value]) => value !== '');
+    return `/report/neighborhood/${regionId}${set.length > 0 ? `?${new URLSearchParams(set)}` : ''}`;
+  }
+
+  /**
+   * The City Report link for the weights in force. That page takes only `gs=w:0` (grade off); it ignores the rest.
+   * @returns {{search: string, standard: boolean}} `search` is the query string, '' for none; `standard` is whether
+   *   that page ignores a setting in force here.
+   */
+  cityReportParams() {
+    const { w, gs } = this.#weightParams();
+    const gradeOff = 'w:0';
+    const tokens = gs.split(',').filter((token) => token !== '');
+    const off = tokens.includes(gradeOff);
+    // With grade off, the other slope settings change nothing but the barrier, which that page can't take.
+    const ignored = off ? tokens.filter((token) => token.startsWith('b:')) : tokens;
+    return { search: off ? `?${new URLSearchParams({ gs: gradeOff })}` : '', standard: w !== '' || ignored.length > 0 };
+  }
+
+  /**
+   * The `w` and `gs` params for the weights in force, each empty where it matches the engine's defaults. `gs` is also
+   * empty for a barrier grade edited while the barrier is off, which a link cannot say.
+   * @returns {{w: string, gs: string}}
+   */
+  #weightParams() {
+    const { weights, slope } = this.#model.state;
+    const w = this.#model.types.map((t) => `${t}:${this.#trim(weights[t])}`).join(',');
+    return { w: this.#model.weightsAreDefault ? '' : w, gs: this.#slopeParam(slope) };
   }
 
   /**

@@ -112,16 +112,23 @@
     "title-route-complete": "Bravo! Sie haben Ihre Route beendet!",
     "subtitle": "Erkunden Sie {{distance}} von {{regionName}}",
     "badge-alt": "Ihr Missions-Abzeichen",
+    "map-title": "Karte Ihres Missionsfortschritts",
     "legend-title": "Missionsfortschritt",
     "legend-this-mission": "Diese Mission",
     "legend-previous-missions": "Frühere Missionen",
     "legend-community": "Fortschritt der Gemeinschaft",
+    "title-neighborhood-explored": "Alle Straßen in {{regionName}} sind jetzt erkundet!",
+    "subtitle-neighborhood-explored": "Mission abgeschlossen! Sie haben die letzte Straße erkundet, die noch niemand erfasst hatte.",
+    "legend-finishing-street": "Die letzte Straße, von Ihnen",
+    "finishing-street-callout": "Die letzte Straße",
+    "seal-label": "100 % erkundet",
     "stat-distance-all": "{{distance}} erkundet",
     "stat-distance-you": "Sie haben {{distance}} erkundet",
     "stat-labels-all": "{{count}} Markierungen erstellt",
     "stat-labels-you": "Sie haben {{count}} Markierungen hinzugefügt",
     "button-next-mission": "Nächste Erkundungsmission",
     "button-keep-exploring-here": "Hier weiter erkunden",
+    "button-new-neighborhood": "Ein neues Viertel erkunden",
     "button-try-validation": "Validierung starten"
   },
   "top-ui": {
@@ -137,7 +144,6 @@
     "feedback-title": "Weitere Ideen? War etwas verwirrend? Haben Sie einen Fehler gefunden?<br>Schicken Sie uns eine Rückmeldung!"
   },
   "right-ui": {
-    "opens-new-tab": "(wird in einem neuen Tab geöffnet)",
     "accuracy-tooltip": "Die Bewertung Ihrer Genauigkeit basiert auf der Validierung durch andere Nutzende. Wenn Ihre Genauigkeit tief ist, sehen Sie sich häufige Fehler unter <a href=\"/dashboard\" target=\"_blank\" id=\"tooltip-dashboard-link\">Ihrem Dashboard</a> an, um sich zu verbessern!",
     "no-accuracy-tooltip": "Wir benötigen mehr Daten, um Ihre Genauigkeit zu bewerten. Fügen Sie mehr Beschriftungen hinzu und melden Sie sich an, um die Bewertung Ihrer Genauigkeit zu verfolgen!",
     "current-mission": {
@@ -157,6 +163,9 @@
     },
     "route-unavailable": {
       "message": "Diese Route ist nicht verfügbar. Möglicherweise wurde sie gelöscht."
+    },
+    "street-unavailable": {
+      "message": "Diese Straße kann nicht erkundet werden. Möglicherweise gibt es dort keine Bilder, oder sie wurde entfernt."
     },
     "region-finished": {
       "message": "Du hast bereits alle Straßen in diesem Viertel erkundet, deshalb haben wir dich nach {{regionName}} gebracht."
@@ -178,9 +187,7 @@
     },
     "minimap": {
       "attribution-toggle": "Quellenangaben der Kartendaten",
-      "coach-dismiss": "Verstanden",
       "distance-left": "Noch {{distance}}",
-      "explore-current-location": "Drehen Sie sich um 360 Grad, um sicherzustellen, dass nichts übersehen wird.",
       "fit-mission": "Gesamte Mission anzeigen",
       "fit-street": "Zurück zur Straßenansicht",
       "route-overview": "Routenübersicht: Tippen, um die ganze Route zu sehen",
@@ -275,7 +282,7 @@
         "sand-gravel": "Schlamm/Sand/Kies (<tag-underline>v</tag-underline>)",
         "uncovered-manhole": "offen<tag-underline>e</tag-underline>r Schacht",
         "ends-abruptly": "endet <tag-underline>a</tag-underline>brupt",
-        "street-has-a-sidewalk": "St<tag-underline>r</tag-underline>asse hat ein Trottoir",
+        "other-side-has-a-sidewalk": "ande<tag-underline>r</tag-underline>e Seite hat ein Trottoir",
         "street-has-no-sidewalks": "S<tag-underline>t</tag-underline>rasse hat kein Trottoir",
         "gravel-dirt-road": "Kies-/Naturstrasse (<tag-underline>d</tag-underline>)",
         "shared-pedestrian-car-space": "gemeinsamer Raum für Fussgäng<tag-underline>e</tag-underline>r:innen und Autos",

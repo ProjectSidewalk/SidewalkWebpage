@@ -1,11 +1,4 @@
-/**
- * Label Clusters Map Preview Generator.
- *
- * Generates a live map preview of PS label clusters by fetching data directly from the Label Clusters API.
- *
- * @requires DOM element with id 'label-clusters-preview'
- * @requires mapbox-gl and js/api-docs/apiDocsMap.js
- */
+/** The /v3/api-docs/labelClusters preview: a live map of one region's label clusters, from the Label Clusters API. */
 
 import { geometryBounds } from '../common/geoBounds.js';
 import { util } from '../common/utilities.js';
@@ -15,8 +8,7 @@ import { ApiDocsTheme } from './apiDocsTheme.js';
 const CLUSTERS_LAYER = 'label-clusters';
 const REGION_SOURCE = 'preview-region';
 
-// Presentational only — it mirrors no backend value, and is picked to stay distinct from every label type color
-// against the dimmed basemap.
+// Our own choice, not a backend value: it stands apart from every label type color on the dimmed map.
 const REGION_COLOR = ApiDocsTheme.color('--color-link-200');
 
 export let config = {
@@ -118,6 +110,7 @@ export const LabelClustersPreview = {
   async createMap(container, regionData) {
     const map = await ApiDocsMap.create({
       container,
+      title: 'Map of label clusters',
       mapboxApiKey: config.mapboxApiKey,
       bounds: geometryBounds(regionData.geometry),
     });
@@ -182,8 +175,7 @@ export const LabelClustersPreview = {
     // The legend lists only the types actually drawn, so it never advertises one this region has none of.
     const typesInData = [...new Set(clusters.features.map((feature) => feature.properties.label_type))];
     const legend = ApiDocsMap.addOverlay(map, 'bottom-left', 'map-legend');
-    ApiDocsMap.renderLabelTypeLegend(legend, 'Label Types', typesInData, labelTypeInfo,
-      'No clusters in this region');
+    ApiDocsMap.renderLabelTypeLegend(legend, 'Label Types', typesInData, labelTypeInfo);
   },
 
   /**
@@ -206,7 +198,7 @@ export const LabelClustersPreview = {
         + `${util.escapeHTML(props.disagree_count)} disagree, ${util.escapeHTML(props.unsure_count)} unsure`;
 
       ApiDocsMap.popup(map, feature.geometry.coordinates.slice(), `
-        <h4>${util.escapeHTML(labelTypeInfo[props.label_type]?.display) || util.escapeHTML(props.label_type)}</h4>
+        <h3>${util.escapeHTML(labelTypeInfo[props.label_type]?.display) || util.escapeHTML(props.label_type)}</h3>
         <p>${util.escapeHTML(labelTypeInfo[props.label_type]?.description || '')}</p>
         <p>${severity}</p>
         <p>${clusterSize}</p>

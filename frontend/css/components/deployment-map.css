@@ -1,7 +1,7 @@
 /**
  * Project Sidewalk Deployment Map Styles (Consolidated)
  *
- * Styles for all MapBox-based PS deployment maps, popups, and the deployment sites dashboard layout.
+ * Styles for all PS deployment maps, popups, and the deployment sites dashboard layout.
  */
 
 /* ==========================================================================
@@ -166,7 +166,7 @@
    Popup Styles (Consolidated & Used by Both Pages)
    ========================================================================== */
 
-.deployment-popup .mapboxgl-popup-content {
+.deployment-popup .maplibregl-popup-content {
   padding: 16px;
   border-radius: 8px;
   box-shadow: 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -2px rgb(0 0 0 / 5%);
@@ -174,7 +174,7 @@
   max-width: 250px;
 }
 
-.deployment-popup .mapboxgl-popup-tip {
+.deployment-popup .maplibregl-popup-tip {
   border-top-color: var(--color-neutral-white);
 }
 
@@ -241,6 +241,21 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* :not([hidden]) because statCaption.js keeps AI's share of a total hidden until it has a count. */
+.popup-stat-group .ps-stat-ai:not([hidden]),
+.stat-group .ps-stat-ai:not([hidden]) {
+  display: block;
+  color: var(--color-asphalt-300);
+}
+
+.popup-stat-group .ps-stat-ai { font: var(--text-tiny-medium); }
+.stat-group .ps-stat-ai { font: var(--text-body-regular); }
+
+.popup-stat-group .ps-stat-ai__sep,
+.stat-group .ps-stat-ai__sep {
+  display: none;
 }
 
 .popup-stat-value {

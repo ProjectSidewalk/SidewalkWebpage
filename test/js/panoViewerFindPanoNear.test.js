@@ -188,12 +188,12 @@ describe('MapillaryViewer.findPanoNear', () => {
     viewer.viewer = { _navigator: { _api: { _data: { _accessToken: 'token' } } }, moveTo: vi.fn() };
   });
 
-  test('picks the image setLocation() would pick and reports its refined position', async () => {
+  test('picks the image setLocation() would pick and reports its refined position, with its raw fix', async () => {
     const near = metersFromHere(3);
     images = [image('far', metersFromHere(20)), image('near', near)];
 
     await expect(viewer.findPanoNear(HERE)).resolves.toEqual({
-      panoId: 'near', lat: near.lat, lng: near.lng + 0.00001,
+      panoId: 'near', lat: near.lat, lng: near.lng + 0.00001, rawLat: near.lat, rawLng: near.lng,
     });
     expect(viewer.viewer.moveTo).not.toHaveBeenCalled();
     expect(viewer.currPanoData).toBeUndefined();
@@ -444,7 +444,9 @@ describe('MapillaryViewer.lookupPanoPosition', () => {
     const there = metersFromHere(9);
     nodes.img1 = { lngLat: { lat: there.lat, lng: there.lng } };
     window.fetch = vi.fn();
-    await expect(viewer.lookupPanoPosition('img1')).resolves.toEqual({ lat: there.lat, lng: there.lng });
+    await expect(viewer.lookupPanoPosition('img1')).resolves.toEqual({
+      lat: there.lat, lng: there.lng, rawLat: there.lat, rawLng: there.lng,
+    });
     expect(window.fetch).not.toHaveBeenCalled();
     expect(viewer.viewer.moveTo).not.toHaveBeenCalled();
   });
@@ -459,7 +461,9 @@ describe('MapillaryViewer.lookupPanoPosition', () => {
         computed_geometry: { type: 'Point', coordinates: [refined.lng, refined.lat] },
       }),
     }));
-    await expect(viewer.lookupPanoPosition('img2')).resolves.toEqual({ lat: refined.lat, lng: refined.lng });
+    await expect(viewer.lookupPanoPosition('img2')).resolves.toEqual({
+      lat: refined.lat, lng: refined.lng, rawLat: gps.lat, rawLng: gps.lng,
+    });
     expect(window.fetch.mock.calls[0][0]).toMatch(/^https:\/\/graph\.mapillary\.com\/img2\?fields=/);
   });
 

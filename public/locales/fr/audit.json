@@ -82,16 +82,23 @@
     "title-route-complete": "Bravo ! Vous avez terminé votre itinéraire !",
     "subtitle": "Explorez {{distance}} de {{regionName}}",
     "badge-alt": "Votre badge de missions",
+    "map-title": "Carte de la progression de votre mission",
     "legend-title": "Progression de la mission",
     "legend-this-mission": "Cette mission",
     "legend-previous-missions": "Missions précédentes",
     "legend-community": "Progression de la communauté",
+    "title-neighborhood-explored": "Toutes les rues de {{regionName}} sont maintenant explorées !",
+    "subtitle-neighborhood-explored": "Mission terminée ! Vous avez exploré la dernière rue que personne n’avait encore parcourue.",
+    "legend-finishing-street": "La dernière rue, par vous",
+    "finishing-street-callout": "La dernière rue",
+    "seal-label": "100 % exploré",
     "stat-distance-all": "{{distance}} explorés",
     "stat-distance-you": "Vous avez exploré {{distance}}",
     "stat-labels-all": "{{count}} étiquettes créées",
     "stat-labels-you": "Vous avez ajouté {{count}} étiquettes",
     "button-next-mission": "Prochaine mission d'exploration",
     "button-keep-exploring-here": "Continuer à explorer ici",
+    "button-new-neighborhood": "Explorer un nouveau quartier",
     "button-try-validation": "Essayer la validation"
   },
   "tutorial-intro": {
@@ -137,7 +144,6 @@
     "feedback-title": "Une idée ? Quelque chose de confus ? Un bug repéré ?<br>Envoyez-nous vos commentaires !"
   },
   "right-ui": {
-    "opens-new-tab": "(s'ouvre dans un nouvel onglet)",
     "accuracy-tooltip": "La précision se fonde sur les validations des autres utilisateurs. Si la vôtre est faible, consultez vos erreurs récentes sur <a href=\"/dashboard\" target=\"_blank\" id=\"tooltip-dashboard-link\">votre tableau de bord</a> pour vous améliorer !",
     "no-accuracy-tooltip": "Il nous faut plus de données pour calculer votre précision. Ajoutez des étiquettes et créez un compte pour suivre votre précision !",
     "current-mission": {
@@ -157,6 +163,9 @@
     },
     "route-unavailable": {
       "message": "Cet itinéraire n'est pas disponible. Il a peut-être été supprimé."
+    },
+    "street-unavailable": {
+      "message": "Cette rue n'est pas disponible à l'exploration. Elle n'a peut-être pas d'images, ou elle a été supprimée."
     },
     "region-finished": {
       "message": "Vous avez déjà exploré toutes les rues de ce quartier, nous vous avons donc déplacé vers {{regionName}}."
@@ -178,9 +187,7 @@
     },
     "minimap": {
       "attribution-toggle": "Crédits des données cartographiques",
-      "coach-dismiss": "Compris",
       "distance-left": "{{distance}} restants",
-      "explore-current-location": "Tournez à 360 degrés pour ne rien manquer.",
       "fit-mission": "Afficher toute la mission",
       "fit-street": "Revenir au niveau de la rue",
       "route-overview": "Aperçu de l'itinéraire : touchez pour voir tout l'itinéraire",
@@ -275,7 +282,7 @@
         "sand-gravel": "boue / sable / gra<tag-underline>v</tag-underline>ier",
         "uncovered-manhole": "r<tag-underline>e</tag-underline>gard non couvert",
         "ends-abruptly": "s'<tag-underline>a</tag-underline>rrête brusquement",
-        "street-has-a-sidewalk": "la <tag-underline>r</tag-underline>ue a un trottoir",
+        "other-side-has-a-sidewalk": "l'aut<tag-underline>r</tag-underline>e côté a un trottoir",
         "street-has-no-sidewalks": "la rue n'a aucun <tag-underline>t</tag-underline>rottoir",
         "gravel-dirt-road": "route en gravier / en terre (<tag-underline>d</tag-underline>)",
         "shared-pedestrian-car-space": "<tag-underline>e</tag-underline>space partagé piétons / voitures",

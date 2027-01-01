@@ -90,8 +90,14 @@ function summarize(features) {
   return stats;
 }
 
-export function percent(count, total) {
-  return total > 0 ? Math.round(((count || 0) / total) * 100) : 0;
+/**
+ * A share of the region's street sides, as a whole percent. Only called once the region is known to have some.
+ * @param {number|undefined} count - Sides with one verdict; undefined when the region has none with it.
+ * @param {number} total - Every street side in the region.
+ * @returns {number}
+ */
+function percent(count, total) {
+  return Math.round(((count || 0) / total) * 100);
 }
 
 export function plural(count, noun) {
@@ -196,6 +202,7 @@ export const SidewalkPresencePreview = {
     container.innerHTML = '';
     const map = await ApiDocsMap.create({
       container,
+      title: 'Map of sidewalk presence',
       mapboxApiKey: config.mapboxApiKey,
       bounds: geometryBounds(regionData.geometry),
     });
@@ -273,7 +280,7 @@ export const SidewalkPresencePreview = {
     const summary = ApiDocsMap.addOverlay(map, 'top-right', 'map-stats');
     const absent = stats.byPresence.absent || 0;
     summary.innerHTML = `
-      <h4>Summary</h4>
+      <h3>Summary</h3>
       <div><strong>Street sides:</strong> ${util.escapeHTML(stats.faces)}</div>
       <div><strong>No sidewalk:</strong> ${percent(absent, stats.faces)}%</div>
       <div><strong>Sidewalk:</strong> ${percent(stats.byPresence.present, stats.faces)}%</div>
@@ -317,7 +324,7 @@ export const SidewalkPresencePreview = {
       });
 
       ApiDocsMap.popup(map, e.lngLat, `
-        <h4>Street ${util.escapeHTML(props.street_edge_id)}, ${util.escapeHTML(props.street_side)} side</h4>
+        <h3>Street ${util.escapeHTML(props.street_edge_id)}, ${util.escapeHTML(props.street_side)} side</h3>
         <p><strong>Verdict:</strong> ${util.escapeHTML(presenceLabel(props.presence))}</p>
         <p><strong>Basis:</strong> ${util.escapeHTML(describeBasis(props))}</p>
         ${firstLabel ? `<p><strong>NoSidewalk labels placed:</strong> ${firstLabel} to ${lastLabel}</p>` : ''}

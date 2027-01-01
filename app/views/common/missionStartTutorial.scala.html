@@ -1,6 +1,6 @@
 @()(using assets: AssetsFinder)
 @* Every icon here sits next to text that already names it, hence the empty alt. *@
-<div class="mission-start-tutorial-overlay">
+<div class="mission-start-tutorial-overlay" data-skip-target>
   <div class="mst-content audit-selectable">
     <div class="mst-instruction-1 no-select"></div>
     <div class="mst-instruction-2 no-select"></div>
@@ -91,7 +91,7 @@
           <div class="label-type-subtitle"></div>
           <div class="label-type-description"></div>
 
-          <div class="button button--large button--primary mission-start-tutorial-done-btn" role="button">Start mission</div>
+          <button type="button" class="button button--large button--primary mission-start-tutorial-done-btn">Start mission</button>
         </div>
       </div>
       <div class="next-slide-button">

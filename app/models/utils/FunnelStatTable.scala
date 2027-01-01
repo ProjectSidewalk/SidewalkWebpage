@@ -216,6 +216,8 @@ class FunnelStatTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
           s" AND webpage_activity.timestamp >= NOW() - ($d * INTERVAL '1 day')"
       )
       .getOrElse("")
+    // Each user's deepest step is found before the cohort is joined. Postgres's row counts for new accounts can be
+    // months old, so it guesses one new account and then scans every event table again for each real one (#6109).
     val query =
       s"""
         WITH cohort AS (
@@ -224,12 +226,17 @@ class FunnelStatTable @Inject() (protected val dbConfigProvider: DatabaseConfigP
             INNER JOIN sidewalk_login.sidewalk_user ON sidewalk_user.user_id = webpage_activity.user_id
             WHERE TRUE $newSince
         ),
+        deepest_later AS MATERIALIZED (
+            SELECT later.user_id, MAX(later.step) AS step
+            FROM ( $events ) later
+            GROUP BY later.user_id
+        ),
         events AS (
             SELECT user_id, 1 AS step FROM cohort
             UNION ALL
-            SELECT later.user_id, later.step
-            FROM ( $events ) later
-            INNER JOIN cohort ON cohort.user_id = later.user_id
+            SELECT deepest_later.user_id, deepest_later.step
+            FROM deepest_later
+            INNER JOIN cohort ON cohort.user_id = deepest_later.user_id
         ),
         device AS (
             SELECT DISTINCT ON (user_id) user_id, dev

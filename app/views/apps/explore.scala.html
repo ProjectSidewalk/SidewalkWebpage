@@ -6,7 +6,7 @@
 @(
   commonData: service.CommonPageData, title: String, user: models.user.SidewalkUserWithRole,
   surveyData: Seq[SurveyQuestionWithOptions], tutorialStreetId: Int, makeCrops: Boolean,
-  basemap: play.api.libs.json.JsObject
+  basemap: play.api.libs.json.JsObject, walkPlanner: play.api.libs.json.JsValue
 )(using request: RequestHeader, messages: Messages, assets: AssetsFinder, config: play.api.Configuration)
 
 @currentCity = @{commonData.allCityInfo.filter(_.cityId == commonData.cityId).head}
@@ -38,8 +38,8 @@
 
   <div id="page-loading">
     <div id="loading-animation">
-      <p class="loading-text">@Messages("loading")</p>
-      <img src='@assets.path("videos/ProjectSidewalk_LoadingAnimation_WithArmMovement_Medium.webp")' alt='@Messages("loading")'>
+      <p class="loading-text">@Messages(views.ViewHelpers.randomLoadingHeadline())</p>
+      @views.html.common.loadingLogo()
       <span class="ps-mask-icon loading-failed-icon" aria-hidden="true"></span>
       <p class="loading-sub-text">@Messages("loading.encouragement")</p>
     </div>
@@ -109,17 +109,8 @@
     </div>
   </dialog>
 
-  <div class="tool-ui ps-invisible">
-    <div id="area-completion-overlay-wrapper">
-      <div class="overlay-text">
-        <div id="area-completion-overlay">
-          <p id="area-completion-title" class="overlay-header">Neighborhood Complete!</p>
-          <p id="area-completion-body">Hurray! You just helped complete this neighborhood! You can:</p>
-          <span class="overlay-option" id="continue-current">Continue in this neighborhood</span>
-          <span class="overlay-option" id="redirect-new">Go to a new neighborhood</span>
-        </div>
-      </div>
-    </div>
+  <main class="tool-ui ps-invisible">
+    <h1 class="sr-only">@Messages("navbar.explore")</h1>
     <div id="already-completed-region-overlay">
       <div class="overlay-text">
         <div id="already-completed-region-text">
@@ -215,7 +206,7 @@
       <div id="explore-sidebar" class="audit-selectable">
         @* Global user stats, matching the user dashboard (label count, accuracy, distance). *@
         <section id="explore-sidebar__stats" class="explore-sidebar__section">
-          <h1 class="explore-sidebar__heading">@Messages("audit.right.ui.overall.stats")</h1>
+          <h2 class="explore-sidebar__heading">@Messages("audit.right.ui.overall.stats")</h2>
           <div class="explore-sidebar__stats-row">
             <div class="explore-sidebar__stat">
               <img class="explore-sidebar__stat-icon" src='@assets.path("images/icons/noun_pin_location_2342268_cropped.png")' alt="@Messages("label.icon.alt")">
@@ -241,7 +232,7 @@
           </div>
           <a id="explore-sidebar__leaderboard-cta" class="explore-sidebar__see-all" href="/leaderboard" target="_blank" rel="noopener">
             <span data-i18n="audit:right-ui.stats.leaderboard-cta">See the community leaderboard</span>
-            <span class="sr-only" data-i18n="audit:right-ui.opens-new-tab">(opens in a new tab)</span>
+            <span class="sr-only" data-i18n="common:opens-new-tab">(opens in a new tab)</span>
             <svg class="explore-sidebar__see-all-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
               <polyline points="15 3 21 3 21 9"></polyline>
@@ -252,7 +243,7 @@
 
         @* Progress toward the next labeling and exploring badges. Populated by BadgeProgress. *@
         <section id="explore-sidebar__badges" class="explore-sidebar__section">
-          <h1 class="explore-sidebar__heading" data-i18n="audit:right-ui.badges.title">Badges</h1>
+          <h2 class="explore-sidebar__heading" data-i18n="audit:right-ui.badges.title">Badges</h2>
           <div class="explore-sidebar__badge-list">
             <div class="explore-sidebar__badge" id="explore-sidebar__badge-labels">
               <div class="explore-sidebar__badge-icon" tabindex="0" role="img">
@@ -277,7 +268,7 @@
           </div>
           <a id="explore-sidebar__dashboard-cta" class="explore-sidebar__see-all" href="/dashboard#achievements" target="_blank" rel="noopener">
             <span data-i18n="audit:right-ui.badges.dashboard-cta">Check out your dashboard</span>
-            <span class="sr-only" data-i18n="audit:right-ui.opens-new-tab">(opens in a new tab)</span>
+            <span class="sr-only" data-i18n="common:opens-new-tab">(opens in a new tab)</span>
             <svg class="explore-sidebar__see-all-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
               <polyline points="15 3 21 3 21 9"></polyline>
@@ -288,7 +279,7 @@
 
         @* Current mission: header, description, mission progress, plus the region progress bar and the minimap that fills the remaining sidebar height. *@
         <section id="explore-sidebar__mission" class="explore-sidebar__section explore-sidebar__section--map">
-          <h1 id="current-mission-header" class="explore-sidebar__heading"></h1>
+          <h2 id="current-mission-header" class="explore-sidebar__heading"></h2>
 
           @* Exit link for custom-route walks; unhidden by MissionPanel in route mode. Pauses the walk server-side,
              so re-entering the route later resumes where the user left off (#4833). *@
@@ -315,7 +306,7 @@
 
             @if(currentCity.cityId == "chandigarh-india") {
               <div id="mission-guidance-status-box">
-                <h1 id="mission-guidance-header" class="explore-sidebar__heading">Mission Guidance</h1>
+                <h3 id="mission-guidance-header" class="explore-sidebar__heading">Mission Guidance</h3>
                 <span id="mission-guidance-status"></span>
               </div>
             }
@@ -359,11 +350,6 @@
                 <span id="minimap-mission-progress-percent"></span>
                 <span id="minimap-mission-progress-distance"></span>
               </span>
-            </div>
-            @* First-run coach mark; replaces the old always-on banner. Shown/dismissed by ObservedArea. *@
-            <div id="minimap-coach" class="minimap-coach-hidden">
-              <span data-i18n="audit:right-ui.minimap.explore-current-location">Turn 360 degrees to make sure nothing is missed.</span>
-              <button id="minimap-coach-dismiss" type="button" data-i18n="audit:right-ui.minimap.coach-dismiss">Got it</button>
             </div>
             @* Always-on mini legend (Explored / Route ahead); click to expand the full key card (MinimapLegend.js). *@
             <button id="minimap-legend-toggle" type="button" aria-expanded="false" aria-controls="minimap-legend-card"
@@ -454,16 +440,6 @@
         </section>
       </div>
       <div id="interaction-area-holder" onselectstart="return true;">
-        <div id="alert-holder" class="ps-hidden">
-          <div id="alert" role="status" aria-live="polite">
-            <svg id="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-            <p id="alert-message"></p>
-            <button id="alert-dont-show" type="button">@Messages("dont.show.again")</button>
-            <button id="alert-close" type="button" aria-label="@Messages("explore.alert.close")">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-            </button>
-          </div>
-        </div>
         <div id="street-view-holder">
           <div id="speed-limit-sign" class="speed-limit-sign" data-design-style="us-canada" tabindex="0" role="img" data-i18n-tooltip="common:speed-limit-tooltip">
             <div class="speed-limit-holder">
@@ -687,6 +663,11 @@
         <div id="modal-mission-complete-foreground" class="modal-foreground" role="dialog" aria-modal="true" aria-labelledby="modal-mission-complete-title">
           <header class="mission-complete__header">
             <img id="modal-mission-complete-badge" class="mission-complete__badge" alt="">
+            @* Takes the badge's place when this mission finished the neighborhood's last unexplored street (#6039). *@
+            <div id="modal-mission-complete-seal" class="mission-complete__seal" hidden>
+              <svg class="mission-complete__seal-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>
+              <span id="modal-mission-complete-seal-text"></span>
+            </div>
             <div class="mission-complete__heading">
               <h1 id="modal-mission-complete-title"></h1>
               <p id="modal-mission-complete-subtitle" class="mission-complete__subtitle"></p>
@@ -713,6 +694,10 @@
                 <li class="mission-complete__legend-item" id="modal-mission-complete-legend-community">
                   <span class="mission-complete__legend-line mission-complete__legend-line--community"></span>
                   <span data-i18n="audit:mission-complete.legend-community"></span>
+                </li>
+                <li class="mission-complete__legend-item" id="modal-mission-complete-legend-finishing" hidden>
+                  <span class="mission-complete__legend-line mission-complete__legend-line--finishing"></span>
+                  <span data-i18n="audit:mission-complete.legend-finishing-street"></span>
                 </li>
               </ul>
             </div>
@@ -753,10 +738,10 @@
         </div>
       </div>
     </div>
-  </div>
+  </main>
 
   @* Pre-tutorial intro walkthrough shown before the onboarding tutorial begins (driven by TutorialIntro.js). *@
-  <div id="tutorial-intro" class="tutorial-intro audit-selectable" role="region" aria-labelledby="tutorial-intro-title">
+  <div id="tutorial-intro" class="tutorial-intro audit-selectable" data-skip-target role="region" aria-labelledby="tutorial-intro-title">
     <div class="tutorial-intro__inner">
       <div class="tutorial-intro__header">
         <p class="tutorial-intro__eyebrow" data-i18n="audit:tutorial-intro.eyebrow"></p>
@@ -889,6 +874,8 @@
     "user": {"username": @jsonForScript(user.username), "role": "@user.role.name", "userId": "@user.userId"},
     "tutorialStreetId": @tutorialStreetId,
     "language": "@messages.lang.code",
+    @* The languages label cards are written in (#6125): a page in another keeps its old hovers and never fetches them. *@
+    "labelCardLanguages": @jsonForScript(Seq(models.label.LabelCardCatalog.Language)),
     "countryId": "@currentCity.countryId",
     "mapboxApiKey": "@commonData.mapboxApiKey",
     "makeCrops": @makeCrops,
@@ -900,6 +887,8 @@
        (StreetCoverage) so the client's coverage tracking and the server's completion check agree. *@
     "streetCoverage": @jsonForScript(models.audit.StreetCoverage.asJson),
     "basemap": @jsonForScript(basemap),
+    @* The walk planner's thresholds (#5526): domain values, so application.conf owns them (walk-planner.*). *@
+    "walkPlanner": @jsonForScript(walkPlanner),
     "imagerySource": "@commonData.imagerySource.name",
     "viewerAccessToken": "@commonData.imageryAccessToken"
   }</script>

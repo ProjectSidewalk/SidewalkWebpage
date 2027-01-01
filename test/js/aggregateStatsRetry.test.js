@@ -26,8 +26,11 @@ const STATS_PARAGRAPH_ID = 'project-sidewalk-aggregate-stats';
 const GOOD_FIXTURE = {
   km_explored: 1234,
   km_explored_no_overlap: 1000,
+  km_mapped: 900,
   total_labels: 50000,
+  ai_labels: 0,
   total_validations: 30000,
+  ai_validations: 0,
   num_cities: 18,
   num_countries: 9,
   num_languages: 7,

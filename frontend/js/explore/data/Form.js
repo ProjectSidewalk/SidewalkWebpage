@@ -25,6 +25,10 @@ export class Form {
   // enough that the button still feels like it responded to the click.
   static #CROP_WAIT_CAP_MS = 800;
 
+  // Resends of a save the server was too busy to take, and the wait added before each: 30 s in all, as in Validate.
+  static #MAX_BUSY_RETRIES = 5;
+  static #BUSY_RETRY_MS = 2000;
+
   #dataStoreUrl;
   #config;
   #labelContainer;
@@ -159,13 +163,8 @@ export class Form {
         // route walk: priorities choose the next street, and a route's next street is fixed by its walking order.
         request_updated_street_priority: !this.#config.isOnboarding && !this.#config.userRouteId
           && (task.getAuditedDistance() / task.lineDistance()) > 0.6,
-        // How far along the street the user has gotten, as partial-audit data for a future fractional-coverage model.
-        // Free exploration has no start to measure from, so it sends its covered meters instead.
-        audited_distance_m: this.#config.isExploreAddressMode
-          ? task.getCoveredDistanceM()
-          : util.math.kmsToMeters(task.getAuditedDistance()),
-        // Free exploration only (#5733): the server credits the street from these, never from the completed flag.
-        covered_ranges: this.#config.isExploreAddressMode ? task.getCoveredRanges() : null,
+        // The server credits the street from these, never from the completed flag (#5733, #5669).
+        covered_ranges: task.getCoveredRanges(),
         // Which route_street row this task was served for. An out-and-back route walks one street twice, so the
         // server can't re-derive the traversal from street_edge_id alone. Null outside a route session.
         route_street_id: task.getProperty('routeStreetId'),
@@ -249,6 +248,25 @@ export class Form {
   }
 
   /**
+   * POSTs a submission, sending it again while the answer is a 503. That status means the server was too busy to
+   * start on it, so nothing was saved and a resend can't save anything twice.
+   *
+   * @param {Record<string, any>} data - The compiled submission data.
+   * @returns {Promise<Response>} The first answer that isn't a 503, or the last 503 once the tries run out.
+   */
+  async #post(data) {
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetch(this.#dataStoreUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(data),
+      });
+      if (response.status !== 503 || attempt === Form.#MAX_BUSY_RETRIES) return response;
+      await new Promise((resolve) => setTimeout(resolve, Form.#BUSY_RETRY_MS * (attempt + 1)));
+    }
+  }
+
+  /**
    * Submit the compiled data to the back end and apply the server's response.
    *
    * @param {Record<string, any>} data - The compiled submission data.
@@ -258,11 +276,7 @@ export class Form {
   #submit(data, task) {
     this.#labelContainer.clearLabelsToLog();
 
-    return fetch(this.#dataStoreUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify(data),
-    })
+    return this.#post(data)
       .then((response) => {
         // A failed submission (e.g. the server's JSON 500) must not fall through to the success handler below, which
         // would clobber the task's audit_task_id with undefined and desync the next submission.

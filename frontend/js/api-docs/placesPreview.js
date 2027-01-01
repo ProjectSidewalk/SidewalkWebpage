@@ -83,6 +83,7 @@ export const PlacesPreview = {
     const bounds = features.length ? featureCollectionBounds({ type: 'FeatureCollection', features }) : null;
     const map = await ApiDocsMap.create({
       container: mapElement,
+      title: 'Map of places',
       mapboxApiKey: config.mapboxApiKey,
       ...(bounds ? { bounds } : { center: [0, 0], zoom: 1 }),
     });
@@ -131,7 +132,7 @@ export const PlacesPreview = {
         ${util.escapeHTML(category)} (${util.escapeHTML(n)})
       </div>
     `).join('');
-    element.innerHTML = `<h4>Places by category</h4>${rows}`;
+    element.innerHTML = `<h3>Places by category</h3>${rows}`;
   },
 
   /** Wire up the click popup for the place layer. */
@@ -148,7 +149,7 @@ export const PlacesPreview = {
         : '';
 
       ApiDocsMap.popup(map, e.lngLat, `
-        <h4>${name}</h4>
+        <h3>${name}</h3>
         <p><strong>Category:</strong> ${util.escapeHTML(p.category)} &nbsp;
           <strong>Place ID:</strong> ${util.escapeHTML(p.place_id)}</p>
         <p><strong>Nearest street:</strong> ${street}</p>

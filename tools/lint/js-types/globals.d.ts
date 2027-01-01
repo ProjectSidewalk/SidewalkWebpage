@@ -28,6 +28,19 @@ declare namespace mapboxgl {
   type NavigationControl = import('mapbox-gl').NavigationControl;
   type Popup = import('mapbox-gl').Popup;
 }
+// maplibre-gl's types the same way (`maplibregl.Map`).
+declare namespace maplibregl {
+  type ControlPosition = import('maplibre-gl').ControlPosition;
+  type GeoJSONSource = import('maplibre-gl').GeoJSONSource;
+  type LngLat = import('maplibre-gl').LngLat;
+  type LngLatBounds = import('maplibre-gl').LngLatBounds;
+  type LngLatLike = import('maplibre-gl').LngLatLike;
+  type Map = import('maplibre-gl').Map;
+  type MapMouseEvent = import('maplibre-gl').MapMouseEvent;
+  type Marker = import('maplibre-gl').Marker;
+  type Popup = import('maplibre-gl').Popup;
+  type StyleSpecification = import('maplibre-gl').StyleSpecification;
+}
 declare namespace GeoJSON {
   type Geometry = import('geojson').Geometry;
   type GeometryCollection = import('geojson').GeometryCollection;
@@ -64,9 +77,9 @@ interface Window {
   cityNameShort: string;
   // The landing page's neighborhood choropleth, kept here so the AccessScore Spotlight can light a row's region on
   // it. Optional: it is created on the visitor's first interaction, so it is absent for the first moments of a page.
-  choropleth?: mapboxgl.Map;
+  choropleth?: maplibregl.Map;
   // The deployment sites map, kept here so the resize handler can reach it.
-  citiesMap?: mapboxgl.Map;
+  citiesMap?: maplibregl.Map;
   // Explore's rasterized label icons, by icon path. Set up by Label.js.
   labelIconCache: Record<string, HTMLCanvasElement>;
   // Stamped from LabelType.pageStampJson.
@@ -79,6 +92,10 @@ interface Window {
     isPrimaryValidate: boolean;
   }>;
   logWebpageActivity: (activity: string, async?: boolean) => void;
+  // Stamped from ValidationReason.pageStampJson (#5475): each label type's canned reasons per vote, in menu order.
+  validationReasons: Record<string, Record<string, string[]>>;
+  // Stamped from PanoDataService.MapillaryMaxPoseTiltDeg; absent in jsdom and the error pages.
+  mapillaryMaxPoseTiltDeg?: number;
   // Pannellum is a classic script that puts itself here; sdk/pannellum.js reads it back.
   pannellum: any;
   panoramaxLicenses: Record<string, { name: string; url: string }>;

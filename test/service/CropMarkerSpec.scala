@@ -1,6 +1,9 @@
 package service
 
-import models.label.LabelPointTable
+import models.label.{Label, LabelPointTable, LabelType}
+import service.CropService.SnapshotOutcome
+
+import java.time.OffsetDateTime
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 
@@ -55,5 +58,40 @@ class CropMarkerSpec extends AnyFunSuite with Matchers {
     CropService.acceptsSnapshot(300, 1) shouldBe false
     CropService.acceptsSnapshot(0, 100) shouldBe false
     CropService.acceptsSnapshot(6000, 4000) shouldBe false // A real snapshot is capped at 1440 wide.
+    // The tallest frame Explore can send, and the first legal shape past the pixel ceiling it sets.
+    CropService.acceptsSnapshot(1440, 2880) shouldBe true
+    CropService.acceptsSnapshot(2000, 3500) shouldBe false
+  }
+
+  private def label(userId: String = "owner", labelType: LabelType = LabelType.CurbRamp, tutorial: Boolean = false) =
+    Label(
+      labelId = 7, auditTaskId = 1, missionId = 1, userId = userId, panoId = "pano", labelType = labelType,
+      deleted = false, temporaryLabelId = 1, timeCreated = OffsetDateTime.now, tutorial = tutorial, streetEdgeId = 1,
+      agreeCount = 0, disagreeCount = 0, unsureCount = 0, correct = None, severity = None, description = None,
+      tags = Nil
+    )
+
+  test("snapshotRefusal lets a label's creator store its first crop, under its real type") {
+    CropService.snapshotRefusal(label(), "owner", "CurbRamp", cropExists = false) shouldBe None
+  }
+
+  test("snapshotRefusal accepts a deleted label: one deleted before the first flush still uploads") {
+    val deleted = label().copy(deleted = true)
+    CropService.snapshotRefusal(deleted, "owner", "CurbRamp", cropExists = false) shouldBe None
+  }
+
+  test("snapshotRefusal names why every other upload is refused") {
+    import SnapshotOutcome.*
+    CropService.snapshotRefusal(label(), "stranger", "CurbRamp", cropExists = false) shouldBe Some(NotOwner)
+    CropService.snapshotRefusal(label(), "owner", "Obstacle", cropExists = false) shouldBe Some(WrongType)
+    CropService.snapshotRefusal(label(tutorial = true), "owner", "CurbRamp", cropExists = false) shouldBe
+      Some(TutorialLabel)
+    CropService.snapshotRefusal(label(), "owner", "CurbRamp", cropExists = true) shouldBe Some(AlreadyHasCrop)
+  }
+
+  test("snapshotRefusal tells a stranger nothing about the label beyond that it isn't theirs") {
+    // Ownership is decided before the type, the tutorial flag and the crop are looked at.
+    val refused = CropService.snapshotRefusal(label(tutorial = true), "stranger", "Obstacle", cropExists = true)
+    refused shouldBe Some(SnapshotOutcome.NotOwner)
   }
 }

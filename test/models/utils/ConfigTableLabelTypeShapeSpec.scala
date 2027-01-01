@@ -27,8 +27,8 @@ class ConfigTableLabelTypeShapeSpec extends SidewalkSpec with GuiceOneAppPerSuit
     // manual swap back to the pre-373 label_type_id columns plus a lookup table to join.
     "still succeed, reading label types through the lookup table" in {
       val scratch      = "ci_lookup_shape_scratch"
-      val clonedTables = Seq("street_edge", "audit_task", "user_stat", "label", "config", "label_validation", "tag",
-        "mission", "audit_task_interaction_small", "voided_label_validation")
+      val clonedTables = Seq("street_edge", "street_edge_priority", "audit_task", "user_stat", "label", "config",
+        "label_validation", "tag", "mission", "audit_task_interaction_small", "voided_label_validation")
       val (agg, ids, scorecard) = runRolledBack(for {
         schema <- currentSchema
         _      <- sqlu"CREATE SCHEMA #$scratch"

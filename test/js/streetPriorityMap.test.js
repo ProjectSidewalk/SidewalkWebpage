@@ -124,7 +124,7 @@ describe('StreetPriorityMap.init', () => {
     document.body.innerHTML = '<div id="priority-map"></div>';
     new StreetPriorityMap('priority-map', { mapboxToken: 'pk.test' }).init(geojson());
     // Both corners come from different features, so a bounds box built from only the first would fail here.
-    expect(state.options.bounds.toArray()).toEqual([[-122.4, 47.55], [-122.34, 47.66]]);
+    expect(state.options.bounds).toEqual([[-122.4, 47.55], [-122.34, 47.66]]);
     expect(state.options.container).toBe('priority-map');
     expect(mapboxgl.accessToken).toBe('pk.test');
   });
@@ -375,5 +375,32 @@ describe('StreetPriorityMap.highlightSegments', () => {
     state.featureStates.length = 0;
     map.clearHighlight();
     expect(state.featureStates).toEqual([]);
+  });
+});
+
+describe('StreetPriorityMap edge cases (#5840)', () => {
+  test('a tier the page does not know is drawn in the fallback color and named by its raw key', () => {
+    expect(StreetPriorityTiers.colorFor('archived')).toBe(StreetPriorityTiers.FALLBACK);
+    expect(StreetPriorityTiers.labelFor('archived')).toBe('archived');
+  });
+
+  test('runs without any callbacks, and ignores a pointer move that hit no street', async () => {
+    const state = stubMapbox();
+    document.body.innerHTML = '<div id="priority-map"></div>';
+    const map = new StreetPriorityMap('priority-map', { mapboxToken: 'pk.test' });
+    const ready = map.init(geojson());
+    state.mapInstance.finishLoad();
+    await ready;
+    const fire = (event, payload) => state.handlers.find((h) => h.event === event).handler(payload);
+
+    fire('mousemove', { features: [] });
+    expect(state.popup.attached).toBe(false);
+    const feature = geojson().features[0];
+    fire('mousemove', { features: [{ id: 1, properties: feature.properties }], lngLat: { lng: 0, lat: 0 } });
+    fire('mouseleave', {});
+    fire('click', { features: [{ id: 1, properties: feature.properties }] });
+    expect(state.featureStates.at(-1)).toEqual({
+      target: { source: 'imagery-priority-streets', id: 1 }, value: { hover: false },
+    });
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Tests for the Gallery's review-list mode (`/gallery?labelIds=…`, issue #5444).
+ * Tests for Gallery's review-list mode (`/gallery?labelIds=…`, issue #5444).
  *
  * List mode is a different contract from the filtered grid: the server picked the cards and their order, so the
  * client must show them as they arrived, never re-fetch while paging through them, and never let the (unrendered)
@@ -59,7 +59,7 @@ const FULL_PAGE = [201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212];
 /** One card past a page, so paging and the page-boundary handoff are exercised. */
 const LONG_LIST = [...FULL_PAGE, 213, 214, 215];
 
-describe('the Gallery in review-list mode', () => {
+describe('Gallery in review-list mode', () => {
   let GalleryFilter;
   let CardContainer;
   /** The real ExpandedView, so the "k of N" indicator and the cross-page handoff are actually exercised. */
@@ -83,7 +83,8 @@ describe('the Gallery in review-list mode', () => {
     function build(labelIds) {
       document.body.innerHTML = '<div class="gallery-list-bar"></div>';
       return new GalleryFilter(
-        null, null, null, { regionIds: [], aiValidationOptions: [], labelIds }, fakeTracker(),
+        null, null, null,
+        { regionIds: [], aiValidationOptions: [], defaultValidationOptions: ['correct'], labelIds }, fakeTracker(),
       );
     }
 
@@ -240,6 +241,7 @@ describe('the Gallery in review-list mode', () => {
         labelDetail.create.lastDetail = {
           panoManager: { warmUp: vi.fn() },
           showLabel: vi.fn(() => Promise.resolve()),
+          saveOpenEdits: vi.fn(),
         };
         return labelDetail.create.lastDetail;
       };
@@ -256,12 +258,16 @@ describe('the Gallery in review-list mode', () => {
         getAppliedSeverities: () => [],
         getAppliedTagsByType: () => ({}),
         getSort: () => 'random',
+        getSource: () => 'all',
+        getIncludeLowQuality: () => false,
         onUpdate: (listener) => { cardFilter.listener = listener; },
-        onSortChange: () => {},
+        onRestart: () => {},
         disable: vi.fn(),
         enable: vi.fn(),
       };
       tracker = fakeTracker();
+      // A failed request is reported on the console; silenced here and asserted by the tests that fail one.
+      vi.spyOn(console, 'error').mockImplementation(() => {});
     });
 
     /** @returns {string} The rendered "k of N" text, or '' while the indicator is hidden. */
@@ -307,7 +313,6 @@ describe('the Gallery in review-list mode', () => {
       const container = await listContainer(LIST_IDS);
 
       container.updateCardsNewPage();
-      container.updateCardsByFilter();
 
       expect(requests).toHaveLength(1);
       expect(container.getCurrentCards().getCards().map((card) => card.getLabelId())).toEqual(LIST_IDS);
@@ -339,6 +344,14 @@ describe('the Gallery in review-list mode', () => {
       // The cap is the server's, read back off the element — never a frontend literal.
       expect(document.getElementById('gallery-list-truncated').textContent)
         .toBe('gallery:list-truncated:{"count":100,"max":500}');
+    });
+
+    it('rewrites the count of a list that fits the cap, which renders no truncation notice', async () => {
+      document.getElementById('gallery-list-truncated').remove();
+
+      await listContainer(LIST_IDS, []);
+
+      expect(document.getElementById('gallery-list-count').textContent).toBe('gallery:list-count:{"count":3}');
     });
 
     it('leaves the unavailable list hidden when every id came back', async () => {
@@ -388,6 +401,7 @@ describe('the Gallery in review-list mode', () => {
       expect(labelsNotFoundShown()).toBe(false);
       // The count the server rendered still stands, rather than being rewritten to "0 labels in this list".
       expect(document.getElementById('gallery-list-count').textContent).toBe('3 labels in this list');
+      expect(console.error).toHaveBeenCalledWith(new Error('/label/labels responded 500'));
     });
 
     it('treats an answer with no labels in it as a failed request', async () => {
@@ -399,6 +413,7 @@ describe('the Gallery in review-list mode', () => {
 
       expect(document.getElementById('gallery-list-error').hidden).toBe(false);
       expect(cardFilter.enable).toHaveBeenCalled();
+      expect(console.error).toHaveBeenCalledWith(new Error('/label/labels returned no labels'));
     });
 
     it('reloads the cards when the sidebar reports a change', async () => {
@@ -464,7 +479,7 @@ describe('the Gallery in review-list mode', () => {
       it('hands a card on the next page to the expanded view across the page turn', async () => {
         const view = container.getExpandedView();
         view.updateCardIndex(11); // Last card of page 1.
-        expect(positionText()).toBe('gallery:list-position:{"k":12,"n":15}');
+        expect(positionText()).toBe('common:list-position:{"k":12,"n":15}');
 
         view.nextLabel(false);
         await flush();
@@ -473,13 +488,13 @@ describe('the Gallery in review-list mode', () => {
         // what opens it. Landing on the wrong card here is how a review queue silently skips a label.
         expect(container.getCurrentPage()).toBe(2);
         expect(view.getReferenceCard().getLabelId()).toBe(LONG_LIST[12]);
-        expect(positionText()).toBe('gallery:list-position:{"k":13,"n":15}');
+        expect(positionText()).toBe('common:list-position:{"k":13,"n":15}');
 
         view.previousLabel(false);
         await flush();
         expect(container.getCurrentPage()).toBe(1);
         expect(view.getReferenceCard().getLabelId()).toBe(LONG_LIST[11]);
-        expect(positionText()).toBe('gallery:list-position:{"k":12,"n":15}');
+        expect(positionText()).toBe('common:list-position:{"k":12,"n":15}');
       });
 
       it('jumps a deep link to its card on a later page', async () => {
@@ -488,7 +503,7 @@ describe('the Gallery in review-list mode', () => {
 
         expect(container.getCurrentPage()).toBe(2);
         expect(container.getExpandedView().getReferenceCard().getLabelId()).toBe(LONG_LIST[13]);
-        expect(positionText()).toBe('gallery:list-position:{"k":14,"n":15}');
+        expect(positionText()).toBe('common:list-position:{"k":14,"n":15}');
         expect(requests).toHaveLength(1);
       });
 
@@ -496,7 +511,7 @@ describe('the Gallery in review-list mode', () => {
         expect(container.jumpToLabel(LONG_LIST[2])).toBe(true);
 
         expect(container.getCurrentPage()).toBe(1);
-        expect(positionText()).toBe('gallery:list-position:{"k":3,"n":15}');
+        expect(positionText()).toBe('common:list-position:{"k":3,"n":15}');
       });
 
       it('reports a label the list does not hold, so the caller can fall back', () => {
@@ -550,7 +565,7 @@ describe('the Gallery in review-list mode', () => {
 
       it('does not let that deep link ambush the next page turn', async () => {
         // A target on page 1 was the worst of it: the late restore ran #setPage(1) and undid the turn the
-        // user had just made, which reads as the Gallery refusing to page.
+        // user had just made, which reads as Gallery refusing to page.
         slowExpandedView();
         window.history.replaceState({}, '', `/gallery?labelIds=x&labelId=${LONG_LIST[0]}`);
         const raced = await listContainer(LONG_LIST, [], LONG_LIST);
@@ -594,7 +609,7 @@ describe('the Gallery in review-list mode', () => {
         // by-id path left cardIndex at -1 and restarted from the first card.
         expect(view.cardIndex).toBe(13);
         expect(view.getReferenceCard().getLabelId()).toBe(LONG_LIST[13]);
-        expect(positionText()).toBe('gallery:list-position:{"k":14,"n":15}');
+        expect(positionText()).toBe('common:list-position:{"k":14,"n":15}');
       });
     });
   });

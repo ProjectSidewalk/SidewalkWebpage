@@ -1,9 +1,11 @@
 package modules
 
 import controllers.AssetsFinder
+import controllers.helper.ControllerUtils
 import models.api.ApiError
 import play.api.http.DefaultHttpErrorHandler
-import play.api.http.Status.{INTERNAL_SERVER_ERROR, NOT_FOUND}
+import play.api.http.HeaderNames.RETRY_AFTER
+import play.api.http.Status.{INTERNAL_SERVER_ERROR, NOT_FOUND, SERVICE_UNAVAILABLE}
 import play.api.i18n.{Messages, MessagesApi}
 import play.api.libs.typedmap.TypedMap
 import play.api.mvc.Results.*
@@ -85,17 +87,41 @@ class CustomErrorHandler @Inject() (
   }
 
   override def onServerError(request: RequestHeader, exception: Throwable): Future[Result] = {
-    logger.error("Server error occurred: " + exception.getMessage, exception)
-    logUserInfo(request)
-    // API requests get a problem+json 500 (without leaking exception internals); other routes keep Play's default
-    // (dev error page / generic HTML) error handling.
-    if (isApiRequest(request)) {
-      Future.successful(
-        ApiError.toResult(ApiError.internalServerError("An internal error occurred while processing the request."))
-      )
-    } else {
-      super.onServerError(request, exception)
+    if (ControllerUtils.isOverloaded(exception)) Future.successful(tooBusy(request))
+    else {
+      logger.error("Server error occurred: " + exception.getMessage, exception)
+      logUserInfo(request)
+      // API requests get a problem+json 500 (without leaking exception internals); other routes keep Play's default
+      // (dev error page / generic HTML) error handling.
+      if (isApiRequest(request)) {
+        Future.successful(
+          ApiError.toResult(ApiError.internalServerError("An internal error occurred while processing the request."))
+        )
+      } else {
+        super.onServerError(request, exception)
+      }
     }
+  }
+
+  /**
+   * Answers a request the city was too busy to take (#5238): a 503 that says when to come back, not a 500.
+   *
+   * @return A 503 with `Retry-After`: problem+json for the API, the shared error page otherwise.
+   */
+  private def tooBusy(request: RequestHeader): Result = {
+    // One short line and no user lookup: these come by the thousand, and the lookup is one more query on a full queue.
+    logger.warn(s"Too busy to serve ${request.method} ${request.path}")
+    val result: Result =
+      if (isApiRequest(request)) {
+        ApiError.toResult(ApiError.temporarilyUnavailable("The server is busy right now. Please try again shortly."))
+      } else {
+        given messages: Messages = messagesApi.preferred(request)
+        ServiceUnavailable(
+          views.html.errors
+            .errorPage(SERVICE_UNAVAILABLE, Messages("error.500.heading"), Messages("error.500.message"))
+        )
+      }
+    result.withHeaders(RETRY_AFTER -> ControllerUtils.BusyRetryAfterSeconds.toString)
   }
 
   /**

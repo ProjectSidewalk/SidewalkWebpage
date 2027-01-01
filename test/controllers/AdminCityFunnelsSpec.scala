@@ -10,7 +10,7 @@ import util.SidewalkSpec
 
 /**
  * Smoke tests for the cross-city engagement-funnel endpoints (#288): GET /adminapi/cityFunnels (Owner) and
- * GET /adminapi/updateFunnelStats (Admin).
+ * POST /adminapi/updateFunnelStats (Admin).
  *
  * Verifies the routes are wired (not 404) and the auth guards are in place — unauthenticated requests are redirected to
  * sign-in rather than served data — across the optional window param. Boots the full application with a real DB.
@@ -41,10 +41,9 @@ class AdminCityFunnelsSpec extends SidewalkSpec with GuiceOneAppPerSuite {
     }
   }
 
-  "GET /adminapi/updateFunnelStats" should {
-    "redirect unauthenticated users to the sign-in page (not 404)" in {
-      val resp = route(app, FakeRequest(GET, "/adminapi/updateFunnelStats")).get
-      status(resp) must (be >= 300 and be < 400)
+  "POST /adminapi/updateFunnelStats" should {
+    "answer an unauthenticated request with 401 (not 404)" in {
+      status(route(app, FakeRequest(POST, "/adminapi/updateFunnelStats")).get) mustBe UNAUTHORIZED
     }
   }
 }
