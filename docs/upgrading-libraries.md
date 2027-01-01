@@ -228,7 +228,12 @@ version hold needs an `ignore` entry there**, or Dependabot bumps straight past 
   unthemed `tom-select.css`; the picker's look comes from `svv-validation-menu.css`.
 - **vega, vega-lite, vega-embed** — the coverage charts on the admin dashboard. We write Vega-Lite specs and hand them
   to `vegaEmbed`, which pulls in Vega itself as the renderer, so all three move together. When bumping vega-lite's
-  major, also bump the `$schema` URL in the specs under `frontend/js/admin-dashboard/`.
+  major, also bump the `$schema` URL in the specs under `frontend/js/admin-dashboard/`. Each of Vega's thirty or so
+  packages has to be installed once: a second copy of one draws empty charts with a clean console, and npm adds one when
+  vega and vega-lite are bumped apart and ask for different versions. `test/js/vegaSingleCopy.test.js` fails that
+  install, and `admin-pages.spec.js` checks the Coverage chart has bars. vega-embed puts its `vega-embed` class on the
+  chart's own container and adds its styles as an adopted stylesheet, which comes after every page stylesheet, so a rule
+  of ours beats one of its rules only by being more specific, never by coming later.
 
 ## Python
 
