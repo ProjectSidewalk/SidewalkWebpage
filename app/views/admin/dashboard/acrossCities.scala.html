@@ -71,7 +71,7 @@
       <div class="ac-hero-stat"><span class="ac-hero-value" id="now-contributors-7d">—</span><span class="ac-hero-label">Contributors</span><span class="ac-hero-delta" id="now-contributors-7d-delta"></span><span class="ac-hero-ai" id="now-contributors-7d-anon"></span><span class="ac-hero-ai" id="now-contributors-7d-ai"></span></div>
       <div class="ac-hero-stat"><span class="ac-hero-value" id="now-cities-active">—</span><span class="ac-hero-label">Cities active</span></div>
       <div class="ac-hero-stat"><span class="ac-hero-value" id="now-top-city">—</span><span class="ac-hero-label">Top city this week</span><span class="ac-hero-delta" id="now-top-city-count"></span></div>
-      <div class="ac-hero-stat"><span class="ac-hero-value" id="now-new-contributors">—</span><span class="ac-hero-label">New contributors this calendar week</span></div>
+      <div class="ac-hero-stat"><span class="ac-hero-value" id="now-new-contributors">—</span><span class="ac-hero-label">New accounts this calendar week (incl. anonymous)</span></div>
     </div>
 
     <h3 class="ac-chart-group-title" id="this-week">Past 7 days @views.html.apps.report.info("The past 6 days plus today so far, in Pacific time. The bars won't add up exactly to the tiles above, which count the last 168 hours.")</h3>
@@ -129,6 +129,44 @@
       <span class="coverage-status" id="ac-top-status" role="status" aria-live="polite"></span>
       <a class="ac-see-all" href="#activity">See all cities →</a>
     </div>
+
+    @* New contributors (#6194): people whose first label or validation in any city is recent. Built by
+       AcrossCitiesPage from the endpoint's new_contributors block; each city in a row links to that person's admin
+       page on that city's own deployment. *@
+    <h3 class="ac-chart-group-title" id="new-contributors">New contributors</h3>
+    <p class="ac-prose">Registered people whose first label or validation in any city falls in the window, busiest
+      first. Anonymous and AI accounts are left out; each city links to the person's admin page.</p>
+    @for((windowKey, title) <- Seq("7d" -> "Past 7 days", "30d" -> "Past 30 days")) {
+      <h4 class="ac-chart-title" id="new-contributors-@windowKey-title">@title</h4>
+      <div class="ac-table-wrap">
+        @* Both windows share one fixed column layout, so the 7-day table lines up as a slice of the 30-day one. *@
+        <table class="ps-table ps-table--compact ac-table ac-new-table" id="ac-new-@windowKey-table"
+               aria-labelledby="new-contributors-@windowKey-title">
+          <colgroup>
+            <col><col class="ac-new-col-role"><col><col class="ac-new-col-signed"><col class="ac-new-col-first">
+            <col class="ac-new-col-labels"><col class="ac-new-col-validations">
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col" data-sort="username" data-sort-default="asc" class="ac-th-text">Contributor</th>
+              <th scope="col" data-sort="role" data-sort-default="asc" class="ac-th-text">Role</th>
+              <th scope="col" class="ac-th-text">Cities</th>
+              <th scope="col" data-sort="signed_up_at" class="ac-th-wrap"
+                  data-ps-tooltip="When the account registered; where that isn't recorded, when it first visited.">
+                Signed up</th>
+              <th scope="col" data-sort="first_contribution_at" class="ac-th-wrap"
+                  data-ps-tooltip="Their first label or validation in any city.">First contribution</th>
+              <th scope="col" data-sort="labels">Labels</th>
+              <th scope="col" data-sort="validations">Validations</th>
+            </tr>
+          </thead>
+          <tbody id="ac-new-@windowKey-tbody"></tbody>
+        </table>
+      </div>
+      <div class="ac-table-foot ac-prose">
+        <span class="coverage-status" id="ac-new-@windowKey-status" role="status" aria-live="polite"></span>
+      </div>
+    }
   </div>
 
   <div class="page-section" id="ac-map-section">

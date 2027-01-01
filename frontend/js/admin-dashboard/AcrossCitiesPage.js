@@ -109,6 +109,7 @@ export class AcrossCitiesPage {
   #windowSummary = null; // Rolling 7d-vs-prior-7d totals for the "Today & this week" tiles (#4758).
   #windowByCity = {};    // The same rolling windows per city id, for the "Most active cities" table (#4758).
   #trendSeries = {};     // { recent: [...], all: [...] } weekly aggregates for the over-time charts.
+  #newContributors = null; // The "New contributors" block (#6194), or null while the server is still gathering it.
   #trendRange = 'recent';// Which over-time range is shown: 'recent' (12 wks) | 'all'.
 
   /** Sort state per sortable table, keyed by table element id; each entry is `{ key, dir }` with dir 'asc' | 'desc'. */
@@ -117,6 +118,9 @@ export class AcrossCitiesPage {
     'ac-top-table': { key: 'activity_7d', dir: 'desc' },
     'ac-activity-table': { key: 'days_since_activity', dir: 'asc' },
     'ac-traffic-table': { key: 'traffic.sessions_7d', dir: 'desc' },
+    // 'activity' names no header: it is the server's busiest-first order, which no column shows on its own.
+    'ac-new-7d-table': { key: 'activity', dir: 'desc' },
+    'ac-new-30d-table': { key: 'activity', dir: 'desc' },
   };
 
   #trafficUrl;
@@ -161,6 +165,7 @@ export class AcrossCitiesPage {
       this.#dayTipCards.clear(); // Cards are keyed by day, and a reload can bring new numbers for the same day.
       this.#windowSummary = (data && data.window_summary) || null;
       this.#windowByCity = (data && data.window_by_city) || {};
+      this.#newContributors = (data && data.new_contributors) || null;
       this.#joinActivityWindows();
       this.#renderHero();
       this.#renderNow();
@@ -171,6 +176,10 @@ export class AcrossCitiesPage {
       this.#wireSorting('ac-table', () => this.#renderTable());
       this.#wireSorting('ac-top-table', () => this.#renderTopCities());
       this.#wireSorting('ac-activity-table', () => this.#renderActivity());
+      for (const windowKey of /** @type {const} */ (['7d', '30d'])) {
+        this.#wireSorting(`ac-new-${windowKey}-table`, () => this.#renderNewContributors(windowKey));
+        this.#renderNewContributors(windowKey);
+      }
       this.#renderTable();
       this.#renderCoverage();
       this.#renderTopCities();
@@ -329,7 +338,7 @@ export class AcrossCitiesPage {
       AdminShell.setText('now-top-city-count', `${this.#num(top.activity_window.labels_7d)} labels`);
     }
 
-    // New contributors: the all-time weekly series' last point is the current (partial) Pacific calendar week — the
+    // New accounts: the all-time weekly series' last point is the current (partial) Pacific calendar week — the
     // only series that knows each person's true first-activity week, hence the calendar-week (not rolling) basis.
     const week = this.#allTimeTrend.length ? this.#allTimeTrend[this.#allTimeTrend.length - 1] : null;
     if (week) AdminShell.setText('now-new-contributors', this.#num(week.new_users));
@@ -930,7 +939,9 @@ export class AcrossCitiesPage {
 
   /**
    * Wires click-to-sort onto one table's `th[data-sort]` headers. Clicking the active column flips direction;
-   * switching columns starts descending (biggest first) except for the city name, which reads naturally A→Z.
+   * switching columns starts descending (biggest first) except for the city name and any header marked
+   * `data-sort-default="asc"` (names, roles), which read naturally A→Z. The `ac-th-text` alignment class plays no
+   * part: the Scorecard's Status and Coverage headers carry it and still start biggest first.
    *
    * @param {string} tableId - Element id of the table; must have an entry in `#sortState`.
    * @param {Function} render - Re-renders that table's body from the updated sort state.
@@ -944,7 +955,7 @@ export class AcrossCitiesPage {
           state.dir = state.dir === 'asc' ? 'desc' : 'asc';
         } else {
           state.key = key;
-          state.dir = key === 'city_name' ? 'asc' : 'desc';
+          state.dir = key === 'city_name' || th.dataset.sortDefault === 'asc' ? 'asc' : 'desc';
         }
         render();
       });
@@ -1120,6 +1131,140 @@ export class AcrossCitiesPage {
     AdminShell.setText('ac-top-status', active.length > rows.length
       ? `Top ${rows.length} of ${this.#num(active.length)} cities active in the past 7 days.`
       : `${this.#num(active.length)} ${active.length === 1 ? 'city' : 'cities'} active in the past 7 days.`);
+  }
+
+  // --- New contributors ------------------------------------------------------------------------------------------
+
+  /**
+   * Fills one "New contributors" table (#6194): people whose first label or validation in any city falls in the
+   * window, as the server ranked them (busiest first, capped) until a header is clicked.
+   *
+   * Each city in a row links to that person's admin page on that city's own deployment, since that is where their work
+   * there can be reviewed. The Signed up cell falls back to the account's first visit, labeled as such, when no
+   * registration time is recorded. Sorting reorders only the rows the server sent; it can't bring back people past
+   * the cap, which the status line says.
+   *
+   * @param {'7d'|'30d'} windowKey - Which window's table to fill.
+   */
+  #renderNewContributors(windowKey) {
+    const tbody = document.getElementById(`ac-new-${windowKey}-tbody`);
+    if (!tbody) return;
+    const statusId = `ac-new-${windowKey}-status`;
+    const period = windowKey === '7d' ? 'past 7 days' : 'past 30 days';
+    const block = this.#newContributors;
+    if (!block) {
+      // Null means cold or failed, and a failure can last past one retry, so the copy promises neither.
+      tbody.innerHTML = '<tr><td colspan="7" class="dq-empty">New contributors aren\'t available yet. After a deploy '
+        + 'they take a few minutes; reload to check again.</td></tr>';
+      AdminShell.setText(statusId, '');
+      return;
+    }
+    const win = block[windowKey === '7d' ? 'past_7_days' : 'past_30_days'] || { total: 0, contributors: [] };
+    const people = win.contributors || [];
+    // The list can be served from a cache up to two hours old, so say when it was measured, empty or not.
+    const asOf = block.as_of ? `Counted ${AdminShell.relativeTime(block.as_of)}.` : '';
+    if (!people.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="dq-empty">No new contributors in the ${period}.</td></tr>`;
+      AdminShell.setText(statusId, asOf);
+      return;
+    }
+    const tableId = `ac-new-${windowKey}-table`;
+    const state = this.#sortState[tableId];
+    const rows = AcrossCitiesPage.#sortedPeople(people, state.key, state.dir);
+    tbody.innerHTML = rows.map((p) => `
+        <tr>
+          <td>${util.escapeHTML(p.username)}</td>
+          <td>${util.escapeHTML(p.role)}</td>
+          <td>${this.#personCityLinks(p)}</td>
+          <td class="ac-num ac-wrap">${AcrossCitiesPage.#signedUpCell(p)}</td>
+          <td class="ac-num">${AcrossCitiesPage.#timeCell(p.first_contribution_at)}</td>
+          <td class="ac-num">${this.#num(p.labels)}</td>
+          <td class="ac-num">${this.#num(p.validations)}</td>
+        </tr>`).join('');
+    this.#markSortedHeader(tableId);
+    const total = win.total ?? people.length;
+    const count = total > people.length
+      ? `Top ${this.#num(people.length)} of ${this.#num(total)} new contributors in the ${period}.`
+      : `${this.#num(total)} new ${total === 1 ? 'contributor' : 'contributors'} in the ${period}.`;
+    AdminShell.setText(statusId, asOf ? `${count} ${asOf}` : count);
+  }
+
+  /**
+   * Sorts new contributors by one column. Dates compare as instants, names and roles by locale; the input order (the
+   * server's busiest-first ranking) breaks ties, since `Array.prototype.sort` is stable.
+   *
+   * @param {Array<Record<string, any>>} people - One window's contributors.
+   * @param {string} key - A `data-sort` key, or 'activity' for labels plus validations.
+   * @param {string} dirStr - 'asc' or 'desc'.
+   * @returns {Array<Record<string, any>>} A new sorted array; the input is not mutated.
+   */
+  static #sortedPeople(people, key, dirStr) {
+    const dir = dirStr === 'asc' ? 1 : -1;
+    const val = (p) => {
+      if (key === 'activity') return (p.labels ?? 0) + (p.validations ?? 0);
+      if (key === 'username' || key === 'role') return String(p[key] ?? '').toLowerCase();
+      // The cell shows the first visit where no sign-up is recorded, so the sort reads what is shown.
+      if (key === 'signed_up_at') return Date.parse(p.signed_up_at ?? p.first_visit_at) || 0;
+      if (key === 'first_contribution_at') return Date.parse(p.first_contribution_at) || 0;
+      return p[key] ?? 0;
+    };
+    return people.slice().sort((a, b) => {
+      const va = val(a);
+      const vb = val(b);
+      if (typeof va === 'string' && typeof vb === 'string') return va.localeCompare(vb) * dir;
+      if (va < vb) return -1 * dir;
+      if (va > vb) return 1 * dir;
+      return 0;
+    });
+  }
+
+  /**
+   * One person's cities, each a link to their admin page on that city's deployment. The accessible name starts with
+   * the visible city name (WCAG 2.5.3) and says the link opens a new tab.
+   *
+   * @param {Record<string, any>} p - A new contributor, with its `cities`.
+   * @returns {string} The links' markup, comma-separated; a city without a usable URL is plain text.
+   */
+  #personCityLinks(p) {
+    return (p.cities || []).map((city) => {
+      const name = city.city_name || city.city_id;
+      const counts = `${this.#num(city.labels)} labels, ${this.#num(city.validations)} validations`;
+      const href = AcrossCitiesPage.#adminUrl(city.url, p.username);
+      if (!href) return `<span data-ps-tooltip="${util.escapeHTML(counts)}">${util.escapeHTML(name)}</span>`;
+      const label = `${name}: ${p.username}'s admin page, ${counts} (opens in a new tab)`;
+      return `<a href="${util.escapeHTML(href)}" target="_blank" rel="noopener" `
+        + `aria-label="${util.escapeHTML(label)}" data-ps-tooltip="${util.escapeHTML(counts)}">`
+        + `${util.escapeHTML(name)}</a>`;
+    }).join(', ');
+  }
+
+  /**
+   * A relative time with the exact one in the page's tooltip. Focusable, since the tooltip opens on focus as well as
+   * hover, so keyboard users can read the exact time too.
+   *
+   * @param {?string} ts - An ISO timestamp.
+   * @returns {string} A `<time>` element, or a muted dash when there is no timestamp.
+   */
+  static #timeCell(ts) {
+    if (!ts) return '<span class="ac-muted">—</span>';
+    const exact = new Date(ts).toLocaleString();
+    return `<time datetime="${util.escapeHTML(ts)}" tabindex="0" data-ps-tooltip="${util.escapeHTML(exact)}">`
+      + `${util.escapeHTML(AdminShell.relativeTime(ts))}</time>`;
+  }
+
+  /**
+   * The Signed up cell: the registration time, or the account's first visit, labeled as such, where no registration
+   * is recorded.
+   *
+   * @param {Record<string, any>} p - A new contributor.
+   * @returns {string} The cell's contents.
+   */
+  static #signedUpCell(p) {
+    if (p.signed_up_at) return AcrossCitiesPage.#timeCell(p.signed_up_at);
+    if (!p.first_visit_at) return AcrossCitiesPage.#timeCell(null);
+    // Each piece stays whole, so a narrow table drops "(first visit)" under the date rather than splitting either.
+    return `<span class="ac-nowrap">${AcrossCitiesPage.#timeCell(p.first_visit_at)}</span> `
+      + '<span class="ac-muted ac-nowrap">(first visit)</span>';
   }
 
   // --- Activity section -------------------------------------------------------------------------------------------
