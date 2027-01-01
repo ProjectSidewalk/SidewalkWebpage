@@ -5,7 +5,7 @@
       "no-curb-ramp": "Ist das eine <b>fehlende Trottoirabsenkung</b>?",
       "obstacle": "Ist das ein <b>Hindernis</b>?",
       "surface-problem": "Ist das ein <b>Oberflächenproblem</b>?",
-      "no-sidewalk": "Sollte hier eine<b>kein Trottoir</b>-Beschriftung vorhanden sein?",
+      "no-sidewalk": "Sollte hier eine <b>kein Trottoir</b>-Beschriftung vorhanden sein?",
       "crosswalk": "Ist das ein <b>Markierter Fussgängerstreifen</b>?",
       "signal": "Ist das ein <b>Fussgänger:innensignal</b>?"
     },
