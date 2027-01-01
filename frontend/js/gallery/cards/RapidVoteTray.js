@@ -65,6 +65,10 @@ export class RapidVoteTray {
     root.setAttribute('role', 'group');
     root.setAttribute('aria-label', i18next.t('gallery:rapid-votes'));
     root.append(bar, this.#panel); // The counts first, so Tab goes from them to the labels; CSS puts them below.
+    root.addEventListener('keydown', (e) => {
+      // One held on the expanded view's close button, which hands focus back here, would press what it lands on.
+      if (e.key === 'Enter' && e.repeat) e.preventDefault();
+    });
 
     document.addEventListener('pointerdown', (e) => {
       // The expanded view opens over the panel, which is still there to pick another label from once that closes.
@@ -249,10 +253,6 @@ export class RapidVoteTray {
     }
     button.append(photo, util.misc.labelTypeName(card.getLabelType()));
     button.addEventListener('click', onPick);
-    button.addEventListener('keydown', (e) => {
-      // One held on the view's close button, which hands focus back here, would open it again.
-      if (e.key === 'Enter' && e.repeat) e.preventDefault();
-    });
     return button;
   }
 

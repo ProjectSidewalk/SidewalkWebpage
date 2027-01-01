@@ -134,6 +134,17 @@ describe('the count of votes in rapid validation', () => {
     expect(document.activeElement).toBe(count('disagree'));
   });
 
+  it('ignores the repeats of a held Enter, which may have closed the view that gave the focus back', () => {
+    tray.add(stubCard(1, 'Agree'));
+    count('agree').click();
+    const press = (el, repeat) => el.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }));
+    [count('agree'), labels()[0]].forEach((el) => {
+      expect(press(el, false)).toBe(true);
+      expect(press(el, true)).toBe(false); // The press it would have been is cancelled.
+    });
+  });
+
   it('puts a label voted on again first', () => {
     const [one, two] = [stubCard(1, 'Agree'), stubCard(2, 'Agree')];
     [one, two, one].forEach((card) => tray.add(card));
