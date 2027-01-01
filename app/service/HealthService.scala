@@ -405,9 +405,9 @@ class HealthServiceImpl @Inject() (
    * The backup-directory scan, cached like the slow catalog panels: dumps land once a night, so a five-minute-old
    * reading is as good as a fresh one, and N polling tabs should not each stat a directory on a busy pool.
    *
-   * A stalled mount never returns from a listing, so the deadline keeps it from hanging the whole page. It sits inside
-   * the cached computation so that such a mount parks one more thread per TTL rather than one per poll. A scan that
-   * throws is recovered outside the cache, as for every other panel.
+   * A stalled mount never returns from a listing, so the deadline keeps it from hanging the whole page, and no scan
+   * starts while an earlier one is still out, so it parks one thread however long it lasts. A scan that throws is
+   * recovered outside the cache, as for every other panel.
    *
    * @param scan     Reads the directory; runs on another thread, as `blocking`.
    * @param deadline How long to wait for it.
@@ -420,10 +420,12 @@ class HealthServiceImpl @Inject() (
     def unavailable(error: String) = BackupFreshness.unavailable(error, System.currentTimeMillis())
     cacheApi
       .getOrElseUpdate[BackupFreshnessReport]("health.backups", panoTtl) {
-        val timedOut = after(deadline, actorSystem.scheduler)(
-          Future.successful(unavailable(s"The backup directory did not answer in $deadline."))
-        )
-        Future.firstCompletedOf(Seq(Future(blocking(scan)), timedOut)).map { report =>
+        val noAnswer = Future.successful(unavailable(s"The backup directory did not answer in $deadline."))
+        // An earlier scan isn't waited for: it would judge ages by the time it started, which may be hours ago.
+        val result = startBackupScan(scan).fold(noAnswer) { running =>
+          Future.firstCompletedOf(Seq(running, after(deadline, actorSystem.scheduler)(noAnswer)))
+        }
+        result.map { report =>
           // Inside the cached computation so a missing mount logs once per TTL, not once per poll per tab.
           report.error
             .foreach(error => logger.warn(s"Health: backup directory ${backupDir.fold("")(_.toString)}: $error"))
@@ -434,6 +436,21 @@ class HealthServiceImpl @Inject() (
         logger.warn(s"Health: failed to scan backups: ${e.getMessage}")
         unavailable("The backup scan failed; see the app log.")
       }
+  }
+
+  private var lastBackupScan: Future[BackupFreshnessReport] = Future.successful(BackupFreshness.notConfigured(0))
+
+  /**
+   * Starts a backup scan unless the last one has yet to return.
+   *
+   * @param scan Reads the directory.
+   * @return     The scan, or None when an earlier one is still out.
+   */
+  private def startBackupScan(scan: => BackupFreshnessReport): Option[Future[BackupFreshnessReport]] = synchronized {
+    Option.when(lastBackupScan.isCompleted) {
+      lastBackupScan = Future(blocking(scan))
+      lastBackupScan
+    }
   }
 
   /**

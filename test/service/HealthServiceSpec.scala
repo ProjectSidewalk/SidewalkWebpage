@@ -135,20 +135,31 @@ class HealthServiceSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       await(fresh(throw new RuntimeException("disk"))).state mustBe "unavailable"
     }
 
-    "give up on storage that never answers, and not start another scan on the next poll" in {
+    "give up on storage that never answers, and start no other scan until that one returns" in {
+      val started = new CountDownLatch(1)
       val release = new CountDownLatch(1)
       val scans   = new AtomicInteger
-      def stalled = { scans.incrementAndGet(); release.await(30, SECONDS); BackupFreshness.notConfigured(0) }
+      def stalled = {
+        scans.incrementAndGet()
+        started.countDown()
+        release.await(30, SECONDS)
+        BackupFreshness.notConfigured(0)
+      }
       try {
         val report = await(fresh(stalled), 5.seconds)
         report.state mustBe "unavailable"
         report.error.get must include("did not answer")
-        await(impl.backupFreshness(stalled, 200.millis), 5.seconds).state mustBe "unavailable"
+        started.await(10, SECONDS) mustBe true
+        // Each `fresh` is another cache expiry.
+        await(fresh(stalled), 5.seconds).state mustBe "unavailable"
+        await(fresh(stalled), 5.seconds).state mustBe "unavailable"
         scans.get mustBe 1
-      } finally {
-        release.countDown()
-        await(cache.remove("health.backups")): Unit
-      }
+      } finally release.countDown()
+
+      // Scans resume once the stalled one has returned.
+      def recovered = await(fresh(BackupFreshness.notConfigured(0))).state == "not_configured"
+      Iterator.continually { Thread.sleep(50); recovered }.take(100).contains(true) mustBe true
+      await(cache.remove("health.backups")): Unit
     }
   }
 }
