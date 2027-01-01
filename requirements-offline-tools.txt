@@ -24,4 +24,4 @@ rasterio==1.5.2
 pyproj==3.8.0
 
 # build_snapshot.py writes the data snapshot's Parquet files with it (tools/snapshot/README.md).
-pyarrow==26.0.1
+pyarrow==27.0.0
