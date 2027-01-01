@@ -152,9 +152,10 @@ object ExploreFormats {
 
   /**
    * What /explore/session hands the page (#5650): the task and mission to start on, the region and route they sit in,
-   * and the pano the page should open at when the URL asked for one. `task` is None once the region is fully mapped.
+   * and the pano the page should open at when the URL asked for one.
    * @param routeResumed     Whether a walk already in progress was picked back up, so the page can say so.
-   * @param routeUnavailable Whether a `?routeId=` named no live route and was dropped (#5156).
+   * @param routeUnavailable Whether a `?routeId=` named no live route, or one with no open street, and was dropped
+   *                         (#5156).
    * @param streetUnavailable Whether a `?streetEdgeId=` named no street Explore can hand out and was dropped (#5824).
    * @param regionFinished   Whether the user had already finished the `?regionId=` they asked for, so `regionId` is
    *                         where they were moved instead (#5692).

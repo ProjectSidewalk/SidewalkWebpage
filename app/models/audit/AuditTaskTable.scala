@@ -990,7 +990,8 @@ class AuditTaskTable @Inject() (
    * The route task to resume on, if the labeler has one still open: the furthest along the route they got.
    *
    * Streets given up on for missing imagery are excluded: they stay incomplete on purpose (#4922), so otherwise a
-   * reload drops the labeler back onto one, losing progress on later streets (#5008).
+   * reload drops the labeler back onto one, losing progress on later streets (#5008). So is a street that has closed
+   * since it was served: it can't be walked any more, and picking it would hide an earlier one that can (#5906).
    *
    * @param userRouteId The walk of the route being resumed.
    * @return The task to resume, or None if no open task remains.
@@ -1003,6 +1004,7 @@ class AuditTaskTable @Inject() (
       .on { case ((link, _), routeStreet) => link.routeStreetId === routeStreet.routeStreetId }
       .filter { case ((link, auditTask), _) =>
         !auditTask.completed && link.userRouteId === userRouteId.bind &&
+        (auditTask.streetEdgeId in streetEdgeTable.streets.map(_.streetEdgeId)) &&
         !(auditTask.streetEdgeId in streetsReportedNoImageryDuringRoute(userRouteId))
       }
       .sortBy { case (_, routeStreet) => routeStreet.position.desc }

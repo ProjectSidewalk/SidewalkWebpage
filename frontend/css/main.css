@@ -1967,63 +1967,6 @@ kbd {
   margin: 0 auto;
 }
 
-/* Overlay box - start */
-#already-completed-region-overlay {
-  display:none;
-}
-
-.overlay-text {
-  height: 100%;
-  width: 100%;
-  position: fixed;
-  top: 0;
-  left: 0;
-  background: rgb(0 0 0 / 89%);
-  z-index: 5;
-}
-
-#already-completed-region-text {
-  color: var(--color-neutral-white);
-  text-align: center;
-  width: 70%;
-  position: relative;
-  margin: auto;
-  border-radius: 5px;
-  font-size: 21px;
-  top: 28%;
-}
-
-#already-completed-region-text p {
-  border-radius: 5px;
-  padding: 7px;
-}
-
-.overlay-header {
-  text-align: center;
-  font-size: 30px;
-  font-weight: bold;
-}
-
-.overlay-option {
-  margin: 20px 5px;
-  padding: 7px;
-  border: 1px solid var(--color-neutral-white);
-  border-radius: 5px;
-  display: inline-block;
-}
-
-.overlay-option:hover {
-  background-color: var(--color-neutral-white);
-  color: var(--color-neutral-black);
-  cursor: pointer;
-}
-
-#accept-redirect {
-  width: 75px;
-}
-
-/* Overlay box - end */
-
 .anchor {
   display: block;
   position: relative;

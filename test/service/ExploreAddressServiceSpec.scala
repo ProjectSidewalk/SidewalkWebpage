@@ -648,8 +648,8 @@ class ExploreAddressServiceSpec
         case Some((lat, lng)) =>
           val data = await(exploreService.getDataForExploreAddressPage(completionUser.userId, lat, lng)).value
 
-          // Regression guard: the page-data path must reload the finished street (the client needs the task to
-          // initialize), not fall through to the no-task branch.
+          // Regression guard: the page-data path must reload the finished street, since the client can't start without
+          // a task.
           val task = data.task.value
           task.completed mustBe true
           task.auditTaskId mustBe data.mission.currentAuditTaskId
