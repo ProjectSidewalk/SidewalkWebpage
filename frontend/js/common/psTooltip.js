@@ -45,7 +45,8 @@
  *   `detail.durationMs`) on its trigger, and `ps-tooltip:link` (`detail.link`) when a link in it is clicked or
  *   middle-clicked, for logging.
  * `data-ps-tooltip-dock="<selector>"` with a left/right placement puts the card beside the trigger's closest ancestor
- * matching the selector (a menu panel) instead of beside the trigger, level with the trigger.
+ * matching the selector (a menu panel) instead of beside the trigger, level with the trigger. With a top placement the
+ * card goes above that ancestor, in line with the trigger, or below it, or beside it, whichever first has room.
  * `data-ps-tooltip-delay="<ms>"` replaces the hover delay before the trigger's card opens, for a trigger the pointer
  * mostly passes over on its way to a click (Explore's label-type buttons, #6148). Swapping to it from another open card
  * still takes the usual delay, since by then the reader is browsing cards. Triggers without these
@@ -97,6 +98,7 @@ import { util } from './utilities.js';
   // The card on screen, for the open/close events of an interactive one: its trigger, when it opened, and whether it
   // was interactive then (a host retiring the card may drop the attribute before the close is reported).
   let shown = null;
+  let heldSide = null; // Where a card docked above or below its panel opened, kept as it grows (see `place`).
   let leaveTimer = null; // An interactive card's close, pending while the pointer is off both it and its trigger.
   let swapTimer = null; // An interactive card's swap to the trigger the pointer is resting on, pending the hover delay.
   let swapTarget = null; // The trigger that swap is for.
@@ -250,6 +252,7 @@ import { util } from './utilities.js';
       card.classList.remove(...VIA_CLASSES);
       card.classList.add(`ps-tooltip--via-${via}`);
     }
+    heldSide = null;
     place(card, trigger);
 
     card.classList.add('ps-tooltip--visible');
@@ -327,21 +330,33 @@ import { util } from './utilities.js';
     // A docked card goes beside the panel holding its trigger, so it never covers the panel's other rows; it still
     // lines up with, and points at, the trigger itself.
     const dock = trigger.getAttribute('data-ps-tooltip-dock');
-    const besideRect = (dock && trigger.closest(dock)?.getBoundingClientRect()) || triggerRect;
+    const dockRect = (dock && trigger.closest(dock)?.getBoundingClientRect()) || null;
+    const panelRect = dockRect ?? triggerRect;
     const cardRect = card.getBoundingClientRect(); // Text is set, so this measures the final size while still hidden.
     // Where left/top 0 actually lands: the viewport's corner, unless a transformed ancestor is the containing block,
     // in which case every coordinate below has to be shifted into that ancestor's frame.
     const originX = cardRect.left;
     const originY = cardRect.top;
     const placement = trigger.getAttribute('data-ps-tooltip-placement');
-    const side = placement === 'left' || placement === 'right'
-      ? sideThatFits(placement, besideRect, cardRect.width, gap)
-      : null;
+    const above = panelRect.top - cardRect.height - gap;
+    const below = panelRect.bottom + gap;
+    const fitsAbove = above >= VIEWPORT_MARGIN_PX;
+    const fitsBelow = below + cardRect.height <= window.innerHeight - VIEWPORT_MARGIN_PX;
+    let side = null;
+    if (placement === 'left' || placement === 'right') {
+      side = sideThatFits(placement, panelRect, cardRect.width, gap);
+    } else if (dockRect !== null) {
+      // Anywhere but over the panel's rows. Chosen once, as the card opens, so that a card growing in place slides to
+      // fit rather than jumping to another side.
+      heldSide ??= (fitsAbove && 'above') || (fitsBelow && 'below')
+        || sideThatFits('right', panelRect, cardRect.width, gap) || 'above';
+      if (heldSide === 'left' || heldSide === 'right') side = heldSide;
+    }
 
     if (side !== null) {
       // Beside the trigger, centered on it vertically. A clamp here slides the card along the trigger's edge rather
       // than off it, so the tail keeps pointing at the trigger and just moves along the card's side.
-      const left = side === 'left' ? besideRect.left - gap - cardRect.width : besideRect.right + gap;
+      const left = side === 'left' ? panelRect.left - gap - cardRect.width : panelRect.right + gap;
       const top = Math.max(
         VIEWPORT_MARGIN_PX,
         Math.min(
@@ -366,12 +381,9 @@ import { util } from './utilities.js';
       );
       // Above by default, below when asked for or when there is no room above. "Asked for" still yields to a bottom
       // edge it would run off, so the preference orders the two sides rather than pinning the card to one.
-      const above = triggerRect.top - cardRect.height - gap;
-      const below = triggerRect.bottom + gap;
-      const prefersBelow = placement === 'bottom';
-      const fitsBelow = below + cardRect.height <= window.innerHeight - VIEWPORT_MARGIN_PX;
+      const goesBelow = placement === 'bottom' ? fitsBelow : !fitsAbove;
       let top = above;
-      if (prefersBelow ? fitsBelow : above < VIEWPORT_MARGIN_PX) {
+      if (heldSide === null ? goesBelow : heldSide === 'below') {
         top = below;
         card.classList.add('ps-tooltip--flipped');
       }

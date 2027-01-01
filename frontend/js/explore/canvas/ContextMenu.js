@@ -565,7 +565,8 @@ export class ContextMenu {
   }
 
   /**
-   * Gives a tag button its card, if it has one (#6125), right beside the tag.
+   * Gives a tag button its card, if it has one (#6125), just above the tag list: near the tag, but never over another one,
+   * so the pointer can move freely between them.
    * @param {HTMLButtonElement} button - The tag's button.
    * @param {{tag_id: number, label_type: string, tag: string}} tag - The tag.
    * @param {Label} label - The label being edited, which the card's log rows are filed under.
@@ -576,7 +577,8 @@ export class ContextMenu {
     if (card === null) return false;
     attachLabelCard(button, card, {
       keyChar: util.misc.getLabelDescriptions(tag.label_type).tagInfo[tag.tag]?.keyChar,
-      placement: 'right',
+      placement: 'top',
+      dock: '#context-menu-tag-holder',
       size: 'compact',
       log: (action, notes) => this.#tracker.push(action, notes, label),
       notes: { tagId: tag.tag_id },

@@ -208,15 +208,11 @@
   font-weight: 800;
 }
 
-/* The credit floats at the right of "More"'s line, or takes a line above it when it is long. A float, so it stays put
-   as the disclosure opens under it. */
+/* The credit has the card's bottom row to itself, below the disclosure and whatever it opens. */
 .ps-label-card--compact .ps-label-card__foot {
-  display: flow-root;
-}
-
-.ps-label-card--compact .ps-label-card__credit {
-  float: right;
-  margin-top: calc(2px * var(--ui-scale, 1));
+  flex-flow: column nowrap;
+  align-items: stretch;
+  gap: calc(4px * var(--ui-scale, 1));
 }
 
 .ps-label-card__more summary {
@@ -229,7 +225,6 @@
 .ps-label-card__more-body {
   display: grid;
   grid-template-rows: 1fr;
-  clear: both;
 
   /* Its content is wider than the card until the card has finished widening. */
   overflow: hidden;

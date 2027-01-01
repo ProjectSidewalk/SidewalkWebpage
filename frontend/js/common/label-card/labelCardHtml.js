@@ -191,11 +191,10 @@ export function labelCardHtml(card, { keyChar = null, showStandards = true, size
 
   if (compact) {
     return `${open}${head}${drawing}${photos}<div class="ps-label-card__text">${headline}</div>`
-      // The credit floats beside "More", so it comes first.
-      + `<div class="ps-label-card__foot">${creditLineHtml(card)}<details class="ps-label-card__more">`
+      + `<div class="ps-label-card__foot"><details class="ps-label-card__more">`
       + `<summary>${esc(i18next.t('common:label-card.more'))}</summary>`
       + `<div class="ps-label-card__more-body"><div class="ps-label-card__more-content">${rule}`
-      + `${standardsHtml(card, showStandards)}</div></div></details></div>${hint}</div>`;
+      + `${standardsHtml(card, showStandards)}</div></div></details>${creditLineHtml(card)}</div>${hint}</div>`;
   }
   const text = `<div class="ps-label-card__text">${headline}${rule}</div>`;
   return `${open}${head}${drawing}${photos}${text}${footHtml(card, showStandards)}${hint}</div>`;

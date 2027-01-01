@@ -106,14 +106,13 @@ describe('ContextMenu tag buttons', () => {
     /** @returns {HTMLButtonElement} The CurbRamp `narrow` tag button of an open CurbRamp label. */
     const narrowButton = () => ui.tagHolder.querySelector('[data-tag-id="4"]');
 
-    test('a tag with a card gets the card as its hover, right beside the tag, key in its header', () => {
+    test('a tag with a card gets the card as its hover, docked to the tag list, key in its header', () => {
       menu.show(makeLabel('CurbRamp'));
       const button = narrowButton();
 
       expect(button.hasAttribute('data-ps-tooltip-interactive')).toBe(true);
-      expect(button.getAttribute('data-ps-tooltip-placement')).toBe('right');
-      expect(button.hasAttribute('data-ps-tooltip-dock')).toBe(false);
-      expect(button.getAttribute('data-ps-tooltip-placement')).toBe('right');
+      expect(button.getAttribute('data-ps-tooltip-placement')).toBe('top');
+      expect(button.getAttribute('data-ps-tooltip-dock')).toBe('#context-menu-tag-holder');
       const html = document.createElement('div');
       html.innerHTML = button.getAttribute('data-ps-tooltip-html');
       expect(html.querySelector('.ps-label-card__title').textContent).toBe('Narrow');

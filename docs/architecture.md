@@ -1390,8 +1390,8 @@ edge, never upscaled. An evolution that adds or renames a tag updates these file
   long-press opens it; see `psTooltip.js`'s header and [accessibility](accessibility.md#tool-uis-explore-and-validate))
   and turns its open, close and link events into the `LabelCard_*` log rows ([logged events](logged-events.md)).
 
-Explore uses them on the context menu's tag buttons (right beside the hovered tag, so a card does cover
-the other tags) and on the ribbon's label-type buttons and Other-menu entries. Both get the compact card; the
+Explore uses them on the context menu's tag buttons (docked just above the tag list, or below or beside it
+where there is no room, so a card doesn't get in the way of the other tags) and on the ribbon's label-type buttons and Other-menu entries. Both get the compact card; the
 ribbon's opens after a 700 ms rest (`data-ps-tooltip-delay`) rather than the usual 250 ms: the pointer mostly crosses the ribbon on
 its way to a click, and the card opens over the pano about to be labeled (#6148). A tag or type without a card keeps its old hover: the
 example screenshot for a tag, the shortcut-key tooltip for a type.

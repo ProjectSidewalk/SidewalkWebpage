@@ -1092,6 +1092,38 @@ describe('psTooltip interactive cards (#6125)', () => {
       expect(c.style.top).toBe(`${400 + 10 - CARD_HEIGHT / 2}px`);
       expect(c.style.getPropertyValue('--ps-tooltip-tail-top')).toBe(`${CARD_HEIGHT / 2}px`);
     });
+
+    /**
+     * @param {number} top - The panel's top edge.
+     * @param {number} height - The panel's height.
+     * @returns {HTMLElement} The open card of a trigger in the panel's second row, asked for above the panel.
+     */
+    const openAbove = (top, height) => {
+      const panel = document.createElement('div');
+      panel.className = 'panel';
+      panel._rect = { left: 200, top, width: 300, height };
+      document.body.appendChild(panel);
+      const trigger = addCardTrigger({ left: 320, top: top + 40, width: 60, height: 20 },
+        { 'data-ps-tooltip-placement': 'top', 'data-ps-tooltip-dock': '.panel' });
+      panel.appendChild(trigger);
+      return open(trigger);
+    };
+
+    test('a top placement clears the whole panel, not just the trigger', () => {
+      expect(openAbove(400, 80).style.top).toBe(`${400 - CARD_HEIGHT - TRIGGER_GAP}px`);
+    });
+
+    test('goes below the panel when there is no room above', () => {
+      const c = openAbove(10, 80);
+      expect(c.classList.contains('ps-tooltip--flipped')).toBe(true);
+      expect(c.style.top).toBe(`${90 + TRIGGER_GAP}px`);
+    });
+
+    test('goes beside the panel when there is room neither above nor below', () => {
+      const c = openAbove(5, window.innerHeight - 10);
+      expect(c.classList.contains('ps-tooltip--beside-right')).toBe(true);
+      expect(c.style.left).toBe(`${500 + TRIGGER_GAP}px`);
+    });
   });
 
   describe('dismissible: Escape closes the card and nothing else', () => {
