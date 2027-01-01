@@ -8,7 +8,7 @@
  * What of a voted card its way out needs, copied while the card is still on the page.
  * @typedef {object} OldPhoto
  * @property {HTMLImageElement} picture
- * @property {?HTMLElement} marker
+ * @property {?HTMLElement} marker - Drawn by pourInto only.
  */
 
 const FLY_MS = 430;

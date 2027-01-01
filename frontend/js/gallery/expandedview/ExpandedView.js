@@ -442,6 +442,10 @@ export class ExpandedView {
     this.#openExpandedView();
     this.updatePagingArrows();
     this.#updatePosition(at);
+    // The card leaves the arrow and vote keys alone while something outside it has the focus.
+    if (!this.#root.contains(document.activeElement)) {
+      /** @type {HTMLElement} */ (this.#root.querySelector('[data-action="close-label-detail"]')).focus();
+    }
   }
 
   /** @param {1|-1} step - Which way to go; the arrow pressed is switched off when there is none that way. */
@@ -512,14 +516,16 @@ export class ExpandedView {
    * @param {?HTMLElement} galleryCard - Null while a rapid validation replacement is still on its way in (#6242).
    */
   #highlightThumbnail(galleryCard) {
-    // Scroll the selected card into view.
+    // Scroll the selected card into view. One being looked back at has left the grid, or only its empty place is there.
     const index = this.cardIndex;
     const page = this.#cardContainer.getCurrentPage();
     const totalCards = this.#cardContainer.getCurrentCards().getSize();
-    galleryCard?.scrollIntoView({
-      block: (index < page * this.#cardContainer.getCardsPerPage() - 1 && index < totalCards - 1) ? 'center' : 'end',
-      behavior: 'smooth',
-    });
+    if (!this.#reviewing) {
+      galleryCard?.scrollIntoView({
+        block: (index < page * this.#cardContainer.getCardsPerPage() - 1 && index < totalCards - 1) ? 'center' : 'end',
+        behavior: 'smooth',
+      });
+    }
 
     this.#dimCardsExcept(this.refCard.getLabelId());
   }

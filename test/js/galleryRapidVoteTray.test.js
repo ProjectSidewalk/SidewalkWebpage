@@ -118,7 +118,6 @@ describe('the count of votes in rapid validation', () => {
     labels()[1].click();
 
     expect(openCards).toHaveBeenCalledWith([cards[2], cards[1], cards[0]], 1, expect.any(Function));
-    expect(document.activeElement).toBe(document.body); // Or the view would leave the keys to the button.
     expect(logged('RapidVotesLabelClick')).toEqual([{ labelId: 2, vote: 'Agree' }]);
 
     const onClose = openCards.mock.lastCall[2];
@@ -128,6 +127,18 @@ describe('the count of votes in rapid validation', () => {
     tray.sync(cards[0]);
     onClose(cards[0]);
     expect(document.activeElement).toBe(count('agree'));
+
+    count('agree').click(); // Closed beside the open view.
+    document.activeElement.blur();
+    onClose(cards[0]);
+    expect(document.activeElement).toBe(count('disagree'));
+  });
+
+  it('puts a label voted on again first', () => {
+    const [one, two] = [stubCard(1, 'Agree'), stubCard(2, 'Agree')];
+    [one, two, one].forEach((card) => tray.add(card));
+    count('agree').click();
+    expect(ids()).toEqual([1, 2]);
   });
 
   it('keeps focus on a label when another vote is counted', () => {

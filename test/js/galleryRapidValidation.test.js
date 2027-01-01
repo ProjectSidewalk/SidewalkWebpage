@@ -528,6 +528,20 @@ describe('rapid validation', () => {
       expect(animated.at(-1)).toBe(ui.rapidVotes.querySelector('.rapid-votes__count--agree')); // It bounces.
     });
 
+    it('is counted though the page is drawn again before it has left an empty place', async () => {
+      await openWithPictures([2], entries(1, 3));
+      picture(2).cloneNode = () => { // The copy, still being decoded as the filters change.
+        const copy = document.createElement('img');
+        copy.decode = () => new Promise(() => {});
+        return copy;
+      };
+      await castNow(2);
+      cardFilter.restart();
+      await vi.advanceTimersByTimeAsync(FLIGHT_MS + 200);
+      expect(flyer()).toBeNull();
+      expect(counts()).toEqual([1, 0, 0]);
+    });
+
     it('isn\'t counted when its vote is undone on the way', async () => {
       await openWithPictures([4]);
       await castNow(4);
@@ -537,6 +551,7 @@ describe('rapid validation', () => {
       expect(shown()[3]).toBe(4);
       expect(counts()).toEqual([0, 0, 0]);
       expect(flyer()).toBeNull();
+      expect(animated).not.toContain(ui.rapidVotes.querySelector('.rapid-votes__count--agree')); // No bounce.
     });
 
     it('leaves an empty frame when no card replaces it, which then fades, and focus moves on at once', async () => {
@@ -649,6 +664,71 @@ describe('rapid validation', () => {
       two.updateUserValidation('Unsure');
       five.updateUserValidation(null);
       expect(counts()).toEqual([0, 0, 1]);
+    });
+
+    it.each([
+      ['order', () => cardFilter.restart()],
+      ['label type', () => { filterState.types = ['Obstacle']; cardFilter.update(); }],
+    ])('takes in a vote answered after a change of %s dropped its card', async (_what, change) => {
+      await open(entries(1, 30));
+      holdVotePosts = true;
+      await vote(4);
+      change();
+      await answerVote();
+      expect(counts()).toEqual([1, 0, 0]);
+    });
+
+    it('takes in a vote changed back and forth on a card the filters have dropped, in its old place', async () => {
+      await open(entries(1, 30));
+      await vote(4);
+      await vote(5);
+      const four = container.findCardByLabelId(4);
+      filterState.types = ['Obstacle'];
+      cardFilter.update();
+      view.open = true;
+      four.updateUserValidation('Unsure');
+      four.updateUserValidation('Agree');
+      ui.rapidVotes.querySelector('.rapid-votes__count--agree').click();
+      const ids = () => [...ui.rapidVotes.querySelectorAll('.rapid-votes__label')].map((el) => el.dataset.labelId);
+      expect(ids()).toEqual(['5', '4']);
+
+      four.updateUserValidation(null);
+      expect(counts()).toEqual([1, 0, 0]);
+      four.updateUserValidation('Agree');
+      expect(ids()).toEqual(['4', '5']); // Voted on again, so the newest.
+    });
+
+    it('has one again when its Undo fails after the cards were reloaded', async () => {
+      await open(entries(1, 30));
+      await vote(4);
+      holdVotePosts = true;
+      ui.rapidUndo.click();
+      cardFilter.restart();
+      await answerVote(failed);
+      expect(counts()).toEqual([1, 0, 0]);
+    });
+
+    it('takes in votes from the expanded view on cards beyond the page, or when it turns the page', async () => {
+      await open(entries(1, 30));
+      view.open = true;
+      [2, 10, 12].forEach((id) => container.findCardByLabelId(id).updateUserValidation('Agree'));
+      view.open = false;
+      container.settleVotedCards(); // 10 would have replaced 2, and 12 is further on.
+      await flush();
+      expect(counts()).toEqual([3, 0, 0]);
+      expect(shown()[1]).toBe(11);
+
+      view.open = true;
+      container.findCardByLabelId(5).updateUserValidation('Disagree');
+      container.nextPage();
+      expect(counts()).toEqual([3, 1, 0]);
+    });
+
+    it('takes in a vote answered while its page is still loading', async () => {
+      const slow = range(1, 9).map((id) => entry(id, {}, `/${id}.jpg`));
+      await open([...slow, ...entries(10, 30)]);
+      container.findCardByLabelId(3).updateUserValidation('Agree');
+      expect(counts()).toEqual([1, 0, 0]);
     });
 
     it('has one again for a vote whose Undo failed', async () => {

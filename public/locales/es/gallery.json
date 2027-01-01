@@ -28,7 +28,7 @@
   "rapid-votes-agree_other": "Estuviste de acuerdo con {{count}} etiquetas",
   "rapid-votes-disagree_one": "No estuviste de acuerdo con {{count}} etiqueta",
   "rapid-votes-disagree_other": "No estuviste de acuerdo con {{count}} etiquetas",
-  "rapid-votes-hint": "Los más recientes primero. Elige una etiqueta para volver a verla o cambiar tu voto.",
+  "rapid-votes-hint": "Las más recientes primero. Elige una etiqueta para volver a verla o cambiar tu voto.",
   "rapid-votes-unsure_one": "No tuviste certeza sobre {{count}} etiqueta",
   "rapid-votes-unsure_other": "No tuviste certeza sobre {{count}} etiquetas",
   "sort-by": "Ordenar por",

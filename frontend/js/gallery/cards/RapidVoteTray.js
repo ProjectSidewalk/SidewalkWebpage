@@ -150,6 +150,14 @@ export class RapidVoteTray {
     this.land(card);
   }
 
+  /**
+   * @param {Card} card
+   * @returns {boolean} Whether it has a vote here, one on its way included.
+   */
+  has(card) {
+    return this.#votes.has(card);
+  }
+
   /** @param {Card} card - Its vote is being taken back. */
   remove(card) {
     this.#arriving.delete(card);
@@ -240,10 +248,7 @@ export class RapidVoteTray {
       if (marker) photo.append(marker.cloneNode(true));
     }
     button.append(photo, util.misc.labelTypeName(card.getLabelType()));
-    button.addEventListener('click', () => {
-      button.blur(); // The expanded view ignores the arrow and vote keys while something outside it has the focus.
-      onPick();
-    });
+    button.addEventListener('click', onPick);
     return button;
   }
 
@@ -252,8 +257,8 @@ export class RapidVoteTray {
    * @param {Card} card - The one it was on, which a changed vote may have moved to another count.
    */
   #focusLabel(card) {
-    if (!this.#shown) return;
     const label = /** @type {?HTMLElement} */ (this.#panel.querySelector(`[data-label-id="${card.getLabelId()}"]`));
-    (label ?? this.#buttons.get(this.#shown)).focus();
+    // The panel may have been closed beside the open view.
+    (label ?? this.#buttons.get(this.#shown ?? this.#votes.get(card) ?? 'Agree')).focus();
   }
 }

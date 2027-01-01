@@ -223,8 +223,20 @@ export class RapidValidation {
       this.onVoteReleased(); // A question on this card may be what another was waiting for.
       return;
     }
-    if (this.#isFrozen()) return;
+    if (this.#countIfUnlisted(card) || this.#isFrozen()) return;
     this.#settleGridVote(card);
+  }
+
+  /**
+   * Counts a vote whose card can't settle, as a change of filters or order took it out of the list: one answered after
+   * that, or cast while looking back through the votes.
+   * @param {Card} card - Voted on.
+   * @returns {boolean} Whether the card is out of the list.
+   */
+  #countIfUnlisted(card) {
+    if (this.#cards.indexOf(card) >= 0) return false;
+    if (!this.#tray.has(card)) this.#tray.add(card);
+    return true;
   }
 
   /**
@@ -244,8 +256,6 @@ export class RapidValidation {
    * @param {Card} card
    */
   #settleGridVote(card) {
-    // The vote was still on its way when the cards were reloaded.
-    if (this.#cards.indexOf(card) < 0) return;
     const order = card.validationMenu.castOrder();
     // Undoing the later vote would need this card, if it came in for that one before its own vote was answered.
     if (!(this.#lastVoted?.validationMenu.castOrder() > order) || card === this.#lastSwap?.next) {
@@ -582,7 +592,7 @@ export class RapidValidation {
   async #swapIn(swap) {
     const { voted, cell, next, vote } = swap;
     const wasEmpty = cell.matches('.gallery-card--emptied, .gallery-card--leaving, .gallery-card--gone');
-    const oldPhoto = wasEmpty ? null : RapidValidation.#copyPhoto(cell);
+    const oldPhoto = wasEmpty ? null : this.#copyPhoto(cell);
     await Promise.all([
       next.loadImage().then(() => RapidValidation.#decoded(RapidValidation.#pictureOf(next.getElement()))),
       RapidValidation.#decoded(oldPhoto?.picture),
@@ -611,7 +621,7 @@ export class RapidValidation {
    */
   async #leaveHole(swap) {
     const { voted, cell } = swap;
-    const photo = RapidValidation.#copyPhoto(cell);
+    const photo = this.#copyPhoto(cell);
     await RapidValidation.#decoded(photo?.picture);
     if (this.#swaps.get(cell) !== swap) {
       this.#tray.land(voted);
@@ -625,6 +635,7 @@ export class RapidValidation {
     await this.#exit(cell);
     if (this.#swaps.get(cell) !== swap) return;
 
+    if (cell.contains(document.activeElement)) this.#focusNear(cell); // Tab may have come back to it meanwhile.
     cell.classList.replace('gallery-card--leaving', 'gallery-card--gone');
     cell.toggleAttribute('inert', true);
   }
@@ -660,16 +671,16 @@ export class RapidValidation {
 
   /**
    * @param {HTMLElement} el - A card's element.
-   * @returns {?OldPhoto} A copy of its picture and marker for #playExit. The card keeps its own, for an Undo. Null when
+   * @returns {?OldPhoto} A copy of its photo for #playExit. The card keeps its own, for an Undo. Null when
    *     there is no picture, or for a viewer who asked for less motion.
    */
-  static #copyPhoto(el) {
-    const picture = /** @type {?HTMLImageElement} */ (this.#pictureOf(el)?.cloneNode() ?? null);
-    if (!picture || this.#wantsLessMotion()) return null;
+  #copyPhoto(el) {
+    const picture = /** @type {?HTMLImageElement} */ (RapidValidation.#pictureOf(el)?.cloneNode() ?? null);
+    if (!picture || RapidValidation.#wantsLessMotion()) return null;
     picture.removeAttribute('id'); // The grid opens a card by its picture's id.
     picture.alt = '';
-    const marker = /** @type {?HTMLElement} */ (el.querySelector('.gallery-marker-wrapper')?.cloneNode(true) ?? null);
-    return { picture, marker };
+    const marker = this.#poursIntoButton ? el.querySelector('.gallery-marker-wrapper')?.cloneNode(true) : null;
+    return { picture, marker: /** @type {?HTMLElement} */ (marker ?? null) };
   }
 
   /**
@@ -1030,7 +1041,7 @@ export class RapidValidation {
     if (res?.ok) {
       this.#announce(i18next.t('gallery:rapid-undone'));
       this.#listChanged();
-    } else if (!this.#isFrozen()) {
+    } else if (!this.#countIfUnlisted(voted) && !this.#isFrozen()) {
       this.#settleGridVote(voted);
     }
   }

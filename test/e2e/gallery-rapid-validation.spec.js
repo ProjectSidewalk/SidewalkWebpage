@@ -272,6 +272,7 @@ test('a count opens its labels by keyboard, and one of those opens to have its v
 
   const view = page.locator('.gallery-expanded-view');
   await expect(view).toBeVisible();
+  await expect(view.locator('.label-detail__close')).toBeFocused();
   await expect(view.locator('.label-detail__position')).toHaveText(/1\D+3/);
   await page.keyboard.press('ArrowRight');
   await expect(view.locator('.label-detail__position')).toHaveText(/2\D+3/);

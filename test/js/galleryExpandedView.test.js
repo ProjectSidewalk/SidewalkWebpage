@@ -599,7 +599,7 @@ describe('looking back through cards already voted on, in rapid validation (#624
   }
 
   test('pages through those cards, whose arrows stop at their ends', async () => {
-    const container = stubContainer({ listSize: 3 });
+    const container = stubContainer({ listSize: 5 });
     const { view } = await openBack(container);
     expect([shownId(), position().textContent, position().hidden]).toEqual([8, 'common:list-position(2/3)', false]);
     expect([isOff(prev()), isOff(next())]).toEqual([false, false]);
@@ -634,14 +634,31 @@ describe('looking back through cards already voted on, in rapid validation (#624
     expect(dimmed()).toEqual([]);
   });
 
-  test.each([
-    ['closed', (view) => view.closeExpandedView()],
-    ['opened on a card of the grid', () => {}],
-  ])('ends when the view is %s', async (_how, act) => {
+  test('ends when the view is opened on a card of the grid', async () => {
     const { view } = await openBack();
-    act(view);
     view.updateCardIndex(0);
     click(next());
     expect(shownId()).toBe(2);
+  });
+
+  test('ends when a page turn or a filter change closes the view', async () => {
+    const { view } = await openBack();
+    view.closeExpandedView();
+    expect(view.followCard()).toBe(false);
+  });
+
+  test('takes the focus, and keeps it where it is while paging', async () => {
+    await openBack();
+    expect(document.activeElement).toBe(document.querySelector('.label-detail__close'));
+    next().focus();
+    click(next());
+    expect(document.activeElement).toBe(next());
+  });
+
+  test('leaves the grid where it is, even with the card\'s empty place still there', async () => {
+    const container = stubContainer();
+    const view = await build(container);
+    view.openReviewed([stubCard(2)], 0, vi.fn());
+    expect(gridCard(2).scrollIntoView).not.toHaveBeenCalled();
   });
 });
