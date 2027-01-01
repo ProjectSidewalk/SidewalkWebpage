@@ -116,4 +116,56 @@ describe('the database backups panel', () => {
     await render(report);
     expect(document.querySelector('#health-backups tbody .ac-badge').className).toContain('ac-badge--warn');
   });
+
+  test('states the server thresholds and when the directory was read', async () => {
+    const report = scanned();
+    report.checked_at_ms = Date.now() - 4 * 60000;
+    await render(report);
+    expect(text('health-backups-note')).toContain('Checked 4m ago.');
+    expect(text('health-backups-note')).toContain('Anything older than 2 days is stale and older than 4 days is an '
+      + 'outage; each kind alternates nightly, so a kind reads stale past 3 days and red past 6 days. A newest file '
+      + 'under 25% of the largest other file of its kind is flagged.');
+  });
+
+  test('says when it last tried a directory it could not read', async () => {
+    await render({ state: 'unavailable', status: 'bad', checked_at_ms: Date.now() - 4 * 60000, error: 'Gone.',
+      kinds: [], other_count: 0 });
+    expect(text('health-backups-note')).toBe('Checked 4m ago.');
+  });
+
+  test.each([
+    ['small', 'warn', 'possibly truncated'],
+    ['writing', 'good', 'probably still writing'],
+    ['stale', 'warn', 'stale'],
+  ])('words a %s kind', async (note, status, words) => {
+    const report = scanned();
+    Object.assign(report.kinds[0], { note, status });
+    await render(report);
+    expect(document.querySelector('#health-backups tbody .ac-badge').textContent).toBe(words);
+  });
+
+  test('carries a stale kind to the pulse', async () => {
+    const report = scanned();
+    report.status = 'warn';
+    report.kinds = [{ ...report.kinds[0], status: 'warn', note: 'stale' }];
+    await render(report);
+    expect(text('health-pulse')).toContain('stale or missing backups');
+  });
+
+  test('says why it is yellow when each kind is on time but nothing landed lately', async () => {
+    const report = scanned();
+    report.status = 'warn';
+    report.newest_status = 'warn';
+    report.kinds = [report.kinds[0], { ...report.kinds[0], kind: 'base' }];
+    await render(report);
+    expect(text('health-pulse')).toContain('no backup landed recently');
+  });
+
+  test('escapes a file name', async () => {
+    const report = scanned();
+    report.kinds[0].newest_name = '<img src=x>.sql';
+    await render(report);
+    expect(document.querySelector('#health-backups img')).toBeNull();
+    expect(text('health-backups')).toContain('<img src=x>.sql');
+  });
 });

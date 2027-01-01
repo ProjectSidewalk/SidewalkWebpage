@@ -527,9 +527,11 @@ export class HealthPage {
       AdminShell.setHtml('health-backups-note', '');
       return undefined;
     }
+    // The reading is cached for minutes, so it can be older than the page's own "updated" age.
+    const checked = `Checked ${util.escapeHTML(AdminShell.relativeTime(report.checked_at_ms))}.`;
     if (report.state === 'unavailable') {
       this.#setKpi('kpi-backups', '!', 'bad');
-      AdminShell.setHtml('health-backups-note', '');
+      AdminShell.setHtml('health-backups-note', checked);
       return this.#renderProblem('health-backups',
         `${report.error || 'The backup directory could not be read.'} The backup job may have stopped, or its `
         + 'storage is not mounted.');
@@ -580,6 +582,7 @@ export class HealthPage {
       parts.push(`${AdminShell.num(report.other_count)} other file${report.other_count === 1 ? '' : 's'} `
         + `in the directory ignored${hint}.`);
     }
+    parts.push(checked);
     AdminShell.setHtml('health-backups-note', parts.join(' '));
     return undefined;
   }
@@ -608,6 +611,7 @@ export class HealthPage {
     const notes = (report.kinds || []).map((k) => k.note);
     if (notes.includes('stale') || notes.includes('none_found')) return 'stale or missing backups';
     if (notes.includes('small')) return 'a backup looks truncated';
+    if (report.newest_status !== 'good') return 'no backup landed recently';
     return 'backups need a look';
   }
 
