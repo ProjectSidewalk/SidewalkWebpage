@@ -7,7 +7,7 @@ Everything a person or CI runs. A script lives where its caller is:
 | [`lint/`](lint) | CI (`make lint`) | The `check-*.mjs` gates, the route-reachability lint, the ShellCheck runner, our ESLint rules and the JSDoc type-check configs |
 | [`dev/`](dev) | A developer working on the dev env | Worktree QA, the sbt runner, the asset watcher, leases on the shared app and test DB, `npm-sync.sh` |
 | [`city/`](city/README.md) | A developer setting up or updating a city's data | Onboarding, imagery scans, street gradients, GA and Maps key setup |
-| [`snapshot/`](snapshot/README.md) | A maintainer cutting a data release | The builder that downloads every public city from the public API and packs it for a DOI |
+| [`snapshot/`](snapshot/README.md) | A maintainer cutting a data release | The builder that downloads every public city from the public API and packs it, and the script that puts it on Zenodo for a DOI |
 | [`validation_queue/`](validation_queue) | A developer changing the queue policy | The exports and analyzer behind `docs/validation-queue.md` |
 | [`one-off/`](one-off) | A person, deliberately, against a database | Scripts we don't maintain (below) |
 | [`experiments/`](experiments) | Nobody, again | Finished experiments: the code, the figures and the report that a decision rests on (below) |

@@ -1,0 +1,49 @@
+{
+  "resource_type": {"id": "dataset"},
+  "title": "Project Sidewalk: Crowdsourced Sidewalk Accessibility Data",
+  "creators": [
+    {"person_or_org": {"type": "organizational", "name": "Project Sidewalk"}}
+  ],
+  "description": "<p>Crowdsourced sidewalk accessibility data from <a href=\"https://projectsidewalk.org\">Project Sidewalk</a>: where people marked curb ramps, missing curb ramps, obstacles, surface problems and missing sidewalks in street-level imagery, how others judged those labels, and the streets and neighborhoods they cover.</p><p>Each version of this record is a snapshot: a fixed copy of what the Project Sidewalk public API served for every public city on one day, so a study can cite exactly the data it used. Every table comes as GeoParquet and as gzipped CSV with the same columns and rows. A new snapshot is added as a new version about every three months.</p><p>If you use the data, please cite this record and the paper it is described by (Saha et al., CHI 2019).</p>",
+  "publisher": "Zenodo",
+  "rights": [{"id": "cc0-1.0"}],
+  "languages": [{"id": "eng"}],
+  "subjects": [
+    {"subject": "accessibility"},
+    {"subject": "sidewalks"},
+    {"subject": "crowdsourcing"},
+    {"subject": "mobility impairments"},
+    {"subject": "urban informatics"},
+    {"subject": "GIS"}
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.1145/3290605.3300292",
+      "scheme": "doi",
+      "relation_type": {"id": "isdescribedby"},
+      "resource_type": {"id": "publication-conferencepaper"}
+    },
+    {
+      "identifier": "https://projectsidewalk.org",
+      "scheme": "url",
+      "relation_type": {"id": "isderivedfrom"}
+    },
+    {
+      "identifier": "https://github.com/ProjectSidewalk/SidewalkWebpage",
+      "scheme": "url",
+      "relation_type": {"id": "iscompiledby"},
+      "resource_type": {"id": "software"}
+    }
+  ],
+  "funding": [
+    {
+      "funder": {"id": "021nxhr62"},
+      "award": {
+        "number": "2623243",
+        "title": {"en": "Collaborative Research: Disciplinary Improvements: FAIR Pedestrian Accessibility Data for AI Research, Urban Analytics, and Civic Data Governance"},
+        "identifiers": [{"scheme": "url", "identifier": "https://www.nsf.gov/awardsearch/showAward?AWD_ID=2623243"}]
+      }
+    },
+    {"funder": {"id": "021nxhr62"}, "award": {"id": "021nxhr62::2125087"}}
+  ]
+}

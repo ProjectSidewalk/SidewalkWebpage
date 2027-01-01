@@ -17,6 +17,7 @@ component.json
 docker-compose.override*.yml
 ga-service-account.json
 uptimerobot-api-keys.json
+zenodo-tokens.json
 db/*-dump
 db/*-dump.first-pass
 

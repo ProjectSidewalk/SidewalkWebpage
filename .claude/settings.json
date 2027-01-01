@@ -29,7 +29,8 @@
     "deny": [
       "Read(docker-compose.override.yml)",
       "Read(ga-service-account.json)",
-      "Read(uptimerobot-api-keys.json)"
+      "Read(uptimerobot-api-keys.json)",
+      "Read(zenodo-tokens.json)"
     ]
   },
   "enabledPlugins": {
