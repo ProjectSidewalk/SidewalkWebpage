@@ -15,6 +15,7 @@ import '../../css/pages/explore/svl-minimap.css';
 import '../../css/pages/explore/svl-modal.css';
 import '../../css/pages/explore/svl-onboarding.css';
 import '../../css/pages/explore/svl-pano-date-pills.css';
+import '../../css/pages/explore/svl-street-flags.css';
 import '../../css/pages/explore/svl-pop-up-message.css';
 import '../../css/pages/explore/svl-ribbon.css';
 import '../../css/pages/explore/svl-sidebar.css';

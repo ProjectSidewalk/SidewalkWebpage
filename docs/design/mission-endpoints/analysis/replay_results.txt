@@ -1,0 +1,75 @@
+
+seattle (18097 streets, window [0.5, 2])
+  mean later-mission length per region walk: p10/p50/p90 151/159/169 m (n=207)
+  missions 1-2 (76 m): n=414  intersection 40.6%  jump 34.3%  deadEnd 0.0%  midBlock 25.1%  regionEnd 0.0%  | len p10/p50/p90 65/81/130 m  | jumps inside a mission: 0.060/mission (today 0.278)
+  later missions (152 m): n=37078  intersection 54.0%  jump 38.7%  deadEnd 0.0%  midBlock 6.7%  regionEnd 0.6%  | len p10/p50/p90 92/155/218 m  | jumps inside a mission: 0.080/mission (today 0.448)
+
+niteroi_br (6303 streets, window [0.5, 2])
+  mean later-mission length per region walk: p10/p50/p90 154/164/177 m (n=145)
+  missions 1-2 (76 m): n=306  intersection 61.4%  jump 4.9%  deadEnd 0.0%  midBlock 33.7%  regionEnd 0.0%  | len p10/p50/p90 67/76/125 m  | jumps inside a mission: 0.020/mission (today 0.062)
+  later missions (152 m): n=13349  intersection 57.2%  jump 27.4%  deadEnd 0.0%  midBlock 14.2%  regionEnd 1.1%  | len p10/p50/p90 104/152/239 m  | jumps inside a mission: 0.105/mission (today 0.349)
+
+goiania_br (2483 streets, window [0.5, 2])
+  mean later-mission length per region walk: p10/p50/p90 155/158/162 m (n=12)
+  missions 1-2 (76 m): n=24  intersection 70.8%  jump 4.2%  deadEnd 0.0%  midBlock 25.0%  regionEnd 0.0%  | len p10/p50/p90 73/76/124 m  | jumps inside a mission: 0.000/mission (today 0.042)
+  later missions (152 m): n=4614  intersection 67.8%  jump 26.5%  deadEnd 0.0%  midBlock 5.4%  regionEnd 0.3%  | len p10/p50/p90 93/154/224 m  | jumps inside a mission: 0.100/mission (today 0.351)
+
+tel_aviv_il (1873 streets, window [0.5, 2])
+  mean later-mission length per region walk: p10/p50/p90 151/154/157 m (n=21)
+  missions 1-2 (76 m): n=42  intersection 73.8%  jump 2.4%  deadEnd 0.0%  midBlock 23.8%  regionEnd 0.0%  | len p10/p50/p90 55/79/124 m  | jumps inside a mission: 0.024/mission (today 0.024)
+  later missions (152 m): n=2927  intersection 63.6%  jump 31.4%  deadEnd 0.0%  midBlock 4.3%  regionEnd 0.7%  | len p10/p50/p90 99/152/213 m  | jumps inside a mission: 0.176/mission (today 0.483)
+
+rio_linda_ca (473 streets, window [0.5, 2])
+  mean later-mission length per region walk: p10/p50/p90 164/167/179 m (n=9)
+  missions 1-2 (76 m): n=18  intersection 38.9%  jump 0.0%  deadEnd 0.0%  midBlock 61.1%  regionEnd 0.0%  | len p10/p50/p90 76/76/94 m  | jumps inside a mission: 0.000/mission (today 0.000)
+  later missions (152 m): n=1461  intersection 50.4%  jump 21.6%  deadEnd 0.0%  midBlock 27.3%  regionEnd 0.6%  | len p10/p50/p90 101/152/248 m  | jumps inside a mission: 0.081/mission (today 0.265)
+
+seattle (18097 streets, window [0.67, 1.5])
+  mean later-mission length per region walk: p10/p50/p90 157/161/167 m (n=207)
+  missions 1-2 (76 m): n=414  intersection 29.7%  jump 24.6%  deadEnd 0.0%  midBlock 45.7%  regionEnd 0.0%  | len p10/p50/p90 65/76/98 m  | jumps inside a mission: 0.099/mission (today 0.278)
+  later missions (152 m): n=36667  intersection 46.4%  jump 29.0%  deadEnd 0.0%  midBlock 24.1%  regionEnd 0.6%  | len p10/p50/p90 123/152/203 m  | jumps inside a mission: 0.184/mission (today 0.448)
+
+niteroi_br (6303 streets, window [0.67, 1.5])
+  mean later-mission length per region walk: p10/p50/p90 151/156/160 m (n=147)
+  missions 1-2 (76 m): n=306  intersection 45.8%  jump 3.9%  deadEnd 0.0%  midBlock 50.3%  regionEnd 0.0%  | len p10/p50/p90 67/76/98 m  | jumps inside a mission: 0.033/mission (today 0.062)
+  later missions (152 m): n=14102  intersection 48.2%  jump 21.0%  deadEnd 0.0%  midBlock 29.8%  regionEnd 1.1%  | len p10/p50/p90 122/152/198 m  | jumps inside a mission: 0.149/mission (today 0.349)
+
+goiania_br (2483 streets, window [0.67, 1.5])
+  mean later-mission length per region walk: p10/p50/p90 156/158/160 m (n=12)
+  missions 1-2 (76 m): n=24  intersection 41.7%  jump 0.0%  deadEnd 0.0%  midBlock 58.3%  regionEnd 0.0%  | len p10/p50/p90 73/76/79 m  | jumps inside a mission: 0.042/mission (today 0.042)
+  later missions (152 m): n=4627  intersection 58.1%  jump 20.4%  deadEnd 0.0%  midBlock 21.2%  regionEnd 0.3%  | len p10/p50/p90 119/152/201 m  | jumps inside a mission: 0.160/mission (today 0.351)
+
+tel_aviv_il (1873 streets, window [0.67, 1.5])
+  mean later-mission length per region walk: p10/p50/p90 152/155/159 m (n=21)
+  missions 1-2 (76 m): n=42  intersection 59.5%  jump 0.0%  deadEnd 0.0%  midBlock 40.5%  regionEnd 0.0%  | len p10/p50/p90 61/76/95 m  | jumps inside a mission: 0.024/mission (today 0.024)
+  later missions (152 m): n=2900  intersection 59.1%  jump 25.8%  deadEnd 0.0%  midBlock 14.4%  regionEnd 0.7%  | len p10/p50/p90 118/152/197 m  | jumps inside a mission: 0.236/mission (today 0.483)
+
+rio_linda_ca (473 streets, window [0.67, 1.5])
+  mean later-mission length per region walk: p10/p50/p90 154/159/161 m (n=9)
+  missions 1-2 (76 m): n=18  intersection 38.9%  jump 0.0%  deadEnd 0.0%  midBlock 61.1%  regionEnd 0.0%  | len p10/p50/p90 76/76/94 m  | jumps inside a mission: 0.000/mission (today 0.000)
+  later missions (152 m): n=1570  intersection 34.6%  jump 15.7%  deadEnd 0.0%  midBlock 49.1%  regionEnd 0.6%  | len p10/p50/p90 134/152/200 m  | jumps inside a mission: 0.119/mission (today 0.265)
+
+seattle (18097 streets, window [0.75, 1.25])
+  mean later-mission length per region walk: p10/p50/p90 150/152/154 m (n=207)
+  missions 1-2 (76 m): n=414  intersection 17.1%  jump 17.4%  deadEnd 0.0%  midBlock 65.5%  regionEnd 0.0%  | len p10/p50/p90 71/76/83 m  | jumps inside a mission: 0.138/mission (today 0.278)
+  later missions (152 m): n=38921  intersection 32.5%  jump 19.4%  deadEnd 0.0%  midBlock 47.6%  regionEnd 0.5%  | len p10/p50/p90 131/152/173 m  | jumps inside a mission: 0.252/mission (today 0.448)
+
+niteroi_br (6303 streets, window [0.75, 1.25])
+  mean later-mission length per region walk: p10/p50/p90 149/152/154 m (n=147)
+  missions 1-2 (76 m): n=306  intersection 31.0%  jump 2.6%  deadEnd 0.0%  midBlock 66.3%  regionEnd 0.0%  | len p10/p50/p90 70/76/82 m  | jumps inside a mission: 0.042/mission (today 0.062)
+  later missions (152 m): n=14567  intersection 38.0%  jump 15.1%  deadEnd 0.0%  midBlock 45.9%  regionEnd 1.1%  | len p10/p50/p90 130/152/172 m  | jumps inside a mission: 0.196/mission (today 0.349)
+
+goiania_br (2483 streets, window [0.75, 1.25])
+  mean later-mission length per region walk: p10/p50/p90 152/152/153 m (n=12)
+  missions 1-2 (76 m): n=24  intersection 29.2%  jump 0.0%  deadEnd 0.0%  midBlock 70.8%  regionEnd 0.0%  | len p10/p50/p90 75/76/76 m  | jumps inside a mission: 0.042/mission (today 0.042)
+  later missions (152 m): n=4801  intersection 45.1%  jump 15.6%  deadEnd 0.0%  midBlock 39.0%  regionEnd 0.2%  | len p10/p50/p90 128/152/177 m  | jumps inside a mission: 0.195/mission (today 0.351)
+
+tel_aviv_il (1873 streets, window [0.75, 1.25])
+  mean later-mission length per region walk: p10/p50/p90 149/151/153 m (n=21)
+  missions 1-2 (76 m): n=42  intersection 45.2%  jump 0.0%  deadEnd 0.0%  midBlock 54.8%  regionEnd 0.0%  | len p10/p50/p90 66/76/90 m  | jumps inside a mission: 0.024/mission (today 0.024)
+  later missions (152 m): n=2986  intersection 49.0%  jump 19.9%  deadEnd 0.0%  midBlock 30.4%  regionEnd 0.7%  | len p10/p50/p90 127/152/176 m  | jumps inside a mission: 0.281/mission (today 0.483)
+
+rio_linda_ca (473 streets, window [0.75, 1.25])
+  mean later-mission length per region walk: p10/p50/p90 151/152/154 m (n=9)
+  missions 1-2 (76 m): n=18  intersection 27.8%  jump 0.0%  deadEnd 0.0%  midBlock 72.2%  regionEnd 0.0%  | len p10/p50/p90 76/76/86 m  | jumps inside a mission: 0.000/mission (today 0.000)
+  later missions (152 m): n=1634  intersection 24.9%  jump 12.2%  deadEnd 0.0%  midBlock 62.4%  regionEnd 0.6%  | len p10/p50/p90 141/152/166 m  | jumps inside a mission: 0.144/mission (today 0.265)

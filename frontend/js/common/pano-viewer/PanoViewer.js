@@ -483,6 +483,18 @@ export class PanoViewer {
   }
 
   /**
+   * The frame getPov() measures in, when it is the image's own rather than the world's. A viewer whose pov is a spot
+   * on the image (pitch 0 = the image's middle row) reports the camera's pose here, so something placed from a real
+   * direction, like a point on the ground (#6212), can be turned into the image's frame; the image may not be level.
+   * Null, as here, means the pov is already level: pitch 0 is the horizon.
+   * @returns {?{rotation: number[], cameraHeading: number}} OpenSfM's world→camera axis-angle rotation (world =
+   *   east/north/up, camera = x right, y down, z forward) and the compass heading of the image's middle column.
+   */
+  getPovFrame() {
+    return null;
+  }
+
+  /**
    * Sets the camera view to the specified heading, pitch, and zoom.
    *
    * @param {object} _pov - Object containing the desired heading, pitch, and zoom

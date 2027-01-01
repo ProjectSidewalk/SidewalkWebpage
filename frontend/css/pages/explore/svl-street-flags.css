@@ -1,0 +1,139 @@
+/* The mission's start and finish flags standing in the street on the pano (#6212, StreetFlags.js). The layer sits
+   over the imagery and under the labeling layers, and lets every click through so labeling under a flag works. */
+#street-flag-layer {
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: calc(4px * var(--ui-scale));
+}
+
+/* Positioned by its bottom edge, the pole's foot, by StreetFlags, which sets --street-flag-height from the distance.
+   Nothing may sit below the pole, or the flag floats above its spot by that much. */
+.street-flag {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -100%);
+}
+
+.street-flag[hidden] {
+  display: none;
+}
+
+.street-flag-svg {
+  overflow: visible;
+  width: calc(var(--street-flag-height) * 0.6);
+  height: var(--street-flag-height);
+  filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--color-neutral-900) 45%, transparent));
+}
+
+/* The minimap icon's look: a dark pole and a colored cloth, each with a white casing so they read on any imagery. */
+.street-flag-pole-casing,
+.street-flag-cloth-casing {
+  stroke: var(--color-neutral-white);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.street-flag-pole-casing {
+  stroke-width: 2.5px;
+}
+
+.street-flag-pole {
+  stroke: var(--color-neutral-900);
+  stroke-width: 1.2px;
+  stroke-linecap: round;
+}
+
+.street-flag-cloth-casing {
+  stroke-width: 1.5px;
+}
+
+.street-flag--start .street-flag-cloth-casing,
+.street-flag--start .street-flag-cloth-fill {
+  fill: var(--color-success-200);
+}
+
+.street-flag--finish .street-flag-cloth-casing,
+.street-flag--finish .street-flag-cloth-fill {
+  fill: var(--color-error-200);
+}
+
+.street-flag-shadow {
+  fill: color-mix(in srgb, var(--color-neutral-900) 35%, transparent);
+}
+
+/* The cloth flutters from the pole. */
+.street-flag-cloth {
+  transform-origin: 12px 7px;
+  transform-box: view-box;
+  animation: street-flag-wave 1.6s ease-in-out infinite;
+}
+
+@keyframes street-flag-wave {
+  0%,
+  100% {
+    transform: skewY(0deg) scaleX(1);
+  }
+
+  25% {
+    transform: skewY(-7deg) scaleX(0.94);
+  }
+
+  75% {
+    transform: skewY(5deg) scaleX(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .street-flag-cloth {
+    animation: none;
+  }
+}
+
+/* Text sits on a dark pill above the flag, never on the cloth: white on the start green or finish red fails AA at this
+   size. Pill and text are both see-through so they don't outweigh the flag; over the worst case, white imagery, 85%
+   white text on the 70% dark pill still clears 4.5:1 (4.7), and the blur keeps busy imagery from showing through. */
+.street-flag-distance {
+  margin-bottom: calc(2px * var(--ui-scale));
+  padding: calc(1px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  border-radius: calc(8px * var(--ui-scale));
+  background: color-mix(in srgb, var(--color-neutral-900) 70%, transparent);
+  backdrop-filter: blur(calc(3px * var(--ui-scale)));
+  color: color-mix(in srgb, var(--color-neutral-white) 85%, transparent);
+  font: var(--text-caption-semibold);
+  white-space: nowrap;
+}
+
+/* A flag whose sight line leaves the street, so probably behind a house or around a corner: a see-through outline,
+   the way a game shows a waypoint behind a wall. Its pill fades with it, to a dashed outline over a lighter tint. */
+.street-flag--ghost .street-flag-svg {
+  opacity: 0.55;
+  filter: none;
+}
+
+.street-flag--ghost .street-flag-cloth-fill,
+.street-flag--ghost .street-flag-shadow {
+  fill-opacity: 0.25;
+}
+
+.street-flag--ghost .street-flag-cloth-casing,
+.street-flag--ghost .street-flag-pole-casing {
+  stroke-dasharray: 2 1.5;
+}
+
+/* The casing is filled with the flag color too; a ghost keeps only its dashed outline. */
+.street-flag--start.street-flag--ghost .street-flag-cloth-casing,
+.street-flag--finish.street-flag--ghost .street-flag-cloth-casing {
+  fill: none;
+}
+
+/* Below the 4.5:1 the visible pill keeps, on purpose: a ghost should read as secondary. It is aria-hidden, and the
+   mission progress bar under the minimap carries the distance at full contrast. */
+.street-flag--ghost .street-flag-distance {
+  background: color-mix(in srgb, var(--color-neutral-900) 35%, transparent);
+  outline: calc(1px * var(--ui-scale)) dashed color-mix(in srgb, var(--color-neutral-white) 70%, transparent);
+  outline-offset: calc(-1px * var(--ui-scale));
+  color: color-mix(in srgb, var(--color-neutral-white) 70%, transparent);
+}

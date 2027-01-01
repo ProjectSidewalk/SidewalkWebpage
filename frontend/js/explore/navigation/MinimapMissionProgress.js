@@ -11,6 +11,7 @@ import { util } from '../../common/utilities.js';
 /** @typedef {import('./Minimap.js').Minimap} Minimap */
 /** @typedef {import('./Minimap.js').MinimapMarker} MinimapMarker */
 /** @typedef {import('../mission/Mission.js').Mission} Mission */
+/** @typedef {import('../panorama/StreetFlags.js').StreetFlags} StreetFlags */
 /** @typedef {import('../mission/MissionContainer.js').MissionContainer} MissionContainer */
 /** @typedef {import('../region/RegionModel.js').RegionModel} RegionModel */
 /** @typedef {import('../task/Task.js').Task} Task */
@@ -28,6 +29,7 @@ export class MinimapMissionProgress {
   #taskContainer;
   #missionContainer;
   #minimap;
+  #streetFlags;
 
   /**
    * The flags, planted on first use and moved after; see updateFlags().
@@ -42,14 +44,17 @@ export class MinimapMissionProgress {
    * @param {TaskContainer} taskContainer - Whose streets carry the mission's start and may carry its finish.
    * @param {MissionContainer} missionContainer - Measures a mission's completion.
    * @param {Minimap} minimap - Where the flags are planted.
+   * @param {?StreetFlags} [streetFlags] - Also stands each flag in the street on the pano (#6212), so the two views
+   *   always agree on where the flags are.
    */
-  constructor(ui, config, regionModel, taskContainer, missionContainer, minimap) {
+  constructor(ui, config, regionModel, taskContainer, missionContainer, minimap, streetFlags = null) {
     this.#ui = ui;
     this.#config = config;
     this.#regionModel = regionModel;
     this.#taskContainer = taskContainer;
     this.#missionContainer = missionContainer;
     this.#minimap = minimap;
+    this.#streetFlags = streetFlags;
   }
 
   /**
@@ -141,6 +146,7 @@ export class MinimapMissionProgress {
    * @param {string} i18nKey - Key under audit:right-ui.minimap for its tooltip.
    */
   #placeFlag(which, latLng, src, i18nKey) {
+    this.#streetFlags?.setFlag(which, latLng);
     const flag = this.#flags[which];
     if (!latLng) {
       if (flag) flag.setVisible(false);
@@ -184,5 +190,7 @@ export class MinimapMissionProgress {
     const plant = (latLng, src, key) => MinimapMissionProgress.plantFlag(this.#minimap, latLng, src, i18next.t(key));
     plant(start, MinimapMissionProgress.#START_FLAG_SRC, 'audit:right-ui.minimap.route-start-flag');
     plant(finish, MinimapMissionProgress.#FINISH_FLAG_SRC, 'audit:right-ui.minimap.route-finish-flag');
+    this.#streetFlags?.setFlag('start', start);
+    this.#streetFlags?.setFlag('finish', finish);
   }
 }

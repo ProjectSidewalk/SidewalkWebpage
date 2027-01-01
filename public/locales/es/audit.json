@@ -211,6 +211,7 @@
       "route-finish-flag": "Final de la ruta",
       "mission-start-flag": "Donde empezó esta misión",
       "mission-finish-flag": "Donde termina esta misión",
+      "street-flag-distance": "{{meters, distance(style: fine)}}",
       "map-title": "Mapa de la zona a su alrededor",
       "unavailable": "Este navegador no puede mostrar el mapa. Puede seguir explorando sin él.",
       "recenter": "Volver a su ubicación"
