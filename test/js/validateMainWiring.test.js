@@ -474,23 +474,36 @@ describe('Main hooks what describes a label to the label container', () => {
   });
 
   describe('what a screen reader hears (#4235)', () => {
+    // Only what the announcer waits on: start() and the label loads run on promises.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Lets an announcement that was asked for land. */
+    const settle = () => vi.advanceTimersByTime(100);
     /** @returns {string[]} The parts the announcer's region holds. */
     const spoken = () => [...document.getElementById('svv-announcer').children].map((part) => part.textContent);
 
     test('the first label is announced once the tutorial is closed, and the next once it is up', async () => {
       const { labelContainer } = await start();
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      settle();
       expect(spoken()).toEqual([]);
 
       tutorialBuilt.hooks.keyboard.enableKeyboard();
+      settle();
 
-      await vi.waitFor(() => expect(spoken()).toContain('validate:top-ui.title.obstacle'));
+      expect(spoken()).toContain('validate:top-ui.title.obstacle');
       expect(spoken()).toContain('common:list-position|{"k":1,"n":3}');
 
       await labelContainer.moveToNextLabel();
 
       expect(spoken()).toEqual([]);
-      await vi.waitFor(() => expect(spoken()).toContain('validate:top-ui.title.obstacle'));
+      settle();
+      expect(spoken()).toContain('validate:top-ui.title.obstacle');
     });
 
     test('a finished mission is announced from its screen’s own text', async () => {
@@ -498,12 +511,13 @@ describe('Main hooks what describes a label to the label container', () => {
       const missions = tracker.trackMissions.mock.calls[0][0];
       missions.updateAMission();
       missions.updateAMission();
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      settle();
       expect(spoken()).toEqual([]);
 
       missions.updateAMission();
+      settle();
 
-      await vi.waitFor(() => expect(spoken()).toEqual(['Great Job!', 'You validated 3 labels.']));
+      expect(spoken()).toEqual(['Great Job!', 'You validated 3 labels.']);
     });
 
     // Text written while the tool is still visibility: hidden is not in the accessibility tree, so nobody hears it.
@@ -517,10 +531,11 @@ describe('Main hooks what describes a label to the label container', () => {
         .observe(document.getElementById('svv-announcer'), { childList: true });
 
       await start();
+      settle();
+      await Promise.resolve(); // The observer reports in a microtask.
 
-      await vi.waitFor(() => expect(spoken()).toEqual(['No imagery', 'Please try again.']));
+      expect(spoken()).toEqual(['No imagery', 'Please try again.']);
       expect(hiddenAtWrite).toEqual([false]);
-      vi.unstubAllGlobals();
     });
   });
 });

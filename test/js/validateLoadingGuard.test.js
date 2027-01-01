@@ -387,9 +387,12 @@ describe('what a screen reader needs from the views', () => {
     const region = view.match(/<div id="svv-announcer"[^>]*>/);
 
     expect(region).not.toBeNull();
-    expect(region[0]).toContain('role="status"');
-    expect(region[0]).toContain('class="sr-only"');
-    expect(region.index).toBeGreaterThan(view.indexOf('<h1 class="sr-only">'));
+    for (const attribute of ['class="sr-only"', 'role="status"', 'aria-live="polite"', 'aria-atomic="true"']) {
+      expect(region[0]).toContain(attribute);
+    }
+    const title = view.indexOf('<h1 class="sr-only">');
+    expect(title).toBeGreaterThan(-1);
+    expect(region.index).toBeGreaterThan(title);
     const firstBusy = Math.min(...busySelectors[layout].map((selector) => view.indexOf(`id="${selector.slice(1)}"`)));
     expect(region.index).toBeLessThan(firstBusy);
   });
