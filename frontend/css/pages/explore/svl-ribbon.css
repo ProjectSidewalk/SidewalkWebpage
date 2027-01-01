@@ -23,9 +23,7 @@
   display: block;
   margin: auto;
   height: calc(66px * var(--ui-scale));
-  border-color: transparent;
-  border-style: solid;
-  border-width: calc(5px * var(--ui-scale));
+  border: calc(5px * var(--ui-scale)) solid transparent;
   border-radius: 50%;
 }
 

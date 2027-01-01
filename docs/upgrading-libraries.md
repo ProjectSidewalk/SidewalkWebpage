@@ -157,7 +157,10 @@ version hold needs an `ignore` entry there**, or Dependabot bumps straight past 
   there, or it fails at draw time.
 - **htmlhint** — its latest release still asks for glob 13, which has a security advisory and no fixed 13.x, so the
   `overrides` entry in `package.json` gives it glob 14 (#6058). **Keep the override on 14:** glob 15 removes
-  `globStream`, which htmlhint's command line calls. Drop the entry once htmlhint asks for a fixed glob itself.
+  `globStream`, which htmlhint's command line calls. Drop the entry once htmlhint asks for a fixed glob itself. Two
+  glob advisories about skipped `ignore` patterns (GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3) are fixed only in 15,
+  so their alerts stay open until then. The only pattern in play is htmlhint's own `**/node_modules/**`, and the
+  worst a bypass does is lint a file it meant to skip.
 - **i18next** and **i18next-http-backend** — `test/js/i18nextLocales.test.js` runs both over our real locale files in
   every language, so `make test-js args=i18nextLocales` is the check after a bump of either. Two i18next defaults we
   lean on: an empty string counts as missing and falls back to `en` (`returnEmptyString`), and a plural form a
