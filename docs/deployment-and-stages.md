@@ -661,9 +661,9 @@ CSE IT.
 The **Database backups** panel on `/admin/health` is the ongoing check that the nightly job is still running. Point
 `SIDEWALK_BACKUP_DIR` (config key `backups.dir`) at the directory the job writes to, on the host that holds it, and
 the panel reports the newest file of each kind (SQL dump, file-level copy) by modification time, with its age and size;
-it goes yellow or red when either kind stops landing, when a newest file is far smaller than the others of its kind,
-or when the directory itself disappears. The app only lists that one directory, so it needs read access to it and
-nothing more. Left unset, which is right everywhere but production, the panel says "not configured" rather than
+it goes yellow or red when either kind stops landing, when a newest file is far smaller than the largest other of its
+kind, or when the directory itself disappears or stops answering. The app only lists that one directory, so it needs
+read and search access (`r-x`) to it and nothing more. Left unset, which is right everywhere but production, the panel says "not configured" rather than
 raising an alarm.
 
 ## Runtime configuration contract

@@ -23,7 +23,7 @@ import modules.CityDbPool
 import service.BackupFreshness.backupFreshnessReportWrites
 
 import java.lang.management.ManagementFactory
-import java.nio.file.{Path, Paths}
+import java.nio.file.Path
 import java.time.temporal.ChronoUnit
 import java.time.OffsetDateTime
 import javax.inject.*
@@ -285,6 +285,9 @@ class HealthServiceImpl @Inject() (
     }
     .toMap
 
+  // A listing plus a stat per file takes milliseconds, so this long means stalled storage.
+  private val backupScanWait: FiniteDuration = 3.seconds
+
   // Cache each signal so that N Owner tabs polling every ~20s don't each re-run the catalog queries against the one
   // shared database — the dashboard must never itself become the connection-pressure problem it exists to surface
   // (#4559). Live signals (an active lock, connection counts) are cheap and want freshness; the cross-schema
@@ -319,11 +322,7 @@ class HealthServiceImpl @Inject() (
     backupSmallRatio = BackupFreshness.SmallRatio
   )
 
-  // The nightly whole-cluster dump directory (#4571). Unset everywhere but production, where it reads as "not
-  // configured" rather than as an alarm, so dev checkouts and the test stage are not scolded about backups they never
-  // had.
-  private val backupDir: Option[Path] =
-    config.getOptional[String]("backups.dir").map(_.trim).filter(_.nonEmpty).map(Paths.get(_))
+  private val backupDir: Option[Path] = BackupFreshness.configuredDir(config.getOptional[String]("backups.dir"))
 
   def getDbHealth: Future[DbHealthData] = {
     val envF = cacheApi
@@ -367,7 +366,7 @@ class HealthServiceImpl @Inject() (
     val jobsF = getNightlyJobs.recover(logAndEmpty("nightly jobs"))
 
     // Never fails: its own recovery turns a scan failure into the panel's red "unavailable" state.
-    val backupsF = getBackupFreshness
+    val backupsF = backupFreshness(BackupFreshness.scan(backupDir, System.currentTimeMillis()), backupScanWait)
 
     for {
       env      <- envF
@@ -402,24 +401,36 @@ class HealthServiceImpl @Inject() (
 
   /**
    * The backup-directory scan, cached like the slow catalog panels: dumps land once a night, so a five-minute-old
-   * reading is as good as a fresh one, and N polling tabs should not each stat a directory on a busy pool. The scan
-   * is one non-recursive `Files.list` plus a stat per file, so it runs as `blocking` on the default context rather
-   * than needing its own dispatcher. Failure is recovered outside the cache, as for every other panel, and reads as
-   * `unavailable` rather than blanking the page.
+   * reading is as good as a fresh one, and N polling tabs should not each stat a directory on a busy pool.
+   *
+   * A stalled mount never returns from a listing, so the deadline keeps it from hanging the whole page. It sits inside
+   * the cached computation so that such a mount parks one more thread per TTL rather than one per poll. A scan that
+   * throws is recovered outside the cache, as for every other panel.
+   *
+   * @param scan     Reads the directory; runs on another thread, as `blocking`.
+   * @param deadline How long to wait for it.
+   * @return         The report; never fails, since either problem reads as `unavailable`.
    */
-  private def getBackupFreshness: Future[BackupFreshnessReport] = {
+  private[service] def backupFreshness(
+      scan: => BackupFreshnessReport,
+      deadline: FiniteDuration
+  ): Future[BackupFreshnessReport] = {
+    def unavailable(error: String) = BackupFreshness.unavailable(error, System.currentTimeMillis())
     cacheApi
-      .getOrElseUpdate[BackupFreshnessReport]("health.backups", panoTtl)(
-        Future(blocking(BackupFreshness.scan(backupDir, System.currentTimeMillis()))).map { report =>
+      .getOrElseUpdate[BackupFreshnessReport]("health.backups", panoTtl) {
+        val timedOut = after(deadline, actorSystem.scheduler)(
+          Future.successful(unavailable(s"The backup directory did not answer in $deadline."))
+        )
+        Future.firstCompletedOf(Seq(Future(blocking(scan)), timedOut)).map { report =>
           // Inside the cached computation so a missing mount logs once per TTL, not once per poll per tab.
           report.error
             .foreach(error => logger.warn(s"Health: backup directory ${backupDir.fold("")(_.toString)}: $error"))
           report
         }
-      )
+      }
       .recover { case e: Exception =>
         logger.warn(s"Health: failed to scan backups: ${e.getMessage}")
-        BackupFreshness.unavailable("The backup scan failed; see the app log.", System.currentTimeMillis())
+        unavailable("The backup scan failed; see the app log.")
       }
   }
 
