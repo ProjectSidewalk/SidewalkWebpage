@@ -249,6 +249,10 @@ export class RapidVoteTray {
     }
     button.append(photo, util.misc.labelTypeName(card.getLabelType()));
     button.addEventListener('click', onPick);
+    button.addEventListener('keydown', (e) => {
+      // One held on the view's close button, which hands focus back here, would open it again.
+      if (e.key === 'Enter' && e.repeat) e.preventDefault();
+    });
     return button;
   }
 

@@ -442,9 +442,12 @@ export class ExpandedView {
     this.#openExpandedView();
     this.updatePagingArrows();
     this.#updatePosition(at);
-    // The card leaves the arrow and vote keys alone while something outside it has the focus.
+    // The card leaves the arrow and vote keys alone while something outside it has the focus. The title takes it rather
+    // than a button, which the Enter that opened this would press if held.
     if (!this.#root.contains(document.activeElement)) {
-      /** @type {HTMLElement} */ (this.#root.querySelector('[data-action="close-label-detail"]')).focus();
+      const title = /** @type {HTMLElement} */ (this.#root.querySelector('.label-detail__title'));
+      title.tabIndex = -1;
+      title.focus();
     }
   }
 

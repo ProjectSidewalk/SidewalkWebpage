@@ -268,11 +268,21 @@ test('a count opens its labels by keyboard, and one of those opens to have its v
   await expect(labels).toHaveCount(3);
   for (let i = 0; i < 3; i++) await page.keyboard.press('Tab'); // Past the other two counts.
   await expect(labels.first()).toBeFocused();
-  await page.keyboard.press('Enter');
+  const holdEnter = async () => {
+    for (let i = 0; i < 4; i++) await page.keyboard.down('Enter'); // Playwright marks a second down as a repeat.
+    await page.keyboard.up('Enter');
+  };
+  await holdEnter();
 
   const view = page.locator('.gallery-expanded-view');
   await expect(view).toBeVisible();
-  await expect(view.locator('.label-detail__close')).toBeFocused();
+  await expect(view.locator('.label-detail__title')).toBeFocused();
+  await view.locator('.label-detail__close').focus();
+  await holdEnter();
+  await expect(view).toBeHidden();
+  await expect(labels.first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(view).toBeVisible();
   await expect(view.locator('.label-detail__position')).toHaveText(/1\D+3/);
   await page.keyboard.press('ArrowRight');
   await expect(view.locator('.label-detail__position')).toHaveText(/2\D+3/);

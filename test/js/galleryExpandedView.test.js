@@ -96,6 +96,7 @@ async function build(container) {
     <div id="image-card-container" class="cards"></div>
     <div class="gallery-expanded-view label-detail label-detail--inline">
       <header class="label-detail__header">
+        <h2 class="label-detail__title"></h2>
         <button type="button" class="label-detail__close" data-action="close-label-detail"></button>
       </header>
       <div class="label-detail__pano-wrap">
@@ -649,7 +650,7 @@ describe('looking back through cards already voted on, in rapid validation (#624
 
   test('takes the focus, and keeps it where it is while paging', async () => {
     await openBack();
-    expect(document.activeElement).toBe(document.querySelector('.label-detail__close'));
+    expect(document.activeElement).toBe(document.querySelector('.label-detail__title'));
     next().focus();
     click(next());
     expect(document.activeElement).toBe(next());
