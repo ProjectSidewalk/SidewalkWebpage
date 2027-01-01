@@ -2,7 +2,8 @@ package service
 
 import play.api.libs.json.*
 
-import java.nio.file.{Files, LinkOption, Path}
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.{Files, LinkOption, NoSuchFileException, Path, Paths}
 import scala.jdk.CollectionConverters.*
 import scala.util.{Try, Using}
 
@@ -24,11 +25,11 @@ case class BackupFile(name: String, modifiedMs: Long, bytes: Long)
  * @param newestName  The most recently modified file of this kind.
  * @param newestModifiedMs Its mtime, epoch milliseconds; the page derives the age from it.
  * @param newestBytes Its size.
- * @param medianBytes Median size of the *other* files of this kind, the yardstick for a short newest file.
+ * @param largestOtherBytes Size of the largest *other* file of this kind, the yardstick for a short newest file.
  * @param status      `good`, `warn` or `bad`.
- * @param note        Why: `fresh`, `stale`, `none_found`, `small` (well under its siblings' median and finished
- *                    writing, so possibly truncated) or `writing` (small but modified so recently that the dump is
- *                    probably still running).
+ * @param note        Why: `fresh`, `stale`, `none_found`, `small` (well under its largest sibling, or next to
+ *                    empty, and finished writing, so possibly truncated) or `writing` (small but modified so
+ *                    recently that the dump is probably still running).
  */
 case class BackupKindStatus(
     kind: String,
@@ -37,7 +38,7 @@ case class BackupKindStatus(
     newestName: Option[String],
     newestModifiedMs: Option[Long],
     newestBytes: Option[Long],
-    medianBytes: Option[Long],
+    largestOtherBytes: Option[Long],
     status: String,
     note: String
 )
@@ -94,10 +95,14 @@ object BackupFreshness {
   val KindBadMs: Long  = 6 * Day
 
   /**
-   * A newest file under this share of its siblings' median size is flagged as possibly truncated. Dumps grow slowly,
-   * so a real one never shrinks by this much overnight.
+   * A newest file under this share of its largest sibling's size is flagged as possibly truncated. Dumps grow slowly,
+   * so a real one never shrinks by this much overnight. The largest rather than the median, because a job that fails
+   * every time soon outnumbers the good dumps with its own stubs.
    */
   val SmallRatio: Double = 0.25
+
+  /** No dump is this small, whatever its siblings; what a job that fails at once leaves behind is. */
+  val MinBytes: Long = 1000
 
   /**
    * A small newest file modified this recently is probably still being written. The age is measured from the last
@@ -120,7 +125,8 @@ object BackupFreshness {
 
   /**
    * Which kind a file name is, by suffix, with any compressor suffix stripped first (`.sql.gz` and `.sql.zst` are both
-   * SQL dumps).
+   * SQL dumps). `pg_wal.tar` is the small log archive `pg_basebackup` writes beside `base.tar`; counted as a base
+   * backup, it would be the newest and hide the real one's size.
    *
    * @param name A file name.
    * @return     `sql`, `base`, or `other`.
@@ -128,10 +134,20 @@ object BackupFreshness {
   def kindOf(name: String): String = {
     val lowerName = name.toLowerCase
     val lower     = CompressionSuffixes.find(lowerName.endsWith).fold(lowerName)(lowerName.stripSuffix)
-    if (SqlSuffixes.exists(lower.endsWith)) "sql"
+    if (lower.endsWith("pg_wal.tar")) "other"
+    else if (SqlSuffixes.exists(lower.endsWith)) "sql"
     else if (BaseSuffixes.exists(lower.endsWith)) "base"
     else "other"
   }
+
+  /**
+   * Reads the `backups.dir` setting. It is set only in production; everywhere else the panel says "not configured".
+   *
+   * @param setting The raw value, if any.
+   * @return        The directory, or None when unset or blank (a blank path would be the app's working directory).
+   */
+  def configuredDir(setting: Option[String]): Option[Path] =
+    setting.map(_.trim).filter(_.nonEmpty).map(Paths.get(_))
 
   /**
    * Scans the configured directory, or reports that none is configured.
@@ -149,11 +165,22 @@ object BackupFreshness {
       }
   }
 
-  /** The neutral report for a checkout with no backup directory, which is every one but production. */
+  /**
+   * The neutral report for a checkout with no backup directory, which is every one but production.
+   *
+   * @param nowMs The current time, epoch milliseconds.
+   * @return      The `not_configured` report.
+   */
   def notConfigured(nowMs: Long): BackupFreshnessReport =
     BackupFreshnessReport("not_configured", "neutral", nowMs, None, None, None, None, Seq.empty, 0)
 
-  /** The red report for a directory that is configured but cannot be read. */
+  /**
+   * The red report for a directory that is configured but cannot be read.
+   *
+   * @param error Why, in words the page can show.
+   * @param nowMs The current time, epoch milliseconds.
+   * @return      The `unavailable` report.
+   */
   def unavailable(error: String, nowMs: Long): BackupFreshnessReport =
     BackupFreshnessReport("unavailable", "bad", nowMs, Some(error), None, None, None, Seq.empty, 0)
 
@@ -174,12 +201,26 @@ object BackupFreshness {
           paths
             .iterator()
             .asScala
-            .filter(p => Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
-            .map(p => BackupFile(p.getFileName.toString, Files.getLastModifiedTime(p).toMillis, Files.size(p)))
+            .flatMap(readFile)
             .toSeq
         }
       }.toEither.left.map(e => s"Could not list the backup directory: ${e.getClass.getSimpleName}")
   }
+
+  /**
+   * Reads one directory entry in a single stat, so that the job pruning or renaming a file mid-scan costs only that
+   * file. Any other failure is thrown: an entry that can't be stat'ed means the directory can't be judged.
+   *
+   * @param path The entry.
+   * @return     The file, or None when it is not a regular file (symlinks included) or has gone since it was listed.
+   */
+  private[service] def readFile(path: Path): Option[BackupFile] =
+    try {
+      val attributes = Files.readAttributes(path, classOf[BasicFileAttributes], LinkOption.NOFOLLOW_LINKS)
+      Option.when(attributes.isRegularFile)(
+        BackupFile(path.getFileName.toString, attributes.lastModifiedTime.toMillis, attributes.size)
+      )
+    } catch { case _: NoSuchFileException => None }
 
   /**
    * Judges a directory listing.
@@ -209,7 +250,15 @@ object BackupFreshness {
     )
   }
 
-  /** One kind's row: its newest file, how old it is, and whether it is far smaller than the rest. */
+  /**
+   * One kind's row: its newest file, how old it is, and whether it is far smaller than the rest.
+   *
+   * @param kind  The kind, as [[kindOf]] names it.
+   * @param label What the page calls it.
+   * @param files The directory's files of this kind.
+   * @param nowMs The current time, epoch milliseconds.
+   * @return      The row; `none_found` and red when there are no files.
+   */
   private def assessKind(kind: String, label: String, files: Seq[BackupFile], nowMs: Long): BackupKindStatus = {
     val sorted = files.sortBy(-_.modifiedMs)
     sorted.headOption match {
@@ -218,9 +267,8 @@ object BackupFreshness {
       case Some(newest) =>
         val ageMs          = nowMs - newest.modifiedMs
         val ageTone        = ageStatus(ageMs, KindWarnMs, KindBadMs)
-        val siblings       = sorted.tail.map(_.bytes)
-        val median         = medianOf(siblings)
-        val isSmall        = median.exists(m => m > 0 && newest.bytes < m * SmallRatio)
+        val largestOther   = sorted.tail.map(_.bytes).maxOption
+        val isSmall        = newest.bytes < MinBytes || largestOther.exists(newest.bytes < _ * SmallRatio)
         val isWriting      = isSmall && ageMs < WritingWindowMs
         val (status, note) =
           if (ageTone != "good") (ageTone, "stale")
@@ -228,24 +276,29 @@ object BackupFreshness {
           else if (isSmall) ("warn", "small")
           else ("good", "fresh")
         BackupKindStatus(kind, label, files.size, Some(newest.name), Some(newest.modifiedMs), Some(newest.bytes),
-          median, status, note)
+          largestOther, status, note)
     }
   }
 
   /**
    * How an age reads against a pair of thresholds.
    *
+   * @param ageMs  The age, milliseconds.
+   * @param warnMs Past this it reads `warn`.
+   * @param badMs  Past this it reads `bad`.
    * @return `bad` past `badMs`, `warn` past `warnMs`, otherwise `good`.
    */
   def ageStatus(ageMs: Long, warnMs: Long, badMs: Long): String =
     if (ageMs > badMs) "bad" else if (ageMs > warnMs) "warn" else "good"
 
-  /** The lower median, so a pair of sizes yields a real file's size rather than an average of two. */
-  private def medianOf(values: Seq[Long]): Option[Long] =
-    if (values.isEmpty) None else Some(values.sorted.apply((values.size - 1) / 2))
-
   private val Rank = Map("good" -> 0, "warn" -> 1, "bad" -> 2)
 
+  /**
+   * The worst of some statuses; one it doesn't know counts as the worst.
+   *
+   * @param statuses At least one status.
+   * @return         The worst of them.
+   */
   private def worst(statuses: Seq[String]): String = statuses.maxBy(s => Rank.getOrElse(s, 2))
 
   private given jsonConfig: JsonConfiguration = JsonConfiguration(JsonNaming.SnakeCase)

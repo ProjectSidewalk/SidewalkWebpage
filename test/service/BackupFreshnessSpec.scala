@@ -6,7 +6,7 @@ import util.SidewalkSpec
 
 import java.nio.file.attribute.{FileTime, PosixFilePermissions}
 import java.nio.file.{Files, Path}
-import scala.util.Try
+import scala.util.{Try, Using}
 
 /**
  * Tests for the backup-freshness panel's scan and judgement (#4571).
@@ -40,7 +40,7 @@ class BackupFreshnessSpec extends SidewalkSpec {
     try body(dir)
     finally {
       Try(Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------")))
-      Files.list(dir).forEach(p => Files.delete(p))
+      Using.resource(Files.list(dir))(_.forEach(p => Files.delete(p)))
       Files.delete(dir)
     }
   }
@@ -87,6 +87,37 @@ class BackupFreshnessSpec extends SidewalkSpec {
         Files.delete(dir.resolve("nested.sql"))
       }
     }
+
+    "not follow a symlink, which is not a dump the job wrote" in {
+      withTempDir { dir =>
+        val real = Files.write(dir.resolve("real.txt"), Array.fill[Byte](10)(1))
+        Files.createSymbolicLink(dir.resolve("link.sql"), real)
+        kind(BackupFreshness.scan(Some(dir), Now), "sql").note mustBe "none_found"
+      }
+    }
+
+    "report a directory whose files cannot be stat'ed as unavailable, not as empty" in {
+      withTempDir { dir =>
+        Files.write(dir.resolve("a.sql"), Array.fill[Byte](10)(1))
+        val locked = Try(Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("r--------"))).isSuccess
+        assume(locked && !Files.isExecutable(dir), "cannot make an untraversable directory here")
+        BackupFreshness.scan(Some(dir), Now).state mustBe "unavailable"
+      }
+    }
+  }
+
+  "BackupFreshness.readFile" should {
+    "skip a file pruned or renamed since it was listed, rather than failing the scan" in {
+      withTempDir { dir => BackupFreshness.readFile(dir.resolve("pruned.sql")) mustBe None }
+    }
+  }
+
+  "BackupFreshness.configuredDir" should {
+    "read an unset or blank setting as not configured" in {
+      BackupFreshness.configuredDir(None) mustBe None
+      BackupFreshness.configuredDir(Some("  ")) mustBe None
+      BackupFreshness.configuredDir(Some(" /backups ")).map(_.toString) mustBe Some("/backups")
+    }
   }
 
   "BackupFreshness.kindOf" should {
@@ -98,6 +129,10 @@ class BackupFreshnessSpec extends SidewalkSpec {
       // A compressor suffix on its own, or a temp name, is not a dump.
       Seq("backup_pg.sh", "x.log", "README", "x.gz", "x.sql.tmp").map(BackupFreshness.kindOf).distinct mustBe
         Seq("other")
+    }
+
+    "not take the WAL archive pg_basebackup writes beside base.tar for a base backup" in {
+      Seq("pg_wal.tar", "pg_wal.tar.gz", "prod_pg_wal.tar").map(BackupFreshness.kindOf).distinct mustBe Seq("other")
     }
   }
 
@@ -125,6 +160,14 @@ class BackupFreshnessSpec extends SidewalkSpec {
       report.status mustBe "good"
     }
 
+    "not count a recent unrecognized file as the newest backup" in {
+      val stale  = Seq(file("a.sql", 5 * Day), file("b.tar", 5 * Day), file("nightly.log", Hour))
+      val report = BackupFreshness.assess(stale, Now)
+      report.newestKind must not be Some("other")
+      report.newestModifiedMs mustBe Some(Now - 5 * Day)
+      report.newestStatus mustBe Some("bad")
+    }
+
     "always report both kinds, so one that fell out of retention reads none_found and red" in {
       val onlySql = healthy.filter(f => BackupFreshness.kindOf(f.name) == "sql")
       val report  = BackupFreshness.assess(onlySql, Now)
@@ -141,28 +184,33 @@ class BackupFreshnessSpec extends SidewalkSpec {
       report.kinds.map(_.note) mustBe Seq("none_found", "none_found")
     }
 
+    // Literal ages rather than the constants, so that moving a threshold fails here.
     "map ages onto the per-kind and newest-of-any thresholds" in {
-      def at(ageMs: Long) = BackupFreshness.assess(Seq(file("a.sql", ageMs), file("b.tar", ageMs)), Now)
-      at(1 * Day).status mustBe "good"
-      at(BackupFreshness.NewestWarnMs + Hour).newestStatus mustBe Some("warn")
-      at(BackupFreshness.NewestWarnMs + Hour).status mustBe "warn"
-      kind(at(BackupFreshness.KindWarnMs + Hour), "sql").status mustBe "warn"
-      kind(at(BackupFreshness.KindWarnMs + Hour), "sql").note mustBe "stale"
-      at(BackupFreshness.NewestBadMs + Hour).newestStatus mustBe Some("bad")
-      kind(at(BackupFreshness.KindBadMs + Hour), "base").status mustBe "bad"
+      def at(ageMs: Long)     = BackupFreshness.assess(Seq(file("a.sql", ageMs), file("b.tar", ageMs)), Now)
+      def newest(ageMs: Long) = at(ageMs).newestStatus.get
+      def sql(ageMs: Long)    = (kind(at(ageMs), "sql").status, kind(at(ageMs), "sql").note)
+      newest(2 * Day) mustBe "good"
+      newest(2 * Day + 1) mustBe "warn"
+      at(2 * Day + 1).status mustBe "warn"
+      newest(4 * Day) mustBe "warn"
+      newest(4 * Day + 1) mustBe "bad"
+      sql(3 * Day) mustBe ("good", "fresh")
+      sql(3 * Day + 1) mustBe ("warn", "stale")
+      sql(6 * Day) mustBe ("warn", "stale")
+      sql(6 * Day + 1) mustBe ("bad", "stale")
     }
 
     "turn the overall status red when one kind stops while the other keeps landing" in {
-      val baseStopped = Seq(file("new.sql", 10 * Hour), file("old.tar", BackupFreshness.KindBadMs + Day))
+      val baseStopped = Seq(file("new.sql", 10 * Hour), file("old.tar", 7 * Day))
       val report      = BackupFreshness.assess(baseStopped, Now)
       report.newestStatus mustBe Some("good")
       report.status mustBe "bad"
     }
 
-    "flag a finished newest file far below its siblings' median as possibly truncated" in {
+    "flag a finished newest file far below its largest sibling as possibly truncated" in {
       val files = healthy :+ file("prod_2026-10-21.sql", 5 * Hour, 20 * GB)
       val sql   = kind(BackupFreshness.assess(files, Now), "sql")
-      sql.medianBytes mustBe Some(340 * GB)
+      sql.largestOtherBytes mustBe Some(340 * GB)
       sql.note mustBe "small"
       sql.status mustBe "warn"
     }
@@ -174,10 +222,53 @@ class BackupFreshnessSpec extends SidewalkSpec {
       sql.status mustBe "good"
     }
 
-    "not flag a lone file, which has no siblings to compare with" in {
-      val sql = kind(BackupFreshness.assess(Seq(file("only.sql", 10 * Hour, 1)), Now), "sql")
-      sql.medianBytes mustBe None
-      sql.note mustBe "fresh"
+    "draw the small line at a quarter of the largest sibling, and the writing line at four hours" in {
+      def note(ageMs: Long, bytes: Long) =
+        kind(
+          BackupFreshness.assess(Seq(file("new.sql", ageMs, bytes), file("old.sql", 2 * Day, 400 * GB)), Now),
+          "sql"
+        ).note
+      note(5 * Hour, 100 * GB) mustBe "fresh"
+      note(5 * Hour, 100 * GB - 1) mustBe "small"
+      note(4 * Hour, 1 * GB) mustBe "small"
+      note(4 * Hour - 1, 1 * GB) mustBe "writing"
+    }
+
+    "keep flagging a job that fails every time, rather than measuring failures against each other" in {
+      for (stub <- Seq(0L, 20L)) {
+        val failed = Seq(1, 3, 5).map(d => file(s"failed_$d.sql", d * Day, stub))
+        val good   = Seq(7, 9).map(d => file(s"good_$d.sql", d * Day))
+        val sql    = kind(BackupFreshness.assess(failed ++ good, Now), "sql")
+        sql.note mustBe "small"
+        sql.status mustBe "warn"
+        // And once retention has pruned the last good dump, leaving only failures.
+        kind(BackupFreshness.assess(failed, Now), "sql").note mustBe "small"
+      }
+    }
+
+    "call an old short file stale, the worse of its two problems" in {
+      val files = Seq(file("new.sql", 7 * Day, 1 * GB), file("old.sql", 9 * Day))
+      val sql   = kind(BackupFreshness.assess(files, Now), "sql")
+      (sql.note, sql.status) mustBe ("stale", "bad")
+    }
+
+    "size-check base.tar when its WAL archive is the newer file" in {
+      val files = Seq(
+        file("pg_wal.tar", 9 * Hour, 16_000_000),
+        file("base.tar", 10 * Hour, 20 * GB),
+        file("old_base.tar", 58 * Hour, 430 * GB)
+      )
+      val base = kind(BackupFreshness.assess(files, Now), "base")
+      base.newestName mustBe Some("base.tar")
+      base.note mustBe "small"
+    }
+
+    "not compare a lone file with siblings it does not have, but still flag a next-to-empty one" in {
+      def lone(bytes: Long) = kind(BackupFreshness.assess(Seq(file("only.sql", 10 * Hour, bytes)), Now), "sql").note
+      lone(20 * GB) mustBe "fresh"
+      lone(1000) mustBe "fresh"
+      lone(999) mustBe "small"
+      lone(0) mustBe "small"
     }
   }
 

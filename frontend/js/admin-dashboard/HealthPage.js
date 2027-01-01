@@ -554,12 +554,12 @@ export class HealthPage {
           <td class="ac-muted">${k.newest_name ? `<code>${util.escapeHTML(k.newest_name)}</code>` : '—'}</td>
           <td>${AdminShell.nil(k.newest_modified_ms) ? '—' : AdminShell.relativeTime(k.newest_modified_ms)}</td>
           <td class="ac-num">${HealthPage.#bytes(k.newest_bytes)}</td>
-          <td class="ac-num">${HealthPage.#bytes(k.median_bytes)}</td>
+          <td class="ac-num">${HealthPage.#bytes(k.largest_other_bytes)}</td>
           <td class="ac-num">${AdminShell.num(k.count)}</td>
         </tr>`;
     }).join('');
     this.#table('health-backups',
-      ['Kind', 'Status', 'Newest file', 'Modified', ['Size', true], ['Typical size', true], ['Files', true]], body);
+      ['Kind', 'Status', 'Newest file', 'Modified', ['Size', true], ['Largest other', true], ['Files', true]], body);
 
     const t = this.#thresholds;
     const days = (ms) => `${Math.round(ms / 86400000)} days`;
@@ -572,7 +572,7 @@ export class HealthPage {
     parts.push(`Anything older than ${days(t.backup_newest_warn_ms)} is stale and older than `
       + `${days(t.backup_newest_bad_ms)} is an outage; each kind alternates nightly, so a kind reads stale past `
       + `${days(t.backup_kind_warn_ms)} and red past ${days(t.backup_kind_bad_ms)}. A newest file under `
-      + `${Math.round(t.backup_small_ratio * 100)}% of its kind's typical size is flagged.`);
+      + `${Math.round(t.backup_small_ratio * 100)}% of the largest other file of its kind is flagged.`);
     if (report.other_count > 0) {
       const hint = (report.kinds || []).some((k) => k.note === 'none_found')
         ? '; if those are the dumps, the job now writes a suffix this panel does not recognize'

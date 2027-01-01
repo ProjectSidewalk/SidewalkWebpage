@@ -39,7 +39,7 @@ function scanned() {
     newest_status: 'good', other_count: 1,
     kinds: [
       { kind: 'sql', label: 'SQL dump (pg_dumpall)', count: 4, newest_name: 'prod.sql', newest_modified_ms: sqlAt,
-        newest_bytes: 343e9, median_bytes: 340e9, status: 'good', note: 'fresh' },
+        newest_bytes: 343e9, largest_other_bytes: 340e9, status: 'good', note: 'fresh' },
       { kind: 'base', label: 'File-level copy (pg_basebackup)', count: 0, status: 'bad', note: 'none_found' },
     ],
   };
@@ -104,7 +104,7 @@ describe('the database backups panel', () => {
     const report = scanned();
     report.status = 'warn';
     report.kinds[1] = { ...report.kinds[0], kind: 'base', label: 'File-level copy (pg_basebackup)', count: 3,
-      newest_bytes: 20e9, median_bytes: 430e9, status: 'warn', note: 'small' };
+      newest_bytes: 20e9, largest_other_bytes: 430e9, status: 'warn', note: 'small' };
     await render(report);
     expect(text('health-pulse')).toContain('a backup looks truncated');
     expect(text('health-backups-note')).not.toContain('if those are the dumps');
