@@ -81,6 +81,26 @@ test.describe('Validate', () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  test('a label is announced after load, a vote and an undo', async ({page, consoleErrors}) => {
+    // By role, so this also says the region is in the accessibility tree. Toasts are status regions too.
+    const announcer = page.getByRole('status').and(page.locator('#svv-announcer'));
+    await expect(announcer).toHaveText(/\b1 of \d+/);
+    const question = (await page.getByRole('heading', {level: 2}).and(page.locator('#main-validate-header'))
+      .textContent()).trim();
+    await expect(announcer).toContainText(question);
+
+    await pastDoubleTapGuard(page);
+    const id = await currentLabelId(page);
+    await page.keyboard.press('y');
+    await page.keyboard.press('Enter');
+    await nextLabel(page, id);
+    await expect(announcer).toHaveText(/\b2 of \d+/);
+
+    await page.locator('#validate-undo-button').click();
+    await expect(announcer).toHaveText(/\b1 of \d+/);
+    expect(consoleErrors).toEqual([]);
+  });
+
   test('the Details popover links the label id to the label\'s page', async ({page, consoleErrors}) => {
     const id = await currentLabelId(page);
     await page.locator('#pano-info-button').click();

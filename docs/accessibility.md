@@ -199,8 +199,7 @@ Run this against any page you substantially change, and against the whole set pe
   page has `main`, `nav`, and `footer` landmarks.
 - Every control announces a short name, a role, and its state. An "i" button's name is "More information" or the
   like, never its explanation (the "i" button rule in `docs/style-guide.md`). Dynamic updates (a validation result,
-  a toast, a loaded section) are announced via a live region
-  ([#4235](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4235)).
+  a toast, a loaded section) are announced via a live region.
 - Images carry meaningful `alt` text, and decorative ones carry `alt=""` or `aria-hidden="true"`.
 
 **Zoom and reflow:**
@@ -235,9 +234,14 @@ Explore and Validate center on a street-view panorama the user labels by clickin
 non-semantic `div`s from the pre-2024 codebase. Bringing them to AA is a sequence of design questions — what a
 keyboard path to "place a label at this point in the image" even looks like — tracked as
 [#4227](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4227),
-[#4233](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4233),
-[#4234](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4234), and
-[#4235](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4235).
+[#4233](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4233), and
+[#4234](https://github.com/ProjectSidewalk/SidewalkWebpage/issues/4234).
+
+Validate announces each label once its imagery is up and nothing covers it, through one hidden live region
+(`#svv-announcer`, `ValidateAnnouncer.js`): the question, the label's place in the mission, then what the label card
+shows. A mission's first label is introduced with the mission's title. The mission-complete screen and the dead ends are
+announced there too, as they don't take focus; once they do (#4234), drop those two announcements or they are heard
+twice. The slow-load status and the toasts are polite live regions of their own, so one can be read beside a label.
 
 So they are **not in the automated gate yet**: a page whose allowlist would be longer than its violation list
 teaches nobody anything, and a gate that is red by design gets muted. They join once the backlog above has closed
