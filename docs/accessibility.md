@@ -241,7 +241,9 @@ Validate announces each label once its imagery is up and nothing covers it, thro
 (`#svv-announcer`, `ValidateAnnouncer.js`): the question, the label's place in the mission, then what the label card
 shows. A mission's first label is introduced with the mission's title. The mission-complete screen and the dead ends are
 announced there too, as they don't take focus; once they do (#4234), drop those two announcements or they are heard
-twice. The slow-load status and the toasts are polite live regions of their own, so one can be read beside a label.
+twice. An edit on Expert Validate isn't announced, as the control that made it says so; the region is emptied instead, so
+it never contradicts the card. The slow-load status and the toasts are polite live regions of their own, so one can be
+read beside a label.
 
 So they are **not in the automated gate yet**: a page whose allowlist would be longer than its violation list
 teaches nobody anything, and a gate that is red by design gets muted. They join once the backlog above has closed

@@ -16,7 +16,7 @@ const { Gate, ValidateAnnouncer } = await loadModules(
   'frontend/js/common/Gate.js', 'frontend/js/validate/status/ValidateAnnouncer.js',
 );
 
-const TITLE = /^validate:mission-start-tutorial\.mst-instruction-2\|/;
+const TITLE = /^validate:mission-start-tutorial\.mst-instruction-2\|\{"nLabels":3,/;
 const QUESTION = 'validate:top-ui.title.curb-ramp';
 
 /** @returns {string} The announcer's position part for the k-th of three labels. */
@@ -36,6 +36,7 @@ describe('ValidateAnnouncer', () => {
   let announcer;
   let showLabel;
   let setLoading;
+  let redrawCard;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -53,7 +54,10 @@ describe('ValidateAnnouncer', () => {
       getCurrentLabel: () => ({}),
     };
     announcer = new ValidateAnnouncer(
-      region, gate, labelContainer, { getCurrentMission: () => mission }, { describe: () => card },
+      region, gate, labelContainer, { getCurrentMission: () => mission }, {
+        describe: () => card,
+        onRendered: (listener) => { redrawCard = listener; },
+      },
     );
   });
 
@@ -106,6 +110,20 @@ describe('ValidateAnnouncer', () => {
       expect(spoken()).toEqual([]);
     });
 
+    test('the region stays empty for the delay before either kind of write', () => {
+      showLabel();
+      vi.advanceTimersByTime(99);
+      expect(spoken()).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(spoken()).toContain(QUESTION);
+
+      announcer.say(['Great Job!']);
+      vi.advanceTimersByTime(99);
+      expect(spoken()).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(spoken()).toEqual(['Great Job!']);
+    });
+
     test('a new load cancels the waiting label and clears the spoken one', () => {
       showLabel();
       setLoading(true);
@@ -117,6 +135,17 @@ describe('ValidateAnnouncer', () => {
       expect(spoken()).toContain(QUESTION);
 
       setLoading(true);
+      expect(spoken()).toEqual([]);
+    });
+
+    test('a label a new load passed over is not spoken when the gate next opens', () => {
+      gate.hold('loading');
+      showLabel();
+      setLoading(true);
+
+      gate.release('loading');
+      settle();
+
       expect(spoken()).toEqual([]);
     });
 
@@ -135,6 +164,64 @@ describe('ValidateAnnouncer', () => {
       expect(spoken()).toEqual(['Great Job!']);
 
       setLoading(true);
+      expect(spoken()).toEqual(['Great Job!']);
+    });
+
+    // The end of a mission: its last label has been spoken, and the next mission's first label loads behind the screen.
+    test('a status that replaced a spoken label outlasts the next load', () => {
+      showLabel();
+      settle();
+      gate.hold('mission-complete');
+      announcer.say(['Great Job!']);
+      settle();
+
+      setLoading(true);
+
+      expect(spoken()).toEqual(['Great Job!']);
+    });
+
+    test('only the last of two writes asked for together lands', () => {
+      const writes = [];
+      const replaceChildren = region.replaceChildren.bind(region);
+      region.replaceChildren = (...parts) => {
+        if (parts.length > 0) writes.push(parts[0].textContent);
+        replaceChildren(...parts);
+      };
+      const askTwice = (first, second) => {
+        writes.length = 0;
+        first();
+        vi.advanceTimersByTime(50);
+        second();
+        vi.advanceTimersByTime(200);
+        return writes;
+      };
+      const sayFirst = () => announcer.say(['First']);
+
+      expect(askTwice(sayFirst, () => announcer.say(['Second']))).toEqual(['Second']);
+      expect(askTwice(showLabel, sayFirst)).toEqual(['First']);
+      expect(askTwice(sayFirst, showLabel)).toHaveLength(1);
+      expect(askTwice(showLabel, showLabel)).toHaveLength(1);
+    });
+
+    // Said again, it would only repeat the control that made the edit; left alone, it would contradict the card.
+    test('a label edited after it was spoken is taken back, and a card redrawn as it was is not', () => {
+      showLabel();
+      settle();
+      redrawCard();
+      expect(spoken()).toContain(QUESTION);
+
+      card = { ...card, labelType: 'Obstacle' };
+      redrawCard();
+
+      expect(spoken()).toEqual([]);
+    });
+
+    test('a card redrawn under a status leaves the status', () => {
+      announcer.say(['Great Job!']);
+      settle();
+
+      redrawCard();
+
       expect(spoken()).toEqual(['Great Job!']);
     });
 
@@ -228,7 +315,7 @@ describe('ValidateAnnouncer', () => {
 
     test('strips the question’s markup, and soft hyphens from everything', () => {
       translations[QUESTION] = 'Ist das eine <b>Trottoir\u00ADabsenkung</b>?';
-      card.description = 'Rand\u00ADstein';
+      card.description = ' Rand\u00ADstein\n';
 
       const parts = announce();
 

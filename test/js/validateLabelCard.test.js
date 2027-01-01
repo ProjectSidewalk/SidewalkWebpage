@@ -193,6 +193,16 @@ describe('Validate label card', () => {
       expect(cardEl().querySelector('.label-hover-card__ai').style.display).toBe('flex');
     });
 
+    test('tells its listener each time it is redrawn, with what it now says', () => {
+      const heard = [];
+      const label = showLabel();
+      card.onRendered(() => heard.push(card.describe(label).description));
+
+      card.render(label);
+
+      expect(heard).toEqual([label.getAuditProperty('description')]);
+    });
+
     test('a tag with a colon in it is looked up under a dash, the form translation keys take', () => {
       showLabel({ tags: ['height difference:small'] });
 

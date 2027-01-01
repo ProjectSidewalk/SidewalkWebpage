@@ -45,6 +45,8 @@ export class LabelCard {
   #tracker;
   /** @type {(labelType: string) => void} Registered by the verdict menu (onTypePicked), which is built after. */
   #onTypePicked;
+  /** @type {Array<() => void>} Run each time the card is redrawn: for a new label, or an edit to this one. */
+  #renderedListeners = [];
 
   /**
    * @param {HTMLElement} card - The card element, holding the shared template's markup.
@@ -98,6 +100,14 @@ export class LabelCard {
    */
   onTypePicked(listener) {
     this.#onTypePicked = listener;
+  }
+
+  /**
+   * Registers what follows the card's text, told after each redraw.
+   * @param {() => void} listener
+   */
+  onRendered(listener) {
+    this.#renderedListeners.push(listener);
   }
 
   /** @returns {boolean} Whether the picker may open; if so it has been logged and drawn for the current label. */
@@ -188,5 +198,6 @@ export class LabelCard {
       title: shareText,
       text: shareText,
     });
+    for (const listener of this.#renderedListeners) listener();
   }
 }

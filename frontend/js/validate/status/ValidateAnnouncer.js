@@ -1,5 +1,6 @@
 /**
- * Tells a screen reader what changed on Validate (#4235): each label as it comes up, and the screens that end a mission.
+ * Tells a screen reader what changed on Validate (#4235): each label as it comes up, and the screens that end a
+ * mission.
  *
  * A vote moves the tool on by itself while focus stays on the button just pressed, so without this nothing says that
  * there is a new label, what it is, or how far along the mission is. The question on the page can't be the live region:
@@ -37,12 +38,12 @@ export class ValidateAnnouncer {
 
   /** @type {boolean} Whether the label on screen has yet to be announced. */
   #labelWaiting = false;
-  /** @type {boolean} Whether the region holds a label's announcement rather than a status. */
-  #holdsLabel = false;
-  /** @type {ReturnType<typeof setTimeout>|undefined} */
-  #labelTimer;
-  /** @type {ReturnType<typeof setTimeout>|undefined} */
-  #statusTimer;
+  /** @type {boolean} Whether the region's text, written or about to be, is a label's rather than a status. */
+  #isLabel = false;
+  /** @type {string} The label as it was described when it was last spoken, to tell when an edit outdates that. */
+  #spokenFacts = '';
+  /** @type {ReturnType<typeof setTimeout>|undefined} The one write to come, so that a later one always replaces it. */
+  #timer;
   /** @type {?Mission} The mission last named, so that only its first label is introduced with it. */
   #namedMission = null;
 
@@ -71,8 +72,11 @@ export class ValidateAnnouncer {
     labelContainer.onLoadingChange((loading) => {
       if (!loading) return;
       this.#labelWaiting = false;
-      clearTimeout(this.#labelTimer);
-      if (this.#holdsLabel) this.#clear();
+      if (this.#isLabel) this.#clear();
+    });
+    // An edit isn't announced, since the control that made it says so; but the old text would contradict the card.
+    labelCard.onRendered(() => {
+      if (this.#isLabel && this.#facts() !== this.#spokenFacts) region.replaceChildren();
     });
   }
 
@@ -82,20 +86,25 @@ export class ValidateAnnouncer {
    */
   say(parts) {
     this.#clear();
-    clearTimeout(this.#statusTimer);
-    this.#statusTimer = setTimeout(() => this.#write(parts), ValidateAnnouncer.DELAY_MS);
+    this.#isLabel = false;
+    this.#timer = setTimeout(() => this.#write(parts), ValidateAnnouncer.DELAY_MS);
   }
 
   /** Announces the label on screen after the delay, unless something covers it by then; it then waits for the gate. */
   #scheduleLabel() {
     this.#clear();
-    clearTimeout(this.#labelTimer);
-    this.#labelTimer = setTimeout(() => {
+    this.#isLabel = true;
+    this.#timer = setTimeout(() => {
       if (this.#gate.isHeld()) return;
       this.#labelWaiting = false;
+      this.#spokenFacts = this.#facts();
       this.#write(this.#describeLabel());
-      this.#holdsLabel = true;
     }, ValidateAnnouncer.DELAY_MS);
+  }
+
+  /** @returns {string} Everything the card says about the label on screen, in a form that can be compared. */
+  #facts() {
+    return JSON.stringify(this.#labelCard.describe(this.#labelContainer.getCurrentLabel()));
   }
 
   /**
@@ -128,7 +137,8 @@ export class ValidateAnnouncer {
     if (rating) parts.push(rating);
     if (aiGenerated) parts.push(i18next.t('common:ai-generated-label'));
     if (tagNames.length > 0) parts.push(`${i18next.t('common:tags')}: ${tagNames.join(', ')}`);
-    if (description?.trim()) parts.push(`${i18next.t('common:description')}: ${description}`);
+    const text = description?.trim();
+    if (text) parts.push(`${i18next.t('common:description')}: ${text}`);
     return parts;
   }
 
@@ -152,9 +162,9 @@ export class ValidateAnnouncer {
     }));
   }
 
-  /** Empties the region. */
+  /** Empties the region and drops the write to come, if any. */
   #clear() {
+    clearTimeout(this.#timer);
     this.#region.replaceChildren();
-    this.#holdsLabel = false;
   }
 }

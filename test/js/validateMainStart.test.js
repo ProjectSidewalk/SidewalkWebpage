@@ -82,7 +82,9 @@ const FAKES = {
     }),
   },
   'frontend/js/validate/label/LabelVisibilityControl.js': {
-    LabelVisibilityControl: recording('LabelVisibilityControl', { getLabelCard: () => ({}), hideLabelCard: () => {} }),
+    LabelVisibilityControl: recording('LabelVisibilityControl', {
+      getLabelCard: () => ({ onRendered: () => {} }), hideLabelCard: () => {},
+    }),
   },
   'frontend/js/validate/menu/DesktopValidationMenu.js': { DesktopValidationMenu: recording('DesktopValidationMenu') },
   'frontend/js/validate/menu/MobileValidationMenu.js': { MobileValidationMenu: recording('MobileValidationMenu') },
