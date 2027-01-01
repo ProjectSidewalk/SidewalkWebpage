@@ -5,7 +5,7 @@
       "no-curb-ramp": "Isto é uma <b>Rampa de Calçada Ausente</b>?",
       "obstacle": "Isto é um <b>Obstáculo</b>?",
       "surface-problem": "Isto é um <b>Problema na Superfície</b>?",
-      "no-sidewalk": "Deveria haver uma rótudo <b>Sem Calçada</b> aqui?",
+      "no-sidewalk": "Deveria haver um rótulo <b>Sem Calçada</b> aqui?",
       "crosswalk": "Isto é uma <b>Faixa de Pedestres Marcada</b>?",
       "signal": "Isto é um <b>Semáforo de Pedestres</b>?"
     },

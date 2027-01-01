@@ -79,13 +79,9 @@ export class LabelCardView {
     // empty-state test below: a label with nothing but this to say still reads "no available information".
     this.#ai.style.display = aiGenerated ? 'flex' : 'none';
 
-    // The rating chip names its dimension because the words don't stand alone: "Quality: Good" against
-    // "Severity: High" also says which way each scale runs. getRatingLevelKeys has no entry for a missing rating
-    // or for the N/A 0 in old data, so the lookup doubles as the has-a-rating test.
-    const levelKey = severity === null ? undefined : util.misc.getRatingLevelKeys(labelType)[severity];
-    if (levelKey) {
-      const headerKey = util.misc.isPositiveLabelType(labelType) ? 'common:quality' : 'common:severity';
-      this.#severityText.textContent = `${i18next.t(headerKey)}: ${i18next.t(`common:${levelKey}`)}`;
+    const ratingText = LabelCardView.ratingText(labelType, severity);
+    if (ratingText) {
+      this.#severityText.textContent = ratingText;
       this.#severityIcon.src = util.misc.getSmileyIconPath(severity, labelType, true);
       // Same wash the rating controls put behind the chosen level, so a rating is legible while scanning.
       const colors = util.misc.getSeverityLevelColors(severity, labelType);
@@ -122,7 +118,7 @@ export class LabelCardView {
     }
     this.#tags.style.display = tagNames.length > 0 ? 'flex' : 'none';
     // Rule above the tags only when a chip sits above them to be separated from.
-    this.#tags.classList.toggle('label-hover-card__tags--divided', Boolean(levelKey) || showNotRated);
+    this.#tags.classList.toggle('label-hover-card__tags--divided', Boolean(ratingText) || showNotRated);
 
     const hasDescription = typeof description === 'string' && description.trim().length > 0;
     if (hasDescription) {
@@ -137,11 +133,26 @@ export class LabelCardView {
     // The empty state. Validate's markup carries a "no available information" line, since there the card is the
     // one place these facts would appear; Explore's collapses the body instead — the header alone reads fine over
     // a label whose context menu the user can always open.
-    const hasBodyContent = Boolean(levelKey) || showNotRated || tagNames.length > 0 || hasDescription;
+    const hasBodyContent = Boolean(ratingText) || showNotRated || tagNames.length > 0 || hasDescription;
     if (this.#noInfo) this.#noInfo.style.display = hasBodyContent ? 'none' : 'inline';
     else this.#body.style.display = hasBodyContent ? 'flex' : 'none';
 
     return typeName;
+  }
+
+  /**
+   * A label's rating in words. It names its dimension because the words don't stand alone: "Quality: Good" against
+   * "Severity: High" also says which way each scale runs.
+   * @param {string} labelType - The label type, in CamelCase.
+   * @param {?number} severity - The label's 1-3 rating, or null when unrated.
+   * @returns {?string} The localized text, or null for a label with no rating.
+   */
+  static ratingText(labelType, severity) {
+    // No entry for a missing rating or for the N/A 0 in old data, so the lookup doubles as the has-a-rating test.
+    const levelKey = severity === null ? undefined : util.misc.getRatingLevelKeys(labelType)[severity];
+    if (!levelKey) return null;
+    const headerKey = util.misc.isPositiveLabelType(labelType) ? 'common:quality' : 'common:severity';
+    return `${i18next.t(headerKey)}: ${i18next.t(`common:${levelKey}`)}`;
   }
 
   /**

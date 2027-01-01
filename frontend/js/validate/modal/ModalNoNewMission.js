@@ -17,6 +17,8 @@ export class ModalNoNewMission {
   #keyboardLock;
   /** @type {Tracker} */
   #tracker;
+  /** @type {Array<() => void>} Run as a dead end comes up, once its text is in place. */
+  #shownListeners = [];
 
   /**
    * @param {object} uiModalMission - Mission modal UI elements.
@@ -68,6 +70,14 @@ export class ModalNoNewMission {
   };
 
   /**
+   * Registers what happens as a dead end comes up, after its screen is filled in.
+   * @param {() => void} listener
+   */
+  onShown(listener) {
+    this.#shownListeners.push(listener);
+  }
+
+  /**
    * @param {object} [opts]
    * @param {boolean} [opts.imageryUnavailable=false] - True when Validate stopped because it couldn't load the imagery
    *      for the labels it had, rather than because there are none left (#4810).
@@ -110,6 +120,7 @@ export class ModalNoNewMission {
     // Assigned, not added: this can show twice with different actions, and ModalMission uses the same button.
     this.#uiModalMission.closeButton.onclick = imageryUnavailable ? this.#handleRetryClick : this.#handleButtonClick;
     this.#uiModalMission.holder.classList.remove('ps-hidden');
+    for (const listener of this.#shownListeners) listener();
   }
 
   /**

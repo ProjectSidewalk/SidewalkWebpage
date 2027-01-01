@@ -6,7 +6,7 @@
       "obstacle": "這是<b>障礙物嗎</b>？",
       "surface-problem": "這是<b>鋪面問題嗎</b>？",
       "no-sidewalk": "此處是否應該標記<b>無人行道</b>呢？",
-      "crosswalk": "這是<b>缺有標記的行人穿越道</b>嗎？",
+      "crosswalk": "這是<b>有標記的行人穿越道</b>嗎？",
       "signal": "這是<b>行人號誌</b>嗎？"
     },
     "visibility-control-hide": "隱藏標記<u>H</u>",

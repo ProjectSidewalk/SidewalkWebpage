@@ -817,7 +817,9 @@ loaded by the corresponding Twirl view:
   status itself is never under the 60 % opacity; the mission modals are left out of that dim as well, so they keep
   stacking above the status, and the status is not started at all while one of them covers the pano (the next
   mission's first label loads behind "Great job!", whose disabled button is the loading state there). `#svv-panorama-holder` carries the viewer's dark backdrop, so
-  the area stays dark while the canvas is hidden for a load.
+  the area stays dark while the canvas is hidden for a load. Each new label, and each screen that ends a mission, is
+  announced to screen readers by `ValidateAnnouncer` in a region of its own (`#svv-announcer`, #4235). A label waits
+  for the same `Gate` as the shortcuts, so it isn't described from under a tutorial, a briefing or a dialog.
 - **`gallery/`** — browsable, filterable gallery of labels. `?labelIds=1,2,3` puts it in **review-list mode**
   (#5444): the page shows exactly those labels, in that order, as a review queue. The list replaces the filters
   rather than intersecting with them — **no sidebar is rendered at all**, so the grid runs the full width (four

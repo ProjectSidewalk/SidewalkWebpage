@@ -35,6 +35,9 @@
   @* ps-invisible until the mission start tutorial overlay is ready to cover it. *@
   <main class="tool-ui ps-invisible">
     <h1 class="sr-only">@Messages(if (validateParams.adminVersion) "navbar.expert.validate" else "navbar.validate")</h1>
+    @* What a screen reader is told of each new label and mission change (#4235, ValidateAnnouncer.js). Up here because
+       assistive tech may hold the changes of a region that is busy, as the ones below are during a load. *@
+    <div id="svv-announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
     @* The training example's explanation (#1445, ModalGoldFeedback.js): a page-level modal like ConfirmDialog, so the
        crop has room; inside .tool-ui so it scales with the tool. *@
     <dialog id="svv-gold-feedback" class="gold-feedback" aria-labelledby="gold-feedback-heading" aria-describedby="gold-feedback-text">
@@ -210,7 +213,7 @@
           <span class="ps-mask-icon validate-verdict-clear__icon" aria-hidden="true"></span>
         </button>
         <div id="main-validate-section" class="validation-menu-section button-section">
-          <div id="main-validate-header" class="validation-menu-section-header">Is this a curb ramp?</div>
+          <h2 id="main-validate-header" class="validation-menu-section-header">Is this a curb ramp?</h2>
           @* The same thumbs mobile Validate and the mission-complete counts carry; the boxed column hides them. *@
           <div id="validation-button-holder">
             <button type="button" id="validate-yes-button" class="validate-page-button validate-button button button--small">

@@ -77,23 +77,26 @@ const FAKES = {
   'frontend/js/validate/keyboard/KeyboardManager.js': { KeyboardManager: recording('KeyboardManager') },
   'frontend/js/validate/label/LabelContainer.js': {
     LabelContainer: recording('LabelContainer', {
-      onLabelReady: () => {}, onLabelShown: () => {}, renderCurrentLabel: async () => {}, getCurrentLabel: () => null,
+      onLabelReady: () => {}, onLabelShown: () => {}, onLoadingChange: () => {},
+      renderCurrentLabel: async () => {}, getCurrentLabel: () => null,
     }),
   },
   'frontend/js/validate/label/LabelVisibilityControl.js': {
-    LabelVisibilityControl: recording('LabelVisibilityControl', { getLabelCard: () => ({}), hideLabelCard: () => {} }),
+    LabelVisibilityControl: recording('LabelVisibilityControl', {
+      getLabelCard: () => ({ onRendered: () => {} }), hideLabelCard: () => {},
+    }),
   },
   'frontend/js/validate/menu/DesktopValidationMenu.js': { DesktopValidationMenu: recording('DesktopValidationMenu') },
   'frontend/js/validate/menu/MobileValidationMenu.js': { MobileValidationMenu: recording('MobileValidationMenu') },
   'frontend/js/validate/menu/UndoValidation.js': { UndoValidation: recording('UndoValidation') },
   'frontend/js/validate/mission/MissionContainer.js': {
-    MissionContainer: recording('MissionContainer', { createAMission: () => {} }),
+    MissionContainer: recording('MissionContainer', { createAMission: () => {}, onMissionComplete: () => {} }),
   },
   'frontend/js/validate/modal/ModalMission.js': { ModalMission: recording('ModalMission') },
   'frontend/js/validate/modal/ModalGoldFeedback.js': { ModalGoldFeedback: recording('ModalGoldFeedback') },
   'frontend/js/validate/modal/ModalMissionComplete.js': { ModalMissionComplete: recording('ModalMissionComplete') },
   'frontend/js/validate/modal/ModalNoNewMission.js': {
-    ModalNoNewMission: recording('ModalNoNewMission', { show: () => {}, isShowing: () => false }),
+    ModalNoNewMission: recording('ModalNoNewMission', { show: () => {}, isShowing: () => false, onShown: () => {} }),
   },
   'frontend/js/validate/panorama/PanoControlMenu.js': {
     PanoControlMenu: recording('PanoControlMenu', { setCollapsedIndicator: () => {} }),
