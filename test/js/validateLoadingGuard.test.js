@@ -376,3 +376,25 @@ describe('every element the busy state covers exists in the view it covers it in
     }
   });
 });
+
+// Assistive tech may hold a busy subtree's changes until it clears, so the announcer (#4235) has to sit outside them.
+describe('what a screen reader needs from the views', () => {
+  test.each([
+    ['desktop', DESKTOP_VIEW_PATH],
+    ['mobile', MOBILE_VIEW_PATH],
+  ])('%s carries the announcer between the page title and the first busy region', (layout, viewPath) => {
+    const view = fs.readFileSync(viewPath, 'utf8');
+    const region = view.match(/<div id="svv-announcer"[^>]*>/);
+
+    expect(region).not.toBeNull();
+    expect(region[0]).toContain('role="status"');
+    expect(region[0]).toContain('class="sr-only"');
+    expect(region.index).toBeGreaterThan(view.indexOf('<h1 class="sr-only">'));
+    const firstBusy = Math.min(...busySelectors[layout].map((selector) => view.indexOf(`id="${selector.slice(1)}"`)));
+    expect(region.index).toBeLessThan(firstBusy);
+  });
+
+  test('the question is a heading', () => {
+    expect(fs.readFileSync(DESKTOP_VIEW_PATH, 'utf8')).toContain('<h2 id="main-validate-header"');
+  });
+});

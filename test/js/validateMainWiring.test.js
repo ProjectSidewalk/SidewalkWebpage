@@ -10,7 +10,10 @@
 import { loadModules, mockModule, useUtil } from './loader.js';
 import { fakeTracker } from './fakes.js';
 
-mockModule('i18next', () => ({ default: { t: (key) => key, isInitialized: false, language: 'en' } }));
+mockModule('i18next', () => ({ default: {
+  // Echo the key plus any interpolation, so the announcer's position can be read back.
+  t: (key, opts) => (opts ? `${key}|${JSON.stringify(opts)}` : key), isInitialized: false, language: 'en',
+} }));
 
 /** @type {Record<string, any>} The heavy collaborators' stand-ins, by export name; the mocks hand them to Main. */
 let fakes = {};
@@ -52,6 +55,11 @@ for (const [path, name] of Object.entries(FAKED_EXPORTS)) mockModule(path, () =>
 const FIXTURE = `
   <div id="page-loading"></div>
   <div class="tool-ui ps-invisible">
+    <div id="svv-announcer"></div>
+    <div id="modal-mission-header"></div>
+    <div id="modal-mission-instruction"></div>
+    <div id="modal-mission-complete-title"></div>
+    <div id="modal-mission-complete-message"></div>
     <div id="svv-application-holder">
       <h1 id="mission-title"></h1>
       <div id="admin-info-section">
@@ -197,8 +205,22 @@ beforeAll(async () => {
       attachSession() {}
     },
     ModalMission: class { setMissionMessage() {} },
-    ModalMissionComplete: class { isShowing() { return false; } show() {} },
-    ModalNoNewMission: class { isShowing() { return false; } show() {} },
+    ModalMissionComplete: class {
+      isShowing() { return false; }
+      show() {
+        document.getElementById('modal-mission-complete-title').textContent = 'Great Job!';
+        document.getElementById('modal-mission-complete-message').textContent = 'You validated 3 labels.';
+      }
+    },
+    ModalNoNewMission: class {
+      isShowing() { return false; }
+      onShown(listener) { this.listener = listener; }
+      show() {
+        document.getElementById('modal-mission-header').textContent = 'No imagery';
+        document.getElementById('modal-mission-instruction').innerHTML = '<img alt="Art"> <p>Please try again.</p>';
+        this.listener?.();
+      }
+    },
     PanoLoadingStatus: class { begin() {} setMessage() {} end() {} },
     PanoOverlay: class {},
     StatusField: class {
@@ -212,7 +234,7 @@ beforeAll(async () => {
     },
     MissionLiveMarker: class { constructor() { return marker; } },
     LabelVisibilityToggle: class { setVisible() {} isVisible() { return true; } },
-    LabelCardView: class {},
+    LabelCardView: class { static ratingText() { return null; } },
     Infra3dViewer: class {},
     Tracker: class { constructor() { return tracker; } },
     PanoManager: class { static create() { viewerCreated = true; return Promise.resolve(panoManager); } },
@@ -449,5 +471,56 @@ describe('Main hooks what describes a label to the label container', () => {
     expect(lastCallOrder(marker.takeUnexpectedUnload)).toBeGreaterThan(lastCallOrder(panoManager.renderPanoMarker));
     expect(lastCallOrder(marker.markLive)).toBeGreaterThan(lastCallOrder(marker.takeUnexpectedUnload));
     expect(marker.markLive).toHaveBeenCalledWith(7);
+  });
+
+  describe('what a screen reader hears (#4235)', () => {
+    /** @returns {string[]} The parts the announcer's region holds. */
+    const spoken = () => [...document.getElementById('svv-announcer').children].map((part) => part.textContent);
+
+    test('the first label is announced once the tutorial is closed, and the next once it is up', async () => {
+      const { labelContainer } = await start();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(spoken()).toEqual([]);
+
+      tutorialBuilt.hooks.keyboard.enableKeyboard();
+
+      await vi.waitFor(() => expect(spoken()).toContain('validate:top-ui.title.obstacle'));
+      expect(spoken()).toContain('common:list-position|{"k":1,"n":3}');
+
+      await labelContainer.moveToNextLabel();
+
+      expect(spoken()).toEqual([]);
+      await vi.waitFor(() => expect(spoken()).toContain('validate:top-ui.title.obstacle'));
+    });
+
+    test('a finished mission is announced from its screen’s own text', async () => {
+      await start();
+      const missions = tracker.trackMissions.mock.calls[0][0];
+      missions.updateAMission();
+      missions.updateAMission();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(spoken()).toEqual([]);
+
+      missions.updateAMission();
+
+      await vi.waitFor(() => expect(spoken()).toEqual(['Great Job!', 'You validated 3 labels.']));
+    });
+
+    // Text written while the tool is still visibility: hidden is not in the accessibility tree, so nobody hears it.
+    test('a dead end on the very first render is written only once the tool is revealed', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
+      panoManager.setPanorama.mockResolvedValue({ panoData: null, reason: 'no-imagery' });
+      document.body.innerHTML = FIXTURE;
+      const holder = document.querySelector('.tool-ui');
+      const hiddenAtWrite = [];
+      new MutationObserver(() => hiddenAtWrite.push(holder.classList.contains('ps-invisible')))
+        .observe(document.getElementById('svv-announcer'), { childList: true });
+
+      await start();
+
+      await vi.waitFor(() => expect(spoken()).toEqual(['No imagery', 'Please try again.']));
+      expect(hiddenAtWrite).toEqual([false]);
+      vi.unstubAllGlobals();
+    });
   });
 });

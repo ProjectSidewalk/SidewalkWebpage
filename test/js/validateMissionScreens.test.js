@@ -63,6 +63,7 @@ describe('mobile Validate mission screens', () => {
   let tracker;
   let deadEndShowing;
   const keyboardLock = fakeGate();
+  let gate;
   const modalNoNewMission = {isShowing: () => deadEndShowing};
   const statusField = {getCompletedValidations: () => 0};
   const panoManager = {replayMarkerPulse: vi.fn()};
@@ -71,6 +72,7 @@ describe('mobile Validate mission screens', () => {
     isMobile = true;
     deadEndShowing = false;
     tracker = fakeTracker();
+    gate = new Gate();
     document.body.innerHTML = `
             <div id="modal-mission-holder">
               <div id="modal-mission-background"></div>
@@ -115,7 +117,7 @@ describe('mobile Validate mission screens', () => {
   });
 
   /** @returns {ModalMission} A briefing wired the way Main.js wires it. */
-  const briefing = () => new ModalMission(missionUI(), modalNoNewMission, tracker);
+  const briefing = () => new ModalMission(missionUI(), modalNoNewMission, gate, tracker);
 
   /** @returns {ModalMissionComplete} A mission-complete screen wired the way Main.js wires it, for the phone. */
   const completion = (ui = completeUI()) =>
@@ -197,6 +199,15 @@ describe('mobile Validate mission screens', () => {
   });
 
   describe('the briefing on desktop, which shows this same markup only to announce a dead end', () => {
+    // Nobody ever closes desktop's copy, so a hold taken for it would stand for the whole session.
+    test('never holds the gate', () => {
+      isMobile = false;
+
+      briefing().setMissionMessage(makeMission());
+
+      expect(gate.isHeld()).toBe(false);
+    });
+
     test('builds no carousel, so no tutorial photo is fetched for markup nobody sees', () => {
       isMobile = false;
 
@@ -211,7 +222,7 @@ describe('mobile Validate mission screens', () => {
       isMobile = false;
       const ui = {...missionUI(), eyebrow: null};
 
-      new ModalMission(ui, modalNoNewMission, tracker).setMissionMessage(makeMission());
+      new ModalMission(ui, modalNoNewMission, gate, tracker).setMissionMessage(makeMission());
 
       expect(ui.missionTitle.innerHTML).toContain('mst-instruction-2');
       expect(document.getElementById('modal-mission-eyebrow').innerHTML).toBe('');
@@ -392,7 +403,7 @@ describe('mobile Validate mission screens', () => {
     test('so does the dead end, which can replace a briefing that was scrolled', () => {
       const ui = missionUI();
       const foreground = document.getElementById('modal-mission-foreground');
-      new ModalMission(ui, modalNoNewMission, tracker).setMissionMessage(makeMission());
+      new ModalMission(ui, modalNoNewMission, gate, tracker).setMissionMessage(makeMission());
       foreground.scrollTop = 240;
 
       new ModalNoNewMission(ui, keyboardLock, tracker).show();
@@ -550,6 +561,16 @@ describe('mobile Validate mission screens', () => {
         .toContain('label_type_icons/CurbRamp_small.svg');
     });
 
+    // What waits for the briefing to clear, like the announcement of the label under it (#4235), watches the gate.
+    test('the gate is held while the briefing is up, and released as it closes', () => {
+      briefing().setMissionMessage(makeMission());
+      expect(gate.isHeld()).toBe(true);
+
+      document.getElementById('modal-mission-close-button').click();
+
+      expect(gate.isHeld()).toBe(false);
+    });
+
     test('never paints over a dead end that already took the screen', () => {
       deadEndShowing = true;
       const instruction = document.getElementById('modal-mission-instruction');
@@ -664,6 +685,17 @@ describe('mobile Validate mission screens', () => {
 
       expect(tracker.push).toHaveBeenCalledWith('Click_ImageryUnavailableModal_Retry');
       expect(navigations).toHaveBeenCalledTimes(1);
+    });
+
+    test('tells its listener once its text is up, so the text can be announced', () => {
+      const modal = deadEnd();
+      const title = document.getElementById('modal-mission-header');
+      const heard = [];
+      modal.onShown(() => heard.push(title.innerHTML));
+
+      modal.show({imageryUnavailable: true});
+
+      expect(heard).toEqual(['imagery-unavailable.title']);
     });
 
     test('is not showing until it is shown', () => {

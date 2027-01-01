@@ -33,6 +33,7 @@
 
 .validation-menu-section-header {
   font: var(--text-small-bold);
+  margin-top: 0; /* The question is a heading, and main.css spaces those out. */
   margin-bottom: calc(10px * var(--ui-scale));
 }
 

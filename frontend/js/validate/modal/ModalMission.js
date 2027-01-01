@@ -4,13 +4,14 @@
  * Briefs a mobile validator before a mission: what they're about to validate, and what the label type looks like when
  * it's right and when it isn't, as a swipeable carousel of the same examples the desktop tools teach from
  * (MissionStartTutorial.slidesFor). Desktop builds it too, since every mission starts the same way, but keeps it
- * display:none under the start tutorial, so it never pauses the shortcuts: the phone has none, desktop never sees it.
+ * display:none under the start tutorial and never closes it, so only the phone's holds the gate while it is up.
  */
 
 import i18next from 'i18next';
 import { MissionStartTutorial } from '../../common/MissionStartTutorial.js';
 import { util } from '../../common/utilities.js';
 import '../../common/utilitiesSidewalk.js';
+/** @typedef {import('../../common/Gate.js').Gate} Gate */
 /** @typedef {import('../mission/Mission.js').Mission} Mission */
 /** @typedef {import('./ModalNoNewMission.js').ModalNoNewMission} ModalNoNewMission */
 /** @typedef {import('../Tracker.js').Tracker} Tracker */
@@ -20,6 +21,8 @@ export class ModalMission {
   #currentSlideIdx = 0;
   /** @type {ModalNoNewMission} */
   #modalNoNewMission;
+  /** @type {Gate} */
+  #gate;
   /** @type {Tracker} */
   #tracker;
   /** @type {?Mission} The mission the screen is briefing, from setMissionMessage; what its button starts. */
@@ -28,11 +31,13 @@ export class ModalMission {
   /**
    * @param {object} uiModalMission - Mission modal UI elements.
    * @param {ModalNoNewMission} modalNoNewMission - The dead end that paints these same elements and wins over this.
+   * @param {Gate} gate - Held while the phone's briefing covers the label, so nothing is announced from under it.
    * @param {Tracker} tracker - Logs the mission start and the swipes.
    */
-  constructor(uiModalMission, modalNoNewMission, tracker) {
+  constructor(uiModalMission, modalNoNewMission, gate, tracker) {
     this.#uiModalMission = uiModalMission;
     this.#modalNoNewMission = modalNoNewMission;
+    this.#gate = gate;
     this.#tracker = tracker;
   }
 
@@ -59,6 +64,7 @@ export class ModalMission {
    * Hides the new/continuing mission screen.
    */
   hide() {
+    this.#gate.release('mission-brief');
     this.#uiModalMission.background.style.visibility = 'hidden';
     this.#uiModalMission.holder.style.visibility = 'hidden';
     this.#uiModalMission.foreground.style.visibility = 'hidden';
@@ -224,6 +230,7 @@ export class ModalMission {
     // handler. Page load reaches the mission-start message after the first label has rendered, which is one of the
     // points that dead end can be hit, so this would otherwise bury it under an "Ok" that just closes (#4810).
     if (this.#modalNoNewMission.isShowing()) return;
+    if (util.isMobile()) this.#gate.hold('mission-brief');
 
     if (instruction) {
       this.#uiModalMission.instruction.innerHTML = instruction;

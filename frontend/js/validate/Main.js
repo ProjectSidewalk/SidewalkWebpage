@@ -33,6 +33,7 @@ import { PanoManager } from './panorama/PanoManager.js';
 import { PanoOverlay } from './panorama/PanoOverlay.js';
 import { AdminInfo } from './status/AdminInfo.js';
 import { StatusField } from './status/StatusField.js';
+import { ValidateAnnouncer } from './status/ValidateAnnouncer.js';
 import { buildReasonButtonInfo } from './util/ConstantsValidate.js';
 import { MissionLiveMarker } from './util/MissionLiveMarker.js';
 import { PinchZoomDetector } from './zoom/PinchZoomDetector.js';
@@ -417,7 +418,7 @@ export class Main {
     const modalMissionComplete = new ModalMissionComplete(
       ui.modalMissionComplete, param.language, tutorialHooks, keyboardLock, statusField, panoManager, tracker,
     );
-    const modalMission = new ModalMission(ui.modalMission, modalNoNewMission, tracker);
+    const modalMission = new ModalMission(ui.modalMission, modalNoNewMission, keyboardLock, tracker);
 
     const missionLiveMarker = new MissionLiveMarker(window.sessionStorage);
     const missionContainer = new MissionContainer(
@@ -433,6 +434,17 @@ export class Main {
 
     labelVisibilityControl = new LabelVisibilityControl(ui.viewer, config, labelContainer, panoManager, tracker);
     const labelCard = labelVisibilityControl.getLabelCard();
+
+    // What a screen reader hears of each label, and of the screens that end a mission, which don't take focus.
+    const announcer = new ValidateAnnouncer(
+      document.getElementById('svv-announcer'), keyboardLock, labelContainer, missionContainer, labelCard,
+    );
+    missionContainer.onMissionComplete(() => announcer.say(
+      [ui.modalMissionComplete.missionTitle.textContent, ui.modalMissionComplete.message.textContent],
+    ));
+    modalNoNewMission.onShown(() => announcer.say(
+      [ui.modalMission.missionTitle.textContent, ui.modalMission.instruction.textContent.trim()],
+    ));
 
     const validationMenu = util.isMobile()
       ? new MobileValidationMenu(ui.validationMenu, reasonButtonInfo, labelContainer, tracker)
