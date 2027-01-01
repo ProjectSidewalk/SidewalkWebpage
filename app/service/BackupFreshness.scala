@@ -27,8 +27,8 @@ case class BackupFile(name: String, modifiedMs: Long, bytes: Long)
  * @param newestBytes Its size.
  * @param largestOtherBytes Size of the largest *other* file of this kind, the yardstick for a short newest file.
  * @param status      `good`, `warn` or `bad`.
- * @param note        Why: `fresh`, `stale`, `none_found`, `small` (well under its largest sibling, or next to
- *                    empty, and finished writing, so possibly truncated) or `writing` (small but modified so
+ * @param note        Why: `fresh`, `stale`, `none_found`, `small` (well under its largest sibling, or too
+ *                    small for any dump, and finished writing, so possibly truncated) or `writing` (small but modified so
  *                    recently that the dump is probably still running).
  */
 case class BackupKindStatus(
@@ -101,8 +101,8 @@ object BackupFreshness {
    */
   val SmallRatio: Double = 0.25
 
-  /** No dump is this small, whatever its siblings; what a job that fails at once leaves behind is. */
-  val MinBytes: Long = 1000
+  /** A file under this (1 GB) is no dump, whatever its siblings: real ones are hundreds of GB, failed ones often not. */
+  val MinBytes: Long = 1000L * 1000 * 1000
 
   /**
    * A small newest file modified this recently is probably still being written. The age is measured from the last

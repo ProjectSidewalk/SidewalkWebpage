@@ -133,7 +133,8 @@ case class HealthThresholds(
     backupNewestBadMs: Long,
     backupKindWarnMs: Long,
     backupKindBadMs: Long,
-    backupSmallRatio: Double
+    backupSmallRatio: Double,
+    backupMinBytes: Long
 )
 
 /**
@@ -319,7 +320,8 @@ class HealthServiceImpl @Inject() (
     backupNewestBadMs = BackupFreshness.NewestBadMs,
     backupKindWarnMs = BackupFreshness.KindWarnMs,
     backupKindBadMs = BackupFreshness.KindBadMs,
-    backupSmallRatio = BackupFreshness.SmallRatio
+    backupSmallRatio = BackupFreshness.SmallRatio,
+    backupMinBytes = BackupFreshness.MinBytes
   )
 
   private val backupDir: Option[Path] = BackupFreshness.configuredDir(config.getOptional[String]("backups.dir"))

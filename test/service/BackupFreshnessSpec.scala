@@ -235,7 +235,8 @@ class BackupFreshnessSpec extends SidewalkSpec {
     }
 
     "keep flagging a job that fails every time, rather than measuring failures against each other" in {
-      for (stub <- Seq(0L, 20L)) {
+      // Empty, a bare header, an empty tar, and a run that died a little way in.
+      for (stub <- Seq(0L, 20L, 1024L, 50_000_000L)) {
         val failed = Seq(1, 3, 5).map(d => file(s"failed_$d.sql", d * Day, stub))
         val good   = Seq(7, 9).map(d => file(s"good_$d.sql", d * Day))
         val sql    = kind(BackupFreshness.assess(failed ++ good, Now), "sql")
@@ -244,6 +245,12 @@ class BackupFreshnessSpec extends SidewalkSpec {
         // And once retention has pruned the last good dump, leaving only failures.
         kind(BackupFreshness.assess(failed, Now), "sql").note mustBe "small"
       }
+    }
+
+    "measure against the largest sibling, so failures above the floor can't outvote the good dumps" in {
+      val failed = Seq(1, 3, 5).map(d => file(s"failed_$d.sql", d * Day, 5 * GB))
+      val good   = Seq(7, 9).map(d => file(s"good_$d.sql", d * Day))
+      kind(BackupFreshness.assess(failed ++ good, Now), "sql").note mustBe "small"
     }
 
     "call an old short file stale, the worse of its two problems" in {
@@ -263,11 +270,11 @@ class BackupFreshnessSpec extends SidewalkSpec {
       base.note mustBe "small"
     }
 
-    "not compare a lone file with siblings it does not have, but still flag a next-to-empty one" in {
+    "not compare a lone file with siblings it does not have, but still flag one too small to be a dump" in {
       def lone(bytes: Long) = kind(BackupFreshness.assess(Seq(file("only.sql", 10 * Hour, bytes)), Now), "sql").note
       lone(20 * GB) mustBe "fresh"
-      lone(1000) mustBe "fresh"
-      lone(999) mustBe "small"
+      lone(1_000_000_000) mustBe "fresh"
+      lone(999_999_999) mustBe "small"
       lone(0) mustBe "small"
     }
   }

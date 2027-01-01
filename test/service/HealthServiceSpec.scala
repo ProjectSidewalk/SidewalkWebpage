@@ -106,6 +106,7 @@ class HealthServiceSpec extends SidewalkSpec with GuiceOneAppPerSuite {
       (t.backupNewestWarnMs, t.backupNewestBadMs) mustBe (2 * day, 4 * day)
       (t.backupKindWarnMs, t.backupKindBadMs) mustBe (3 * day, 6 * day)
       t.backupSmallRatio mustBe 0.25
+      t.backupMinBytes mustBe 1_000_000_000L
 
       // No backups.dir in the test config, so the panel must read neutral rather than red (#4571).
       data.backups.state mustBe "not_configured"

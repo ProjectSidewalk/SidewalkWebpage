@@ -28,7 +28,7 @@ const THRESHOLDS = {
   bloat_min_dead_tuples: 10000, vacuum_age_warn_seconds: 604800, conn_pool_max: 25,
   conn_pool_max_by_role: {}, conn_warn_fraction: 0.7, conn_bad_fraction: 0.9, job_overdue_hours: 36, job_window_days: 7,
   backup_newest_warn_ms: 2 * DAY, backup_newest_bad_ms: 4 * DAY, backup_kind_warn_ms: 3 * DAY,
-  backup_kind_bad_ms: 6 * DAY, backup_small_ratio: 0.25,
+  backup_kind_bad_ms: 6 * DAY, backup_small_ratio: 0.25, backup_min_bytes: 1e9,
 };
 
 /** A scanned report with one fresh SQL dump and a base backup that has dropped out. */
@@ -124,7 +124,7 @@ describe('the database backups panel', () => {
     expect(text('health-backups-note')).toContain('Checked 4m ago.');
     expect(text('health-backups-note')).toContain('Anything older than 2 days is stale and older than 4 days is an '
       + 'outage; each kind alternates nightly, so a kind reads stale past 3 days and red past 6 days. A newest file '
-      + 'under 25% of the largest other file of its kind is flagged.');
+      + 'under 25% of the largest other file of its kind, or under 1.0 GB, is flagged.');
   });
 
   test('says when it last tried a directory it could not read', async () => {

@@ -574,7 +574,8 @@ export class HealthPage {
     parts.push(`Anything older than ${days(t.backup_newest_warn_ms)} is stale and older than `
       + `${days(t.backup_newest_bad_ms)} is an outage; each kind alternates nightly, so a kind reads stale past `
       + `${days(t.backup_kind_warn_ms)} and red past ${days(t.backup_kind_bad_ms)}. A newest file under `
-      + `${Math.round(t.backup_small_ratio * 100)}% of the largest other file of its kind is flagged.`);
+      + `${Math.round(t.backup_small_ratio * 100)}% of the largest other file of its kind, or under `
+      + `${HealthPage.#bytes(t.backup_min_bytes)}, is flagged.`);
     if (report.other_count > 0) {
       const hint = (report.kinds || []).some((k) => k.note === 'none_found')
         ? '; if those are the dumps, the job now writes a suffix this panel does not recognize'

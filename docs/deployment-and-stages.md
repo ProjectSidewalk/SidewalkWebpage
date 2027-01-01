@@ -662,9 +662,13 @@ The **Database backups** panel on `/admin/health` is the ongoing check that the 
 `SIDEWALK_BACKUP_DIR` (config key `backups.dir`) at the directory the job writes to, on the host that holds it, and
 the panel reports the newest file of each kind (SQL dump, file-level copy) by modification time, with its age and size;
 it goes yellow or red when either kind stops landing, when a newest file is far smaller than the largest other of its
-kind, or when the directory itself disappears or stops answering. The app only lists that one directory, so it needs
-read and search access (`r-x`) to it and nothing more. Left unset, which is right everywhere but production, the panel says "not configured" rather than
-raising an alarm.
+kind or under 1 GB, or when the directory itself disappears or stops answering. The app only lists that one directory,
+so it needs read and search access (`r-x`) to it and nothing more. Left unset, which is right everywhere but
+production, the panel says "not configured" rather than raising an alarm.
+
+Size is all it knows about a dump's contents, so it can be wrong both ways. After a switch to a much better compressor
+it reads "possibly truncated" until the last larger file is pruned. Failed dumps of over 1 GB read "fresh" once every
+good one of their kind has been pruned, after about a week of yellow.
 
 ## Runtime configuration contract
 
