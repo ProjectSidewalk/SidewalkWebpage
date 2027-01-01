@@ -62,7 +62,7 @@
     "proj4": "2.23.0",
     "tom-select": "2.7.0",
     "vega": "6.4.2",
-    "vega-embed": "7.5.0",
+    "vega-embed": "8.0.2",
     "vega-lite": "6.5.0"
   },
   "overrides": {
