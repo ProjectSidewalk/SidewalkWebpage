@@ -98,8 +98,8 @@ import { util } from './utilities.js';
   // The card on screen, for the open/close events of an interactive one: its trigger, when it opened, and whether it
   // was interactive then (a host retiring the card may drop the attribute before the close is reported).
   let shown = null;
-  let pointerAt = null; // Where the mouse last was: {x, y}.
-  let restingAt = null; // Where it was when a disclosure resized the card under it, until it moves (see `mouseover`).
+  let clickedAt = null; // Where the last click in the card was: {x, y}, or null for one made from the keyboard.
+  let restingAt = null; // Where a click resized the card under the pointer, until the pointer moves (see `mouseover`).
   let heldSide = null; // Where a card docked above or below its panel opened, kept as it grows (see `place`).
   let leaveTimer = null; // An interactive card's close, pending while the pointer is off both it and its trigger.
   let swapTimer = null; // An interactive card's swap to the trigger the pointer is resting on, pending the hover delay.
@@ -183,7 +183,7 @@ import { util } from './utilities.js';
       // size. `toggle` doesn't bubble, so it is caught on the way down, and passed on to the trigger for logging.
       tooltip.addEventListener('toggle', (event) => {
         if (!interactiveOpen() || !(event.target instanceof HTMLDetailsElement)) return;
-        restingAt = pointerAt;
+        restingAt = clickedAt;
         place(tooltip, activeTrigger);
         activeTrigger.dispatchEvent(new CustomEvent('ps-tooltip:toggle', {
           detail: { details: event.target, open: event.target.open },
@@ -466,6 +466,7 @@ import { util } from './utilities.js';
       activeTrigger = null;
     }
     tooltip?.classList.remove('ps-tooltip--visible');
+    restingAt = null;
     const closed = shown;
     shown = null;
     return closed;
@@ -766,8 +767,8 @@ import { util } from './utilities.js';
     };
   });
   document.addEventListener('pointermove', (event) => {
-    if (event.pointerType !== 'touch') pointerAt = { x: event.clientX, y: event.clientY };
-    if (restingAt !== null && !isResting(event)) {
+    // Not a finger's move: a drag across a card's trigger must not open it.
+    if (event.pointerType !== 'touch' && restingAt !== null && !isResting(event)) {
       // The mouseover for what is under the pointer has already been and gone, ignored, so this move stands in for it.
       restingAt = null;
       onEnter(event.target, false);
@@ -806,6 +807,10 @@ import { util } from './utilities.js';
   });
   document.addEventListener('click', (event) => {
     reportLink(event);
+    // Before the `toggle` this click may cause. `detail` is 0 for a click the keyboard made.
+    if (event.target instanceof Node && tooltip?.contains(event.target)) {
+      clickedAt = event.detail > 0 ? { x: event.clientX, y: event.clientY } : null;
+    }
     const trigger = event.target instanceof Element ? event.target.closest('[data-ps-tooltip-pinnable]') : null;
     // `detail` is 0 for a click no pointer made: a screen reader in browse mode turns Enter on a role="button" into
     // one of these instead of a keydown, and that user needs focus moved into the card as much as a keyboard user.

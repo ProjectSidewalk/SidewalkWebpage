@@ -1048,14 +1048,20 @@ describe('psTooltip interactive cards (#6125)', () => {
     const at = (type, x) => document.body.dispatchEvent(Object.assign(
       new MouseEvent(type, { bubbles: true, clientX: x, clientY: 50 }), { pointerType: 'mouse' }));
 
+    /** @param {number} detail - Clicks the card's disclosure, at the same spot: 1 for a pointer's click, 0 for a key's. */
+    const clickDetails = (detail) => {
+      const details = card().querySelector('details');
+      details.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 100, clientY: 50, detail }));
+      details.dispatchEvent(new Event('toggle'));
+    };
+
     test('keeps the card until the pointer moves, though the card has left it', () => {
       vi.useFakeTimers();
       const trigger = addCardTrigger();
       hover(trigger);
       vi.advanceTimersByTime(HOVER_DELAY);
-      at('pointermove', 100);
       hover(card());
-      card().querySelector('details').dispatchEvent(new Event('toggle'));
+      clickDetails(1);
       at('mouseover', 100);
       vi.advanceTimersByTime(LEAVE_GRACE * 2);
       expect(isVisible()).toBe(true);
@@ -1063,6 +1069,34 @@ describe('psTooltip interactive cards (#6125)', () => {
       at('pointermove', 110);
       vi.advanceTimersByTime(LEAVE_GRACE);
       expect(isVisible()).toBe(false);
+    });
+
+    test('a disclosure toggled from the keyboard says nothing about the pointer', () => {
+      vi.useFakeTimers();
+      const trigger = addCardTrigger();
+      hover(trigger);
+      vi.advanceTimersByTime(HOVER_DELAY);
+      hover(card());
+      clickDetails(0);
+      at('mouseover', 100);
+      vi.advanceTimersByTime(LEAVE_GRACE);
+      expect(isVisible()).toBe(false);
+    });
+
+    test('a card closed meanwhile leaves the next trigger under the pointer free to open', () => {
+      vi.useFakeTimers();
+      const trigger = addCardTrigger();
+      hover(trigger);
+      vi.advanceTimersByTime(HOVER_DELAY);
+      hover(card());
+      clickDetails(1);
+      keydown(trigger, 'Escape');
+      expect(isVisible()).toBe(false);
+
+      const next = addCardTrigger();
+      next.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 100, clientY: 50 }));
+      vi.advanceTimersByTime(HOVER_DELAY);
+      expect(isVisible()).toBe(true);
     });
   });
 

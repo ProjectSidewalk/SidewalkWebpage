@@ -174,9 +174,12 @@ describe('labelCardHtml', () => {
     });
 
     test('names the photos without a link when the card has no credits page to link to', () => {
-      const credit = render(makeCard({ credits_url: 'javascript:alert(1)' })).querySelector('.ps-label-card__credit');
-      expect(credit.querySelector('a')).toBeNull();
-      expect(credit.textContent).toContain('Reaperexpress');
+      // The last three are paths a browser reads as another site.
+      for (const url of [null, 'javascript:alert(1)', '//evil.example', '/\\evil.example', '/\t/evil.example']) {
+        const credit = render(makeCard({ credits_url: url })).querySelector('.ps-label-card__credit');
+        expect(credit.querySelector('a'), url).toBeNull();
+        expect(credit.textContent).toContain('Reaperexpress');
+      }
     });
 
     test('the full card has nothing to open', () => {
