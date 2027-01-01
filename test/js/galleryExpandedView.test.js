@@ -587,3 +587,61 @@ describe('a ?labelId= deep link', () => {
     expect(syncUrlLabelId).not.toHaveBeenCalled();
   });
 });
+
+describe('looking back through cards already voted on, in rapid validation (#6242)', () => {
+  /** Cards 7, 8 and 9, none of them in the grid, opened on the second. */
+  async function openBack(container = stubContainer()) {
+    const view = await build(container);
+    const cards = [7, 8, 9].map((id) => Object.assign(stubCard(id), { updateUserValidation: vi.fn() }));
+    const onClose = vi.fn();
+    view.openReviewed(cards, 1, onClose);
+    return { view, cards, onClose };
+  }
+
+  test('pages through those cards, whose arrows stop at their ends', async () => {
+    const container = stubContainer({ listSize: 3 });
+    const { view } = await openBack(container);
+    expect([shownId(), position().textContent, position().hidden]).toEqual([8, 'common:list-position(2/3)', false]);
+    expect([isOff(prev()), isOff(next())]).toEqual([false, false]);
+    expect(dimmed()).toHaveLength(3);
+
+    click(next());
+    expect([shownId(), position().textContent, isOff(next())]).toEqual([9, 'common:list-position(3/3)', true]);
+    view.updatePagingArrows(); // As when more cards arrive in the grid behind it.
+    expect([view.followCard(), isOff(next())]).toEqual([true, true]);
+
+    click(prev());
+    click(prev());
+    expect([shownId(), isOff(prev())]).toEqual([7, true]);
+    expect([container.nextPage, container.prevPage].map((turn) => turn.mock.calls.length)).toEqual([0, 0]);
+  });
+
+  test('gives a changed vote to the card, even one the container has let go of', async () => {
+    const { cards } = await openBack();
+    cardOpts.onVote('Disagree', { label_id: 8 });
+    expect(cards[1].updateUserValidation).toHaveBeenCalledWith('Disagree');
+  });
+
+  test('closes without scrolling the grid, and says which card it was on', async () => {
+    const { view, cards, onClose } = await openBack();
+    click(next());
+    window.scrollTo = vi.fn();
+    view.closeExpandedViewAndRemoveCardTransparency();
+    await new Promise((resolve) => { requestAnimationFrame(resolve); });
+
+    expect(onClose).toHaveBeenCalledExactlyOnceWith(cards[2]);
+    expect(window.scrollTo).not.toHaveBeenCalled();
+    expect(dimmed()).toEqual([]);
+  });
+
+  test.each([
+    ['closed', (view) => view.closeExpandedView()],
+    ['opened on a card of the grid', () => {}],
+  ])('ends when the view is %s', async (_how, act) => {
+    const { view } = await openBack();
+    act(view);
+    view.updateCardIndex(0);
+    click(next());
+    expect(shownId()).toBe(2);
+  });
+});

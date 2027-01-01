@@ -5,7 +5,7 @@
  * hasn't moved, and what the keyboard does. The cards and the vote's answer are stubbed, so no vote is written and it
  * doesn't matter what the database holds.
  */
-const {test, expect, loadAndSettle} = require('./fixtures');
+const {test, expect, loadAndSettle, serveAnyPano} = require('./fixtures');
 
 const RAPID = {path: '/gallery?rapidValidation=true', loadingOverlay: true};
 const PICTURE = `data:image/svg+xml,${encodeURIComponent(
@@ -35,9 +35,10 @@ const entry = (labelId) => ({
  * @param {import('@playwright/test').BrowserContext} context
  * @param {Array<() => Promise<number>|number>} [answers] - The status of each vote in turn; 200 once they run out.
  * @param {number} [size]
+ * @param {string} [path]
  * @returns {Promise<object[]>} The bodies of the votes and reasons sent, filled in as they are.
  */
-async function openRapid(page, context, answers = [], size = 30) {
+async function openRapid(page, context, answers = [], size = 30, path = RAPID.path) {
   const votes = [];
   let served = false;
   await context.route('**/label/labels', (route) => {
@@ -54,7 +55,7 @@ async function openRapid(page, context, answers = [], size = 30) {
     votes.push(route.request().postDataJSON());
     await route.fulfill({json: {username: 'tester', comment_id: 1}});
   });
-  await loadAndSettle(page, context, RAPID);
+  await loadAndSettle(page, context, {...RAPID, path});
   await expect(cards(page)).toHaveCount(9);
   return votes;
 }
@@ -67,6 +68,9 @@ const boxes = (page) => cards(page).evaluateAll((els) => els.map((el) => {
   const {x, y, width, height} = el.getBoundingClientRect();
   return {x, y, width, height};
 }));
+
+/** The votes counted so far: agreed, disagreed, unsure. */
+const counts = (page) => page.locator('.rapid-votes__count strong');
 
 const voteButton = (page, slot, option) => cards(page).nth(slot).locator(`.gallery-card-${option}-button`);
 
@@ -81,7 +85,8 @@ test('a vote swaps only its own card, whose buttons then show without moving the
 
   await expect(cards(page).nth(4)).toHaveId('gallery_card_10');
   await expect.poll(() => cardIds(page)).toEqual(idsBefore.with(4, 'gallery_card_10'));
-  await expect(cards(page).nth(4).locator('.gallery-card__old-picture')).toHaveCount(0);
+  await expect(counts(page)).toHaveText(['1', '0', '0']); // So the old photo has left.
+  await expect(page.locator('.rapid-flyer')).toHaveCount(0);
   expect(await boxes(page)).toEqual(boxesBefore);
   await expect(cards(page).nth(4).locator('.gallery-validation-button-holder')).toHaveCSS('opacity', '1');
   expect(votes).toMatchObject([{label_id: 5, validation_result: 'Agree', undone: false}]);
@@ -234,6 +239,57 @@ test('a vote on another card while asked why goes through, and both cards are re
   expect(sent.map((v) => [v.label_id, v.validation_result])).toEqual([[4, 'Disagree'], [9, 'Agree']]);
 });
 
+test('with the animation that goes into the button, the vote is counted and nothing is left over', async ({page,
+  context, consoleErrors}) => {
+  await openRapid(page, context, [], 9, '/gallery?rapidValidation=true&rapidAnimation=button');
+  await cards(page).nth(4).hover();
+  await voteButton(page, 4, 'agree').click();
+
+  await expect(page.locator('.rapid-exit')).toHaveCount(1);
+  await expect(counts(page)).toHaveText(['1', '0', '0']);
+  await expect(cards(page).nth(4)).toHaveClass(/gallery-card--gone/);
+  await expect(page.locator('.rapid-exit')).toHaveCount(0);
+  expect(consoleErrors).toEqual([]);
+});
+
+test('a count opens its labels by keyboard, and one of those opens to have its vote changed', async ({page,
+  context}) => {
+  await serveAnyPano(context);
+  const sent = await openRapid(page, context);
+  for (const [i, slot] of [0, 1, 2].entries()) {
+    await cards(page).nth(slot).hover();
+    await voteButton(page, slot, 'agree').click();
+    await expect(counts(page).first()).toHaveText(String(i + 1));
+  }
+
+  await page.locator('.rapid-votes__count--agree').focus();
+  await page.keyboard.press('Enter');
+  const labels = page.locator('.rapid-votes__label');
+  await expect(labels).toHaveCount(3);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab'); // Past the other two counts.
+  await expect(labels.first()).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  const view = page.locator('.gallery-expanded-view');
+  await expect(view).toBeVisible();
+  await expect(view.locator('.label-detail__position')).toHaveText(/1\D+3/);
+  await page.keyboard.press('ArrowRight');
+  await expect(view.locator('.label-detail__position')).toHaveText(/2\D+3/);
+  // The card takes no vote until its imagery has loaded.
+  await expect(view.locator('.label-detail__pano-overlay-button--unsure')).toBeEnabled();
+  await page.keyboard.press('u');
+  await expect(counts(page)).toHaveText(['2', '0', '1']);
+  expect(sent.at(-1)).toMatchObject({label_id: 2, validation_result: 'Unsure'});
+
+  await page.keyboard.press('Escape'); // The reasons for Unsure,
+  if (await view.isVisible()) await page.keyboard.press('Escape'); // then the view.
+  await expect(view).toBeHidden();
+  await expect(labels).toHaveCount(2);
+  await expect(page.locator('.rapid-votes__count--agree')).toBeFocused(); // Its label has moved to another count.
+  await page.keyboard.press('Escape');
+  await expect(labels).toHaveCount(0);
+});
+
 test.describe('with less motion asked for', () => {
   test.use({contextOptions: {reducedMotion: 'reduce'}});
 
@@ -244,5 +300,6 @@ test.describe('with less motion asked for', () => {
 
     await expect(cards(page).first()).toHaveId('gallery_card_10');
     await expect(cards(page).first()).toHaveCSS('animation-name', 'none');
+    await expect(counts(page)).toHaveText(['1', '0', '0']);
   });
 });

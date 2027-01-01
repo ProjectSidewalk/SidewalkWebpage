@@ -174,6 +174,9 @@
       <div class="paging" id="page-number"></div>
       <button type="button" class="paging" id="next-page">&gt</button>
     </div>
+    @if(rapidValidation) {
+      <div id="gallery-rapid-votes" class="rapid-votes"></div>
+    }
     @* The footer describes the filtered grid's order (random, or the admin's sort, which GalleryFilter rewrites on a
        change); a review list is in neither, it is in the order the caller asked for. *@
     @if(labelIds.isEmpty) {

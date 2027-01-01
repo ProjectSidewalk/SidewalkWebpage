@@ -91,10 +91,19 @@ describe('rapid validation', () => {
   const announced = (text) => vi.waitFor(() => expect(status()).toBe(text));
   const countText = () => document.getElementById('gallery-list-count').textContent;
   const loggedNotes = (action) => tracker.push.mock.calls.filter(([a]) => a === action).map(([, , notes]) => notes);
+  /** The votes counted so far: agreed, disagreed, unsure. */
+  const counts = () => [...ui.rapidVotes.querySelectorAll('strong')].map((el) => Number(el.textContent));
   const pagerShown = () => ui.pageControl.style.display !== 'none';
   const noMatchesShown = () => ui.labelsNotFound.style.display === 'block';
   /** For a test to settle with `.onload()` or `.onerror()`. */
+  const flyer = () => document.querySelector('.rapid-flyer');
   const picture = (id) => cardEl(id).querySelector('.static-gallery-image');
+
+  /** Gives a card a picture that has loaded, so that there is a photo to see leave. */
+  function showPicture(id) {
+    picture(id).classList.remove('static-gallery-image--missing');
+    picture(id).src = `/${id}.jpg`;
+  }
 
   /** Answers the oldest label request in flight, or fails it. */
   async function answerLabels(labels, extra = {}) {
@@ -158,7 +167,8 @@ describe('rapid validation', () => {
       <div class="page-control">
         <button type="button" id="prev-page"></button><div id="page-number"></div>
         <button type="button" id="next-page"></button>
-      </div>`;
+      </div>
+      <div id="gallery-rapid-votes"></div>`;
     document.body.append(popover);
     const byId = (id) => document.getElementById(id);
     ui = {
@@ -167,6 +177,7 @@ describe('rapid validation', () => {
       pageLoading: byId('page-loading'), labelsNotFound: byId('labels-not-found-text'),
       expandedView: document.querySelector('.gallery-expanded-view'), rapidUndo: byId('gallery-rapid-undo'),
       rapidNote: byId('gallery-rapid-note'), rapidStatus: byId('gallery-rapid-status'),
+      rapidVotes: byId('gallery-rapid-votes'),
     };
     filterState = { types: ['CurbRamp'], sort: 'random', source: 'all', includeLowQuality: false };
     cardFilter = {
@@ -222,6 +233,7 @@ describe('rapid validation', () => {
     clock = 1000;
     vi.spyOn(performance, 'now').mockImplementation(() => clock);
     reducedMotion = true;
+    Element.prototype.animate = () => {}; // Missing from jsdom.
     window.matchMedia = () => ({ matches: reducedMotion });
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
@@ -423,12 +435,11 @@ describe('rapid validation', () => {
       expect(shown()[3]).toBe(10);
     });
 
-    it('keeps the old card up until the new picture is ready, then dissolves between the two', async () => {
+    it('keeps the old card up until the new picture is ready, then shows that one at once', async () => {
       reducedMotion = false;
       await open([...entries(1, 9), entry(10, {}, '/10.jpg'), ...entries(11, 30)]);
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      picture(4).classList.remove('static-gallery-image--missing');
-      picture(4).src = '/4.jpg';
+      showPicture(4);
 
       clock += 1000;
       button(4).click();
@@ -437,15 +448,12 @@ describe('rapid validation', () => {
 
       await vi.advanceTimersByTimeAsync(5000);
       expect(shown()[3]).toBe(4); // 10's image is still loading.
-      expect(cardEl(4).className).not.toMatch(/gallery-card--(leaving|gone)/);
+      expect(cardEl(4).className).not.toMatch(/gallery-card--(emptied|leaving|gone)/);
+      expect(flyer()).toBeNull();
       picture(10).onload();
       await vi.advanceTimersByTimeAsync(0);
       expect(shown()[3]).toBe(10);
-      const old = cardEl(10).querySelector('.image-holder > .gallery-card__old-picture');
-      expect([old.getAttribute('src'), old.alt]).toEqual(['/4.jpg', '']);
       expect(cardEl(10).className).not.toContain('entering'); // Whole from the start, so no white shows through.
-      await vi.advanceTimersByTimeAsync(500);
-      expect(cardEl(10).querySelector('.gallery-card__old-picture')).toBeNull();
 
       clock += 1000; // 11's image is ready, so it is there at once.
       button(5).click();
@@ -469,10 +477,189 @@ describe('rapid validation', () => {
 
     it('only swaps the cards for a viewer who asked for less motion', async () => {
       await open(entries(1, 30));
-      picture(4).classList.remove('static-gallery-image--missing');
+      showPicture(4);
       await vote(4);
       expect(shown()[3]).toBe(10);
-      expect(document.querySelector('.gallery-card__old-picture')).toBeNull();
+      expect(flyer()).toBeNull();
+      expect(counts()).toEqual([1, 0, 0]);
+    });
+  });
+
+  describe('the photo of a voted card', () => {
+    const FLIGHT_MS = 430;
+    let animated;
+
+    beforeEach(() => {
+      reducedMotion = false;
+      animated = [];
+      Element.prototype.animate = function animate() { animated.push(this); };
+    });
+
+    afterEach(() => {
+      window.history.replaceState({}, '', '/');
+    });
+
+    /** Opens the grid on fake timers, with a picture on the cards named. */
+    async function openWithPictures(ids, labels = entries(1, 30), opts = {}) {
+      await openList(labels, opts);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      ids.forEach(showPicture);
+    }
+
+    async function castNow(id, option = 'agree') {
+      clock += 1000;
+      button(id, option).click();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    it('flies to the count of votes like it, which goes up as it lands', async () => {
+      await openWithPictures([4]);
+
+      await castNow(4);
+      expect(shown()[3]).toBe(13); // In place already, under the photo setting off.
+      expect(flyer().querySelector('img').getAttribute('src')).toBe('/4.jpg');
+      expect([flyer().querySelector('img').id, flyer().getAttribute('aria-hidden')]).toEqual(['', 'true']);
+      await vi.advanceTimersByTimeAsync(FLIGHT_MS - 1);
+      expect(counts()).toEqual([0, 0, 0]);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(counts()).toEqual([1, 0, 0]);
+      expect(flyer()).toBeNull();
+      expect(animated.at(-1)).toBe(ui.rapidVotes.querySelector('.rapid-votes__count--agree')); // It bounces.
+    });
+
+    it('isn\'t counted when its vote is undone on the way', async () => {
+      await openWithPictures([4]);
+      await castNow(4);
+      ui.rapidUndo.click();
+      await vi.advanceTimersByTimeAsync(FLIGHT_MS + 100);
+
+      expect(shown()[3]).toBe(4);
+      expect(counts()).toEqual([0, 0, 0]);
+      expect(flyer()).toBeNull();
+    });
+
+    it('leaves an empty frame when no card replaces it, which then fades, and focus moves on at once', async () => {
+      await openWithPictures([2], entries(1, 3));
+      button(2).focus();
+
+      await castNow(2);
+      expect(cardEl(2).classList.contains('gallery-card--emptied')).toBe(true);
+      expect(document.activeElement).toBe(button(3));
+      await vi.advanceTimersByTimeAsync(FLIGHT_MS + 200);
+
+      expect(shown()).toEqual([1, null, 3]);
+      expect(counts()).toEqual([1, 0, 0]);
+      ui.rapidUndo.click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(cardEl(2).className).not.toMatch(/gallery-card--(emptied|leaving|gone)/);
+      expect(counts()).toEqual([0, 0, 0]);
+    });
+
+    it('counts a vote whose photo never sets off, its page having been drawn again first', async () => {
+      await openWithPictures([4], [...entries(1, 12), entry(13, {}, '/13.jpg'), ...entries(14, 30)]);
+      await castNow(4); // 13's image never loads.
+      ui.nextPage.click();
+      await vi.advanceTimersByTimeAsync(0);
+      picture(13).onload();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(counts()).toEqual([1, 0, 0]);
+      expect(flyer()).toBeNull();
+    });
+
+    describe('with ?rapidAnimation=button', () => {
+      beforeEach(() => {
+        window.history.replaceState({}, '', '/gallery?rapidValidation=true&rapidAnimation=button');
+        // jsdom draws nothing and decodes nothing.
+        vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(720);
+        vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(480);
+        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(new Proxy({}, { get: () => () => {} }));
+      });
+
+      it('pours into the button pressed, on the card now there, and is counted at once', async () => {
+        await openWithPictures([4]);
+        await castNow(4, 'unsure');
+        reasonPopover().close();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(shown()[3]).toBe(13);
+        expect(flyer()).toBeNull();
+        expect(cardEl(13).querySelectorAll('.image-holder > .rapid-exit')).toHaveLength(1);
+        expect(animated).toEqual([button(13, 'unsure')]);
+        expect(counts()).toEqual([0, 0, 1]);
+        await vi.advanceTimersByTimeAsync(600);
+        expect(cardEl(13).querySelector('.rapid-exit')).toBeNull();
+        expect(button(13, 'unsure').style.visibility).toBe('');
+      });
+
+      it('takes nothing with it when that card is voted on before it is over', async () => {
+        await openWithPictures([4, 13]);
+        await castNow(4);
+        await castNow(13);
+
+        expect(shown()[3]).toBe(14);
+        expect(cardEl(13).querySelector('.rapid-exit')).toBeNull();
+        expect(counts()).toEqual([2, 0, 0]);
+      });
+    });
+  });
+
+  describe('the count of votes', () => {
+    it('takes in every vote: on the page, left behind by a page turn, and answered after one', async () => {
+      await open(entries(1, 30));
+      await vote(1);
+      await vote(2, 'disagree');
+      reasonPopover().close();
+      await flush();
+      holdVotePosts = true;
+      await vote(3);
+      await turn('next');
+      await answerVote();
+
+      expect(counts()).toEqual([2, 1, 0]);
+    });
+
+    it('takes in a vote that was waiting for a replacement when the filters changed', async () => {
+      await open(entries(1, 9)); // The page's own top-up is still out.
+      await vote(4);
+      expect(counts()).toEqual([0, 0, 0]); // Its card is still there.
+
+      cardFilter.update(); // Rebuilds the list, which leaves it out.
+      expect(counts()).toEqual([1, 0, 0]);
+      await answerLabels([]); // For the filters before.
+      await answerLabels(entries(10, 30));
+      expect(shown()).not.toContain(4);
+      expect(counts()).toEqual([1, 0, 0]);
+    });
+
+    it('takes in votes cast in the expanded view once it closes, and follows one changed or cleared there', async () => {
+      await open(entries(1, 30));
+      view.open = true;
+      const [two, five] = [2, 5].map((id) => container.findCardByLabelId(id));
+      two.updateUserValidation('Agree');
+      five.updateUserValidation('Agree');
+      expect(counts()).toEqual([0, 0, 0]);
+      view.open = false;
+      container.settleVotedCards();
+      await flush();
+      expect(counts()).toEqual([2, 0, 0]);
+
+      view.open = true;
+      two.updateUserValidation('Unsure');
+      five.updateUserValidation(null);
+      expect(counts()).toEqual([0, 0, 1]);
+    });
+
+    it('has one again for a vote whose Undo failed', async () => {
+      await open(entries(1, 30));
+      await vote(4);
+      holdVotePosts = true;
+      ui.rapidUndo.click();
+      expect(counts()).toEqual([0, 0, 0]);
+      await answerVote(failed);
+
+      expect(counts()).toEqual([1, 0, 0]);
     });
   });
 

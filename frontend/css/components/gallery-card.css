@@ -15,21 +15,50 @@
   opacity: 0.4;
 }
 
-/* Rapid validation (#6242): the next card takes a voted one's place at once, with the old picture dissolving over the
-   new, so the white page never shows between them. A card fades in or out by itself only beside an empty place. Opacity
-   only, so nothing moves under the pointer and a vote can measure its card at any moment. The lengths are
-   RapidValidation.js's EXIT_MS and ENTER_MS. */
-.gallery-card__old-picture {
+/* Rapid validation (#6242): the next card takes a voted one's place at once, with the old photo leaving from on top of
+   it (rapidExits.js), so the white page never shows between them. A card fades in or out by itself only beside an
+   empty place, and by opacity only, so nothing moves under the pointer and a vote can measure its card at any moment.
+   The lengths are RapidValidation.js's EXIT_MS and ENTER_MS. */
+.rapid-exit {
   position: absolute;
   inset: 0;
   z-index: 1; /* Over the new card's marker, but under its vote buttons. */
+  pointer-events: none;
+}
+
+.rapid-exit__picture {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-top-left-radius: 20px;
-  border-top-right-radius: 20px;
+}
+
+.rapid-exit > .rapid-exit__picture {
+  border-radius: 20px 20px 0 0;
+}
+
+/* The flying photo crosses the whole window, so it hangs off the body. */
+.rapid-flyer {
+  position: fixed;
+  z-index: var(--z-index-popover);
   pointer-events: none;
-  animation: gallery-card-leave 140ms ease-out forwards;
+}
+
+.rapid-flyer__photo {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 50%));
+}
+
+/* With no card to replace it, a photo leaves an empty frame behind. */
+.gallery-card--emptied .image-holder {
+  background: var(--color-neutral-white);
+  border-radius: 20px 20px 0 0;
+}
+
+.gallery-card--emptied .image-holder > :not(.rapid-exit) {
+  visibility: hidden;
 }
 
 .gallery-card--entering {
@@ -174,8 +203,7 @@ with respect to the image holder. This allows the validation menu to be placed o
   .image-holder .pano-attribution { transition: none; }
 
   .gallery-card--entering,
-  .gallery-card--leaving,
-  .gallery-card__old-picture { animation: none; }
+  .gallery-card--leaving { animation: none; }
 }
 
 .gallery-validation-button-holder {

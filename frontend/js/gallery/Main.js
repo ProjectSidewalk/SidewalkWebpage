@@ -60,6 +60,7 @@ export async function startGallery(params) {
     rapidUndo: /** @type {?HTMLButtonElement} */ (document.getElementById('gallery-rapid-undo')),
     rapidNote: document.getElementById('gallery-rapid-note'),
     rapidStatus: document.getElementById('gallery-rapid-status'),
+    rapidVotes: document.getElementById('gallery-rapid-votes'),
   }, {
     initialFilters: params.initialFilters,
     regionNames: params.regionNames ?? {},

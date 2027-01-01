@@ -769,6 +769,18 @@ describe('GalleryFilter', () => {
       expect(currentUrl()).toBe('/gallery?rapidValidation=true');
     });
 
+    it('keeps the animation the link asked for, but only along with the mode', () => {
+      window.history.replaceState({}, '', '/gallery?rapidValidation=true&rapidAnimation=button');
+      filter = build(LINK);
+      typeBox('Obstacle').click();
+      clearBtn().click();
+      expect(currentUrl()).toBe('/gallery?rapidValidation=true&rapidAnimation=button');
+
+      window.history.replaceState({}, '', '/gallery?rapidAnimation=button');
+      filter = build({ rapidValidation: false });
+      expect(currentUrl()).toBe('/gallery');
+    });
+
     it('stays in a review list\'s URL', () => {
       window.history.replaceState({}, '', '/gallery?labelIds=5,6&rapidValidation=true');
       new GalleryFilter(null, null, null, {

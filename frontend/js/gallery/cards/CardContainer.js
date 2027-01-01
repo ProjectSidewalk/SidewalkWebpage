@@ -9,9 +9,10 @@
  * @property {HTMLElement} labelsNotFound - The "no matches" notice for a filtered query that found nothing.
  * @property {HTMLElement} expandedView - The `.gallery-expanded-view` element the expanded view is built in.
  * @property {?HTMLButtonElement} [rapidUndo] - Rapid validation's (#6242) "Undo last vote"; null in the usual Gallery,
- *     as are the two below.
+ *     as are the three below.
  * @property {?HTMLElement} [rapidNote] - Where rapid validation says there is nothing left to vote on, or an error.
  * @property {?HTMLElement} [rapidStatus] - The live region that announces each new card.
+ * @property {?HTMLElement} [rapidVotes] - Where rapid validation counts the votes cast, for looking back through them.
  */
 
 /**

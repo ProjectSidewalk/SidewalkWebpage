@@ -22,6 +22,8 @@ import i18next from 'i18next';
 import { util } from '../../common/utilities.js';
 import { closeReasonPopover } from '../../common/ReasonPopover.js';
 import '../../common/utilitiesSidewalk.js';
+import { RapidVoteTray } from './RapidVoteTray.js';
+import { bounce, flyTo, pourInto } from './rapidExits.js';
 /** @typedef {import('./Card.js').Card} Card */
 /** @typedef {import('./CardBucket.js').CardBucket} CardBucket */
 /** @typedef {import('./CardContainer.js').CardContainer} CardContainer */
@@ -29,6 +31,7 @@ import '../../common/utilitiesSidewalk.js';
 /** @typedef {import('./CardContainer.js').CardFilters} CardFilters */
 /** @typedef {import('./CardContainer.js').LabelFetch} LabelFetch */
 /** @typedef {import('../data/Tracker.js').Tracker} Tracker */
+/** @typedef {import('./rapidExits.js').OldPhoto} OldPhoto */
 
 export class RapidValidation {
   // The lengths of gallery-card.css's `gallery-card-leave` and `gallery-card-enter` animations. Only a fallback, for a
@@ -104,6 +107,12 @@ export class RapidValidation {
   /** @type {Promise<void>} Resolves once the batches of cards being added to the end of the page are on it. */
   #appending = Promise.resolve();
 
+  /** The votes cast so far, which their photos fly to. */
+  #tray;
+
+  // `?rapidAnimation=button`: a photo pours into the button pressed instead. Nothing on the page offers it.
+  #poursIntoButton = new URLSearchParams(window.location.search).get('rapidAnimation') === 'button';
+
   /** @type {?ReturnType<typeof setTimeout>} The announcement about to be written to the live region. */
   #announceTimer = null;
 
@@ -119,6 +128,10 @@ export class RapidValidation {
     ui.rapidUndo.textContent = i18next.t('gallery:rapid-undo');
     ui.rapidUndo.dataset.reasonControl = ''; // Else pressing it would dismiss the question, and let the card go.
     ui.rapidUndo.addEventListener('click', () => this.#undoLastVote());
+    this.#tray = new RapidVoteTray(ui.rapidVotes, tracker, {
+      isOpen: () => this.#isFrozen(),
+      openCards: (cards, at, onClose) => grid.getExpandedView()?.openReviewed(cards, at, onClose),
+    });
   }
 
   get #cards() {
@@ -200,6 +213,7 @@ export class RapidValidation {
    * @param {Card} card
    */
   onUserValidationChange(card) {
+    this.#tray.sync(card);
     if (!RapidValidation.#isVoted(card)) {
       // A card waiting for its replacement can still be opened, and its vote taken back there.
       card.validationMenu.unretire();
@@ -265,6 +279,7 @@ export class RapidValidation {
     const end = this.#pageEnd();
     if (index >= end) {
       cards.removeAt(index);
+      this.#tray.add(voted);
       this.#listChanged();
       return -1;
     }
@@ -296,7 +311,9 @@ export class RapidValidation {
     }
     this.#listChanged();
 
-    if (!this.#turning) this.#drawSettled(voted, next, { nextOrder, onPage });
+    this.#tray.expect(voted);
+    if (this.#turning) this.#tray.land(voted);
+    else this.#drawSettled(voted, next, { nextOrder, onPage });
     return next && onPage ? index : -1;
   }
 
@@ -310,6 +327,7 @@ export class RapidValidation {
    */
   #drawSettled(voted, next, { nextOrder, onPage }) {
     if (!onPage) {
+      this.#tray.land(voted);
       // The vote landed after its page was left. With no replacement, every later card moved up, this page's included.
       if (!next) this.#grid.render();
       return;
@@ -319,6 +337,7 @@ export class RapidValidation {
     });
     const cell = this.#cellOf(voted);
     if (!cell) {
+      this.#tray.land(voted);
       // The page is still loading its images, for a list that had the voted card in it.
       this.#grid.render();
       return;
@@ -371,7 +390,8 @@ export class RapidValidation {
    * @param {HTMLElement} el - The element of a card that had left its place, or was leaving it.
    */
   static #unfade(el) {
-    el.classList.remove('gallery-card--leaving', 'gallery-card--gone');
+    el.classList.remove('gallery-card--leaving', 'gallery-card--gone', 'gallery-card--emptied');
+    el.querySelector('.rapid-exit')?.remove();
     el.toggleAttribute('inert', false);
   }
 
@@ -451,7 +471,7 @@ export class RapidValidation {
         if (lastResort < 0) lastResort = index;
         index += 1;
       } else if (RapidValidation.#isVoted(card)) {
-        cards.removeAt(index);
+        this.#tray.add(cards.removeAt(index));
       } else {
         return cards.removeAt(index);
       }
@@ -493,6 +513,8 @@ export class RapidValidation {
   startTurn() {
     this.#turning = true;
     closeReasonPopover();
+    // The turn rebuilds a filtered list without them, those still waiting for a replacement included.
+    this.#cards.getCards().filter((card) => this.#maySettle(card)).forEach((card) => this.#tray.add(card));
   }
 
   /** Turns back a page when settling has emptied the current one. */
@@ -552,20 +574,23 @@ export class RapidValidation {
   // ── Drawing ─────────────────────────────────────────────────────────
 
   /**
-   * Puts the replacement in a voted card's place once its picture can be painted. The old picture stays on top and
-   * dissolves into it, as fading one out and then the other in flashes the page's white between them. If another swap,
-   * an Undo or a redraw gets to that place first, #swaps no longer holds this swap and it is dropped.
+   * Puts the replacement in a voted card's place once its picture can be painted. The old photo leaves from on top of
+   * it, so the page's white never shows between them. If another swap, an Undo or a redraw gets to that place first,
+   * #swaps no longer holds this swap and it is dropped.
    * @param {RapidSwap} swap - Its vote's button takes the focus on the replacement.
    */
   async #swapIn(swap) {
-    const { cell, next, vote } = swap;
-    const wasEmpty = cell.matches('.gallery-card--leaving, .gallery-card--gone');
-    const oldPicture = wasEmpty || RapidValidation.#wantsLessMotion() ? null : RapidValidation.#copyPicture(cell);
+    const { voted, cell, next, vote } = swap;
+    const wasEmpty = cell.matches('.gallery-card--emptied, .gallery-card--leaving, .gallery-card--gone');
+    const oldPhoto = wasEmpty ? null : RapidValidation.#copyPhoto(cell);
     await Promise.all([
       next.loadImage().then(() => RapidValidation.#decoded(RapidValidation.#pictureOf(next.getElement()))),
-      RapidValidation.#decoded(oldPicture),
+      RapidValidation.#decoded(oldPhoto?.picture),
     ]);
-    if (this.#swaps.get(cell) !== swap) return;
+    if (this.#swaps.get(cell) !== swap) {
+      this.#tray.land(voted);
+      return;
+    }
     this.#swaps.delete(cell);
 
     const hadFocus = cell.contains(document.activeElement);
@@ -573,25 +598,56 @@ export class RapidValidation {
     RapidValidation.#unfade(cell);
     if (wasEmpty) this.#welcome(next);
     else this.#attached(next);
-    if (oldPicture) RapidValidation.#dissolve(oldPicture, next);
+    this.#playExit(oldPhoto, next.getElement(), swap);
     next.validationMenu.holdVotes(RapidValidation.#ENTER_GUARD_MS);
     if (hadFocus) next.validationMenu.focusOption(vote);
     this.#announce(i18next.t('gallery:rapid-next', { labelType: util.misc.labelTypeName(next.getLabelType()) }));
   }
 
   /**
-   * Fades a voted card out with nothing left to replace it. It keeps its size, so the cards after it stay put.
+   * Takes a voted card away with nothing left to replace it: its photo leaves, then the rest of it fades. It keeps its
+   * size, so the cards after it stay put.
    * @param {RapidSwap} swap
    */
   async #leaveHole(swap) {
-    const { cell } = swap;
+    const { voted, cell } = swap;
+    const photo = RapidValidation.#copyPhoto(cell);
+    await RapidValidation.#decoded(photo?.picture);
+    if (this.#swaps.get(cell) !== swap) {
+      this.#tray.land(voted);
+      return;
+    }
+    if (cell.contains(document.activeElement)) this.#focusNear(cell); // Now, as hiding its buttons would drop it.
+    const played = this.#playExit(photo, cell, swap);
+    if (photo) cell.classList.add('gallery-card--emptied');
+    await played;
+    if (this.#swaps.get(cell) !== swap) return;
     await this.#exit(cell);
     if (this.#swaps.get(cell) !== swap) return;
 
-    const hadFocus = cell.contains(document.activeElement);
     cell.classList.replace('gallery-card--leaving', 'gallery-card--gone');
     cell.toggleAttribute('inert', true);
-    if (hadFocus) this.#focusNear(cell);
+  }
+
+  /**
+   * Plays a voted card's photo leaving, and shows its vote as counted: once the photo gets there when it flies to the
+   * count, else at once.
+   * @param {?OldPhoto} photo - Null when there is none to play.
+   * @param {HTMLElement} cardEl - The card it plays over: its replacement, or its own when it has none.
+   * @param {RapidSwap} swap
+   * @returns {Promise<void>} Resolves when it is over.
+   */
+  async #playExit(photo, cardEl, { voted, vote }) {
+    const holder = /** @type {HTMLElement} */ (cardEl.querySelector('.image-holder'));
+    if (photo && !this.#poursIntoButton) {
+      const count = this.#tray.countOf(vote);
+      await flyTo(photo, holder, count);
+      if (this.#tray.land(voted)) bounce(count);
+      return;
+    }
+    this.#tray.land(voted);
+    if (!photo) return;
+    await pourInto(photo, holder, cardEl.querySelector(`.gallery-card-${vote.toLowerCase()}-button`));
   }
 
   /**
@@ -604,18 +660,20 @@ export class RapidValidation {
 
   /**
    * @param {HTMLElement} el - A card's element.
-   * @returns {?HTMLImageElement} A copy of its picture for #dissolve. The card keeps its own, for an Undo.
+   * @returns {?OldPhoto} A copy of its picture and marker for #playExit. The card keeps its own, for an Undo. Null when
+   *     there is no picture, or for a viewer who asked for less motion.
    */
-  static #copyPicture(el) {
-    const copy = /** @type {?HTMLImageElement} */ (this.#pictureOf(el)?.cloneNode() ?? null);
-    if (!copy) return null;
-    copy.className = 'gallery-card__old-picture';
-    copy.alt = '';
-    return copy;
+  static #copyPhoto(el) {
+    const picture = /** @type {?HTMLImageElement} */ (this.#pictureOf(el)?.cloneNode() ?? null);
+    if (!picture || this.#wantsLessMotion()) return null;
+    picture.removeAttribute('id'); // The grid opens a card by its picture's id.
+    picture.alt = '';
+    const marker = /** @type {?HTMLElement} */ (el.querySelector('.gallery-marker-wrapper')?.cloneNode(true) ?? null);
+    return { picture, marker };
   }
 
   /**
-   * @param {?HTMLImageElement} img
+   * @param {HTMLImageElement} [img]
    * @returns {Promise<void>} Resolves once it can be painted without a blank frame first.
    */
   static async #decoded(img) {
@@ -626,16 +684,6 @@ export class RapidValidation {
         setTimeout(resolve, this.#MAX_DECODE_MS);
       }),
     ]);
-  }
-
-  /**
-   * Fades the picture of the card that was here away, over that of the one now here.
-   * @param {HTMLImageElement} oldPicture
-   * @param {Card} card
-   */
-  static #dissolve(oldPicture, card) {
-    card.getElement().querySelector('.image-holder').append(oldPicture);
-    this.#animationEnd(oldPicture, this.#ENTER_MS).then(() => oldPicture.remove());
   }
 
   /** @returns {boolean} */
@@ -971,6 +1019,7 @@ export class RapidValidation {
     this.#undoing.add(voted);
     this.#tracker.push('RapidUndoClick', null, { labelId: voted.getLabelId() });
 
+    this.#tray.remove(voted);
     this.#putBack(swap, voted);
     voted.validationMenu.unretire();
     voted.validationMenu.focusOption(vote);

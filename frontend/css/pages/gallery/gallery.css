@@ -285,6 +285,152 @@ main {
   outline-offset: 2px;
 }
 
+/* Rapid validation's count of the votes cast (RapidVoteTray.js). Over the cards, under the expanded view (1000). */
+.rapid-votes {
+  position: fixed;
+  right: 24px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 900;
+  display: flex;
+  flex-direction: column-reverse; /* The labels open above the counts they follow. */
+  align-items: flex-end;
+  gap: 10px;
+  max-width: calc(100vw - 48px);
+}
+
+/* Room for it at the very end of the page, and under whatever Tab scrolls into view. */
+body:has(.rapid-votes) #info-footer {
+  padding-bottom: 88px;
+}
+
+html:has(.rapid-votes) {
+  scroll-padding-bottom: 88px;
+}
+
+.rapid-votes__bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 999px;
+  background: var(--color-neutral-white);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 35%);
+}
+
+.rapid-votes__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  color: var(--color-asphalt-500);
+  font: var(--text-body-bold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rapid-votes__count strong {
+  min-width: 1.4em;
+  font-size: 20px;
+  text-align: center;
+}
+
+.rapid-votes__count--agree {
+  background: var(--color-pine-500);
+}
+
+.rapid-votes__count--disagree {
+  background: var(--color-orange-500);
+}
+
+.rapid-votes__count--unsure {
+  background: var(--color-asphalt-100);
+}
+
+.rapid-votes__count:hover,
+.rapid-votes__count[aria-expanded="true"] {
+  border-color: var(--color-asphalt-500);
+}
+
+.rapid-votes__count:focus-visible,
+.rapid-votes__label:focus-visible {
+  outline: 2px solid var(--color-link-200);
+  outline-offset: 2px;
+}
+
+.rapid-votes__panel {
+  box-sizing: border-box;
+  width: 520px;
+  max-width: 100%;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--color-neutral-white);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+}
+
+.rapid-votes__panel[hidden] {
+  display: none;
+}
+
+.rapid-votes__heading {
+  margin: 0;
+  color: var(--color-asphalt-500);
+  font: var(--text-body-bold);
+  text-wrap: balance;
+}
+
+.rapid-votes__hint {
+  margin: 4px 0 12px;
+  color: var(--color-asphalt-500);
+  font: var(--text-small-medium);
+  text-wrap: balance;
+}
+
+.rapid-votes__labels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rapid-votes__label {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-asphalt-500);
+  font: var(--text-small-medium);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rapid-votes__photo {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 3 / 2;
+  margin-bottom: 4px;
+  border-radius: 10px;
+  background: var(--color-asphalt-100);
+
+  --gallery-marker-size: 16px;
+}
+
+.rapid-votes__photo > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rapid-votes__label:hover .rapid-votes__photo {
+  box-shadow: 0 0 0 3px var(--color-asphalt-500);
+}
+
 .cards {
   display: grid;
 
@@ -302,6 +448,29 @@ main {
  * and API docs use.
  */
 @media (width <= 768px) {
+  .rapid-votes {
+    right: 0;
+    left: 0;
+    align-items: center;
+    max-width: none;
+    padding: 0 12px;
+    pointer-events: none; /* The cards on either side of the counts still take a tap. */
+  }
+
+  .rapid-votes > * {
+    pointer-events: auto;
+  }
+
+  /* Three answers in words don't fit across a phone in every language, so the sign stands for each. */
+  .rapid-votes__answer {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   #gallery {
     flex-direction: column;
   }
