@@ -204,6 +204,11 @@ arbitrary line, fewer tiny disconnected pieces, and enough of a plan that the to
   walk hands out come from the route (`selectTasksInRoute`), not from the region, so no region-scoped query on the
   Explore path applies to a walk: a walk does not ask for the region's live street priorities (the route fixes the
   next street), and `region_completion` is credited street by street, so a border crossing credits both regions.
+- **A route walk ends in one of two places.** A save completes it once every street is audited or was reported as
+  having no imagery during the walk (`UserRouteTable.updateCompleteness`). Otherwise the walker's next Explore visit
+  closes it if it has no open street left to hand out (`ExploreService.closeIfNoTaskLeft`): the last street was
+  reported, or the streets left have since closed. That visit then picks a region as if there were no walk. A walk
+  that never served a street is discarded rather than completed, so it doesn't count as a walker who finished.
 - **A user's earlier labels are gathered by mission region OR street region.** Explore redraws them on every page
   load (`LabelTable.getLabelsFromUserInRegions`), for the page's region plus every region the current walk runs
   through (`UserRouteTable.getRegionIds`). A label counts when its mission is filed under one of those regions *or*
