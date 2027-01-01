@@ -96,7 +96,7 @@ class LabelCardCatalogSpec extends SidewalkSpec {
     "short-credit our Street View crops to Google Street View, and no other photo to it" in {
       cards.flatMap(c => c.content.photos.map(c.key -> _)).foreach { case (key, p) =>
         withClue(s"$key, ${p.sourceUrl}: ") {
-          // Google's attribution has to name Google where the imagery is shown; a card's short line is that place.
+          // The card's own credit line shows only this name.
           if (p.isStreetView) p.shortCredit mustBe "Google Street View"
           else p.shortCredit must not be "Google Street View"
         }

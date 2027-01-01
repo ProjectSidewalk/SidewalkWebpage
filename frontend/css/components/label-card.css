@@ -217,6 +217,10 @@
 
 .ps-label-card__more summary {
   width: max-content;
+
+  /* A larger target for a small word, taking no more room. */
+  padding: calc(4px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1)) calc(4px * var(--ui-scale, 1)) 0;
+  margin: calc(-4px * var(--ui-scale, 1)) 0;
   font: var(--text-caption-semibold);
   color: var(--color-asphalt-100);
   cursor: pointer;

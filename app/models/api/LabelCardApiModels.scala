@@ -49,7 +49,8 @@ case class LabelCardPhotoForApi(
  * @param drawingUrl The drawing's plain `/assets/...` URL
  * @param drawingAlt What the drawing shows
  * @param photos Three example photos, or none
- * @param creditsUrl The plain URL of this card's section on the credits page, which lists each photo's full credit
+ * @param creditsUrl The plain URL of this card's section on the credits page, which lists each photo's full credit;
+ *   `null` for a card with no photos, which has no section there
  */
 case class LabelCardForApi(
     kind: String,
@@ -64,7 +65,7 @@ case class LabelCardForApi(
     drawingUrl: String,
     drawingAlt: String,
     photos: Seq[LabelCardPhotoForApi],
-    creditsUrl: String
+    creditsUrl: Option[String]
 )
 
 object LabelCardForApi {
@@ -95,6 +96,8 @@ object LabelCardForApi {
     photos = card.content.photos.zip(card.photoUrls).map { (p, url) =>
       LabelCardPhotoForApi(url, p.alt, p.credit, p.shortCredit, p.author, p.license, p.licenseUrl, p.sourceUrl)
     },
-    creditsUrl = s"${controllers.routes.ApplicationController.labelingGuidePhotoCredits.url}#${card.creditsAnchor}"
+    creditsUrl = Option.when(card.content.photos.nonEmpty)(
+      s"${controllers.routes.ApplicationController.labelingGuidePhotoCredits.url}#${card.creditsAnchor}"
+    )
   )
 }

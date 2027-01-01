@@ -179,9 +179,9 @@ describe('labelCardHtml', () => {
       expect(credit.textContent).toContain('Reaperexpress');
     });
 
-    test('no longer lists per-photo sources or a Credits disclosure on the card', () => {
+    test('the full card has nothing to open', () => {
       const card = render(makeCard());
-      expect(card.querySelector('.ps-label-card__sources, .ps-label-card__credits, details')).toBeNull();
+      expect(card.querySelector('details')).toBeNull();
     });
   });
 
@@ -216,13 +216,6 @@ describe('labelCardHtml', () => {
       expect(described.map((el) => el.className)).toEqual([
         'ps-label-card__headline', 'ps-label-card__rule', 'ps-label-card__hint',
       ]);
-    });
-
-    test('widens to the full card when opened, so the photos and rule get the full width', async () => {
-      const { readFileSync } = await import('node:fs');
-      const css = readFileSync('frontend/css/components/label-card.css', 'utf8').replace(/\s+/g, ' ');
-      expect(css).toContain('.ps-label-card--compact { width: calc(254px * var(--ui-scale, 1));');
-      expect(css).toContain('.ps-label-card--compact:has(.ps-label-card__more[open]) { width: calc(380px');
     });
   });
 

@@ -1380,9 +1380,8 @@ edge, never upscaled. An evolution that adds or renames a tag updates these file
   escaped throughout, only http(s) links (and the credits page's site path), every image with its size so the card
   doesn't grow as images arrive. The photo credit is one line in the smallest type at the foot, beside the standards
   (#6148): "Photos: Famartin, Google Street View · Credits", the photos' short credits with Google Street View last,
-  and Credits linking to `credits_url`. It keeps Google, and each photographer whose license asks to be named, on the
-  card beside the imagery (Google's attribution rules don't allow moving it to a separate page) without letting the
-  credit outweigh the lesson. `size: 'compact'` is a card about half the area, for a host short on room: title, key,
+  and Credits linking to `credits_url`. The card names Google and each photographer beside the
+  imagery, without letting the credit outweigh the lesson; the full credits are on the Photo Credits page. `size: 'compact'` is a card about half the area, for a host short on room: title, key,
   drawing, two photos, headline and credit, with a "More" `<details>` that widens the card to full size and adds the
   third photo, the rule and the standards.
 - `attachLabelCard(trigger, card, {keyChar, placement, dock, size, delayMs, log})` hands that markup to psTooltip as an

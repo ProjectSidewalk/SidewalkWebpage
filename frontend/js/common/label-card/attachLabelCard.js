@@ -41,7 +41,7 @@ const LabelCardNotes = {
  * @param {object} [options]
  * @param {?string} [options.keyChar] - The shortcut key that does what the control does, shown in the card's header.
  * @param {?string} [options.placement] - psTooltip's `data-ps-tooltip-placement`.
- * @param {?string} [options.dock] - psTooltip's `data-ps-tooltip-dock`: the panel to sit beside.
+ * @param {?string} [options.dock] - psTooltip's `data-ps-tooltip-dock`: the panel to sit clear of.
  * @param {'full'|'compact'} [options.size] - Which card (see labelCardHtml); logged as the rows' `size`.
  * @param {?number} [options.delayMs] - psTooltip's `data-ps-tooltip-delay`: how long the pointer rests before the
  *   card opens, for a control the usual hover delay opens it on too readily.

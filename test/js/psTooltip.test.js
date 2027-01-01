@@ -26,13 +26,14 @@ const CARD_HEIGHT = 40;
 // The height the card stub reports. Tests that need a tall card (the Across Cities day breakdown runs to ~250px)
 // reassign this before opening one.
 let cardHeight = CARD_HEIGHT;
+let cardWidth = CARD_WIDTH;
 
 /** Installs a layout stub: the tooltip card reports `cardHeight`, every other element the rect it was given. */
 function stubLayout() {
   Element.prototype.getBoundingClientRect = function () {
     if (this.classList.contains('ps-tooltip')) {
       return {
-        left: 0, top: 0, right: CARD_WIDTH, bottom: cardHeight, width: CARD_WIDTH, height: cardHeight,
+        left: 0, top: 0, right: cardWidth, bottom: cardHeight, width: cardWidth, height: cardHeight,
       };
     }
     const r = this._rect || { left: 0, top: 0, width: 0, height: 0 };
@@ -92,18 +93,27 @@ async function loadPsTooltip() {
 }
 
 let unloadPsTooltip;
+let resized; // Reports the card's new size to psTooltip.
 
 beforeEach(async () => {
   document.body.innerHTML = '';
   window.innerWidth = VIEWPORT_WIDTH;
   window.innerHeight = VIEWPORT_HEIGHT;
   cardHeight = CARD_HEIGHT;
+  cardWidth = CARD_WIDTH;
   stubLayout();
+  // jsdom has none. Called by hand, as the browser would be for a card that changed size.
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback) { resized = callback; }
+
+    observe() {}
+  });
   unloadPsTooltip = await loadPsTooltip();
 });
 
 afterEach(() => {
   unloadPsTooltip();
+  vi.unstubAllGlobals();
 });
 
 describe('psTooltip markup', () => {
@@ -1033,6 +1043,29 @@ describe('psTooltip interactive cards (#6125)', () => {
     });
   });
 
+  describe('a disclosure closing under a pointer that hasn\'t moved (#6148)', () => {
+    /** @param {string} type @param {number} x - Fires a pointer or mouse event of that type on the page, off the card. */
+    const at = (type, x) => document.body.dispatchEvent(Object.assign(
+      new MouseEvent(type, { bubbles: true, clientX: x, clientY: 50 }), { pointerType: 'mouse' }));
+
+    test('keeps the card until the pointer moves, though the card has left it', () => {
+      vi.useFakeTimers();
+      const trigger = addCardTrigger();
+      hover(trigger);
+      vi.advanceTimersByTime(HOVER_DELAY);
+      at('pointermove', 100);
+      hover(card());
+      card().querySelector('details').dispatchEvent(new Event('toggle'));
+      at('mouseover', 100);
+      vi.advanceTimersByTime(LEAVE_GRACE * 2);
+      expect(isVisible()).toBe(true);
+
+      at('pointermove', 110);
+      vi.advanceTimersByTime(LEAVE_GRACE);
+      expect(isVisible()).toBe(false);
+    });
+  });
+
   describe('a trigger\'s own open delay (data-ps-tooltip-delay, #6148)', () => {
     test('replaces the hover delay before its card opens', () => {
       vi.useFakeTimers();
@@ -1049,7 +1082,9 @@ describe('psTooltip interactive cards (#6125)', () => {
       for (const bad of ['', 'soon', '-5', '1.5']) {
         const trigger = addCardTrigger(undefined, { 'data-ps-tooltip-delay': bad });
         hover(trigger);
-        vi.advanceTimersByTime(HOVER_DELAY);
+        vi.advanceTimersByTime(HOVER_DELAY - 1);
+        expect(isVisible()).toBe(false);
+        vi.advanceTimersByTime(1);
         expect(isVisible()).toBe(true);
         hover(document.body);
         vi.advanceTimersByTime(LEAVE_GRACE);
@@ -1096,15 +1131,16 @@ describe('psTooltip interactive cards (#6125)', () => {
     /**
      * @param {number} top - The panel's top edge.
      * @param {number} height - The panel's height.
-     * @returns {HTMLElement} The open card of a trigger in the panel's second row, asked for above the panel.
+     * @param {string} [placement] - The side asked for.
+     * @returns {HTMLElement} The open card of a trigger in the panel's second row.
      */
-    const openAbove = (top, height) => {
+    const openAbove = (top, height, placement = 'top') => {
       const panel = document.createElement('div');
       panel.className = 'panel';
       panel._rect = { left: 200, top, width: 300, height };
       document.body.appendChild(panel);
       const trigger = addCardTrigger({ left: 320, top: top + 40, width: 60, height: 20 },
-        { 'data-ps-tooltip-placement': 'top', 'data-ps-tooltip-dock': '.panel' });
+        { 'data-ps-tooltip-placement': placement, 'data-ps-tooltip-dock': '.panel' });
       panel.appendChild(trigger);
       return open(trigger);
     };
@@ -1123,6 +1159,32 @@ describe('psTooltip interactive cards (#6125)', () => {
       const c = openAbove(5, window.innerHeight - 10);
       expect(c.classList.contains('ps-tooltip--beside-right')).toBe(true);
       expect(c.style.left).toBe(`${500 + TRIGGER_GAP}px`);
+    });
+
+    test('a bottom placement goes below the panel even with room above', () => {
+      const c = openAbove(300, 80, 'bottom');
+      expect(c.style.top).toBe(`${380 + TRIGGER_GAP}px`);
+    });
+
+    test('a card that outgrows its side stays on it, moved to fit, and the next card chooses afresh', () => {
+      const c = openAbove(100, 80);
+      expect(c.style.top).toBe(`${100 - CARD_HEIGHT - TRIGGER_GAP}px`);
+      cardHeight = 150;
+      resized();
+      expect(c.classList.contains('ps-tooltip--flipped')).toBe(false);
+      expect(c.classList.contains('ps-tooltip--untailed')).toBe(true);
+
+      document.activeElement.blur();
+      document.querySelector('.panel').remove();
+      expect(openAbove(100, 80).classList.contains('ps-tooltip--flipped')).toBe(true);
+    });
+
+    test('a card beside the panel that widens past the viewport\'s edge is moved back inside it', () => {
+      const c = openAbove(5, window.innerHeight - 10);
+      cardWidth = window.innerWidth - 300;
+      resized();
+      expect(parseFloat(c.style.left) + cardWidth).toBeLessThan(window.innerWidth);
+      expect(c.classList.contains('ps-tooltip--untailed')).toBe(true);
     });
   });
 

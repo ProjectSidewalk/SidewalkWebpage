@@ -565,8 +565,8 @@ export class ContextMenu {
   }
 
   /**
-   * Gives a tag button its card, if it has one (#6125), just above the tag list: near the tag, but never over another one,
-   * so the pointer can move freely between them.
+   * Gives a tag button its card, if it has one (#6125), just above the tag list: near the tag, but never over another
+   * one, so the pointer can move freely between them.
    * @param {HTMLButtonElement} button - The tag's button.
    * @param {{tag_id: number, label_type: string, tag: string}} tag - The tag.
    * @param {Label} label - The label being edited, which the card's log rows are filed under.

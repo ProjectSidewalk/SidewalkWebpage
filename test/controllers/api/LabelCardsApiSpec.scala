@@ -123,7 +123,7 @@ class LabelCardsApiSpec extends SidewalkSpec with GuiceOneAppPerSuite {
             "source_url"   -> p.sourceUrl
           )
         },
-        "credits_url" -> s"/labelingGuide/photoCredits#${c.creditsAnchor}"
+        "credits_url" -> Option.when(c.content.photos.nonEmpty)(s"/labelingGuide/photoCredits#${c.creditsAnchor}")
       )
       val expectedItems = LabelCardCatalog.forCity(cityTags.map((lt, t) => LabelType.withName(lt) -> t)).map(expected)
       items mustBe expectedItems

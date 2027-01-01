@@ -5,8 +5,8 @@
  *
  * The photo credit is a line, not a section (#6148): "Photos: Famartin, Google Street View · Credits", in the smallest
  * type, with "Credits" linking to the card's section of the labeling guide's Photo Credits page, where each photo's
- * full credit, source and license are. It names Google, and each photographer whose license asks to be named, on the
- * card itself, so the credit stays beside the imagery without competing with what the card teaches.
+ * full credit, source and license are. It names Google and each photographer on the
+ * card itself, beside the imagery, without competing with what the card teaches.
  *
  * A host short on room asks for `size: 'compact'`: about half the full card's area, holding the title, key, drawing,
  * two photos, headline and credit. The photos keep the size they have in the full card, and the drawing shrinks to the
@@ -65,10 +65,15 @@ const PHOTO_SIZE = { width: 114, height: 76 };
 
 /**
  * @param {?string} url
- * @returns {boolean} Whether the URL is one the card may link to: http(s), or a path on this site (the credits page),
- *   so a bad value can't run script.
+ * @returns {boolean} Whether the URL is http(s), so a bad value in a link can't run script.
  */
-const isSafeUrl = (url) => /^(https?:\/\/|\/(?!\/))/i.test(url ?? '');
+const isWebUrl = (url) => /^https?:\/\//i.test(url ?? '');
+
+/**
+ * @param {?string} url
+ * @returns {boolean} Whether the URL is a path on this site. Browsers read a leading `/\` as `//`, another site.
+ */
+const isSitePath = (url) => /^\/(?![/\\])[^\s\\]*$/.test(url ?? '');
 
 /**
  * A link that opens in a new tab and says so to a screen reader. A new tab even for the credits page, which is on this
@@ -109,7 +114,7 @@ function creditNames(photos) {
 function creditLineHtml(card) {
   if (card.photos.length === 0) return '';
   const names = esc(`${i18next.t('common:label-card.photos')} ${creditNames(card.photos).join(', ')}`);
-  const link = isSafeUrl(card.credits_url)
+  const link = isSitePath(card.credits_url)
     ? ` · ${newTabLink(card.credits_url, esc(i18next.t('common:label-card.credits')), 'credits',
       i18next.t('common:label-card.credits-label'))}`
     : '';
@@ -136,7 +141,7 @@ function photosHtml(card) {
 function standardsHtml(card, showStandards) {
   return showStandards && card.standard_links.length > 0
     ? `<p class="ps-label-card__standards">${card.standard_links.map((s) => (
-      isSafeUrl(s.url) && !s.url.startsWith('/')
+      isWebUrl(s.url)
         ? newTabLink(s.url, `${esc(s.label)} <span aria-hidden="true">↗</span>`, 'standard')
         : esc(s.label)
     )).join(' ')}</p>`

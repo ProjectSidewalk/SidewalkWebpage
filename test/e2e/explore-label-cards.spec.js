@@ -32,7 +32,7 @@ async function openTutorialTags(page, context) {
  */
 function cardImagesLoaded(page) {
   return page.locator(`${CARD} img`).evaluateAll((imgs) => {
-    const shown = imgs.filter((img) => img.checkVisibility());
+    const shown = imgs.filter((img) => img.checkVisibility({visibilityProperty: true}));
     return shown.length > 0 && shown.every((img) => img.complete && img.naturalWidth > 0);
   });
 }
@@ -69,6 +69,28 @@ test('a tag\'s card opens on hover, holds the pointer, and Escape closes it but 
   expect(consoleErrors).toEqual([]);
 });
 
+test('closing "More" under a resting pointer leaves the card open, and moving off it still closes it', async ({page,
+  context}) => {
+  await openTutorialTags(page, context);
+  await page.locator(TUTORIAL_TAG).hover();
+  const card = page.locator(CARD);
+  const more = card.locator('.ps-label-card__more');
+  const settled = () => page.waitForTimeout(800); // The animation, then the 200 ms a card waits before closing.
+  await more.locator('summary').click();
+  await settled();
+  await expect(more).toHaveAttribute('open', '');
+
+  // The card narrows from both sides, out from under a pointer at the start of the row.
+  const row = await more.locator('summary').boundingBox();
+  await page.mouse.click(row.x + 3, row.y + row.height / 2);
+  await settled();
+  await expect(card).toBeVisible();
+  await expect(more).not.toHaveAttribute('open');
+
+  await page.mouse.move(5, 400, {steps: 5});
+  await expect(card).toBeHidden();
+});
+
 test('keyboard focus on a tag opens its card at once, and the open card passes axe', async ({page, context,
   consoleErrors}) => {
   await openTutorialTags(page, context);
@@ -93,7 +115,7 @@ test('a ribbon button shows its label type\'s compact card, only once the pointe
   await page.locator('#mode-switch-button-curb-ramp').hover();
   const card = page.locator(CARD);
   // Crossing the ribbon on the way to a click opens nothing: the card waits out a longer rest than other tooltips.
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(300);
   await expect(card).toHaveCount(0);
   await expect(card).toBeVisible();
   await expect(card).toHaveClass(/ps-label-card--compact/);

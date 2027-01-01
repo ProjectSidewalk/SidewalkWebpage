@@ -98,6 +98,8 @@ import { util } from './utilities.js';
   // The card on screen, for the open/close events of an interactive one: its trigger, when it opened, and whether it
   // was interactive then (a host retiring the card may drop the attribute before the close is reported).
   let shown = null;
+  let pointerAt = null; // Where the mouse last was: {x, y}.
+  let restingAt = null; // Where it was when a disclosure resized the card under it, until it moves (see `mouseover`).
   let heldSide = null; // Where a card docked above or below its panel opened, kept as it grows (see `place`).
   let leaveTimer = null; // An interactive card's close, pending while the pointer is off both it and its trigger.
   let swapTimer = null; // An interactive card's swap to the trigger the pointer is resting on, pending the hover delay.
@@ -122,6 +124,14 @@ import { util } from './utilities.js';
     return Number.isFinite(raw) && raw > 0 ? raw : 1;
   };
 
+  /**
+   * @param {MouseEvent} event
+   * @returns {boolean} Whether the pointer is still where it was when a disclosure resized the card under it. Within a
+   *   pixel, since a pointer event's coordinates can be fractional and a mouse event's are whole.
+   */
+  const isResting = (event) => restingAt !== null
+    && Math.abs(event.clientX - restingAt.x) <= 1 && Math.abs(event.clientY - restingAt.y) <= 1;
+
   /** @returns {boolean} True when `el` still carries either tooltip attribute. */
   const hasTip = (el) => el.hasAttribute(TEXT_ATTR) || el.hasAttribute(HTML_ATTR);
 
@@ -132,8 +142,7 @@ import { util } from './utilities.js';
    */
   const showDelayOf = (trigger) => {
     const raw = trigger.getAttribute('data-ps-tooltip-delay');
-    const ms = raw === null ? NaN : Number(raw);
-    return Number.isInteger(ms) && ms >= 0 ? ms : SHOW_DELAY_MS;
+    return raw !== null && /^\d+$/.test(raw) ? Number(raw) : SHOW_DELAY_MS;
   };
 
   /** @returns {boolean} True when `el` asks for an interactive card (see the header). */
@@ -174,6 +183,7 @@ import { util } from './utilities.js';
       // size. `toggle` doesn't bubble, so it is caught on the way down, and passed on to the trigger for logging.
       tooltip.addEventListener('toggle', (event) => {
         if (!interactiveOpen() || !(event.target instanceof HTMLDetailsElement)) return;
+        restingAt = pointerAt;
         place(tooltip, activeTrigger);
         activeTrigger.dispatchEvent(new CustomEvent('ps-tooltip:toggle', {
           detail: { details: event.target, open: event.target.open },
@@ -253,6 +263,7 @@ import { util } from './utilities.js';
       card.classList.add(`ps-tooltip--via-${via}`);
     }
     heldSide = null;
+    restingAt = null;
     place(card, trigger);
 
     card.classList.add('ps-tooltip--visible');
@@ -348,7 +359,7 @@ import { util } from './utilities.js';
     } else if (dockRect !== null) {
       // Anywhere but over the panel's rows. Chosen once, as the card opens, so that a card growing in place slides to
       // fit rather than jumping to another side.
-      heldSide ??= (fitsAbove && 'above') || (fitsBelow && 'below')
+      heldSide ??= (placement === 'bottom' && fitsBelow && 'below') || (fitsAbove && 'above') || (fitsBelow && 'below')
         || sideThatFits('right', panelRect, cardRect.width, gap) || 'above';
       if (heldSide === 'left' || heldSide === 'right') side = heldSide;
     }
@@ -356,7 +367,13 @@ import { util } from './utilities.js';
     if (side !== null) {
       // Beside the trigger, centered on it vertically. A clamp here slides the card along the trigger's edge rather
       // than off it, so the tail keeps pointing at the trigger and just moves along the card's side.
-      const left = side === 'left' ? panelRect.left - gap - cardRect.width : panelRect.right + gap;
+      const beside = side === 'left' ? panelRect.left - gap - cardRect.width : panelRect.right + gap;
+      // Only a card that grew on a held side can need this clamp, which moves it off the panel's edge: no tail then.
+      const left = Math.max(
+        VIEWPORT_MARGIN_PX,
+        Math.min(beside, window.innerWidth - cardRect.width - VIEWPORT_MARGIN_PX),
+      );
+      if (left !== beside) card.classList.add('ps-tooltip--untailed');
       const top = Math.max(
         VIEWPORT_MARGIN_PX,
         Math.min(
@@ -621,7 +638,7 @@ import { util } from './utilities.js';
 
   /**
    * Closes the card for Escape. Escape with focus inside the card returns focus to the trigger when that is where it
-   * came from (Alt+Up, or Tab to the trigger then a press on Credits), rather than dropping it on <body>.
+   * came from (Alt+Up, or Tab to the trigger then a press on "More"), rather than dropping it on <body>.
    */
   const dismissWithEscape = () => {
     // An interactive card only when focus came from the trigger: focus put on a tag by Escape would make the next Enter
@@ -652,6 +669,10 @@ import { util } from './utilities.js';
   // ribbon it would cover the pano the labeler is about to tap (#6148). A long-press is how touch opens one.
   document.addEventListener('mouseover', (event) => {
     if (touchedInteractive(event.target)) return;
+    // Closing a disclosure can narrow the card out from under a pointer that hasn't moved, and the browser reports that
+    // as the pointer entering whatever is now beneath it. Only a move is the reader leaving.
+    if (isResting(event)) return;
+    restingAt = null;
     onEnter(event.target, false);
   });
   // Pointer left the page entirely; mouseover alone would miss it. A pinned card stays, since it was asked for.
@@ -671,7 +692,7 @@ import { util } from './utilities.js';
   });
   // Focus moving from the trigger into its pinned card fires this first; the focusin that follows decides instead. So
   // does a press on a link in an open interactive card, which moves focus there.
-  // A press on the card's text (or its open Credits) moves focus nowhere, and keeps the card too.
+  // A press on the card's text (or its "More") moves focus nowhere, and keeps the card too.
   document.addEventListener('focusout', (event) => {
     if (pinned) return;
     const pressed = pressedInCard;
@@ -745,6 +766,12 @@ import { util } from './utilities.js';
     };
   });
   document.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'touch') pointerAt = { x: event.clientX, y: event.clientY };
+    if (restingAt !== null && !isResting(event)) {
+      // The mouseover for what is under the pointer has already been and gone, ignored, so this move stands in for it.
+      restingAt = null;
+      onEnter(event.target, false);
+    }
     if (longPress === null) return;
     if (Math.hypot(event.clientX - longPress.x, event.clientY - longPress.y) > LONG_PRESS_SLOP_PX) cancelLongPress();
   });
