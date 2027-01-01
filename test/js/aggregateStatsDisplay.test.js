@@ -11,9 +11,6 @@ import { routeFetch } from './support/routeFetch.js';
 const i18next = { t: (key, { val }) => Number(val).toLocaleString('en-US') };
 mockModule('i18next', () => ({ default: i18next }));
 
-// jsdom lacks AbortSignal.timeout(); fetch is stubbed, so the signal never has to fire.
-if (typeof AbortSignal.timeout !== 'function') AbortSignal.timeout = () => new AbortController().signal;
-
 window.appManager = { ready: () => {} };
 const { loadProjectSidewalkStats } = await loadModules('frontend/js/common/aggregateStats.js');
 
