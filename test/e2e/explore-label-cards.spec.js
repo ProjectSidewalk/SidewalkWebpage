@@ -109,7 +109,7 @@ test('a ribbon button shows its label type\'s compact card, only once the pointe
   await expect(card.locator('.ps-label-card__photos img:visible')).toHaveCount(3);
   await expect(card.locator('.ps-label-card__rule')).toBeVisible();
   await expect.poll(() => cardImagesLoaded(page), 'the photos load once shown').toBe(true);
-  expect((await card.boundingBox()).width).toBeGreaterThan(narrow * 1.4);
+  await expect.poll(async () => (await card.boundingBox()).width, 'the card widens').toBeGreaterThan(narrow * 1.4);
   await expect(card.locator('.ps-label-card__credit a')).toHaveAttribute('href',
     '/labelingGuide/photoCredits#CurbRamp-type');
 

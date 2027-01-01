@@ -183,12 +183,24 @@
   width: calc(380px * var(--ui-scale, 1));
 }
 
+/* The third photo's column is there from the start, at no width, so that it can grow when the card opens. The negative
+   margin takes back the gap before it. */
 .ps-label-card--compact:not(:has(.ps-label-card__more[open])) .ps-label-card__photos {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr 1fr 0fr;
+  margin-right: calc(-6px * var(--ui-scale, 1));
+}
+
+.ps-label-card--compact:has(.ps-label-card__more[open]) .ps-label-card__photos {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.ps-label-card--compact .ps-label-card__photo {
+  min-width: 0;
 }
 
 .ps-label-card--compact:not(:has(.ps-label-card__more[open])) .ps-label-card__photo:nth-child(n + 3) {
-  display: none;
+  visibility: hidden;
+  opacity: 0;
 }
 
 .ps-label-card--compact .ps-label-card__headline {
@@ -196,9 +208,15 @@
   font-weight: 800;
 }
 
-/* Closed, "More" shares the last row with the credit; open, it takes the row and the credit moves below it. */
-.ps-label-card__more[open] {
-  flex-basis: 100%;
+/* The credit floats at the right of "More"'s line, or takes a line above it when it is long. A float, so it stays put
+   as the disclosure opens under it. */
+.ps-label-card--compact .ps-label-card__foot {
+  display: flow-root;
+}
+
+.ps-label-card--compact .ps-label-card__credit {
+  float: right;
+  margin-top: calc(2px * var(--ui-scale, 1));
 }
 
 .ps-label-card__more summary {
@@ -209,10 +227,66 @@
 }
 
 .ps-label-card__more-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  clear: both;
+
+  /* Its content is wider than the card until the card has finished widening. */
+  overflow: hidden;
+}
+
+.ps-label-card__more:not([open]) .ps-label-card__more-body {
+  grid-template-rows: 0fr;
+}
+
+/* As wide as it is in the open card, so its lines don't rewrap while the card widens around it. */
+.ps-label-card__more-content {
   display: flex;
   flex-direction: column;
   gap: calc(10px * var(--ui-scale, 1));
-  margin-top: calc(8px * var(--ui-scale, 1));
+  box-sizing: border-box;
+  width: calc(360px * var(--ui-scale, 1));
+  max-width: calc(100vw - 16px - 20px * var(--ui-scale, 1));
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Its gap is the space under "More": padding would keep the closed row from reaching no height. */
+.ps-label-card__more-content::before {
+  content: "";
+  flex: none;
+  height: 0;
+}
+
+/* "More" opening and closing. psTooltip keeps the card in place as it grows. */
+@media (prefers-reduced-motion: no-preference) {
+  .ps-label-card--compact {
+    transition: width var(--transition-medium);
+  }
+
+  .ps-label-card--compact .ps-label-card__photos {
+    transition: grid-template-columns var(--transition-medium), margin-right var(--transition-medium);
+  }
+
+  .ps-label-card--compact .ps-label-card__photo {
+    transition: opacity var(--transition-medium), visibility var(--transition-medium);
+  }
+
+  .ps-label-card__more-body {
+    transition: grid-template-rows var(--transition-medium);
+  }
+
+  /* The body is newly rendered each time the disclosure opens, so it needs a state to start from. */
+  @starting-style {
+    .ps-label-card__more[open] .ps-label-card__more-body {
+      grid-template-rows: 0fr;
+    }
+  }
+
+  /* Keeps the body rendered while it closes. */
+  .ps-label-card__more::details-content {
+    transition: content-visibility var(--transition-medium) allow-discrete;
+  }
 }
 
 /* How to reach the links from the keyboard. Shown only on a card that keyboard focus opened; always part of the

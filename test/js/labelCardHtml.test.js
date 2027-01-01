@@ -205,14 +205,6 @@ describe('labelCardHtml', () => {
       }
     });
 
-    test('the photo it hides until opened waits to load until then', () => {
-      const photos = [...compact().querySelectorAll('.ps-label-card__photos img')];
-      expect(photos).toHaveLength(3);
-      expect(photos.map((img) => img.getAttribute('loading'))).toEqual([null, null, 'lazy']);
-      // The full card shows its photos at once, so they load at once.
-      for (const img of render(makeCard()).querySelectorAll('img')) expect(img.hasAttribute('loading')).toBe(false);
-    });
-
     test('a card with no photos still offers its rule, and has no credit', () => {
       const card = compact({ photos: [] });
       expect(card.querySelector('details .ps-label-card__rule')).not.toBeNull();

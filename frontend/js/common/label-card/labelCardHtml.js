@@ -118,15 +118,13 @@ function creditLineHtml(card) {
 
 /**
  * @param {LabelCard} card - The card.
- * @param {boolean} compact - Whether this is a compact card, whose CSS hides the photos past the second until it is
- *   opened, so they may wait to load until then.
  * @returns {string} The photo row's markup, or '' for a card with no photos.
  */
-function photosHtml(card, compact) {
+function photosHtml(card) {
   if (card.photos.length === 0) return '';
-  return `<div class="ps-label-card__photos">${card.photos.map((photo, i) => (
+  return `<div class="ps-label-card__photos">${card.photos.map((photo) => (
     `<img class="ps-label-card__img ps-label-card__photo" src="${esc(photo.url)}" alt="${esc(photo.alt)}"`
-    + ` width="${PHOTO_SIZE.width}" height="${PHOTO_SIZE.height}"${compact && i > 1 ? ' loading="lazy"' : ''}>`
+    + ` width="${PHOTO_SIZE.width}" height="${PHOTO_SIZE.height}">`
   )).join('')}</div>`;
 }
 
@@ -186,17 +184,18 @@ export function labelCardHtml(card, { keyChar = null, showStandards = true, size
     : '';
   const headline = `<p class="ps-label-card__headline" data-ps-tooltip-describe>${esc(card.headline)}</p>`;
   const rule = `<p class="ps-label-card__rule" data-ps-tooltip-describe>${esc(card.rule)}</p>`;
-  const photos = photosHtml(card, compact);
+  const photos = photosHtml(card);
   const hint = `<p class="ps-label-card__hint" data-ps-tooltip-describe>${
     esc(i18next.t('common:label-card.keyboard-hint'))}</p>`;
   const open = `<div class="ps-label-card${compact ? ' ps-label-card--compact' : ''}" lang="${esc(card.language)}">`;
 
   if (compact) {
     return `${open}${head}${drawing}${photos}<div class="ps-label-card__text">${headline}</div>`
-      + `<div class="ps-label-card__foot"><details class="ps-label-card__more">`
+      // The credit floats beside "More", so it comes first.
+      + `<div class="ps-label-card__foot">${creditLineHtml(card)}<details class="ps-label-card__more">`
       + `<summary>${esc(i18next.t('common:label-card.more'))}</summary>`
-      + `<div class="ps-label-card__more-body">${rule}${standardsHtml(card, showStandards)}</div></details>`
-      + `${creditLineHtml(card)}</div>${hint}</div>`;
+      + `<div class="ps-label-card__more-body"><div class="ps-label-card__more-content">${rule}`
+      + `${standardsHtml(card, showStandards)}</div></div></details></div>${hint}</div>`;
   }
   const text = `<div class="ps-label-card__text">${headline}${rule}</div>`;
   return `${open}${head}${drawing}${photos}${text}${footHtml(card, showStandards)}${hint}</div>`;

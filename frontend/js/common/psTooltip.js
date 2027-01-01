@@ -177,6 +177,13 @@ import { util } from './utilities.js';
           detail: { details: event.target, open: event.target.open },
         }));
       }, true);
+      // The disclosure's opening is animated, so the card is placed at each size on the way, not only the first.
+      // jsdom has no ResizeObserver.
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => {
+          if (interactiveOpen()) place(tooltip, activeTrigger);
+        }).observe(tooltip);
+      }
       document.body.appendChild(tooltip);
     }
     return tooltip;
