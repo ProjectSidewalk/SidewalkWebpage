@@ -259,7 +259,7 @@ class ExploreServiceImpl @Inject() (
           setUpPossibleUserRoute(routeId = None, userId, resumeRoute = false)
         }
       // Settled before the region and mission are picked, since both follow the walk.
-      routeSetup: RouteWalkSetup <- closeIfNoTaskLeft(requestedWalk, routeId)
+      routeSetup: RouteWalkSetup <- closeIfNoTaskLeft(requestedWalk)
       userRoute = routeSetup.walk
       routeOption: Option[Route] <- userRoute
         .map(ur => routeTable.getRoute(ur.routeId))
@@ -389,6 +389,12 @@ class ExploreServiceImpl @Inject() (
         }
       }
     } yield {
+      // Logged here, not where the walk is closed: a user with every region finished never gets this far, and that
+      // failure rolls the close back.
+      requestedWalk.walk.filter(_ => routeSetup.walk.isEmpty).foreach { walk =>
+        logger.info(s"Closed route walk ${walk.userRouteId}: it had no street left to hand out.")
+      }
+
       // The tutorial takes over the whole session, so a resumable route must not surface mid-tutorial: shipping its
       // id flips the client into route mode and draws the route over the tutorial map (#4816). Only the page payload
       // is suppressed — the walk stays active, so it resumes on the post-tutorial reload of /explore. (An explicit
@@ -512,11 +518,11 @@ class ExploreServiceImpl @Inject() (
    * which permanently ends a walk, restarting the route from its first street next time — is reserved for
    * ?routeId=X&resumeRoute=false.
    *
-   * A ?routeId= naming no live route is dropped instead of obeyed, so the session runs exactly as if none had been
-   * supplied, and the caller reports the drop (#5156). What that buys is the pause: reaching the exit-route arm now
-   * takes an explicit resumeRoute=false, where before a mistyped or since-deleted id was enough on its own to end a
-   * walk the user was legitimately in. ?routeId=<unresolvable>&resumeRoute=false still pauses — the user spelled out
-   * the exit — and is hand-typed only, since nothing in the UI emits the pair.
+   * A ?routeId= naming no live route, or one with no open street (#5906), is dropped instead of obeyed, so the session
+   * runs exactly as if none had been supplied, and the caller reports the drop (#5156). What that buys is the pause:
+   * reaching the exit-route arm now takes an explicit resumeRoute=false, where before a mistyped or since-deleted id
+   * was enough on its own to end a walk the user was legitimately in. ?routeId=<unresolvable>&resumeRoute=false still
+   * pauses — the user spelled out the exit — and is hand-typed only, since nothing in the UI emits the pair.
    *
    * @param routeId     Route explicitly requested via ?routeId=, if any.
    * @param resumeRoute Whether an existing walk may be resumed (the ?resumeRoute= param; defaults to true).
@@ -531,10 +537,14 @@ class ExploreServiceImpl @Inject() (
       resumeRoute: Boolean
   ): DBIO[RouteWalkSetup] = {
     (routeId match {
-      case Some(rId) => routeTable.getRoute(rId).map(_.isDefined)
-      case None      => DBIO.successful(false)
-    }).flatMap { routeExists =>
-      val resolvedRouteId: Option[Int] = if (routeExists) routeId else None
+      case Some(rId) =>
+        routeTable.getRoute(rId).flatMap {
+          case Some(_) => userRouteTable.routeHasOpenStreet(rId)
+          case None    => DBIO.successful(false)
+        }
+      case None => DBIO.successful(false)
+    }).flatMap { routeAvailable =>
+      val resolvedRouteId: Option[Int] = if (routeAvailable) routeId else None
       val setup: DBIO[RouteWalkSetup]  = (resolvedRouteId, resumeRoute) match {
         // Pause routes that don't match routeId, resume route with given routeId if it exists, o/w make a new one.
         case (Some(rId), true) =>
@@ -562,7 +572,7 @@ class ExploreServiceImpl @Inject() (
         case (None, false) =>
           userRouteTable.pauseAllActiveRoutes(userId).map(_ => RouteWalkSetup(None, resumed = false))
       }
-      setup.map(_.copy(routeUnavailable = routeId.isDefined && !routeExists))
+      setup.map(_.copy(routeUnavailable = routeId.isDefined && !routeAvailable))
     }
   }
 
@@ -572,13 +582,11 @@ class ExploreServiceImpl @Inject() (
    * A walk can run dry without a save to complete it: its last street was reported as having no imagery, or the
    * streets it had left have closed. Left active it would be resumed, with nothing to serve, on every visit (#5906).
    *
-   * @param setup   The walk this visit resolved to, if any.
-   * @param routeId Route explicitly requested via ?routeId=, if any.
-   * @return        The setup unchanged while the walk has a street left. Otherwise one with no walk: a walked one is
-   *                completed, and one that never served a street is discarded, so it isn't counted as a finisher, and
-   *                reported as an unavailable route if this visit asked for it.
+   * @param setup The walk this visit resolved to, if any.
+   * @return      The setup unchanged while the walk has a street left. Otherwise one with no walk: a walked one is
+   *              completed, and one that never served a street is discarded, so it isn't counted as a finisher.
    */
-  private def closeIfNoTaskLeft(setup: RouteWalkSetup, routeId: Option[Int]): DBIO[RouteWalkSetup] =
+  private def closeIfNoTaskLeft(setup: RouteWalkSetup): DBIO[RouteWalkSetup] =
     setup.walk match {
       case None       => DBIO.successful(setup)
       case Some(walk) =>
@@ -590,14 +598,7 @@ class ExploreServiceImpl @Inject() (
               _               <-
                 if (walked) userRouteTable.markCompleted(walk.userRouteId)
                 else userRouteTable.discard(walk.userRouteId)
-            } yield {
-              logger.info(s"Closed route walk ${walk.userRouteId} (walked: $walked): it has no open street left.")
-              setup.copy(
-                walk = None,
-                resumed = false,
-                routeUnavailable = setup.routeUnavailable || (!walked && routeId.contains(walk.routeId))
-              )
-            }
+            } yield setup.copy(walk = None, resumed = false)
         }
     }
 

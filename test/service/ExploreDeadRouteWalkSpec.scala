@@ -170,9 +170,13 @@ class ExploreDeadRouteWalkSpec
   }
 
   /** The `/explore` visit; None is the all-regions-finished end state. */
-  private def visit(userId: String, routeId: Option[Int] = None): Option[ExplorePageData] = await(
+  private def visit(
+      userId: String,
+      routeId: Option[Int] = None,
+      resumeRoute: Boolean = true
+  ): Option[ExplorePageData] = await(
     exploreService.getDataForExplorePage(userId, retakingTutorial = false, newRegion = false, routeId = routeId,
-      resumeRoute = true, regionId = None, streetEdgeId = None)
+      resumeRoute = resumeRoute, regionId = None, streetEdgeId = None)
   )
 
   /**
@@ -311,7 +315,7 @@ class ExploreDeadRouteWalkSpec
       second.userRoute.value.routeId mustBe routeId
     }
 
-    "discard a walk never walked, of a route with no open street, and report the route unavailable" in {
+    "drop a request for a route with no open street and say so, without starting a walk" in {
       val userId        = newTutorialGraduate()
       val (_, regionId) = realStreet
       val routeId       = insertRoute(userId, regionId, insertStreet(regionId, "no_imagery"))
@@ -321,6 +325,60 @@ class ExploreDeadRouteWalkSpec
       data.task mustBe defined
       data.userRoute mustBe None
       data.routeUnavailable mustBe true
+      walksFor(userId) mustBe empty
+    }
+
+    "keep the user in the walk they have going when they ask for a route with no open street" in {
+      val userId                   = newTutorialGraduate()
+      val (streetEdgeId, regionId) = realStreet
+      val liveWalkId               = insertWalkWithUnfinishedTask(userId, insertRoute(userId, regionId, streetEdgeId))
+      val deadRoute                = insertRoute(userId, regionId, insertStreet(regionId, "closed"))
+
+      val data = visit(userId, Some(deadRoute)).value
+
+      data.routeUnavailable mustBe true
+      data.userRoute.value.userRouteId mustBe liveWalkId
+      walkOf(liveWalkId).paused mustBe false
+    }
+
+    "pause that walk, not discard it, when the request also exits the route with resumeRoute=false" in {
+      val userId                   = newTutorialGraduate()
+      val (streetEdgeId, regionId) = realStreet
+      val liveWalkId               = insertWalkWithUnfinishedTask(userId, insertRoute(userId, regionId, streetEdgeId))
+      val deadRoute                = insertRoute(userId, regionId, insertStreet(regionId, "closed"))
+
+      val data = visit(userId, Some(deadRoute), resumeRoute = false).value
+
+      data.routeUnavailable mustBe true
+      data.userRoute mustBe None
+      walkOf(liveWalkId).paused mustBe true
+      walkOf(liveWalkId).discarded mustBe false
+    }
+
+    "say the route is unavailable on the first visit to a walk of it whose streets have all closed" in {
+      val userId        = newTutorialGraduate()
+      val (_, regionId) = realStreet
+      val routeId       = insertRoute(userId, regionId, insertStreet(regionId, "closed"))
+      val walkId        = insertWalkWithUnfinishedTask(userId, routeId)
+
+      val data = visit(userId, Some(routeId)).value
+
+      data.routeUnavailable mustBe true
+      data.userRoute mustBe None
+      walkOf(walkId).completed mustBe true
+    }
+
+    "discard a dead walk never walked, saying nothing to a visit that didn't ask for its route" in {
+      val userId        = newTutorialGraduate()
+      val (_, regionId) = realStreet
+      val routeId       = insertRoute(userId, regionId, insertStreet(regionId, "closed"))
+      val _             = run(userRoutes += UserRoute(0, routeId, userId, completed = false, discarded = false))
+
+      val data = visit(userId).value
+
+      data.task mustBe defined
+      data.userRoute mustBe None
+      data.routeUnavailable mustBe false
       val walk = walksFor(userId).loneElement
       walk.discarded mustBe true
       walk.completed mustBe false
@@ -329,8 +387,10 @@ class ExploreDeadRouteWalkSpec
     "give the end state to a user with a dead walk and no street left anywhere" in {
       val userId         = newTutorialGraduate()
       val (_, walkId, _) = walkLastStreetThenReportIt(userId)
-      val _              = run(sqlu"""INSERT INTO audit_task (user_id, street_edge_id, completed, current_lat, current_lng)
-                                      SELECT DISTINCT $userId, street_edge_id, TRUE, 0, 0 FROM street_edge_region""")
+      val _              = run(
+        sqlu"""INSERT INTO audit_task (user_id, street_edge_id, completed, current_lat, current_lng)
+               SELECT DISTINCT $userId, street_edge_id, TRUE, 0, 0 FROM street_edge_region"""
+      )
 
       visit(userId) mustBe None
       // The end state rolls the visit back, the close with it; the next visit that finds work closes the walk.

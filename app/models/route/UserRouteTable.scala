@@ -141,6 +141,15 @@ class UserRouteTable @Inject() (
     }
   }
 
+  /** @return Whether any street of the route is open, so a walk of it has somewhere to start. */
+  def routeHasOpenStreet(routeId: Int): DBIO[Boolean] =
+    routeStreets
+      .filter(_.routeId === routeId)
+      .join(streetEdgeTable.streets)
+      .on(_.streetEdgeId === _.streetEdgeId)
+      .exists
+      .result
+
   /**
    * What a walk hands out next: the task to resume, else the earliest street in walking order not served yet. A street
    * that is no longer open is passed over, as it is in the list the page gets (selectTasksInRoute).
