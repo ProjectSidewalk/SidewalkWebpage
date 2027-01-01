@@ -199,8 +199,9 @@ describe('ValidateAnnouncer', () => {
 
       expect(askTwice(sayFirst, () => announcer.say(['Second']))).toEqual(['Second']);
       expect(askTwice(showLabel, sayFirst)).toEqual(['First']);
-      expect(askTwice(sayFirst, showLabel)).toHaveLength(1);
-      expect(askTwice(showLabel, showLabel)).toHaveLength(1);
+      // A label's first part is the mission's title, and once that has been said, the question.
+      expect(askTwice(sayFirst, showLabel)).toEqual([expect.stringMatching(TITLE)]);
+      expect(askTwice(showLabel, showLabel)).toEqual([QUESTION]);
     });
 
     // Said again, it would only repeat the control that made the edit; left alone, it would contradict the card.
@@ -214,6 +215,16 @@ describe('ValidateAnnouncer', () => {
       redrawCard();
 
       expect(spoken()).toEqual([]);
+    });
+
+    test('a label edited before it is spoken is still spoken, as edited', () => {
+      showLabel();
+      vi.advanceTimersByTime(50);
+      card = { ...card, labelType: 'Obstacle' };
+      redrawCard();
+      vi.advanceTimersByTime(50);
+
+      expect(spoken()).toContain('common:obstacle');
     });
 
     test('a card redrawn under a status leaves the status', () => {
