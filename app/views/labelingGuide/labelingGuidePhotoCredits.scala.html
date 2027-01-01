@@ -22,8 +22,9 @@
     <div class="page-section">
       <h2 class="page-heading">@labelTypeName</h2>
       @for(card <- cards) {
-        <section class="photo-credits" id="@card.creditsAnchor" aria-labelledby="@{card.creditsAnchor}-title">
-          <h3 id="@{card.creditsAnchor}-title" class="photo-credits__title">@card.content.title</h3>
+        @* Not a section: a landmark for each of the page's many cards would bury the useful ones. *@
+        <div class="photo-credits" id="@card.creditsAnchor">
+          <h3 class="photo-credits__title">@card.content.title</h3>
           <ol class="photo-credits__list">
             @for((photo, path) <- card.content.photos.zip(card.photoPaths)) {
               <li class="photo-credits__item">
@@ -41,7 +42,7 @@
               </li>
             }
           </ol>
-        </section>
+        </div>
       }
     </div>
   }
