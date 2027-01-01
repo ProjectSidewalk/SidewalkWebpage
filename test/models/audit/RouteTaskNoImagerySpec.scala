@@ -318,6 +318,23 @@ class RouteTaskNoImagerySpec extends SidewalkSpec with GuiceOneAppPerSuite with 
       task.value.edgeId mustBe openStreetId
     }
 
+    "hand out the earliest street in walking order that hasn't been served" in {
+      // The later street is inserted first, so neither its row nor its street id can stand in for the position.
+      val (task, firstStreetId) = runRolledBack(for {
+        userId      <- insertUser("walking-order")
+        regionId    <- insertRegion()
+        laterSt     <- insertStreet(regionId)
+        firstSt     <- insertStreet(regionId)
+        routeId     <- insertRoute(userId, regionId, "5906-spec-walking-order")
+        _           <- insertRouteStreet(routeId, laterSt, 1)
+        _           <- insertRouteStreet(routeId, firstSt, 0)
+        userRouteId <- insertUserRoute(routeId, userId)
+        routeTask   <- userRouteTable.getRouteTask(walk(userRouteId, routeId, userId), missionId = 0)
+      } yield (routeTask, firstSt))
+
+      task.value.edgeId mustBe firstStreetId
+    }
+
     "have nothing to hand out on a route whose streets are all closed (#5906)" in {
       val (task, taskLeft) = runRolledBack(for {
         userId      <- insertUser("all-closed")
