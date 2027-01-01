@@ -14,8 +14,9 @@ import play.api.libs.json.{JsObject, Json}
  * was reading in, so "canned vs. free-text" and per-reason counts would otherwise be a string match.
  *
  * The ids are semantic rather than positional (`driveway`, not `no-button-2`), so a reason keeps its id when the
- * menu reorders and the same reason offered on two types (`not-pedestrian-path` on Obstacle and SurfaceProblem)
- * counts as one thing. The frontend's strings and tooltips are keyed by the same ids (`common:validation-reason.*`).
+ * menu reorders and the same reason offered on two types (`not-pedestrian-path` and `ample-space`, both on Obstacle
+ * and SurfaceProblem) counts as one thing. The frontend's strings and tooltips are keyed by the same ids
+ * (`common:validation-reason.*`).
  *
  * NOTE: if changing these values, update the `validation_reason` Postgres enum type as well (423.sql), and the
  * locale files that carry each id's text.
@@ -77,7 +78,7 @@ object ValidationReason extends PgEnumCompanion[ValidationReason]("validation_re
         Unsure   -> Seq(BetterImage, PlacementIncorrect, SpaceToAvoidUnsure)
       ),
       SurfaceProblem -> Map(
-        Disagree -> Seq(WrongType, NotPedestrianPath, NormalTiles),
+        Disagree -> Seq(WrongType, NotPedestrianPath, NormalTiles, AmpleSpace),
         Unsure   -> Seq(BetterImage, PlacementIncorrect, TooMinorUnsure)
       ),
       NoSidewalk -> Map(
