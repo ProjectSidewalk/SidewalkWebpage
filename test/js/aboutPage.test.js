@@ -13,15 +13,6 @@ mockModule('i18next', () => ({ default: { t: (key) => key } }));
 
 const ML_API = 'https://makeabilitylab.cs.washington.edu/api/v1';
 
-// jsdom implements neither AbortSignal.timeout() nor CSS.escape(), both of which the module calls and both of which
-// are Baseline widely available in browsers. Stand them in here rather than weakening production code for jsdom.
-if (typeof AbortSignal.timeout !== 'function') {
-  AbortSignal.timeout = () => new AbortController().signal;
-}
-if (typeof window.CSS?.escape !== 'function') {
-  window.CSS = { ...globalThis.CSS, escape: (value) => String(value).replace(/["\\\]]/g, '\\$&') };
-}
-
 /**
  * Stands in for the IntersectionObserver the section nav and the deferred map both use, which jsdom doesn't
  * implement. Instances register themselves so a test can drive the callback directly — jsdom has no layout, so

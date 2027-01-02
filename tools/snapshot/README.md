@@ -55,7 +55,8 @@ A city's tables are read about a minute apart, not at one instant.
 ## What is in the package
 
 - `<table>.parquet` and `<table>.csv.gz` for each table, with the same columns and rows. Every table but `cities`
-  starts with `city_id`. The Parquet files are GeoParquet 1.1, one row group per 50,000 rows of a city.
+  starts with `city_id`. The Parquet files are GeoParquet 1.1, one row group per 50,000 rows of a city, in the 1.0
+  data page layout, which fastparquet and older readers need.
 - `README.md` for the people who download it, `schema.json` (columns and types), `sources.json` (per city: download
   times, row counts and its `/v3/api/dataset` summary), `CHANGELOG.md` (cities, tables, columns and versions that
   changed since the snapshot before), `provenance.jsonld` (W3C PROV: each city's API, the build, and the commit of

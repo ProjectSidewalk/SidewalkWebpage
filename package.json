@@ -5,23 +5,23 @@
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@eslint/json": "^2.1.2",
-    "@playwright/test": "^1.66.0",
-    "@stylistic/eslint-plugin": "^6.1.0",
-    "@stylistic/stylelint-plugin": "^6.0.2",
+    "@playwright/test": "^1.66.1",
+    "@stylistic/eslint-plugin": "^6.1.2",
+    "@stylistic/stylelint-plugin": "^6.1.1",
     "@types/geojson": "^7946.0.16",
     "@types/google.maps": "^3.67.1",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
-    "eslint-plugin-jsdoc": "^65.8.0",
-    "globals": "^17.15.0",
+    "eslint-plugin-jsdoc": "^65.11.0",
+    "globals": "^17.15.1",
     "htmlhint": "^1.9.2",
-    "jsdom": "^31.2.0",
+    "jsdom": "^31.3.0",
     "pngjs": "^7.0.0",
-    "stylelint": "^18.2.0",
+    "stylelint": "^18.3.0",
     "stylelint-config-standard": "^41.1.0",
-    "stylelint-plugin-use-baseline": "^1.5.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2",
+    "stylelint-plugin-use-baseline": "^1.6.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "vitest": "^5.1.0"
   },
   "engines": {
@@ -38,7 +38,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@floating-ui/dom": "1.8.0",
+    "@floating-ui/dom": "1.8.1",
     "@inovitas/infra3dapi": "1.14.0",
     "@mapbox/mapbox-gl-language": "1.0.1",
     "@mapbox/search-js-web": "1.6.0",
@@ -48,26 +48,26 @@
     "@turf/turf": "7.5.1",
     "async-lock": "1.5.0",
     "bowser": "2.15.1",
-    "chart.js": "4.6.3",
-    "dompurify": "3.5.1",
-    "i18next": "27.2.12",
+    "chart.js": "4.6.4",
+    "dompurify": "3.5.2",
+    "i18next": "27.2.17",
     "i18next-http-backend": "4.1.3",
     "mapbox-gl": "3.24.1",
     "mapillary-js": "4.1.2",
-    "maplibre-gl": "6.22.0",
+    "maplibre-gl": "6.23.1",
     "pannellum": "2.5.7",
     "panzoom": "9.4.4",
     "pmtiles": "4.5.0",
     "prismjs": "1.30.0",
-    "proj4": "2.23.0",
+    "proj4": "2.23.1",
     "tom-select": "2.7.0",
-    "vega": "6.4.2",
-    "vega-embed": "7.5.0",
+    "vega": "6.4.6",
+    "vega-embed": "8.0.2",
     "vega-lite": "6.5.0"
   },
   "overrides": {
     "htmlhint": {
-      "glob": "^14.0.6"
+      "glob": "^14.0.9"
     }
   }
 }

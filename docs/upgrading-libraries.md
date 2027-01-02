@@ -157,7 +157,10 @@ version hold needs an `ignore` entry there**, or Dependabot bumps straight past 
   there, or it fails at draw time.
 - **htmlhint** — its latest release still asks for glob 13, which has a security advisory and no fixed 13.x, so the
   `overrides` entry in `package.json` gives it glob 14 (#6058). **Keep the override on 14:** glob 15 removes
-  `globStream`, which htmlhint's command line calls. Drop the entry once htmlhint asks for a fixed glob itself.
+  `globStream`, which htmlhint's command line calls. Drop the entry once htmlhint asks for a fixed glob itself. Two
+  glob advisories about skipped `ignore` patterns (GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3) are fixed only in 15,
+  so their alerts stay open until then. The only pattern in play is htmlhint's own `**/node_modules/**`, and the
+  worst a bypass does is lint a file it meant to skip.
 - **i18next** and **i18next-http-backend** — `test/js/i18nextLocales.test.js` runs both over our real locale files in
   every language, so `make test-js args=i18nextLocales` is the check after a bump of either. Two i18next defaults we
   lean on: an empty string counts as missing and falls back to `en` (`returnEmptyString`), and a plural form a
@@ -225,7 +228,12 @@ version hold needs an `ignore` entry there**, or Dependabot bumps straight past 
   unthemed `tom-select.css`; the picker's look comes from `svv-validation-menu.css`.
 - **vega, vega-lite, vega-embed** — the coverage charts on the admin dashboard. We write Vega-Lite specs and hand them
   to `vegaEmbed`, which pulls in Vega itself as the renderer, so all three move together. When bumping vega-lite's
-  major, also bump the `$schema` URL in the specs under `frontend/js/admin-dashboard/`.
+  major, also bump the `$schema` URL in the specs under `frontend/js/admin-dashboard/`. Each of Vega's thirty or so
+  packages has to be installed once: a second copy of one draws empty charts with a clean console, and npm adds one when
+  vega and vega-lite are bumped apart and ask for different versions. `test/js/vegaSingleCopy.test.js` fails that
+  install, and `admin-pages.spec.js` checks the Coverage chart has bars. vega-embed puts its `vega-embed` class on the
+  chart's own container and adds its styles as an adopted stylesheet, which comes after every page stylesheet, so a rule
+  of ours beats one of its rules only by being more specific, never by coming later.
 
 ## Python
 
@@ -254,4 +262,7 @@ package goes in is decided by **where it has to be installed**, not which Python
 - **osmnx** — resends some Overpass refusals itself, with no limit, and which ones changes between releases (2.2
   added the 502), so `tools/city/overpass.py` raises every refusal before osmnx sees it. `test_overpass.py` runs the
   real osmnx against scripted refusals, so `make test-python` is the check after a bump.
+- **pyarrow** — a major can change what its Parquet writer does unless told: 27 moved the default data page layout
+  to 2.0, which fastparquet and readers from before 2023 can't open. `build_snapshot.py` names the 1.0 layout and
+  `test_build_snapshot.py` reads it back from the file, but read a major's notes for other changed writer defaults.
 - **`requirements-dev.txt`** (pytest, pytest-cov).

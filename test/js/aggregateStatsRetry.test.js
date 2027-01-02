@@ -12,13 +12,6 @@ import { loadModules, mockModule } from './loader.js';
 const i18next = { t: (key) => key };
 mockModule('i18next', () => ({ default: i18next }));
 
-// jsdom implements AbortSignal but not the static AbortSignal.timeout()
-// (Baseline 2022, present in all supported browsers). Shim it for these tests; fetch is stubbed anyway, so the
-// signal's actual timing behavior never matters here.
-if (typeof AbortSignal.timeout !== 'function') {
-  AbortSignal.timeout = () => new AbortController().signal;
-}
-
 const MODULE_PATH = 'frontend/js/common/aggregateStats.js';
 const STATS_PARAGRAPH_ID = 'project-sidewalk-aggregate-stats';
 

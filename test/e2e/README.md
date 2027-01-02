@@ -296,7 +296,7 @@ things about it shape this suite:
 | `label-pano-after-input.spec.js` | A label opened from a link (`/label/:id`, `?labelId=` on LabelMap and Gallery) shows its crop, or a "Show imagery" button without one, and builds no pano until the first mouse move or key press; a scroll doesn't count, LabelMap's map doesn't wait, and Esc closing the card first builds none (#6161) |
 | `dashboard.spec.js` | Registered-user pages |
 | `language-menu.spec.js` | The navbar's language menu holds buttons, not links, and picking a language by mouse or keyboard reloads the same page in it; with unsaved settings it asks first (#6163) |
-| `admin-pages.spec.js` | Every admin page but the two Owner-only ones, signed in as the admin: no uncaught errors (#4276) |
+| `admin-pages.spec.js` | Every admin page but the two Owner-only ones, signed in as the admin: no uncaught errors (#4276). Also that the Coverage chart draws, since a broken Vega install leaves it empty with a clean console |
 | `pano-info.spec.js` | The Details (info) button's popover on Explore and on Gallery's open card (#4504, #4464) |
 | `explore-validate.spec.js` | Phase-2 Explore/Validate/mobile-Validate specs, against the Google Maps stub |
 | `explore-tutorial-labeling.spec.js` | Labels a curb ramp in Explore's tutorial and reads it back (#4777) |

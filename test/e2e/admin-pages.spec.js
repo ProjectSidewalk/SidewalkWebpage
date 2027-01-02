@@ -62,6 +62,17 @@ test.describe('admin pages', () => {
     });
   }
 
+  // A broken Vega install draws an empty chart and reports nothing, so the console check above would pass it.
+  test('/admin/coverage draws its chart', async ({page, loadAdminPage}) => {
+    await loadAdminPage('/admin/coverage');
+    const regionCount = Number((await page.locator('#kpi-regions').textContent()).replace(/\D/g, ''));
+    requireData(regionCount > 0, 'regions');
+    // The page draws one of two charts. Bars are counted, not looked for: an empty bar has no height to see.
+    const chart = page.locator('#coverage-bars, #coverage-histogram');
+    await expect.poll(() => chart.locator('svg .mark-rect path').count()).toBeGreaterThan(0);
+    await expect.poll(() => chart.locator('svg .role-axis-label text').count()).toBeGreaterThan(0);
+  });
+
   test('a user\'s admin pages load without console errors', async ({admin, loadAdminPage, consoleErrors}) => {
     await loadAdminPage(`/admin/user/${admin.username}`);
     await loadAdminPage(`/admin/user/${admin.username}/manage`);
