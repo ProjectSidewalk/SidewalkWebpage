@@ -552,7 +552,19 @@ describe('after a pick', () => {
     expect(isShown()).toBe(true);
   });
 
-  test('a failed save moves focus to the field only if it was left nowhere', () => {
+  test('a failed save moves focus from Save to the field, when it fails before Save has lost it', () => {
+    open();
+    other().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    const field = el().querySelector('.reason-chips__other-input');
+    field.value = 'a tree';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    el().querySelector('.reason-chips__other-save').focus();
+    popover.setBusy(true);
+    popover.markFailed();
+    expect(document.activeElement).toBe(field);
+  });
+
+  test('a failed save leaves focus where it is elsewhere, and moves it to the field from nowhere', () => {
     open();
     other().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
     const elsewhere = document.body.appendChild(document.createElement('input'));
