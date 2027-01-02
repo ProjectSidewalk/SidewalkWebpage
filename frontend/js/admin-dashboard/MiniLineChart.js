@@ -29,13 +29,14 @@ export class MiniLineChart {
    *   exact count; dotRadius sizes the point markers (default 3); kind 'bar' draws bars instead of lines; stacked
    *   piles the series into one bar per category (first at the bottom) and uses the first series' tooltips; maxXLabels
    *   caps how many x labels are drawn (default 6); barValues draws each bar's value above it (meant for single-series
-   *   bar charts — grouped bars would collide); emphasisIndex marks that index's bar and labels with `--emphasis`
-   *   classes (e.g. an in-progress "today" bar), and the x labels are counted back from it so that index is always
-   *   labeled; minMarginL/minMarginR raise the axis margins, which renderInto uses to redraw at measured label widths;
-   *   refLine draws a labeled horizontal target the bars are read against, and is included in the y scale (set
-   *   labelInAriaLabel when ariaLabel already states the label, so it isn't read twice); width is the SVG's pixel width
-   *   (default 760); pinnableTips lets a click (or Enter) pin a point's rich card open so links inside it can be
-   *   followed (psTooltip's `data-ps-tooltip-pinnable`, #5495).
+   *   and stacked bars — grouped bars would collide), a stack's as "3 + 5", or on two lines where that won't fit;
+   *   emphasisIndex marks that index's bar and labels with `--emphasis` classes (e.g. an in-progress "today" bar), and
+   *   the x labels are counted back from it so that index is always labeled; minMarginL/minMarginR raise the axis
+   *   margins, which renderInto uses to redraw at measured label widths; refLine draws a labeled horizontal target the
+   *   bars are read against, and is included in the y scale (set labelInAriaLabel when ariaLabel already states the
+   *   label, so it isn't read twice); width is the SVG's pixel width (default 760); pinnableTips lets a click (or
+   *   Enter) pin a point's rich card open so links inside it can be followed (psTooltip's `data-ps-tooltip-pinnable`,
+   *   #5495).
    * @returns {string} SVG markup plus an optional HTML legend.
    */
   static svg(categories, series, opts = {}) {
@@ -53,8 +54,9 @@ export class MiniLineChart {
     const scaleVals = refLine ? [...allVals, refLine.value] : allVals;
     // Scaling the axis to the exact data max makes every gridline an arbitrary number (350,037 · 700,073 · 1,050,110);
     // rounding the top up to a nice step lands them on values a reader can compare at a glance. Tooltips keep the
-    // exact counts, so the axis can trade precision for legibility.
-    const yMax = opts.yMax || MiniLineChart.#niceMax(Math.max(1, ...scaleVals), scaleVals.every(Number.isInteger));
+    // exact counts, so the axis can trade precision for legibility. Counts keep whole-number ticks even when the
+    // line they are read against is a fractional average.
+    const yMax = opts.yMax || MiniLineChart.#niceMax(Math.max(1, ...scaleVals), allVals.every(Number.isInteger));
     const tickFormat = opts.tickFormat || MiniLineChart.#compact;
     const valueFormat = opts.valueFormat || ((v) => Math.round(v).toLocaleString());
     const dotRadius = opts.dotRadius ?? 3;
@@ -82,6 +84,17 @@ export class MiniLineChart {
       b: 30,
     };
     const iw = W - m.l - m.r;
+    // A stack's segments can count different things (people, browser sessions), so its label lists them rather than
+    // summing them, and leaves out an empty upper one.
+    const stackCounts = (i) => series.map((s) => s.values[i] || 0).filter((v, k) => k === 0 || v > 0)
+      .map((v, k) => (k === 0 ? valueFormat(v) : `+ ${valueFormat(v)}`));
+    // Neighboring labels need a clear gap, or "5 + 2" beside "4 + 3" reads as one sum. Where the bands are too narrow
+    // for that, every label puts its upper segments on their own line, in the order they are stacked.
+    const wrapValues = isBar && Boolean(opts.stacked && opts.barValues) && categories.some((_, i) =>
+      MiniLineChart.#labelWidth(stackCounts(i).join(' '), MiniLineChart.#LABEL_FONT_PX) > iw / n - 10);
+    const valueLineH = MiniLineChart.#LABEL_FONT_PX + 1;
+    // Two-line labels also leave the reference label fewer gaps in the plot, so they get a free row above for it.
+    if (wrapValues) m.t += valueLineH * (series.length - 1) + (refLine?.label ? MiniLineChart.#LABEL_FONT_PX + 4 : 0);
     const ih = H - m.t - m.b;
     // Bars sit on band centers; line points span the full width edge to edge.
     const x = (i) => (isBar ? m.l + ((i + 0.5) / n) * iw : m.l + (n === 1 ? iw / 2 : (i / (n - 1)) * iw));
@@ -123,11 +136,8 @@ export class MiniLineChart {
             out += `<rect class="mini-bar mini-bar--${s.key}${emphClass}" x="${bx.toFixed(1)}" `
               + `y="${(bottom - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}"/>`;
           });
-          // Segments can count different things (people, browser sessions), so they are listed rather than summed.
-          const text = column.map((s, k) => ({ k, v: values[k] || 0 })).filter(({ k, v }) => k === 0 || v > 0)
-            .map(({ v }) => valueFormat(v)).join(' + ');
-          const counts = column.map((s, k) => `${s.name}: ${valueFormat(values[k] || 0)}`).join(', ');
-          const tip = lead.tooltips?.[i] ?? `${category} · ${counts}`;
+          const named = column.map((s, k) => `${s.name}: ${valueFormat(values[k] || 0)}`).join(', ');
+          const tip = lead.tooltips?.[i] ?? `${category} · ${named}`;
           // A zero value draws no bar, so the interaction lives on a full-height invisible rect instead of on the bar
           // itself. Otherwise a zero-value category would have nothing to hover or focus — and a day can read zero here
           // while still having something to say (an AI-only day, or one whose other charts are non-zero). It doubles as
@@ -136,11 +146,16 @@ export class MiniLineChart {
             + `width="${barW.toFixed(1)}" height="${ih.toFixed(1)}"`
             + `${MiniLineChart.#pointTip(tip, lead.tooltipsHtml?.[i], opts.pinnableTips)}</rect>`;
           if (opts.barValues) {
-            const vy = yFrac(total / yMax) - 4;
-            const vw = MiniLineChart.#labelWidth(text, MiniLineChart.#LABEL_FONT_PX);
-            valueBoxes.push({ x1: bx + barW / 2 - vw / 2, x2: bx + barW / 2 + vw / 2, y: vy });
-            out += `<text class="mini-value${emph ? ' mini-value--emphasis' : ''}" x="${(bx + barW / 2).toFixed(1)}" `
-              + `y="${vy.toFixed(1)}" text-anchor="middle">${util.escapeHTML(text)}</text>`;
+            const counts = opts.stacked ? stackCounts(i) : [valueFormat(values[0])];
+            const lines = wrapValues ? counts : [counts.join(' ')];
+            lines.forEach((text, li) => {
+              const vy = yFrac(total / yMax) - 4 - li * valueLineH;
+              const vw = MiniLineChart.#labelWidth(text, MiniLineChart.#LABEL_FONT_PX);
+              valueBoxes.push({ x1: bx + barW / 2 - vw / 2, x2: bx + barW / 2 + vw / 2, y: vy });
+              out += `<text class="mini-value${emph ? ' mini-value--emphasis' : ''}" `
+                + `x="${(bx + barW / 2).toFixed(1)}" y="${vy.toFixed(1)}" text-anchor="middle">`
+                + `${util.escapeHTML(text)}</text>`;
+            });
           }
           return out;
         }).join('');
@@ -175,18 +190,26 @@ export class MiniLineChart {
       body += `<line class="mini-ref mini-ref--${refKey}" x1="${m.l}" y1="${refY.toFixed(1)}" `
         + `x2="${W - m.r}" y2="${refY.toFixed(1)}"/>`;
       if (refLine.label) {
-        // Above the line by default. When a bar sits near the target its value label lands in the same spot, and the
-        // reference label (drawn later, with its halo) would erase it, so it drops just below the line instead.
+        // Above the line at the right by default. A value label in that spot would be erased, since the reference label
+        // is drawn later and has a halo, so it tries below the line, then the left end, then the top edge.
         const fontPx = MiniLineChart.#LABEL_FONT_PX;
         const labelW = MiniLineChart.#labelWidth(refLine.label, fontPx);
-        const collides = (y) => valueBoxes.some((b) => b.x2 > W - m.r - labelW && b.x1 < W - m.r
-          && Math.abs(b.y - y) < fontPx + 2);
+        const isFree = ({ y, left }) => {
+          const x1 = left ? m.l : W - m.r - labelW;
+          return y <= m.t + ih
+            && !valueBoxes.some((box) => box.x2 > x1 && box.x1 < x1 + labelW && Math.abs(box.y - y) < fontPx + 2);
+        };
         const above = refY - 4;
         const below = refY + fontPx + 3;
-        const labelY = collides(above) && below <= m.t + ih && !collides(below) ? below : above;
+        const spots = [
+          { y: above, left: false }, { y: below, left: false }, { y: above, left: true }, { y: below, left: true },
+          { y: fontPx, left: false }, { y: fontPx, left: true },
+        ];
+        const spot = spots.find(isFree) || spots[0];
         const hidden = refLine.labelInAriaLabel ? ' aria-hidden="true"' : '';
-        body += `<text class="mini-ref-label mini-ref-label--${refKey}" x="${W - m.r}" `
-          + `y="${labelY.toFixed(1)}" text-anchor="end"${hidden}>${util.escapeHTML(refLine.label)}</text>`;
+        body += `<text class="mini-ref-label mini-ref-label--${refKey}" x="${spot.left ? m.l : W - m.r}" `
+          + `y="${spot.y.toFixed(1)}" text-anchor="${spot.left ? 'start' : 'end'}"${hidden}>`
+          + `${util.escapeHTML(refLine.label)}</text>`;
       }
     }
 

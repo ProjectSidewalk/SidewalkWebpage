@@ -96,6 +96,33 @@ describe('MiniLineChart reference line', () => {
     expect(+plain.querySelector('text.mini-ref-label').getAttribute('y')).toBeLessThan(lineY);
   });
 
+  test('keeps whole-number ticks for counts read against a fractional average', () => {
+    const div = document.createElement('div');
+    div.innerHTML = MiniLineChart.svg(['Mon', 'Tue'], [{ name: 'People', key: 'people', values: [2, 1] }],
+      { kind: 'bar', refLine: { value: 0.7 } });
+    const ticks = [...div.querySelectorAll('text.mini-axis[text-anchor="end"]')].map((t) => t.textContent);
+    expect(ticks).toEqual(['0', '1', '2', '3', '4']);
+  });
+
+  test('moves the label to the left end when value labels block both right-hand spots', () => {
+    // The last bar ends just under the line, so its value text straddles it, in reach of a label above or below.
+    const div = render({ barValues: true, refLine: { value: 262, label: 'trailing average: 262 a day' } });
+    const label = div.querySelector('text.mini-ref-label');
+    expect(label.getAttribute('text-anchor')).toBe('start');
+    expect(+label.getAttribute('x')).toBe(+div.querySelector('line.mini-ref').getAttribute('x1'));
+  });
+
+  test('gives the label its own row at the top when a narrow stack leaves it no gap', () => {
+    const div = document.createElement('div');
+    div.innerHTML = MiniLineChart.svg(CATS, [
+      { name: 'People', key: 'people', values: [100, 100, 100] },
+      { name: 'Sessions', key: 'sessions', values: [90, 90, 90] },
+    ], { kind: 'bar', stacked: true, barValues: true, width: 200, refLine: { value: 198, label: 'registered avg: 198' } });
+    expect(div.querySelectorAll('text.mini-value')).toHaveLength(6);
+    const labelY = +div.querySelector('text.mini-ref-label').getAttribute('y');
+    div.querySelectorAll('text.mini-value').forEach((t) => expect(+t.getAttribute('y') - labelY).toBeGreaterThan(12));
+  });
+
   test('keeps the label above the line when nothing is in its way', () => {
     const div = render({ refLine: { value: 50, label: 'avg: 50/day' } });
     const lineY = +div.querySelector('line.mini-ref').getAttribute('y1');

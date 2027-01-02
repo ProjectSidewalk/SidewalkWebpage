@@ -905,17 +905,20 @@ export class AcrossCitiesPage {
       if (stacked) {
         const anon = series.map((d) => d.anon_sessions || 0);
         bars[0].name = 'Registered people';
-        bars[0].tooltips = tooltips.map((tip, i) => {
-          if (!anon[i]) return tip;
-          return `${tip}, plus ${this.#num(anon[i])} anonymous ${anon[i] === 1 ? 'session' : 'sessions'}`;
+        bars[0].tooltips = series.map((d, i) => {
+          const people = `${AcrossCitiesPage.#shortDate(d.day)} · Registered people: ${this.#num(values[i])}`;
+          return anon[i]
+            ? `${people}, plus ${this.#num(anon[i])} anonymous ${anon[i] === 1 ? 'session' : 'sessions'}`
+            : people;
         });
         bars.push({ name: 'Anonymous sessions', key: 'acanon', values: anon });
       }
       // The SVG's label is the chart's text alternative, so it carries the average the dashed line shows.
       const average = refLine ? `; ${refLine.label}` : '';
       // The last bar is today, still filling in, so it gets the emphasis treatment.
+      const label = stacked ? `${name} per day (registered people plus anonymous sessions)` : `${name} per day`;
       MiniLineChart.renderInto(host, cats, bars,
-        { ariaLabel: `${name} per day, ${period}${average}`, kind: 'bar', stacked, maxXLabels: opts.maxXLabels,
+        { ariaLabel: `${label}, ${period}${average}`, kind: 'bar', stacked, maxXLabels: opts.maxXLabels,
           barValues: opts.barValues, valueFormat: (v) => this.#compact(v), emphasisIndex: series.length - 1,
           pinnableTips: true, refLine });
     };

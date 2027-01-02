@@ -287,22 +287,27 @@ describe('Across Cities — attribution split and hover breakdowns', () => {
 
     it('stacks anonymous sessions on the contributors bars only, so anonymous work never reads as nobody', async () => {
       await render({ daily: [
+        makeDay('2026-08-10', { labels: 5, contributors: 2, anon_sessions: 1 }),
         makeDay('2026-08-11', { labels: 9, contributors: 3 }),
         makeDay('2026-08-12', { labels: 14, validations: 14, anon_sessions: 2 }),
       ] });
 
       const values = [...document.querySelectorAll('#ac-chart-week-users .mini-value')].map((t) => t.textContent);
-      expect(values).toEqual(['3', '0 + 2']);
+      expect(values).toEqual(['2 + 1', '3', '0 + 2']);
       ['week', 'month'].forEach((group) => {
-        expect(document.querySelectorAll(`#ac-chart-${group}-users rect.mini-bar--acanon`).length).toBe(1);
+        expect(document.querySelectorAll(`#ac-chart-${group}-users rect.mini-bar--acanon`).length).toBe(2);
         expect(document.querySelector(`#ac-chart-${group}-users .mini-legend`).textContent)
           .toBe('Registered peopleAnonymous sessions');
         expect(document.querySelector(`#ac-chart-${group}-labels .mini-legend`)).toBeNull();
       });
-      expect(document.querySelectorAll('.mini-bar--acanon').length).toBe(2);
-      expect(barTarget(0, 'users').getAttribute('aria-label')).toBe('Aug 11 · Contributors: 3');
-      expect(barTarget(1, 'users').getAttribute('aria-label'))
-        .toBe('Aug 12 · Contributors: 0, plus 2 anonymous sessions');
+      expect(document.querySelectorAll('.mini-bar--acanon').length).toBe(4);
+      expect([0, 1, 2].map((i) => barTarget(i, 'users').getAttribute('aria-label'))).toEqual([
+        'Aug 10 · Registered people: 2, plus 1 anonymous session',
+        'Aug 11 · Registered people: 3',
+        'Aug 12 · Registered people: 0, plus 2 anonymous sessions',
+      ]);
+      expect(document.querySelector('#ac-chart-week-users svg').getAttribute('aria-label'))
+        .toBe('Contributors per day (registered people plus anonymous sessions), last 7 days');
     });
 
     it('leans on the line the hovered chart draws, so a shared card still answers this bar', async () => {
@@ -790,6 +795,7 @@ describe('Across Cities — attribution split and hover breakdowns', () => {
       expect(note).toContain('365 days');
       expect(note).toContain('2025');
       expect(note).toContain('2026');
+      expect(note).toContain('for contributors it covers registered people only');
     });
 
     it('labels today on the month axis even when thirty days skip most labels', async () => {

@@ -71,16 +71,26 @@ describe('MiniLineChart stacked bars', () => {
     { name: 'People', key: 'people', values: [4, 0, 3, 0], tooltips: ['a', 'b', 'c', 'd'] },
     { name: 'Sessions', key: 'sessions', values: [6, 5, 0, 0] },
   ];
+  const CATS = ['Mon', 'Tue', 'Wed', 'Thu'];
+  let MiniLineChart;
   let div;
 
-  /** A rect's numeric attribute. */
+  /** Renders stacked bars into a detached div. */
+  function render(series = SERIES, opts = {}) {
+    const host = document.createElement('div');
+    host.innerHTML = MiniLineChart.svg(CATS, series, { kind: 'bar', stacked: true, barValues: true, ...opts });
+    return host;
+  }
+
+  /** Each value label's text, in drawing order. */
+  const labels = (host) => [...host.querySelectorAll('text.mini-value')].map((t) => t.textContent);
+
+  /** An SVG element's numeric attribute. */
   const num = (rect, attr) => Number(rect.getAttribute(attr));
 
   beforeEach(async () => {
-    const MiniLineChart = await loadMiniLineChart();
-    div = document.createElement('div');
-    div.innerHTML = MiniLineChart.svg(['Mon', 'Tue', 'Wed', 'Thu'], SERIES,
-      { kind: 'bar', stacked: true, barValues: true });
+    MiniLineChart = await loadMiniLineChart();
+    div = render();
   });
 
   test('sets the second series on top of the first, in the same column', () => {
@@ -99,7 +109,28 @@ describe('MiniLineChart stacked bars', () => {
   });
 
   test('labels the segments side by side instead of summing them, leaving out an empty upper one', () => {
-    expect([...div.querySelectorAll('text.mini-value')].map((t) => t.textContent)).toEqual(['4 + 6', '0 + 5', '3', '0']);
+    expect(labels(div)).toEqual(['4 + 6', '0 + 5', '3', '0']);
+  });
+
+  test('puts each value label above the whole stack', () => {
+    const top = num(div.querySelector('rect.mini-bar--sessions'), 'y');
+    expect(num(div.querySelector('text.mini-value'), 'y')).toBeCloseTo(top - 4, 0);
+  });
+
+  test('splits the labels onto two lines, upper segment on top, where neighbors would run together', () => {
+    const big = [{ ...SERIES[0], values: [104, 131, 90, 7] }, { ...SERIES[1], values: [38, 25, 0, 0] }];
+    expect(labels(render(big, { width: 240 }))).toEqual(['104', '+ 38', '131', '+ 25', '90', '7']);
+    const [count, more] = render(big, { width: 240 }).querySelectorAll('text.mini-value');
+    expect(num(more, 'y')).toBeLessThan(num(count, 'y'));
+    expect(num(more, 'x')).toBe(num(count, 'x'));
+    // The second line still has room above the tallest possible bar.
+    const plotTop = num(render(big, { width: 240 }).querySelector('rect.mini-bar-hit'), 'y');
+    expect(plotTop).toBeGreaterThan(24);
+  });
+
+  test('names both counts in the default tooltip', () => {
+    const plain = SERIES.map(({ name, key, values }) => ({ name, key, values }));
+    expect(render(plain).querySelector('rect.mini-bar-hit').textContent).toBe('Mon · People: 4, Sessions: 6');
   });
 
   test('gives each column one hover target, which carries the first series\' tooltip', () => {
@@ -109,5 +140,6 @@ describe('MiniLineChart stacked bars', () => {
 
   test('names both segments in the legend', () => {
     expect([...div.querySelectorAll('.mini-legend-item')].map((item) => item.textContent)).toEqual(['People', 'Sessions']);
+    expect(div.querySelectorAll('.mini-legend .mini-swatch--block')).toHaveLength(2);
   });
 });
