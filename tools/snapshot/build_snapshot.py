@@ -468,7 +468,9 @@ def final_schema(parts):
 
 def write_parquet(parts, schema, path):
     """Writes the parts as one Parquet file, a row group each, so a reader can skip the cities it doesn't want."""
-    with pq.ParquetWriter(str(path), schema, compression='zstd') as writer:
+    # The 1.0 page layout, by name: pyarrow 27 writes 2.0 unless told, which fastparquet and readers from before 2023
+    # can't open, and a published snapshot can't be swapped for a corrected one.
+    with pq.ParquetWriter(str(path), schema, compression='zstd', data_page_version='1.0') as writer:
         for part in parts:
             writer.write_table(feather.read_table(str(part['path'])).cast(schema))
 

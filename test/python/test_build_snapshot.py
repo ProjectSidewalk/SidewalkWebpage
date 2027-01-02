@@ -516,6 +516,20 @@ def test_count_problems_never_lets_a_small_table_vanish():
 # The whole run
 # ---------------------------------------------------------------------------------------------------------------------
 
+def first_data_page_type(path):
+    """
+    The kind of page a Parquet file's first column starts with: 0 in the 1.0 layout, 3 in the 2.0 one, which some
+    readers can't open. Read from the file's own bytes, since a test that reads the table back with the pyarrow that
+    wrote it passes either way.
+    """
+    offset = pq.read_metadata(path).row_group(0).column(0).data_page_offset
+    with open(path, 'rb') as file:
+        file.seek(offset)
+        field, page_type = file.read(2)
+    assert field == 0x15   # A page header opens with its type: field 1, a 32-bit integer.
+    return page_type >> 1  # Integers are stored doubled, so that small negative ones stay short.
+
+
 def test_main_builds_a_complete_package(tmp_path, capsys):
     assert run(tmp_path, '--commit', 'abc123') == 0
     package = tmp_path / 'test' / 'project-sidewalk-data-test'
@@ -536,6 +550,7 @@ def test_main_builds_a_complete_package(tmp_path, capsys):
     assert labels['time_created'].iloc[2] == datetime(2025, 6, 1, 0, 0, 0, 500000, tzinfo=timezone.utc)
     assert (labels.geometry.x == labels['longitude']).all() and (labels.geometry.y == labels['latitude']).all()
     assert pq.read_metadata(package / 'labels.parquet').num_row_groups == 2
+    assert first_data_page_type(package / 'labels.parquet') == 0
 
     assert read_csv(package / 'labels.csv.gz')[:2] == [
         ['city_id', 'label_id', 'tags', 'time_created', 'zoom', 'ai_label.model_id', 'latitude', 'longitude',

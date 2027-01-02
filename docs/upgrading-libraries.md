@@ -262,4 +262,7 @@ package goes in is decided by **where it has to be installed**, not which Python
 - **osmnx** — resends some Overpass refusals itself, with no limit, and which ones changes between releases (2.2
   added the 502), so `tools/city/overpass.py` raises every refusal before osmnx sees it. `test_overpass.py` runs the
   real osmnx against scripted refusals, so `make test-python` is the check after a bump.
+- **pyarrow** — a major can change what its Parquet writer does unless told: 27 moved the default data page layout
+  to 2.0, which fastparquet and readers from before 2023 can't open. `build_snapshot.py` names the 1.0 layout and
+  `test_build_snapshot.py` reads it back from the file, but read a major's notes for other changed writer defaults.
 - **`requirements-dev.txt`** (pytest, pytest-cov).
