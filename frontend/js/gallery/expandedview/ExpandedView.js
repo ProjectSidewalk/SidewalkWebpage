@@ -32,6 +32,12 @@ export class ExpandedView {
   #tracker;
 
   /**
+   * @type {?{cards: Card[], at: number, onClose: (last: Card) => void}} The voted cards being looked back through in
+   *     rapid validation (#6242), which the view then pages through instead of the grid's.
+   */
+  #reviewing = null;
+
+  /**
    * @param {HTMLElement} root - The `.gallery-expanded-view` container element.
    * @param {ViewerParams} viewerParams - What the imagery viewer is built with.
    * @param {CardContainer} cardContainer - The cards this view pages through; it builds this view and hands itself in.
@@ -194,13 +200,23 @@ export class ExpandedView {
   }
 
   /**
+   * @param {number} labelId
+   * @returns {?Card} The label's card. One being looked back at may be gone from the container, which starts over when
+   *     an admin changes the order.
+   */
+  #cardOf(labelId) {
+    return this.#reviewing?.cards.find((card) => card.getLabelId() === labelId)
+      ?? this.#cardContainer.findCardByLabelId(labelId);
+  }
+
+  /**
    * Called by LabelDetail after a successful validation POST. Syncs the new vote back onto the small card. Looked up
    * by id, like #handleDelete, since a quick A then S pages on before the vote lands (#5883).
    * @param {?('Agree'|'Disagree'|'Unsure')} action - The vote now on record, or null when it was cleared.
    * @param {{label_id: number}} meta - The metadata of the label voted on.
    */
   #handleVote = (action, meta) => {
-    this.#cardContainer.findCardByLabelId(meta.label_id)?.updateUserValidation(action);
+    this.#cardOf(meta.label_id)?.updateUserValidation(action);
   };
 
   /**
@@ -209,13 +225,13 @@ export class ExpandedView {
    * @param {Record<string, any>} meta - The label's metadata as it now stands.
    */
   #handleEdit = (meta) => {
-    const card = this.#cardContainer.findCardByLabelId(meta.label_id);
+    const card = this.#cardOf(meta.label_id);
     if (!card) return;
     const typeChanged = card.getLabelType() !== meta.label_type;
     card.updateLabelType(meta.label_type);
     card.updateSeverityAndTags(meta.severity, meta.tags);
     if (typeChanged) {
-      card.setVotes(meta);
+      card.setVotes(/** @type {any} */ (meta));
       card.setAiGenerated(meta.ai_generated);
     }
   };
@@ -225,17 +241,17 @@ export class ExpandedView {
    * @param {{label_id: number, comments: Array<Record<string, any>|string>}} meta - The label's metadata.
    */
   #handleComments = (meta) => {
-    this.#cardContainer.findCardByLabelId(meta.label_id)?.updateComments(meta.comments);
+    this.#cardOf(meta.label_id)?.updateComments(meta.comments);
   };
 
   /**
    * Called by LabelDetail after a delete or restore (#3591); syncs the small card, incl. an admin delete's Disagree.
    * Looked up by id, since paging while the request was in flight may have moved refCard on to a neighbor.
-   * @param {{label_id: number, deleted: boolean, can_restore: boolean, user_validation: ?string}} meta - The
-   *     label's metadata as it now stands.
+   * @param {{label_id: number, deleted: boolean, can_restore: boolean,
+   *     user_validation: ?('Agree'|'Disagree'|'Unsure')}} meta - The label's metadata as it now stands.
    */
   #handleDelete = (meta) => {
-    const card = this.#cardContainer.findCardByLabelId(meta.label_id);
+    const card = this.#cardOf(meta.label_id);
     if (!card) return;
     card.setDeleted(!!meta.deleted, !!meta.can_restore);
     // An admin's delete files a Disagree but leaves their comment; a restore clears that vote the same way.
@@ -260,6 +276,7 @@ export class ExpandedView {
     this.#root.style.visibility = 'visible';
     this.open = true;
     LabelDetail.syncUrlLabelId(this.refCard.getLabelId());
+    this.#cardContainer.onExpandedViewOpened?.();
   }
 
   /**
@@ -281,6 +298,7 @@ export class ExpandedView {
       panoEl.dataset.closedDuringLoad = 'true';
     }
     this.open = false;
+    this.#reviewing = null;
   }
 
   /**
@@ -297,16 +315,26 @@ export class ExpandedView {
   }
 
   /**
-   * Closes expanded view, removes transparency from cards, and scrolls the reference card to the top of the viewport.
+   * Closes expanded view, removes transparency from cards, and scrolls the reference card to the top of the viewport,
+   * unless it was open on a card already voted on, which has left the grid.
+   *
+   * In rapid validation the cards voted on while the view was open are replaced now (#6242). Not from
+   * closeExpandedView(), which CardContainer calls once the page number and cards have already moved on.
    */
   closeExpandedViewAndRemoveCardTransparency() {
-    const cardToScrollTo = this.refCard;
+    const { refCard } = this;
+    const reviewing = this.#reviewing;
+    const cardToScrollTo = reviewing ? null : refCard;
+    const slot = this.cardIndex;
     this.closeExpandedView();
     this.#removeCardTransparency();
+    this.#cardContainer.settleVotedCards?.();
+    reviewing?.onClose(refCard);
     if (cardToScrollTo) {
       requestAnimationFrame(() => {
-        const cardEl = document.getElementById(`gallery_card_${cardToScrollTo.getLabelId()}`);
-        if (cardEl) {
+        const cardEl = document.getElementById(`gallery_card_${cardToScrollTo.getLabelId()}`)
+          ?? this.#cardContainer.getCardByIndex(slot)?.getElement?.();
+        if (cardEl?.isConnected) {
           const navbar = document.getElementById('header');
           const navbarHeight = navbar ? navbar.offsetHeight : 0;
           // The grid's row gap is the card's breathing room, so leaving it above the card stops it landing flush
@@ -334,30 +362,59 @@ export class ExpandedView {
       return;
     }
 
-    // `aria-disabled` so the arrow just pressed keeps focus (#5135).
-    const cards = this.#cardContainer;
-    const onLastCard = cards.isLastPage()
-      && index === (cards.getCurrentPage() - 1) * cards.getCardsPerPage() + cards.getCurrentPageCards().length - 1;
-    this.leftArrow?.setAttribute('aria-disabled', String(index === 0));
-    this.rightArrow?.setAttribute('aria-disabled', String(onLastCard));
-
     this.#openExpandedView();
+    this.updatePagingArrows();
     this.#updatePosition(index);
   }
 
   /**
-   * Shows how far through a review list the current card is ("k of N"), or hides the indicator outside list mode.
+   * Switches each paging arrow off at its end of the cards. In rapid validation cards can come and go behind an open
+   * card (#6242), so the container calls this too. A card opened by its id has no place among them to work from.
+   */
+  updatePagingArrows() {
+    if (!this.open || !this.refCard) return;
+    if (this.#reviewing) {
+      const { cards: reviewed, at } = this.#reviewing;
+      this.leftArrow?.setAttribute('aria-disabled', String(at === 0));
+      this.rightArrow?.setAttribute('aria-disabled', String(at === reviewed.length - 1));
+      return;
+    }
+    // `aria-disabled` so the arrow just pressed keeps focus (#5135).
+    const cards = this.#cardContainer;
+    const lastIndex = (cards.getCurrentPage() - 1) * cards.getCardsPerPage() + cards.getCurrentPageCards().length - 1;
+    this.leftArrow?.setAttribute('aria-disabled', String(this.cardIndex === 0));
+    this.rightArrow?.setAttribute('aria-disabled', String(cards.isLastPage() && this.cardIndex === lastIndex));
+  }
+
+  /**
+   * Keeps up with the open card when rapid validation has moved it along the list (#6242).
+   * @returns {boolean} Whether the list still has it.
+   */
+  followCard() {
+    if (this.#reviewing) return true; // Its place in the grid's list, if it still has one, is beside the point.
+    const at = this.refCard ? this.#cardContainer.getCurrentCards().indexOf(this.refCard) : -1;
+    if (!this.open || at < 0) return false;
+    this.cardIndex = at;
+    this.updatePagingArrows();
+    this.#updatePosition(at);
+    return true;
+  }
+
+  /**
+   * Shows how far through a review list the current card is ("k of N"), or hides the indicator where there is no list.
    *
-   * Only a `?labelIds=` list has an N: everywhere else the card set grows as the user pages, so a total would be
-   * whatever happened to be loaded rather than how much there is to review.
+   * Only a `?labelIds=` list has an N, and so do the voted cards being looked back through: everywhere else the card
+   * set grows as the user pages, so a total would be whatever happened to be loaded rather than how much there is to
+   * review.
    *
-   * @param {number} index - The current card's index in the list.
+   * @param {number} index - The current card's index in that list.
    */
   #updatePosition(index) {
     const positionEl = this.#root.querySelector('.label-detail__position');
     if (!positionEl) return;
 
-    const total = this.#cardContainer.isListMode() ? this.#cardContainer.getListSize() : 0;
+    let total = this.#cardContainer.isListMode() ? this.#cardContainer.getListSize() : 0;
+    if (this.#reviewing) total = this.#reviewing.cards.length;
     positionEl.hidden = total === 0;
     positionEl.textContent = total === 0 ? '' : i18next.t('common:list-position', { k: index + 1, n: total });
   }
@@ -367,7 +424,37 @@ export class ExpandedView {
    * @param {number} newIndex - The new index of the card being displayed.
    */
   updateCardIndex(newIndex) {
+    this.#reviewing = null;
     this.#updateExpandedViewCardByIndex(newIndex);
+  }
+
+  /**
+   * Opens the view on a card already voted on in rapid validation (#6242), which may have left the grid, and pages
+   * through the ones given with it.
+   * @param {Card[]} cards
+   * @param {number} at - The index of the one to open.
+   * @param {(last: Card) => void} onClose - Called with the card the view is on when it is closed.
+   */
+  openReviewed(cards, at, onClose) {
+    this.#reviewing = { cards, at, onClose };
+    this.cardIndex = -1;
+    this.refCard = cards[at];
+    this.#openExpandedView();
+    this.updatePagingArrows();
+    this.#updatePosition(at);
+    // The card leaves the arrow and vote keys alone while something outside it has the focus. The title takes it rather
+    // than a button, which the Enter that opened this would press if held.
+    if (!this.#root.contains(document.activeElement)) {
+      const title = /** @type {HTMLElement} */ (this.#root.querySelector('.label-detail__title'));
+      title.tabIndex = -1;
+      title.focus();
+    }
+  }
+
+  /** @param {1|-1} step - Which way to go; the arrow pressed is switched off when there is none that way. */
+  #pageReviewed(step) {
+    const { cards, at, onClose } = this.#reviewing;
+    this.openReviewed(cards, at + step, onClose);
   }
 
   /**
@@ -376,10 +463,29 @@ export class ExpandedView {
    */
   nextLabel(keyboardShortcut) {
     this.#tracker.push(`NextLabel${keyboardShortcut ? 'KeyboardShortcut' : 'Click'}`);
+    if (this.#reviewing) {
+      this.#pageReviewed(1);
+      return;
+    }
     // Page size is asked of the container on every use rather than copied into this class: it differs between the
     // filtered grid and a review list (#5444), and a stale copy would page past or repeat a label at the boundary.
     const page = this.#cardContainer.getCurrentPage();
-    if (this.cardIndex < page * this.#cardContainer.getCardsPerPage() - 1) {
+    const lastSlot = page * this.#cardContainer.getCardsPerPage() - 1;
+    // Rapid validation (#6242): the cards voted on this lap make way for new ones, and the view goes round again on
+    // those. A lap with nothing voted on moves to the next page, unless settling used up everything on it.
+    if (this.#cardContainer.isRapid?.() && this.cardIndex >= lastSlot) {
+      const refilled = this.#cardContainer.settleVotedCards();
+      if (refilled >= 0) {
+        this.#updateExpandedViewCardByIndex(refilled);
+        return;
+      }
+      if (this.#cardContainer.isLastPage()) {
+        // Cards leaving without a replacement moved the rest up, and this one may have left too.
+        if (!this.followCard()) this.closeExpandedViewAndRemoveCardTransparency();
+        return;
+      }
+    }
+    if (this.cardIndex < lastSlot) {
       this.#updateExpandedViewCardByIndex(this.cardIndex + 1);
     } else {
       this.cardIndex += 1;
@@ -394,6 +500,10 @@ export class ExpandedView {
    */
   previousLabel(keyboardShortcut) {
     this.#tracker.push(`PrevLabel${keyboardShortcut ? 'KeyboardShortcut' : 'Click'}`);
+    if (this.#reviewing) {
+      this.#pageReviewed(-1);
+      return;
+    }
     const page = this.#cardContainer.getCurrentPage();
     if (this.cardIndex > (page - 1) * this.#cardContainer.getCardsPerPage()) {
       this.#updateExpandedViewCardByIndex(this.cardIndex - 1);
@@ -406,19 +516,26 @@ export class ExpandedView {
 
   /**
    * Highlights the selected thumbnail and dims the rest of the cards on the page.
-   * @param {HTMLElement} galleryCard
+   * @param {?HTMLElement} galleryCard - Null while a rapid validation replacement is still on its way in (#6242).
    */
   #highlightThumbnail(galleryCard) {
-    // Scroll the selected card into view.
+    // Scroll the selected card into view. One being looked back at has left the grid, or only its empty place is there.
     const index = this.cardIndex;
     const page = this.#cardContainer.getCurrentPage();
     const totalCards = this.#cardContainer.getCurrentCards().getSize();
-    galleryCard.scrollIntoView({
-      block: (index < page * this.#cardContainer.getCardsPerPage() - 1 && index < totalCards - 1) ? 'center' : 'end',
-      behavior: 'smooth',
-    });
+    if (!this.#reviewing) {
+      galleryCard?.scrollIntoView({
+        block: (index < page * this.#cardContainer.getCardsPerPage() - 1 && index < totalCards - 1) ? 'center' : 'end',
+        behavior: 'smooth',
+      });
+    }
 
     this.#dimCardsExcept(this.refCard.getLabelId());
+  }
+
+  /** Fades a card that has just come onto the page behind the open view, as the cards around it are (#6242). */
+  dimArrivals() {
+    if (this.open && this.refCard) this.#dimCardsExcept(this.refCard.getLabelId());
   }
 
   /**

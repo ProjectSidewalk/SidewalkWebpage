@@ -17,7 +17,7 @@ class GalleryLowQualityGateSpec extends SidewalkSpec {
     )
 
   private def honored(user: Option[SidewalkUserWithRole], raw: String): Boolean =
-    GalleryController.honorIncludeLowQuality(user, GalleryController.parseIncludeLowQuality(raw))
+    GalleryController.honorIncludeLowQuality(user, GalleryController.parseFlag(raw))
 
   "honorIncludeLowQuality" should {
     "honor true, in any case, for an admin" in {

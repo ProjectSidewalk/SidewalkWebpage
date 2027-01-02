@@ -73,7 +73,8 @@ trait LabelService {
       staticImageryOnly: Boolean = false,
       labelIds: Seq[Int] = Seq.empty,
       source: LabelSource = LabelSource.All,
-      includeLowQuality: Boolean = false
+      includeLowQuality: Boolean = false,
+      votableOnly: Boolean = false
   ): Future[Seq[LabelValidationMetadata]]
   def retrieveLabelListForValidation(
       userId: String,
@@ -511,6 +512,9 @@ class LabelServiceImpl @Inject() (
    * @param source            Whose labels (#6105): the AI's, people's, or all. Ignored by a review list.
    * @param includeLowQuality Include labels by low-quality contributors (#6105); the caller has already checked that
    *                          an admin asked. Ignored by a review list, which waives every quality gate anyway.
+   * @param votableOnly       Leave out labels this user placed or has already voted on (#6242). Ignored by a review
+   *                          list: the controller reports every requested id that didn't come back as unavailable, so
+   *                          excluding voted labels here would call them missing. The client leaves them out instead.
    * @return Seq[LabelValidationMetadata]
    */
   def getGalleryLabels(
@@ -527,7 +531,8 @@ class LabelServiceImpl @Inject() (
       staticImageryOnly: Boolean = false,
       labelIds: Seq[Int] = Seq.empty,
       source: LabelSource = LabelSource.All,
-      includeLowQuality: Boolean = false
+      includeLowQuality: Boolean = false,
+      votableOnly: Boolean = false
   ): Future[Seq[LabelValidationMetadata]] = {
     val viewer: PanoSource = configService.getPanoSource
 
@@ -576,7 +581,7 @@ class LabelServiceImpl @Inject() (
           findValidLabelsForType(
             (_: Seq[LabelValidationMetadata]) =>
               labelTable.getGalleryLabelsQuery(viewer, typesToSpread, loadedLabelIds, valOptions, regionIds, severity,
-                tagsByLabelType, aiValOptions, userId, order, source, includeLowQuality),
+                tagsByLabelType, aiValOptions, userId, order, source, includeLowQuality, votableOnly),
             randomize = false,
             useCrops = true,
             n,
@@ -601,7 +606,8 @@ class LabelServiceImpl @Inject() (
                     userId,
                     order,
                     source,
-                    includeLowQuality
+                    includeLowQuality,
+                    votableOnly
                   ),
                 randomize = true,
                 useCrops = true,

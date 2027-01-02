@@ -260,6 +260,171 @@ describe('the reason pop-up on a Gallery card (#5475)', () => {
     expect(events().filter((e) => e.includes('ReasonMenu_Dismiss'))).toHaveLength(2);
   });
 
+  describe('words typed in "Other…" and not saved', () => {
+    const field = () => popoverEl().querySelector('.reason-chips__other-input');
+    const refused = async () => ({ ok: false, status: 500, json: async () => ({}) });
+
+    /** Casts a vote and types a reason for it. */
+    async function typeReason(card, words, vote = 'disagree') {
+      click(button(card, vote));
+      await flush();
+      click(other());
+      field().value = words;
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    test.each([
+      ['changing', 'agree', refused],
+      ['clearing', 'disagree', refused],
+      ['sending a change of', 'unsure', () => Promise.reject(new Error('offline'))],
+    ])('come back, asking about the standing vote, when %s it fails', async (_how, pressed, answer) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { card } = makeMenu();
+      await typeReason(card, 'a tree');
+      post.mockImplementationOnce(answer);
+      click(button(card, pressed));
+      expect(popoverShown()).toBe(false);
+      await flush();
+
+      expect(reasonPopover().isOpenFor(card)).toBe(true);
+      expect(popoverEl().classList.contains('reason-popover--disagree')).toBe(true);
+      expect(reasonPopover().anchor).toBe(button(card, 'disagree'));
+      expect(field().value).toBe('a tree');
+      expect(document.activeElement).toBe(field());
+      expect(reasonPopover().hasUnsavedWords).toBe(true);
+      expect(events().filter((e) => e.includes('Reason_Other'))).toHaveLength(1);
+      console.error.mockRestore();
+    });
+
+    test.each([['disagree', 'unsure'], ['unsure', 'disagree']])('move from a %s to an %s, and are saved as its reason', async (from, to) => {
+      const { card } = makeMenu();
+      await typeReason(card, 'a tree', from);
+      click(button(card, to));
+      await flush();
+
+      expect(popoverEl().classList.contains(`reason-popover--${to}`)).toBe(true);
+      expect(reasonPopover().anchor).toBe(button(card, to));
+      expect(field().value).toBe('a tree');
+      expect(document.activeElement).toBe(field());
+      expect(reasonPopover().hasUnsavedWords).toBe(true);
+      expect(posted('/labelmap/comment')).toHaveLength(0);
+
+      click(popoverEl().querySelector('.reason-chips__other-save'));
+      await flush();
+      expect(posted('/labelmap/comment')).toMatchObject([{ comment: 'a tree' }]);
+      expect(events().at(-1)).toContain(`${to === 'unsure' ? 'Unsure' : 'Disagree'}Reason_Other_Save`);
+    });
+
+    test.each(['changed', 'refused'])('leave focus where the person has gone when their vote is %s', async (outcome) => {
+      const { card } = makeMenu();
+      const elsewhere = document.body.appendChild(document.createElement('input'));
+      await typeReason(card, 'a tree');
+      if (outcome === 'refused') post.mockImplementationOnce(refused);
+      click(button(card, 'unsure'));
+      elsewhere.focus();
+      await flush();
+      expect(field().value).toBe('a tree');
+      expect(document.activeElement).toBe(elsewhere);
+    });
+
+    test('give way to words typed on another card before the change lands', async () => {
+      const { card } = makeMenu();
+      const next = makeMenu({ label_id: 8 });
+      await typeReason(card, 'a tree');
+      let answer;
+      post.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+      click(button(card, 'unsure'));
+      await typeReason(next.card, 'a pole');
+      answer({ ok: true, status: 200, json: async () => ({}) });
+      await flush();
+      expect(reasonPopover().isOpenFor(next.card)).toBe(true);
+      expect(field().value).toBe('a pole');
+    });
+
+    test('come back without taking focus from where the person has gone meanwhile', async () => {
+      const { card } = makeMenu();
+      const elsewhere = document.body.appendChild(document.createElement('input'));
+      const next = makeMenu({ label_id: 8 });
+      await typeReason(card, 'a tree');
+      let answer;
+      post.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+      click(button(card, 'agree'));
+      click(button(next.card, 'disagree')); // Its question gives way to the words.
+      await flush();
+      elsewhere.focus();
+      const lostFocus = vi.fn();
+      elsewhere.addEventListener('blur', lostFocus);
+      answer(await refused());
+      await flush();
+
+      expect(field().value).toBe('a tree');
+      expect(document.activeElement).toBe(elsewhere);
+      expect(lostFocus).not.toHaveBeenCalled();
+    });
+
+    test('do not come back when the card has another vote by the time the change fails', async () => {
+      const { card, props } = makeMenu();
+      await typeReason(card, 'a tree');
+      let answer;
+      post.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+      click(button(card, 'unsure'));
+      click(button(card, 'agree'));
+      await flush();
+      answer(await refused());
+      await flush();
+
+      expect(props.user_validation).toBe('Agree');
+      expect(popoverShown()).toBe(false);
+    });
+
+    test('go once a change to Agree lands, and a failed change with none typed asks nothing', async () => {
+      const { card } = makeMenu();
+      await typeReason(card, 'a tree');
+      click(button(card, 'agree'));
+      await flush();
+      expect(popoverShown()).toBe(false);
+
+      click(button(card, 'disagree'));
+      await flush();
+      expect(field()).toBeNull();
+      post.mockImplementationOnce(refused);
+      click(button(card, 'agree'));
+      await flush();
+      expect(popoverShown()).toBe(false);
+    });
+
+    test('do not come back for a card that has left the page', async () => {
+      const { card } = makeMenu();
+      const next = makeMenu({ label_id: 8 });
+      await typeReason(card, 'a tree');
+      let answer;
+      post.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+      click(button(card, 'agree'));
+      card.remove();
+      click(button(next.card, 'disagree'));
+      await flush();
+      answer(await refused());
+      await flush();
+      expect(reasonPopover().isOpenFor(next.card)).toBe(true);
+    });
+
+    test('are kept when a vote on another card lands, which is then not asked about', async () => {
+      const first = makeMenu({ label_id: 1 });
+      const second = makeMenu({ label_id: 2 });
+      const gone = makeMenu({ label_id: 3 });
+      await typeReason(first.card, 'a tree');
+      click(button(second.card, 'disagree'));
+      click(button(gone.card, 'disagree'));
+      gone.card.remove();
+      await flush();
+
+      expect(second.props.user_validation).toBe('Disagree');
+      expect(reasonPopover().isOpenFor(first.card)).toBe(true);
+      expect(field().value).toBe('a tree');
+      expect(events().some((e) => e.includes('ReasonMenu_Dismiss'))).toBe(false);
+    });
+  });
+
   test('a vote is refused while a pick is in flight', async () => {
     const { card, menu } = makeMenu();
     click(button(card, 'disagree'));

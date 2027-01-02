@@ -49,7 +49,9 @@ object GalleryFormats {
       // an unknown name shows every label rather than failing the request.
       source: Option[String] = None,
       // Admin-only: include low-quality contributors' labels (#6105). The controller ignores it for anyone else.
-      includeLowQuality: Option[Boolean] = None
+      includeLowQuality: Option[Boolean] = None,
+      // Leave out labels the viewer placed or has already voted on (#6242). A review list ignores it.
+      votableOnly: Option[Boolean] = None
   )
 
   given galleryEnvironmentSubmissionReads: Reads[GalleryEnvironmentSubmission] =

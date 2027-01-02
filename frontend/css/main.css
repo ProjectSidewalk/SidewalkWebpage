@@ -624,10 +624,17 @@ button:disabled,
   color: var(--color-neutral-900);
 }
 
-.button--secondary:disabled {
+.button--secondary:disabled,
+.button--secondary[aria-disabled="true"] {
   background-color: var(--color-neutral-white);
   color: var(--color-neutral-500);
   outline: 1px solid var(--color-neutral-500);
+  cursor: not-allowed;
+}
+
+/* Off, but unlike a `disabled` one it can still hold the keyboard focus. */
+.button--secondary[aria-disabled="true"]:focus-visible {
+  outline: 2px solid var(--color-banana-900);
 }
 
 /* Form controls. `.ps-input` is a text-like <input> or <textarea>; `.ps-select` a native <select>, where only the
