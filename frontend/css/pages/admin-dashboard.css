@@ -1933,6 +1933,21 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
 .mini-bar--aclabels  { fill: var(--color-link-100); }
 .mini-bar--acvals    { fill: #63c0ab; }
 .mini-bar--acusers   { fill: var(--color-label-no-sidewalk); }
+
+/* Anonymous sessions, stacked on the registered people: near-hollow with an outline, so the segment stays distinct from
+   the solid one below it and from today's half-strength fill. */
+.mini-bar--acanon {
+  fill: var(--color-label-no-sidewalk);
+  fill-opacity: 0.15;
+  stroke: var(--color-label-no-sidewalk);
+  stroke-width: 1;
+}
+.mini-swatch--acusers { background: var(--color-label-no-sidewalk); }
+
+.mini-swatch--acanon {
+  background: color-mix(in srgb, var(--color-label-no-sidewalk) 15%, transparent);
+  border: 1px solid var(--color-label-no-sidewalk);
+}
 .mini-bar--emphasis.mini-bar--aclabels { stroke: var(--color-link-100); }
 .mini-bar--emphasis.mini-bar--acvals   { stroke: #63c0ab; }
 .mini-bar--emphasis.mini-bar--acusers  { stroke: var(--color-label-no-sidewalk); }

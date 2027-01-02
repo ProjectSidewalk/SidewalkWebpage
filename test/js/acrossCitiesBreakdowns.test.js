@@ -285,6 +285,26 @@ describe('Across Cities — attribution split and hover breakdowns', () => {
       expect(strip(barCard(1, 'users'))).toBe(strip(barCard(1)));
     });
 
+    it('stacks anonymous sessions on the contributors bars only, so anonymous work never reads as nobody', async () => {
+      await render({ daily: [
+        makeDay('2026-08-11', { labels: 9, contributors: 3 }),
+        makeDay('2026-08-12', { labels: 14, validations: 14, anon_sessions: 2 }),
+      ] });
+
+      const values = [...document.querySelectorAll('#ac-chart-week-users .mini-value')].map((t) => t.textContent);
+      expect(values).toEqual(['3', '0 + 2']);
+      ['week', 'month'].forEach((group) => {
+        expect(document.querySelectorAll(`#ac-chart-${group}-users rect.mini-bar--acanon`).length).toBe(1);
+        expect(document.querySelector(`#ac-chart-${group}-users .mini-legend`).textContent)
+          .toBe('Registered peopleAnonymous sessions');
+        expect(document.querySelector(`#ac-chart-${group}-labels .mini-legend`)).toBeNull();
+      });
+      expect(document.querySelectorAll('.mini-bar--acanon').length).toBe(2);
+      expect(barTarget(0, 'users').getAttribute('aria-label')).toBe('Aug 11 · Contributors: 3');
+      expect(barTarget(1, 'users').getAttribute('aria-label'))
+        .toBe('Aug 12 · Contributors: 0, plus 2 anonymous sessions');
+    });
+
     it('leans on the line the hovered chart draws, so a shared card still answers this bar', async () => {
       await render({ daily: DAILY });
       const emph = (card) => card.match(/data-emph="([a-z]*)"/)[1];
@@ -742,7 +762,7 @@ describe('Across Cities — attribution split and hover breakdowns', () => {
         .toBe('365-day avg: 1,240/day');
       // One decimal below 10, where rounding would hide most of the signal.
       expect(document.querySelector('#ac-chart-month-users .mini-ref-label--baseline').textContent)
-        .toBe('365-day avg: 2.4/day');
+        .toBe('365-day registered avg: 2.4/day');
     });
 
     it('puts the average in each chart\'s text alternative', async () => {

@@ -20,13 +20,14 @@ export class MiniLineChart {
    *   (the plain `tooltips` string stays on as its accessible name). Card markup is first-party only — escape any
    *   name or other data that came from a user before putting it in one.
    * @param {{yMax?: number, tickFormat?: (value: number) => string, valueFormat?: (value: number) => string,
-   *          ariaLabel?: string, dotRadius?: number, kind?: string, maxXLabels?: number, barValues?: boolean,
-   *          emphasisIndex?: number, minMarginL?: number, minMarginR?: number, width?: number,
+   *          ariaLabel?: string, dotRadius?: number, kind?: string, stacked?: boolean, maxXLabels?: number,
+   *          barValues?: boolean, emphasisIndex?: number, minMarginL?: number, minMarginR?: number, width?: number,
    *          refLine?: {value: number, label?: string, key?: string, labelInAriaLabel?: boolean},
    *          pinnableTips?: boolean}} [opts] - yMax
    *   defaults to a nice rounded max above the data; tickFormat labels the y-axis (abbreviated by default, e.g. "1.6M")
    *   while valueFormat formats values in the default tooltip and in bar value labels, so hovering still gives the
-   *   exact count; dotRadius sizes the point markers (default 3); kind 'bar' draws bars instead of lines; maxXLabels
+   *   exact count; dotRadius sizes the point markers (default 3); kind 'bar' draws bars instead of lines; stacked
+   *   piles the series into one bar per category (first at the bottom) and uses the first series' tooltips; maxXLabels
    *   caps how many x labels are drawn (default 6); barValues draws each bar's value above it (meant for single-series
    *   bar charts — grouped bars would collide); emphasisIndex marks that index's bar and labels with `--emphasis`
    *   classes (e.g. an in-progress "today" bar), and the x labels are counted back from it so that index is always
@@ -42,7 +43,10 @@ export class MiniLineChart {
     const H = 220;
     const n = categories.length;
     const isBar = opts.kind === 'bar';
-    const allVals = series.flatMap((s) => s.values.filter((v) => v !== null && v !== undefined));
+    // A stack is as tall as its segments together, so the scale has to fit their sum.
+    const allVals = isBar && opts.stacked
+      ? categories.map((_, i) => series.reduce((sum, s) => sum + (s.values[i] || 0), 0))
+      : series.flatMap((s) => s.values.filter((v) => v !== null && v !== undefined));
     // The reference line joins the data in setting the scale, or a target above every bar would be drawn off the top
     // of the plot and read as absent rather than as unmet.
     const refLine = opts.refLine && Number.isFinite(opts.refLine.value) ? opts.refLine : null;
@@ -95,32 +99,44 @@ export class MiniLineChart {
     // Bar value labels' boxes, so the reference label can be moved off any it would land on.
     const valueBoxes = [];
     if (isBar) {
-      // With multiple series, each band is split into side-by-side bars (grouped, not stacked).
+      // With multiple series, each band is split into side-by-side bars, or holds one bar split into segments when
+      // stacked. Either way a column is the list of series it piles up, the first one at the bottom.
+      const columns = opts.stacked ? [series] : series.map((s) => [s]);
       const band = iw / n;
-      const groupW = Math.min(band * 0.62, 48 * series.length);
-      const barW = groupW / series.length;
-      series.forEach((s, si) => {
-        body += s.values.map((v, i) => {
-          if (v === null || v === undefined) return '';
+      const groupW = Math.min(band * 0.62, 48 * columns.length);
+      const barW = groupW / columns.length;
+      columns.forEach((column, ci) => {
+        const lead = column[0];
+        body += categories.map((category, i) => {
+          const values = column.map((s) => s.values[i]);
+          if (values.every((v) => v === null || v === undefined)) return '';
           const emph = i === opts.emphasisIndex;
-          const top = yFrac(v / yMax);
-          const h = m.t + ih - top;
-          const bx = x(i) - groupW / 2 + si * barW;
-          const tip = s.tooltips?.[i] ?? `${categories[i]} · ${s.name}: ${valueFormat(v)}`;
+          const bx = x(i) - groupW / 2 + ci * barW;
+          let out = '';
+          let total = 0;
+          column.forEach((s, k) => {
+            const bottom = yFrac(total / yMax);
+            total += values[k] || 0;
+            const h = bottom - yFrac(total / yMax);
+            if (h <= 0) return;
+            const emphClass = emph ? ' mini-bar--emphasis' : '';
+            out += `<rect class="mini-bar mini-bar--${s.key}${emphClass}" x="${bx.toFixed(1)}" `
+              + `y="${(bottom - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}"/>`;
+          });
+          // Segments can count different things (people, browser sessions), so they are listed rather than summed.
+          const text = column.map((s, k) => ({ k, v: values[k] || 0 })).filter(({ k, v }) => k === 0 || v > 0)
+            .map(({ v }) => valueFormat(v)).join(' + ');
+          const counts = column.map((s, k) => `${s.name}: ${valueFormat(values[k] || 0)}`).join(', ');
+          const tip = lead.tooltips?.[i] ?? `${category} · ${counts}`;
           // A zero value draws no bar, so the interaction lives on a full-height invisible rect instead of on the bar
           // itself. Otherwise a zero-value category would have nothing to hover or focus — and a day can read zero here
           // while still having something to say (an AI-only day, or one whose other charts are non-zero). It doubles as
           // a bigger target for the non-zero bars.
-          let out = h <= 0
-            ? ''
-            : `<rect class="mini-bar mini-bar--${s.key}${emph ? ' mini-bar--emphasis' : ''}" x="${bx.toFixed(1)}" `
-              + `y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}"/>`;
           out += `<rect class="mini-bar-hit" x="${bx.toFixed(1)}" y="${m.t.toFixed(1)}" `
             + `width="${barW.toFixed(1)}" height="${ih.toFixed(1)}"`
-            + `${MiniLineChart.#pointTip(tip, s.tooltipsHtml?.[i], opts.pinnableTips)}</rect>`;
+            + `${MiniLineChart.#pointTip(tip, lead.tooltipsHtml?.[i], opts.pinnableTips)}</rect>`;
           if (opts.barValues) {
-            const text = valueFormat(v);
-            const vy = (h > 0 ? top : yFrac(0)) - 4;
+            const vy = yFrac(total / yMax) - 4;
             const vw = MiniLineChart.#labelWidth(text, MiniLineChart.#LABEL_FONT_PX);
             valueBoxes.push({ x1: bx + barW / 2 - vw / 2, x2: bx + barW / 2 + vw / 2, y: vy });
             out += `<text class="mini-value${emph ? ' mini-value--emphasis' : ''}" x="${(bx + barW / 2).toFixed(1)}" `
@@ -188,7 +204,8 @@ export class MiniLineChart {
       + `role="${hasFocusablePoints ? 'group' : 'img'}" `
       + `aria-label="${util.escapeHTML(opts.ariaLabel || 'Line chart')}"><g>${grid}</g>${body}<g>${xlab}</g></svg>`;
     const legendItems = series.map((s) =>
-      `<span class="mini-legend-item"><span class="mini-swatch mini-swatch--${s.key}"></span>`
+      `<span class="mini-legend-item"><span class="mini-swatch ${opts.stacked ? 'mini-swatch--block ' : ''}`
+      + `mini-swatch--${s.key}"></span>`
       + `${util.escapeHTML(s.name)}</span>`,
     ).join('');
     const legend = series.length > 1 ? `<div class="mini-legend">${legendItems}</div>` : '';

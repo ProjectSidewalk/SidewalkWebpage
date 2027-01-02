@@ -65,3 +65,49 @@ describe('MiniLineChart bar mode', () => {
     expect(div.querySelectorAll('.mini-bar--emphasis, .mini-axis--emphasis')).toHaveLength(0);
   });
 });
+
+describe('MiniLineChart stacked bars', () => {
+  const SERIES = [
+    { name: 'People', key: 'people', values: [4, 0, 3, 0], tooltips: ['a', 'b', 'c', 'd'] },
+    { name: 'Sessions', key: 'sessions', values: [6, 5, 0, 0] },
+  ];
+  let div;
+
+  /** A rect's numeric attribute. */
+  const num = (rect, attr) => Number(rect.getAttribute(attr));
+
+  beforeEach(async () => {
+    const MiniLineChart = await loadMiniLineChart();
+    div = document.createElement('div');
+    div.innerHTML = MiniLineChart.svg(['Mon', 'Tue', 'Wed', 'Thu'], SERIES,
+      { kind: 'bar', stacked: true, barValues: true });
+  });
+
+  test('sets the second series on top of the first, in the same column', () => {
+    const people = div.querySelector('rect.mini-bar--people');
+    const sessions = div.querySelector('rect.mini-bar--sessions');
+    expect(num(sessions, 'x')).toBe(num(people, 'x'));
+    expect(num(sessions, 'width')).toBe(num(people, 'width'));
+    expect(num(sessions, 'y') + num(sessions, 'height')).toBeCloseTo(num(people, 'y'), 0);
+    // Heights stay proportional to the values: 6 sessions against 4 people.
+    expect(num(sessions, 'height') / num(people, 'height')).toBeCloseTo(1.5, 1);
+  });
+
+  test('scales the axis to the stack, so the tallest one stays inside the plot', () => {
+    const top = Math.min(...[...div.querySelectorAll('line.mini-grid')].map((l) => num(l, 'y1')));
+    div.querySelectorAll('rect.mini-bar').forEach((rect) => expect(num(rect, 'y')).toBeGreaterThanOrEqual(top));
+  });
+
+  test('labels the segments side by side instead of summing them, leaving out an empty upper one', () => {
+    expect([...div.querySelectorAll('text.mini-value')].map((t) => t.textContent)).toEqual(['4 + 6', '0 + 5', '3', '0']);
+  });
+
+  test('gives each column one hover target, which carries the first series\' tooltip', () => {
+    const hits = [...div.querySelectorAll('rect.mini-bar-hit')];
+    expect(hits.map((hit) => hit.textContent)).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  test('names both segments in the legend', () => {
+    expect([...div.querySelectorAll('.mini-legend-item')].map((item) => item.textContent)).toEqual(['People', 'Sessions']);
+  });
+});
