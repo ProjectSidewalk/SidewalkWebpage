@@ -799,7 +799,7 @@ export class AcrossCitiesPage {
     const start = AcrossCitiesPage.#shortDateYearFull(baseline.window_start);
     const end = AcrossCitiesPage.#shortDateYearFull(baseline.window_end);
     note.textContent = `The dashed line is the average per day over the ${this.#num(baseline.days)} days from `
-      + `${start} to ${end}, counted the same way.`;
+      + `${start} to ${end}; for contributors it covers registered people only.`;
   }
 
   /** Sums a flat list of weekly points into one cross-city series, ascending by week. */
@@ -880,6 +880,9 @@ export class AcrossCitiesPage {
    * cities, and people in the same breath — not three separate hovers. Each chart leans on its own line so the shared
    * card still answers the bar under the cursor first.
    *
+   * The contributors chart stacks anonymous sessions on the registered people, so a day of only anonymous work doesn't
+   * read as nobody. They stay a separate segment because a session is a browser cookie, not a known person (#4931).
+   *
    * @param {string} group - Element id infix: 'week' or 'month' (`ac-chart-<group>-labels`, …).
    * @param {Array<Record<string, any>>} series - `over_time_daily` entries, ascending; the last is today, still
    *   filling in.
@@ -896,11 +899,26 @@ export class AcrossCitiesPage {
       const tooltipsHtml = series.map((d) => this.#dayTipHtml(d, jsonKey));
       const tooltips = series.map((d, i) => `${AcrossCitiesPage.#shortDate(d.day)} · ${name}: ${this.#num(values[i])}`);
       const refLine = this.#baselineRefLine(jsonKey);
+      /** @type {Parameters<typeof MiniLineChart.svg>[1]} */
+      const bars = [{ name, key, values, tooltips, tooltipsHtml }];
+      const stacked = jsonKey === 'contributors';
+      if (stacked) {
+        const anon = series.map((d) => d.anon_sessions || 0);
+        bars[0].name = 'Registered people';
+        bars[0].tooltips = series.map((d, i) => {
+          const people = `${AcrossCitiesPage.#shortDate(d.day)} · Registered people: ${this.#num(values[i])}`;
+          return anon[i]
+            ? `${people}, plus ${this.#num(anon[i])} anonymous ${anon[i] === 1 ? 'session' : 'sessions'}`
+            : people;
+        });
+        bars.push({ name: 'Anonymous sessions', key: 'acanon', values: anon });
+      }
       // The SVG's label is the chart's text alternative, so it carries the average the dashed line shows.
       const average = refLine ? `; ${refLine.label}` : '';
       // The last bar is today, still filling in, so it gets the emphasis treatment.
-      MiniLineChart.renderInto(host, cats, [{ name, key, values, tooltips, tooltipsHtml }],
-        { ariaLabel: `${name} per day, ${period}${average}`, kind: 'bar', maxXLabels: opts.maxXLabels,
+      const label = stacked ? `${name} per day (registered people plus anonymous sessions)` : `${name} per day`;
+      MiniLineChart.renderInto(host, cats, bars,
+        { ariaLabel: `${label}, ${period}${average}`, kind: 'bar', stacked, maxXLabels: opts.maxXLabels,
           barValues: opts.barValues, valueFormat: (v) => this.#compact(v), emphasisIndex: series.length - 1,
           pinnableTips: true, refLine });
     };
@@ -920,8 +938,10 @@ export class AcrossCitiesPage {
     const baseline = this.#dailyBaseline;
     const value = baseline ? baseline[`${jsonKey}_per_day`] : undefined;
     if (!Number.isFinite(value)) return undefined;
+    // The contributors average leaves anonymous sessions out, so it reads against only the lower part of its bars.
+    const avg = jsonKey === 'contributors' ? 'registered avg' : 'avg';
     return {
-      value, key: 'baseline', label: `${baseline.days}-day avg: ${AcrossCitiesPage.#perDay(value)}/day`,
+      value, key: 'baseline', label: `${baseline.days}-day ${avg}: ${AcrossCitiesPage.#perDay(value)}/day`,
       labelInAriaLabel: true,
     };
   }

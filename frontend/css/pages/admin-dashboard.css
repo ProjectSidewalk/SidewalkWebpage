@@ -1937,6 +1937,28 @@ img.activity-feed-thumb:hover { box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
 .mini-bar--emphasis.mini-bar--acvals   { stroke: #63c0ab; }
 .mini-bar--emphasis.mini-bar--acusers  { stroke: var(--color-label-no-sidewalk); }
 
+/* Anonymous sessions, stacked on the registered people: near-hollow with an outline, so the segment stays distinct from
+   the solid one below it. The outline is what makes it visible, so it is darkened past 3:1 on white. Today's is dashed,
+   since a fill this faint can't be lightened to say it is still filling in. */
+.mini-bar--acanon {
+  fill: var(--color-label-no-sidewalk);
+  fill-opacity: 0.15;
+  stroke: color-mix(in srgb, var(--color-label-no-sidewalk) 80%, black);
+  stroke-width: 1;
+}
+
+.mini-bar--emphasis.mini-bar--acanon {
+  stroke-dasharray: 3 2;
+  stroke-width: 1.5;
+}
+
+.mini-swatch--acusers { background: var(--color-label-no-sidewalk); }
+
+.mini-swatch--acanon {
+  background: color-mix(in srgb, var(--color-label-no-sidewalk) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-label-no-sidewalk) 80%, black);
+}
+
 /* Per-city activity sparkline. */
 .ac-spark-cell {
   width: 100px;
