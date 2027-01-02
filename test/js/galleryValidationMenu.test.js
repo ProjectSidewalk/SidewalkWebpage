@@ -260,3 +260,110 @@ describe('casting a vote', () => {
     consoleError.mockRestore();
   });
 });
+
+describe('in rapid validation (#6242)', () => {
+  /** A menu on a card in the rapid grid. */
+  const makeRapidMenu = (userValidation) => makeMenu(
+    userValidation, {}, { isRapid: () => true, releaseVote: () => {}, noteVoteLock: () => {} },
+  );
+
+  it('shows the vote as sent, takes no other until it is answered, and keeps the button focusable', async () => {
+    let answer;
+    post.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const { card } = makeRapidMenu();
+
+    button('agree').click();
+    expect(card.classList.contains('gallery-card--vote-pending')).toBe(true);
+    expect(button('agree').classList.contains('is-pending')).toBe(true);
+    expect(button('agree').disabled).toBe(false);
+    button('disagree').click();
+    expect(posted()).toHaveLength(1);
+
+    answer({ ok: true, status: 200 });
+    await flush();
+    expect(card.classList.contains('gallery-card--vote-pending')).toBe(false);
+    expect(button('agree').classList.contains('is-pending')).toBe(false);
+  });
+
+  it.each([
+    ['refused', () => post.mockResolvedValueOnce({ ok: false, status: 500 })],
+    ['never completes', () => post.mockRejectedValueOnce(new Error('offline'))],
+  ])('drops the sent look when the vote is %s, and takes another', async (_name, fail) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fail();
+    const { card, props } = makeRapidMenu();
+
+    button('agree').click();
+    await flush();
+    expect(card.className).toBe('');
+    expect(button('agree').classList.contains('is-pending')).toBe(false);
+    expect(props.user_validation).toBeNull();
+
+    button('agree').click();
+    await flush();
+    expect(props.user_validation).toBe('Agree');
+  });
+
+  it('takes no vote once retired, not even after the vote that retired it is answered', async () => {
+    const { menu } = makeRapidMenu();
+    button('agree').click();
+    menu.retire(); // As the container does while the answer is being handled.
+    await flush();
+
+    button('agree').click();
+    await flush();
+    expect(posted()).toHaveLength(1);
+
+    menu.unretire();
+    await menu.clearVote();
+    expect(posted()[1]).toMatchObject({ validation_result: 'Agree', undone: true });
+    await expect(menu.clearVote()).resolves.toBeNull(); // Nothing left to clear.
+  });
+
+  it('ignores votes while held', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(5000);
+    const { menu } = makeRapidMenu();
+    menu.holdVotes(300);
+
+    now.mockReturnValue(5299);
+    button('agree').click();
+    expect(posted()).toHaveLength(0);
+    now.mockReturnValue(5300);
+    button('agree').click();
+    expect(posted()).toHaveLength(1);
+    await flush();
+  });
+
+  it('stops a held key from voting over and over, in the rapid grid only', () => {
+    const repeat = () => new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true });
+    const first = () => new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    makeRapidMenu();
+    expect(button('agree').dispatchEvent(first())).toBe(true);
+    expect(button('agree').dispatchEvent(repeat())).toBe(false);
+
+    makeMenu();
+    expect(button('agree').dispatchEvent(repeat())).toBe(true);
+  });
+
+  it('marks its votes as rapid in the log', async () => {
+    const { menu, thumbs } = makeRapidMenu();
+    button('agree').click();
+    await flush();
+    thumbs.disagreeContainer.click();
+    await flush();
+    await menu.clearVote();
+
+    expect(events()).toEqual([
+      'Validate_MenuClickAgree', 'Validate_ThumbsMenuClickDisagree', 'Validate_MenuClickClearDisagree',
+    ]);
+    for (const [, , notes] of tracker.push.mock.calls) expect(notes).toEqual({ labelId: 11, rapid: true });
+  });
+
+  it('focuses the button of the vote it is given, or the first one', () => {
+    const { menu } = makeRapidMenu();
+    menu.focusOption('Unsure');
+    expect(document.activeElement).toBe(button('unsure'));
+    menu.focusOption();
+    expect(document.activeElement).toBe(button('agree'));
+  });
+});

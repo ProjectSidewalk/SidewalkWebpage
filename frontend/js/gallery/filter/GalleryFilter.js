@@ -297,6 +297,12 @@ export class GalleryFilter {
       if (source !== this.#initialFilters.defaultSource) params.set('source', source);
       if (this.getIncludeLowQuality()) params.set('includeLowQuality', 'true');
     }
+    // Rapid validation (#6242) has no control, so the link it was opened with is the only place it lives.
+    if (this.#initialFilters.rapidValidation) {
+      params.set('rapidValidation', 'true');
+      const animation = new URLSearchParams(window.location.search).get('rapidAnimation'); // RapidValidation reads it.
+      if (animation) params.set('rapidAnimation', animation);
+    }
 
     // The open label is not a filter, but this is the page's only writer of the address bar, so it has to carry the
     // deep link through: rebuilding the URL from the filters alone scrubbed `?labelId=` during the constructor's

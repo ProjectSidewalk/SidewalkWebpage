@@ -2165,6 +2165,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    * @param source            Whose labels (#6105): the AI's, people's, or all, by the labeler's role. A label the AI
    *                          placed and someone re-typed is still the AI's here, though it no longer shows the badge.
    * @param includeLowQuality Drop the contributor-quality gate (#6105), for an admin who asked; the caller checks that.
+   * @param votableOnly       Leave out labels this user placed or has already voted on (#6242).
    * @return                  Query object to get the labels.
    */
   def getGalleryLabelsQuery(
@@ -2179,7 +2180,8 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       userId: String,
       order: GalleryOrder = GalleryOrder.Random,
       source: LabelSource = LabelSource.All,
-      includeLowQuality: Boolean = false
+      includeLowQuality: Boolean = false,
+      votableOnly: Boolean = false
   ): Query[LabelValidationMetadataRep, LabelValidationMetadata, Seq] = {
     require(labelTypes.nonEmpty, "getGalleryLabelsQuery needs at least one label type")
     val severityRatings: Set[Int]   = severity.flatten
@@ -2239,7 +2241,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
       }
     } yield (_lb, _lp, _pd, _lb.labelTypeName, _ser.regionId, _ur.role === Role.Ai && hasPlacedType(_lb))
 
-    val _galleryLabels = galleryProjection(_labelInfo, aiValOptions, userId)
+    val _galleryLabels = galleryProjection(_labelInfo, aiValOptions, userId, votableOnly)
 
     // Remove duplicates if needed, then order. Callers that batch through this query (findValidLabelsForType) shuffle
     // each batch themselves when randomizing, so RecentPool yields a shuffled recent pool; a Sorted order is kept as
@@ -2304,12 +2306,15 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
    * @param aiValOptions Set of AI validations to filter for: correct, incorrect, unsure, and/or unvalidated. Empty
    *                     applies no AI-validation filtering.
    * @param userId       User ID of the user requesting the labels, for their own vote on each label.
+   * @param votableOnly  Keep only labels this user can still vote on: not their own, and without a vote of theirs on
+   *                     the type the label has now (#6242).
    * @return             Query object yielding the labels, unordered.
    */
   private def galleryProjection(
       labelInfo: Query[GalleryLabelInfoRep, GalleryLabelInfo, Seq],
       aiValOptions: Set[String],
-      userId: String
+      userId: String,
+      votableOnly: Boolean = false
   ): Query[LabelValidationMetadataRep, LabelValidationMetadata, Seq] = {
     val _labelInfoWithAIValidation = labelInfo
       .joinLeft(aiValidations)
@@ -2352,6 +2357,7 @@ class LabelTable @Inject() (protected val dbConfigProvider: DatabaseConfigProvid
           .on { case ((lb, _, _, _, _, _, _), v) => lb.labelId === v.labelId && v.isCurrent(lb) }
           .joinLeft(commentsAggregated)
           .on { case (((lb, _, _, _, _, _, _), _), comments) => lb.labelId === comments.labelId }
+      if (uv.isEmpty && lb.userId =!= userId) || !votableOnly
     } yield LabelValidationMetadataRep(
       labelId = lb.labelId,
       labelType = labelType,
