@@ -46,7 +46,7 @@
     "@photo-sphere-viewer/equirectangular-tiles-adapter": "5.15.1",
     "@protomaps/basemaps": "5.7.2",
     "@turf/turf": "7.5.1",
-    "async-lock": "1.5.0",
+    "async-lock": "1.6.0",
     "bowser": "2.15.1",
     "chart.js": "4.6.4",
     "dompurify": "3.5.2",
