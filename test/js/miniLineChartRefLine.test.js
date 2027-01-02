@@ -106,7 +106,7 @@ describe('MiniLineChart reference line', () => {
 
   test('moves the label to the left end when value labels block both right-hand spots', () => {
     // The last bar ends just under the line, so its value text straddles it, in reach of a label above or below.
-    const div = render({ barValues: true, refLine: { value: 262, label: 'trailing average: 262 a day' } });
+    const div = render({ barValues: true, refLine: { value: 266, label: 'trailing average: 266 a day' } });
     const label = div.querySelector('text.mini-ref-label');
     expect(label.getAttribute('text-anchor')).toBe('start');
     expect(+label.getAttribute('x')).toBe(+div.querySelector('line.mini-ref').getAttribute('x1'));
@@ -121,6 +121,36 @@ describe('MiniLineChart reference line', () => {
     expect(div.querySelectorAll('text.mini-value')).toHaveLength(6);
     const labelY = +div.querySelector('text.mini-ref-label').getAttribute('y');
     div.querySelectorAll('text.mini-value').forEach((t) => expect(+t.getAttribute('y') - labelY).toBeGreaterThan(12));
+  });
+
+  test('gives the label the top row when value labels block every spot by the line', () => {
+    // Small values near a low line on both halves, and a bar reaching the top of the scale on each.
+    const div = document.createElement('div');
+    div.innerHTML = MiniLineChart.svg(['F', 'S', 'S', 'M', 'T', 'W', 'T'], [
+      { name: 'People', key: 'people', values: [5, 0, 2, 4, 2, 2, 0] },
+      { name: 'Sessions', key: 'sessions', values: [3, 1, 0, 4, 0, 0, 1] },
+    ], { kind: 'bar', stacked: true, barValues: true, width: 459,
+      refLine: { value: 1.4, label: '365-day registered avg: 1.4/day' } });
+    const labelY = +div.querySelector('text.mini-ref-label').getAttribute('y');
+    const valueYs = [...div.querySelectorAll('text.mini-value')].map((t) => +t.getAttribute('y'));
+    expect(Math.min(...valueYs) - labelY).toBeGreaterThan(12);
+  });
+
+  test('dodges the upper line of a two-line value label too', () => {
+    const div = document.createElement('div');
+    div.innerHTML = MiniLineChart.svg(CATS, [
+      { name: 'People', key: 'people', values: [10, 10, 1] }, { name: 'Sessions', key: 'sessions', values: [10, 10, 1] },
+    ], { kind: 'bar', stacked: true, barValues: true, width: 200, refLine: { value: 4.2, label: 'avg: 4' } });
+    expect(div.querySelector('text.mini-ref-label').getAttribute('text-anchor')).toBe('start');
+  });
+
+  test('never drops the label onto the x axis when the line is near zero', () => {
+    const div = document.createElement('div');
+    div.innerHTML = MiniLineChart.svg(CATS, [{ name: 'Polled', key: 'polled', values: [100, 400, 0] }],
+      { kind: 'bar', barValues: true, refLine: { value: 2, label: 'trailing average: 2 a day' } });
+    const label = div.querySelector('text.mini-ref-label');
+    expect(+label.getAttribute('y')).toBeLessThan(+div.querySelector('line.mini-ref').getAttribute('y1'));
+    expect(label.getAttribute('text-anchor')).toBe('start');
   });
 
   test('keeps the label above the line when nothing is in its way', () => {

@@ -93,8 +93,9 @@ export class MiniLineChart {
     const wrapValues = isBar && Boolean(opts.stacked && opts.barValues) && categories.some((_, i) =>
       MiniLineChart.#labelWidth(stackCounts(i).join(' '), MiniLineChart.#LABEL_FONT_PX) > iw / n - 10);
     const valueLineH = MiniLineChart.#LABEL_FONT_PX + 1;
-    // Two-line labels also leave the reference label fewer gaps in the plot, so they get a free row above for it.
-    if (wrapValues) m.t += valueLineH * (series.length - 1) + (refLine?.label ? MiniLineChart.#LABEL_FONT_PX + 4 : 0);
+    if (wrapValues) m.t += valueLineH * (series.length - 1);
+    // A free row above the highest value label, so the reference label always has somewhere to go.
+    if (isBar && opts.barValues && refLine?.label) m.t += MiniLineChart.#LABEL_FONT_PX + 4;
     const ih = H - m.t - m.b;
     // Bars sit on band centers; line points span the full width edge to edge.
     const x = (i) => (isBar ? m.l + ((i + 0.5) / n) * iw : m.l + (n === 1 ? iw / 2 : (i / (n - 1)) * iw));
@@ -191,9 +192,10 @@ export class MiniLineChart {
         + `x2="${W - m.r}" y2="${refY.toFixed(1)}"/>`;
       if (refLine.label) {
         // Above the line at the right by default. A value label in that spot would be erased, since the reference label
-        // is drawn later and has a halo, so it tries below the line, then the left end, then the top edge.
+        // is drawn later and has a halo, so it tries below the line, then the left end, then the row kept free at the
+        // top. The widths are estimates, hence the few px of slack.
         const fontPx = MiniLineChart.#LABEL_FONT_PX;
-        const labelW = MiniLineChart.#labelWidth(refLine.label, fontPx);
+        const labelW = MiniLineChart.#labelWidth(refLine.label, fontPx) + 4;
         const isFree = ({ y, left }) => {
           const x1 = left ? m.l : W - m.r - labelW;
           return y <= m.t + ih
@@ -203,9 +205,9 @@ export class MiniLineChart {
         const below = refY + fontPx + 3;
         const spots = [
           { y: above, left: false }, { y: below, left: false }, { y: above, left: true }, { y: below, left: true },
-          { y: fontPx, left: false }, { y: fontPx, left: true },
+          { y: fontPx, left: false },
         ];
-        const spot = spots.find(isFree) || spots[0];
+        const spot = spots.find(isFree) || spots[spots.length - 1];
         const hidden = refLine.labelInAriaLabel ? ' aria-hidden="true"' : '';
         body += `<text class="mini-ref-label mini-ref-label--${refKey}" x="${spot.left ? m.l : W - m.r}" `
           + `y="${spot.y.toFixed(1)}" text-anchor="${spot.left ? 'start' : 'end'}"${hidden}>`
